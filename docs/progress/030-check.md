@@ -188,3 +188,21 @@ Refused by the sites: `we-online.com` (HTTP 403), `optoelectronics.liteon.com` (
 - The orchestrator's blind run on the remaining cases with this prompt.
 - A real run with Codex or Droid.
 - A live click through the running app.
+
+## After the blind test (paused 2026-12-22 on the orchestrator's message)
+
+The request: order numbers decide what a part is; show what was not checked; check six boards for damage; REPORT 4.
+
+Done, in `e7af6275b6`:
+
+- The instructions say that an order number in any field decides what a part is, and ask for one `kelvin.check.unchecked({items})` call at the end.
+- `kelvin.check.design()` already gave every non-empty field. It did cut any line over 5,000 bytes (a large net) without saying so; such a line now continues on `(continued)` lines.
+- The list is kept in the review file, cleared when a new check starts, printed by `kelvin check findings`, and shown under the findings as a closed "Not checked (n)" row. A click on an entry selects its parts. With no findings the panel says how many parts were not checked.
+- Tests: engine `datasheet_check` and `vcs` 144 passed, 6 ignored; app `agentbar` and `datasheet` 40 passed, 3 ignored. Four behaviours were broken on purpose, their four tests failed, and the code was restored.
+- Snapshots judged, `~/kelvin-build/030/check/snaps4/`: `listed-light`, `listed-dark`, `nothing-light`, `nothing-dark`, `all-checked-light`, `all-checked-dark`, `not-checked-light`. `not-checked-dark` was rendered and not judged.
+
+Half done: the six-board check (B24, B18, B27, B10, B22, B47). No board was read. The first try did not unpack the cases (`tar` took `C:` for a host name; fixed in the script), and the second was stopped while it was still building.
+
+Not done: the `kelvin-plugins`, `kelvin-ax` and `kelvin-cli` tests, the static checks and the size check for `e7af6275b6`.
+
+Exact next step: `git apply ~/kelvin-build/030/blind50/harness.diff`; copy the six cases from `~/kelvin-build/030/check-50/` without `WHERE.txt` and `netlist.xml`, pack them as `cases/` in `proof-cases.tgz` in the seat's `tmp` folder; run `~/kelvin-build/030/check/proof-six-boards.sh`; compare with `blind50/findings.txt`; take the harness out; run the tests and static checks above; report.
