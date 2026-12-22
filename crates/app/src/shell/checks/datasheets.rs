@@ -1,5 +1,3 @@
-use std::time::SystemTime;
-
 use kelvin_engine::datasheet_check::{self, Listed, PROMPT, sheets};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::settings::layer_ids::{LAYER_ERC_ERR, LAYER_ERC_WARN};
@@ -23,7 +21,7 @@ pub struct Datasheets {
     listed: Vec<Listed>,
     selected: Option<u32>,
     dismissing: Option<TextEdit>,
-    seen: Option<(Option<SystemTime>, u64)>,
+    seen: Option<u64>,
     problem: Option<String>,
     board_marks: Vec<(kelvin_engine::geom::V2, Severity)>,
     sheet_marks: Vec<ScreenMarker>,
@@ -49,7 +47,7 @@ pub(in crate::shell) fn open(s: &mut State) {
 pub(super) fn show(s: &mut State) {
     s.checks.datasheets.open = true;
     s.checks.datasheets.seen = None;
-    poll(s);
+    poll(s, false);
 }
 
 pub(super) fn choose(s: &mut State, index: usize) {
@@ -64,13 +62,13 @@ pub(in crate::shell) fn close(s: &mut State) {
     }
 }
 
-pub(in crate::shell) fn poll(s: &mut State) -> bool {
+pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
     if !s.checks.datasheets.open {
         return false;
     }
     let Some(engine) = s.engine.as_ref() else { return false };
-    let now = (std::fs::metadata(datasheet_check::sidecar(engine)).and_then(|found| found.modified()).ok(), engine.revision());
-    if s.checks.datasheets.seen == Some(now) {
+    let now = engine.revision();
+    if !stale && s.checks.datasheets.seen == Some(now) {
         return false;
     }
     let (listed, problem) = match datasheet_check::findings(engine) {
@@ -93,6 +91,9 @@ pub(in crate::shell) fn poll(s: &mut State) -> bool {
         }
     }
     let page = &mut s.checks.datasheets;
+    if page.seen == Some(now) && page.listed == listed && page.problem == problem {
+        return false;
+    }
     page.seen = Some(now);
     page.listed = listed;
     page.problem = problem;
@@ -106,7 +107,7 @@ pub(in crate::shell) fn poll(s: &mut State) -> bool {
     true
 }
 
-fn start(s: &mut State) {
+pub(in crate::shell) fn start(s: &mut State) {
     if s.agent_bar.agent().is_none() {
         s.agent_bar.scan();
     }
@@ -152,7 +153,7 @@ fn dismiss(s: &mut State) {
             s.checks.datasheets.dismissing = None;
             s.checks.datasheets.selected = None;
             s.checks.datasheets.seen = None;
-            poll(s);
+            poll(s, false);
         }
         Err(error) => s.checks.datasheets.problem = Some(error.to_string()),
     }

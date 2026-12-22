@@ -938,3 +938,29 @@ fn model_picker_uses_only_visible_models_and_their_supported_efforts() {
     assert_eq!(catalog.names(Like::Codex), [("example", "Example")]);
     assert_eq!(catalog.efforts(Like::Codex, "example"), [("high", "High")]);
 }
+
+#[test]
+fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding_it_reports() {
+    use crate::shell::checks::datasheets;
+    let (mut s, dir) = with_bar("datasheet-run");
+    s.agent_bar.edit = rune::TextEdit::new("half a question");
+    datasheets::open(&mut s);
+    datasheets::start(&mut s);
+    assert!(s.agent_bar.running.is_some(), "the run starts: {:?}", s.agent_bar.problem);
+    let started = Instant::now();
+    while s.agent_bar.running.is_some() {
+        assert!(started.elapsed() < Duration::from_secs(60), "timed out; turns: {:?}", s.agent_bar.conversation.turns);
+        let finished = s.take_engine_back() || s.finish_edit();
+        let spoke = s.agent_events();
+        datasheets::poll(&mut s, spoke | finished);
+        poll(&mut s);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let turn = s.agent_bar.conversation.turns.last().unwrap().clone();
+    assert_eq!((turn.prompt.as_str(), turn.reply.as_str()), (datasheets::ASKED, "Reported one finding."), "{turn:?}");
+    assert_eq!(s.checks.datasheets.board_marks().map(|marks| marks.len()), Some(1));
+    assert_eq!(s.agent_bar.edit.text, "half a question");
+    let project = s.agent_bar.project.clone().unwrap();
+    let record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("work").join(store::key_of(&project)).join("stand-in-record.json")).unwrap()).unwrap();
+    assert_eq!(record["prompt"], kelvin_engine::datasheet_check::PROMPT);
+}

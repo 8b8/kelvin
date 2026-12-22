@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::error::Failure;
+use crate::host::parse;
 use crate::policy::{Permission, Permissions};
 
 const LIST_BYTES: usize = 5_000;
@@ -31,12 +32,12 @@ fn failed(op: &str, error: CheckError) -> Failure {
     Failure::new("the datasheet check refused this", op, error.to_string(), hint)
 }
 
-pub(crate) fn design(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<Value, Failure> {
+fn design(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<Value, Failure> {
     permissions.require_any_read("kelvin.check.design")?;
     check::design_page(engine, args.from.unwrap_or(0)).map(|page| json!(page)).map_err(|error| failed("kelvin.check.design", error))
 }
 
-pub(crate) fn report(engine: &Engine, permissions: &Permissions, args: Report) -> Result<Value, Failure> {
+fn report(engine: &Engine, permissions: &Permissions, args: Report) -> Result<Value, Failure> {
     permissions.require_any_read("kelvin.check.report")?;
     check::report(engine, args).map(|done| json!(done)).map_err(|error| failed("kelvin.check.report", error))
 }
@@ -56,7 +57,7 @@ fn row(listed: &Listed) -> Value {
     row
 }
 
-pub(crate) fn findings(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<Value, Failure> {
+fn findings(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<Value, Failure> {
     permissions.require_any_read("kelvin.check.findings")?;
     let held = check::findings(engine).map_err(|error| failed("kelvin.check.findings", error))?;
     let from = args.from.unwrap_or(0).min(held.len());
@@ -78,7 +79,7 @@ pub(crate) fn findings(engine: &Engine, permissions: &Permissions, args: Paging)
     Ok(reply)
 }
 
-pub(crate) fn datasheets(engine: &Engine, permissions: &Permissions, args: Sheets) -> Result<Value, Failure> {
+fn datasheets(engine: &Engine, permissions: &Permissions, args: Sheets) -> Result<Value, Failure> {
     const OP: &str = "kelvin.check.datasheets";
     permissions.require(Permission::FilesRead, OP)?;
     let project = engine.design().dir.clone();
@@ -93,4 +94,14 @@ pub(crate) fn datasheets(engine: &Engine, permissions: &Permissions, args: Sheet
     }
     let stored: Vec<Value> = sheets::stored(&project).into_iter().map(|sheet| json!({ "file": format!(".kelvin/datasheets/{}", sheet.file), "url": sheet.url })).collect();
     Ok(json!({ "downloads_allowed": sheets::downloads_allowed(&project), "stored": stored }))
+}
+
+pub(crate) fn call(op: &str, engine: &Engine, permissions: &Permissions, args: Value) -> Option<Result<Value, Failure>> {
+    Some(match op {
+        "check_design" => parse(op, args).and_then(|args| design(engine, permissions, args)),
+        "check_report" => parse(op, args).and_then(|args| report(engine, permissions, args)),
+        "check_findings" => parse(op, args).and_then(|args| findings(engine, permissions, args)),
+        "check_datasheets" => parse(op, args).and_then(|args| datasheets(engine, permissions, args)),
+        _ => return None,
+    })
 }

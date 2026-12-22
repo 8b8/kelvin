@@ -13,7 +13,6 @@ use kelvin_engine::parts::datasheet::text::Page;
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
-use crate::check;
 use crate::datasheet;
 use crate::error::{Failure, detail_of};
 use crate::export;
@@ -213,7 +212,7 @@ fn without_text(said: &str) -> String {
     }
 }
 
-fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Failure> {
+pub(crate) fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Failure> {
     T::deserialize(&args).map_err(|error| {
         let mut failure = bad_arguments(op, &error);
         if let Some(object) = args.as_object() {
@@ -563,10 +562,6 @@ impl Host<'_> {
                 let args = parse(op, args)?;
                 panel::write(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
-            "check_design" => check::design(self.engine, permissions, parse(op, args)?),
-            "check_report" => check::report(self.engine, permissions, parse(op, args)?),
-            "check_findings" => check::findings(self.engine, permissions, parse(op, args)?),
-            "check_datasheets" => check::datasheets(self.engine, permissions, parse(op, args)?),
             "datasheet" => {
                 permissions.require(Permission::FilesRead, "kelvin.parts.specFromDatasheet")?;
                 let args = parse(op, args)?;
@@ -652,7 +647,7 @@ impl Host<'_> {
                 self.state.rewind(self.engine, mark);
                 Ok(Value::Null)
             }
-            other => Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8, None))),
+            other => crate::check::call(other, self.engine, permissions, args).unwrap_or_else(|| Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8, None)))),
         }
     }
 
