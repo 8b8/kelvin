@@ -82,5 +82,44 @@ Engine `datasheet_check`: 8 tests. App `checks::datasheets`: 2 tests, plus one i
 
 ## To do
 
-- Step 7: 20 to 50 real mistakes.
 - Gates: `cargo check --workspace --all-targets`, `xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `agent-text`, `theme-check`, size check.
+
+## Step 7: the trial's 20 cases extended to 50 (2026-12-22)
+
+- Blind copies: `~/kelvin-build/030/check-50/`, `B01` to `B20` copied from the trial, `B21` to `B50` new, in random order. Each has the design before the fix, `netlist.xml` (exported by `kicad-cli`) and `WHERE.txt`. Title blocks removed, main files renamed to `board.*`, no absolute paths.
+- Key, apart: `~/kelvin-build/030/check-50-key/` (`key.tsv` with the maintainers' own words, `notes.txt`, `rejected.txt`, `cases.json`).
+- 30 new cases from 25 repositories, at most 2 from one. 28 of the 30 are from repositories with under 100 stars (the other two are the same 676-star instrument project). All maintainer words are commit messages of the fix.
+- Not run through any reader.
+- Limits: some fixes sit in larger revision commits, and a few messages describe a robustness change (pull-ups made stronger, a resistor rated for more current) more than a fault. Legacy schematics were converted by the trial's script; 5 of them differ from their own board file on a few nets (`notes.txt`), 1 has no board to compare.
+- Rejected candidates are listed in `rejected.txt`: 8 had no symbol library to convert from, 1 changed no connection, the rest were Eagle files, layout only, too broad or not a fix.
+- Disk: 202 MB of blind copies and 79 MB of shallow repository copies; conversion output deleted.
+
+Sources (git, shallow and blob-filtered; the commit hash pins the content). Licence as GitHub reports it; nothing downloaded is in this repository.
+
+| Repository | Licence | Fix commits |
+| --- | --- | --- |
+| https://github.com/4ms/pcb-SCMv3 | none stated | af82433f00c5 |
+| https://github.com/akaFunk/BlinkyBar | CC-BY-4.0 | 1e802fafe7be |
+| https://github.com/arxwtf/2023_PiezoPreamp2 | MIT | 4cf047c486aa |
+| https://github.com/cardonabits/haxo-hw | NOASSERTION | e3e813708b9a, 28a57dc0c2ac |
+| https://github.com/coderkalyan/picofusion_h20 | none stated | b42ba5bba905 |
+| https://github.com/cracked-machine/CommonSlotPSU_TouchScreenController_HW | none stated | a4e6abd46eab, 7ef6caf9fd9e |
+| https://github.com/davidday99/6502-sbc | none stated | 3cf47c303aab |
+| https://github.com/evanorsouw/panelclock | MIT | a36cc54d56ef, cce1276c39e6 |
+| https://github.com/fallberg/MySensorsNode | NOASSERTION | 0c326c48fd02 |
+| https://github.com/ihartwig/rpi-labio | CC-BY-SA-4.0 | a154e5806cac, a0931c4e5d54 |
+| https://github.com/jamwaffles/optiplower | none stated | 0578d6189b0d |
+| https://github.com/jkent/esp32-caliper | MIT | 5312a4c860b0 |
+| https://github.com/JohSchneider/piboy-zero | MIT | c74c2cbc4a65, 389d705791f5 |
+| https://github.com/lhr-solar/MPPT | MIT | 72677e98df02 |
+| https://github.com/little-red-rover/little-red-rover | none stated | 58993b3fd479 |
+| https://github.com/madworm/YauDL | none stated | f8b3960d375b |
+| https://github.com/OpenHydroponic/rootmaster | CERN-OHL-W-2.0 | dd1345e79f84 |
+| https://github.com/pwzj/ohdsp | NOASSERTION | 5cc14dd91c78 |
+| https://github.com/QuantumManiac/qboard | GPL-3.0 | a4cd858a8bce |
+| https://github.com/Schenktronics/ST03-attenuverter | NOASSERTION | 940e679a9947 |
+| https://github.com/SeraphimlabsLLC/Crystal | AGPL-3.0 | e8c4f8813faa |
+| https://github.com/shannon-greenlight/bonkulator | GPL-3.0 | fdadaefa27eb |
+| https://github.com/stanford-ssi/samwise-avionics | none stated | fa255d29ec49 |
+| https://github.com/Swyter/psdaptwor | CERN-OHL-S-2.0 | adc3acd4d069 |
+| https://github.com/TU-Darmstadt-APQ/PDH_photodiode | NOASSERTION | 96b3582b5bca |
