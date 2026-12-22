@@ -374,6 +374,7 @@ struct FilledNet {
 #[derive(Default)]
 pub(super) struct BaseFills {
     pub(super) severed: Option<(Board, Vec<i32>)>,
+    pub(super) starved: Option<(Board, Vec<(V2, PcbLayerId, i32)>)>,
     pub(super) rejoin_first: bool,
     fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
     pub(super) timing: VerifyTiming,
@@ -502,6 +503,7 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
 }
 
 const SPOKE_ROOM: i32 = 300_000;
+const ISOLATED: &str = "spokes connected to isolated island";
 
 fn keep_off(board: &Board, violation: &Violation) -> Option<Remedy> {
     let MarkerLayer::Board(layer) = violation.layer else { return None };
@@ -581,6 +583,7 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
         fills.timing.violations_s += start.elapsed().as_secs_f64();
         return Some(Vec::new());
     }
+    let kept = (fills.rejoin_first && found.iter().any(|v| v.code == DrcCode::StarvedThermal)).then(|| filled.clone());
     if found.iter().any(|v| MEASURED.contains(&v.code) || PAIRED.contains(&v.code)) {
         let between: Vec<_> = MEASURED.iter().chain(&PAIRED).copied().collect();
         let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base.clone(), Some(&between), &[], job));
@@ -605,6 +608,15 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
     fills.timing.violations_s += start.elapsed().as_secs_f64();
     if !locate && !found.is_empty() {
         return None;
+    }
+    let isolated: Vec<(V2, PcbLayerId, i32)> = found.iter().filter(|v| v.code == DrcCode::StarvedThermal && v.message.contains(ISOLATED)).filter_map(|v| {
+        let MarkerLayer::Board(layer) = v.layer else { return None };
+        let zone = base.zones.iter().find(|zone| v.items.contains(&zone.uuid))?;
+        Some((v.position, layer, zone.net))
+    }).collect();
+    if let Some(kept) = kept.filter(|_| !isolated.is_empty()) {
+        fills.starved = Some((kept, isolated));
+        return Some(vec![(log.len() - 1, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Rejoin })]);
     }
     let mut prefixes = BTreeMap::<usize, BTreeSet<FillIssue>>::new();
     let mut refused = Vec::new();
@@ -665,6 +677,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
         return Some(Vec::new());
     }
     fills.severed = None;
+    fills.starved = None;
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let of_new = |violation: &Violation| violation.items.iter().any(|id| new.contains(id));
     let attributed = |found: Vec<Violation>| -> Vec<(usize, Breach)> {

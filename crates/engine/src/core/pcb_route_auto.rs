@@ -753,20 +753,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         }
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
         laid.tool = None;
-        if found.iter().any(|(_, breach)| breach.remedy == Remedy::Rejoin) {
-            if let Some((filled, nets)) = checkpoints.fills.severed.take()
-                && let Some(entry) = rejoin::stitch(plan, base_board, inputs, &laid.log, &filled, &nets, &rules, job)?
-            {
-                laid.log.push(entry);
-            }
-            rejoined_at = Some(laid.log.len());
-            continue;
-        }
-        let stitched: BTreeSet<usize> = found.iter().map(|&(at, _)| at).filter(|&at| laid.log[at].of.is_empty()).collect();
-        if !stitched.is_empty() {
-            for &at in stitched.iter().rev() {
-                laid.log.remove(at);
-            }
+        if rejoin::mend(plan, base_board, inputs, &mut laid.log, &found, &mut checkpoints.fills, &rules, job)? {
             rejoined_at = Some(laid.log.len());
             continue;
         }

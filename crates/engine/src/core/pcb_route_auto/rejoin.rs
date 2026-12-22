@@ -5,15 +5,16 @@ use std::sync::Arc;
 use super::{CommandError, Connection, Entry, FieldStats, Job, Layers, Plan, PnsMode, RouterInputs, Spec, Worlds, layers_of, try_connection};
 use crate::core::pcb_route_limits::{CopperIds, ViaBan, apart, replaced, written};
 use crate::kiid::Kiid;
-use crate::core::pcb_route_verify::board_with;
+use crate::core::pcb_route_verify::{BaseFills, Breach, Remedy, board_with};
 use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::connectivity::items::ZoneLayer;
+use crate::pcb::connectivity::items::{CnItem, ZoneLayer};
 use crate::pcb::layer::{B_CU, F_CU, PcbLayerId};
 use crate::pcb::track::{BoardTrack, Via};
 use crate::router::pns_kicad_iface::{BoardChange, net_handle};
+use crate::router::router_tool::RouterTool;
 
 const NEAR_STEP: i32 = 100_000;
 const NEAR_REACH: i32 = 8_000_000;
@@ -72,10 +73,10 @@ fn inside(fill: &ZoneLayer, at: V2, radius: i32) -> bool {
         && RING.iter().all(|&(dx, dy)| fill.contains_point(V2::new(at.x + (dx * f64::from(radius)).round() as i32, at.y + (dy * f64::from(radius)).round() as i32)))
 }
 
-fn sites(orphan: &Cluster, main: &Cluster) -> Vec<(i64, V2)> {
+fn sites(near: &[V2], lows: &[Island], highs: &[Island]) -> Vec<(i64, V2)> {
     let mut found = Vec::new();
     let steps = NEAR_REACH / NEAR_STEP;
-    for &pad in &orphan.pads {
+    for &pad in near {
         for dx in -steps..=steps {
             for dy in -steps..=steps {
                 let at = V2::new(pad.x + dx * NEAR_STEP, pad.y + dy * NEAR_STEP);
@@ -83,8 +84,8 @@ fn sites(orphan: &Cluster, main: &Cluster) -> Vec<(i64, V2)> {
             }
         }
     }
-    for low in &orphan.islands {
-        for high in main.islands.iter().filter(|high| high.layer != low.layer) {
+    for low in lows {
+        for high in highs.iter().filter(|high| high.layer != low.layer) {
             let (a, b) = (low.fill.outline().bbox(0), high.fill.outline().bbox(0));
             let (left, right) = (a.x().max(b.x()), a.right().min(b.right()));
             let (top, bottom) = (a.y().max(b.y()), a.bottom().min(b.bottom()));
@@ -98,8 +99,8 @@ fn sites(orphan: &Cluster, main: &Cluster) -> Vec<(i64, V2)> {
             for x in (left..=right).step_by(FAR_STEP as usize) {
                 for y in (top..=bottom).step_by(FAR_STEP as usize) {
                     let at = V2::new(x, y);
-                    let near = orphan.pads.iter().map(|&pad| apart(at, pad) as i64).min().unwrap_or(0);
-                    found.push((near + i64::from(NEAR_REACH), at));
+                    let closest = near.iter().map(|&pad| apart(at, pad) as i64).min().unwrap_or(0);
+                    found.push((closest + i64::from(NEAR_REACH), at));
                 }
             }
         }
@@ -117,18 +118,64 @@ fn through(at: V2, net: i32, diameter: i32, drill: i32) -> Via {
     via
 }
 
+struct Placer<'a> {
+    board: Board,
+    log: &'a [Entry],
+    tool: RouterTool,
+    gap: i32,
+    ids: CopperIds,
+    placed: Vec<BoardChange>,
+    rules: &'a RefCell<Spec>,
+}
+
+impl<'a> Placer<'a> {
+    fn new(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &'a [Entry], rules: &'a RefCell<Spec>) -> Result<Placer<'a>, CommandError> {
+        let board = board_with(base, log);
+        let mut tool = inputs.build(&plan.world_board(&board))?;
+        tool.use_command_settings();
+        let gap = tool.hole_to_hole_min();
+        let ids = CopperIds::new(&board, log.iter().flat_map(|entry| &entry.changes));
+        Ok(Placer { board, log, tool, gap, ids, placed: Vec::new(), rules })
+    }
+
+    fn via(&mut self, net: i32, layer: PcbLayerId, near: &[V2], lows: &[Island], highs: &[Island]) -> bool {
+        let Some(&first) = near.first() else { return false };
+        let sizes = self.rules.borrow_mut().sizes(net, layer, first);
+        let (diameter, drill, gap) = (sizes.via_diameter, sizes.via_drill, self.gap);
+        let radius = diameter / 2 + MARGIN;
+        let laid: Vec<BoardChange> = self.log.iter().flat_map(|entry| entry.changes.iter().cloned()).chain(self.placed.iter().cloned()).collect();
+        let ban = ViaBan::of(&self.board, &laid, diameter, drill, gap);
+        let taken: Vec<V2> = self.placed.iter().filter_map(written).filter_map(|item| match item {
+            BoardTrack::Via(via) => Some(via.pos),
+            BoardTrack::Track(_) => None,
+        }).collect();
+        let site = sites(near, lows, highs).into_iter().map(|(_, at)| at).find(|&at| {
+            lows.iter().any(|low| highs.iter().any(|high| high.layer != low.layer && inside(&low.fill, at, radius) && inside(&high.fill, at, radius)))
+                && ban.clear(at)
+                && taken.iter().all(|&other| apart(at, other) >= f64::from(diameter + gap))
+                && self.rules.borrow_mut().allows_via(net, at)
+                && self.tool.via_free(at, net_handle(net), diameter, drill)
+        });
+        let Some(at) = site else { return false };
+        let mut item = BoardTrack::Via(through(at, net, diameter, drill));
+        self.ids.assign(&mut item);
+        self.placed.push(BoardChange::Add { item, group: None });
+        true
+    }
+
+}
+
+fn entry(placed: Vec<BoardChange>) -> Option<Entry> {
+    (!placed.is_empty()).then(|| Entry { of: Vec::new(), changes: placed, narrowed: None })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], filled: &Board, nets: &[i32], rules: &RefCell<Spec>, job: &Job) -> Result<Option<Entry>, CommandError> {
     if !plan.vias {
         return Ok(None);
     }
     let data = ConnectivityData::build(&mut filled.clone());
-    let board = board_with(base, log);
-    let mut tool = inputs.build(&plan.world_board(&board))?;
-    tool.use_command_settings();
-    let gap = tool.hole_to_hole_min();
-    let mut placed: Vec<BoardChange> = Vec::new();
-    let mut ids = CopperIds::new(&board, log.iter().flat_map(|entry| &entry.changes));
+    let mut placer = Placer::new(plan, base, inputs, log, rules)?;
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
     let mut wanted: Vec<Connection> = Vec::new();
     for &net in nets {
@@ -139,38 +186,19 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
             if job.cancelled() {
                 return Ok(None);
             }
-            let Some(&pad) = orphan.pads.first() else { continue };
             let layer = orphan.islands.first().map_or(F_CU, |island| island.layer);
-            let sizes = rules.borrow_mut().sizes(net, layer, pad);
-            let (diameter, drill) = (sizes.via_diameter, sizes.via_drill);
-            let radius = diameter / 2 + MARGIN;
-            let laid: Vec<BoardChange> = log.iter().flat_map(|entry| entry.changes.iter().cloned()).chain(placed.iter().cloned()).collect();
-            let ban = ViaBan::of(&board, &laid, diameter, drill, gap);
-            let taken: Vec<V2> = placed.iter().filter_map(written).filter_map(|item| match item {
-                BoardTrack::Via(via) => Some(via.pos),
-                BoardTrack::Track(_) => None,
-            }).collect();
-            let site = sites(orphan, main).into_iter().map(|(_, at)| at).find(|&at| {
-                orphan.islands.iter().any(|low| main.islands.iter().any(|high| high.layer != low.layer && inside(&low.fill, at, radius) && inside(&high.fill, at, radius)))
-                    && ban.clear(at)
-                    && taken.iter().all(|&other| apart(at, other) >= f64::from(diameter + gap))
-                    && rules.borrow_mut().allows_via(net, at)
-                    && tool.via_free(at, net_handle(net), diameter, drill)
-            });
-            let Some(at) = site else {
-                *tally.entry(if orphan.islands.is_empty() { "no_island" } else { "no_site" }).or_default() += 1;
-                let ends = orphan.anchors.iter().flat_map(|&from| main.anchors.iter().map(move |&to| (apart(from.1, to.1) as i64, from, to)));
-                if let Some((length, from, to)) = ends.min_by_key(|&(length, from, to)| (length, from.1.x, from.1.y, to.1.x, to.1.y)) {
-                    wanted.push(Connection { net, source: from.0, target: to.0, from: from.1, to: to.1, length });
-                }
+            if placer.via(net, layer, &orphan.pads, &orphan.islands, &main.islands) {
+                *tally.entry("placed").or_default() += 1;
                 continue;
-            };
-            *tally.entry("placed").or_default() += 1;
-            let mut item = BoardTrack::Via(through(at, net, diameter, drill));
-            ids.assign(&mut item);
-            placed.push(BoardChange::Add { item, group: None });
+            }
+            *tally.entry(if orphan.islands.is_empty() { "no_island" } else { "no_site" }).or_default() += 1;
+            let ends = orphan.anchors.iter().flat_map(|&from| main.anchors.iter().map(move |&to| (apart(from.1, to.1) as i64, from, to)));
+            if let Some((length, from, to)) = ends.min_by_key(|&(length, from, to)| (length, from.1.x, from.1.y, to.1.x, to.1.y)) {
+                wanted.push(Connection { net, source: from.0, target: to.0, from: from.1, to: to.1, length });
+            }
         }
     }
+    let Placer { board, tool, mut placed, .. } = placer;
     if !wanted.is_empty() && !job.cancelled() {
         wanted.sort_by_key(|c| (c.length, c.net, c.from.x, c.from.y, c.to.x, c.to.y));
         let world = plan.world_board(&board);
@@ -198,10 +226,48 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
         }
     }
     eprintln!("REJOIN nets {:?} {:?}", nets.iter().map(|&net| filled.net_name(net)).collect::<Vec<_>>(), tally);
-    if placed.is_empty() {
+    Ok(entry(placed))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn mend(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, found: &[(usize, Breach)], fills: &mut BaseFills, rules: &RefCell<Spec>, job: &Job) -> Result<bool, CommandError> {
+    if found.iter().any(|(_, breach)| breach.remedy == Remedy::Rejoin) {
+        let entry = match (fills.severed.take(), fills.starved.take()) {
+            (Some((filled, nets)), _) => stitch(plan, base, inputs, log, &filled, &nets, rules, job)?,
+            (None, Some((filled, starved))) => thermals(plan, base, inputs, log, &filled, &starved, rules, job)?,
+            (None, None) => None,
+        };
+        log.extend(entry);
+        return Ok(true);
+    }
+    let stitched: BTreeSet<usize> = found.iter().map(|&(at, _)| at).filter(|&at| log[at].of.is_empty()).collect();
+    for &at in stitched.iter().rev() {
+        log.remove(at);
+    }
+    Ok(!stitched.is_empty())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn thermals(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], filled: &Board, starved: &[(V2, PcbLayerId, i32)], rules: &RefCell<Spec>, job: &Job) -> Result<Option<Entry>, CommandError> {
+    if !plan.vias {
         return Ok(None);
     }
-    Ok(Some(Entry { of: Vec::new(), changes: placed, narrowed: None }))
+    let data = ConnectivityData::build(&mut filled.clone());
+    let items = &data.algo.list.items;
+    let mut placer = Placer::new(plan, base, inputs, log, rules)?;
+    let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
+    for &(at, layer, net) in starved {
+        if job.cancelled() {
+            return Ok(None);
+        }
+        let island = |item: &CnItem| (item.valid() && item.net() == net).then_some(()).and(item.zone.as_ref()).map(|fill| Island { layer: item.board_layer(), fill: fill.clone() });
+        let lows: Vec<Island> = items.iter().filter_map(island).filter(|low| low.layer == layer && low.fill.contains_point(at)).collect();
+        let highs: Vec<Island> = items.iter().filter(|item| item.board_layer() != layer && !item.has_single_connection(items)).filter_map(island).collect();
+        let outcome = if lows.is_empty() { "no_island" } else if placer.via(net, layer, &[at], &lows, &highs) { "placed" } else { "no_site" };
+        *tally.entry(outcome).or_default() += 1;
+    }
+    eprintln!("THERMALS {:?}", tally);
+    Ok(entry(placer.placed))
 }
 
 pub(in crate::core) fn zones_of(board: &Board, log: &[Entry]) -> Vec<u32> {
