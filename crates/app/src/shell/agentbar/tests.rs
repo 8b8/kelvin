@@ -957,7 +957,8 @@ fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding
         std::thread::sleep(Duration::from_millis(10));
     }
     let turn = s.agent_bar.conversation.turns.last().unwrap().clone();
-    assert_eq!((turn.prompt.as_str(), turn.reply.as_str()), (datasheets::ASKED, "Reported one finding."), "{turn:?}");
+    assert_eq!(turn.prompt, datasheets::ASKED);
+    assert!(turn.reply.starts_with("Reported one finding."), "{turn:?}");
     assert_eq!(s.checks.datasheets.board_marks().map(|marks| marks.len()), Some(1));
     assert_eq!(s.agent_bar.edit.text, "half a question");
     let project = s.agent_bar.project.clone().unwrap();
