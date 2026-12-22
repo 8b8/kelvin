@@ -14,7 +14,7 @@ use kelvin_engine::project::backup::AutoBackup;
 use kelvin_engine::project::platform::{LocalTime, local_time};
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::common_settings::new_common_settings;
-use kelvin_engine::vcs::{AUTOSAVE_BASELINE as BASELINE, AutosaveBlobs as Stored, HistoryConfig, HistoryFileData, HistoryManager, LocalHistory, RecoveryOffer, SaveJournal, autosave_snapshot as snapshot, autosave_write as write, project_file_names, relative_to_project as relative_to};
+use kelvin_engine::vcs::{AUTOSAVE_BASELINE as BASELINE, AutosaveBlobs as Stored, HistoryConfig, HistoryFileData, HistoryManager, LocalHistory, RecoveryOffer, SaveJournal, autosave_snapshot as snapshot, autosave_write as write, commit_save_under_draft, project_file_names, relative_to_project as relative_to};
 use crate::shell::feedback::Kind;
 pub use kelvin_engine::vcs::restore_autosave_files as restore;
 
@@ -285,7 +285,7 @@ fn project_state_files(engine: &Engine) -> Vec<PathBuf> {
     project.chain(engine.design().drc_rules_file()).chain(tables).collect()
 }
 
-fn commit_save(dir: &Path, config: HistoryConfig, sources: Vec<PathBuf>, not_written: Vec<PathBuf>, baseline: Option<JoinHandle<Stored>>, tags: &[(&str, &str)]) -> bool {
+fn commit_save(dir: &Path, config: HistoryConfig, sources: Vec<PathBuf>, not_written: Vec<PathBuf>, baseline: Option<JoinHandle<Stored>>, tags: &[(&str, &str)], draft: Option<(kelvin_engine::vcs::AutosaveSnapshot, &[String])>) -> bool {
     let history = LocalHistory::with_config(dir, config.clone());
     if let Some(as_opened) = stored(baseline) {
         if !history.mark_as_saved(as_opened.clone(), &[], BASELINE) {
@@ -306,9 +306,15 @@ fn commit_save(dir: &Path, config: HistoryConfig, sources: Vec<PathBuf>, not_wri
     };
     manager.register_saver(1, Box::new(saver), Default::default());
     let Some(((title, tag), more)) = tags.split_first().map(|(first, more)| (*first, more)) else { return false };
-    let committed = manager.run_registered_savers_and_commit(title, tag);
+    let marked = match draft {
+        Some((draft, files_at_open)) => commit_save_under_draft(&mut manager, tags, draft, files_at_open),
+        None => {
+            let committed = manager.run_registered_savers_and_commit(title, tag);
+            let history = LocalHistory::with_config(dir, config.clone());
+            committed && more.iter().all(|(_, tag)| history.tag_save(tag))
+        }
+    };
     let history = LocalHistory::with_config(dir, config);
-    let marked = committed && more.iter().all(|(_, tag)| history.tag_save(tag));
     if marked {
         manager.wait_for_pending_save();
         history.drop_save_journal();
@@ -545,7 +551,12 @@ impl State {
             if let Some(title) = &agent_title {
                 tags[0].0 = title;
             }
-            let committed = commit_save(&dir, config.clone(), history_files, not_written, baseline, &tags);
+            let (draft, unsaved) = match unsaved {
+                Some(snapshot) if !snapshot.files.is_empty() => (Some(snapshot), None),
+                other => (None, other),
+            };
+            let draft = draft.map(|snapshot| (snapshot, &files_at_open[..]));
+            let committed = commit_save(&dir, config.clone(), history_files, not_written, baseline, &tags, draft);
             #[cfg(test)]
             if kill_point::stops_before_the_unsaved_draft(&dir) {
                 return committed;
@@ -611,6 +622,13 @@ impl State {
         Poll::Pending
     }
 
+    pub(crate) fn wait_for_the_history(&mut self) {
+        self.autosave.finish();
+        if let Some(engine) = self.engine.as_mut() {
+            engine.wait_for_first_save_backup();
+        }
+    }
+
     pub fn close_autosave(&mut self, keep_unsaved: bool) {
         self.autosave.finish();
         let Some(engine) = self.engine.as_mut() else { return };
@@ -624,6 +642,9 @@ impl State {
         let history = LocalHistory::with_config(&engine.design().dir, config);
         let discarded: Vec<PathBuf> = engine.modified().iter().filter(|doc| matches!(doc, DocId::Screen(_) | DocId::Board)).map(|&doc| engine.design().file(doc).to_path_buf()).collect();
         HistoryManager::new(history.clone()).remove_autosave_files_of(&discarded);
+        if self.engine.as_ref().is_some_and(|engine| crate::shell::workspace::another_tab_holds(self, &engine.design().dir)) {
+            return;
+        }
         history.close_project(AutoBackup::load().limit_total_size);
         if history.recovery_offer().is_some() {
             history.mark_the_files_on_disk_as_saved(BASELINE);
@@ -646,6 +667,9 @@ impl State {
     pub fn check_autosave(&mut self, directory: &Path, then: impl FnOnce(&mut State, bool) + 'static) {
         self.autosave.finish();
         self.autosave.checking = None;
+        if crate::shell::workspace::another_tab_holds(self, directory) {
+            return then(self, false);
+        }
         let config = self.autosave.config();
         if self.waker.is_none() || rune::is_headless() {
             let found = look_for_a_crash(config, directory);

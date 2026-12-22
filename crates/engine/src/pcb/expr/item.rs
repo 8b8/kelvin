@@ -32,6 +32,8 @@ pub enum ItemId {
     Point(u32),
 }
 
+const BOARD_AS_PARENT: &str = "00000000-0000-0000-0000-000000000000";
+
 impl ItemId {
     pub fn parent_footprint(self) -> Option<usize> {
         match self {
@@ -79,6 +81,7 @@ impl ItemId {
             has_board: true,
             legacy_teardrops: board.legacy_teardrops,
             in_footprint: self.parent_footprint().is_some(),
+            parent: self.parent_footprint().map_or(BOARD_AS_PARENT, |footprint| board.footprints[footprint].reference()),
             copper_layer_count: board.copper_layer_count,
             enabled_layers: board.enabled_layers,
             ..Cx::default()
@@ -306,7 +309,12 @@ pub fn each_footprint_item(board: &Board, index: usize, add: &mut impl FnMut(Ite
     extend(&mut *add, (0..fp.groups.len() as u32).map(|group| ItemId::FpGroup { footprint, group }));
 }
 
-pub fn each_item(board: &Board, add: &mut impl FnMut(ItemId)) {
+pub fn each_board_item(board: &Board, add: &mut impl FnMut(ItemId)) {
+    each_drawn_item(board, add);
+    each_grouping_item(board, add);
+}
+
+fn each_drawn_item(board: &Board, add: &mut impl FnMut(ItemId)) {
     (0..board.tracks.len() as u32).map(ItemId::Track).for_each(&mut *add);
     for (i, drawing) in board.drawings.iter().enumerate() {
         add(ItemId::Drawing(i as u32));
@@ -315,12 +323,20 @@ pub fn each_item(board: &Board, add: &mut impl FnMut(ItemId)) {
         }
     }
     extend(&mut *add, (0..board.zones.len() as u32).map(ItemId::Zone));
-    for i in 0..board.footprints.len() {
-        each_footprint_item(board, i, add);
-    }
+}
+
+fn each_grouping_item(board: &Board, add: &mut impl FnMut(ItemId)) {
     extend(&mut *add, (0..board.groups.len() as u32).map(ItemId::Group));
     extend(&mut *add, (0..board.generators.len() as u32).map(ItemId::Generator));
     extend(&mut *add, (0..board.points.len() as u32).map(ItemId::Point));
+}
+
+pub fn each_item(board: &Board, add: &mut impl FnMut(ItemId)) {
+    each_drawn_item(board, add);
+    for i in 0..board.footprints.len() {
+        each_footprint_item(board, i, add);
+    }
+    each_grouping_item(board, add);
 }
 
 pub fn all_items(board: &Board) -> Vec<ItemId> {

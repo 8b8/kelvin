@@ -142,3 +142,72 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - 22:31 Astra on attach-sim r9 (5667034cc7): DO NOT MERGE, 6 blockers, 6 majors, 1 verification gap. The orchestrator wrote fixes for all of them; compile, tests and mutants next, then a fresh review.
 - 22:31 Cleanup on the owner's word: every merged local branch and worktree removed (68 refs listed in ~/kelvin-build/022/deleted-branches-2026-12-21.txt), origin/fix/3d-camera-frames and origin/ui/porcelain deleted, PC lane snapshots deleted (list: C:/kelvin-build/v02-refs-2026-12-21.txt), ~/kelvin-build/target-install, the 0.2.1 test app and the published copies in release-0.2.0 deleted (previous/ and the records kept). Left: main and 022-attach-sim-r9.
 - 22:31 Open PRs: #44 (AI terminal workspace; based 1,040 commits behind main, removes approval prompts) and #35 (imgbot).
+- 23:50 Astra r10 on attach-sim r9 (63472e5470): DO NOT MERGE, 3 of 13 round-9 findings closed, 8 blockers, 6 majors (review/astra-r10.md). Recommendation to the owner: ship 0.2.2 without the branch; attached simulation stays refused as in 0.2.1. The branch stays, parked. Before parking: worker keeps staged libraries (b18caf135d..63472e5470), engine filter 479/0 before that fix, all source gates 0; rerun with the fix running, r9 mutants not run.
+- 23:50 Release tests on main: first_picture had an outdated canvas size (fixed in 73909e5461, rerun open); timing failures under load to rerun alone; the ratsnest undo-move failure is the bounded wait RATSNEST_WAIT on a loaded PC by reading, rerun alone open.
+
+## 2026-12-22: 0.2.2 ships without attach simulation (owner's word); new issues and PRs
+
+- Incremental DRC was not exact: the full release sweep found 29 of 22,958 edits that differ from a full check, on issue6260, issue6945, zone_refill_cascading_islands and zone_refill_convergence_limit (the earlier sweeps were capped per board). Causes: a zone was not refilled when far copper of its net changed; a courtyard rule was not run again for the other part. Fixed in 9b875ab555 with two scenario tests that fail on the old code; the TLA+ model has the case now (77757b5bdc). The four boards: 929 edits, 0 mismatches. Full corpus rerun: `~/kelvin-build/022-sweep-full.log`.
+- Speed cost: an edit to a track on a net with more than four copper zones (GND on jetson has 16) now takes a full check. Vias and most part moves there did already.
+- #51 fixed in 9b875ab555: five `A.Parent` rules on pic_programmer give the counts of kicad-cli.
+- #46, #47, #48: not reproduced on NVIDIA, Intel or WARP without a window (branch 022-issues46-48, report only). Needs GPU, driver and log from the reporter.
+- #49, #50: lane 022-issues49-50 at work.
+- PR #55 (fixes #54): 10 optimize tests pass; pic_programmer, ecc83 and StickHub keep KiCad's DRC counts, video gets 1 more track_dangling warning. interf_u is still refused, for a starved thermal that main has too.
+- PR #56 (agent chat sidebar): agentbar tests 31 of 31 on the PC; no remote images. PR #57 (several layouts per schematic): `the_editor_switch_never_overlaps_the_title_or_the_right_cluster` fails (off centre at 960 px).
+
+## 2026-12-22, PRs and issues
+
+- #55 merged (c128c55d52), #54 closed by it. #49 and #50 merged (6a3e802a52), the shared-theme deviation is decided.
+- #56: restyled on the contributor's branch, pushed as ef594d385f. Merge only after the owner has seen it. App suite 1498 passed, 1 failed under load (`practice_tests::an_agent_that_attached_before_the_tour...`), 3 of 3 passes alone.
+- #57: lane 022-pr57-layouts still works on it (seat-app3); then review, push to `pvelesko:feature/pcb-layouts-pr`, merge.
+- GitHub answers posted on #46 to #53, #55 and #56. #46 to #48 wait for the reporter's GPU details. #52 and #53 are accepted for the release after 0.2.2.
+
+## 2026-12-22 12:30: chat and layouts clicked through by hand on the Mac mini
+
+- #56 and #57 are on main (dc4d581136, 8cfd77fef2). Both were driven live on macOS with a stand-in agent that makes real Kelvin calls (rig: `~/kelvin-build/022/live`). Fixes: branch 022-live-fixes, commit 5b5ac2c4ef.
+- Found and fixed: keyboard focus lost after opening, moving or stopping the chat (typing ran board shortcuts); a dead agent left "reading the design" on screen; the chat closed on every layout, tab or project switch and after a restart; Undo did not reach the board from the empty chat field; Try again only refilled the field and dropped the draft; steps showed raw tool parameters; a divider double-click did not reset the width; on macOS Cmd+A did nothing in text fields on an empty board; the zoom button jumped out of line on a title change.
+- Layouts checked on disk: copy, empty, switch with Save and with Discard, rename, delete of an open, a closed and the schematic's own layout. No file lost; the schematic's hash never changed.
+- Tests: app suite 1,513 passed, 1 failed (the practice_tests load flake, passes in the 182-test rerun). Source gates 0. All four new tests fail with their fix undone.
+- Not driven live: a real Claude or Codex agent, Windows, Linux.
+- Incremental DRC: the full sweep (300 boards, 23,553 edits) and the long sweep (23,069 edits) have 0 mismatches. Open: the four boards over 6 MB.
+
+## 2026-12-22 14:40: final check on main before 0.2.2
+
+- Code at 481a2c4e21: workspace check, source gates and settings gates 0 problems, network-check 0 attempts. No test failed: engine 3,313, ax 300, cli 212, api 67, plugins 464, render 94, launcher 7, app 1,545, xtask 144. `comments` and `file-size` failed once while drive C was full and passed on the rerun.
+- Incremental DRC on the four boards over 6 MB: 94 edits, 0 mismatches. Only 12 of them (all on jetson) used the shortcut; the other 82 fell back to a full check (ManyZones, CappedBefore, RulesReadPlaces, OutsideChanged, NoBase). Do not advertise faster DRC on boards of this size.
+- Router fuzz tests pass (1900 of 1900 and 611 of 622 routed, no added violation).
+- Timing, open: `what_the_frame_thread_waits_for_on_the_jetson_board` misses its 0.1 ms target (select all about 255 ms) and `finished_calls_do_not_wait_for_more_input` misses its limit on a busy PC. A comparison with 0.2.1 (`~/kelvin-build/022-ab.sh`) runs; it does not hold the release.
+- Next: the owner's go. Then version, packages, signature, `docs/release/live-update-test-0.2.2.md`, publish.
+
+## 2026-12-22 16:55: issues #58 to #62 and #65, and the recovery bug
+
+- Fixed on main (e5e390c8a1, 26b9fd0cf6): #58 mirrored text on hidden layers, #59 exclusions with a comment, #60 `FOOTPRINT.Models()`, #61 the error for a wrong `accept`, #62 rule areas that share an id, #65 no start on Linux drivers without a conformance version.
+- `drc-compare`: 301 boards equal, 0 different, 6 without an oracle. The new tests of #58 and #62 each fail with their fix undone.
+- #65: shown on WSL with lavapipe made to report conformance version 0. Unfixed: the reporter's error. Fixed: the window opens and draws. Not tried on a real Haswell GPU; the reporter must confirm.
+- #60: the 198 models of One-Air-Max equal KiCad's except for the sign of zero, which the API message drops.
+- Recovery bug (partial save buries the draft): reviewed and merged (21c9afa937). Its tests ran on Windows only.
+- Timing against 0.2.1, interleaved on a busy PC: no regression found. Both versions miss the same two targets.
+- #67 (a bus member split in the netlist for one sheet order): PR #68 of jotego reviewed and merged, with a deviations entry; KiCad 10.0.9 has the same fault in some runs.
+- After 0.2.2: PRs #63 and #64 (the owner's decision), PR #66 (autoroute layers, skimmed, looks sound), #52, attach simulation, and two older faults that only the save model shows: a restore killed between two writes after a failed save can make a bad next offer; on Unix a crash between the baseline commit and its tag can leave a mark over old content.
+- Running: the full check on main, `~/kelvin-build/022-final-gate3.log`. The old script compiled the engine once for each `cargo test -p` (other features each time); `022-gate-fast.sh` builds the workspace once and also runs the netlist, ERC and pcbnew comparisons.
+
+## 2026-12-22 19:45: 0.2.2 is released
+
+- The owner gave the go ("yeah sure. do that."). Tag `v0.2.2` = cca9dd16b2, the commit that the packages were built from and name. Release: https://github.com/hridaya423/kelvin/releases/tag/v0.2.2 (three packages, `SHA256SUMS`, `SHA256SUMS.sig`; the signature was verified with OpenSSL and GitHub shows the same hashes).
+- After the tag, on main: one test that used 0.2.2 as "a version without a list" (ed98eca28b), and the README, notes, manual and site for 0.2.2.
+- Update from a clean 0.2.1 through `kelvin update --install`, on macOS, Windows and Linux (WSL): passed from a folder before publishing, and from GitHub after. A changed `SHA256SUMS` and an unapproved folder were refused, project files were unchanged, and the first frame was marked on Windows and Linux.
+- Not tested: the update card and "Restart now" clicked by hand. On macOS 27.0.1 the published app started hidden on the mini and stayed up for 18 s without a crash; its window was not looked at.
+- Closed with a reply: #49, #50, #51, #58, #59, #60, #61, #62. #65 stays open and asks the reporter to try 0.2.2.
+- The site is deployed with the 0.2.2 downloads.
+- MCP registry: the owner said yes. The three 0.2.2 bundles are on the release (each one started on its own system, opened a board and searched the library), and the registry lists 0.2.2 as the latest since 19:48.
+
+## After 0.2.2: contributor PRs and new issues (2026-12-22, 22:25)
+
+On `main`, for the release after 0.2.2 (no release without the owner's word):
+
+- #63, #64 (`pcb stitch --along area`, `--keep-away NET=MM`) and #66 (`pcb autoroute --layers`), all by the same contributor. KiCad's DRC on StickHub: 0 violations in every stitch mode. Autoroute on `kit-dev-coldfire-xilinx_5213`, 4 nets stripped: with the outer layers named, the inner layers gain no track (92 and 422 before and after); no new violation.
+- #69, #70 (`board.route_diff_pair` with waypoints): a stale head counted as a fit, and the length counted merged tracks twice. The #69 test uses the reporter's board; both tests were seen to fail without the fix.
+- #48, the black flecks only: on Intel UHD 770 (driver 31.0.101.4255) a cleared multisampled depth reads back as old memory in a shader. Studio now draws the far depth, and `depth_at` takes impossible values for the background. 40 of 40 runs of Studio, Classic, Studio give one picture; before, the flecks came in about 2 of 12 runs of one batch and 3 of 4 of another. NVIDIA is equal pixel for pixel. The shader clamps and `DiscardResource` before the resolve were tried first and did not help.
+- 21 images of ImgBot's #35, checked pixel for pixel. The rest of #35 is left out: it rewrites test images that are malformed on purpose.
+
+Open: the blank view, the dark Classic view, the patches and the stray pixels of #46 to #48 are not reproduced. `--max-seconds` of `pcb autoroute` limits the search only: 0.2.2 ran 422 s with a limit of 60 s on 25 stripped nets, because the check and repair rounds have no limit without `Job::bound`, which the command line does not set.
