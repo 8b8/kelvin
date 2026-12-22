@@ -70,7 +70,7 @@ impl State {
             modes.push((chip, "Esc clears".to_owned()));
         }
         if self.ui.view == View::Board && self.xray_open() {
-            modes.push(("X-ray".to_owned(), "Esc closes".to_owned()));
+            modes.push(("X-ray".to_owned(), if self.xray.stale { "Out of date" } else { "Esc closes" }.to_owned()));
         }
         match self.tools.active {
             Some(Active::Probe) => modes.push(("Probe".to_owned(), "Esc exits".to_owned())),

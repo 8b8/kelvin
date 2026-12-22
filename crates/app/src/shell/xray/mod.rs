@@ -64,7 +64,7 @@ pub struct XrayState {
     copper: u64,
     unfilled: usize,
     seen: Option<Stamp>,
-    stale: bool,
+    pub(in crate::shell) stale: bool,
     picked: Vec<Kiid>,
     painted: Vec<Handle>,
     painted_as: Option<Painted>,

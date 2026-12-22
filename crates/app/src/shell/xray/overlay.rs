@@ -9,6 +9,7 @@ use crate::theme::{radius, space, step, text as ty};
 const TAG_W: f32 = 240.0;
 const MARK: f32 = 18.0;
 const READ_LIFT: f32 = 34.0;
+const MOST_TAGS: usize = 6;
 
 fn on_screen(s: &State, at: [f64; 2]) -> Option<[f32; 2]> {
     let canvas = &s.canvases[BOARD];
@@ -20,7 +21,8 @@ fn on_screen(s: &State, at: [f64; 2]) -> Option<[f32; 2]> {
 fn pill(s: &State, key: &str, label: String, [x, y]: [f32; 2]) -> El {
     let c = &s.theme.c;
     let body = row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::TIP).fill(c.ink).child(text(label.clone()).font(ty::FIGURE).color(c.ground));
-    row().key(key.to_string()).pin(Some((x - TAG_W / 2.0).max(0.0)), Some(y.max(0.0)), None, None).w(TAG_W).justify_center().label(label).child(body)
+    let widest = (s.canvases[BOARD].viewport()[0] as f32 - TAG_W * 0.75).max(0.0);
+    row().key(key.to_string()).pin(Some((x - TAG_W / 2.0).clamp(0.0, widest)), Some(y.max(0.0)), None, None).w(TAG_W).justify_center().label(label).child(body)
 }
 
 fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Vec<El> {
@@ -37,7 +39,7 @@ fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Vec<E
 }
 
 fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Vec<El> {
-    let label = format!("{} \u{b7} {}", candidate.part, candidate.net.trim_start_matches('/'));
+    let label = format!("{} \u{b7} {}", candidate.part, super::panel::net_name(&candidate.net));
     let mut out = mark(s, &format!("xray-source-{index}"), label, candidate.at, !chosen && index % 2 == 1);
     if let Some(tag) = out.pop() {
         out.push(tag.cursor(Cursor::Pointer).on_press(move |s: &mut State| s.choose_supply(index)));
@@ -52,7 +54,7 @@ fn readout(s: &State) -> Option<El> {
     let at = canvas.world_at(point);
     let (value, patch) = picture.value_at(at, PcbLayerId(s.doc.active_layer.0.into()))?;
     let c = &s.theme.c;
-    let net = patch.net.trim_start_matches('/');
+    let net = super::panel::net_name(&patch.net);
     let said = match (picture.unit, s.xray.measured()) {
         (super::picture::Unit::Celsius, _) => format!("{} on {}", picture.unit.say(value), patch.layer_name),
         (_, true) => format!("{} lost, {net} on {}", picture.unit.say(value), patch.layer_name),
@@ -80,7 +82,10 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
     let mut out = Vec::new();
     if let Some(asking) = &s.xray.asking {
         for (index, candidate) in asking.candidates.iter().enumerate() {
-            out.extend(choice(s, index, candidate, asking.chosen == Some(index)));
+            let chosen = asking.chosen == Some(index);
+            if chosen || (candidate.likely && index < MOST_TAGS) {
+                out.extend(choice(s, index, candidate, chosen));
+            }
         }
         return out;
     }

@@ -5,7 +5,7 @@ use rune::Color;
 use super::picture::{Picture, Unit};
 
 pub(super) const BINS: usize = 48;
-const HEAT_COVER: f32 = 0.86;
+const HEAT_COVER: f32 = 0.75;
 const VEIL_FROM: f32 = 0.3;
 
 pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
@@ -17,7 +17,7 @@ pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
 pub(super) fn paint(scene: &mut Scene, picture: &Picture, ramp: &[Color; 4], on_top: PcbLayerId) -> Vec<Handle> {
     let order = picture.draw_order(on_top);
     let cover = |share: f64| match picture.unit {
-        Unit::Celsius => HEAT_COVER,
+        Unit::Celsius => VEIL_FROM + (HEAT_COVER - VEIL_FROM) * share as f32,
         Unit::Millivolts if picture.veiled => VEIL_FROM + (1.0 - VEIL_FROM) * share as f32,
         Unit::Millivolts => 1.0,
     };

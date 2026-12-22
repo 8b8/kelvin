@@ -6,6 +6,7 @@ use kelvin_engine::xray::{Load, PinRef, Setup, Supply, guess_setup};
 
 pub(super) const CHOSEN: &str = "chosen in X-ray";
 const GUESSED_AMPS: f64 = 0.01;
+const SMALL_CONNECTOR: usize = 4;
 const MOST_CANDIDATES: usize = 12;
 
 #[derive(Clone)]
@@ -15,6 +16,7 @@ pub(super) struct Candidate {
     pub net: String,
     pub volts: Option<f64>,
     pub at: [i32; 2],
+    pub likely: bool,
 }
 
 fn short(net: &str) -> String {
@@ -50,8 +52,12 @@ fn letters(footprint: &Footprint) -> String {
     footprint.reference().chars().take_while(char::is_ascii_alphabetic).collect()
 }
 
+pub(super) fn names_a_connector(reference: &str) -> bool {
+    matches!(reference.trim_end_matches(|c: char| c.is_ascii_digit()), "J" | "P" | "CN" | "USB" | "X" | "BT" | "CON")
+}
+
 fn connector(footprint: &Footprint) -> bool {
-    matches!(letters(footprint).as_str(), "J" | "P" | "CN" | "USB" | "X" | "BT" | "CON")
+    names_a_connector(footprint.reference())
 }
 
 fn pads_by_net<'a>(board: &'a Board, footprint: &'a Footprint) -> BTreeMap<&'a str, Vec<(&'a str, [i32; 2])>> {
@@ -69,21 +75,21 @@ pub(super) fn candidate(board: &Board, footprint: &Footprint, net: &str) -> Opti
     let part = footprint.reference().to_string();
     let numbers: BTreeSet<&str> = pads.iter().map(|(number, _)| *number).collect();
     let pins = numbers.into_iter().map(|number| PinRef::new(&part, number)).collect();
-    Some(Candidate { part, pins, net: net.to_string(), volts: volts_named(net), at })
+    let likely = looks_like_power(net) || footprint.pads.len() <= SMALL_CONNECTOR;
+    Some(Candidate { part, pins, net: net.to_string(), volts: volts_named(net), at, likely })
 }
 
 pub(super) fn candidates(board: &Board) -> Vec<Candidate> {
-    let mut found: Vec<(bool, usize, Candidate)> = board
+    let mut found: Vec<(bool, bool, usize, Candidate)> = board
         .footprints
         .iter()
         .filter(|footprint| connector(footprint))
         .flat_map(|footprint| {
-            pads_by_net(board, footprint).keys().filter_map(|net| candidate(board, footprint, net)).collect::<Vec<_>>()
+            pads_by_net(board, footprint).keys().filter_map(|net| candidate(board, footprint, net)).map(|found| (looks_like_power(&found.net), found.likely, footprint.pads.len(), found)).collect::<Vec<_>>()
         })
-        .map(|found| (looks_like_power(&found.net), found.pins.len(), found))
         .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then_with(|| a.2.part.cmp(&b.2.part)).then_with(|| a.2.net.cmp(&b.2.net)));
-    found.into_iter().map(|(_, _, candidate)| candidate).take(MOST_CANDIDATES).collect()
+    found.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)).then_with(|| a.3.part.cmp(&b.3.part)).then_with(|| a.3.net.cmp(&b.3.net)));
+    found.into_iter().map(|(_, _, _, candidate)| candidate).take(MOST_CANDIDATES).collect()
 }
 
 fn chosen_nets(board: &Board, setup: &Setup) -> BTreeSet<String> {

@@ -183,19 +183,24 @@ pub(super) fn board_picture(dc: &DcResult, setup: &Setup) -> Picture {
 pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> PcbLayerId) -> Picture {
     let peak = &thermal.peak;
     let found = thermal.layers.iter().find(|layer| layer.layer == peak.layer).or_else(|| thermal.layers.first());
-    let (mut points, mut triangles, mut values) = (Vec::new(), Vec::new(), Vec::new());
     let mut patches = Vec::new();
     if let Some(layer) = found {
         let columns = thermal.x_edges.len().saturating_sub(1);
+        let across = thermal.x_edges.len();
+        let points: Vec<[i32; 2]> = thermal.y_edges.iter().flat_map(|&y| thermal.x_edges.iter().map(move |&x| [x, y])).collect();
+        let mut sums = vec![(0.0, 0u32); points.len()];
+        let mut triangles = Vec::new();
         for (index, cell) in layer.celsius.iter().enumerate() {
             let Some(celsius) = *cell else { continue };
-            let (column, row) = (index % columns, index / columns);
-            let (x0, x1, y0, y1) = (thermal.x_edges[column], thermal.x_edges[column + 1], thermal.y_edges[row], thermal.y_edges[row + 1]);
-            let first = points.len() as u32;
-            points.extend([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
-            values.extend([f64::from(celsius); 4]);
-            triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+            let first = index / columns * across + index % columns;
+            let [a, b, c, d] = [first, first + 1, first + across + 1, first + across];
+            for corner in [a, b, c, d] {
+                sums[corner].0 += f64::from(celsius);
+                sums[corner].1 += 1;
+            }
+            triangles.extend([[a, b, c], [a, c, d]].map(|t| t.map(|corner| corner as u32)));
         }
+        let values = sums.iter().map(|&(sum, count)| sum / f64::from(count.max(1))).collect();
         patches.push(Patch::new(layer_of(&layer.layer), layer.layer.clone(), String::new(), points, triangles, values));
     }
     let room = ThermalOptions::default().ambient_c;

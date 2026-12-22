@@ -9,6 +9,7 @@ use super::answers::{amps_of, current_given};
 use super::paint::ramp_at;
 use super::picture::Unit;
 use super::solve::Failure;
+use super::supply::names_a_connector;
 use crate::theme::{Colors, kit, radius, space, step, text as ty};
 
 const LEGEND_STEPS: usize = 32;
@@ -16,8 +17,8 @@ const LEGEND_H: f32 = 8.0;
 const AMOUNT_W: f32 = 96.0;
 const LARGE_BOARD: usize = 600;
 
-fn net_name(net: &str) -> &str {
-    net.trim_start_matches('/')
+pub(super) fn net_name(net: &str) -> String {
+    net.rsplit('/').next().unwrap_or(net).replace("{slash}", "/")
 }
 
 fn lost_per_100ma(route: &Route) -> String {
@@ -57,7 +58,7 @@ fn verdict(report: &Report, first: usize) -> Option<(String, String, Option<[i32
     if report.measured {
         let worst = report.worst.as_ref()?;
         let route = report.paths.iter().find(|path| path.pins.contains(&worst.pin) && path.net == worst.net);
-        let said = format!("{} gets {} less than its supply gives, the worst on this board.", worst.pin, Unit::Millivolts.say(worst.drop.unwrap_or(0.0).abs() * 1e3));
+        let said = format!("{} pin {} gets {} less than its supply gives, the worst on this board.", worst.pin.reference, worst.pin.pad, Unit::Millivolts.say(worst.drop.unwrap_or(0.0).abs() * 1e3));
         let reason = route.map_or_else(String::new, narrowest_said);
         return Some((said, reason, route.and_then(|path| path.narrowest.as_ref()).map(|narrow| narrow.at)));
     }
@@ -190,7 +191,7 @@ fn chip_row(s: &State, c: &Colors, index: usize, route: &Route, measured: Option
             s.xray_pick(index);
         })
         .child(text(route.part.clone()).font(if picked { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink))
-        .child(text(net_name(&route.net).to_string()).font(ty::LABEL).color(c.ink_muted).shrink().min_w(0.0).truncate())
+        .child(text(net_name(&route.net)).font(ty::LABEL).color(c.ink_muted).shrink().min_w(0.0).truncate())
         .child(el().grow(1.0))
         .child(text(amount).font(ty::FIGURE).color(c.ink))
 }
@@ -248,6 +249,34 @@ fn basis(s: &State, c: &Colors, report: &Report) -> El {
         .child(line("Give every current to see the real voltage drop and temperatures over the whole board.".to_string(), c))
 }
 
+fn supplies(s: &State, k: &Kit, c: &Colors) -> El {
+    let Some(base) = s.xray.base.as_ref() else { return el() };
+    let said = |guessed: bool| {
+        let fed: Vec<_> = base
+            .setup
+            .supplies
+            .iter()
+            .filter(|supply| supply.guessed.is_some() == guessed && supply.volts > 0.0)
+            .filter_map(|supply| supply.pins.first().map(|pin| (pin, supply.volts)))
+            .collect();
+        let from_outside = !guessed && fed.iter().any(|(pin, _)| names_a_connector(&pin.reference));
+        let found: Vec<String> = fed
+            .iter()
+            .filter(|(pin, _)| !from_outside || names_a_connector(&pin.reference))
+            .map(|(pin, volts)| format!("{} ({volts} V)", pin.reference))
+            .collect();
+        (!found.is_empty()).then(|| found.join(", "))
+    };
+    let mut body = col().key("xray-supplies").gap(step::S1);
+    if let Some(found) = said(false) {
+        body = body.child(line(format!("Power comes in at {found}."), c));
+    }
+    if let Some(found) = said(true) {
+        body = body.child(state_line(c, hollow(c), &format!("Assumed: power comes in at {found}")));
+    }
+    body.child(row().child(plain_button(k, "xray-add-supply", "Power comes in somewhere else", |s| s.ask_supply())))
+}
+
 fn message(k: &Kit, c: &Colors, title: &str, detail: String, action: Option<(&str, fn(&mut State))>) -> El {
     let mut body = col().key("xray-message").gap(step::S2).px(step::S4).py(step::S4).role("status").child(text(title.to_string()).font(ty::BODY_STRONG).color(c.ink).wrap()).child(line(detail, c));
     if let Some((label, run)) = action {
@@ -285,7 +314,7 @@ fn results(s: &State, k: &Kit, c: &Colors) -> El {
     if report.paths.is_empty() {
         return message(k, c, "No chip draws current", "X-ray found a supply but nothing that takes current from it, so there is no path to show.".to_string(), None);
     }
-    let mut head = col().gap(step::S3).px(step::S4).py(step::S3).children(notices(s, k, c)).child(basis(s, c, report));
+    let mut head = col().gap(step::S3).px(step::S4).py(step::S3).children(notices(s, k, c)).child(basis(s, c, report)).child(supplies(s, k, c));
     let first = base.order.first().copied().unwrap_or(0);
     if let Some((said, reason, at)) = verdict(report, first) {
         let mut block = col()
@@ -309,7 +338,14 @@ fn results(s: &State, k: &Kit, c: &Colors) -> El {
             .child(text(said).font(ty::BODY_STRONG).color(c.ink).wrap())
             .child(line(reason, c));
         if at.is_some() {
-            block = block.child(text("Show me").font(ty::LABEL_STRONG).color(c.ink));
+            block = block.child(row().child(plain_button(k, "xray-show-worst", "Show me", move |s| {
+                if !s.xray.measured() {
+                    s.xray_pick(first);
+                }
+                if let Some(at) = at {
+                    s.xray_show(at, true);
+                }
+            })));
         }
         head = head.child(block);
     }
@@ -355,9 +391,8 @@ fn results(s: &State, k: &Kit, c: &Colors) -> El {
             rows = rows.child(details(s, k, c, index, route));
         }
     }
-    let another = row().px(step::S4).child(plain_button(k, "xray-add-supply", "Power comes in somewhere else", |s| s.ask_supply()));
     let foot = line("Counts the copper from each supply to each chip, not the way back through ground.".to_string(), c).px(step::S4).py(step::S3);
-    col().child(head).child(title).child(rows).child(another).child(foot)
+    col().child(head).child(title).child(rows).child(foot)
 }
 
 fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
@@ -375,7 +410,7 @@ fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
     let mut rows = col().key("xray-sources").px(step::S2).role("listbox").label("Where power comes in");
     for (index, candidate) in asking.candidates.iter().enumerate() {
         let picked = asking.chosen == Some(index);
-        let net = net_name(&candidate.net).to_string();
+        let net = net_name(&candidate.net);
         let pins = candidate.pins.iter().map(|pin| pin.pad.as_str()).collect::<Vec<_>>().join(", ");
         rows = rows.child(
             row()
