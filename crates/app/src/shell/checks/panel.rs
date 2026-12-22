@@ -100,7 +100,7 @@ fn segments(s: &State, k: &Kit) -> El {
         (Checker::Design, _) => 0,
         (Checker::Electrical, _) => 1,
     };
-    let names: &[&str] = if crate::ai_switch::on(s) { &["DRC", "ERC", "Parity", "Datasheets"] } else { &["DRC", "ERC", "Parity"] };
+    let names: &[&str] = if crate::ai_switch::on(s) { &["DRC", "ERC", "Parity", "Chips"] } else { &["DRC", "ERC", "Parity"] };
     SegmentedControl::new(names, Some(selected))
         .fit()
         .label("Checker")

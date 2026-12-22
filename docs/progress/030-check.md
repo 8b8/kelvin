@@ -9,7 +9,7 @@ Branch `030-check`, from local `main` at a6b2551f55. Evidence: `~/kelvin-build/0
 | Parts list, checked findings, datasheet folder | `crates/engine/src/datasheet_check/` |
 | Agent calls `kelvin.check.design`, `report`, `findings`, `datasheets` | `crates/plugins/src/check.rs` |
 | `kelvin check parts\|findings\|allow\|dismiss PROJECT` | `crates/ax/src/check.rs` |
-| "Datasheets" tab in Checks | `crates/app/src/shell/checks/datasheets.rs` |
+| "Chips" tab in Checks | `crates/app/src/shell/checks/datasheets.rs` |
 
 A finding is a pin of the existing review sidecar (`<project>.kelvin-review.json`) with a `finding` field. Datasheets are in `.kelvin/datasheets/` with `index.json` (address and SHA-256).
 
@@ -54,12 +54,33 @@ The two findings are invented to show the mechanism. They are not faults of the 
 - A redirect to another host during a download is followed and that host is not listed. Private and numeric addresses are refused before the request, not after a redirect.
 - The in-app agent has no web search. It finds a datasheet from the part's `Datasheet` field or from what it knows. A PDF that the user drops in `.kelvin/datasheets/` can be read by name but is not in the `datasheets()` list.
 
+## REPORT 2: steps 5 and 6, the button (2026-12-22)
+
+Checks has a fourth tab, "Chips" (shown when AI features are on), with one button, "Check datasheets". The tab is not called "Datasheets" because four equal segments leave about 72 pt each and that word was cut to "Datash…".
+
+The button sends the agent the fixed instructions in `datasheet_check::PROMPT` through the same path as the chat bar. Findings appear while it runs, Stop ends it, selecting one moves to the pin on the board or the schematic and shows why, the fix, the datasheet file, page and quote. Dismissing asks for a reason and stays.
+
+Snapshots, scenes `checks-datasheets-*` on a temporary copy of pic_programmer, 1440x900 at scale 2, in `~/kelvin-build/030/check/snaps/`. The findings in them are invented.
+
+| File | Judged |
+| --- | --- |
+| `no-agent.png` | One sentence, "Connect…" and "Look again". No check button. |
+| `ready.png` | The button and one sentence saying that the agent reads the design and datasheets and that it takes a few minutes. |
+| `running.png` | "Checking... 1 finding so far.", the finding, Stop. |
+| `findings.png` | Three findings, the selected one with why, fix, datasheet page and quote; markers on the pins; board dimmed around U3. |
+| `unproven.png` | Orange diamond, "Not proven", and the reason in words. |
+| `stale.png` | "Out of date" and "Run the check again." |
+| `nothing.png` | "The agent reported no problems. That does not mean the board is correct." |
+
+Faults left: "Open datasheet" and "Dismiss…" are stacked text buttons, indented from the text above. Markers show only while the tab is open.
+
+Not tried: a run with a real AI agent (the test uses `tools/agentbar/stand-in-agent.py`), a live click through the running app, the schematic view in a snapshot, dark theme. Stills cannot show motion. "Open datasheet" opens the file in the system viewer, not at the page.
+
 ## Tests
 
-Engine `datasheet_check`: 8 tests. App `checks::datasheets`: 2 tests. Each was run with the behaviour it names broken and failed, then passed restored. Two of the engine tests did not fail at first (folder escape, paging) and were rewritten.
+Engine `datasheet_check`: 8 tests. App `checks::datasheets`: 2 tests, plus one in `agentbar` that runs the check with the stand-in agent. Each was run with the behaviour it names broken and failed, then passed restored. Two of the engine tests did not fail at first (folder escape, paging) and were rewritten.
 
 ## To do
 
-- Step 5: the tab is built; snapshots and screen judgement are next (step 6).
 - Step 7: 20 to 50 real mistakes.
 - Gates: `cargo check --workspace --all-targets`, `xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `agent-text`, `theme-check`, size check.
