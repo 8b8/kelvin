@@ -84,7 +84,11 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
         }
         return out;
     }
-    if let Some(route) = s.xray.route() {
+    if s.xray.heat {
+        if let Some(spot) = s.xray.base.as_ref().and_then(|base| base.report.hottest.as_ref()) {
+            out.extend(mark(s, "xray-warmest", format!("Warmest: {:.0} \u{b0}C", spot.celsius), spot.at, false));
+        }
+    } else if let Some(route) = s.xray.route() {
         if let Some(at) = s.supply_place().filter(|_| !s.xray.measured()) {
             out.extend(mark(s, "xray-supply", "Supply".to_string(), at, false));
         }

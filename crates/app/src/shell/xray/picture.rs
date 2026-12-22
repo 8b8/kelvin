@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::layer::PcbLayerId;
-use kelvin_engine::xray::{DcResult, PinRole, Setup, ThermalResult};
+use kelvin_engine::xray::{DcResult, PinRole, Setup, ThermalOptions, ThermalResult};
 
 const CARRIES: f64 = 1e-4;
 
@@ -91,7 +91,10 @@ pub(super) struct Picture {
     pub low: f64,
     pub high: f64,
     pub unit: Unit,
+    pub veiled: bool,
 }
+
+const WARM_SPAN_C: f64 = 20.0;
 
 impl Picture {
     pub(super) fn share(&self, value: f64) -> f64 {
@@ -139,7 +142,7 @@ pub(super) fn chip_picture(dc: &DcResult) -> Picture {
     let nets = carrying(dc);
     let source = dc.layers.iter().filter(|field| nets.contains(field.net.as_str())).flat_map(|field| field.volts.iter().copied()).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
     let patches = picture_of(dc, &nets, |_, volts| (source - volts) * 1e3);
-    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts }
+    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts, veiled: false }
 }
 
 fn root(parents: &mut HashMap<String, String>, net: &str) -> String {
@@ -174,7 +177,7 @@ pub(super) fn board_picture(dc: &DcResult, setup: &Setup) -> Picture {
     let mut nets = carrying(dc);
     nets.retain(|net| sources.get(*net).is_some_and(|&volts| volts > 0.0));
     let patches = picture_of(dc, &nets, |net, volts| (sources[net] - volts).abs() * 1e3);
-    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts }
+    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts, veiled: true }
 }
 
 pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> PcbLayerId) -> Picture {
@@ -182,7 +185,6 @@ pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> P
     let found = thermal.layers.iter().find(|layer| layer.layer == peak.layer).or_else(|| thermal.layers.first());
     let (mut points, mut triangles, mut values) = (Vec::new(), Vec::new(), Vec::new());
     let mut patches = Vec::new();
-    let mut low = f64::INFINITY;
     if let Some(layer) = found {
         let columns = thermal.x_edges.len().saturating_sub(1);
         for (index, cell) in layer.celsius.iter().enumerate() {
@@ -193,9 +195,9 @@ pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> P
             points.extend([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
             values.extend([f64::from(celsius); 4]);
             triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
-            low = low.min(f64::from(celsius));
         }
         patches.push(Patch::new(layer_of(&layer.layer), layer.layer.clone(), String::new(), points, triangles, values));
     }
-    Picture { patches, low: if low.is_finite() { low } else { 0.0 }, high: peak.celsius, unit: Unit::Celsius }
+    let room = ThermalOptions::default().ambient_c;
+    Picture { patches, low: room, high: peak.celsius.max(room + WARM_SPAN_C), unit: Unit::Celsius, veiled: false }
 }

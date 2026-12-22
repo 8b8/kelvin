@@ -40,7 +40,7 @@ pub(super) fn measured(setup: &Setup) -> bool {
 
 const FILTER_OHMS: f64 = 1.0;
 
-fn through_a_resistor_on_purpose(route: &Route) -> bool {
+pub(super) fn through_a_resistor_on_purpose(route: &Route) -> bool {
     route.through.first().is_some_and(|part| {
         !part.guessed && part.part.trim_end_matches(|c: char| c.is_ascii_digit()) == "R" && part.ohms >= FILTER_OHMS && part.ohms > route.ohms * 0.5
     })

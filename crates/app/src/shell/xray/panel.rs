@@ -126,12 +126,13 @@ fn open_web(s: &mut State, url: String) {
 fn details(s: &State, k: &Kit, c: &Colors, index: usize, route: &Route) -> El {
     let Some(base) = s.xray.base.as_ref() else { return col() };
     let mut body = col().key("xray-details").gap(step::S2).px(space::ROW_PAD).pb(step::S3);
-    if base.report.measured {
+    let said_above = base.order.first() == Some(&index);
+    if base.report.measured && !said_above {
         if let Some(drop) = drop_at(&base.report, route) {
             body = body.child(line(format!("{} gets {} less on {} than the supply gives.", route.part, Unit::Millivolts.say(drop), net_name(&route.net)), c));
         }
         body = body.child(line(narrowest_said(route), c));
-    } else {
+    } else if !said_above {
         body = body.child(line(format!("{} loses {} for every 100 mA it draws from {}.", route.part, lost_per_100ma(route), net_name(&route.net)), c));
         body = body.child(line(why(route), c));
     }
