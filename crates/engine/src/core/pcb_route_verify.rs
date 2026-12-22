@@ -27,7 +27,8 @@ use crate::pcb::drc::report::{MarkerLayer, MeasuredBound, Violation};
 use crate::pcb::drc::run::run_tests;
 use crate::pcb::item::{PCB_ARC_T, PCB_PAD_T, PCB_TRACE_T, PCB_VIA_T};
 use crate::pcb::item_bbox::track_bbox;
-use crate::pcb::layer::Lset;
+use crate::geom::V2;
+use crate::pcb::layer::{Lset, PcbLayerId};
 use crate::pcb::shared::Shared;
 use crate::pcb::text_vars;
 use crate::pcb::track::BoardTrack;
@@ -65,6 +66,7 @@ pub(super) enum Remedy {
     AroundPour(i32),
     ChangeSide,
     NoVias,
+    KeepOff(PcbLayerId, V2, i32),
     Refuse,
     Discarded,
 }
@@ -497,6 +499,18 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
     Some(Pours { cut, filled, zones })
 }
 
+const SPOKE_ROOM: i32 = 300_000;
+
+fn keep_off(board: &Board, violation: &Violation) -> Option<Remedy> {
+    let MarkerLayer::Board(layer) = violation.layer else { return None };
+    if violation.code != DrcCode::StarvedThermal {
+        return None;
+    }
+    let pad = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| violation.items.contains(&pad.uuid))?;
+    let gap = board.zones.iter().filter(|zone| zone.net == pad.net).map(|zone| zone.thermal_gap).max()?;
+    Some(Remedy::KeepOff(layer, pad.pos, pad.bounding_radius(board.design.max_error) + gap + SPOKE_ROOM))
+}
+
 type FillIssue = (Identity, Option<crate::pcb::layer::PcbLayerId>);
 
 fn fill_issue(violation: &Violation) -> FillIssue {
@@ -597,7 +611,7 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
             break;
         }
         if let Some(at) = log.iter().rposition(|entry| names(entry, &violation.items)) {
-            let remedy = if violation.code == DrcCode::SoldermaskBridge { Remedy::Elsewhere } else { Remedy::Refuse };
+            let remedy = if violation.code == DrcCode::SoldermaskBridge { Remedy::Elsewhere } else { keep_off(base, &violation).unwrap_or(Remedy::Refuse) };
             refused.push((at, Breach::of(violation, remedy)));
         } else {
             let issue = fill_issue(&violation);
@@ -609,7 +623,8 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
             let seconds = start.elapsed().as_secs_f64();
             fills.timing.fill_issue_bisection_s += seconds;
             fills.timing.bisection_s += seconds;
-            refused.push((first - 1, Breach::of(violation, Remedy::Refuse)));
+            let remedy = keep_off(base, &violation).unwrap_or(Remedy::Refuse);
+            refused.push((first - 1, Breach::of(violation, remedy)));
         }
     }
     Some(refused)

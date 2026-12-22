@@ -11,13 +11,13 @@ use crate::pcb::connectivity::{ConnectivityData, UnconnectedEdge};
 
 const ROUNDS: usize = 3;
 
-struct Pass<'a> {
-    plan: &'a Plan,
-    base: &'a Board,
-    inputs: &'a RouterInputs,
-    rules: &'a RefCell<Spec>,
-    fills: &'a mut BaseFills,
-    job: &'a Job,
+pub(super) struct Pass<'a> {
+    pub(super) plan: &'a Plan,
+    pub(super) base: &'a Board,
+    pub(super) inputs: &'a RouterInputs,
+    pub(super) rules: &'a RefCell<Spec>,
+    pub(super) fills: &'a mut BaseFills,
+    pub(super) job: &'a Job,
 }
 
 fn ends(board: &Board, data: &ConnectivityData, edge: &UnconnectedEdge) -> Option<Connection> {
@@ -39,7 +39,7 @@ fn ends(board: &Board, data: &ConnectivityData, edge: &UnconnectedEdge) -> Optio
 }
 
 impl Pass<'_> {
-    fn lay(&mut self, log: &mut Vec<Entry>, board: &Board, connections: &[Connection], of: Vec<usize>) -> Result<bool, CommandError> {
+    pub(super) fn lay(&mut self, log: &mut Vec<Entry>, board: &Board, connections: &[Connection], of: Vec<usize>) -> Result<bool, CommandError> {
         let world = self.plan.world_board(board);
         let mut tool = self.inputs.build(&world)?;
         tool.use_command_settings();
@@ -78,6 +78,10 @@ impl Pass<'_> {
         if !self.lay(&mut trial, &board, &[self.plan.connections[index]], vec![index])? {
             return Ok(None);
         }
+        self.settled(trial)
+    }
+
+    pub(super) fn settled(&mut self, mut trial: Vec<Entry>) -> Result<Option<Vec<Entry>>, CommandError> {
         let mut tried = BTreeSet::new();
         for _ in 0..=ROUNDS {
             if self.job.cancelled() {

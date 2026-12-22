@@ -31,6 +31,7 @@ pub(super) mod dfm;
 mod power;
 mod promote;
 mod retry;
+mod reroute;
 mod stitch;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
@@ -797,7 +798,8 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     } else { (false,Value::Null) };
     let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
     let stitched = stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
-    if power_changed || reshaped || completed || stitched {
+    let rerouted = reroute::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    if power_changed || reshaped || completed || stitched || rerouted {
         tool = None;
     }
     let mut read_back = ReadBack::default();
