@@ -94,3 +94,16 @@ Then the same snapshot set again plus a board where nothing is wrong, and REPORT
 3. Run all checks (size check, `cargo check --workspace --all-targets`, xtask comments, dead-pub, dup-fn, swallow, test-bar, theme-check). None has run since the rework.
 4. Merge the solver lane's commit when the orchestrator names it, and replace `numbers.rs` `may_draw` and `pieces`.
 5. Copy snapshots to `~/kelvin-build/030/xray-ui/` (it still holds the set from before the rework) and report.
+
+## Resumed for 0.2.3 (22 December, evening), then moved to a new lane
+
+Briefs: `~/kelvin-build/briefs/023-common.md` and `023-xray-ui.md`. Local `main` (ccf95be0ec) is merged in (`c92a1f82e7`; only `Cargo.lock` conflicted, taken from `main`). `021-size-check.py`: 0 over. No build or test has finished on the merged tree: the first cold build on `seat-app5` was stopped when the lane moved. "Exact next step" above still stands. The brief adds, after point 7 and the report: X-ray colours on the 3D board, the "add copper here" button for the solver's fix finder, update after an edit once the solver offers it; merge the solver's 4a/4b commit only when the orchestrator names it (branch `030-xray` had it as WIP `5017743f96` when last looked).
+
+### Learned, for the next agent
+
+- `--script` events accept `"key":"<element key>"` in place of `x`/`y` (for example `{"t":0.5,"type":"click","key":"xray-close"}`; also `xray-stop`, `xray-show-worst`, `xray-part-N`, `xray-amps-N`, `xray-use-amps-N`, `xray-datasheet`, `xray-source-row-N`). Keys are pressed with `{"type":"key","name":"Escape"}`. Parser: `rune/src/tooling/script.rs`.
+- `--scene xray` solves synchronously, so a script starts with X-ray open; a rerun caused by the script is on a thread, so give it frames (`--fps 60 --frames 900`).
+- "Open datasheet" opens nothing when headless (`open_web`), so a script can only prove the button.
+- A board without filled zones does not exist in the PC folders yet: strip `filled_polygon` from a copy of pic_programmer.
+- Killing the Mac `pc-sh` did not stop the run on the PC: kill the PC process tree (`ssh win-pc 'taskkill //PID <pid> //T //F'`, pid in `pc-sh-run/lock-<seat>/winpid`, then check for orphan `cargo.exe`/`rustc.exe` whose command line names the seat).
+- Snapshot set and PC folders: `C:/kelvin-build/tmp-v02-seat-app5/x/`. The scene-and-folder list is in "Exact next step"; dark variants are `xray-dark`, `xray-heat-dark`, `xray-supply-dark`.
