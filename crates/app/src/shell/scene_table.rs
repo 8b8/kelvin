@@ -844,6 +844,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("technical", stage::technical),
     ("point-editor-zone", stage::zone_corner),
     ("checks", |s| s.run(Action::RunErc)), ("checks-price-cliffs", checks::price_cliffs::scene),
+    ("checks-datasheets-no-agent", |s| checks::datasheets_scene::scene(s, "no-agent")),
+    ("checks-datasheets-ready", |s| checks::datasheets_scene::scene(s, "ready")),
+    ("checks-datasheets-running", |s| checks::datasheets_scene::scene(s, "running")),
+    ("checks-datasheets-findings", |s| checks::datasheets_scene::scene(s, "findings")),
+    ("checks-datasheets-unproven", |s| checks::datasheets_scene::scene(s, "unproven")),
+    ("checks-datasheets-stale", |s| checks::datasheets_scene::scene(s, "stale")),
+    ("checks-datasheets-nothing", |s| checks::datasheets_scene::scene(s, "nothing")),
     ("compare-symbol", stage::compare_symbol),
     ("compare-footprint", stage::compare_footprint),
     ("compare-footprint-blend", |s| {

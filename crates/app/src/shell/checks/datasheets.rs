@@ -15,7 +15,7 @@ use super::super::model::Severity;
 use super::super::{State, View};
 use crate::theme::{Colors, radius, space, step, text as ty};
 
-const ASKED: &str = "Check this design against its datasheets";
+pub(in crate::shell) const ASKED: &str = "Check this design against its datasheets";
 
 #[derive(Default)]
 pub struct Datasheets {
@@ -40,12 +40,22 @@ impl Datasheets {
 }
 
 pub(in crate::shell) fn open(s: &mut State) {
-    s.checks.datasheets.open = true;
-    s.checks.datasheets.seen = None;
     if s.agent_bar.running.is_none() {
         s.agent_bar.scan();
     }
+    show(s);
+}
+
+pub(super) fn show(s: &mut State) {
+    s.checks.datasheets.open = true;
+    s.checks.datasheets.seen = None;
     poll(s);
+}
+
+pub(super) fn choose(s: &mut State, index: usize) {
+    if let Some(id) = s.checks.datasheets.listed.get(index).map(|entry| entry.id) {
+        select(s, id);
+    }
 }
 
 pub(in crate::shell) fn close(s: &mut State) {
