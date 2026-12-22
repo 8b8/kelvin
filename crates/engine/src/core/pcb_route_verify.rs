@@ -69,6 +69,7 @@ pub(super) enum Remedy {
     KeepOff(PcbLayerId, V2, i32),
     Refuse,
     Discarded,
+    Rejoin,
 }
 
 pub(super) struct Breach {
@@ -373,6 +374,7 @@ struct FilledNet {
 #[derive(Default)]
 pub(super) struct BaseFills {
     pub(super) severed: Option<(Board, Vec<i32>)>,
+    pub(super) rejoin_first: bool,
     fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
     pub(super) timing: VerifyTiming,
     violations: Option<Vec<Violation>>,
@@ -718,6 +720,9 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     }
     if !locate {
         return None;
+    }
+    if fills.rejoin_first {
+        return Some(vec![(log.len() - 1, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Rejoin })]);
     }
     let common = log.iter().zip(&fills.cut_log).take_while(|(a, b)| a == b).count();
     fills.prefix_cuts.retain(|len, _| *len <= common);

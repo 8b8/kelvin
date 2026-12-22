@@ -91,7 +91,7 @@ fn dangling(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry
     }
     let zones: Vec<u32> = log.iter().flat_map(|entry| entry.of.iter()).filter_map(|&index| match plan.connections[index].target {
         ItemRef::Zone(zone) => Some(zone), _ => None,
-    }).collect();
+    }).chain(super::pcb_route_auto::rejoin::zones_of(base_board, log)).collect();
     violations(&plan.file, inputs.project_file(), inputs.rules(), board_with(base_board, log), Some(&[DrcCode::DanglingTrack, DrcCode::DanglingVia]), &zones, job)
         .into_iter()
         .flat_map(|violation| violation.items)

@@ -32,6 +32,7 @@ mod power;
 mod promote;
 mod retry;
 mod reroute;
+pub(in crate::core) mod rejoin;
 mod stitch;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
@@ -738,14 +739,34 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
+    let mut rejoined_at = None;
     while job.stop() == Stop::Run && laid.log != checkpoints.clean {
         job.set_phase(Phase::Checking);
+        checkpoints.fills.rejoin_first = plan.full_check && rejoined_at != Some(laid.log.len());
         let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
+        checkpoints.fills.rejoin_first = false;
         if job.stop() != Stop::Run {
             break;
         }
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
         laid.tool = None;
+        if found.iter().any(|(_, breach)| breach.remedy == Remedy::Rejoin) {
+            if let Some((filled, nets)) = checkpoints.fills.severed.take()
+                && let Some(entry) = rejoin::stitch(plan, base_board, inputs, &laid.log, &filled, &nets, &rules, job)?
+            {
+                laid.log.push(entry);
+            }
+            rejoined_at = Some(laid.log.len());
+            continue;
+        }
+        let stitched: BTreeSet<usize> = found.iter().map(|&(at, _)| at).filter(|&at| laid.log[at].of.is_empty()).collect();
+        if !stitched.is_empty() {
+            for &at in stitched.iter().rev() {
+                laid.log.remove(at);
+            }
+            rejoined_at = Some(laid.log.len());
+            continue;
+        }
         let defer_cut = plan.retry && !plan.second_pass && plan.repair.is_none() && job.search_time_left().is_some()
             && !limits.is_empty() && laid.log.len() - first > found.len()
             && found.iter().all(|(_, breach)| matches!(kind_of(&breach.reason, &Value::Null), FailureKind::PlaneSplit | FailureKind::StarvedThermal));

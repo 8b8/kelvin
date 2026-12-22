@@ -66,9 +66,11 @@ impl Pass<'_> {
             }
             let mut alone = Vec::new();
             if !self.lay(&mut alone, self.base, &[connection], vec![next])? {
+                eprintln!("MAKEROOM {} alone=false", self.plan.net_names[connection.net as usize]);
                 break;
             }
             let slots = self.in_the_way(&trial, &alone[0]);
+            eprintln!("MAKEROOM {} alone=true in_the_way={} ripped_before={:?}", self.plan.net_names[connection.net as usize], slots.len(), ripped.len());
             let movable = slots.iter().all(|&slot| matches!(trial[slot].of.as_slice(), [other] if *other != index && ripped.get(other).copied().unwrap_or(0) < RIPS_EACH));
             if slots.is_empty() || slots.len() > AT_ONCE || !movable || built_on(&trial, &slots) {
                 break;

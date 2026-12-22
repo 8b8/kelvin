@@ -77,3 +77,33 @@ I do not know. My builds are dev profile with `opt-level=2` and debug assertions
 - Times on this PC depend on load from other lanes (stickhub timed out at 900 s once, 471 s with a longer limit).
 - `build-bench.sh` now runs the rows attached (a detached start died without running anything). The ssh call can hang after the rows finish.
 - Missing: a test for `Remedy::KeepOff`; sonde and onair after steps 1 to 3; a core-count determinism check of the new passes; the end-of-task `cargo xtask` checks.
+
+## Second part (Opus, from 2026-12-22): design page
+
+Brief: `~/kelvin-build/briefs/030-router-2.md`. Measured in the release profile from here on (`~/kelvin-build/030/router/rb.sh <tag>` builds, `exp.sh` runs rows with `--timeout 1800`).
+
+### What the records say (head d18d889a22, `ab/s2-*.jsonl`)
+
+- mixer lays 1,103 tracks for 173 connections: 24 "routing again" passes. Every breach found by the check (a refill plus the rule check) truncates the log at the culprit and lays everything after it again. A cut pour is located by bisection over log prefixes, one refill per step.
+- stickhub: 989 found, 894 laid for 125 connections, 189 ladder rounds, 1,943 no-path searches.
+- Both boards are 2-layer with a GND pour on both sides. Of the 29 connections still open, 17 are pour splits (mixer 8, stickhub 9). The first lane's debug log shows what a split is: a B.Cu (or F.Cu) region of GND whose only member is one pad; at the edge point that region overlaps the main GND region on the other layer. One GND via there joins it again.
+- The other 12: 3 starved thermals (mixer), 7 channels too narrow and 1 via too large (stickhub: 4 by pads, 4 by copper laid this run), 1 soldermask bridge.
+
+### Design
+
+1. **Pours are rejoined, not walls** (`pcb_route_auto/rejoin.rs`). When the check finds a cut pour, it stops before the bisection and hands the refilled board to `rejoin::stitch`: clusters of the net from `ConnectivityData::ratsnest_clusters`, main = most pads, every other cluster with a pad gets one stitching via where one of its fill islands and a main island on another layer overlap with room for the via (centre and an 8-point ring inside both fills, `ViaBan`, `allows_via`, `via_free`). The vias go into the log as one entry with no connection; the loop's normal check then judges them. Only what the vias cannot join goes to the old bisection and truncation. A rejoin entry that the check blames is removed and the old path runs.
+2. **Crossing at a price** (the field search). Cells blocked only by copper this run laid get a cost instead of a wall: the field rasters soft copper (uuid in the log's new items) apart from hard copper, a step into a soft-only cell costs `RIP + history(cell)`. After a path is found, the soft items it crosses name their log entries; those are ripped (one world rebuild), the path is laid, the ripped connections go back to the queue, history rises at the crossing (PathFinder's history term). Each connection may be ripped a bounded number of times; the best state (most connected) is kept.
+3. **One refill per pass instead of one per breach**: with 1, the common breach stops being a truncation; with 2, a blocked connection stops being a failure. What is left for the full check is rare and is rolled back entry by entry.
+
+Reused: the field search and its tile store, `Worlds` (rebuild), `try_connection`, `breaches`/`limit`/`refuse` for what rejoin cannot fix, `ViaBan`, `CopperIds`. New: `rejoin.rs`, a soft raster in `pcb_route_field`, a queue with history in `lay`.
+
+### What one iteration costs
+
+- Rejoin: one `ConnectivityData::build` of the refilled board, one router world build, about 25,000 point-in-fill tests per orphan (indexed triangles), then one more full check. Against today: a bisection is log2(entries) refills, and the truncated tail is laid again.
+- Crossing: one field search (mixer median 0.44 ms per lay in the dev build; the search time is dominated by retries, not by single searches), one world rebuild per rip, the ripped connections searched again.
+
+### The experiment that could kill the plan
+
+Pillar 1 carries 17 of the 29 open connections. If stitching vias cannot be placed for most cut islands (no overlap with room for a via, or the check then refuses them), pours must be avoided in the search instead and the plan changes. Run: `rejoin` on mixer and stickhub against the same commit without it, both release builds. Kill if fewer than half of the pour splits close or if a new KiCad DRC error appears.
+
+Pillar 2 is judged next on stickhub: of its 8 blocked connections, how many route on the board without this run's copper (the reroute pass's `alone` search already does that search; I log its answer).
