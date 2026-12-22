@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use kelvin_engine::datasheet_check::{self, Report, sheets};
+use kelvin_engine::datasheet_check::{self, Report, Unchecked, sheets};
 
 use super::super::{State, View, open};
 use crate::shell::agentbar::scenes::check_run;
@@ -76,6 +76,19 @@ fn found(s: &State, which: usize) {
     }
 }
 
+fn skipped(s: &State, any: bool) {
+    let Some(engine) = s.engine.as_ref() else { return };
+    let item = |parts: &[&str], why: &str| Unchecked { parts: parts.iter().map(|part| (*part).to_owned()).collect(), why: why.to_owned() };
+    let items = if any {
+        vec![item(&["J1", "P1", "P2", "P3"], "The pinout depends on the cable or board plugged in."), item(&["Q1", "Q2", "Q3"], "No order number says which maker's transistor this is.")]
+    } else {
+        Vec::new()
+    };
+    if let Err(error) = datasheet_check::set_unchecked(engine, items) {
+        eprintln!("kelvin: scene set-up checks-datasheets: {error}");
+    }
+}
+
 fn age(s: &State) {
     let Some(engine) = s.engine.as_ref() else { return };
     let path = datasheet_check::sidecar(engine);
@@ -104,7 +117,12 @@ pub(in crate::shell) fn scene(s: &mut State, name: &str) {
     check_run(s, connected, outcome);
     match name {
         "running" => found(s, 1),
-        "findings" | "schematic" | "unproven" | "stale" => found(s, 3),
+        "findings" | "schematic" | "unproven" | "stale" | "listed" => found(s, 3),
+        _ => {}
+    }
+    match name {
+        "listed" | "nothing" | "not-checked" => skipped(s, true),
+        "all-checked" => skipped(s, false),
         _ => {}
     }
     if name == "stale" {
@@ -112,6 +130,9 @@ pub(in crate::shell) fn scene(s: &mut State, name: &str) {
     }
     s.ui.checks_open = true;
     super::datasheets::show(s);
+    if name == "not-checked" {
+        super::datasheets::unfold(s);
+    }
     let wanted = match name {
         "findings" | "schematic" | "stale" => Some(0),
         "unproven" => Some(2),

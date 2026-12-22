@@ -48,7 +48,11 @@ fn done(command: &str, rest: &[String]) -> Result<String, String> {
         ("parts", []) => Circuit::of(&engine).map_err(|error| error.to_string())?.text(),
         ("findings", []) => {
             let held = check::findings(&engine).map_err(|error| error.to_string())?;
-            if held.is_empty() { "No findings are stored.\n".to_owned() } else { held.iter().map(line).collect() }
+            let mut text = if held.is_empty() { "No findings are stored.\n".to_owned() } else { held.iter().map(line).collect() };
+            for item in check::unchecked(&engine).map_err(|error| error.to_string())?.unwrap_or_default() {
+                text.push_str(&format!("not checked: {}: {}\n", item.parts.join(" "), item.why));
+            }
+            text
         }
         ("allow", []) => {
             let folder = engine.design().dir.clone();

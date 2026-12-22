@@ -319,6 +319,12 @@ interface KelvinCheck {
    * Example: return kelvin.check.datasheets({urls: ["https://www.ti.com/lit/ds/symlink/tlv755p.pdf"]})
    */
   datasheets(options?: { urls?: string[] }): { downloads_allowed: boolean; stored: { file: string; url: string }[] } | { downloaded: { url: string; file?: string; error?: string }[] };
+  /**
+   * Say which parts this check could not look at, each with one plain reason. Replaces the earlier list; an empty list
+   * says that nothing was left out. The user sees it under the findings. Returns the number of parts named.
+   * Example: return kelvin.check.unchecked({items: [{parts: ["J1", "J2"], why: "Their pinout depends on the cable."}]})
+   */
+  unchecked(options: { items: { parts: string[]; why: string }[] }): { parts: number };
 }
 
 /**

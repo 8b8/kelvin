@@ -1106,6 +1106,7 @@
       report: (finding) => call("check_report", finding ?? {}),
       findings: (options) => call("check_findings", options ?? {}),
       datasheets: (options) => call("check_datasheets", options ?? {}),
+      unchecked: (options) => call("check_unchecked", options ?? {}),
     }),
     export: Object.freeze({
       fab: (options) => call("export_fab", options ?? {}),

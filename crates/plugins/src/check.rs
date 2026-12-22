@@ -23,6 +23,12 @@ pub(crate) struct Sheets {
     urls: Option<Vec<String>>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Unchecked {
+    items: Vec<check::Unchecked>,
+}
+
 fn failed(op: &str, error: CheckError) -> Failure {
     let hint = match error {
         CheckError::Unknown(_) => "use the references and pin numbers that kelvin.check.design() lists",
@@ -79,6 +85,11 @@ fn findings(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<
     Ok(reply)
 }
 
+fn unchecked(engine: &Engine, permissions: &Permissions, args: Unchecked) -> Result<Value, Failure> {
+    permissions.require_any_read("kelvin.check.unchecked")?;
+    check::set_unchecked(engine, args.items).map(|parts| json!({ "parts": parts })).map_err(|error| failed("kelvin.check.unchecked", error))
+}
+
 fn datasheets(engine: &Engine, permissions: &Permissions, args: Sheets) -> Result<Value, Failure> {
     const OP: &str = "kelvin.check.datasheets";
     permissions.require(Permission::FilesRead, OP)?;
@@ -101,6 +112,7 @@ pub(crate) fn call(op: &str, engine: &Engine, permissions: &Permissions, args: V
         "check_design" => parse(op, args).and_then(|args| design(engine, permissions, args)),
         "check_report" => parse(op, args).and_then(|args| report(engine, permissions, args)),
         "check_findings" => parse(op, args).and_then(|args| findings(engine, permissions, args)),
+        "check_unchecked" => parse(op, args).and_then(|args| unchecked(engine, permissions, args)),
         "check_datasheets" => parse(op, args).and_then(|args| datasheets(engine, permissions, args)),
         _ => return None,
     })

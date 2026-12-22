@@ -53,3 +53,18 @@ fn with_no_agent_the_button_starts_nothing_and_the_typed_draft_stays() {
     assert_eq!(s.agent_bar.edit.text, "half a question");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn with_no_findings_the_unchecked_parts_stop_the_panel_from_reading_as_all_clear() {
+    let (mut s, dir) = checked("datasheet-unchecked");
+    let items = serde_json::from_value(json!([{ "parts": ["U1", "U3"], "why": "No order number" }])).unwrap();
+    datasheet_check::set_unchecked(s.engine.as_ref().unwrap(), items).unwrap();
+    open(&mut s);
+    let words = super::nothing_found(s.checks.datasheets.unchecked.as_deref());
+    assert!(words.contains("2 parts were not checked"), "{words}");
+    super::select_unchecked(&mut s, 0);
+    assert_eq!(s.selected.len(), 4, "choosing the row selects both its parts, on the board and on the sheet");
+    start(&mut s);
+    assert!(s.checks.datasheets.unchecked.is_some(), "a run that does not start keeps the last list");
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -86,7 +86,7 @@ fn a_report_is_stored_beside_the_project_and_a_dismissed_finding_stays_dismissed
 #[test]
 fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     let dir = crate::test_ref::scratch("check-design");
-    let many: String = (100..500).map(|number| format!("(footprint \"L:R\" (layer \"F.Cu\") (at {number} 40) (property \"Reference\" \"R{number}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"10k\" (at 0 0) (layer \"F.Fab\")))\n")).collect();
+    let many: String = (100..500).map(|number| format!("(footprint \"L:R\" (layer \"F.Cu\") (at {number} 40) (property \"Reference\" \"R{number}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"10k\" (at 0 0) (layer \"F.Fab\")) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"BIG\") (pinfunction \"GROUND\") (pintype \"passive\")))\n")).collect();
     let slashed = "(footprint \"L:J\" (layer \"F.Cu\") (at 90 40) (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"Header\" (at 0 0) (layer \"F.Fab\")) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"/SDA{slash}TX\")))";
     let large = board("10k").trim_end().strip_suffix(')').unwrap().to_owned() + &many + slashed + ")\n";
     std::fs::write(dir.join("t.kicad_pcb"), large).unwrap();
@@ -108,6 +108,8 @@ fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     assert_eq!(&lines[1..3], ["J1 | Header | J |  | ", "R1 | 10k | R1 |  | "]);
     assert!(lines.contains(&"/EN: R1.1(P1,passive) U1.1(P1,passive)"), "{joined}");
     assert!(lines.contains(&"/SDA/TX: J1.1"), "a net is named as KiCad shows it: {joined}");
+    let big: Vec<&str> = lines.iter().skip_while(|line| !line.starts_with("BIG: ")).take_while(|line| line.starts_with("BIG: ") || line.starts_with("  (continued) ")).flat_map(|line| line.split_whitespace()).filter(|word| word.ends_with(".1(GROUND,passive)")).collect();
+    assert_eq!(big.len(), 400, "a net longer than a page is wrapped, never cut");
     assert!(design_page(&engine, 9999).is_err());
 }
 
@@ -133,4 +135,25 @@ fn a_part_marked_not_fitted_in_any_form_is_listed_as_not_fitted() {
     assert_eq!(unfitted, ["R1", "R2", "R3", "R4", "R5"]);
     report(&engine, Report { parts: vec!["R2".to_owned(), "U1".to_owned()], claim: "c".to_owned(), why: "w".to_owned(), fix: "f".to_owned(), ..Report::default() }).unwrap();
     assert_eq!(findings(&engine).unwrap()[0].unfitted, ["R2"]);
+}
+
+#[test]
+fn what_was_not_checked_is_kept_with_the_reading_and_replaced_by_the_next() {
+    let dir = crate::test_ref::scratch("check-unchecked");
+    std::fs::write(dir.join("t.kicad_pcb"), board("10k")).unwrap();
+    let engine = open(&dir);
+    let item = |parts: &[&str], why: &str| Unchecked { parts: parts.iter().map(|part| (*part).to_owned()).collect(), why: why.to_owned() };
+    assert_eq!(unchecked(&engine).unwrap(), None);
+    assert!(set_unchecked(&engine, vec![item(&["Q9"], "unknown")]).is_err(), "a part that is not in the design is refused");
+    assert!(set_unchecked(&engine, vec![item(&["U1"], " ")]).is_err(), "a reason is required");
+    assert_eq!(set_unchecked(&engine, vec![item(&["U1", "R1"], "no order number"), item(&["R1"], "no datasheet")]).unwrap(), 2);
+    let asked = Report { parts: vec!["U1".to_owned()], claim: "c".to_owned(), why: "w".to_owned(), fix: "f".to_owned(), ..Report::default() };
+    let finding = report(&engine, asked).unwrap();
+    dismiss(&engine, finding.id, "intended").unwrap();
+    assert_eq!(unchecked(&engine).unwrap().unwrap()[0].parts, ["R1", "U1"], "reports and dismissals keep the list");
+    set_unchecked(&engine, Vec::new()).unwrap();
+    assert_eq!(unchecked(&engine).unwrap(), Some(Vec::new()), "nothing left out is not the same as not said");
+    forget_unchecked(&engine).unwrap();
+    assert_eq!(unchecked(&engine).unwrap(), None);
+    assert_eq!(findings(&engine).unwrap().len(), 1);
 }

@@ -6,8 +6,11 @@ fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding
     let (mut s, dir) = with_bar("datasheet-run");
     s.agent_bar.edit = rune::TextEdit::new("half a question");
     datasheets::open(&mut s);
+    let stale = vec![kelvin_engine::datasheet_check::Unchecked { parts: vec!["U1".to_owned()], why: "the last reading".to_owned() }];
+    kelvin_engine::datasheet_check::set_unchecked(s.engine.as_ref().unwrap(), stale).unwrap();
     datasheets::start(&mut s);
     assert!(s.agent_bar.running.is_some(), "the run starts: {:?}", s.agent_bar.problem);
+    assert_eq!(kelvin_engine::datasheet_check::unchecked(s.engine.as_ref().unwrap()).unwrap(), None, "a new reading starts without the old list");
     let started = Instant::now();
     while s.agent_bar.running.is_some() {
         assert!(started.elapsed() < Duration::from_secs(60), "timed out; turns: {:?}", s.agent_bar.conversation.turns);

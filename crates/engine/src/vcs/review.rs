@@ -6,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::datasheet_check::Finding;
+use crate::datasheet_check::{Finding, Unchecked};
 
 const FORMAT: u32 = 1;
 const SUFFIX: &str = "kelvin-review.json";
@@ -32,6 +32,8 @@ pub struct Pin {
 struct Stored {
     version: u32,
     pins: Vec<Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unchecked: Option<Vec<Unchecked>>,
 }
 
 #[derive(Debug)]
@@ -65,6 +67,7 @@ impl std::error::Error for ReviewError {}
 pub struct Review {
     pub path: PathBuf,
     pub pins: Vec<Pin>,
+    pub unchecked: Option<Vec<Unchecked>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,7 +92,7 @@ impl Review {
     pub fn load(path: &Path) -> Result<Review, ReviewError> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Review { path: path.to_path_buf(), pins: Vec::new() }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Review { path: path.to_path_buf(), pins: Vec::new(), unchecked: None }),
             Err(error) => return Err(ReviewError::Io { path: path.to_path_buf(), error }),
         };
         let format = |message: String| ReviewError::Format { path: path.to_path_buf(), message };
@@ -97,7 +100,7 @@ impl Review {
         if stored.version != FORMAT {
             return Err(format(format!("version {}", stored.version)));
         }
-        Ok(Review { path: path.to_path_buf(), pins: stored.pins })
+        Ok(Review { path: path.to_path_buf(), pins: stored.pins, unchecked: stored.unchecked })
     }
 
     pub fn add(&mut self, pin: NewPin) -> Result<u32, ReviewError> {
@@ -138,13 +141,13 @@ impl Review {
 
     fn save(&self) -> Result<(), ReviewError> {
         let io = |error| ReviewError::Io { path: self.path.clone(), error };
-        if self.pins.is_empty() {
+        if self.pins.is_empty() && self.unchecked.is_none() {
             return match std::fs::remove_file(&self.path) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(error)),
                 _ => Ok(()),
             };
         }
-        let stored = Stored { version: FORMAT, pins: self.pins.clone() };
+        let stored = Stored { version: FORMAT, pins: self.pins.clone(), unchecked: self.unchecked.clone() };
         let text = serde_json::to_string_pretty(&stored).expect("pins serialise") + "\n";
         let temporary = self.path.with_extension(format!("json.{}.tmp", std::process::id()));
         let written = std::fs::File::create(&temporary).and_then(|mut file| {

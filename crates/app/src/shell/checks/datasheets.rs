@@ -1,4 +1,4 @@
-use kelvin_engine::datasheet_check::{self, Listed, PROMPT, sheets};
+use kelvin_engine::datasheet_check::{self, Listed, PROMPT, Places, Unchecked, sheets};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::settings::layer_ids::{LAYER_ERC_ERR, LAYER_ERC_WARN};
 use kelvin_render::sch::{ErcMarker, ScreenMarker};
@@ -8,6 +8,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
 use super::{panel_kit, severity_mark};
 use super::super::agentbar::{self, store::Outcome};
 use super::super::chrome::{Weight, scrolled};
+use super::super::layers_panel::disclosure;
 use super::super::keymap::Action;
 use super::super::model::Severity;
 use super::super::{State, View};
@@ -19,6 +20,9 @@ pub(in crate::shell) const ASKED: &str = "Check this design against its datashee
 pub struct Datasheets {
     pub open: bool,
     listed: Vec<Listed>,
+    unchecked: Option<Vec<Unchecked>>,
+    unchecked_open: bool,
+    unchecked_selected: Option<usize>,
     selected: Option<u32>,
     dismissing: Option<TextEdit>,
     seen: Option<u64>,
@@ -50,6 +54,11 @@ pub(super) fn show(s: &mut State) {
     poll(s, false);
 }
 
+pub(super) fn unfold(s: &mut State) {
+    s.checks.datasheets.unchecked_open = true;
+    select_unchecked(s, 0);
+}
+
 pub(super) fn choose(s: &mut State, index: usize) {
     if let Some(id) = s.checks.datasheets.listed.get(index).map(|entry| entry.id) {
         select(s, id);
@@ -71,9 +80,9 @@ pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
     if !stale && s.checks.datasheets.seen == Some(now) {
         return false;
     }
-    let (listed, problem) = match datasheet_check::findings(engine) {
-        Ok(listed) => (listed, None),
-        Err(error) => (Vec::new(), Some(error.to_string())),
+    let (listed, unchecked, problem) = match datasheet_check::findings(engine).and_then(|listed| Ok((listed, datasheet_check::unchecked(engine)?))) {
+        Ok((listed, unchecked)) => (listed, unchecked, None),
+        Err(error) => (Vec::new(), None, Some(error.to_string())),
     };
     let mut board_marks = Vec::new();
     let mut sheet_marks = Vec::new();
@@ -91,11 +100,15 @@ pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
         }
     }
     let page = &mut s.checks.datasheets;
-    if page.seen == Some(now) && page.listed == listed && page.problem == problem {
+    if page.seen == Some(now) && page.listed == listed && page.unchecked == unchecked && page.problem == problem {
         return false;
     }
     page.seen = Some(now);
     page.listed = listed;
+    if page.unchecked != unchecked {
+        page.unchecked = unchecked;
+        page.unchecked_selected = None;
+    }
     page.problem = problem;
     page.board_marks = board_marks;
     page.sheet_marks = sheet_marks;
@@ -115,12 +128,21 @@ pub(in crate::shell) fn start(s: &mut State) {
     let search = s.engine.as_ref().is_some_and(|engine| sheets::downloads_allowed(&engine.design().dir));
     if !agentbar::send(s, PROMPT, ASKED, agentbar::Sending::Check { search }) {
         s.checks.datasheets.problem = s.agent_bar.problem.clone();
+        return;
     }
+    if let Some(engine) = s.engine.as_ref()
+        && let Err(error) = datasheet_check::forget_unchecked(engine)
+    {
+        s.checks.datasheets.problem = Some(error.to_string());
+    }
+    s.checks.datasheets.seen = None;
+    poll(s, false);
 }
 
 fn select(s: &mut State, id: u32) {
     let page = &mut s.checks.datasheets;
     page.dismissing = None;
+    page.unchecked_selected = None;
     if page.selected == Some(id) {
         page.selected = None;
         return;
@@ -129,14 +151,30 @@ fn select(s: &mut State, id: u32) {
     let Some(engine) = s.engine.as_ref() else { return };
     let Some(entry) = s.checks.datasheets.listed.iter().find(|entry| entry.id == id) else { return };
     let places = datasheet_check::places(engine, &entry.finding);
-    let ids: std::collections::HashSet<Kiid> = places.board.map(|(_, id)| id).into_iter().chain(places.sheet.map(|(_, _, id)| id)).collect();
-    let on_sheet = places.sheet.filter(|_| s.ui.view == View::Schematic || places.board.is_none());
-    if let Some((sheet, _, _)) = on_sheet {
+    reveal(s, &[places]);
+}
+
+fn select_unchecked(s: &mut State, index: usize) {
+    let Some(engine) = s.engine.as_ref() else { return };
+    let Some(item) = s.checks.datasheets.unchecked.as_ref().and_then(|items| items.get(index)) else { return };
+    let places: Vec<Places> = item.parts.iter().map(|part| datasheet_check::part_places(engine, part, None)).collect();
+    let page = &mut s.checks.datasheets;
+    page.dismissing = None;
+    page.selected = None;
+    page.unchecked_selected = Some(index);
+    reveal(s, &places);
+}
+
+fn reveal(s: &mut State, places: &[Places]) {
+    let on_board = places.iter().any(|place| place.board.is_some());
+    let sheet = places.iter().find_map(|place| place.sheet).filter(|_| s.ui.view == View::Schematic || !on_board);
+    if let Some((sheet, _, _)) = sheet {
         s.set_view(View::Schematic);
         s.go_to_sheet(sheet);
-    } else if places.board.is_some() {
+    } else if on_board {
         s.set_view(View::Board);
     }
+    let ids: std::collections::HashSet<Kiid> = places.iter().flat_map(|place| place.board.map(|(_, id)| id).into_iter().chain(place.sheet.map(|(_, _, id)| id))).collect();
     if !ids.is_empty() {
         s.set_selection(ids);
         s.focus_on_selection();
@@ -299,14 +337,28 @@ fn last_turn(s: &State) -> Option<(&Outcome, &str)> {
     Some((if ended { &Outcome::Stopped } else { &turn.outcome }, turn.reply.as_str()))
 }
 
+fn parts_unchecked(items: &[Unchecked]) -> usize {
+    items.iter().flat_map(|item| &item.parts).collect::<std::collections::BTreeSet<_>>().len()
+}
+
+fn nothing_found(unchecked: Option<&[Unchecked]>) -> String {
+    match unchecked.map(parts_unchecked) {
+        None => "The agent reported no problems. That does not mean the board is correct.".to_owned(),
+        Some(0) => "No mistakes were found, and no part was listed as not checked. The check can still miss problems.".to_owned(),
+        Some(1) => "No mistakes were found. 1 part was not checked, so this is not an all-clear.".to_owned(),
+        Some(parts) => format!("No mistakes were found. {parts} parts were not checked, so this is not an all-clear."),
+    }
+}
+
 fn run_state(s: &State, c: &Colors) -> Option<El> {
-    let (outcome, reply) = last_turn(s)?;
+    let unchecked = s.checks.datasheets.unchecked.as_deref();
+    let (outcome, reply) = last_turn(s).or_else(|| unchecked.map(|_| (&Outcome::Answered, "")))?;
     let count = s.checks.datasheets.listed.iter().filter(|entry| !entry.dismissed).count();
     let words = match outcome {
         Outcome::Running => format!("Checking\u{2026} {count} {} so far.", if count == 1 { "finding" } else { "findings" }),
         Outcome::Stopped => "Stopped. The check is not complete.".to_owned(),
         Outcome::Failed(why) => format!("The check failed: {why}"),
-        Outcome::Answered if count == 0 => "The agent reported no problems. That does not mean the board is correct.".to_owned(),
+        Outcome::Answered if count == 0 => nothing_found(unchecked),
         Outcome::Answered => "The check finished. It can miss problems.".to_owned(),
     };
     let mut block = col().key("datasheet-run-state").px(step::S4).py(step::S2).gap(step::S1).role("status").live_region(LiveRegion::Polite).child(line(c, "datasheet-run-words", words, false));
@@ -346,6 +398,40 @@ fn footer(s: &State, k: &Kit, c: &Colors) -> El {
     block.child(line(c, "datasheet-before", "Your AI agent reads the design and its datasheets. It takes a few minutes.", true)).child(row().child(check))
 }
 
+fn unchecked_rows(s: &State, c: &Colors) -> Option<El> {
+    let page = &s.checks.datasheets;
+    let items = page.unchecked.as_deref().filter(|items| !items.is_empty())?;
+    let open = page.unchecked_open;
+    let parts = parts_unchecked(items);
+    let head = disclosure(s, "datasheet-unchecked", "Not checked", Some(parts), open, |s| s.checks.datasheets.unchecked_open = !s.checks.datasheets.unchecked_open)
+        .role("button")
+        .expanded(open)
+        .label(format!("Not checked, {parts}"))
+        .focusable(true)
+        .focus_ring(crate::theme::stroke::RING, 1.0, c.focus_ring);
+    let mut block = col().key("datasheet-not-checked").pt(step::S2).child(col().px(step::S2).child(head));
+    for (index, item) in items.iter().enumerate().filter(|_| open) {
+        let refs = item.parts.join(", ");
+        block = block.child(
+            col().key(format!("datasheet-unchecked-{index}"))
+                .px(step::S4)
+                .py(step::S2)
+                .gap(step::HALF)
+                .fill(if page.unchecked_selected == Some(index) { c.active } else { rune::Color::TRANSPARENT })
+                .hover(c.hover)
+                .press(c.pressed)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(format!("{refs}. {}", item.why))
+                .focusable(true)
+                .on_press(move |s: &mut State| select_unchecked(s, index))
+                .child(text(refs).font(ty::LABEL).color(c.ink).wrap())
+                .child(text(item.why.clone()).font(ty::MICRO).color(c.ink_muted).wrap()),
+        );
+    }
+    Some(block)
+}
+
 pub(super) fn page(s: &State, c: &Colors, segments: Option<El>) -> El {
     let k = panel_kit(c);
     let page = &s.checks.datasheets;
@@ -356,6 +442,7 @@ pub(super) fn page(s: &State, c: &Colors, segments: Option<El>) -> El {
             list = list.child(detail(s, &k, c, entry));
         }
     }
+    list = list.children(unchecked_rows(s, c));
     col().key("datasheet-page")
         .grow(1.0)
         .min_h(0.0)

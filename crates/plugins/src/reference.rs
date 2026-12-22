@@ -150,6 +150,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "check_report" => "kelvin.check.report",
         "check_findings" => "kelvin.check.findings",
         "check_datasheets" => "kelvin.check.datasheets",
+        "check_unchecked" => "kelvin.check.unchecked",
         "datasheet" => "kelvin.parts.specFromDatasheet",
         "datasheet_read" => "kelvin.datasheet",
         "part_import" => "kelvin.parts.import",
