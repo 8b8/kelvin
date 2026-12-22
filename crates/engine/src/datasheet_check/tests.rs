@@ -71,7 +71,8 @@ fn a_report_is_stored_beside_the_project_and_a_dismissed_finding_stays_dismissed
 fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     let dir = crate::test_ref::scratch("check-design");
     let many: String = (100..500).map(|number| format!("(footprint \"L:R\" (layer \"F.Cu\") (at {number} 40) (property \"Reference\" \"R{number}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"10k\" (at 0 0) (layer \"F.Fab\")))\n")).collect();
-    let large = board("10k").trim_end().strip_suffix(')').unwrap().to_owned() + &many + ")\n";
+    let slashed = "(footprint \"L:J\" (layer \"F.Cu\") (at 90 40) (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"Header\" (at 0 0) (layer \"F.Fab\")) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"/SDA{slash}TX\")))";
+    let large = board("10k").trim_end().strip_suffix(')').unwrap().to_owned() + &many + slashed + ")\n";
     std::fs::write(dir.join("t.kicad_pcb"), large).unwrap();
     let engine = open(&dir);
     let mut joined = String::new();
@@ -88,7 +89,8 @@ fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     assert!(pages > 1);
     let lines: Vec<&str> = joined.lines().collect();
     assert_eq!(lines.iter().filter(|line| line.contains(" | 10k | ")).count(), 401);
-    assert_eq!(lines[1], "R1 | 10k | R1 |  | ");
+    assert_eq!(&lines[1..3], ["J1 | Header | J |  | ", "R1 | 10k | R1 |  | "]);
     assert!(lines.contains(&"/EN: R1.1(P1,passive) U1.1(P1,passive)"), "{joined}");
+    assert!(lines.contains(&"/SDA/TX: J1.1"), "a net is named as KiCad shows it: {joined}");
     assert!(design_page(&engine, 9999).is_err());
 }

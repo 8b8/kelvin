@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use crate::sch::common::unescape_string;
 use crate::core::Engine;
 use crate::core::checks::erc_input;
 use crate::pcb::board::Board;
@@ -74,7 +75,7 @@ impl Circuit {
             if !component.name.is_empty() {
                 fields.push(("symbol".to_owned(), component.name.clone()));
             }
-            let mut pins: Vec<Pin> = component.nets.iter().map(|net| Pin { number: net.pin_name.clone(), name: net.pin_function.clone(), kind: net.pin_type.clone(), net: net.net_name.clone() }).collect();
+            let mut pins: Vec<Pin> = component.nets.iter().map(|net| Pin { number: net.pin_name.clone(), name: net.pin_function.clone(), kind: net.pin_type.clone(), net: unescape_string(&net.net_name) }).collect();
             pins.sort_by(|a, b| natural(&a.number, &b.number));
             Part { reference: component.reference.clone(), value: component.value.clone(), footprint: component.fpid.item.clone(), fields, dnp: component.properties.contains_key("dnp"), pins }
         });
@@ -143,7 +144,7 @@ fn board_part(board: &Board, footprint: &Footprint) -> Part {
         .pads
         .iter()
         .filter(|pad| !pad.number.is_empty())
-        .map(|pad| Pin { number: pad.number.clone(), name: pad.pin_function.clone(), kind: pad.pin_type.clone(), net: board.net_name(pad.net).to_owned() })
+        .map(|pad| Pin { number: pad.number.clone(), name: pad.pin_function.clone(), kind: pad.pin_type.clone(), net: unescape_string(board.net_name(pad.net)) })
         .collect();
     pins.sort_by(|a, b| natural(&a.number, &b.number));
     pins.dedup_by(|a, b| a.number == b.number && a.net == b.net);
