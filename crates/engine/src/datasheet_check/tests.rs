@@ -1,0 +1,82 @@
+use super::*;
+
+fn board(pull_up: &str) -> String {
+    let footprint = |reference: &str, value: &str, x: u32, pads: &str| {
+        format!("(footprint \"L:{reference}\" (layer \"F.Cu\") (at {x} 10) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\")) {pads})")
+    };
+    let pad = |number: u32, net: &str, x: u32| format!("(pad \"{number}\" smd rect (at {x} 0) (size 1 1) (layers \"F.Cu\") (net \"{net}\") (pinfunction \"P{number}\") (pintype \"passive\"))");
+    format!(
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (setup) {} {})\n",
+        footprint("U1", "LDO", 10, &(pad(1, "/EN", 0) + &pad(2, "GND", 2))),
+        footprint("R1", pull_up, 20, &(pad(1, "/EN", 0) + &pad(2, "+3V3", 2))),
+    )
+}
+
+fn pdf(text: &str) -> Vec<u8> {
+    let content = format!("BT /F1 10 Tf 1 0 0 1 72 700 Tm ({text}) Tj ET\n");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_owned(),
+        format!("<< /Length {} >>\nstream\n{content}endstream", content.len()),
+    ];
+    let mut out = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    for (index, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.push_str(&format!("{} 0 obj\n{body}\nendobj\n", index + 1));
+    }
+    let xref = out.len();
+    out.push_str("xref\n0 6\n0000000000 65535 f \n");
+    for offset in offsets {
+        out.push_str(&format!("{offset:010} 00000 n \n"));
+    }
+    out.push_str(&format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
+    out.into_bytes()
+}
+
+fn open(dir: &std::path::Path) -> Engine {
+    Engine::open(&dir.join("t.kicad_pcb")).unwrap()
+}
+
+#[test]
+fn a_report_is_stored_beside_the_project_and_a_dismissed_finding_stays_dismissed_until_the_circuit_changes() {
+    let dir = crate::test_ref::scratch("check-report");
+    std::fs::write(dir.join("t.kicad_pcb"), board("10k")).unwrap();
+    std::fs::create_dir_all(sheets::folder(&dir)).unwrap();
+    std::fs::write(sheets::folder(&dir).join("ldo.pdf"), pdf("The EN pin must be pulled below 0.4 V to disable.")).unwrap();
+    let engine = open(&dir);
+    let asked = |quote: &str| Report { pins: vec!["U1.1".to_owned()], claim: "The regulator is always on.".to_owned(), why: "EN is pulled up.".to_owned(), fix: "Pull EN down.".to_owned(), datasheet: "ldo.pdf".to_owned(), page: Some(1), quote: quote.to_owned(), ..Report::default() };
+    let first = report(&engine, asked("EN pin must be pulled below 0.4 V")).unwrap();
+    assert!(first.proven, "{first:?}");
+    let again = report(&engine, asked("words that are not in the sheet")).unwrap();
+    assert_eq!((again.id, again.proven), (first.id, false), "the same pins are one finding");
+    dismiss(&engine, first.id, "the enable pin is driven by the microcontroller").unwrap();
+    let after = report(&engine, asked("EN pin must be pulled below 0.4 V")).unwrap();
+    assert_eq!(after.dismissed_by_user.as_deref(), Some("the enable pin is driven by the microcontroller"));
+    let held = findings(&engine).unwrap();
+    assert_eq!(held.len(), 1);
+    assert!(held[0].dismissed && !held[0].out_of_date);
+
+    std::fs::write(dir.join("t.kicad_pcb"), board("1k")).unwrap();
+    let changed = open(&dir);
+    assert!(findings(&changed).unwrap()[0].out_of_date);
+    let back = report(&changed, asked("EN pin must be pulled below 0.4 V")).unwrap();
+    assert_eq!(back.dismissed_by_user, None, "the circuit changed, so the finding comes back");
+    assert!(!findings(&changed).unwrap()[0].dismissed);
+}
+
+#[test]
+fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
+    let dir = crate::test_ref::scratch("check-design");
+    std::fs::write(dir.join("t.kicad_pcb"), board("10k")).unwrap();
+    let engine = open(&dir);
+    let page = design_page(&engine, 0).unwrap();
+    assert_eq!(page.next_from, None);
+    let text: Vec<&str> = page.text.lines().collect();
+    assert_eq!(text[1], "R1 | 10k | R1 |  | ");
+    assert_eq!(text[2], "U1 | LDO | U1 |  | ");
+    assert!(text.contains(&"/EN: R1.1(P1,passive) U1.1(P1,passive)"), "{}", page.text);
+    assert!(design_page(&engine, 99).is_err());
+}

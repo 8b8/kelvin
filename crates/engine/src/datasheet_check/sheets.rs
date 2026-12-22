@@ -1,0 +1,216 @@
+use std::path::{Component, Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::http_lib::transport::get_bytes_with_progress;
+use crate::parts::datasheet::text::{Page, pages};
+use crate::vcs::sha256::hash256_hex_string;
+
+use super::CheckError;
+
+const MOST_BYTES: u64 = 64 * 1024 * 1024;
+const FOLDER: [&str; 2] = [".kelvin", "datasheets"];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sheet {
+    pub file: String,
+    pub url: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Index {
+    #[serde(default)]
+    sheets: Vec<Sheet>,
+}
+
+pub fn folder(project: &Path) -> PathBuf {
+    project.join(FOLDER[0]).join(FOLDER[1])
+}
+
+fn read_json<T: Default + for<'a> Deserialize<'a>>(path: &Path) -> T {
+    std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+fn write_json(path: &Path, value: &impl Serialize) -> Result<(), CheckError> {
+    let io = |error: std::io::Error| CheckError::Io(path.to_path_buf(), error.to_string());
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(io)?;
+    }
+    let text = serde_json::to_string_pretty(value).expect("the index serialises") + "\n";
+    crate::atomic_file::write_text(path, &text).map_err(io)
+}
+
+fn index_file(project: &Path) -> PathBuf {
+    folder(project).join("index.json")
+}
+
+fn allowed_file(project: &Path) -> PathBuf {
+    folder(project).join("downloads-allowed")
+}
+
+fn asked_file(project: &Path) -> PathBuf {
+    folder(project).join("sites.json")
+}
+
+pub fn stored(project: &Path) -> Vec<Sheet> {
+    read_json::<Index>(&index_file(project)).sheets
+}
+
+pub fn downloads_allowed(project: &Path) -> bool {
+    allowed_file(project).is_file()
+}
+
+pub fn allow_downloads(project: &Path) -> Result<(), CheckError> {
+    let path = allowed_file(project);
+    let io = |error: std::io::Error| CheckError::Io(path.clone(), error.to_string());
+    std::fs::create_dir_all(folder(project)).map_err(io)?;
+    std::fs::write(&path, "The user allowed Kelvin to download datasheets for this project.\n").map_err(io)
+}
+
+pub fn sites(project: &Path) -> Vec<String> {
+    read_json(&asked_file(project))
+}
+
+fn host_of(url: &str) -> Result<String, CheckError> {
+    let refused = |why: &str| CheckError::Url(url.to_owned(), why.to_owned());
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).ok_or_else(|| refused("it is not an http or https address"))?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return Err(refused("it holds a user name"));
+    }
+    let host = authority.split(':').next().unwrap_or_default().to_ascii_lowercase();
+    let numeric = host.starts_with('[') || host.split('.').all(|part| part.parse::<u64>().is_ok());
+    if host.is_empty() || !host.contains('.') || numeric || host.ends_with(".local") || host.ends_with(".localhost") || host.ends_with(".internal") {
+        return Err(refused("it does not name a public site"));
+    }
+    Ok(host)
+}
+
+fn file_name(url: &str, hash: &str) -> String {
+    let last = url.split(['?', '#']).next().unwrap_or_default().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+    let stem = last.strip_suffix(".pdf").or_else(|| last.strip_suffix(".PDF")).unwrap_or(last);
+    let clean: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).take(60).collect();
+    let clean = clean.trim_start_matches('.');
+    format!("{}-{}.pdf", if clean.is_empty() { "datasheet" } else { clean }, &hash[..8])
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Fetched {
+    pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+pub fn remember_sites(project: &Path, urls: &[String]) -> Result<Vec<String>, CheckError> {
+    let mut known = sites(project);
+    for url in urls {
+        if let Ok(host) = host_of(url)
+            && !known.contains(&host)
+        {
+            known.push(host);
+        }
+    }
+    known.sort();
+    write_json(&asked_file(project), &known)?;
+    Ok(known)
+}
+
+pub fn fetch(project: &Path, urls: &[String]) -> Result<Vec<Fetched>, CheckError> {
+    if !downloads_allowed(project) {
+        return Err(CheckError::NotAllowed(remember_sites(project, urls)?));
+    }
+    remember_sites(project, urls)?;
+    let mut index = read_json::<Index>(&index_file(project));
+    let mut done = Vec::new();
+    for url in urls {
+        if let Some(sheet) = index.sheets.iter().find(|sheet| sheet.url == *url && folder(project).join(&sheet.file).is_file()) {
+            done.push(Fetched { url: url.clone(), file: Some(relative(&sheet.file)), error: None });
+            continue;
+        }
+        match download(url) {
+            Ok(bytes) => {
+                let sha256 = hash256_hex_string(&bytes);
+                let file = file_name(url, &sha256);
+                let path = folder(project).join(&file);
+                std::fs::create_dir_all(folder(project)).and_then(|()| crate::atomic_file::write(&path, &bytes)).map_err(|error| CheckError::Io(path.clone(), error.to_string()))?;
+                index.sheets.retain(|sheet| sheet.url != *url);
+                index.sheets.push(Sheet { file: file.clone(), url: url.clone(), sha256 });
+                write_json(&index_file(project), &index)?;
+                done.push(Fetched { url: url.clone(), file: Some(relative(&file)), error: None });
+            }
+            Err(error) => done.push(Fetched { url: url.clone(), file: None, error: Some(error.to_string()) }),
+        }
+    }
+    Ok(done)
+}
+
+fn download(url: &str) -> Result<Vec<u8>, CheckError> {
+    host_of(url)?;
+    let failed = |why: String| CheckError::Url(url.to_owned(), why);
+    let headers = [("Accept".to_owned(), "application/pdf,*/*".to_owned())];
+    let (status, bytes) = get_bytes_with_progress(url, &headers, MOST_BYTES, None, &mut |_, _| {}).map_err(failed)?;
+    if !(200..300).contains(&status) {
+        return Err(failed(format!("the site answered HTTP {status}")));
+    }
+    if !bytes.starts_with(b"%PDF-") {
+        return Err(failed("the site sent something that is not a PDF".to_owned()));
+    }
+    Ok(bytes)
+}
+
+fn relative(file: &str) -> String {
+    format!("{}/{}/{file}", FOLDER[0], FOLDER[1])
+}
+
+pub fn locate(project: &Path, name: &str) -> Option<PathBuf> {
+    let asked = Path::new(name);
+    if name.is_empty() || !asked.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir)) {
+        return None;
+    }
+    let found = [folder(project).join(asked), project.join(asked)].into_iter().find(|path| path.is_file())?;
+    let real = found.canonicalize().ok()?;
+    real.starts_with(project.canonicalize().ok()?).then_some(found)
+}
+
+pub fn read(path: &Path) -> Result<(Vec<Page>, String), CheckError> {
+    let io = |why: String| CheckError::Io(path.to_path_buf(), why);
+    let bytes = std::fs::read(path).map_err(|error| io(error.to_string()))?;
+    let read = pages(&bytes).map_err(|error| io(error.to_string()))?;
+    Ok((read, hash256_hex_string(&bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_is_downloaded_before_the_user_allows_it_and_the_sites_asked_are_listed() {
+        let project = crate::test_ref::scratch("check-sheets-consent");
+        let urls = ["https://www.ti.com/lit/ds/x.pdf".to_owned(), "https://ww1.microchip.com/y.pdf".to_owned()];
+        let Err(CheckError::NotAllowed(asked)) = fetch(&project, &urls) else { panic!("a download went ahead without the user's permission") };
+        assert_eq!(asked, ["www.ti.com", "ww1.microchip.com"]);
+        assert_eq!(sites(&project), asked);
+        assert!(stored(&project).is_empty());
+    }
+
+    #[test]
+    fn a_private_or_local_address_is_never_asked_for() {
+        for url in ["http://127.0.0.1/a.pdf", "http://localhost/a.pdf", "https://10.0.0.1/a.pdf", "http://printer.local/a.pdf", "file:///etc/passwd", "http://user@ti.com/a.pdf", "http://2130706433/a.pdf"] {
+            assert!(host_of(url).is_err(), "{url}");
+        }
+        assert_eq!(host_of("https://www.ti.com:443/a?b").unwrap(), "www.ti.com");
+    }
+
+    #[test]
+    fn a_datasheet_name_cannot_leave_the_project() {
+        let project = crate::test_ref::scratch("check-sheets-locate");
+        std::fs::create_dir_all(folder(&project)).unwrap();
+        std::fs::write(folder(&project).join("a.pdf"), b"%PDF-").unwrap();
+        assert!(locate(&project, "a.pdf").is_some());
+        assert!(locate(&project, "../a.pdf").is_none());
+        assert!(locate(&project, project.join("x").to_str().unwrap()).is_none());
+    }
+}

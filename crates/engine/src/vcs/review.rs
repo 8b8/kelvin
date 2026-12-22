@@ -6,6 +6,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::datasheet_check::Finding;
+
 const FORMAT: u32 = 1;
 const SUFFIX: &str = "kelvin-review.json";
 const LOCK_WAIT: Duration = Duration::from_secs(20);
@@ -22,6 +24,8 @@ pub struct Pin {
     pub created: u64,
     #[serde(default)]
     pub resolved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finding: Option<Box<Finding>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,7 +106,7 @@ impl Review {
         let id = self.pins.iter().map(|pin| pin.id).max().unwrap_or(0) + 1;
         let created = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
         let round = |mm: f64| (mm * 10_000.0).round() / 10_000.0;
-        self.pins.push(Pin { id, file: pin.file, x_mm: round(pin.x_mm), y_mm: round(pin.y_mm), author: pin.author, note: note.to_string(), created, resolved: false });
+        self.pins.push(Pin { id, file: pin.file, x_mm: round(pin.x_mm), y_mm: round(pin.y_mm), author: pin.author, note: note.to_string(), created, resolved: false, finding: None });
         Ok(id)
     }
 
