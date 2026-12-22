@@ -110,6 +110,7 @@ impl State {
             pcb.dim_to = if kept.is_empty() { 0.30 } else { 0.55 };
             pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
+        self.xray_paint();
         self.sync_marker_path();
         let symbol = &self.symbol_editor;
         super::symbol_editor::emphasize(&symbol.parts, &symbol.backgrounds, &mut self.canvases[SYMBOL].scene, &self.selected);
@@ -128,6 +129,7 @@ impl State {
         let (hover, dim) = tools::inspect_emphasis(self);
         brightened.extend(hover);
         brightened.extend(self.focus_items.iter().copied());
+        brightened.extend(self.xray_marked());
         let lens = self.lens.lit();
         brightened.extend(lens.iter().flat_map(|set| set.footprints.iter().copied()));
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).chain(lens.iter().flat_map(|set| set.nets.iter().copied())).collect();
@@ -846,6 +848,7 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     out.extend(tools::overlay(s));
     out.extend(s.tour_slip_ring());
     out.extend(super::checks::measurement_tag(s));
+    out.extend(super::xray::overlay(s));
     out.extend(super::find_bar::match_ring(s));
     out.extend(super::autoplace::overlay(s));
     out.extend(super::plugins::overlay(s));

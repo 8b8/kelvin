@@ -1,0 +1,201 @@
+use std::collections::{HashMap, HashSet};
+
+use kelvin_engine::geom::V2;
+use kelvin_engine::pcb::layer::PcbLayerId;
+use kelvin_engine::xray::{DcResult, PinRole, Setup, ThermalResult};
+
+const CARRIES: f64 = 1e-4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Unit {
+    Millivolts,
+    Celsius,
+}
+
+impl Unit {
+    pub(super) fn say(self, value: f64) -> String {
+        match self {
+            Unit::Millivolts if value >= 1000.0 => {
+                let volts = format!("{:.2}", value / 1000.0);
+                format!("{} V", volts.trim_end_matches('0').trim_end_matches('.'))
+            }
+            Unit::Millivolts if value >= 10.0 => format!("{value:.0} mV"),
+            Unit::Millivolts => format!("{value:.1} mV"),
+            Unit::Celsius => format!("{value:.1} \u{b0}C"),
+        }
+    }
+}
+
+pub(super) struct Patch {
+    pub layer: PcbLayerId,
+    pub layer_name: String,
+    pub net: String,
+    pub points: Vec<[i32; 2]>,
+    pub triangles: Vec<[u32; 3]>,
+    pub values: Vec<f64>,
+    pub bounds: [i32; 4],
+}
+
+impl Patch {
+    fn new(layer: PcbLayerId, layer_name: String, net: String, points: Vec<[i32; 2]>, triangles: Vec<[u32; 3]>, values: Vec<f64>) -> Patch {
+        let mut bounds = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
+        for &[x, y] in &points {
+            bounds = [bounds[0].min(x), bounds[1].min(y), bounds[2].max(x), bounds[3].max(y)];
+        }
+        Patch { layer, layer_name, net, points, triangles, values, bounds }
+    }
+
+    fn value_at(&self, at: [f64; 2]) -> Option<f64> {
+        let [x0, y0, x1, y1] = self.bounds.map(f64::from);
+        if at[0] < x0 || at[0] > x1 || at[1] < y0 || at[1] > y1 {
+            return None;
+        }
+        self.triangles.iter().find_map(|corners| {
+            let [a, b, c] = corners.map(|index| self.points[index as usize].map(f64::from));
+            let twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            if twice == 0.0 {
+                return None;
+            }
+            let v = ((at[0] - a[0]) * (c[1] - a[1]) - (at[1] - a[1]) * (c[0] - a[0])) / twice;
+            let w = ((b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0])) / twice;
+            let u = 1.0 - v - w;
+            (u >= -1e-9 && v >= -1e-9 && w >= -1e-9).then(|| {
+                let [i, j, k] = corners.map(|index| self.values[index as usize]);
+                u * i + v * j + w * k
+            })
+        })
+    }
+
+    pub(super) fn corners(&self, triangle: &[u32; 3]) -> [V2; 3] {
+        triangle.map(|index| {
+            let [x, y] = self.points[index as usize];
+            V2::new(x, y)
+        })
+    }
+
+    pub(super) fn outline_bits(&self) -> Vec<u32> {
+        let mut uses: HashMap<(u32, u32), u8> = HashMap::with_capacity(self.triangles.len() * 2);
+        let key = |a: u32, b: u32| (a.min(b), a.max(b));
+        for t in &self.triangles {
+            for k in 0..3 {
+                let count = uses.entry(key(t[k], t[(k + 1) % 3])).or_default();
+                *count = count.saturating_add(1);
+            }
+        }
+        self.triangles.iter().map(|t| (0..3).filter(|&k| uses[&key(t[k], t[(k + 1) % 3])] == 1).fold(0, |bits, k| bits | 1 << k)).collect()
+    }
+}
+
+pub(super) struct Picture {
+    pub patches: Vec<Patch>,
+    pub low: f64,
+    pub high: f64,
+    pub unit: Unit,
+}
+
+impl Picture {
+    pub(super) fn share(&self, value: f64) -> f64 {
+        if self.high > self.low { ((value - self.low) / (self.high - self.low)).clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    pub(super) fn draw_order(&self, on_top: PcbLayerId) -> Vec<PcbLayerId> {
+        let mut layers: Vec<PcbLayerId> = self.patches.iter().map(|patch| patch.layer).collect::<HashSet<_>>().into_iter().collect();
+        let depth = |layer: PcbLayerId| match layer {
+            kelvin_engine::pcb::layer::F_CU => i32::MAX,
+            kelvin_engine::pcb::layer::B_CU => i32::MIN,
+            inner => -i32::from(inner.0),
+        };
+        layers.sort_by_key(|&layer| (layer == on_top, depth(layer)));
+        layers
+    }
+
+    pub(super) fn value_at(&self, at: [f64; 2], on_top: PcbLayerId) -> Option<(f64, &Patch)> {
+        self.draw_order(on_top).into_iter().rev().find_map(|layer| self.patches.iter().filter(|patch| patch.layer == layer).find_map(|patch| Some((patch.value_at(at)?, patch))))
+    }
+}
+
+fn carrying(dc: &DcResult) -> HashSet<&str> {
+    let most = dc.layers.iter().flat_map(|field| field.amps_per_mm2.iter().copied()).fold(0.0, f64::max);
+    dc.layers.iter().filter(|field| most > 0.0 && field.amps_per_mm2.iter().any(|&density| density > most * CARRIES)).map(|field| field.net.as_str()).collect()
+}
+
+fn picture_of(dc: &DcResult, nets: &HashSet<&str>, value: impl Fn(&str, f64) -> f64) -> Vec<Patch> {
+    dc.layers
+        .iter()
+        .filter(|field| nets.contains(field.net.as_str()))
+        .map(|field| {
+            let values: Vec<f64> = field.volts.iter().map(|&volts| value(&field.net, volts)).collect();
+            let triangles = field.triangles.iter().copied().filter(|t| t.iter().all(|&index| values[index as usize].is_finite())).collect();
+            Patch::new(field.layer_id, field.layer.clone(), field.net.clone(), field.points.clone(), triangles, values)
+        })
+        .collect()
+}
+
+fn worst_load(dc: &DcResult) -> f64 {
+    dc.pins.iter().filter(|pin| pin.role == PinRole::Load && pin.amps != 0.0).filter_map(|pin| pin.drop).map(|drop| drop.abs() * 1e3).fold(0.0, f64::max)
+}
+
+pub(super) fn chip_picture(dc: &DcResult) -> Picture {
+    let nets = carrying(dc);
+    let source = dc.layers.iter().filter(|field| nets.contains(field.net.as_str())).flat_map(|field| field.volts.iter().copied()).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+    let patches = picture_of(dc, &nets, |_, volts| (source - volts) * 1e3);
+    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts }
+}
+
+fn root(parents: &mut HashMap<String, String>, net: &str) -> String {
+    let mut at = net.to_string();
+    while let Some(up) = parents.get(&at).filter(|up| **up != at) {
+        at = up.clone();
+    }
+    at
+}
+
+fn source_volts(dc: &DcResult, setup: &Setup) -> HashMap<String, f64> {
+    let net_of = |pin| dc.pins.iter().find(|found| &found.pin == pin).map(|found| found.net.as_str());
+    let mut parents = HashMap::new();
+    for link in &setup.links {
+        let (Some(a), Some(b)) = (link.a.first().and_then(net_of), link.b.first().and_then(net_of)) else { continue };
+        let (a, b) = (root(&mut parents, a), root(&mut parents, b));
+        if a != b {
+            parents.insert(a, b);
+        }
+    }
+    let mut highest: HashMap<String, f64> = HashMap::new();
+    for pin in dc.pins.iter().filter(|pin| pin.role == PinRole::Supply) {
+        let Some(volts) = pin.volts else { continue };
+        let best = highest.entry(root(&mut parents, &pin.net)).or_insert(volts);
+        *best = best.max(volts);
+    }
+    dc.layers.iter().filter_map(|field| Some((field.net.clone(), *highest.get(&root(&mut parents, &field.net))?))).collect()
+}
+
+pub(super) fn board_picture(dc: &DcResult, setup: &Setup) -> Picture {
+    let sources = source_volts(dc, setup);
+    let mut nets = carrying(dc);
+    nets.retain(|net| sources.get(*net).is_some_and(|&volts| volts > 0.0));
+    let patches = picture_of(dc, &nets, |net, volts| (sources[net] - volts).abs() * 1e3);
+    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts }
+}
+
+pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> PcbLayerId) -> Picture {
+    let peak = &thermal.peak;
+    let found = thermal.layers.iter().find(|layer| layer.layer == peak.layer).or_else(|| thermal.layers.first());
+    let (mut points, mut triangles, mut values) = (Vec::new(), Vec::new(), Vec::new());
+    let mut patches = Vec::new();
+    let mut low = f64::INFINITY;
+    if let Some(layer) = found {
+        let columns = thermal.x_edges.len().saturating_sub(1);
+        for (index, cell) in layer.celsius.iter().enumerate() {
+            let Some(celsius) = *cell else { continue };
+            let (column, row) = (index % columns, index / columns);
+            let (x0, x1, y0, y1) = (thermal.x_edges[column], thermal.x_edges[column + 1], thermal.y_edges[row], thermal.y_edges[row + 1]);
+            let first = points.len() as u32;
+            points.extend([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+            values.extend([f64::from(celsius); 4]);
+            triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+            low = low.min(f64::from(celsius));
+        }
+        patches.push(Patch::new(layer_of(&layer.layer), layer.layer.clone(), String::new(), points, triangles, values));
+    }
+    Picture { patches, low: if low.is_finite() { low } else { 0.0 }, high: peak.celsius, unit: Unit::Celsius }
+}

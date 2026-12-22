@@ -1,0 +1,100 @@
+use kelvin_engine::pcb::layer::PcbLayerId;
+use rune::{Cursor, El, col, el, row, text};
+
+use super::super::{BOARD, State, View};
+use super::paint::ramp_at;
+use super::supply::Candidate;
+use crate::theme::{radius, space, step, text as ty};
+
+const TAG_W: f32 = 240.0;
+const MARK: f32 = 18.0;
+const READ_LIFT: f32 = 34.0;
+
+fn on_screen(s: &State, at: [f64; 2]) -> Option<[f32; 2]> {
+    let canvas = &s.canvases[BOARD];
+    let viewport = canvas.viewport();
+    let [x, y] = canvas.screen_at(at);
+    (x >= 0.0 && y >= 0.0 && x <= viewport[0] && y <= viewport[1] - f64::from(crate::shell::frame::ABOVE_PALETTE)).then_some([x as f32, y as f32])
+}
+
+fn pill(s: &State, key: &str, label: String, [x, y]: [f32; 2]) -> El {
+    let c = &s.theme.c;
+    let body = row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::TIP).fill(c.ink).child(text(label.clone()).font(ty::FIGURE).color(c.ground));
+    row().key(key.to_string()).pin(Some((x - TAG_W / 2.0).max(0.0)), Some(y.max(0.0)), None, None).w(TAG_W).justify_center().label(label).child(body)
+}
+
+fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Vec<El> {
+    let c = &s.theme.c;
+    let Some([x, y]) = on_screen(s, at.map(f64::from)) else { return Vec::new() };
+    let ring = el()
+        .key(format!("{key}-ring"))
+        .pin(Some(x - MARK / 2.0), Some(y - MARK / 2.0), None, None)
+        .size(MARK, MARK)
+        .radius(MARK / 2.0)
+        .border(step::HALF, c.ink);
+    let top = if below { y + MARK / 2.0 + step::S1 } else { y - MARK / 2.0 - step::S1 - space::FIELD_H };
+    vec![ring, pill(s, key, label, [x, top])]
+}
+
+fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Vec<El> {
+    let label = format!("{} \u{b7} {}", candidate.part, candidate.net.trim_start_matches('/'));
+    let mut out = mark(s, &format!("xray-source-{index}"), label, candidate.at, !chosen && index % 2 == 1);
+    if let Some(tag) = out.pop() {
+        out.push(tag.cursor(Cursor::Pointer).on_press(move |s: &mut State| s.choose_supply(index)));
+    }
+    out
+}
+
+fn readout(s: &State) -> Option<El> {
+    let point = s.ui.pointer?.map(f64::from);
+    let picture = s.xray.shown()?;
+    let canvas = &s.canvases[BOARD];
+    let at = canvas.world_at(point);
+    let (value, patch) = picture.value_at(at, PcbLayerId(s.doc.active_layer.0.into()))?;
+    let c = &s.theme.c;
+    let net = patch.net.trim_start_matches('/');
+    let said = match (picture.unit, s.xray.measured()) {
+        (super::picture::Unit::Celsius, _) => format!("{} on {}", picture.unit.say(value), patch.layer_name),
+        (_, true) => format!("{} lost, {net} on {}", picture.unit.say(value), patch.layer_name),
+        (_, false) => format!("{} lost per 100 mA, {net} on {}", picture.unit.say(value), patch.layer_name),
+    };
+    let swatch = ramp_at(&s.theme.c.appearance.ramp(), picture.share(value));
+    let body = row()
+        .h(space::FIELD_H)
+        .px(step::S2)
+        .gap(step::S1H)
+        .items_center()
+        .radius(radius::TIP)
+        .fill(c.ink)
+        .child(el().size(step::S2, step::S2).radius(radius::MARK).fill(swatch))
+        .child(text(said.clone()).font(ty::FIGURE).color(c.ground));
+    let [x, y] = point.map(|v| v as f32);
+    let left = (x - TAG_W / 2.0).clamp(0.0, (canvas.viewport()[0] as f32 - TAG_W).max(0.0));
+    Some(col().key("xray-readout").pin(Some(left), Some((y - READ_LIFT).max(0.0)), None, None).w(TAG_W).items_center().label(said).child(body))
+}
+
+pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
+    if !s.xray_open() || s.ui.view != View::Board || s.xray.stale {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if let Some(asking) = &s.xray.asking {
+        for (index, candidate) in asking.candidates.iter().enumerate() {
+            out.extend(choice(s, index, candidate, asking.chosen == Some(index)));
+        }
+        return out;
+    }
+    if let Some(route) = s.xray.route() {
+        if let Some(at) = s.supply_place().filter(|_| !s.xray.measured()) {
+            out.extend(mark(s, "xray-supply", "Supply".to_string(), at, false));
+        }
+        if let Some(pin) = s.xray.base.as_ref().and_then(|base| base.report.pins.iter().find(|pin| route.pins.contains(&pin.pin))) {
+            out.extend(mark(s, "xray-chip", route.part.clone(), pin.at, false));
+        }
+        if let Some(narrow) = &route.narrowest {
+            out.extend(mark(s, "xray-narrow", format!("Narrowest: {:.2} mm", narrow.width_mm), narrow.at, true));
+        }
+    }
+    out.extend(readout(s));
+    out
+}

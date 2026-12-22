@@ -1,0 +1,63 @@
+use kelvin_engine::pcb::track::BoardTrack;
+
+use super::super::State;
+use crate::theme::Appearance;
+
+fn open(s: &mut State) {
+    s.finish_board_rebuild();
+    s.toggle_xray();
+    s.wait_for_xray();
+}
+
+pub fn found(s: &mut State) {
+    open(s);
+}
+
+pub fn found_dark(s: &mut State) {
+    s.show_appearance_of_app(Appearance::Cold);
+    open(s);
+}
+
+pub fn narrowest(s: &mut State) {
+    open(s);
+    if let Some(at) = s.xray.route().and_then(|route| route.narrowest.as_ref()).map(|narrow| narrow.at) {
+        s.xray_show(at, false);
+    }
+}
+
+pub fn heat(s: &mut State) {
+    open(s);
+    s.xray_show_heat(true);
+}
+
+pub fn heat_dark(s: &mut State) {
+    s.show_appearance_of_app(Appearance::Cold);
+    heat(s);
+}
+
+pub fn stale(s: &mut State) {
+    open(s);
+    let track = s.engine.as_ref().and_then(|engine| engine.design().pcb().tracks.iter().find_map(|track| if let BoardTrack::Track(t) = track { Some(t.uuid.to_string()) } else { None }));
+    if let Some(id) = track {
+        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [id] }) });
+        s.ui.toasts.clear();
+    }
+    s.finish_board_rebuild();
+    s.poll_xray();
+}
+
+pub fn supply(s: &mut State) {
+    open(s);
+    s.ask_supply();
+    s.choose_supply(0);
+}
+
+pub fn supply_dark(s: &mut State) {
+    s.show_appearance_of_app(Appearance::Cold);
+    supply(s);
+}
+
+pub fn running(s: &mut State) {
+    s.finish_board_rebuild();
+    s.toggle_xray();
+}
