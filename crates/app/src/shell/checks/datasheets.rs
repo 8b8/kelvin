@@ -11,7 +11,7 @@ use super::super::chrome::{Weight, scrolled};
 use super::super::keymap::Action;
 use super::super::model::Severity;
 use super::super::{State, View};
-use crate::theme::{Colors, radius, space, step, text as ty};
+use crate::theme::{Colors, radius, step, text as ty};
 
 pub(in crate::shell) const ASKED: &str = "Check this design against its datasheets";
 
