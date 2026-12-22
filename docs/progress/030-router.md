@@ -32,10 +32,48 @@ With `retry: true`: mixer 0.890 (912 s), stickhub 0.820 (1646 s). Retry is not w
 
 ## Done
 
-- Step 1: `pcb_route_auto/stitch.rs`, a last pass over connections refused as `PlaneSplit`. It lays the connection again, routes the zone's broken halves as connections of its net, and keeps the result only if the full check passes, so a run cannot get worse. Test `a_zone_that_a_route_splits_is_joined_again_through_the_other_side` (fails with the pass off). Router tests: 320 passed, 24 ignored.
+- Step 1 (db3e5b0631): `pcb_route_auto/stitch.rs`, a last pass over connections refused as `PlaneSplit`. It lays the connection again, routes the zone's broken halves as connections of its net, and keeps the result only if the full check passes. mixer 0.884 to 0.919, pic 0.988 to 1.000, stickhub 0.742 to 0.789, no new DRC. Test `a_zone_that_a_route_splits_is_joined_again_through_the_other_side` fails with the pass off.
+- Step 2 and 3 (8fc71ede70): a retry after a starved thermal pad keeps the track off that pad (`Remedy::KeepOff`), and `pcb_route_auto/reroute.rs` rips single routes in the way of a blocked connection and lays them again. mixer 0.919 to 0.936, stickhub 0.789 to 0.852, pic 1.000, no new DRC. Measured side by side under the same machine load with `--timeout 3600` (`evidence: router/ab/`): mixer 193 s to 330 s, stickhub 444 s to 471 s. A 900 s run while other lanes compiled timed out on stickhub (0.711), so times on this PC depend on load.
+- Router tests after step 3: 320 passed, 0 failed, 24 ignored.
 
-## Remaining
+## Handed over on 2026-12-22
 
-- Bench step 1 on pic, stickhub, mixer (running).
-- Items 1 (thermal) to 4 above.
-- Check that results do not depend on the number of cores for the new pass.
+The orchestrator moved the rest to a new lane (it needs a different search, not more repair passes).
+
+### Why the zone rejoin gives up on mixer (the 8 pour splits)
+
+Logged with `eprintln!` in `stitch.rs` (removed again; `C:/kelvin-build/030-router/dbg/mixer.log` has the last run).
+
+- The severed net is GND. Its unconnected edges are mostly zone to zone, both ends zone 1.
+- `ends()` returns `None` for them: zone 1 is on F.Cu and B.Cu, so the edge position lies in two islands (one per layer) and `island_contact` refuses the ambiguity. Typical pair: the main island (14 connected items: track 632, pads of footprints 0, 2, 3) and an orphan island with exactly one pad (footprints 54, 56, 60, 76, 79, 83, 112). So the edge list handed to `lay` is empty ("severed nets [2] edges []").
+- The one non-empty case (pad footprint 2 pad 1 at 180.46, 110.06 to zone at 173.35, 110.13) found no path.
+
+### Tried and dropped
+
+- Falling back to a track end when an island has no pad or via: mixer unchanged (0.936, 11 open).
+- Picking the island with the fewest items as source and the one with the most as target, contact by nearest pad or via (`~/kelvin-build/030/router/dropped-between-islands.patch`): mixer unchanged (0.936, 11 open, same kinds, `s4-mixer.jsonl`). I did not log whether the new connections were laid, found no path, or were refused by the check. Not tested, so not committed.
+- Stitching inside the breach loop instead of as a last pass: three existing tests failed, it preempted better remedies.
+- `retry: true` as default: mixer 0.890 in 912 s, stickhub 0.820 in 1646 s.
+- Running the recovery passes with `vias: false`: the reroute pass then routed connections three existing tests expect to be refused, so both passes are gated on `plan.vias`.
+- Connections that end in a zone and were never tried (3 on stickhub, 18 on onair): no work done.
+
+### Open connections
+
+None traced by hand on the board. What the records say (`router/ab/s2-*.jsonl`, `--timeout 3600`):
+
+- mixer, 11: 8 GND pour splits (vbias 3, IC2B/IC2A/IC3A/IC4A/IC5A outputs 5; all but IC2B "no path within 12 mm of the connection", IC2B is 450 um too narrow at 140.68, 92.40) and 3 thermal relief refusals (vbias, +12V, /CH1/OUT).
+- stickhub, 18 failed: 9 GND pour splits (+5V 2, +3.3V 2, /D+, /U4D+, /XO, U1-VBUS_SENSE, D17-1), 7 channels too narrow (by U1-REXT twice, pads U1.22, U1.7, J2.2, R9.2, track /U3D+), 1 via too large (D20-1, by /LC), 1 soldermask bridge refusal (J1-Pin_1). 3 more are zone-to-zone and skipped.
+
+### Time on onair
+
+Not investigated. All that is known is the baseline: 900 s timeout, 182 connections never tried. The mixer records split time as 218 s search, 77 s check (`time.seconds_search`, `seconds_check`).
+
+### mixer 0.884 now against 0.948 in December
+
+I do not know. My builds are dev profile with `opt-level=2` and debug assertions, about twice as slow, but the baseline mixer run finished in 253 s of 900, so the row limit does not explain it. I did not compare the refusal lists or bisect.
+
+### Other
+
+- Times on this PC depend on load from other lanes (stickhub timed out at 900 s once, 471 s with a longer limit).
+- `build-bench.sh` now runs the rows attached (a detached start died without running anything). The ssh call can hang after the rows finish.
+- Missing: a test for `Remedy::KeepOff`; sonde and onair after steps 1 to 3; a core-count determinism check of the new passes; the end-of-task `cargo xtask` checks.
