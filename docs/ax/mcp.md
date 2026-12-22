@@ -96,6 +96,14 @@ The app answers more names than `tools/list` shows. They are part of the wire, a
 
 `render` with `to: "window"` shows in the person's open Kelvin window instead of making a picture. The attached surface lists the argument; an unattached `kelvin mcp` refuses it. It takes `view` (board or schematic), `focus`, `sheet`, `box`, `violation` and `marks`, and frames the window to the same box a picture of those arguments would show. The window switches to the board or the sheet, flies to that box, and draws each mark (point, line or box with its label) as a temporary overlay. The overlay is not saved, is not in undo and is in no file. It goes when the person presses Esc or its Clear control, when `render {to: "window", marks: []}` runs, when the next show replaces it, or when another project opens. A show needs only the `read` level and no review: nothing in the design changes, and the reply is `{view, sheet, box_mm, marks, outside}` with no picture. `outside` names the marks that lie beyond the framed box.
 
+`kelvin.sim.run` in a script and the queries `sim.run`, `sim.signals` and `sim.trace` simulate the schematic that is open, unsaved edits included. They need level `all`. The app hands the schematic to a separate `kelvin` process that gives up its access to files, programs and the network before it reads the circuit, so a command in the circuit cannot use them. The rules for an attached agent:
+
+- Model files are read from the project folder, the KiCad library folders and `SPICE_LIB_DIR`: at most 16 MiB for one file and 64 MiB for one run. Hidden files and links are not read. A model file from another place must be copied into the project first; the reply names it.
+- A run ends after 300 s at the most, at 2 GiB of memory, when the call is cancelled, and when the agent disconnects.
+- `ngspice` cannot be given. The other simulator queries are refused, as before.
+- A model that opens a file while the circuit runs, such as `filesource`, does not work.
+- Where the operating system cannot lock the process, the call is refused and says so.
+
 The attached MCP client sends a `do {setup}` patch as data to `execute`. The app reviews it like any other script. An attached save still needs the app's approval and the usual checks. Standalone automatic approval of exact settings does not apply.
 
 The wire refuses `open` because the app holds its own project. `redo` applies at once, as `undo` does.

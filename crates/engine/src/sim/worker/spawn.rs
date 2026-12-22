@@ -163,7 +163,9 @@ mod system {
         for other in open.into_iter().filter(|fd| *fd > 2 && *fd != from && *fd != to) {
             unsafe { libc::close(other) };
         }
-        for (what, most) in [(libc::RLIMIT_DATA, memory), (libc::RLIMIT_CORE, 0)] {
+        // Forced by macOS: it refuses every RLIMIT_DATA, so the app watches the memory there.
+        let limits = [(libc::RLIMIT_CORE, 0), (libc::RLIMIT_DATA, memory)];
+        for (what, most) in limits.into_iter().take(if cfg!(target_os = "macos") { 1 } else { 2 }) {
             checked(unsafe { libc::setrlimit(what, &libc::rlimit { rlim_cur: most, rlim_max: most }) })?;
         }
         unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };

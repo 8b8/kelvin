@@ -10,14 +10,14 @@ use crate::shell::open;
 
 const ENDLESS: &str = ".tran 1n 1000";
 
-fn opened(test: &str) -> (State, Sender<Event>, PathBuf) {
+fn opened(test: &str, fixture: &str) -> (State, Sender<Event>, PathBuf) {
     let dir = crate::test_ref::scratch(&format!("attach-simulation-{test}"));
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures").join(fixture);
     for file in std::fs::read_dir(from).unwrap().flatten() {
         std::fs::copy(file.path(), dir.join(file.file_name())).unwrap();
     }
     let mut s = State::blank();
-    s.install(open::open(&dir.join("sim-divider.kicad_sch"), s.look(), None).unwrap());
+    s.install(open::open(&dir.join(format!("{fixture}.kicad_sch")), s.look(), None).unwrap());
     let (send, events) = channel();
     s.agents.events = Some(events);
     send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
@@ -55,7 +55,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 
 #[test]
 fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route() {
-    let (mut s, send, dir) = opened("refused");
+    let (mut s, send, dir) = opened("refused", "sim-divider");
     let library = dir.join("marker.dll");
     std::fs::write(&library, "not a library").unwrap();
     let library = library.display().to_string();
@@ -78,7 +78,7 @@ fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_r
 #[test]
 #[ignore = "release: needs the built kelvin program and the ngspice shared library"]
 fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program() {
-    let (mut s, send, dir) = opened("numbers");
+    let (mut s, send, dir) = opened("numbers", "sim-divider");
     let made = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
     for (tool, args) in [
         ("query", json!({ "name": "sim.run", "args": { "command": ".op" }, "format": "json" })),
@@ -107,7 +107,7 @@ fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program
 #[test]
 #[ignore = "release: needs the built kelvin program and the ngspice shared library"]
 fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
-    let (mut s, send, _) = opened("endless");
+    let (mut s, send, _) = opened("endless", "sim-lowpass");
     let endless = json!({ "name": "sim.run", "args": { "command": ENDLESS } });
     let answer = call(&mut s, &send, "query", endless.clone());
     assert!(s.agents.running.is_some());
