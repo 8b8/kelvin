@@ -58,7 +58,11 @@ pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cac
     if file.starts_with("http://") || file.starts_with("https://") {
         return Err(Failure::new("cannot read the datasheet", op, format!("{file} is a web address, not a file path"), "save the PDF into the project folder, then give its path inside the project, such as \"datasheet.pdf\""));
     }
-    let chosen = reach.reads.iter().find(|path| path.as_os_str() == file).cloned();
+    let downloaded = match file.strip_prefix(".kelvin/datasheets/") {
+        Some(name) => kelvin_engine::datasheet_check::sheets::locate(&outputs::project_dir(engine, op)?, name),
+        None => None,
+    };
+    let chosen = downloaded.or_else(|| reach.reads.iter().find(|path| path.as_os_str() == file).cloned());
     let path = match chosen {
         Some(path) if path.is_absolute() => path,
         Some(path) => outputs::project_dir(engine, op)?.join(path),

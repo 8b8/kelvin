@@ -13,6 +13,7 @@ use kelvin_engine::parts::datasheet::text::Page;
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
+use crate::check;
 use crate::datasheet;
 use crate::error::{Failure, detail_of};
 use crate::export;
@@ -562,6 +563,10 @@ impl Host<'_> {
                 let args = parse(op, args)?;
                 panel::write(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
+            "check_design" => check::design(self.engine, permissions, parse(op, args)?),
+            "check_report" => check::report(self.engine, permissions, parse(op, args)?),
+            "check_findings" => check::findings(self.engine, permissions, parse(op, args)?),
+            "check_datasheets" => check::datasheets(self.engine, permissions, parse(op, args)?),
             "datasheet" => {
                 permissions.require(Permission::FilesRead, "kelvin.parts.specFromDatasheet")?;
                 let args = parse(op, args)?;

@@ -1,6 +1,7 @@
 mod anchors;
 mod builtin;
 mod changed;
+mod check;
 mod clock;
 mod datasheet;
 mod digest;
