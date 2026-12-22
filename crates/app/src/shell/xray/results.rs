@@ -190,6 +190,7 @@ pub(super) fn legend(s: &State, c: &Colors) -> Option<El> {
     };
     let bar = row().h(LEGEND_H).radius(radius::MARK).clip_rounded(radius::MARK).children((0..LEGEND_STEPS).map(|at| el().grow(1.0).h(LEGEND_H).fill(ramp_at(&ramp, at as f64 / (LEGEND_STEPS - 1) as f64))));
     let number = |value: &str| text(value.to_string()).font(ty::FIGURE).color(c.ink);
+    let blank = picture.blank().then(|| line("Nothing is coloured on the board: every loss is under 0.5 % of its supply.".to_string(), c));
     Some(
         col()
             .key("xray-legend")
@@ -197,7 +198,8 @@ pub(super) fn legend(s: &State, c: &Colors) -> Option<El> {
             .label(format!("{caption}: from {low} to {high}"))
             .child(text(caption).font(ty::LABEL).color(c.ink).wrap())
             .child(bar)
-            .child(row().child(number(low)).child(el().grow(1.0)).child(number(middle)).child(el().grow(1.0)).child(number(high))),
+            .child(row().child(number(low)).child(el().grow(1.0)).child(number(middle)).child(el().grow(1.0)).child(number(high)))
+            .children(blank),
     )
 }
 

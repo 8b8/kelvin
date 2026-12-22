@@ -57,10 +57,11 @@ fn readout(s: &State) -> Option<El> {
     let (value, patch) = picture.value_at(at, PcbLayerId(s.doc.active_layer.0.into()))?;
     let c = &s.theme.c;
     let net = super::panel::short_net(&patch.net);
+    let layer = super::panel::layer_said(s, &patch.layer_name);
     let said = match (picture.unit, s.xray.measured()) {
-        (Unit::Celsius, _) => format!("{} on {}", picture.unit.say(value), patch.layer_name),
-        (_, true) => format!("{} lost, {net} on {}", picture.unit.say(value), patch.layer_name),
-        (_, false) => format!("{} lost per 100 mA, {net} on {}", picture.unit.say(value), patch.layer_name),
+        (Unit::Celsius, _) => format!("{} on {layer}", picture.unit.say(value)),
+        (_, true) => format!("{} lost, {net} on {layer}", picture.unit.say(value)),
+        (_, false) => format!("{} lost per 100 mA, {net} on {layer}", picture.unit.say(value)),
     };
     let swatch = ramp_at(&s.theme.c.appearance.ramp(), picture.share(patch, value));
     let body = row()

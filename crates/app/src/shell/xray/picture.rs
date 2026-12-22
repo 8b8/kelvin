@@ -6,6 +6,7 @@ use kelvin_engine::xray::{DcResult, PinRole, Setup, ThermalOptions, ThermalResul
 
 use super::numbers::{HOT_END_C, LIMIT};
 
+pub(super) const BARELY: f64 = 0.1;
 const CARRIES: f64 = 1e-4;
 const BUCKETS: usize = 64;
 
@@ -122,6 +123,10 @@ pub(super) struct Picture {
 impl Picture {
     pub(super) fn share(&self, patch: &Patch, value: f64) -> f64 {
         if patch.limit > self.floor { ((value - self.floor) / (patch.limit - self.floor)).clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    pub(super) fn blank(&self) -> bool {
+        self.veiled && self.patches.iter().all(|patch| patch.triangles.iter().all(|triangle| self.share(patch, triangle.iter().map(|&at| patch.values[at as usize]).sum::<f64>() / 3.0) < BARELY))
     }
 
     pub(super) fn bounds(&self) -> Option<[i32; 4]> {

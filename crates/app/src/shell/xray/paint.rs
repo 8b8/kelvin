@@ -2,12 +2,11 @@ use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_render::{Emphasis, Handle, Scene};
 use rune::Color;
 
-use super::picture::{Picture, Unit};
+use super::picture::{BARELY, Picture, Unit};
 
 pub(super) const BINS: usize = 48;
 const HEAT_COVER: f32 = 0.75;
 const VEIL_FROM: f32 = 0.3;
-const BARELY: f64 = 0.1;
 
 pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
     let at = share.clamp(0.0, 1.0) as f32 * 3.0;

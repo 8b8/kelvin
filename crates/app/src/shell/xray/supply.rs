@@ -121,7 +121,7 @@ fn footprint_named<'a>(board: &'a Board, reference: &str) -> Option<&'a Footprin
 }
 
 fn asked_about(board: &Board, question: &Question) -> Vec<Candidate> {
-    let why = format!("X-ray found no source for {}, and it touches it", short_net(&question.net));
+    let why = format!("it is on {}, and X-ray does not know what feeds that", short_net(&question.net));
     question
         .candidates
         .iter()

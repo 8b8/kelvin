@@ -128,3 +128,23 @@ fn what_is_not_lost_inside_a_part_is_lost_in_the_copper_and_the_biggest_piece_co
     assert_eq!(said, vec![(Some("FB1"), 95.0), (None, 30.0), (Some("R1"), 5.0)]);
     assert_eq!(pieces(95.0, vec![("FB1".to_string(), 95.0)]).len(), 1);
 }
+
+#[test]
+fn x_ray_stays_open_while_the_engine_is_away_with_an_edit_and_then_says_it_is_out_of_date() {
+    let (directory, mut s) = crate::shell::plot_board_tests::board_copy("xray-away");
+    super::scenes::found(&mut s);
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    s.first_frame = true;
+    s.defer_refresh = true;
+    let footprint = s.engine.as_ref().expect("open").design().pcb().footprints[0].uuid.to_string();
+    s.engine_call(kelvin_engine::core::Call { command: "item.move".into(), args: serde_json::json!({ "ids": [footprint], "dx": 1_270_000 }) });
+    assert!(s.engine.is_none(), "the edit runs beside the frame, so the engine is away");
+    s.poll_xray();
+    assert!(s.xray_open(), "a busy engine does not close X-ray");
+    s.take_engine_back();
+    s.finish_edit();
+    s.finish_board_rebuild();
+    s.poll_xray();
+    assert!(s.xray_open() && s.xray.stale, "open, and marked out of date");
+    let _ = std::fs::remove_dir_all(&directory);
+}

@@ -325,9 +325,12 @@ impl State {
         if !self.xray.open {
             return false;
         }
-        if self.engine.is_none() || self.pcb.is_none() {
-            self.xray = XrayState::default();
+        if self.engine.is_none() && self.away.is_none() {
+            self.close_xray();
             return true;
+        }
+        if self.engine.is_none() || self.pcb.is_none() {
+            return false;
         }
         let mut changed = false;
         if let Some(job) = &self.xray.job {
