@@ -209,8 +209,9 @@ mod tests {
         let project = crate::test_ref::scratch("check-sheets-locate");
         std::fs::create_dir_all(folder(&project)).unwrap();
         std::fs::write(folder(&project).join("a.pdf"), b"%PDF-").unwrap();
+        std::fs::write(project.join(".kelvin").join("b.pdf"), b"%PDF-").unwrap();
         assert!(locate(&project, "a.pdf").is_some());
-        assert!(locate(&project, "../a.pdf").is_none());
+        assert!(locate(&project, "../b.pdf").is_none());
         assert!(locate(&project, project.join("x").to_str().unwrap()).is_none());
     }
 }

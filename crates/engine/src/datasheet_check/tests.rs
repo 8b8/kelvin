@@ -70,13 +70,25 @@ fn a_report_is_stored_beside_the_project_and_a_dismissed_finding_stays_dismissed
 #[test]
 fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     let dir = crate::test_ref::scratch("check-design");
-    std::fs::write(dir.join("t.kicad_pcb"), board("10k")).unwrap();
+    let many: String = (100..500).map(|number| format!("(footprint \"L:R\" (layer \"F.Cu\") (at {number} 40) (property \"Reference\" \"R{number}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"10k\" (at 0 0) (layer \"F.Fab\")))\n")).collect();
+    let large = board("10k").trim_end().strip_suffix(')').unwrap().to_owned() + &many + ")\n";
+    std::fs::write(dir.join("t.kicad_pcb"), large).unwrap();
     let engine = open(&dir);
-    let page = design_page(&engine, 0).unwrap();
-    assert_eq!(page.next_from, None);
-    let text: Vec<&str> = page.text.lines().collect();
-    assert_eq!(text[1], "R1 | 10k | R1 |  | ");
-    assert_eq!(text[2], "U1 | LDO | U1 |  | ");
-    assert!(text.contains(&"/EN: R1.1(P1,passive) U1.1(P1,passive)"), "{}", page.text);
-    assert!(design_page(&engine, 99).is_err());
+    let mut joined = String::new();
+    let mut from = 0;
+    let mut pages = 0;
+    loop {
+        let page = design_page(&engine, from).unwrap();
+        assert!(page.text.len() < 5_200, "one page fits a script reply: {} bytes", page.text.len());
+        joined.push_str(&page.text);
+        pages += 1;
+        let Some(next) = page.next_from else { break };
+        from = next;
+    }
+    assert!(pages > 1);
+    let lines: Vec<&str> = joined.lines().collect();
+    assert_eq!(lines.iter().filter(|line| line.contains(" | 10k | ")).count(), 401);
+    assert_eq!(lines[1], "R1 | 10k | R1 |  | ");
+    assert!(lines.contains(&"/EN: R1.1(P1,passive) U1.1(P1,passive)"), "{joined}");
+    assert!(design_page(&engine, 9999).is_err());
 }
