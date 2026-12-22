@@ -951,7 +951,7 @@ fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding
     while s.agent_bar.running.is_some() {
         assert!(started.elapsed() < Duration::from_secs(60), "timed out; turns: {:?}", s.agent_bar.conversation.turns);
         let finished = s.take_engine_back() || s.finish_edit();
-        let spoke = s.agent_events();
+        let spoke = s.agent_events() | s.plugins_poll() | s.take_plugin_run();
         datasheets::poll(&mut s, spoke | finished);
         poll(&mut s);
         std::thread::sleep(Duration::from_millis(10));
