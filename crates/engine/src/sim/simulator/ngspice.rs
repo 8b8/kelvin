@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::sim::SimError;
+use crate::sim::{SimError, files, includes};
 
 use super::SimType;
 use super::raw::{Data, RawPlot, Vector};
@@ -112,6 +112,9 @@ impl PartialEq for CancelFlag {
 
 pub const NOT_FOUND: &str = "The simulator library, ngspice, was not found.";
 
+const RAN_QUIT: &str = "The circuit ended the simulator, so it cannot run again. Remove `quit` from the circuit.";
+const LOG_LIMIT: usize = 4 << 20;
+
 const LOAD_FAILED: &str = "Unable to load ngspice shared library. Please check your install.";
 
 #[cfg(windows)]
@@ -173,6 +176,7 @@ static OUTPUT: Mutex<String> = Mutex::new(String::new());
 static STARTED: AtomicBool = AtomicBool::new(false);
 static FINISHED: AtomicBool = AtomicBool::new(false);
 static EXITED: AtomicBool = AtomicBool::new(false);
+static LOCKED: OnceLock<Ngspice> = OnceLock::new();
 static EXITED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 const EXIT_SETTLE: Duration = Duration::from_secs(1);
@@ -190,6 +194,9 @@ extern "C" fn send_char(what: *mut c_char, _id: c_int, _user: *mut c_void) -> c_
     let text = unsafe { CStr::from_ptr(what) }.to_string_lossy();
     let line = ["stdout ", "stderr "].iter().find(|prefix| text.len() >= prefix.len() && text[..prefix.len()].eq_ignore_ascii_case(prefix)).map_or(&*text, |prefix| &text[prefix.len()..]);
     let mut log = output();
+    if log.len() > LOG_LIMIT && files::served() {
+        return 0;
+    }
     log.push_str(line);
     log.push('\n');
     0
@@ -485,7 +492,16 @@ impl Ngspice {
         Ngspice::locate_with(None)
     }
 
+    pub fn load_before_lock(library: &Path) -> Result<(), SimError> {
+        let ngspice = Ngspice { library: library.to_path_buf() };
+        *INSTANCE.lock().unwrap_or_else(PoisonError::into_inner) = Some(load(library)?);
+        LOCKED.set(ngspice).map_err(|_| SimError("ngspice is loaded already".to_string()))
+    }
+
     pub fn locate_with(named: Option<&str>) -> Result<Ngspice, SimError> {
+        if let Some(loaded) = LOCKED.get() {
+            return Ok(loaded.clone());
+        }
         if let Some(path) = named.filter(|path| !path.trim().is_empty()) {
             let library = PathBuf::from(path.trim());
             return if library.is_file() { Ok(Ngspice { library }) } else { Err(SimError(format!("'{}' is not a file.", library.display()))) };
@@ -498,11 +514,19 @@ impl Ngspice {
     }
 
     pub fn run_with(&self, session: &Session, cancel: Option<&AtomicBool>) -> Result<SimResults, SimError> {
+        let expanded = match files::served() {
+            true => Some(includes::inline(&session.netlist, session.input_dir.as_deref(), includes::LibLines::of(&session.before))?),
+            false => None,
+        };
+        let netlist = expanded.as_deref().unwrap_or(&session.netlist);
         let mut guard = INSTANCE.lock().unwrap_or_else(PoisonError::into_inner);
         if EXITED.swap(false, Ordering::SeqCst) {
             unload(guard.take());
         }
         if guard.is_none() {
+            if LOCKED.get().is_some() {
+                return Err(SimError(RAN_QUIT.to_string()));
+            }
             *guard = Some(load(&self.library)?);
         }
         let loaded = guard.as_ref().expect("loaded above");
@@ -525,7 +549,7 @@ impl Ngspice {
         if stopped() {
             return Ok(ended(std::mem::take(&mut *output())));
         }
-        let mut owned: Vec<CString> = session.netlist.lines().map(|line| CString::new(line.replace('\0', "")).expect("no nul")).collect();
+        let mut owned: Vec<CString> = netlist.lines().map(|line| CString::new(line.replace('\0', "")).expect("no nul")).collect();
         let mut lines: Vec<*mut c_char> = owned.iter_mut().map(|line| line.as_ptr().cast_mut()).chain([std::ptr::null_mut()]).collect();
         unsafe { (loaded.circ)(lines.as_mut_ptr()) };
         if stopped() {

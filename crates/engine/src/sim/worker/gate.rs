@@ -1,0 +1,198 @@
+use std::fs::File;
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+
+use crate::project::env_vars::Environment;
+use crate::sch::hierarchy::normalize;
+
+use super::PATH_LIMIT;
+
+const FILE_LIMIT: u64 = 16 << 20;
+const TOTAL_LIMIT: u64 = 64 << 20;
+const MOST_ASKED: usize = 4096;
+const MOST_NAMED: usize = 3;
+
+const FOLDER_VARIABLES: [&str; 6] = ["KICAD10_SYMBOL_DIR", "KICAD10_FOOTPRINT_DIR", "KICAD10_3DMODEL_DIR", "KICAD10_TEMPLATE_DIR", "KICAD10_3RD_PARTY", "SPICE_LIB_DIR"];
+
+struct Root {
+    named: PathBuf,
+    real: PathBuf,
+}
+
+pub struct Gate {
+    roots: Vec<Root>,
+    asked: usize,
+    bytes: u64,
+    refused: Vec<String>,
+}
+
+fn too_wide(folder: &Path, homes: &[PathBuf]) -> bool {
+    folder.parent().is_none() || homes.iter().any(|home| home.starts_with(folder))
+}
+
+fn plain(part: Component) -> Option<&str> {
+    let Component::Normal(name) = part else { return None };
+    let name = name.to_str()?;
+    let hidden = name.starts_with('.');
+    let odd = cfg!(windows) && (name.contains(':') || name.ends_with(['.', ' ']));
+    (!hidden && !odd).then_some(name)
+}
+
+fn below(path: &Path, folder: &Path) -> Option<Vec<String>> {
+    let same = |a: Component, b: Component| if cfg!(windows) { a.as_os_str().eq_ignore_ascii_case(b.as_os_str()) } else { a == b };
+    let mut parts = path.components();
+    for wanted in folder.components() {
+        if !same(parts.next()?, wanted) {
+            return None;
+        }
+    }
+    let names: Option<Vec<String>> = parts.map(|part| plain(part).map(str::to_owned)).collect();
+    names.filter(|names| !names.is_empty())
+}
+
+impl Gate {
+    pub fn of_project(project: &Path) -> (Gate, Vec<(String, String)>) {
+        let environment = Environment::from_process();
+        let variables: Vec<(String, String)> = FOLDER_VARIABLES.iter().filter_map(|name| Some((name.to_string(), environment.get(name).filter(|value| !value.is_empty())?.to_string()))).collect();
+        let homes: Vec<PathBuf> = ["HOME", "USERPROFILE"].into_iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+        let folders: Vec<PathBuf> = std::iter::once(project.to_path_buf()).chain(variables.iter().map(|(_, value)| PathBuf::from(value))).collect();
+        (Gate::new(&folders, &homes), variables)
+    }
+
+    pub fn new(folders: &[PathBuf], homes: &[PathBuf]) -> Gate {
+        let homes: Vec<PathBuf> = homes.iter().filter_map(|home| home.canonicalize().ok()).collect();
+        let roots = folders
+            .iter()
+            .filter(|folder| folder.is_absolute())
+            .filter_map(|folder| Some(Root { named: normalize(folder), real: folder.canonicalize().ok()? }))
+            .filter(|root| root.real.is_dir() && !too_wide(&root.real, &homes))
+            .collect();
+        Gate { roots, asked: 0, bytes: 0, refused: Vec::new() }
+    }
+
+    pub(super) fn answer(&mut self, asked: &[u8]) -> Option<Vec<u8>> {
+        self.asked += 1;
+        let text = std::str::from_utf8(asked).ok().filter(|text| text.len() <= PATH_LIMIT && !text.contains('\0'))?;
+        match self.read(Path::new(text)) {
+            Ok(found) => found,
+            Err(why) => {
+                if self.refused.len() < MOST_NAMED {
+                    let shown: String = text.chars().filter(|c| !c.is_control()).take(200).collect();
+                    self.refused.push(format!("{shown} ({why})"));
+                }
+                None
+            }
+        }
+    }
+
+    pub fn read(&mut self, path: &Path) -> Result<Option<Vec<u8>>, &'static str> {
+        if self.asked > MOST_ASKED {
+            return Err("too many files");
+        }
+        let path = normalize(path);
+        let found = self.roots.iter().find_map(|root| Some((&root.real, below(&path, &root.named).or_else(|| below(&path, &root.real))?)));
+        let Some((root, names)) = found else { return Err("outside the project and the model libraries, or hidden") };
+        let Some(file) = open::plain_file(root, &names)? else { return Ok(None) };
+        let left = TOTAL_LIMIT - self.bytes;
+        let mut bytes = Vec::new();
+        file.take(FILE_LIMIT.min(left) + 1).read_to_end(&mut bytes).map_err(|_| "not readable")?;
+        if bytes.len() as u64 > FILE_LIMIT.min(left) {
+            return Err("too large");
+        }
+        self.bytes += bytes.len() as u64;
+        Ok(Some(bytes))
+    }
+
+    pub(super) fn note(&self) -> String {
+        if self.refused.is_empty() {
+            return String::new();
+        }
+        format!("\nKelvin did not give these files to the agent's simulation: {}. Copy the model file into the project folder.", self.refused.join(", "))
+    }
+}
+
+const LINK: &str = "a link";
+const NOT_PLAIN: &str = "not a plain file";
+
+#[cfg(unix)]
+mod open {
+    use super::*;
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    fn at(folder: libc::c_int, name: &[u8], flags: libc::c_int) -> Result<OwnedFd, std::io::Error> {
+        let name = CString::new(name)?;
+        let fd = unsafe { libc::openat(folder, name.as_ptr(), flags | libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_NOCTTY) };
+        if fd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(fd) }) }
+    }
+
+    pub(super) fn plain_file(root: &Path, names: &[String]) -> Result<Option<File>, &'static str> {
+        let (last, folders) = names.split_last().ok_or(NOT_PLAIN)?;
+        let mut folder = at(libc::AT_FDCWD, root.as_os_str().as_bytes(), libc::O_DIRECTORY).map_err(|_| "not readable")?;
+        let refused = |folder: &OwnedFd, name: &str, error: std::io::Error| {
+            let mut about: libc::stat = unsafe { std::mem::zeroed() };
+            let name = CString::new(name).expect("the gate refuses a nul");
+            let known = unsafe { libc::fstatat(folder.as_raw_fd(), name.as_ptr(), &mut about, libc::AT_SYMLINK_NOFOLLOW) } == 0;
+            match (known, error.kind()) {
+                (true, _) if about.st_mode & libc::S_IFMT == libc::S_IFLNK => Err(LINK),
+                (_, std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Ok(None),
+                _ => Err("not readable"),
+            }
+        };
+        for name in folders {
+            folder = match at(folder.as_raw_fd(), name.as_bytes(), libc::O_DIRECTORY) {
+                Ok(next) => next,
+                Err(error) => return refused(&folder, name, error),
+            };
+        }
+        let file = match at(folder.as_raw_fd(), last.as_bytes(), 0) {
+            Ok(file) => File::from(file),
+            Err(error) => return refused(&folder, last, error),
+        };
+        match file.metadata() {
+            Ok(about) if about.is_file() => Ok(Some(file)),
+            Ok(about) if about.is_dir() => Ok(None),
+            _ => Err(NOT_PLAIN),
+        }
+    }
+}
+
+#[cfg(windows)]
+mod open {
+    use super::*;
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+
+    use windows_sys::Win32::Storage::FileSystem::{FILE_TYPE_DISK, GetFileType, GetFinalPathNameByHandleW};
+
+    fn final_path(file: &File) -> Option<PathBuf> {
+        let mut text = vec![0u16; 32768];
+        let length = unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), text.as_mut_ptr(), text.len() as u32, 0) } as usize;
+        (length > 0 && length < text.len()).then(|| PathBuf::from(std::ffi::OsString::from_wide(&text[..length])))
+    }
+
+    pub(super) fn plain_file(root: &Path, names: &[String]) -> Result<Option<File>, &'static str> {
+        let mut path = root.to_path_buf();
+        for name in names {
+            path.push(name);
+            match std::fs::symlink_metadata(&path) {
+                Ok(about) if about.file_type().is_symlink() => return Err(LINK),
+                Ok(_) => {}
+                Err(_) => return Ok(None),
+            }
+        }
+        if path.is_dir() {
+            return Ok(None);
+        }
+        let file = File::open(&path).map_err(|_| "not readable")?;
+        if unsafe { GetFileType(file.as_raw_handle()) } != FILE_TYPE_DISK {
+            return Err(NOT_PLAIN);
+        }
+        let inside = final_path(&file).and_then(|real| below(&real, root));
+        match inside.is_some_and(|real| real.len() == names.len() && real.iter().zip(names).all(|(a, b)| a.to_lowercase() == b.to_lowercase())) {
+            true => Ok(Some(file)),
+            false => Err(LINK),
+        }
+    }
+}
