@@ -6,7 +6,19 @@ use crate::theme::Appearance;
 fn open(s: &mut State) {
     s.finish_board_rebuild();
     s.toggle_xray();
-    s.wait_for_xray();
+    loop {
+        if let Some(job) = s.xray.job.take() {
+            if let Ok(found) = job.recv() {
+                s.take_base(found);
+            }
+        } else if let Some((index, job)) = s.xray.chip_job.take() {
+            if let Ok(found) = job.recv() {
+                s.take_chip(index, found);
+            }
+        } else {
+            return;
+        }
+    }
 }
 
 pub fn found(s: &mut State) {

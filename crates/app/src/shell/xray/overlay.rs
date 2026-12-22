@@ -3,6 +3,7 @@ use rune::{Cursor, El, col, el, row, text};
 
 use super::super::{BOARD, State, View};
 use super::paint::ramp_at;
+use super::picture::rounded;
 use super::supply::Candidate;
 use crate::theme::{radius, space, step, text as ty};
 
@@ -39,7 +40,7 @@ fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Vec<E
 }
 
 fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Vec<El> {
-    let label = format!("{} \u{b7} {}", candidate.part, super::panel::net_name(&candidate.net));
+    let label = format!("{} \u{b7} {}", candidate.part, super::panel::short_net(&candidate.net));
     let mut out = mark(s, &format!("xray-source-{index}"), label, candidate.at, !chosen && index % 2 == 1);
     if let Some(tag) = out.pop() {
         out.push(tag.cursor(Cursor::Pointer).on_press(move |s: &mut State| s.choose_supply(index)));
@@ -54,7 +55,7 @@ fn readout(s: &State) -> Option<El> {
     let at = canvas.world_at(point);
     let (value, patch) = picture.value_at(at, PcbLayerId(s.doc.active_layer.0.into()))?;
     let c = &s.theme.c;
-    let net = super::panel::net_name(&patch.net);
+    let net = super::panel::short_net(&patch.net);
     let said = match (picture.unit, s.xray.measured()) {
         (super::picture::Unit::Celsius, _) => format!("{} on {}", picture.unit.say(value), patch.layer_name),
         (_, true) => format!("{} lost, {net} on {}", picture.unit.say(value), patch.layer_name),
@@ -91,7 +92,7 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
     }
     if s.xray.heat {
         if let Some(spot) = s.xray.base.as_ref().and_then(|base| base.report.hottest.as_ref()) {
-            out.extend(mark(s, "xray-warmest", format!("Warmest: {:.0} \u{b0}C", spot.celsius), spot.at, false));
+            out.extend(mark(s, "xray-warmest", format!("Warmest: {} \u{b0}C", rounded(spot.celsius, 0)), spot.at, false));
         }
     } else if let Some(route) = s.xray.route() {
         if let Some(at) = s.supply_place().filter(|_| !s.xray.measured()) {
@@ -101,7 +102,7 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
             out.extend(mark(s, "xray-chip", route.part.clone(), pin.at, false));
         }
         if let Some(narrow) = &route.narrowest {
-            out.extend(mark(s, "xray-narrow", format!("Narrowest: {:.2} mm", narrow.width_mm), narrow.at, true));
+            out.extend(mark(s, "xray-narrow", format!("Narrowest: {} mm", rounded(narrow.width_mm, 2)), narrow.at, true));
         }
     }
     out.extend(readout(s));

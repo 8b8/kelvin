@@ -1,13 +1,14 @@
 use kelvin_engine::xray::{Path as Route, PinRole, Report};
 use rune::{Cursor, El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Progress, SegmentedControl, TextInput};
+use rune_kit::{Button, ControlSize, Kit, Progress, SegmentedControl, TextInput};
 
 use super::super::State;
 use super::super::datasheet::Document;
-use super::super::chrome::{icon_button, scrolled};
+use super::super::chrome::{Cut, Weight, cut, icon_button, scrolled};
+use super::super::net_name::display_net;
 use super::answers::{amps_of, current_given};
 use super::paint::ramp_at;
-use super::picture::Unit;
+use super::picture::{Unit, rounded};
 use super::solve::Failure;
 use super::supply::names_a_connector;
 use crate::theme::{Colors, kit, radius, space, step, text as ty};
@@ -17,8 +18,8 @@ const LEGEND_H: f32 = 8.0;
 const AMOUNT_W: f32 = 96.0;
 const LARGE_BOARD: usize = 600;
 
-pub(super) fn net_name(net: &str) -> String {
-    net.rsplit('/').next().unwrap_or(net).replace("{slash}", "/")
+pub(super) fn short_net(net: &str) -> String {
+    display_net(net.rsplit('/').next().unwrap_or(net))
 }
 
 fn lost_per_100ma(route: &Route) -> String {
@@ -26,7 +27,7 @@ fn lost_per_100ma(route: &Route) -> String {
 }
 
 fn current(amps: f64) -> String {
-    if amps >= 1.0 { format!("{amps:.2} A") } else { format!("{:.0} mA", amps * 1e3) }
+    if amps >= 1.0 { format!("{} A", rounded(amps, 2)) } else { format!("{} mA", rounded(amps * 1e3, 0)) }
 }
 
 fn drop_at(report: &Report, route: &Route) -> Option<f64> {
@@ -41,7 +42,7 @@ fn drop_at(report: &Report, route: &Route) -> Option<f64> {
 
 fn narrowest_said(route: &Route) -> String {
     match &route.narrowest {
-        Some(narrow) => format!("On the way it has to pass a track only {:.2} mm wide, on {}.", narrow.width_mm, narrow.layer),
+        Some(narrow) => format!("On the way it has to pass a track only {} mm wide, on {}.", rounded(narrow.width_mm, 2), narrow.layer),
         None => "It is lost bit by bit along the copper and the holes between layers.".to_string(),
     }
 }
@@ -63,7 +64,7 @@ fn verdict(report: &Report, first: usize) -> Option<(String, String, Option<[i32
         return Some((said, reason, route.and_then(|path| path.narrowest.as_ref()).map(|narrow| narrow.at)));
     }
     let route = report.paths.get(first)?;
-    let said = format!("{} loses the most on the way from {}: {} for every 100 mA it draws.", route.part, net_name(&route.net), lost_per_100ma(route));
+    let said = format!("{} loses the most on the way from {}: {} for every 100 mA it draws.", route.part, short_net(&route.net), lost_per_100ma(route));
     Some((said, why(route), route.narrowest.as_ref().map(|narrow| narrow.at)))
 }
 
@@ -72,7 +73,7 @@ fn line(said: String, c: &Colors) -> El {
 }
 
 fn plain_button(k: &Kit, key: &str, label: &str, press: impl Fn(&mut State) + 'static) -> El {
-    Button::new(label.to_string()).variant(ButtonVariant::Outline).control_size(ControlSize::Regular).on_press(press).build(k).key(key.to_string())
+    Button::new(label.to_string()).variant(Weight::Secondary.variant()).control_size(ControlSize::Regular).on_press(press).build(k).key(key.to_string())
 }
 
 fn amounts(key: String) -> impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit {
@@ -104,7 +105,7 @@ fn question(s: &State, k: &Kit, c: &Colors, asked: String, key: String, source_k
                 .gap(step::S1H)
                 .items_center()
                 .child(input(s, key.clone(), asked, "", Some(AMOUNT_W), enter.clone(), c))
-                .child(text(unit.to_string()).font(ty::LABEL).color(c.ink_muted))
+                .child(text(unit.to_string()).font(ty::LABEL).color(c.ink))
                 .child(el().grow(1.0))
                 .child(plain_button(k, &format!("xray-use-{key}"), "Use", press)),
         )
@@ -130,11 +131,11 @@ fn details(s: &State, k: &Kit, c: &Colors, index: usize, route: &Route) -> El {
     let said_above = base.order.first() == Some(&index);
     if base.report.measured && !said_above {
         if let Some(drop) = drop_at(&base.report, route) {
-            body = body.child(line(format!("{} gets {} less on {} than the supply gives.", route.part, Unit::Millivolts.say(drop), net_name(&route.net)), c));
+            body = body.child(line(format!("{} gets {} less on {} than the supply gives.", route.part, Unit::Millivolts.say(drop), short_net(&route.net)), c));
         }
         body = body.child(line(narrowest_said(route), c));
     } else if !said_above {
-        body = body.child(line(format!("{} loses {} for every 100 mA it draws from {}.", route.part, lost_per_100ma(route), net_name(&route.net)), c));
+        body = body.child(line(format!("{} loses {} for every 100 mA it draws from {}.", route.part, lost_per_100ma(route), short_net(&route.net)), c));
         body = body.child(line(why(route), c));
     }
     if let Some(narrow) = &route.narrowest {
@@ -150,7 +151,7 @@ fn details(s: &State, k: &Kit, c: &Colors, index: usize, route: &Route) -> El {
         let lost = Unit::Millivolts.say(route.ohms * amps * 1e3);
         body = body.child(line(format!("You gave {}: it loses about {lost} on the way to it.", current(amps)), c));
     }
-    let asked = if given { format!("Change the current of {}", route.part) } else { format!("How much current does {} draw from {}?", route.part, net_name(&route.net)) };
+    let asked = if given { format!("Change the current of {}", route.part) } else { format!("How much current does {} draw from {}?", route.part, short_net(&route.net)) };
     body = body.child(question(s, k, c, asked, format!("amps-{index}"), format!("amps-source-{index}"), "mA", move |s| s.answer_current(index)));
     if let Some(url) = datasheet_of(s, &route.part) {
         body = body.child(row().child(plain_button(k, "xray-datasheet", "Open datasheet", move |s| open_web(s, url.clone()))));
@@ -170,7 +171,7 @@ fn details(s: &State, k: &Kit, c: &Colors, index: usize, route: &Route) -> El {
 fn chip_row(s: &State, c: &Colors, index: usize, route: &Route, measured: Option<f64>) -> El {
     let picked = s.xray.selected == index;
     let amount = measured.map_or_else(|| lost_per_100ma(route), |drop| Unit::Millivolts.say(drop));
-    let said = format!("{} on {}, {amount}", route.part, net_name(&route.net));
+    let said = format!("{} on {}, {amount}", route.part, short_net(&route.net));
     row()
         .key(format!("xray-chip-{index}"))
         .h(space::ROW_H)
@@ -191,7 +192,7 @@ fn chip_row(s: &State, c: &Colors, index: usize, route: &Route, measured: Option
             s.xray_pick(index);
         })
         .child(text(route.part.clone()).font(if picked { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink))
-        .child(text(net_name(&route.net)).font(ty::LABEL).color(c.ink_muted).shrink().min_w(0.0).truncate())
+        .child(cut(text(short_net(&route.net)).font(ty::LABEL).color(c.ink_muted).shrink().min_w(0.0), short_net(&route.net), Cut::Tail))
         .child(el().grow(1.0))
         .child(text(amount).font(ty::FIGURE).color(c.ink))
 }
@@ -207,8 +208,8 @@ fn legend(s: &State, c: &Colors) -> Option<El> {
         Unit::Millivolts => format!("Voltage lost on the way to {part}, if it draws 100 mA"),
     };
     let bar = row().h(LEGEND_H).radius(radius::MARK).clip_rounded(radius::MARK).children((0..LEGEND_STEPS).map(|at| el().grow(1.0).h(LEGEND_H).fill(ramp_at(&ramp, at as f64 / (LEGEND_STEPS - 1) as f64))));
-    let number = |value: f64| text(picture.unit.say(value)).font(ty::FIGURE).color(c.ink_muted);
-    let low = if picture.unit == Unit::Millivolts { text("0").font(ty::FIGURE).color(c.ink_muted) } else { number(picture.low) };
+    let number = |value: f64| text(picture.unit.say(value)).font(ty::FIGURE).color(c.ink);
+    let low = if picture.unit == Unit::Millivolts { text("0").font(ty::FIGURE).color(c.ink) } else { number(picture.low) };
     Some(
         col()
             .key("xray-legend")
@@ -362,7 +363,7 @@ fn results(s: &State, k: &Kit, c: &Colors) -> El {
             let beside = report.hot_part.as_ref().map_or_else(String::new, |part| format!(", next to {part}"));
             let at = spot.at;
             head = head
-                .child(text(format!("Warmest point: {:.0} \u{b0}C on {}{beside}, in a 25 \u{b0}C room.", spot.celsius, spot.layer)).font(ty::LABEL).color(c.ink).wrap())
+                .child(text(format!("Warmest point: {} \u{b0}C on {}{beside}, in a 25 \u{b0}C room.", rounded(spot.celsius, 0), spot.layer)).font(ty::LABEL).color(c.ink).wrap())
                 .child(row().child(plain_button(k, "xray-show-hot", "Show the warmest point", move |s| s.xray_show(at, true))));
         }
     }
@@ -375,7 +376,7 @@ fn results(s: &State, k: &Kit, c: &Colors) -> El {
         .h(space::FIELD_H)
         .px(step::S4)
         .items_center()
-        .child(text(format!("{} parts, worst first", report.paths.len())).font(ty::LABEL).color(c.ink_muted))
+        .child(text(format!("{} parts, worst first", report.paths.len())).font(ty::LABEL).color(c.ink))
         .child(el().grow(1.0))
         .child(text(unit).font(ty::LABEL).color(c.ink_muted));
     let mut rows = col().key("xray-rows").px(step::S2).role("listbox").label("Parts, worst first");
@@ -410,7 +411,8 @@ fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
     let mut rows = col().key("xray-sources").px(step::S2).role("listbox").label("Where power comes in");
     for (index, candidate) in asking.candidates.iter().enumerate() {
         let picked = asking.chosen == Some(index);
-        let net = net_name(&candidate.net);
+        let net = short_net(&candidate.net);
+        let shown = net.clone();
         let pins = candidate.pins.iter().map(|pin| pin.pad.as_str()).collect::<Vec<_>>().join(", ");
         rows = rows.child(
             row()
@@ -430,9 +432,9 @@ fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
                 .focusable(true)
                 .on_press(move |s: &mut State| s.choose_supply(index))
                 .child(text(candidate.part.clone()).font(ty::LABEL_STRONG).color(c.ink))
-                .child(text(net.clone()).font(ty::LABEL).color(c.ink).shrink().min_w(0.0).truncate())
+                .child(cut(text(shown.clone()).font(ty::LABEL).color(c.ink).shrink().min_w(0.0), shown, Cut::Tail))
                 .child(el().grow(1.0))
-                .child(text(format!("pin {pins}")).font(ty::LABEL).color(c.ink_muted).shrink().min_w(0.0).truncate()),
+                .child(cut(text(format!("pin {pins}")).font(ty::LABEL).color(c.ink).shrink().min_w(0.0), format!("pin {pins}"), Cut::Tail)),
         );
         if picked {
             let asked = format!("How many volts come in at {} on {net}?", candidate.part);
@@ -457,7 +459,7 @@ fn body(s: &State, k: &Kit, c: &Colors) -> El {
         let seconds = (s.ui.now - s.xray.started).max(0.0);
         return col()
             .child(message(k, c, "Following the power through the copper\u{2026}", detail.to_string(), None))
-            .child(col().px(step::S4).gap(step::S2).child(Progress::new(None).build(&kit(c))).child(line(format!("{seconds:.0} s so far"), c)).child(row().child(plain_button(k, "xray-stop", "Stop", |s| s.stop_xray()))));
+            .child(col().px(step::S4).gap(step::S2).child(Progress::new(None).build(&kit(c))).child(line(format!("{} s so far", rounded(seconds, 0)), c)).child(row().child(plain_button(k, "xray-stop", "Stop", |s| s.stop_xray()))));
     }
     if s.xray.asking.is_some() {
         return supply_question(s, k, c);

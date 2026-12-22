@@ -185,8 +185,12 @@ impl State {
     }
 
     pub(super) fn run_xray(&mut self) {
+        self.run_xray_saving(None);
+    }
+
+    fn run_xray_saving(&mut self, answer: Option<answers::Answer>) {
         let Some(board) = self.xray_board() else { return };
-        let stored = self.xray_project().and_then(|dir| std::fs::read_to_string(answers::file_in(&dir)).ok());
+        let project = self.xray_project();
         self.xray.copper = copper::fingerprint(&board);
         self.xray.unfilled = copper::unfilled_zones(&board);
         self.xray.seen = self.engine.as_ref().map(|engine| engine.stamp());
@@ -199,7 +203,8 @@ impl State {
         let (send, receive) = channel();
         let waker = self.waker.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-xray", move || {
-            let _ = send.send(solve::base(&board, stored.as_deref()));
+            let solved = answers::stored(project.as_deref(), &board, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, stored.as_deref()));
+            let _ = send.send(solved);
             if let Some(waker) = waker {
                 waker();
             }
@@ -239,23 +244,6 @@ impl State {
             }
         });
         self.xray.chip_job = Some((index, receive));
-    }
-
-    pub(super) fn wait_for_xray(&mut self) {
-        loop {
-            if let Some(job) = self.xray.job.take() {
-                let found = job.recv();
-                if let Ok(found) = found {
-                    self.take_base(found);
-                }
-            } else if let Some((index, job)) = self.xray.chip_job.take() {
-                if let Ok(found) = job.recv() {
-                    self.take_chip(index, found);
-                }
-            } else {
-                return;
-            }
-        }
     }
 
     fn take_base(&mut self, found: Result<Base, Failure>) {
@@ -424,21 +412,16 @@ impl State {
         let Some(volts) = self.xray.fields.get(&format!("volts-{index}")).and_then(|field| answers::number(&field.text)) else {
             return self.refuse("Type how many volts come in, above zero.");
         };
-        let (Some(dir), Some(board)) = (self.xray_project(), self.xray_board()) else { return };
-        let stored = std::fs::read_to_string(answers::file_in(&dir)).ok();
-        let mut setup = match self.xray.base.as_ref() {
-            Some(base) => base.setup.clone(),
-            None => stored.as_deref().and_then(|text| kelvin_engine::xray::from_file(text, &board).ok()).unwrap_or_else(|| kelvin_engine::xray::guess_setup(&board)),
-        };
-        supply::with_supply(&mut setup, &candidate, volts);
-        match answers::save(&dir, &supply::without_added_loads(&board, &setup), false) {
-            Ok(_) => {
-                self.xray.refused = None;
-                self.xray.fields.remove(&format!("volts-{index}"));
-                self.run_xray();
-            }
-            Err(reason) => self.refuse(&format!("Your answer is not saved. {reason}")),
-        }
+        let known = self.xray.base.as_ref().map(|base| base.setup.clone());
+        self.xray.refused = None;
+        self.xray.fields.remove(&format!("volts-{index}"));
+        self.run_xray_saving(Some(Box::new(move |board, stored| {
+            let mut setup = known
+                .or_else(|| stored.and_then(|text| kelvin_engine::xray::from_file(text, board).ok()))
+                .unwrap_or_else(|| kelvin_engine::xray::guess_setup(board));
+            supply::with_supply(&mut setup, &candidate, volts);
+            (setup, false)
+        })));
     }
 
     pub(super) fn xray_marked(&self) -> Option<Kiid> {
@@ -524,16 +507,10 @@ impl State {
     }
 
     fn answer(&mut self, change: impl FnOnce(&mut kelvin_engine::xray::Setup, &[Route])) {
-        let Some(dir) = self.xray_project() else { return };
         let Some(base) = self.xray.base.as_mut() else { return };
         change(&mut base.setup, &base.report.paths);
-        let Some(board) = self.pcb.as_ref().map(|pcb| pcb.board().clone()) else { return };
-        match answers::save(&dir, &supply::without_added_loads(&board, &base.setup), base.rejected.take().is_some()) {
-            Ok(_) => {
-                self.xray.refused = None;
-                self.run_xray();
-            }
-            Err(reason) => self.xray.refused = Some(format!("Your number is not saved. {reason}")),
-        }
+        let (setup, keep_old) = (base.setup.clone(), base.rejected.take().is_some());
+        self.xray.refused = None;
+        self.run_xray_saving(Some(Box::new(move |_, _| (setup, keep_old))));
     }
 }

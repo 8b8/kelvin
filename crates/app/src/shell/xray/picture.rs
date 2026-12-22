@@ -13,16 +13,18 @@ pub(super) enum Unit {
     Celsius,
 }
 
+pub(super) fn rounded(value: f64, places: i32) -> f64 {
+    let scale = 10f64.powi(places);
+    (value * scale).round() / scale
+}
+
 impl Unit {
     pub(super) fn say(self, value: f64) -> String {
         match self {
-            Unit::Millivolts if value >= 1000.0 => {
-                let volts = format!("{:.2}", value / 1000.0);
-                format!("{} V", volts.trim_end_matches('0').trim_end_matches('.'))
-            }
-            Unit::Millivolts if value >= 10.0 => format!("{value:.0} mV"),
-            Unit::Millivolts => format!("{value:.1} mV"),
-            Unit::Celsius => format!("{value:.1} \u{b0}C"),
+            Unit::Millivolts if value >= 1000.0 => format!("{} V", rounded(value / 1000.0, 2)),
+            Unit::Millivolts if value >= 10.0 => format!("{} mV", rounded(value, 0)),
+            Unit::Millivolts => format!("{} mV", rounded(value, 1)),
+            Unit::Celsius => format!("{} \u{b0}C", rounded(value, 1)),
         }
     }
 }
