@@ -2418,7 +2418,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-api"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kelvin-engine",
  "prost",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "bytemuck",
  "getrandom 0.3.4",
@@ -2458,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-ax"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kelvin-api",
  "kelvin-engine",
@@ -2473,7 +2473,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kelvin-ax",
  "kelvin-engine",
@@ -2484,7 +2484,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-engine"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blake3",
  "ed25519-compact",
@@ -2521,11 +2521,11 @@ dependencies = [
 
 [[package]]
 name = "kelvin-launcher"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "kelvin-plugins"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kelvin-engine",
  "kelvin-render",
@@ -2538,7 +2538,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-render"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "bytemuck",
  "earcut",
@@ -4144,6 +4144,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.13.2",
+ "memchr 2.8.3",
+ "unicase",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4598,6 +4609,7 @@ name = "rune-kit"
 version = "0.0.1"
 dependencies = [
  "icu_normalizer",
+ "pulldown-cmark",
  "rune",
  "rune-highlights",
  "rune-motion",
@@ -5846,6 +5858,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
+
+[[package]]
 name = "unicode-bidi"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7007,7 +7025,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kelvin-api",
  "kelvin-ax",

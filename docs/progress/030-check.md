@@ -206,3 +206,16 @@ Half done: the six-board check (B24, B18, B27, B10, B22, B47). No board was read
 Not done: the `kelvin-plugins`, `kelvin-ax` and `kelvin-cli` tests, the static checks and the size check for `e7af6275b6`.
 
 Exact next step: `git apply ~/kelvin-build/030/blind50/harness.diff`; copy the six cases from `~/kelvin-build/030/check-50/` without `WHERE.txt` and `netlist.xml`, pack them as `cases/` in `proof-cases.tgz` in the seat's `tmp` folder; run `~/kelvin-build/030/check/proof-six-boards.sh`; compare with `blind50/findings.txt`; take the harness out; run the tests and static checks above; report.
+
+## Resumed for 0.2.3, then handed to a new lane (2026-12-22)
+
+Brief: `~/kelvin-build/briefs/023-check.md` (seat `seat-ax`), after `023-common.md`.
+
+The merge of local `main` (`ccf95be0ec`) is committed. Two conflicts were resolved by hand: in `agentbar/mod.rs` the turn keeps `bar.expanded_steps.clear()` and stores `shown`; in `shell/mod.rs` the poll line keeps main's `agentbar::tick` and the datasheet poll after `spoke`. Size check: 0 over. **The merged tree has not been compiled or tested**: the `cargo check --workspace --all-targets` run was stopped at the handover. Items 2 to 8 of the brief are not started.
+
+Learned:
+
+- The repository's cargo config sets `KELVIN_OFFLINE=1`. A real download needs `KELVIN_OFFLINE=0`; unsetting it is not enough.
+- In the PC's Git Bash, `tar xzf C:/...` reads `C:` as a host name. `cd` into the folder first.
+- Over SSH, `taskkill` needs `//T //F //PID`. Stopping the local `pc-sh` task leaves the PC processes and the lock `pc-sh-run/lock-seat-ax` behind.
+- Claude Code, Codex and Droid are installed and signed in on the PC. Kelvin does not offer Codex on Windows, so the second-agent run there is Droid.
