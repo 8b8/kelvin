@@ -3,37 +3,53 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
 
-use super::setup::{Link, Load, PinRef, Setup, Supply};
+use super::schematic::Schematic;
+use super::setup::{Link, Load, PinRef, Question, Setup, Supply};
+use super::source::{Board as Sources, Power, resolve};
 
 const MOST_SERIES_OHMS: f64 = 200.0;
 const PASSIVE_OHMS: f64 = 0.1;
 const SWITCH_OHMS: f64 = 0.1;
 const UNKNOWN_VOLTS: f64 = 3.3;
+const OWN_DRAW_PADS: usize = 32;
 const FILTER_OHMS: f64 = 5.0;
 const FILTER_DROP_VOLTS: f64 = 0.1;
 const CURRENT_FIELDS: [&str; 4] = ["Current", "Icc", "Supply Current", "Imax"];
 
 #[derive(Debug, Clone)]
-struct Pin {
-    part: usize,
-    number: String,
-    net: i32,
-    kind: String,
+pub(super) struct Pin {
+    pub number: String,
+    pub net: i32,
+    pub kind: String,
+    pub name: String,
 }
 
-struct Part<'a> {
-    footprint: &'a Footprint,
-    reference: String,
-    pins: Vec<Pin>,
+pub(super) struct Part<'a> {
+    pub footprint: &'a Footprint,
+    pub reference: String,
+    pub pins: Vec<Pin>,
 }
 
 impl Part<'_> {
-    fn letters(&self) -> String {
+    pub fn letters(&self) -> String {
         self.reference.chars().take_while(|letter| letter.is_ascii_alphabetic()).collect()
     }
 
-    fn connector(&self) -> bool {
-        matches!(self.letters().as_str(), "J" | "P" | "CN" | "USB")
+    pub fn connector(&self) -> bool {
+        matches!(self.letters().as_str(), "J" | "P" | "CN" | "USB" | "BUS" | "BT" | "X")
+    }
+
+    fn chip(&self) -> bool {
+        matches!(self.letters().as_str(), "U" | "IC")
+    }
+
+    fn untyped(&self) -> bool {
+        self.chip() && !self.pins.iter().any(|pin| pin.kind.starts_with("power_"))
+    }
+
+    fn draws_through(&self, pin: &Pin, supply: &BTreeSet<i32>, ground: &BTreeSet<i32>, given: &BTreeSet<i32>) -> bool {
+        pin.kind.starts_with("power_in")
+            || (self.untyped() && self.pins.len() >= 3 && supply.contains(&pin.net) && (given.contains(&pin.net) || self.pins.iter().any(|other| ground.contains(&other.net))))
     }
 
     fn pin_ref(&self, number: &str) -> PinRef {
@@ -103,7 +119,7 @@ fn amps_in_field(text: &str) -> Option<f64> {
     number.trim().parse::<f64>().ok().map(|number| number * scale)
 }
 
-struct Bridge {
+pub(super) struct Bridge {
     part: usize,
     nets: [i32; 2],
     ohms: f64,
@@ -155,7 +171,7 @@ fn bridges(parts: &[Part], names: &[String], ground: &BTreeSet<i32>) -> Vec<Brid
     found
 }
 
-fn spread(from: &BTreeSet<i32>, bridges: &[Bridge], reached: &mut BTreeMap<i32, Option<usize>>) {
+pub(super) fn spread(from: &BTreeSet<i32>, bridges: &[Bridge], reached: &mut BTreeMap<i32, Option<usize>>) {
     let mut queue: VecDeque<i32> = from.iter().copied().collect();
     for &net in from {
         reached.entry(net).or_insert(None);
@@ -175,9 +191,43 @@ fn spread(from: &BTreeSet<i32>, bridges: &[Bridge], reached: &mut BTreeMap<i32, 
     }
 }
 
-fn load_guess(part: &Part) -> (f64, Option<String>) {
+fn supply_name(name: &str) -> bool {
+    let short = name.rsplit('/').next().unwrap_or(name).to_ascii_uppercase();
+    volts_in_name(name).is_some() || short.starts_with('+') || ["VCC", "VDD", "VBUS", "VIN", "VBAT"].iter().any(|word| short.starts_with(word))
+}
+
+fn type_regulator_pins(parts: &mut [Part], names: &[String], ground: &BTreeSet<i32>) {
+    let numbered = |name: &str, words: &[&str]| {
+        let name = name.to_ascii_uppercase();
+        words.iter().any(|word| name.strip_prefix(word).is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit() || c == '_')))
+    };
+    for part in parts.iter_mut().filter(|part| part.chip()) {
+        if part.pins.iter().any(|pin| pin.kind.starts_with("power_out")) || !part.pins.iter().any(|pin| ground.contains(&pin.net)) {
+            continue;
+        }
+        let out = |pin: &Pin| pin.net > 0 && !ground.contains(&pin.net) && numbered(&pin.name, &["VOUT", "OUT", "VO", "SW", "LX"]);
+        let feeds = |pin: &Pin| pin.net > 0 && !ground.contains(&pin.net) && numbered(&pin.name, &["VIN", "IN", "PVIN", "AVIN"]) && supply_name(&names[pin.net as usize]);
+        if !part.pins.iter().any(out) || !part.pins.iter().any(feeds) {
+            continue;
+        }
+        for pin in &mut part.pins {
+            if out(pin) {
+                pin.kind = "power_out".to_string();
+            } else if feeds(pin) {
+                pin.kind = "power_in".to_string();
+            }
+        }
+    }
+}
+
+fn total_is_none(out: &BTreeSet<i32>, draws: &BTreeMap<(usize, i32), (f64, Option<String>)>, group: &BTreeMap<i32, i32>) -> bool {
+    !draws.keys().any(|(_, net)| out.contains(&group[net]))
+}
+
+fn load_guess(part: &Part, schematic: &Schematic) -> (f64, Option<String>) {
     for name in CURRENT_FIELDS {
-        if let Some(amps) = part.footprint.field_text(name).and_then(amps_in_field) {
+        let in_schematic = || schematic.fields.get(&part.reference)?.iter().find(|(field, _)| field == name).map(|(_, text)| text.as_str());
+        if let Some(amps) = part.footprint.field_text(name).or_else(in_schematic).and_then(amps_in_field) {
             return (amps, None);
         }
     }
@@ -192,52 +242,80 @@ fn load_guess(part: &Part) -> (f64, Option<String>) {
 }
 
 pub fn guess_setup(board: &Board) -> Setup {
-    let parts: Vec<Part> = board
+    guess(board, &Schematic::default(), &[]).unwrap_or_default()
+}
+
+pub fn guess_setup_with(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup, String> {
+    guess(board, schematic, powers)
+}
+
+fn parts_of<'a>(board: &'a Board, schematic: &Schematic) -> Vec<Part<'a>> {
+    board
         .footprints
         .iter()
-        .enumerate()
-        .map(|(index, footprint)| {
+        .map(|footprint| {
+            let reference = footprint.reference().to_string();
             let pins = footprint
                 .pads
                 .iter()
                 .filter(|pad| !pad.number.is_empty())
-                .map(|pad| Pin { part: index, number: pad.number.clone(), net: pad.net, kind: pad.pin_type.clone() })
+                .map(|pad| {
+                    let key = (reference.clone(), pad.number.clone());
+                    let or = |own: &str, other: &BTreeMap<(String, String), String>| if own.is_empty() { other.get(&key).cloned().unwrap_or_default() } else { own.to_string() };
+                    Pin { number: pad.number.clone(), net: pad.net, kind: or(&pad.pin_type, &schematic.pin_types), name: or(&pad.pin_function, &schematic.pin_names) }
+                })
                 .collect();
-            Part { footprint, reference: footprint.reference().to_string(), pins }
+            Part { footprint, reference, pins }
         })
-        .collect();
+        .collect()
+}
+
+fn guess(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup, String> {
+    let mut parts = parts_of(board, schematic);
     let ground: BTreeSet<i32> = (0..board.nets.len() as i32).filter(|&net| is_ground(&board.nets[net as usize])).collect();
+    type_regulator_pins(&mut parts, &board.nets, &ground);
     let pins = || parts.iter().flat_map(|part| part.pins.iter());
     let earth = ground.iter().copied().max_by_key(|&net| (pins().filter(|pin| pin.net == net).count(), -net));
     let on_earth = |pin: &Pin| Some(pin.net) == earth;
     let on_nets = |kind: &str| -> BTreeSet<i32> {
         pins().filter(|pin| pin.kind.starts_with(kind) && pin.net > 0 && !ground.contains(&pin.net)).map(|pin| pin.net).collect()
     };
-    let outputs = on_nets("power_out");
-    let wanted = on_nets("power_in");
+    let unused: BTreeSet<i32> = (0..board.nets.len() as i32).filter(|&net| board.nets[net as usize].starts_with("unconnected-(")).collect();
+    let outputs: BTreeSet<i32> = on_nets("power_out").difference(&unused).copied().collect();
+    let nets_in = |marked: &BTreeSet<String>| -> BTreeSet<i32> {
+        (1..board.nets.len() as i32).filter(|&net| !ground.contains(&net) && marked.contains(&board.nets[net as usize])).collect()
+    };
+    let mut supply: BTreeSet<i32> = outputs.union(&on_nets("power_in")).copied().collect();
+    supply.extend(nets_in(&schematic.flagged));
+    supply.extend(nets_in(&schematic.power_nets));
+    supply.extend((1..board.nets.len() as i32).filter(|&net| !ground.contains(&net) && supply_name(&board.nets[net as usize])));
+    supply.retain(|net| !unused.contains(net));
+    let answers = resolve(powers, &parts, &supply, &ground)?;
+    let given: BTreeSet<i32> = answers.iter().map(|answer| answer.net).collect();
+    supply.extend(&given);
+    let mut chips: BTreeMap<i32, BTreeSet<usize>> = BTreeMap::new();
+    for (index, part) in parts.iter().enumerate().filter(|(_, part)| !part.connector()) {
+        for pin in part.pins.iter().filter(|pin| supply.contains(&pin.net) && part.draws_through(pin, &supply, &ground, &given)) {
+            chips.entry(pin.net).or_default().insert(index);
+        }
+    }
+    let mut wanted: Vec<(i32, usize)> = chips.iter().map(|(&net, parts)| (net, parts.len())).collect();
+    wanted.sort_by_key(|&(net, count)| (std::cmp::Reverse(count), net));
     let bridges = bridges(&parts, &board.nets, &ground);
 
     let mut reached = BTreeMap::new();
-    spread(&outputs, &bridges, &mut reached);
-    let mut sockets = BTreeSet::new();
-    let usb_first = |part: &&Part| !(part.footprint.value().to_ascii_uppercase().contains("USB"));
-    let mut connectors: Vec<&Part> = parts.iter().filter(|part| part.connector()).collect();
-    connectors.sort_by_key(usb_first);
-    for &net in &wanted {
-        if reached.contains_key(&net) {
-            continue;
-        }
-        let mut upstream = BTreeMap::new();
-        spread(&BTreeSet::from([net]), &bridges, &mut upstream);
-        let source = connectors.iter().find_map(|part| part.pins.iter().find(|pin| upstream.contains_key(&pin.net)).map(|pin| pin.net));
-        if let Some(source) = source {
-            sockets.insert(source);
-            spread(&BTreeSet::from([source]), &bridges, &mut reached);
+    spread(&outputs.union(&given).copied().collect(), &bridges, &mut reached);
+    let sources = Sources { parts: &parts, names: &board.nets, ground: &ground, supply: &supply, bridges: &bridges };
+    let mut found = sources.sources(&wanted, &mut reached);
+    if wanted.is_empty() && answers.is_empty() && parts.iter().any(Part::chip) {
+        let candidates: Vec<String> = parts.iter().filter(|part| part.connector()).map(|part| part.reference.clone()).take(6).collect();
+        if !candidates.is_empty() {
+            let text = format!("Which pad does power come in at, and at what voltage? No chip is on a net that is named or marked as a supply. The connectors are {}.", candidates.join(", "));
+            found.questions.push(Question { net: String::new(), text, candidates });
         }
     }
-
     let mut used = BTreeSet::new();
-    for &net in wanted.iter().filter(|net| reached.contains_key(net)) {
+    for &(net, _) in wanted.iter().filter(|(net, _)| reached.contains_key(net)) {
         let mut at = net;
         while let Some(&Some(index)) = reached.get(&at) {
             used.insert(index);
@@ -260,17 +338,17 @@ pub fn guess_setup(board: &Board) -> Setup {
     };
 
     let mut setup = Setup::default();
-    let regulators: BTreeSet<usize> = pins().filter(|pin| pin.kind.starts_with("power_out") && outputs.contains(&pin.net)).map(|pin| pin.part).collect();
+    let regulators: BTreeSet<usize> = (0..parts.len()).filter(|&at| parts[at].pins.iter().any(|pin| pin.kind.starts_with("power_out") && outputs.contains(&pin.net))).collect();
     let mut draws: BTreeMap<(usize, i32), (f64, Option<String>)> = BTreeMap::new();
     for (index, part) in parts.iter().enumerate() {
         if regulators.contains(&index) || part.connector() {
             continue;
         }
         let nets: BTreeSet<i32> =
-            part.pins.iter().filter(|pin| pin.kind.starts_with("power_in") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
+            part.pins.iter().filter(|pin| part.draws_through(pin, &supply, &ground, &given) && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
         let switched: BTreeSet<i32> = used.iter().filter(|&&bridge| bridges[bridge].part == index).map(|&bridge| bridges[bridge].nets[0]).collect();
         for net in nets.difference(&switched) {
-            let (mut amps, mut reason) = load_guess(part);
+            let (mut amps, mut reason) = load_guess(part, schematic);
             let filter = reached.get(net).copied().flatten().map(|bridge| bridges[bridge].ohms).filter(|&ohms| ohms > FILTER_OHMS);
             if let Some(ohms) = filter
                 && reason.is_some()
@@ -289,11 +367,13 @@ pub fn guess_setup(board: &Board) -> Setup {
             let feeding = |head: i32| {
                 regulators.iter().filter(|&&other| parts[other].pins.iter().any(|pin| pin.kind.starts_with("power_out") && group.get(&pin.net) == Some(&head))).count()
             };
-            let assumed = out.iter().any(|&head| draws.iter().any(|((other, net), (_, reason))| *other != index && group[net] == head && reason.is_some()));
-            let total: f64 = out
+            let own = (total_is_none(&out, &draws, &group) || part.pins.len() >= OWN_DRAW_PADS).then(|| load_guess(part, schematic));
+            let assumed = own.as_ref().is_some_and(|(_, reason)| reason.is_some()) || out.iter().any(|&head| draws.iter().any(|((other, net), (_, reason))| *other != index && group[net] == head && reason.is_some()));
+            let passed: f64 = out
                 .iter()
                 .map(|&head| draws.iter().filter(|((_, net), _)| group[net] == head).map(|(_, (amps, _))| amps).sum::<f64>() / feeding(head).max(1) as f64)
                 .sum();
+            let total = passed + own.map_or(0.0, |(amps, _)| amps);
             let inputs: BTreeSet<i32> =
                 part.pins.iter().filter(|pin| pin.kind.starts_with("power_in") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
             let count = inputs.len().max(1) as f64;
@@ -308,7 +388,7 @@ pub fn guess_setup(board: &Board) -> Setup {
     let mut return_reason = BTreeMap::new();
     for (&(index, net), (amps, reason)) in &draws {
         let part = &parts[index];
-        let into = part.numbers(|pin| pin.net == net && pin.kind.starts_with("power_in"));
+        let into = part.numbers(|pin| pin.net == net && part.draws_through(pin, &supply, &ground, &given));
         for pin in &into {
             setup.loads.push(Load { pin: pin.clone(), amps: amps / into.len() as f64, guessed: reason.clone(), source: String::new() });
         }
@@ -324,24 +404,31 @@ pub fn guess_setup(board: &Board) -> Setup {
     }
 
     let mut anchors = BTreeSet::new();
-    for &net in &sockets {
+    let stated = |named: Option<f64>, given: Option<f64>, from: &str| -> (f64, Option<String>) {
+        let volts = given.or(named).unwrap_or(UNKNOWN_VOLTS);
+        let unnamed = if given.or(named).is_some() { "" } else { ", at 3.3 V because no name states the voltage" };
+        (volts, (!from.is_empty() || !unnamed.is_empty()).then(|| format!("{from}{unnamed}").trim_start_matches(", ").to_string()))
+    };
+    for (&net, &socket) in &found.sockets {
         let mut held = Vec::new();
-        for part in connectors.iter().filter(|part| part.pins.iter().any(|pin| pin.net == net)) {
+        for part in parts.iter().filter(|part| part.connector() && part.reference == parts[socket].reference) {
             held.extend(part.numbers(|pin| pin.net == net));
             anchors.extend(part.numbers(on_earth));
         }
-        let named = group_volts(net);
-        let volts = named.unwrap_or(UNKNOWN_VOLTS);
-        let reason = format!(
-            "a connector is taken to feed this supply{}",
-            if named.is_some() { "" } else { ", at 3.3 V because no name states the voltage" }
-        );
-        setup.supplies.push(Supply { pins: held, volts, return_pins: Vec::new(), sense: None, guessed: Some(reason), source: String::new() });
+        let (volts, guessed) = stated(group_volts(net), None, "a connector is taken to feed this supply");
+        setup.supplies.push(Supply { pins: held, volts, return_pins: Vec::new(), sense: None, guessed, source: String::new() });
+    }
+    for answer in &answers {
+        let part = &parts[answer.part];
+        let pins = part.numbers(|pin| pin.net == answer.net && answer.pads.contains(&pin.number));
+        let (volts, guessed) = stated(group.get(&answer.net).and_then(|_| group_volts(answer.net)).or_else(|| volts_in_name(&board.nets[answer.net as usize])), answer.volts, "");
+        anchors.extend(part.numbers(on_earth));
+        setup.supplies.push(Supply { pins, volts, return_pins: Vec::new(), sense: None, guessed, source: String::new() });
     }
     for &index in &regulators {
         let part = &parts[index];
         let nets: BTreeSet<i32> = part.pins.iter().filter(|pin| pin.kind.starts_with("power_out") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
-        for net in nets {
+        for net in nets.into_iter().filter(|net| !given.contains(net)) {
             let named = group_volts(net);
             setup.supplies.push(Supply {
                 pins: part.numbers(|pin| pin.net == net && pin.kind.starts_with("power_out")),
@@ -356,7 +443,7 @@ pub fn guess_setup(board: &Board) -> Setup {
     if anchors.is_empty() {
         anchors.extend(regulators.iter().flat_map(|&index| parts[index].numbers(on_earth)));
     }
-    if !anchors.is_empty() {
+    if !anchors.is_empty() && !setup.supplies.is_empty() {
         let anchors: Vec<PinRef> = anchors.into_iter().collect();
         returns.retain(|pin, _| !anchors.contains(pin));
         setup.supplies.push(Supply { pins: anchors, volts: 0.0, return_pins: Vec::new(), sense: None, guessed: None, source: String::new() });
@@ -377,5 +464,6 @@ pub fn guess_setup(board: &Board) -> Setup {
             source: String::new(),
         });
     }
-    setup
+    setup.questions = found.questions;
+    Ok(setup)
 }

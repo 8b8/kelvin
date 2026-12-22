@@ -265,9 +265,9 @@ fn a_saved_setup_leaves_guesses_blank_and_keeps_what_was_filled_in() {
     assert!(value["loads"][0]["amps"].is_null() && value["loads"][0]["source"] == "", "{text}");
     assert_eq!((value["loads"][1]["amps"].as_f64(), value["loads"][1]["source"].as_str()), (Some(0.1), Some("data sheet page 3")));
     let filled = text.replacen("\"amps\": null", "\"amps\": 0.5", 1);
-    let read = from_file(&filled, &strip_board()).expect("a filled file reads");
+    let read = from_file(&filled, &strip_board(), &Schematic::default()).expect("a filled file reads");
     assert_eq!((read.loads[0].amps, read.loads[0].guessed.clone()), (0.5, None));
-    assert!(from_file(&text, &strip_board()).is_err(), "a blank with nothing to assume is refused");
+    assert!(from_file(&text, &strip_board(), &Schematic::default()).is_err(), "a blank with nothing to assume is refused");
 }
 
 #[test]
@@ -294,4 +294,40 @@ fn one_build_answers_new_currents_on_another_thread_and_a_stopped_build_ends() {
     let stop = Stop::default();
     stop.stop();
     assert_eq!(Xray::build(&board, &one_amp(0.005), &stop).err(), Some(XrayError::Stopped));
+}
+
+#[test]
+fn an_unclear_supply_is_asked_for_and_the_answer_is_used() {
+    let part = |reference: &str, pads: &[(&str, i32)]| {
+        let nets = ["", "GND", "/RAIL", "/SIG"];
+        let pads: String = pads.iter().map(|(number, net)| format!("(pad \"{number}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net} \"{}\"))", nets[*net as usize])).collect();
+        format!(
+            "(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\"))
+             (property \"Value\" \"x\" (at 0 0) (layer \"F.Fab\")) {pads})"
+        )
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"/RAIL\") (net 3 \"/SIG\") {} {})",
+        part("J1", &[("1", 2), ("2", 1), ("3", 3)]),
+        part("U1", &[("1", 2), ("2", 1), ("3", 3)]),
+    );
+    let board = parse_board(&text).expect("test board parses");
+    let marked = Schematic { power_nets: ["/RAIL".to_string()].into(), ..Schematic::default() };
+
+    let unsure = guess_setup_with(&board, &marked, &[]).unwrap();
+    assert!(unsure.supplies.is_empty(), "a header with signals on it is not taken for the supply");
+    assert_eq!((unsure.questions[0].net.as_str(), unsure.questions[0].candidates.as_slice()), ("/RAIL", &["J1".to_string()][..]));
+    let report = analyze(&board, &unsure, None).unwrap();
+    assert_eq!(report.nothing.as_deref(), Some("Nothing is routed on this board yet, so there is no copper to measure."));
+    assert_eq!(report.missing, [unsure.questions[0].text.clone()]);
+
+    let told = guess_setup_with(&board, &marked, &["J1=12".parse().unwrap()]).unwrap();
+    assert!(told.questions.is_empty());
+    let supply = &told.supplies[0];
+    assert_eq!((&supply.pins, supply.volts, &supply.guessed), (&vec![PinRef::new("J1", "1")], 12.0, &None));
+    assert_eq!(told.loads[0].pin, PinRef::new("U1", "1"));
+    assert!(guess_setup_with(&board, &marked, &["J9".parse().unwrap()]).is_err());
+    assert!(guess_setup_with(&board, &Schematic::default(), &[]).unwrap().supplies.is_empty());
 }

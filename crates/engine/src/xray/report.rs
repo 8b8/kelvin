@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::XrayError;
 use super::network::{DcResult, Narrow, Network, PinResult, PinRole, Probe, ViaResult};
-use super::setup::{PinRef, Setup};
+use super::setup::{Question, PinRef, Setup};
 use super::session::Xray;
 use super::thermal::{HotSpot, ThermalOptions, ThermalResult};
 
@@ -54,8 +54,10 @@ pub struct Seconds {
     pub heat: f64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Report {
+    pub nothing: Option<String>,
+    pub questions: Vec<Question>,
     pub measured: bool,
     pub paths: Vec<Path>,
     pub missing: Vec<String>,
@@ -177,7 +179,8 @@ fn missing(setup: &Setup, paths: &[Path]) -> Vec<String> {
     let behind = |part: &str| paths.iter().filter(|path| path.through.iter().any(|through| through.part == part)).count();
     let mut series: Vec<(usize, &str)> = setup.links.iter().filter(|link| link.guessed.is_some()).map(|link| (behind(&link.part), link.part.as_str())).collect();
     series.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-    let mut questions: Vec<String> = series.into_iter().map(|(_, part)| format!("What is the DC resistance of {part}? Not in the design.")).collect();
+    let mut questions: Vec<String> = setup.questions.iter().map(|question| question.text.clone()).collect();
+    questions.extend(series.into_iter().map(|(_, part)| format!("What is the DC resistance of {part}? Not in the design.")));
     for path in paths {
         let guessed = setup.loads.iter().any(|load| load.guessed.is_some() && path.pins.contains(&load.pin));
         let question = format!("How much current does {} draw from {}? Not in the design.", path.part, path.net);
@@ -228,6 +231,8 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
     });
     let measured = setup.loads.iter().all(|load| load.guessed.is_none()) && setup.links.iter().all(|link| link.guessed.is_none());
     Ok(Report {
+        nothing: None,
+        questions: Vec::new(),
         measured,
         missing: missing(setup, &paths),
         paths,
@@ -269,7 +274,18 @@ fn lost(ohms: f64) -> String {
 impl Report {
     pub fn text(&self) -> String {
         let mut out = String::new();
-        if self.measured {
+        if let Some(why) = &self.nothing {
+            let _ = writeln!(out, "{why}");
+            for question in self.missing.iter().take(SHOWN) {
+                let _ = writeln!(out, "  {question}");
+            }
+            if self.missing.len() > SHOWN {
+                let _ = writeln!(out, "  And {} more with --json.", self.missing.len() - SHOWN);
+            }
+            if !self.questions.is_empty() {
+                out.push_str("Answer with --power PART=VOLTS, or --power PART.PAD=VOLTS for one pad.\n");
+            }
+        } else if self.measured {
             self.measurements(&mut out);
         } else {
             self.copper_alone(&mut out);

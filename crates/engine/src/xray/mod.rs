@@ -4,20 +4,24 @@ mod guess;
 mod mesh;
 mod network;
 mod report;
+mod schematic;
 mod session;
 mod setup;
 mod setup_file;
+mod source;
 mod thermal;
 #[cfg(test)]
 mod tests;
 
 pub use network::{DcResult, LayerField, Narrow, PinResult, PinRole, ViaResult, solve_dc};
 pub use thermal::{HotSpot, ThermalLayer, ThermalOptions, ThermalResult, solve_thermal};
-pub use guess::guess_setup;
+pub use guess::{guess_setup, guess_setup_with};
+pub use schematic::Schematic;
+pub use source::Power;
 pub use report::{Densest, Guess, Path, Report, Seconds, Through};
 pub use session::{Stop, Xray, analyze};
 pub use setup_file::{from_file, to_file};
-pub use setup::{Copper, Link, Load, MeshOptions, PinRef, Setup, Supply};
+pub use setup::{Copper, Link, Load, MeshOptions, PinRef, Question, Setup, Supply};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum XrayError {

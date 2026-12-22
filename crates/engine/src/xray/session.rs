@@ -87,5 +87,32 @@ impl Xray {
 }
 
 pub fn analyze(board: &Board, setup: &Setup, heat: Option<&ThermalOptions>) -> Result<Report, XrayError> {
-    Xray::build(board, setup, &Stop::default())?.report(heat)
+    let mut report = match Xray::build(board, setup, &Stop::default()) {
+        Ok(xray) => xray.report(heat)?,
+        Err(XrayError::NoSupply) => Report { missing: setup.questions.iter().map(|question| question.text.clone()).collect(), ..Report::default() },
+        Err(error) => return Err(error),
+    };
+    if report.paths.is_empty() {
+        report.nothing = Some(why_nothing(board, setup));
+    }
+    report.questions = setup.questions.clone();
+    Ok(report)
+}
+
+fn why_nothing(board: &Board, setup: &Setup) -> String {
+    let routed = !board.tracks.is_empty() || board.zones.iter().any(|zone| zone.is_filled);
+    let why = if !routed {
+        "Nothing is routed on this board yet, so there is no copper to measure."
+    } else if !setup.supplies.iter().any(|supply| supply.volts > 0.0) {
+        if setup.questions.is_empty() {
+            "This board has no chip on a supply net, so there is nothing to measure."
+        } else {
+            "Nothing can be measured until it is known where power comes in."
+        }
+    } else if !setup.loads.iter().any(|load| load.amps > 0.0) {
+        "No chip was found on the supplies of this board, so there is nothing to measure."
+    } else {
+        "No chip's supply pin is joined to its supply by copper. Check that the board is routed and the zones are filled."
+    };
+    why.to_string()
 }

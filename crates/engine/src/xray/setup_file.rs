@@ -2,7 +2,8 @@ use serde_json::{Value, json};
 
 use crate::pcb::board::Board;
 
-use super::guess::guess_setup;
+use super::guess::guess_setup_with;
+use super::schematic::Schematic;
 use super::setup::{Load, Setup};
 
 const SECTIONS: [(&str, &str); 3] = [("supplies", "volts"), ("loads", "amps"), ("links", "ohms")];
@@ -34,9 +35,9 @@ pub fn to_file(setup: &Setup) -> Result<String, serde_json::Error> {
     Ok(format!("{}\n", serde_json::to_string_pretty(&value)?))
 }
 
-pub fn from_file(text: &str, board: &Board) -> Result<Setup, String> {
+pub fn from_file(text: &str, board: &Board, schematic: &Schematic) -> Result<Setup, String> {
     let mut value: Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
-    let guess = serde_json::to_value(guess_setup(board)).map_err(|error| error.to_string())?;
+    let guess = serde_json::to_value(guess_setup_with(board, schematic, &[])?).map_err(|error| error.to_string())?;
     let mut blank = false;
     for (section, unit) in SECTIONS {
         for entry in value.get_mut(section).and_then(Value::as_array_mut).into_iter().flatten() {
@@ -54,7 +55,7 @@ pub fn from_file(text: &str, board: &Board) -> Result<Setup, String> {
     }
     let mut setup: Setup = serde_json::from_value(value).map_err(|error| error.to_string())?;
     if blank || setup.loads.iter().all(|load| load.amps >= 0.0) {
-        add_returns(&mut setup, &guess_setup(board));
+        add_returns(&mut setup, &guess_setup_with(board, schematic, &[])?);
     }
     Ok(setup)
 }

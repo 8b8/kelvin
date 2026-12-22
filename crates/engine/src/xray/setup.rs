@@ -139,4 +139,13 @@ pub struct Setup {
     pub links: Vec<Link>,
     pub copper: Copper,
     pub mesh: MeshOptions,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<Question>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Question {
+    pub net: String,
+    pub text: String,
+    pub candidates: Vec<String>,
 }
