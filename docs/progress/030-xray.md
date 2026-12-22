@@ -18,10 +18,23 @@ No command line is needed. `kelvin_engine::xray`:
 ```
 guess_setup(&Board) -> Setup
 from_file(&str, &Board) -> Result<Setup, String>     to_file(&Setup) -> Result<String>
-analyze(&Board, &Setup, Some(&ThermalOptions::default()) | None) -> Result<Report, XrayError>
+
+Xray::build(&Board, &Setup, &Stop) -> Result<Xray>   mesh and factorisation; Xray is Send
+xray.paths() -> Vec<Path>                            resistance from supply to each chip, needs no current
+xray.field(&Path, amps) -> Result<Vec<LayerField>>   the copper picture of one chip's path
+xray.set_loads(Vec<Load>)                            new currents, no new mesh or factorisation
+xray.solve() -> Result<DcResult>
+xray.heat(&ThermalOptions) -> Result<ThermalResult>
+xray.report(Some(&ThermalOptions) | None) -> Result<Report>
+xray.setup() -> &Setup
+analyze(&Board, &Setup, heat) -> Result<Report>      build, then report
+
+let stop = Stop::default(); stop.clone() elsewhere; stop.stop() ends a running build or heat with XrayError::Stopped
 ```
 
-It is synchronous and takes seconds in a debug build; run it off the UI thread.
+`set_loads` takes only pins the build already had (`XrayError::NewPin` otherwise). Heat still factorises its own matrices. A stop is checked between nets and layers, between factorisations and between heat rounds, and it stays set.
+
+Building takes seconds in a debug build; run it off the UI thread.
 
 Positions are board internal units (nm, i32), the same as `geom::V2`.
 

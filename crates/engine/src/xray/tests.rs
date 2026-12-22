@@ -269,3 +269,29 @@ fn a_saved_setup_leaves_guesses_blank_and_keeps_what_was_filled_in() {
     assert_eq!((read.loads[0].amps, read.loads[0].guessed.clone()), (0.5, None));
     assert!(from_file(&text, &strip_board()).is_err(), "a blank with nothing to assume is refused");
 }
+
+#[test]
+fn one_build_answers_new_currents_on_another_thread_and_a_stopped_build_ends() {
+    let by_hand = resistivity_25c() * 0.0297 / (0.001 * 0.000035);
+    let board = strip_board();
+    let mut xray = Xray::build(&board, &one_amp(0.005), &Stop::default()).expect("builds");
+    std::thread::spawn(move || {
+        let path = xray.paths().remove(0);
+        for amps in [0.25, 3.0] {
+            let fields = xray.field(&path, amps).expect("the chip is known");
+            let volts = fields[0].volts.iter().copied();
+            let across = volts.clone().fold(f64::NEG_INFINITY, f64::max) - volts.fold(f64::INFINITY, f64::min);
+            assert!((across - amps * by_hand).abs() / (amps * by_hand) < 0.03, "{across} V at {amps} A");
+            let mut loads = xray.setup().loads.clone();
+            loads[0].amps = amps;
+            xray.set_loads(loads).expect("the pin is known");
+            let drop = xray.solve().expect("solves").pins[0].drop.expect("reached");
+            assert!((drop - amps * by_hand).abs() / (amps * by_hand) < 0.02, "{drop} V at {amps} A");
+        }
+    })
+    .join()
+    .expect("the thread passes");
+    let stop = Stop::default();
+    stop.stop();
+    assert_eq!(Xray::build(&board, &one_amp(0.005), &stop).err(), Some(XrayError::Stopped));
+}

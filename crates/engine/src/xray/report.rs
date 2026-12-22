@@ -3,12 +3,11 @@ use std::time::Instant;
 
 use serde::Serialize;
 
-use crate::pcb::board::Board;
-
 use super::XrayError;
 use super::network::{DcResult, Narrow, Network, PinResult, PinRole, Probe, ViaResult};
 use super::setup::{PinRef, Setup};
-use super::thermal::{HotSpot, ThermalOptions, ThermalResult, heat_on};
+use super::session::Xray;
+use super::thermal::{HotSpot, ThermalOptions, ThermalResult};
 
 const GUESS_ERROR: f64 = 0.5;
 const SHOWN: usize = 5;
@@ -109,14 +108,14 @@ fn densest_of(dc: &DcResult) -> Option<Densest> {
     best
 }
 
-struct Chip {
-    part: String,
-    net: String,
-    pins: Vec<PinRef>,
-    terminals: Vec<usize>,
+pub(super) struct Chip {
+    pub(super) part: String,
+    pub(super) net: String,
+    pub(super) pins: Vec<PinRef>,
+    pub(super) terminals: Vec<usize>,
 }
 
-fn chips(network: &Network, setup: &Setup) -> Vec<Chip> {
+pub(super) fn chips(network: &Network, setup: &Setup) -> Vec<Chip> {
     let mut found: Vec<Chip> = Vec::new();
     for load in setup.loads.iter().filter(|load| load.amps > 0.0) {
         let Some(terminal) = network.terminal_of(&load.pin) else { continue };
@@ -132,7 +131,7 @@ fn chips(network: &Network, setup: &Setup) -> Vec<Chip> {
     found
 }
 
-fn one_amp_into(chip: &Chip) -> Vec<(usize, f64)> {
+pub(super) fn one_amp_into(chip: &Chip) -> Vec<(usize, f64)> {
     chip.terminals.iter().map(|&terminal| (terminal, 1.0 / chip.terminals.len() as f64)).collect()
 }
 
@@ -193,21 +192,21 @@ fn distance(a: [i32; 2], b: [i32; 2]) -> f64 {
     (f64::from(a[0]) - f64::from(b[0])).hypot(f64::from(a[1]) - f64::from(b[1]))
 }
 
-pub fn analyze(board: &Board, setup: &Setup, heat: Option<&ThermalOptions>) -> Result<Report, XrayError> {
-    let network = Network::build(board, setup)?;
+pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Report, XrayError> {
+    let (network, factored) = (&xray.network, &xray.factored);
+    let setup = &network.setup;
     let celsius = setup.copper.temperature_c;
     let started = Instant::now();
-    let dc = network.solve(&|_, _, _| celsius)?;
-    let found = chips(&network, setup);
+    let dc = network.result(factored, &|_, _, _| celsius)?;
+    let found = chips(network, setup);
     let injections: Vec<Vec<(usize, f64)>> = found.iter().map(one_amp_into).collect();
-    let probes = network.probe(&|_, _, _| celsius, &injections)?;
-    let solve = started.elapsed().as_secs_f64();
-    let mut paths: Vec<Path> = found.iter().zip(&probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect();
-    paths.sort_by(|a, b| b.ohms.total_cmp(&a.ohms).then_with(|| a.part.cmp(&b.part)).then_with(|| a.net.cmp(&b.net)));
+    let probes = network.probe(factored, &|_, _, _| celsius, &injections);
+    let solve = xray.factor_seconds + started.elapsed().as_secs_f64();
+    let paths = paths_from(&found, &probes, setup);
 
     let started = Instant::now();
     let mut thermal = match heat {
-        Some(options) => Some(heat_on(&network, board, setup, options)?),
+        Some(options) => Some(xray.heat(options)?),
         None => None,
     };
     let heat_seconds = started.elapsed().as_secs_f64();
@@ -217,7 +216,7 @@ pub fn analyze(board: &Board, setup: &Setup, heat: Option<&ThermalOptions>) -> R
     let guesses = worst
         .as_ref()
         .and_then(|worst| found.iter().position(|chip| chip.pins.contains(&worst.pin) && chip.net == worst.net))
-        .map_or_else(Vec::new, |chip| rank_guesses(&network, setup, &dc, &probes[chip]));
+        .map_or_else(Vec::new, |chip| rank_guesses(network, setup, &dc, &probes[chip]));
     let hot_part = thermal.as_ref().and_then(|thermal| {
         network
             .link_places()
@@ -250,6 +249,12 @@ pub fn analyze(board: &Board, setup: &Setup, heat: Option<&ThermalOptions>) -> R
         dc,
         thermal,
     })
+}
+
+pub(super) fn paths_from(found: &[Chip], probes: &[Probe], setup: &Setup) -> Vec<Path> {
+    let mut paths: Vec<Path> = found.iter().zip(probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect();
+    paths.sort_by(|a, b| b.ohms.total_cmp(&a.ohms).then_with(|| a.part.cmp(&b.part)).then_with(|| a.net.cmp(&b.net)));
+    paths
 }
 
 fn millimetres(at: [i32; 2]) -> String {

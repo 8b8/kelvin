@@ -4,6 +4,7 @@ mod guess;
 mod mesh;
 mod network;
 mod report;
+mod session;
 mod setup;
 mod setup_file;
 mod thermal;
@@ -13,7 +14,8 @@ mod tests;
 pub use network::{DcResult, LayerField, Narrow, PinResult, PinRole, ViaResult, solve_dc};
 pub use thermal::{HotSpot, ThermalLayer, ThermalOptions, ThermalResult, solve_thermal};
 pub use guess::guess_setup;
-pub use report::{Densest, Guess, Path, Report, Seconds, Through, analyze};
+pub use report::{Densest, Guess, Path, Report, Seconds, Through};
+pub use session::{Stop, Xray, analyze};
 pub use setup_file::{from_file, to_file};
 pub use setup::{Copper, Link, Load, MeshOptions, PinRef, Setup, Supply};
 
@@ -22,6 +24,8 @@ pub enum XrayError {
     UnknownPin(PinRef),
     NotOnCopper(PinRef),
     NoSupply,
+    NewPin(PinRef),
+    Stopped,
     Mesh { net: String, layer: String, reason: String },
     Solve(String),
 }
@@ -32,6 +36,8 @@ impl std::fmt::Display for XrayError {
             XrayError::UnknownPin(pin) => write!(out, "the board has no pin {pin}"),
             XrayError::NotOnCopper(pin) => write!(out, "pin {pin} touches no copper"),
             XrayError::NoSupply => write!(out, "no supply pin is set, so there is nothing to solve"),
+            XrayError::NewPin(pin) => write!(out, "pin {pin} was not part of this build, so build again"),
+            XrayError::Stopped => write!(out, "stopped"),
             XrayError::Mesh { net, layer, reason } => write!(out, "cannot mesh net {net} on {layer}: {reason}"),
             XrayError::Solve(reason) => write!(out, "the solver failed: {reason}"),
         }

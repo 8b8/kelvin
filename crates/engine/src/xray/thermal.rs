@@ -12,7 +12,7 @@ use super::copper::all_copper;
 use super::grid::{Grid, graded_edges};
 use super::network::{DcResult, Network};
 use super::setup::Setup;
-use super::XrayError;
+use super::{Stop, XrayError};
 
 const COPPER_W_PER_MK: f64 = 390.0;
 const FR4_W_PER_MK: f64 = 0.49;
@@ -366,21 +366,25 @@ impl Plate {
 }
 
 pub fn solve_thermal(board: &Board, setup: &Setup, options: &ThermalOptions) -> Result<ThermalResult, XrayError> {
-    heat_on(&Network::build(board, setup)?, board, setup, options)
+    let stop = Stop::default();
+    heat_on(&Network::build(board, setup, &stop)?, board, options, &stop)
 }
 
-pub(crate) fn heat_on(network: &Network, board: &Board, setup: &Setup, options: &ThermalOptions) -> Result<ThermalResult, XrayError> {
-    let cold = network.solve(&|_, _, _| options.ambient_c)?;
+pub(super) fn heat_on(network: &Network, board: &Board, options: &ThermalOptions, stop: &Stop) -> Result<ThermalResult, XrayError> {
+    let setup = &network.setup;
+    let cold = network.solve(&|_, _, _| options.ambient_c, stop)?;
     let plate = plate(board, setup, options, &cold);
     let cells = plate.grid.cells();
     let mut rise = vec![0.0; plate.planes * cells];
     let mut rounds = 0;
     loop {
+        stop.check()?;
         rounds += 1;
-        let dc = network.solve(&|layer, x, y| {
+        let at = |layer: PcbLayerId, x: f64, y: f64| {
             let depth = plate.layers.iter().position(|&other| other == layer).unwrap_or(0);
             options.ambient_c + rise[plate.node(depth, plate.grid.cell_at(x, y))]
-        })?;
+        };
+        let dc = network.solve(&at, stop)?;
         let heat = plate.deposit(network, &dc);
         let (next, cooled) = plate.settle(&heat, &rise, options.ambient_c)?;
         let moved = next.iter().zip(&rise).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
