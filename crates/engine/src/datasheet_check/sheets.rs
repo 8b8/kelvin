@@ -2,13 +2,14 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::http_lib::transport::get_bytes_with_progress;
+use crate::http_lib::transport::{Reply, get_public_hop, resolve_location};
 use crate::parts::datasheet::text::{Page, pages};
 use crate::vcs::sha256::hash256_hex_string;
 
 use super::CheckError;
 
 const MOST_BYTES: u64 = 64 * 1024 * 1024;
+const MOST_REDIRECTS: usize = 10;
 const FOLDER: [&str; 2] = [".kelvin", "datasheets"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,7 +131,7 @@ pub fn fetch(project: &Path, urls: &[String]) -> Result<Vec<Fetched>, CheckError
             done.push(Fetched { url: url.clone(), file: Some(relative(&sheet.file)), error: None });
             continue;
         }
-        match download(url) {
+        match download(project, url, |hop| get_public_hop(hop, MOST_BYTES)) {
             Ok(bytes) => {
                 let sha256 = hash256_hex_string(&bytes);
                 let file = file_name(url, &sha256);
@@ -147,18 +148,29 @@ pub fn fetch(project: &Path, urls: &[String]) -> Result<Vec<Fetched>, CheckError
     Ok(done)
 }
 
-fn download(url: &str) -> Result<Vec<u8>, CheckError> {
-    host_of(url)?;
-    let failed = |why: String| CheckError::Url(url.to_owned(), why);
-    let headers = [("Accept".to_owned(), "application/pdf,*/*".to_owned())];
-    let (status, bytes) = get_bytes_with_progress(url, &headers, MOST_BYTES, None, &mut |_, _| {}).map_err(failed)?;
-    if !(200..300).contains(&status) {
-        return Err(failed(format!("the site answered HTTP {status}")));
+fn download(project: &Path, url: &str, mut get: impl FnMut(&str) -> Result<Reply, String>) -> Result<Vec<u8>, CheckError> {
+    let mut current = url.to_owned();
+    for _ in 0..=MOST_REDIRECTS {
+        host_of(&current)?;
+        remember_sites(project, std::slice::from_ref(&current))?;
+        let failed = |why: String| CheckError::Url(current.clone(), why);
+        let (status, headers, body) = get(&current).map_err(failed)?;
+        if matches!(status, 301 | 302 | 303 | 307 | 308)
+            && let Some((_, location)) = headers.iter().find(|(name, _)| name == "location")
+        {
+            current = resolve_location(&current, location).map_err(failed)?;
+            continue;
+        }
+        if !(200..300).contains(&status) {
+            return Err(failed(format!("the site answered HTTP {status}")));
+        }
+        let bytes = body.ok_or_else(|| failed("the file is too large".to_owned()))?;
+        if !bytes.starts_with(b"%PDF-") {
+            return Err(failed("the site sent something that is not a PDF".to_owned()));
+        }
+        return Ok(bytes);
     }
-    if !bytes.starts_with(b"%PDF-") {
-        return Err(failed("the site sent something that is not a PDF".to_owned()));
-    }
-    Ok(bytes)
+    Err(CheckError::Url(url.to_owned(), "it redirects too many times".to_owned()))
 }
 
 fn relative(file: &str) -> String {
@@ -202,6 +214,27 @@ mod tests {
             assert!(host_of(url).is_err(), "{url}");
         }
         assert_eq!(host_of("https://www.ti.com:443/a?b").unwrap(), "www.ti.com");
+    }
+
+    #[test]
+    fn a_redirect_is_checked_like_the_first_address_and_its_site_is_listed() {
+        let project = crate::test_ref::scratch("check-sheets-redirect");
+        let moved = |to: &str| (302, vec![("location".to_owned(), to.to_owned())], Some(Vec::new()));
+        let mut asked = Vec::new();
+        let found = download(&project, "https://www.ti.com/a.pdf", |url| {
+            asked.push(url.to_owned());
+            Ok(if url.contains("www.ti.com") { moved("https://cdn.example.com/b.pdf") } else { (200, Vec::new(), Some(b"%PDF-1.4".to_vec())) })
+        });
+        assert!(found.is_ok(), "{found:?}");
+        assert_eq!(sites(&project), ["cdn.example.com", "www.ti.com"]);
+        for target in ["http://127.0.0.1/x.pdf", "https://10.0.0.1/x.pdf", "//printer.local/x.pdf", "https://user@cdn.example.com/x.pdf"] {
+            let mut asked = 0;
+            let found = download(&project, "https://www.ti.com/a.pdf", |_| {
+                asked += 1;
+                Ok(moved(target))
+            });
+            assert!(found.is_err() && asked == 1, "{target}: {found:?} after {asked} requests");
+        }
     }
 
     #[test]
