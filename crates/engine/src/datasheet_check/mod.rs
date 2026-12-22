@@ -25,10 +25,12 @@ const SCH_IU_PER_MM: f64 = 10_000.0;
 
 pub const PROMPT: &str = "Check this design against the datasheets of its chips before the boards are ordered. Use the do tool.
 1. Read the design: return kelvin.check.design(); read on with {from: next_from} until there is none.
-2. See what is already known: return kelvin.check.findings(). Never report a dismissed finding again.
-3. Get datasheets: kelvin.check.datasheets() lists what is stored; kelvin.check.datasheets({urls: [...]}) downloads the maker's PDFs, once the user has allowed it. Read them with kelvin.datasheet({file, find: [...]}) and kelvin.datasheet({file, page}).
+2. See what is already known: return kelvin.check.findings(). Do not report again what is listed there, least of all a dismissed finding.
+3. Get datasheets: kelvin.check.datasheets() lists what is stored; kelvin.check.datasheets({urls: [...]}) downloads the maker's PDFs, once the user has allowed it. If a part has no link that works and you can search the web, search for the maker's PDF by its part number. Read them with kelvin.datasheet({file, find: [...]}) and kelvin.datasheet({file, page}).
 4. For each chip, regulator, transistor, oscillator, connector and LED: is each pin on the right net, by the pin numbers of the datasheet for that part number and package? Is each supply voltage right, and do feedback, enable and threshold resistors give the intended values? Are the pull-ups, pull-downs, resistors and capacitors the chip needs present, fitted and sensible? Do signals between chips go the right way at the right voltage?
-5. Report each mistake as soon as you find it: kelvin.check.report({parts, pins, claim, why, fix, datasheet, page, quote, confidence}). claim is one plain sentence a beginner understands. quote is copied exactly from that page. Report only what you would defend: a false alarm costs more trust than a missed mistake. No layout or style advice.
+5. Follow every serial link from end to end, by pin number and direction on both sides, not by net name: TX to RX, RTS to CTS, MOSI, MISO, clock and data, the two lines of a pair, and the order of the bits.
+6. A part is not fitted when the DNP column, its value or any field says so (DNP, DNF, do not populate). Do not rely on it in the circuit. A finding about such a part says in its claim that it is not fitted.
+7. Report each mistake as soon as you find it: kelvin.check.report({parts, pins, claim, why, fix, datasheet, page, quote, confidence}). claim is one plain sentence a beginner understands. quote is copied exactly from that page. Report only what you would defend: a false alarm costs more trust than a missed mistake. No layout or style advice.
 Change nothing in the design. End with one short sentence on what you could not check.";
 
 #[derive(Debug)]
@@ -104,6 +106,7 @@ pub struct Listed {
     pub id: u32,
     pub dismissed: bool,
     pub out_of_date: bool,
+    pub unfitted: Vec<String>,
     #[serde(flatten)]
     pub finding: Finding,
 }
@@ -118,7 +121,7 @@ pub fn findings(engine: &Engine) -> Result<Vec<Listed>, CheckError> {
 }
 
 pub fn listed(pins: &[Pin], circuit: &Circuit) -> Vec<Listed> {
-    pins.iter().filter_map(|pin| pin.finding.as_deref().map(|finding| Listed { id: pin.id, dismissed: pin.resolved, out_of_date: finding.stale(circuit), finding: finding.clone() })).collect()
+    pins.iter().filter_map(|pin| pin.finding.as_deref().map(|finding| Listed { id: pin.id, dismissed: pin.resolved, out_of_date: finding.stale(circuit), unfitted: finding.parts.iter().filter(|reference| circuit.parts.get(*reference).is_some_and(|part| part.dnp)).cloned().collect(), finding: finding.clone() })).collect()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -201,8 +204,9 @@ pub fn report(engine: &Engine, report: Report) -> Result<Reported, CheckError> {
     let (x_mm, y_mm) = (at.x as f64 / per_mm, at.y as f64 / per_mm);
     let reply = |id: u32, finding: &Finding, dismissed: Option<String>| Reported { id, proven: finding.unproven.is_none(), not_proven_because: finding.unproven.clone(), dismissed_by_user: dismissed };
     Review::update(&sidecar(engine), |review| {
-        let held = review.pins.iter_mut().find(|pin| pin.finding.as_deref().is_some_and(|held| held.key() == finding.key()));
-        if let Some(pin) = held {
+        let matching = |wanted: &dyn Fn(&Pin, &Finding) -> bool| review.pins.iter().position(|pin| pin.finding.as_deref().is_some_and(|held| wanted(pin, held)));
+        let held = matching(&|_, held| held.same_problem(&finding)).or_else(|| matching(&|pin, held| !pin.resolved && held.key() == finding.key() && held.stale(&circuit)));
+        if let Some(pin) = held.map(|at| &mut review.pins[at]) {
             let previous = pin.finding.as_deref().expect("found by its finding");
             if pin.resolved && !previous.stale(&circuit) {
                 let reason = previous.reason.clone().unwrap_or_default();

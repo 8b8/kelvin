@@ -54,6 +54,17 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "/")
 }
 
+const UNFITTED: [&str; 8] = ["dnp", "dnf", "dnm", "do not populate", "do not fit", "do not mount", "not fitted", "nofit"];
+
+fn says_unfitted(value: &str, fields: &[(String, String)]) -> bool {
+    let marker = |text: &str| UNFITTED.contains(&text.trim().to_ascii_lowercase().replace(['_', '-'], " ").as_str());
+    value.split([' ', ',', '/', '(', ')']).any(marker)
+        || fields.iter().any(|(name, text)| {
+            let refused = matches!(text.trim().to_ascii_lowercase().as_str(), "no" | "n" | "0" | "false" | "-");
+            marker(text) || (marker(name) && !refused)
+        })
+}
+
 impl Circuit {
     pub fn of(engine: &Engine) -> Result<Circuit, CheckError> {
         if engine.design().schematic.is_some() {
@@ -77,7 +88,8 @@ impl Circuit {
             }
             let mut pins: Vec<Pin> = component.nets.iter().map(|net| Pin { number: net.pin_name.clone(), name: net.pin_function.clone(), kind: net.pin_type.clone(), net: unescape_string(&net.net_name) }).collect();
             pins.sort_by(|a, b| natural(&a.number, &b.number));
-            Part { reference: component.reference.clone(), value: component.value.clone(), footprint: component.fpid.item.clone(), fields, dnp: component.properties.contains_key("dnp"), pins }
+            let dnp = component.properties.contains_key("dnp") || says_unfitted(&component.value, &fields);
+            Part { reference: component.reference.clone(), value: component.value.clone(), footprint: component.fpid.item.clone(), fields, dnp, pins }
         });
         Ok(Circuit::indexed(Source::Schematic, parts))
     }
@@ -148,5 +160,6 @@ fn board_part(board: &Board, footprint: &Footprint) -> Part {
         .collect();
     pins.sort_by(|a, b| natural(&a.number, &b.number));
     pins.dedup_by(|a, b| a.number == b.number && a.net == b.net);
-    Part { reference: footprint.reference().to_owned(), value: footprint.value().to_owned(), footprint: footprint.fpid.item.clone(), fields, dnp: footprint.attributes & FP_DNP != 0, pins }
+    let dnp = footprint.attributes & FP_DNP != 0 || says_unfitted(footprint.value(), &fields);
+    Part { reference: footprint.reference().to_owned(), value: footprint.value().to_owned(), footprint: footprint.fpid.item.clone(), fields, dnp, pins }
 }

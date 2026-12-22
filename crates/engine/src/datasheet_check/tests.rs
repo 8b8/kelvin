@@ -59,6 +59,22 @@ fn a_report_is_stored_beside_the_project_and_a_dismissed_finding_stays_dismissed
     assert_eq!(held.len(), 1);
     assert!(held[0].dismissed && !held[0].out_of_date);
 
+    let other = Report { claim: "The enable pin has no series resistor.".to_owned(), ..asked("The EN pin must be pulled below") };
+    let second = report(&engine, other).unwrap();
+    assert!(second.id != first.id && second.dismissed_by_user.is_none(), "another problem on the same pin is shown: {second:?}");
+    let held = findings(&engine).unwrap();
+    assert_eq!(held.iter().map(|entry| entry.dismissed).collect::<Vec<_>>(), [true, false]);
+    for (command, args) in [
+        ("vcs.pin_remove", serde_json::json!({ "id": second.id })),
+        ("vcs.pin_resolve", serde_json::json!({ "id": second.id, "resolved": true })),
+        ("vcs.pin_remove", serde_json::json!({ "id": first.id })),
+        ("vcs.pin_resolve", serde_json::json!({ "id": first.id, "resolved": false })),
+    ] {
+        let refused = crate::core::vcs_command(Some(&engine), command, &args).expect_err(command).to_string();
+        assert!(refused.contains("only the user"), "{command}: {refused}");
+    }
+    assert_eq!(findings(&engine).unwrap(), held);
+
     std::fs::write(dir.join("t.kicad_pcb"), board("1k")).unwrap();
     let changed = open(&dir);
     assert!(findings(&changed).unwrap()[0].out_of_date);
@@ -93,4 +109,28 @@ fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     assert!(lines.contains(&"/EN: R1.1(P1,passive) U1.1(P1,passive)"), "{joined}");
     assert!(lines.contains(&"/SDA/TX: J1.1"), "a net is named as KiCad shows it: {joined}");
     assert!(design_page(&engine, 9999).is_err());
+}
+
+#[test]
+fn a_part_marked_not_fitted_in_any_form_is_listed_as_not_fitted() {
+    let dir = crate::test_ref::scratch("check-unfitted");
+    let part = |reference: &str, value: &str, more: &str| format!("(footprint \"L:R\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\")) {more})\n");
+    let field = |name: &str, text: &str| format!("(property \"{name}\" \"{text}\" (at 0 0) (layer \"F.Fab\"))");
+    let parts = [
+        part("R1", "DNP", ""),
+        part("R2", "10k (DNF)", ""),
+        part("R3", "10k", &field("Assembly", "Do not populate")),
+        part("R4", "10k", &field("DNP", "yes")),
+        part("R5", "10k", "(attr smd dnp)"),
+        part("R6", "10k", &field("DNP", "no")),
+        part("R7", "DNPQ100", &field("Description", "resistor")),
+    ]
+    .concat();
+    std::fs::write(dir.join("t.kicad_pcb"), board("10k").trim_end().strip_suffix(')').unwrap().to_owned() + &parts + ")\n").unwrap();
+    let engine = open(&dir);
+    let circuit = Circuit::of(&engine).unwrap();
+    let unfitted: Vec<&str> = circuit.parts.values().filter(|part| part.dnp).map(|part| part.reference.as_str()).collect();
+    assert_eq!(unfitted, ["R1", "R2", "R3", "R4", "R5"]);
+    report(&engine, Report { parts: vec!["R2".to_owned(), "U1".to_owned()], claim: "c".to_owned(), why: "w".to_owned(), fix: "f".to_owned(), ..Report::default() }).unwrap();
+    assert_eq!(findings(&engine).unwrap()[0].unfitted, ["R2"]);
 }

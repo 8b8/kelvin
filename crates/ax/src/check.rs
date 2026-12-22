@@ -30,6 +30,9 @@ fn line(listed: &Listed) -> String {
     if listed.out_of_date {
         marks.push("out of date".to_owned());
     }
+    if !listed.unfitted.is_empty() {
+        marks.push(format!("not fitted: {}", listed.unfitted.join(" ")));
+    }
     match &finding.unproven {
         Some(why) => marks.push(format!("not proven: {why}")),
         None => marks.push(format!("quote found: {} page {}", finding.datasheet, finding.page.unwrap_or_default())),

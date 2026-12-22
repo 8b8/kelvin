@@ -54,6 +54,11 @@ impl Finding {
         (&self.parts, &self.pins)
     }
 
+    pub fn same_problem(&self, other: &Finding) -> bool {
+        let cited = !self.quote.is_empty() && self.datasheet == other.datasheet && squash(&self.quote) == squash(&other.quote);
+        self.key() == other.key() && (squash(&self.claim) == squash(&other.claim) || cited)
+    }
+
     pub fn stale(&self, circuit: &Circuit) -> bool {
         fingerprint(circuit, &self.parts, &self.pins) != self.circuit
     }

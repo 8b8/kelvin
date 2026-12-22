@@ -180,7 +180,7 @@ fn line(c: &Colors, key: &str, words: impl Into<String>, muted: bool) -> El {
 }
 
 fn marks(entry: &Listed) -> Vec<&'static str> {
-    [(entry.dismissed, "Dismissed"), (entry.finding.unproven.is_some(), "Not proven"), (entry.out_of_date, "Out of date")].into_iter().filter_map(|(on, word)| on.then_some(word)).collect()
+    [(entry.dismissed, "Dismissed"), (entry.finding.unproven.is_some(), "Not proven"), (entry.out_of_date, "Out of date"), (!entry.unfitted.is_empty(), "Part not fitted")].into_iter().filter_map(|(on, word)| on.then_some(word)).collect()
 }
 
 fn finding_row(s: &State, c: &Colors, entry: &Listed) -> El {
