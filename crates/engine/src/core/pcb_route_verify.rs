@@ -370,6 +370,7 @@ struct FilledNet {
 
 #[derive(Default)]
 pub(super) struct BaseFills {
+    pub(super) severed: Option<(Board, Vec<i32>)>,
     fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
     pub(super) timing: VerifyTiming,
     violations: Option<Vec<Violation>>,
@@ -646,6 +647,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     if new.is_empty() {
         return Some(Vec::new());
     }
+    fills.severed = None;
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let of_new = |violation: &Violation| violation.items.iter().any(|id| new.contains(id));
     let attributed = |found: Vec<Violation>| -> Vec<(usize, Breach)> {
@@ -692,6 +694,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
         }
         return found;
     }
+    fills.severed = Some((poured.filled.clone(), poured.cut.iter().map(|&(net, _)| net).collect()));
     fills.timing.island_cuts += poured.cut.len();
     if plan.timing {
         for &(net, _) in &poured.cut {

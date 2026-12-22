@@ -31,6 +31,7 @@ pub(super) mod dfm;
 mod power;
 mod promote;
 mod retry;
+mod stitch;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
 use super::pcb_autoroute::selected_items;
@@ -795,7 +796,8 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
     let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
-    if power_changed || reshaped || completed {
+    let stitched = stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    if power_changed || reshaped || completed || stitched {
         tool = None;
     }
     let mut read_back = ReadBack::default();
