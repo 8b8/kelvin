@@ -205,12 +205,19 @@ fn allow(s: &mut State) {
     }
 }
 
-fn open_datasheet(s: &mut State, name: &str) {
+fn open_datasheet(s: &mut State, name: &str, url: &str) {
+    use super::super::datasheet::Document;
     let found = s.engine.as_ref().and_then(|engine| sheets::locate(&engine.design().dir, name));
     match found {
-        Some(path) => s.launch_document(super::super::datasheet::Document::File(path)),
+        Some(path) => s.launch_document(Document::File(path)),
+        None if !url.is_empty() => s.launch_document(Document::Url(url.to_owned())),
         None => s.checks.datasheets.problem = Some(format!("The datasheet file {name} is not in the project.")),
     }
+}
+
+fn clear(s: &mut State) {
+    let Some(engine) = s.engine.as_ref() else { return };
+    s.checks.datasheets.problem = sheets::clear(&engine.design().dir).err().map(|error| error.to_string());
 }
 
 fn line(c: &Colors, key: &str, words: impl Into<String>, muted: bool) -> El {
@@ -252,8 +259,8 @@ fn actions(s: &State, k: &Kit, entry: &Listed) -> El {
     let button = |words: &str| Button::new(words.to_owned()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular);
     let mut buttons = row().gap(step::S1);
     if !entry.finding.datasheet.is_empty() {
-        let name = entry.finding.datasheet.clone();
-        buttons = buttons.child(button("Open datasheet").on_press(move |s: &mut State| open_datasheet(s, &name)).build(k).key("datasheet-open"));
+        let (name, url) = (entry.finding.datasheet.clone(), entry.finding.url.clone());
+        buttons = buttons.child(button("Open datasheet").on_press(move |s: &mut State| open_datasheet(s, &name, &url)).build(k).key("datasheet-open"));
     }
     if entry.dismissed {
         return buttons;
@@ -331,6 +338,22 @@ fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     Some(col().key("datasheet-downloads").gap(step::S1H).child(line(c, "datasheet-sites", words, true)).child(row().child(button)))
 }
 
+fn stored(s: &State, k: &Kit, c: &Colors) -> Option<El> {
+    let bytes = sheets::size(&s.engine.as_ref()?.design().dir);
+    if bytes == 0 {
+        return None;
+    }
+    let words = format!("Datasheets take {} MB in this project. Git and history leave them out.", bytes.div_ceil(1_000_000));
+    let button = Button::new("Clear datasheets")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Regular)
+        .disabled(s.agent_bar.running.is_some())
+        .on_press(clear)
+        .build(k)
+        .key("datasheet-clear");
+    Some(col().key("datasheet-stored").gap(step::S1H).child(line(c, "datasheet-size", words, true)).child(row().child(button)))
+}
+
 fn last_turn(s: &State) -> Option<(&Outcome, &str)> {
     let turn = s.agent_bar.conversation.turns.iter().rev().find(|turn| turn.prompt == ASKED)?;
     let ended = turn.outcome == Outcome::Running && s.agent_bar.running.is_none();
@@ -369,7 +392,7 @@ fn run_state(s: &State, c: &Colors) -> Option<El> {
 }
 
 fn footer(s: &State, k: &Kit, c: &Colors) -> El {
-    let block = col().key("datasheet-footer").px(step::S3).py(step::S3).gap(step::S2).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(downloads(s, k, c));
+    let block = col().key("datasheet-footer").px(step::S3).py(step::S3).gap(step::S2).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(downloads(s, k, c)).children(stored(s, k, c));
     let running = last_turn(s).is_some_and(|(outcome, _)| *outcome == Outcome::Running);
     if running {
         let stop = Button::new("Stop").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.run(Action::StopAgent)).build(k).key("datasheet-stop");
@@ -395,7 +418,7 @@ fn footer(s: &State, k: &Kit, c: &Colors) -> El {
         .on_press(start)
         .build(k)
         .key("datasheet-run");
-    block.child(line(c, "datasheet-before", "Your AI agent reads the design and its datasheets. It takes a few minutes.", true)).child(row().child(check))
+    block.child(line(c, "datasheet-before", "Your AI agent reads the design and its datasheets. It takes a few minutes. In tests it found about 6 in 10 of the mistakes board makers later fixed, so an empty list is not an all-clear.", true)).child(row().child(check))
 }
 
 fn unchecked_rows(s: &State, c: &Colors) -> Option<El> {

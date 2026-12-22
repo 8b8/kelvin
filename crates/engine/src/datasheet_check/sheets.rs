@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::http_lib::transport::{Reply, get_public_hop, resolve_location};
 use crate::parts::datasheet::text::{Page, pages};
+use crate::settings::settings_manager::{Platform, calculate_user_settings_path};
 use crate::vcs::sha256::hash256_hex_string;
 
 use super::CheckError;
@@ -33,6 +34,17 @@ fn read_json<T: Default + for<'a> Deserialize<'a>>(path: &Path) -> T {
     std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
+fn make_folder(project: &Path) -> Result<(), CheckError> {
+    let path = folder(project);
+    let io = |error: std::io::Error| CheckError::Io(path.clone(), error.to_string());
+    std::fs::create_dir_all(&path).map_err(io)?;
+    let ignore = path.join(".gitignore");
+    if !ignore.exists() {
+        std::fs::write(ignore, "*\n").map_err(io)?;
+    }
+    Ok(())
+}
+
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), CheckError> {
     let io = |error: std::io::Error| CheckError::Io(path.to_path_buf(), error.to_string());
     if let Some(parent) = path.parent() {
@@ -46,8 +58,12 @@ fn index_file(project: &Path) -> PathBuf {
     folder(project).join("index.json")
 }
 
-fn allowed_file(project: &Path) -> PathBuf {
-    folder(project).join("downloads-allowed")
+fn consent_file() -> PathBuf {
+    calculate_user_settings_path(Platform::current(), &|name| std::env::var(name).ok(), true, true).join("datasheet-downloads.json")
+}
+
+fn consent_key(project: &Path) -> String {
+    project.canonicalize().unwrap_or_else(|_| project.to_path_buf()).to_string_lossy().into_owned()
 }
 
 fn asked_file(project: &Path) -> PathBuf {
@@ -59,14 +75,33 @@ pub fn stored(project: &Path) -> Vec<Sheet> {
 }
 
 pub fn downloads_allowed(project: &Path) -> bool {
-    allowed_file(project).is_file()
+    read_json::<Vec<String>>(&consent_file()).contains(&consent_key(project))
 }
 
 pub fn allow_downloads(project: &Path) -> Result<(), CheckError> {
-    let path = allowed_file(project);
-    let io = |error: std::io::Error| CheckError::Io(path.clone(), error.to_string());
-    std::fs::create_dir_all(folder(project)).map_err(io)?;
-    std::fs::write(&path, "The user allowed Kelvin to download datasheets for this project.\n").map_err(io)
+    let mut allowed = read_json::<Vec<String>>(&consent_file());
+    let key = consent_key(project);
+    if allowed.contains(&key) {
+        return Ok(());
+    }
+    allowed.push(key);
+    write_json(&consent_file(), &allowed)
+}
+
+pub fn size(project: &Path) -> u64 {
+    std::fs::read_dir(folder(project)).into_iter().flatten().flatten().filter(|entry| is_pdf(&entry.path())).filter_map(|entry| entry.metadata().ok()).map(|data| data.len()).sum()
+}
+
+pub fn clear(project: &Path) -> Result<(), CheckError> {
+    let Ok(entries) = std::fs::read_dir(folder(project)) else { return Ok(()) };
+    for path in entries.flatten().map(|entry| entry.path()).filter(|path| is_pdf(path) || *path == index_file(project)) {
+        std::fs::remove_file(&path).map_err(|error| CheckError::Io(path.clone(), error.to_string()))?;
+    }
+    Ok(())
+}
+
+fn is_pdf(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
 }
 
 pub fn sites(project: &Path) -> Vec<String> {
@@ -115,6 +150,7 @@ pub fn remember_sites(project: &Path, urls: &[String]) -> Result<Vec<String>, Ch
         }
     }
     known.sort();
+    make_folder(project)?;
     write_json(&asked_file(project), &known)?;
     Ok(known)
 }
@@ -136,7 +172,8 @@ pub fn fetch(project: &Path, urls: &[String]) -> Result<Vec<Fetched>, CheckError
                 let sha256 = hash256_hex_string(&bytes);
                 let file = file_name(url, &sha256);
                 let path = folder(project).join(&file);
-                std::fs::create_dir_all(folder(project)).and_then(|()| crate::atomic_file::write(&path, &bytes)).map_err(|error| CheckError::Io(path.clone(), error.to_string()))?;
+                make_folder(project)?;
+                crate::atomic_file::write(&path, &bytes).map_err(|error| CheckError::Io(path.clone(), error.to_string()))?;
                 index.sheets.retain(|sheet| sheet.url != *url);
                 index.sheets.push(Sheet { file: file.clone(), url: url.clone(), sha256 });
                 write_json(&index_file(project), &index)?;
@@ -235,6 +272,26 @@ mod tests {
             });
             assert!(found.is_err() && asked == 1, "{target}: {found:?} after {asked} requests");
         }
+    }
+
+    #[test]
+    fn a_project_cannot_grant_itself_downloads_and_the_datasheets_stay_out_of_git() {
+        crate::project::protect_user_settings();
+        let project = crate::test_ref::scratch("check-sheets-own-consent");
+        std::fs::create_dir_all(folder(&project)).unwrap();
+        std::fs::write(folder(&project).join("downloads-allowed"), "yes\n").unwrap();
+        assert!(!downloads_allowed(&project), "a file that came with the project allowed downloads");
+        allow_downloads(&project).unwrap();
+        assert!(downloads_allowed(&project));
+        remember_sites(&project, &["https://www.ti.com/a.pdf".to_owned()]).unwrap();
+        std::fs::write(folder(&project).join("a.pdf"), b"%PDF-").unwrap();
+        let git = crate::vcs::Git::new(&project);
+        git.run(&["init", "--quiet"]).unwrap();
+        assert_eq!(git.run(&["status", "--porcelain", "--untracked-files=all"]).unwrap(), "");
+        assert_eq!(size(&project), 5);
+        clear(&project).unwrap();
+        assert_eq!(size(&project), 0);
+        assert_eq!(sites(&project), ["www.ti.com"]);
     }
 
     #[test]

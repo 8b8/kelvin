@@ -6,14 +6,15 @@ use kelvin_engine::datasheet_check::{self as check, Circuit, Listed, sheets};
 use crate::ax;
 use crate::cli::Outcome;
 
-pub const USAGE: &str = "usage: kelvin check parts|findings|allow|dismiss PROJECT
+pub const USAGE: &str = "usage: kelvin check parts|findings|allow|dismiss|clear PROJECT
 
 The datasheet check: an AI agent compares each chip with its datasheet (kelvin.check.* in kelvin mcp and kelvin do).
   parts PROJECT                every part and net, as the agent reads them
   findings PROJECT             what the agent reported: not proven, out of date and dismissed ones are marked
   allow PROJECT                let Kelvin download datasheets for this project and let the check search the
                                web, which sends part numbers to a search engine; lists the sites asked
-  dismiss PROJECT ID REASON    dismiss a finding; it stays dismissed until the circuit around it changes";
+  dismiss PROJECT ID REASON    dismiss a finding; it stays dismissed until the circuit around it changes
+  clear PROJECT                delete the datasheets Kelvin stored in the project; findings stay";
 
 fn open(project: &str) -> Result<Engine, String> {
     let asked = Path::new(project);
@@ -65,6 +66,12 @@ fn done(command: &str, rest: &[String]) -> Result<String, String> {
             let id = id.parse().map_err(|_| format!("{id} is not a finding number"))?;
             check::dismiss(&engine, id, &reason.join(" ")).map_err(|error| error.to_string())?;
             format!("Finding {id} is dismissed.\n")
+        }
+        ("clear", []) => {
+            let folder = engine.design().dir.clone();
+            let bytes = sheets::size(&folder);
+            sheets::clear(&folder).map_err(|error| error.to_string())?;
+            format!("Deleted {} MB of datasheets. Findings are kept.\n", bytes.div_ceil(1_000_000))
         }
         _ => return Err(USAGE.to_owned()),
     };
