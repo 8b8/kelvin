@@ -76,7 +76,7 @@ impl Circuit {
             }
             let mut pins: Vec<Pin> = component.nets.iter().map(|net| Pin { number: net.pin_name.clone(), name: net.pin_function.clone(), kind: net.pin_type.clone(), net: net.net_name.clone() }).collect();
             pins.sort_by(|a, b| natural(&a.number, &b.number));
-            Part { reference: component.reference.clone(), value: component.value.clone(), footprint: component.fpid.item_name.clone(), fields, dnp: component.properties.contains_key("dnp"), pins }
+            Part { reference: component.reference.clone(), value: component.value.clone(), footprint: component.fpid.item.clone(), fields, dnp: component.properties.contains_key("dnp"), pins }
         });
         Ok(Circuit::indexed(Source::Schematic, parts))
     }
@@ -147,5 +147,5 @@ fn board_part(board: &Board, footprint: &Footprint) -> Part {
         .collect();
     pins.sort_by(|a, b| natural(&a.number, &b.number));
     pins.dedup_by(|a, b| a.number == b.number && a.net == b.net);
-    Part { reference: footprint.reference().to_owned(), value: footprint.value().to_owned(), footprint: footprint.fpid.item_name.clone(), fields, dnp: footprint.attributes & FP_DNP != 0, pins }
+    Part { reference: footprint.reference().to_owned(), value: footprint.value().to_owned(), footprint: footprint.fpid.item.clone(), fields, dnp: footprint.attributes & FP_DNP != 0, pins }
 }

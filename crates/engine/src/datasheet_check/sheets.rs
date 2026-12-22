@@ -191,7 +191,7 @@ mod tests {
         let project = crate::test_ref::scratch("check-sheets-consent");
         let urls = ["https://www.ti.com/lit/ds/x.pdf".to_owned(), "https://ww1.microchip.com/y.pdf".to_owned()];
         let Err(CheckError::NotAllowed(asked)) = fetch(&project, &urls) else { panic!("a download went ahead without the user's permission") };
-        assert_eq!(asked, ["www.ti.com", "ww1.microchip.com"]);
+        assert_eq!(asked, ["ww1.microchip.com", "www.ti.com"]);
         assert_eq!(sites(&project), asked);
         assert!(stored(&project).is_empty());
     }
