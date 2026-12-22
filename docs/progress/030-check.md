@@ -80,10 +80,6 @@ Not tried: a run with a real AI agent (the test uses `tools/agentbar/stand-in-ag
 
 Engine `datasheet_check`: 8 tests. App `checks::datasheets`: 2 tests, plus one in `agentbar` that runs the check with the stand-in agent. Each was run with the behaviour it names broken and failed, then passed restored. Two of the engine tests did not fail at first (folder escape, paging) and were rewritten.
 
-## To do
-
-- Gates: `cargo check --workspace --all-targets`, `xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `agent-text`, `theme-check`, size check.
-
 ## Step 7: the trial's 20 cases extended to 50 (2026-12-22)
 
 - Blind copies: `~/kelvin-build/030/check-50/`, `B01` to `B20` copied from the trial, `B21` to `B50` new, in random order. Each has the design before the fix, `netlist.xml` (exported by `kicad-cli`) and `WHERE.txt`. Title blocks removed, main files renamed to `board.*`, no absolute paths.
@@ -123,3 +119,15 @@ Sources (git, shallow and blob-filtered; the commit hash pins the content). Lice
 | https://github.com/stanford-ssi/samwise-avionics | none stated | fa255d29ec49 |
 | https://github.com/Swyter/psdaptwor | CERN-OHL-S-2.0 | adc3acd4d069 |
 | https://github.com/TU-Darmstadt-APQ/PDH_photodiode | NOASSERTION | 96b3582b5bca |
+
+## Gates on the final code (2026-12-22, `~/kelvin-build/030/check/gates.txt`)
+
+- `cargo check --workspace --all-targets`: finished. Size check: 0 over.
+- `xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`, `theme-check`: 0 problems each. `agent-text`: ok, `tools/list` 3447 B.
+- Tests: engine `datasheet_check` 8 passed; app `datasheet` and `agentbar` 38 passed, 3 ignored; `kelvin-ax` 297 passed, 1 ignored; `kelvin-plugins` 464 passed, 1 ignored; `kelvin-cli` 144 passed, 7 ignored, and its integration tests passed.
+- Once, in an earlier run, the `kelvin-ax` test program ended with `STATUS_HEAP_CORRUPTION` (0xc0000374). Four later runs passed. The cause is not known.
+
+## Left
+
+- The orchestrator's two comparisons: against `kicad-happy` (step 4) and the blind run on the 50 cases (step 7).
+- A run with a real AI agent. Only the stand-in agent has run the button.
