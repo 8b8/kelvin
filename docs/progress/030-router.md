@@ -121,3 +121,22 @@ Pillar 2 is judged next on stickhub: of its 8 blocked connections, how many rout
 - Negotiation won 1 and lost 1 on stickhub and did nothing on mixer. Stickhub's blocked channels still fell from 10 to 1 between r1 and r2, so most of that change is the rejoin entries taking a different course, not the negotiation.
 - Thermals: KiCad does not count spokes into an island that has only one connection (`single_connection_outlines`, message "spokes connected to isolated island"). r4 (85320f0b26) places a via that ties such an island to a pour island of the same net on the other layer that has more than one connection.
 - Mixer at 0.884 on main against 0.948 in December: the 11 connections of the gap are the 11 starved-thermal refusals. These came in with a19574c2bf (2026-12-12, "reject new via and thermal faults after refill"), after the December comparison tree 6062c23fd. The drc_new of December was 2, not 11. Not proven by a run of the December tree.
+
+### State at the pause (2026-12-22, orchestrator's order)
+
+| exe | commit | mixer | stickhub |
+|---|---|---|---|
+| r3 track rejoin | a18c676930 | 0.983 | 0.891, 14 open (7 split, 3 mask bridge, 2 via too large, 1 channel), drc_new 0, 784 s |
+| r4 thermal stitch | 85320f0b26 | 0.983 (thermal path never ran) | 0.891, identical to r3 (two runs give the same record) |
+| r5 per-kind memory | fb84ada5e4 | **0.988**, 2 open (thermals), drc_new 0, 86 s, 461 laid | 0.891 |
+| r6 stubs | 30bf6545bd | 0.988, 82 s | 0.891, 720 s (stubs never succeed) |
+
+Latest completion: mixer 0.988 (target 0.98 met), stickhub 0.891 (target 0.98 not met). drc_new 0 on every run.
+
+Done and committed: rejoin of cut pours by via, track and stub (`pcb_route_auto/rejoin.rs`); thermal stitch for "spokes connected to isolated island"; negotiation of crossings (`negotiate.rs`; on stickhub it won 1 and lost 1, on mixer 0 and 0); per-kind memory of the mended log length (`BaseFills::mended`).
+
+What the r7 diagnostics showed on stickhub: the main GND cluster has islands only on B.Cu. The F.Cu GND pour breaks into many pieces. Their pads sit at connectors (J1.4, J2.MP: no via in a connector courtyard by `ViaBan`) and at LEDs (D9, D13). B.Cu pieces are walled in by tracks, so a straight stub never gets free. The B.Cu GND pour also shares its area with the +5V and +1V8 pours, which have priority. The designer used 87 vias; Kelvin places 41.
+
+Half done (WIP commit): the track rejoin tries the 3 nearest pad or via pairs of a piece and the main part, first in walkaround mode, then in shove mode. Debug lines `STUB failed ...`, `REJOIN ...`, `THERMALS ...` and `MAKEROOM ...` (reroute.rs) are still in the code; remove them before the end.
+
+Exact next step: run r8 (built from the WIP commit, `C:/kelvin-build/030-router/r8/xtask.exe`) with `KR_TIMEOUT=1800 ~/kelvin-build/030/router/exp.sh r8 pairs '{}' stickhub mixer` (in a background shell, never with `&`), then run `fetch.sh r8 pairs stickhub mixer` and `cmp.py r6-stub/stickhub.jsonl r8-pairs/stickhub.jsonl`. The REJOIN tallies in the log show `shoved`, `joined` and `no_path`. If stickhub stays under 0.98: the remaining causes are 7 pour splits that rejoin cannot mend (F.Cu pieces with no room for a via), 3 solder-mask-bridge refusals (U1.11, U1.1, J1.1: not a clearance miss, the margins are 0.02 to 0.075 mm) and 2 via-too-large. Then the end checks of 022-common, and REPORT (2).

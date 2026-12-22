@@ -22,6 +22,7 @@ const FAR_STEP: i32 = 400_000;
 const FAR_SITES: i64 = 250_000;
 const MARGIN: i32 = 20_000;
 const STUB_REACH: i32 = 2_000_000;
+const PAIRS: usize = 3;
 const RING: [(f64, f64); 8] = [(1.0, 0.0), (0.7071, 0.7071), (0.0, 1.0), (-0.7071, 0.7071), (-1.0, 0.0), (-0.7071, -0.7071), (0.0, -1.0), (0.7071, -0.7071)];
 
 struct Island {
@@ -198,13 +199,18 @@ impl<'a> Placer<'a> {
         }
         tries.sort_unstable_by_key(|&(length, from, at, layer)| (length, from.x, from.y, at.x, at.y, layer.0));
         let mut rooms: BTreeMap<(i32, i32), Room<'a>> = BTreeMap::new();
+        let mut seen = [0usize; 4];
+        let first = anchors.first().map(|a| (a.1, layers_of(self.board, a.0)));
         for (_, from, at, layer) in tries {
             let sizes = self.rules.borrow_mut().sizes(net, layer, from);
             let flat = highs.iter().any(|high| high.layer == layer && inside(&high.fill, at, sizes.width / 2 + MARGIN));
             let down = !flat && highs.iter().any(|high| high.layer != layer && inside(&high.fill, at, sizes.via_diameter / 2 + MARGIN));
+            seen[0] += usize::from(flat);
+            seen[1] += usize::from(down);
             if !(flat || down) || !self.tool.segment_free(from, at, layer, net_handle(net), sizes.width) {
                 continue;
             }
+            seen[2] += 1;
             if down {
                 let room = rooms.entry((sizes.via_diameter, sizes.via_drill)).or_insert_with(|| self.room(sizes.via_diameter, sizes.via_drill));
                 if !self.fits(room, net, at) {
@@ -217,6 +223,7 @@ impl<'a> Placer<'a> {
             }
             return true;
         }
+        eprintln!("STUB failed {:?} anchors {} highs {:?} flat/down/free {:?}", first, anchors.len(), highs.iter().map(|h| h.layer.0).collect::<Vec<_>>(), seen);
         false
     }
 }
@@ -234,7 +241,7 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
     let board = board_with(base, log);
     let mut placer = Placer::new(plan, &board, inputs, log, rules)?;
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut wanted: Vec<Connection> = Vec::new();
+    let mut wanted: Vec<Vec<Connection>> = Vec::new();
     for &net in nets {
         let mut found = clusters(filled, &data, net);
         found.sort_by_key(|cluster| std::cmp::Reverse((cluster.pads.len(), cluster.size)));
@@ -253,36 +260,43 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
                 continue;
             }
             *tally.entry(if orphan.islands.is_empty() { "no_island" } else { "no_site" }).or_default() += 1;
-            let ends = orphan.anchors.iter().flat_map(|&from| main.anchors.iter().map(move |&to| (apart(from.1, to.1) as i64, from, to)));
-            if let Some((length, from, to)) = ends.min_by_key(|&(length, from, to)| (length, from.1.x, from.1.y, to.1.x, to.1.y)) {
-                wanted.push(Connection { net, source: from.0, target: to.0, from: from.1, to: to.1, length });
+            let mut ends: Vec<(i64, (ItemRef, V2), (ItemRef, V2))> = orphan.anchors.iter().flat_map(|&from| main.anchors.iter().map(move |&to| (apart(from.1, to.1) as i64, from, to))).collect();
+            ends.sort_by_key(|&(length, from, to)| (length, from.1.x, from.1.y, to.1.x, to.1.y));
+            let mut targets = Vec::new();
+            let pairs: Vec<Connection> = ends.into_iter().filter(|&(_, _, to)| !targets.contains(&to.1) && { targets.push(to.1); true }).take(PAIRS)
+                .map(|(length, from, to)| Connection { net, source: from.0, target: to.0, from: from.1, to: to.1, length }).collect();
+            if !pairs.is_empty() {
+                wanted.push(pairs);
             }
         }
     }
     let Placer { tool, mut placed, .. } = placer;
     if !wanted.is_empty() && !job.cancelled() {
-        wanted.sort_by_key(|c| (c.length, c.net, c.from.x, c.from.y, c.to.x, c.to.y));
+        wanted.sort_by_key(|pairs| pairs.iter().map(|c| (c.length, c.net, c.from.x, c.from.y, c.to.x, c.to.y)).collect::<Vec<_>>());
         let world = plan.world_board(&board);
         let mut worlds = Worlds::new(tool, inputs, world, job);
         worlds.rules = Some(rules);
         worlds.keep(&placed).map_err(CommandError::Refused)?;
         let mut stats = FieldStats::default();
         let protected: BTreeSet<Kiid> = base.tracks.iter().filter(|track| !plan.movable(base, track)).map(BoardTrack::uuid).collect();
-        for connection in &wanted {
+        for pairs in &wanted {
             if job.cancelled() {
                 break;
             }
-            let layers = Layers { source: layers_of(&board, connection.source), target: layers_of(&board, connection.target), middle: plan.searched_layers().to_vec(), planes: plan.planes().to_vec(), vias: plan.vias, bias: None, avoid_pour: None };
-            match try_connection(&mut worlds, &board, connection, &layers, plan, PnsMode::Walkaround, &mut stats) {
-                Ok(changes) if changes.iter().filter_map(replaced).any(|id| protected.contains(&id)) => {
-                    worlds.forget(&changes).map_err(CommandError::Refused)?;
-                    *tally.entry("protected").or_default() += 1;
+            let joined = [PnsMode::Walkaround, PnsMode::Shove].into_iter().flat_map(|mode| pairs.iter().map(move |connection| (mode, connection))).find_map(|(mode, connection)| {
+                let layers = Layers { source: layers_of(&board, connection.source), target: layers_of(&board, connection.target), middle: plan.searched_layers().to_vec(), planes: plan.planes().to_vec(), vias: plan.vias, bias: None, avoid_pour: None };
+                match try_connection(&mut worlds, &board, connection, &layers, plan, mode, &mut stats) {
+                    Ok(changes) if changes.iter().filter_map(replaced).any(|id| protected.contains(&id)) => worlds.forget(&changes).err().map(Err),
+                    Ok(changes) => Some(Ok(Some((mode, changes)))),
+                    Err(_) => None,
                 }
-                Ok(changes) => {
-                    *tally.entry("joined").or_default() += 1;
+            });
+            match joined.transpose().map_err(CommandError::Refused)?.flatten() {
+                Some((mode, changes)) => {
+                    *tally.entry(if mode == PnsMode::Shove { "shoved" } else { "joined" }).or_default() += 1;
                     placed.extend(changes);
                 }
-                Err(_) => *tally.entry("no_path").or_default() += 1,
+                None => *tally.entry("no_path").or_default() += 1,
             }
         }
     }
