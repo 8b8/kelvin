@@ -10,7 +10,7 @@ const LIST_BYTES: usize = 5_000;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct From {
+pub(crate) struct Paging {
     #[serde(default)]
     from: Option<usize>,
 }
@@ -31,7 +31,7 @@ fn failed(op: &str, error: CheckError) -> Failure {
     Failure::new("the datasheet check refused this", op, error.to_string(), hint)
 }
 
-pub(crate) fn design(engine: &Engine, permissions: &Permissions, args: From) -> Result<Value, Failure> {
+pub(crate) fn design(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<Value, Failure> {
     permissions.require_any_read("kelvin.check.design")?;
     check::design_page(engine, args.from.unwrap_or(0)).map(|page| json!(page)).map_err(|error| failed("kelvin.check.design", error))
 }
@@ -56,7 +56,7 @@ fn row(listed: &Listed) -> Value {
     row
 }
 
-pub(crate) fn findings(engine: &Engine, permissions: &Permissions, args: From) -> Result<Value, Failure> {
+pub(crate) fn findings(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<Value, Failure> {
     permissions.require_any_read("kelvin.check.findings")?;
     let held = check::findings(engine).map_err(|error| failed("kelvin.check.findings", error))?;
     let from = args.from.unwrap_or(0).min(held.len());
