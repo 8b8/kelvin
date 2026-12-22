@@ -1,9 +1,13 @@
 mod answers;
+mod ask;
 mod copper;
+mod heat;
+mod numbers;
 mod overlay;
 mod paint;
 mod panel;
 mod picture;
+mod results;
 pub(super) mod scenes;
 mod solve;
 mod supply;
@@ -22,9 +26,10 @@ use kelvin_engine::core::Stamp;
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
-use kelvin_engine::xray::{Path as Route, PinRole, Stop};
+use kelvin_engine::xray::{Path as Route, PinRole, Schematic, Stop};
 use kelvin_render::Handle;
 use rune::TextEdit;
 
@@ -38,7 +43,14 @@ type Solving = Receiver<Result<Base, Failure>>;
 type ChipSolving = Receiver<Result<Arc<Picture>, Failure>>;
 
 const DIM_TO: f32 = 0.24;
-const NEAR_IU: i32 = 4_000_000;
+const NEAR_IU: i32 = 2_000_000;
+const LAYOUT_FRAMES: u8 = 2;
+
+#[derive(Clone, Copy)]
+enum Want {
+    Path,
+    Area([i32; 4]),
+}
 
 struct Asking {
     candidates: Vec<supply::Candidate>,
@@ -62,6 +74,8 @@ pub struct XrayState {
     started: f64,
     asking: Option<Asking>,
     refused: Option<String>,
+    show_numbers: bool,
+    frame: Option<(Want, u8)>,
     copper: u64,
     unfilled: usize,
     seen: Option<Stamp>,
@@ -96,16 +110,16 @@ impl XrayState {
         if base.report.measured {
             return if self.heat { base.heat.clone() } else { base.volts.clone() };
         }
+        self.path_picture()
+    }
+
+    fn path_picture(&self) -> Option<Arc<Picture>> {
         self.chips.get(&self.selected)?.as_ref().ok().cloned()
     }
 
     fn picture_note(&self) -> Option<&String> {
         self.chips.get(&self.selected)?.as_ref().err()
     }
-}
-
-fn frame_of(at: [i32; 2], reach: i32) -> (V2, V2) {
-    (V2::new(at[0].saturating_sub(reach), at[1].saturating_sub(reach)), V2::new(at[0].saturating_add(reach), at[1].saturating_add(reach)))
 }
 
 fn footprint_of(board: &Board, reference: &str) -> Option<Kiid> {
@@ -193,6 +207,7 @@ impl State {
     fn run_xray_saving(&mut self, answer: Option<answers::Answer>) {
         let Some(board) = self.xray_board() else { return };
         let project = self.xray_project();
+        let board_file = self.engine.as_ref().and_then(|engine| engine.design().board.as_ref().map(|(path, _)| path.clone()));
         self.xray.copper = copper::fingerprint(&board);
         self.xray.unfilled = copper::unfilled_zones(&board);
         self.xray.seen = self.engine.as_ref().map(|engine| engine.stamp());
@@ -208,7 +223,8 @@ impl State {
         let (send, receive) = channel();
         let waker = self.waker.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-xray", move || {
-            let solved = answers::stored(project.as_deref(), &board, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, stored.as_deref(), &stop));
+            let schematic = board_file.map_or_else(Schematic::default, |path| Schematic::beside(&path).0);
+            let solved = answers::stored(project.as_deref(), &board, &schematic, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, &schematic, stored.as_deref(), &stop));
             let _ = send.send(solved);
             if let Some(waker) = waker {
                 waker();
@@ -225,6 +241,15 @@ impl State {
     }
 
     pub(super) fn xray_pick(&mut self, index: usize) {
+        self.xray_select(index);
+        self.xray_frame(Want::Path);
+    }
+
+    fn xray_frame(&mut self, want: Want) {
+        self.xray.frame = Some((want, LAYOUT_FRAMES));
+    }
+
+    fn xray_select(&mut self, index: usize) {
         if self.xray.base.as_ref().is_none_or(|base| index >= base.report.paths.len()) {
             return;
         }
@@ -235,16 +260,16 @@ impl State {
 
     fn solve_picked(&mut self) {
         let index = self.xray.selected;
-        if self.xray.measured() || self.xray.chips.contains_key(&index) || self.xray.stale || self.xray.chip_job.as_ref().is_some_and(|(solving, _)| *solving == index) {
+        if self.xray.chips.contains_key(&index) || self.xray.stale || self.xray.chip_job.as_ref().is_some_and(|(solving, _)| *solving == index) {
             return;
         }
         let Some(base) = self.xray.base.as_ref() else { return };
         let Some(route) = base.report.paths.get(index) else { return };
-        let (xray, route) = (base.xray.clone(), route.clone());
+        let (xray, route, volts) = (base.xray.clone(), route.clone(), base.volts_of(&route.net));
         let (send, receive) = channel();
         let waker = self.waker.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-xray-chip", move || {
-            let _ = send.send(solve::chip(&xray, &route));
+            let _ = send.send(solve::chip(&xray, &route, volts));
             if let Some(waker) = waker {
                 waker();
             }
@@ -255,6 +280,7 @@ impl State {
     fn take_base(&mut self, found: Result<Base, Failure>) {
         match found {
             Ok(mut base) => {
+                let opening = self.xray.base.is_none();
                 let before = self.xray.route().map(|route| (route.part.clone(), route.net.clone()));
                 let first = base.order.first().copied().unwrap_or(0);
                 self.xray.selected = before.and_then(|(part, net)| base.report.paths.iter().position(|route| route.part == part && route.net == net)).unwrap_or(first);
@@ -266,6 +292,9 @@ impl State {
                 let nothing = base.report.paths.is_empty();
                 self.xray.base = Some(base);
                 self.solve_picked();
+                if opening {
+                    self.xray_frame(Want::Path);
+                }
                 if nothing {
                     self.ask_supply();
                 }
@@ -332,7 +361,7 @@ impl State {
                 }
             }
         }
-        changed | self.check_stale() | self.follow_selection() | self.xray_paint()
+        changed | self.check_stale() | self.follow_selection() | self.xray_paint() | self.apply_frame()
     }
 
     fn check_stale(&mut self) -> bool {
@@ -366,7 +395,7 @@ impl State {
             .or_else(|| routes.iter().position(|route| nets.contains(&route.net.as_str())));
         match found {
             Some(index) if index != self.xray.selected => {
-                self.xray_pick(index);
+                self.xray_select(index);
                 true
             }
             _ => false,
@@ -375,7 +404,8 @@ impl State {
 
     pub(super) fn ask_supply(&mut self) {
         let Some(board) = self.xray_board() else { return };
-        self.xray.asking = Some(Asking { candidates: supply::candidates(&board), chosen: None });
+        let questions = self.xray.base.as_ref().map(|base| base.setup.questions.clone()).unwrap_or_default();
+        self.xray.asking = Some(Asking { candidates: supply::candidates(&board, &questions), chosen: None });
         self.emphasize();
     }
 
@@ -421,10 +451,11 @@ impl State {
         let known = self.xray.base.take().map(|base| base.setup);
         self.xray.refused = None;
         self.xray.fields.remove(&format!("volts-{index}"));
-        self.run_xray_saving(Some(Box::new(move |board, stored| {
+        self.run_xray_saving(Some(Box::new(move |board, schematic, stored| {
             let mut setup = known
-                .or_else(|| stored.and_then(|text| kelvin_engine::xray::from_file(text, board).ok()))
-                .unwrap_or_else(|| kelvin_engine::xray::guess_setup(board));
+                .or_else(|| stored.and_then(|text| kelvin_engine::xray::from_file(text, board, schematic).ok()))
+                .unwrap_or_else(|| kelvin_engine::xray::guess_setup_with(board, schematic, &[]).unwrap_or_default());
+            setup.questions.retain(|question| question.net != candidate.net);
             supply::with_supply(&mut setup, &candidate, volts);
             (setup, false)
         })));
@@ -468,9 +499,55 @@ impl State {
         true
     }
 
-    pub(super) fn xray_show(&mut self, at: [i32; 2], animate: bool) {
-        let (lo, hi) = frame_of(at, NEAR_IU);
-        self.go_to(lo, hi, animate);
+    fn part_bounds(&self, part: &str) -> Option<[i32; 4]> {
+        let board = self.pcb.as_ref()?.board();
+        let footprint = board.footprints.iter().find(|footprint| footprint.reference() == part)?;
+        let area = footprint_bbox(board, footprint, false)?;
+        Some([area.left(), area.top(), area.right(), area.bottom()])
+    }
+
+    fn path_bounds(&self) -> Option<[i32; 4]> {
+        let mut bounds = self.xray.path_picture()?.bounds()?;
+        for [x, y] in [self.supply_place(), self.chip_place()].into_iter().flatten() {
+            bounds = [bounds[0].min(x), bounds[1].min(y), bounds[2].max(x), bounds[3].max(y)];
+        }
+        Some(bounds)
+    }
+
+    fn apply_frame(&mut self) -> bool {
+        let Some((want, wait)) = self.xray.frame else { return false };
+        if wait > 0 {
+            self.xray.frame = Some((want, wait - 1));
+            return true;
+        }
+        let bounds = match want {
+            Want::Path => self.path_bounds(),
+            Want::Area([left, top, right, bottom]) => Some([left.saturating_sub(NEAR_IU), top.saturating_sub(NEAR_IU), right.saturating_add(NEAR_IU), bottom.saturating_add(NEAR_IU)]),
+        };
+        let Some([left, top, right, bottom]) = bounds else {
+            if self.xray.job.is_none() && self.xray.chip_job.is_none() {
+                self.xray.frame = None;
+            }
+            return false;
+        };
+        self.xray.frame = None;
+        self.go_to(V2::new(left, top), V2::new(right, bottom), true);
+        true
+    }
+
+    pub(super) fn xray_show_area(&mut self, area: [i32; 4]) {
+        self.xray_frame(Want::Area(area));
+    }
+
+    pub(super) fn xray_toggle_numbers(&mut self) {
+        self.xray.show_numbers = !self.xray.show_numbers;
+    }
+
+    pub(super) fn xray_show_piece(&mut self, part: Option<String>) {
+        match part.and_then(|part| self.part_bounds(&part)) {
+            Some(area) => self.xray_frame(Want::Area(area)),
+            None => self.xray_frame(Want::Path),
+        }
     }
 
     pub(super) fn xray_show_heat(&mut self, heat: bool) {
@@ -479,12 +556,17 @@ impl State {
     }
 
     fn supply_place(&self) -> Option<[i32; 2]> {
-        let picture = self.xray.shown()?;
+        let picture = self.xray.path_picture()?;
         let pins = &self.xray.base.as_ref()?.report.pins;
         pins.iter()
             .filter(|pin| pin.role == PinRole::Supply && pin.volts.is_some_and(|volts| volts > 0.0))
             .find(|pin| picture.patches.iter().any(|patch| patch.net == pin.net))
             .map(|pin| pin.at)
+    }
+
+    fn chip_place(&self) -> Option<[i32; 2]> {
+        let route = self.xray.route()?;
+        self.xray.base.as_ref()?.report.pins.iter().find(|pin| route.pins.contains(&pin.pin)).map(|pin| pin.at)
     }
 
     pub(super) fn answer_current(&mut self, index: usize) {
@@ -517,6 +599,6 @@ impl State {
         change(&mut base.setup, &base.report.paths);
         let (setup, keep_old) = (base.setup.clone(), base.rejected.take().is_some());
         self.xray.refused = None;
-        self.run_xray_saving(Some(Box::new(move |_, _| (setup, keep_old))));
+        self.run_xray_saving(Some(Box::new(move |_, _, _| (setup, keep_old))));
     }
 }

@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::pcb::board::Board;
-use kelvin_engine::xray::{Path as Route, Setup, to_file};
+use kelvin_engine::xray::{Path as Route, Schematic, Setup, to_file};
 
 use super::supply::without_added_loads;
 
-pub(super) type Answer = Box<dyn FnOnce(&Board, Option<&str>) -> (Setup, bool) + Send>;
+pub(super) type Answer = Box<dyn FnOnce(&Board, &Schematic, Option<&str>) -> (Setup, bool) + Send>;
 
 pub(super) fn file_in(project: &Path) -> PathBuf {
     project.join(".kelvin").join("xray.json")
@@ -54,10 +54,10 @@ pub(super) fn save(project: &Path, setup: &Setup, keep_old: bool) -> Result<Stri
     written.map(|()| text).map_err(|error| format!("{}: {error}", file.display()))
 }
 
-pub(super) fn stored(project: Option<&Path>, board: &Board, answer: Option<Answer>) -> Result<Option<String>, String> {
+pub(super) fn stored(project: Option<&Path>, board: &Board, schematic: &Schematic, answer: Option<Answer>) -> Result<Option<String>, String> {
     let Some(project) = project else { return Ok(None) };
     let text = std::fs::read_to_string(file_in(project)).ok();
     let Some(answer) = answer else { return Ok(text) };
-    let (setup, keep_old) = answer(board, text.as_deref());
-    save(project, &without_added_loads(board, &setup), keep_old).map(Some).map_err(|reason| format!("Your answer is not saved. {reason}"))
+    let (setup, keep_old) = answer(board, schematic, text.as_deref());
+    save(project, &without_added_loads(board, schematic, &setup), keep_old).map(Some).map_err(|reason| format!("Your answer is not saved. {reason}"))
 }

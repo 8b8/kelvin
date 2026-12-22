@@ -2,6 +2,7 @@ use kelvin_engine::pcb::layer::{B_CU, F_CU};
 use kelvin_engine::xray::{DcResult, LayerField, Link, Path as Route, PinRef, PinResult, PinRole, Setup, Supply, Through};
 
 use super::answers;
+use super::numbers::{may_draw, pieces, too_little};
 use super::picture::{Unit, board_picture};
 use super::solve::through_a_resistor_on_purpose;
 
@@ -46,7 +47,8 @@ fn a_net_behind_a_series_part_is_measured_from_the_supply_that_feeds_the_part() 
     close(value("+5V_SW"), 70.0);
     assert_eq!(value("GND"), None);
     assert_eq!(picture.unit, Unit::Millivolts);
-    assert!((picture.high - 70.0).abs() < 1e-6, "{}", picture.high);
+    let limit = |net: &str| picture.patches.iter().find(|patch| patch.net == net).map(|patch| patch.limit);
+    close(limit("+5V_SW"), 250.0);
 }
 
 #[test]
@@ -109,4 +111,20 @@ fn every_triangle_of_a_large_patch_is_found_at_its_middle() {
         let middle = [0, 1].map(|axis| corners.iter().map(|&corner| f64::from(patch.points[corner as usize][axis])).sum::<f64>() / 3.0);
         assert!(picture.value_at(middle, F_CU).is_some(), "nothing found at {middle:?}");
     }
+}
+
+#[test]
+fn a_part_may_draw_what_loses_a_twentieth_of_its_supply() {
+    assert!((may_draw(0.165, 3.3) - 1.0).abs() < 1e-9);
+    assert!(may_draw(0.0, 3.3).is_infinite());
+    assert!(too_little(0.26, 5.0));
+    assert!(!too_little(0.24, 5.0));
+}
+
+#[test]
+fn what_is_not_lost_inside_a_part_is_lost_in_the_copper_and_the_biggest_piece_comes_first() {
+    let found = pieces(130.0, vec![("FB1".to_string(), 95.0), ("R1".to_string(), 5.0)]);
+    let said: Vec<(Option<&str>, f64)> = found.iter().map(|piece| (piece.part.as_deref(), piece.amount)).collect();
+    assert_eq!(said, vec![(Some("FB1"), 95.0), (None, 30.0), (Some("R1"), 5.0)]);
+    assert_eq!(pieces(95.0, vec![("FB1".to_string(), 95.0)]).len(), 1);
 }

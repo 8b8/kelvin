@@ -7,6 +7,7 @@ use super::picture::{Picture, Unit};
 pub(super) const BINS: usize = 48;
 const HEAT_COVER: f32 = 0.75;
 const VEIL_FROM: f32 = 0.3;
+const BARELY: f64 = 0.1;
 
 pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
     let at = share.clamp(0.0, 1.0) as f32 * 3.0;
@@ -17,7 +18,9 @@ pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
 pub(super) fn paint(scene: &mut Scene, picture: &Picture, ramp: &[Color; 4], on_top: PcbLayerId) -> Vec<Handle> {
     let order = picture.draw_order(on_top);
     let cover = |share: f64| match picture.unit {
+        Unit::Celsius if share < BARELY => 0.0,
         Unit::Celsius => VEIL_FROM + (HEAT_COVER - VEIL_FROM) * share as f32,
+        Unit::Millivolts if picture.veiled && share < BARELY => 0.0,
         Unit::Millivolts if picture.veiled => VEIL_FROM + (1.0 - VEIL_FROM) * share as f32,
         Unit::Millivolts => 1.0,
     };
@@ -30,7 +33,7 @@ pub(super) fn paint(scene: &mut Scene, picture: &Picture, ramp: &[Color; 4], on_
         for patch in picture.patches.iter().filter(|patch| patch.layer == *layer) {
             for (triangle, edges) in patch.triangles.iter().zip(patch.outline_bits()) {
                 let value = triangle.iter().map(|&index| patch.values[index as usize]).sum::<f64>() / 3.0;
-                let bin = (picture.share(value) * (BINS - 1) as f64).round() as usize;
+                let bin = (picture.share(patch, value) * (BINS - 1) as f64).round() as usize;
                 bins[bin].push((patch.corners(triangle), edges));
             }
         }

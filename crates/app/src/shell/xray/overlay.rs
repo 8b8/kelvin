@@ -3,7 +3,8 @@ use rune::{Cursor, El, col, el, row, text};
 
 use super::super::{BOARD, State, View};
 use super::paint::ramp_at;
-use super::picture::rounded;
+use super::picture::{Unit, rounded};
+use super::solve::pieces_of;
 use super::supply::Candidate;
 use crate::theme::{radius, space, step, text as ty};
 
@@ -57,11 +58,11 @@ fn readout(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let net = super::panel::short_net(&patch.net);
     let said = match (picture.unit, s.xray.measured()) {
-        (super::picture::Unit::Celsius, _) => format!("{} on {}", picture.unit.say(value), patch.layer_name),
+        (Unit::Celsius, _) => format!("{} on {}", picture.unit.say(value), patch.layer_name),
         (_, true) => format!("{} lost, {net} on {}", picture.unit.say(value), patch.layer_name),
         (_, false) => format!("{} lost per 100 mA, {net} on {}", picture.unit.say(value), patch.layer_name),
     };
-    let swatch = ramp_at(&s.theme.c.appearance.ramp(), picture.share(value));
+    let swatch = ramp_at(&s.theme.c.appearance.ramp(), picture.share(patch, value));
     let body = row()
         .h(space::FIELD_H)
         .px(step::S2)
@@ -84,25 +85,31 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
     if let Some(asking) = &s.xray.asking {
         for (index, candidate) in asking.candidates.iter().enumerate() {
             let chosen = asking.chosen == Some(index);
-            if chosen || (candidate.likely && index < MOST_TAGS) {
+            if chosen || (!candidate.socket && index < MOST_TAGS) {
                 out.extend(choice(s, index, candidate, chosen));
             }
         }
         return out;
     }
+    let Some(base) = s.xray.base.as_ref() else { return out };
     if s.xray.heat {
-        if let Some(spot) = s.xray.base.as_ref().and_then(|base| base.report.hottest.as_ref()) {
-            out.extend(mark(s, "xray-warmest", format!("Warmest: {} \u{b0}C", rounded(spot.celsius, 0)), spot.at, false));
+        if let Some(hot) = base.hot.first() {
+            let at = [(hot.bounds[0] + hot.bounds[2]) / 2, (hot.bounds[1] + hot.bounds[3]) / 2];
+            out.extend(mark(s, "xray-warmest", format!("{}: {} \u{b0}C", hot.part, rounded(hot.celsius, 0)), at, false));
         }
     } else if let Some(route) = s.xray.route() {
-        if let Some(at) = s.supply_place().filter(|_| !s.xray.measured()) {
+        if let Some(at) = s.supply_place() {
             out.extend(mark(s, "xray-supply", "Supply".to_string(), at, false));
         }
-        if let Some(pin) = s.xray.base.as_ref().and_then(|base| base.report.pins.iter().find(|pin| route.pins.contains(&pin.pin))) {
-            out.extend(mark(s, "xray-chip", route.part.clone(), pin.at, false));
+        if let Some(at) = s.chip_place() {
+            out.extend(mark(s, "xray-chip", route.part.clone(), at, false));
         }
-        if let Some(narrow) = &route.narrowest {
-            out.extend(mark(s, "xray-narrow", format!("Narrowest: {} mm", rounded(narrow.width_mm, 2)), narrow.at, true));
+        if let Some((part, amount)) = pieces_of(base, s.xray.selected).into_iter().next().and_then(|piece| Some((piece.part?, piece.amount)))
+            && part != route.part
+            && let Some([left, top, right, bottom]) = s.part_bounds(&part)
+        {
+            let lost = if base.report.measured { Unit::Millivolts.say(amount) } else { format!("{} %", rounded(amount / route.ohms * 100.0, 0)) };
+            out.extend(mark(s, "xray-piece", format!("{part}: {lost} lost here"), [(left + right) / 2, (top + bottom) / 2], true));
         }
     }
     out.extend(readout(s));

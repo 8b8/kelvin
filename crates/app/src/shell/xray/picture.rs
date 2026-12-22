@@ -4,6 +4,8 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::xray::{DcResult, PinRole, Setup, ThermalOptions, ThermalResult};
 
+use super::numbers::{HOT_END_C, LIMIT};
+
 const CARRIES: f64 = 1e-4;
 const BUCKETS: usize = 64;
 
@@ -37,6 +39,7 @@ pub(super) struct Patch {
     pub triangles: Vec<[u32; 3]>,
     pub values: Vec<f64>,
     pub bounds: [i32; 4],
+    pub limit: f64,
     buckets: Vec<Vec<u32>>,
 }
 
@@ -46,7 +49,7 @@ impl Patch {
         for &[x, y] in &points {
             bounds = [bounds[0].min(x), bounds[1].min(y), bounds[2].max(x), bounds[3].max(y)];
         }
-        let mut patch = Patch { layer, layer_name, net, points, triangles, values, bounds, buckets: vec![Vec::new(); BUCKETS * BUCKETS] };
+        let mut patch = Patch { layer, layer_name, net, points, triangles, values, bounds, limit: 0.0, buckets: vec![Vec::new(); BUCKETS * BUCKETS] };
         for (index, triangle) in patch.triangles.iter().enumerate() {
             let corners = triangle.map(|corner| patch.points[corner as usize]);
             let [columns, rows] = [0, 1].map(|axis| {
@@ -111,17 +114,18 @@ impl Patch {
 
 pub(super) struct Picture {
     pub patches: Vec<Patch>,
-    pub low: f64,
-    pub high: f64,
+    pub floor: f64,
     pub unit: Unit,
     pub veiled: bool,
 }
 
-const WARM_SPAN_C: f64 = 20.0;
-
 impl Picture {
-    pub(super) fn share(&self, value: f64) -> f64 {
-        if self.high > self.low { ((value - self.low) / (self.high - self.low)).clamp(0.0, 1.0) } else { 0.0 }
+    pub(super) fn share(&self, patch: &Patch, value: f64) -> f64 {
+        if patch.limit > self.floor { ((value - self.floor) / (patch.limit - self.floor)).clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    pub(super) fn bounds(&self) -> Option<[i32; 4]> {
+        self.patches.iter().filter(|patch| !patch.triangles.is_empty()).map(|patch| patch.bounds).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
     }
 
     pub(super) fn draw_order(&self, on_top: PcbLayerId) -> Vec<PcbLayerId> {
@@ -145,28 +149,29 @@ fn carrying(dc: &DcResult) -> HashSet<&str> {
     dc.layers.iter().filter(|field| most > 0.0 && field.amps_per_mm2.iter().any(|&density| density > most * CARRIES)).map(|field| field.net.as_str()).collect()
 }
 
-fn picture_of(dc: &DcResult, nets: &HashSet<&str>, value: impl Fn(&str, f64) -> f64) -> Vec<Patch> {
+fn picture_of(dc: &DcResult, nets: &HashSet<&str>, value: impl Fn(&str, f64) -> f64, limit: impl Fn(&str) -> f64) -> Vec<Patch> {
     dc.layers
         .iter()
         .filter(|field| nets.contains(field.net.as_str()))
         .map(|field| {
             let values: Vec<f64> = field.volts.iter().map(|&volts| value(&field.net, volts)).collect();
             let triangles = field.triangles.iter().copied().filter(|t| t.iter().all(|&index| values[index as usize].is_finite())).collect();
-            Patch::new(field.layer_id, field.layer.clone(), field.net.clone(), field.points.clone(), triangles, values)
+            let mut patch = Patch::new(field.layer_id, field.layer.clone(), field.net.clone(), field.points.clone(), triangles, values);
+            patch.limit = limit(&field.net);
+            patch
         })
         .collect()
 }
 
-fn worst_load(dc: &DcResult) -> f64 {
-    dc.pins.iter().filter(|pin| pin.role == PinRole::Load && pin.amps != 0.0).filter_map(|pin| pin.drop).map(|drop| drop.abs() * 1e3).fold(0.0, f64::max)
+fn limit_mv(volts: f64) -> f64 {
+    volts * LIMIT * 1e3
 }
 
-pub(super) fn chip_picture(dc: &DcResult) -> Picture {
+pub(super) fn chip_picture(dc: &DcResult, supply_volts: f64) -> Picture {
     let nets = carrying(dc);
     let source = dc.layers.iter().filter(|field| nets.contains(field.net.as_str())).flat_map(|field| field.volts.iter().copied()).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
-    let patches = picture_of(dc, &nets, |_, volts| (source - volts) * 1e3);
-    let high = patches.iter().flat_map(|patch| patch.values.iter().copied()).filter(|value| value.is_finite()).fold(0.0, f64::max);
-    Picture { patches, low: 0.0, high, unit: Unit::Millivolts, veiled: false }
+    let patches = picture_of(dc, &nets, |_, volts| (source - volts) * 1e3, |_| limit_mv(supply_volts));
+    Picture { patches, floor: 0.0, unit: Unit::Millivolts, veiled: false }
 }
 
 fn root(parents: &mut HashMap<String, String>, net: &str) -> String {
@@ -177,7 +182,7 @@ fn root(parents: &mut HashMap<String, String>, net: &str) -> String {
     at
 }
 
-fn source_volts(dc: &DcResult, setup: &Setup) -> HashMap<String, f64> {
+pub(super) fn source_volts(dc: &DcResult, setup: &Setup) -> HashMap<String, f64> {
     let net_of = |pin| dc.pins.iter().find(|found| &found.pin == pin).map(|found| found.net.as_str());
     let mut parents = HashMap::new();
     for link in &setup.links {
@@ -200,8 +205,8 @@ pub(super) fn board_picture(dc: &DcResult, setup: &Setup) -> Picture {
     let sources = source_volts(dc, setup);
     let mut nets = carrying(dc);
     nets.retain(|net| sources.get(*net).is_some_and(|&volts| volts > 0.0));
-    let patches = picture_of(dc, &nets, |net, volts| (sources[net] - volts).abs() * 1e3);
-    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts, veiled: true }
+    let patches = picture_of(dc, &nets, |net, volts| (sources[net] - volts).abs() * 1e3, |net| limit_mv(sources[net]));
+    Picture { patches, floor: 0.0, unit: Unit::Millivolts, veiled: true }
 }
 
 pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> PcbLayerId) -> Picture {
@@ -225,8 +230,9 @@ pub(super) fn heat_picture(thermal: &ThermalResult, layer_of: impl Fn(&str) -> P
             triangles.extend([[a, b, c], [a, c, d]].map(|t| t.map(|corner| corner as u32)));
         }
         let values = sums.iter().map(|&(sum, count)| sum / f64::from(count.max(1))).collect();
-        patches.push(Patch::new(layer_of(&layer.layer), layer.layer.clone(), String::new(), points, triangles, values));
+        let mut patch = Patch::new(layer_of(&layer.layer), layer.layer.clone(), String::new(), points, triangles, values);
+        patch.limit = HOT_END_C;
+        patches.push(patch);
     }
-    let room = ThermalOptions::default().ambient_c;
-    Picture { patches, low: room, high: peak.celsius.max(room + WARM_SPAN_C), unit: Unit::Celsius, veiled: false }
+    Picture { patches, floor: ThermalOptions::default().ambient_c, unit: Unit::Celsius, veiled: false }
 }

@@ -34,7 +34,7 @@ Rejected:
 - Candidates for "Where does power come in?" (now app-side).
 - Progress for a long run (Stop exists).
 
-## State (step 6, waiting for the reader's verdict)
+## State before round 2 (step 6, first report)
 
 Done: X-ray view in the app, merged solver object `0db43d6668` (not the branch head), supply question, currents and resistances answered in place, Stop, out of date, unfilled zones, light and dark.
 
@@ -57,3 +57,40 @@ Frame time, debug build, RTX 4070 Ti, pan script on Glasgow, p50 per frame: with
 - No person has used it: hover readout, Esc, the chip's close button, Stop, "Open datasheet", "Fill zones", clicking copper to select a row, and typing a current are not exercised in a run (only the supply answer is).
 - Very large boards (over 600 footprints) and release-build timings of the view.
 - Whether a newcomer finds the worst spot within a minute.
+
+## Round 2: rework after the reader's verdict (PAUSED 22 December on the orchestrator's order)
+
+The orchestrator paused the lane: the user decides when building starts. Do not go on without its message.
+
+The reader's verdict was "not yet". Its seven points, copied from the orchestrator. Accepted as is: the painting, the light and dark scales, Stop, the saved answers, the honest marks. Do not start 3D.
+
+1. **Say whether it matters.** With currents: "U31 gets 4.87 V of 5 V, 2.6 % less" and the plain limit beside it ("most chips accept 5 %"). When everything is inside the limit, the headline says so first: "Every chip gets enough voltage. The lowest is U31, 2.6 % under 5 V." Without currents: how much a chip may draw before it loses 5 %, lowest first, instead of mV per 100 mA. The solver lane is building that number and the next one; prepare the panel, and merge their commit when the orchestrator names it.
+2. **Name the piece that loses the most, not the narrowest.** "95 of the 130 mV are lost in FB1", or "in this 62 mm of 0.5 mm track on B.Cu". "Show me" goes there and only there. The other pieces are a short list below, each one clickable. The narrowest point is a detail, not the headline.
+3. **Colours mean the same on every board.** The scale ends at the limit (5 % of that supply), not at the worst value on the screen; 11 mV must not look like 130 mV. Heat runs from room temperature to a fixed warm end, and when nothing gets warm the panel says "Nothing on this board gets warm: 28 °C at most", and the board is not washed over in beige.
+4. **The whole path in view.** Opening X-ray, choosing a row and "Show me" fit the path into the free area between the panels. The supply end and the chip end are always marked. In found and given the supply lies under the right panel.
+5. **Where power comes in.** Merge bd67ee2be2; it carries the solver's own candidates. Offer only places where power can come in: no clock, data or programming pins, and sockets last. Each candidate says in words why it is offered. Nothing is preselected when the solver is not sure. One list, not "Power comes from" and "Assumed: power comes from" as two sentences that seem to contradict each other: each supply once, with its own mark given or assumed.
+6. **Words.** Heat has its own list (parts by temperature, FB1 marked on the board), not the millivolt list. Use the board's own layer names ("top_layer", not "F.Cu"). "Uses the numbers you gave" shows the numbers or opens them. Say "part", not "chip", where it is a transistor or a connector. Replace "Copper only".
+7. **Use it.** By scripted clicks in the real app on a copy of Glasgow and of one demo board: hover readout, Esc, the close button, Stop during a run, choose a row by clicking copper, type a current, wrong input in each field, "Fill zones" on a board without filled zones, "Open datasheet". Write what happened for each, with a picture where something is visible. Fix what breaks.
+
+Then the same snapshot set again plus a board where nothing is wrong, and REPORT 2. The test stays: the worst place found within a minute, and why.
+
+### Done in code
+
+- bd67ee2be2 merged.
+- New modules: `numbers.rs` (limit 5 %, may-draw, pieces; app-side stand-ins until the solver lane's commit), `results.rs` (voltage view), `heat.rs` (heat view), `ask.rs` (supply question).
+- Points 1, 2, 3, 5, 6 written; point 4 written (`Want::Path` / `Want::Area` framing in `mod.rs`).
+- Seen in snapshots: verdict with and without currents, "nothing is wrong" headline, percent rows, piece list, part labels, one "Power comes from" list, supply question with reasons and nothing preselected, heat list with "Nothing on this board gets warm", layer names `top_layer` / `bottom_layer`.
+- Tests `xray`: 7 pass before the last fixes; the two new ones were seen failing with `numbers.rs` broken.
+
+### Half done
+
+- Last fixes after the first snapshots (they compile; `fine`, `given`, `found` and `demo-supply` snapshots were retaken with them), not yet judged by eye: supply candidates list connectors first; "Nearly all of the X lost is in Y" and "under 1 mV"; no wash on a whole-board picture where loss is under 0.5 % of the supply; the "does not know where the power comes from" notice moved below the headline.
+- Snapshot folders on the PC: `C:/kelvin-build/tmp-v02-seat-app5/x/{glasgow,given,fine,pic,ans}`; `fine` is `given` with every current divided by 20.
+
+### Exact next step
+
+1. Snapshot the full set and judge each by eye, light and dark: xray and xray-dark on glasgow and given; xray-heat and xray-heat-dark on given; xray and xray-heat on fine; xray, xray-supply, xray-supply-dark on pic; xray-running, xray-stale on glasgow; the scripted answer on ans.
+2. Point 7: the scripted clicks. A board without filled zones must be made first.
+3. Run all checks (size check, `cargo check --workspace --all-targets`, xtask comments, dead-pub, dup-fn, swallow, test-bar, theme-check). None has run since the rework.
+4. Merge the solver lane's commit when the orchestrator names it, and replace `numbers.rs` `may_draw` and `pieces`.
+5. Copy snapshots to `~/kelvin-build/030/xray-ui/` (it still holds the set from before the rework) and report.

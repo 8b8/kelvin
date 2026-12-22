@@ -32,8 +32,8 @@ pub fn found_dark(s: &mut State) {
 
 pub fn narrowest(s: &mut State) {
     open(s);
-    if let Some(at) = s.xray.route().and_then(|route| route.narrowest.as_ref()).map(|narrow| narrow.at) {
-        s.xray_show(at, false);
+    if let Some([x, y]) = s.xray.route().and_then(|route| route.narrowest.as_ref()).map(|narrow| narrow.at) {
+        s.xray_show_area([x, y, x, y]);
     }
 }
 
@@ -61,7 +61,6 @@ pub fn stale(s: &mut State) {
 pub fn supply(s: &mut State) {
     open(s);
     s.ask_supply();
-    s.choose_supply(0);
 }
 
 pub fn supply_dark(s: &mut State) {

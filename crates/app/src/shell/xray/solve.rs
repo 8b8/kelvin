@@ -1,13 +1,24 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use kelvin_engine::pcb::board::Board;
-use kelvin_engine::pcb::layer::PcbLayerId;
-use kelvin_engine::xray::{DcResult, Path as Route, Report, Setup, Stop, ThermalOptions, Xray, XrayError, from_file, guess_setup};
+use kelvin_engine::pcb::item_bbox::footprint_bbox;
+use kelvin_engine::pcb::layer::{B_CU, PcbLayerId};
+use kelvin_engine::xray::{DcResult, Path as Route, PinRef, Report, Schematic, Setup, Stop, ThermalOptions, ThermalResult, Xray, XrayError, from_file, guess_setup_with};
 
+use super::numbers::{self, Piece, may_draw, percent_of};
+use super::picture::{Picture, board_picture, chip_picture, heat_picture, source_volts};
 use super::supply;
-use super::picture::{Picture, board_picture, chip_picture, heat_picture};
 
 const TEST_AMPS: f64 = 0.1;
+const HOT_PARTS: usize = 12;
+
+#[derive(Clone)]
+pub(super) struct Hot {
+    pub part: String,
+    pub celsius: f64,
+    pub bounds: [i32; 4],
+}
 
 pub(super) struct Base {
     pub xray: Arc<Xray>,
@@ -16,9 +27,17 @@ pub(super) struct Base {
     pub volts: Option<Arc<Picture>>,
     pub heat: Option<Arc<Picture>>,
     pub first: Option<Arc<Picture>>,
+    pub supply_volts: HashMap<String, f64>,
+    pub hot: Vec<Hot>,
     pub order: Vec<usize>,
     pub by_design: usize,
     pub rejected: Option<String>,
+}
+
+impl Base {
+    pub(super) fn volts_of(&self, net: &str) -> f64 {
+        self.supply_volts.get(net).copied().unwrap_or(0.0)
+    }
 }
 
 pub(super) enum Failure {
@@ -47,46 +66,99 @@ pub(super) fn through_a_resistor_on_purpose(route: &Route) -> bool {
     })
 }
 
-fn drop_of(report: &Report, route: &Route) -> f64 {
+pub(super) fn drop_of(report: &Report, route: &Route) -> f64 {
     report.pins.iter().filter(|pin| route.pins.contains(&pin.pin)).filter_map(|pin| pin.drop).map(f64::abs).fold(0.0, f64::max)
 }
 
-pub(super) fn ranked(report: &Report) -> (Vec<usize>, usize) {
+fn ranked(report: &Report, supply_volts: &HashMap<String, f64>) -> (Vec<usize>, usize) {
+    let volts = |route: &Route| supply_volts.get(&route.net).copied().unwrap_or(0.0);
     let mut order: Vec<usize> = (0..report.paths.len()).collect();
     if report.measured {
-        order.sort_by(|&a, &b| drop_of(report, &report.paths[b]).total_cmp(&drop_of(report, &report.paths[a])));
+        let lost = |at: usize| percent_of(drop_of(report, &report.paths[at]), volts(&report.paths[at]));
+        order.sort_by(|&a, &b| lost(b).total_cmp(&lost(a)));
         return (order, 0);
     }
+    let allowed = |at: usize| may_draw(report.paths[at].ohms, volts(&report.paths[at]));
+    order.sort_by(|&a, &b| allowed(a).total_cmp(&allowed(b)));
     order.sort_by_key(|&at| through_a_resistor_on_purpose(&report.paths[at]));
     let by_design = report.paths.iter().filter(|route| through_a_resistor_on_purpose(route)).count();
     (order, by_design)
 }
 
-pub(super) fn base(board: &Board, stored: Option<&str>, stop: &Stop) -> Result<Base, Failure> {
-    let (setup, rejected) = match stored.map(|text| from_file(text, board)) {
+fn hot_parts(board: &Board, thermal: &ThermalResult) -> Vec<Hot> {
+    let columns = thermal.x_edges.len().saturating_sub(1);
+    let mut found: Vec<Hot> = board
+        .footprints
+        .iter()
+        .filter_map(|footprint| {
+            let area = footprint_bbox(board, footprint, false)?;
+            let bounds = [area.left(), area.top(), area.right(), area.bottom()];
+            let layer = if footprint.layer == B_CU { thermal.layers.last() } else { thermal.layers.first() }?;
+            let span = |edges: &[i32], low: i32, high: i32| edges.partition_point(|&edge| edge <= low).saturating_sub(1)..edges.partition_point(|&edge| edge < high);
+            let mut most = f64::NEG_INFINITY;
+            for row in span(&thermal.y_edges, bounds[1], bounds[3]) {
+                for column in span(&thermal.x_edges, bounds[0], bounds[2]) {
+                    if column < columns && let Some(Some(celsius)) = layer.celsius.get(row * columns + column) {
+                        most = most.max(f64::from(*celsius));
+                    }
+                }
+            }
+            most.is_finite().then(|| Hot { part: footprint.reference().to_string(), celsius: most, bounds })
+        })
+        .collect();
+    found.sort_by(|a, b| b.celsius.total_cmp(&a.celsius).then_with(|| a.part.cmp(&b.part)));
+    found.truncate(HOT_PARTS);
+    found
+}
+
+pub(super) fn base(board: &Board, schematic: &Schematic, stored: Option<&str>, stop: &Stop) -> Result<Base, Failure> {
+    let guessed = || guess_setup_with(board, schematic, &[]).map_err(Failure::Other);
+    let (mut setup, rejected) = match stored.map(|text| from_file(text, board, schematic)) {
         Some(Ok(setup)) => (setup, None),
-        Some(Err(reason)) => (guess_setup(board), Some(reason)),
-        None => (guess_setup(board), None),
+        Some(Err(reason)) => (guessed()?, Some(reason)),
+        None => (guessed()?, None),
     };
-    let mut setup = setup;
     supply::add_loads(board, &mut setup);
+    if setup.questions.is_empty() && stored.is_some() {
+        setup.questions = guessed()?.questions.into_iter().filter(|question| !supply::answered(board, &setup, &question.net)).collect();
+    }
     let known = measured(&setup);
     let options = ThermalOptions::default();
     let xray = Arc::new(Xray::build(board, &setup, stop).map_err(Failure::from)?);
     let report = xray.report(known.then_some(&options)).map_err(Failure::from)?;
+    let supply_volts = source_volts(&report.dc, &setup);
     let volts = known.then(|| Arc::new(board_picture(&report.dc, &setup)));
     let layer_of = |name: &str| report.dc.layers.iter().find(|field| field.layer == name).map_or(PcbLayerId(0), |field| field.layer_id);
     let heat = report.thermal.as_ref().map(|thermal| Arc::new(heat_picture(thermal, layer_of)));
-    let (order, by_design) = ranked(&report);
-    let first = order.first().map(|&at| &report.paths[at]).filter(|_| !known).map(|path| chip(&xray, path)).transpose()?;
-    Ok(Base { xray, setup, report, volts, heat, first, order, by_design, rejected })
+    let hot = report.thermal.as_ref().map_or_else(Vec::new, |thermal| hot_parts(board, thermal));
+    let (order, by_design) = ranked(&report, &supply_volts);
+    let first = order.first().map(|&at| &report.paths[at]).map(|path| chip(&xray, path, supply_volts.get(&path.net).copied().unwrap_or(0.0))).transpose()?;
+    Ok(Base { xray, setup, report, volts, heat, first, supply_volts, hot, order, by_design, rejected })
 }
 
-pub(super) fn chip(xray: &Xray, path: &Route) -> Result<Arc<Picture>, Failure> {
+pub(super) fn chip(xray: &Xray, path: &Route, supply_volts: f64) -> Result<Arc<Picture>, Failure> {
     let layers = xray.field(path, TEST_AMPS).map_err(Failure::from)?;
-    let picture = chip_picture(&DcResult { layers, ..DcResult::default() });
+    let picture = chip_picture(&DcResult { layers, ..DcResult::default() }, supply_volts);
     if picture.patches.is_empty() {
         return Err(Failure::Other(format!("No current can reach {} on {}: nothing joins it to a supply.", path.part, path.net)));
     }
     Ok(Arc::new(picture))
+}
+
+pub(super) fn pieces_of(base: &Base, index: usize) -> Vec<Piece> {
+    let Some(route) = base.report.paths.get(index) else { return Vec::new() };
+    let volts_at = |pin: Option<&PinRef>| base.report.pins.iter().find(|found| Some(&found.pin) == pin).and_then(|found| found.volts);
+    let parts = route
+        .through
+        .iter()
+        .filter_map(|through| {
+            if !base.report.measured {
+                return Some((through.part.clone(), through.ohms));
+            }
+            let link = base.setup.links.iter().find(|link| link.part == through.part)?;
+            Some((through.part.clone(), (volts_at(link.a.first())? - volts_at(link.b.first())?).abs() * 1e3))
+        })
+        .collect();
+    let total = if base.report.measured { drop_of(&base.report, route) * 1e3 } else { route.ohms };
+    numbers::pieces(total, parts)
 }
