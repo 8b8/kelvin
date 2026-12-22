@@ -102,7 +102,7 @@ impl Worker {
         let (child, pipes): (Child, Pipes) = spawn::start(&self.program, library.library(), variables, limits.memory).map_err(broken)?;
         let started = Instant::now();
         let (done, answer) = channel();
-        let (locked, ready) = channel();
+        let (locked, ready) = channel::<()>();
         let result = std::thread::scope(|scope| {
             scope.spawn(|| {
                 let result = exchange(pipes, request, &mut gate, || drop(locked));

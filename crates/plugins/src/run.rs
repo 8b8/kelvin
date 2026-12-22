@@ -229,6 +229,11 @@ impl Session {
 
     pub(crate) fn attached(&mut self) {
         self.state.attached = true;
+        self.confine_simulation();
+    }
+
+    pub fn confine_simulation(&mut self) {
+        self.state.confined = true;
     }
 
     pub fn elapsed(&self) -> Duration {

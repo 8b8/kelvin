@@ -1,9 +1,11 @@
+use std::borrow::Borrow;
 use std::cmp;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kelvin_engine::core::Engine;
+use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
 use kelvin_engine::sch::netlist::spice::{OPTION_DEFAULT_FLAGS, SpiceExporter};
 use kelvin_engine::sch::netlist::with_loaded;
 use kelvin_engine::sim::simulator::circuit_model::{command_to_sim_type, sch_text_sim_command};
@@ -18,8 +20,8 @@ use serde_json::{Map, Value, json};
 use crate::error::Failure;
 use crate::sim_summary::{axis_unit, band_edges, base_name, crossings, fourier_unfit, fourier_vector, fundamental_hz, noise_unit, pick, short_of_tstop, solver_reason, spectrum, tuned_value};
 
-const TARGET: &str = "kelvin.sim.run";
-const DEFAULT_TIMEOUT: u64 = 30;
+pub(crate) const TARGET: &str = "kelvin.sim.run";
+pub(crate) const DEFAULT_TIMEOUT: u64 = 30;
 const MAX_TIMEOUT: u64 = 300;
 const DEFAULT_POINTS: usize = 64;
 const MAX_POINTS: usize = 256;
@@ -515,7 +517,7 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
     }
 }
 
-fn analysis_command(loaded: &kelvin_engine::sch::eeschema_helpers::LoadedSchematic, explicit: Option<&str>) -> Result<String, Failure> {
+fn analysis_command(loaded: &LoadedSchematic, explicit: Option<&str>) -> Result<String, Failure> {
     let command = match explicit {
         Some(given) if given.trim().is_empty() => return Err(bad("command is blank".to_string(), "omit command to use the schematic's analysis")),
         Some(given) => given.to_owned(),
@@ -539,7 +541,7 @@ fn gain_by_default(command: &str, signals: &mut [String]) {
     }
 }
 
-fn missing_models(loaded: &kelvin_engine::sch::eeschema_helpers::LoadedSchematic) -> Vec<String> {
+fn missing_models(loaded: &LoadedSchematic) -> Vec<String> {
     let found = with_loaded(loaded, |netlist| {
         let mut exporter = SpiceExporter::new(netlist, false);
         exporter.read_schematic_and_libraries();
@@ -554,17 +556,39 @@ fn missing_models(loaded: &kelvin_engine::sch::eeschema_helpers::LoadedSchematic
     found.unwrap_or_default()
 }
 
-fn failed(cause: String, loaded: &kelvin_engine::sch::eeschema_helpers::LoadedSchematic) -> Failure {
+fn failed(cause: String, loaded: &LoadedSchematic) -> Failure {
     let lacking = missing_models(loaded);
     let cause = if lacking.is_empty() {
         cause
     } else {
         format!("{cause}\nno simulation model on: {}", lacking.join(", "))
     };
+    failure(cause)
+}
+
+pub(crate) fn failure(cause: String) -> Failure {
     Failure::new("simulation failed", TARGET, cause, "fix the schematic, then run again; kelvin.sim.run changes nothing")
 }
 
+pub(crate) fn cancelled(command: Option<&str>, notes: &[String]) -> Value {
+    json!({
+        "type": "",
+        "command": command.unwrap_or_default(),
+        "ok": false,
+        "cancelled": true,
+        "signals": [],
+        "operating_points": [],
+        "measurements": [],
+        "traces": [],
+        "problems": notes,
+    })
+}
+
 pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
+    run_on(|| simulation_input(engine).map_err(|error| Failure::new("simulation failed", TARGET, error.to_string(), "open a schematic first; kelvin.summary() shows what is open")), args, stop)
+}
+
+pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L, Failure>, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
     let points = args.points.unwrap_or(DEFAULT_POINTS).clamp(1, MAX_POINTS);
     within_limits(&args)?;
     let cap = if args.detail.unwrap_or(false) { DETAIL_CAP_BYTES } else { CAP_BYTES };
@@ -593,8 +617,8 @@ pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Res
             }
         });
         let result = (|| {
-            let loaded = simulation_input(engine).map_err(|error| Failure::new("simulation failed", TARGET, error.to_string(), "open a schematic first; kelvin.summary() shows what is open"))?;
-            let command = analysis_command(&loaded, args.command.as_deref())?;
+            let loaded = load()?;
+            let command = analysis_command(loaded.borrow(), args.command.as_deref())?;
             if brief && !requested.is_empty() {
                 gain_by_default(&command, &mut requested);
             }
@@ -611,7 +635,7 @@ pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Res
                 live: capture,
                 ..RunRequest::default()
             };
-            let reply = run_request(&loaded, &request);
+            let reply = run_request(loaded.borrow(), &request);
             Ok::<_, Failure>((loaded, reply))
         })();
         done.store(true, Ordering::Relaxed);
@@ -629,17 +653,7 @@ pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Res
         let partial = live_last.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
         return Ok(match partial {
             Some(reply) => bounded(&reply, &requested, &analyses, points, cap, brief, true, &notes),
-            None => json!({
-                "type": "",
-                "command": args.command.clone().unwrap_or_default(),
-                "ok": false,
-                "cancelled": true,
-                "signals": [],
-                "operating_points": [],
-                "measurements": [],
-                "traces": [],
-                "problems": notes,
-            }),
+            None => cancelled(args.command.as_deref(), &notes),
         });
     }
     match result {
@@ -651,7 +665,7 @@ pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Res
             } else if cause.contains("no simulation command") {
                 Err(Failure::new("simulation failed", TARGET, cause, "pass command, such as \".tran 1u 5m\", or add a simulation directive to the schematic"))
             } else {
-                Err(failed(cause, &loaded))
+                Err(failed(cause, loaded.borrow()))
             }
         }
     }

@@ -30,6 +30,7 @@ pub use install::{Preview, connect, disconnect, preview};
 pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views};
 use picture::Look;
 use reply::trimmed;
+pub use query::simulation;
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use session_help::session_search;
 pub use surface::{SCRIPTED, TOOLS, ToolDef, attached_do_args, attached_open_args, constrain_do, constrain_open, constrain_render};

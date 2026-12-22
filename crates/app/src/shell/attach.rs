@@ -266,7 +266,12 @@ impl State {
         for event in fresh {
             match super::workspace::route_agent_event(self, event) {
                 Some(Event::Cancel { session }) => self.agent_cancel(session),
-                Some(event) => self.agents.queued.push_back(event),
+                Some(event) => {
+                    if let Event::Disconnected { session } = event {
+                        self.agents.stop_running(session);
+                    }
+                    self.agents.queued.push_back(event);
+                }
                 None => {}
             }
         }
@@ -363,12 +368,7 @@ impl State {
             return;
         }
         self.cancel_agent_run(session);
-        if self.agents.running_session == Some(session) {
-            let mut cancelled = self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner);
-            if !cancelled.contains(&session) {
-                cancelled.push(session);
-            }
-        }
+        self.agents.stop_running(session);
     }
 
     pub(super) fn stop_agent(&mut self) {
@@ -500,6 +500,9 @@ impl State {
         let args = &args;
         if matches!(tool, "execute" | "plugin") {
             return self.plugin_agent_call(session, tool, args, reply);
+        }
+        if outside::simulates(tool, args) {
+            return self.agent_simulates(session, tool, args.clone(), reply);
         }
         let engine = self.engine.as_mut().expect("admission needs the open project");
         if TOOLS.iter().any(|def| def.name == tool) {

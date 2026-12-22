@@ -91,6 +91,9 @@ impl State {
         if matches!(origin, Origin::Agent { .. }) && self.doc.agent.mode.applies_at_once() && !self.doc.agent.mode.saves_unasked() {
             session.review_file_writes();
         }
+        if matches!(origin, Origin::Agent { .. }) {
+            session.confine_simulation();
+        }
         let stop = session.stop_handle();
         self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false, stop });
         if let Some(wake) = &self.waker {

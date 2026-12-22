@@ -62,6 +62,7 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
+    pub(crate) confined: bool,
     pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
     clean: DraftMark,
@@ -96,6 +97,7 @@ impl HostState {
             mode,
             by_user: false,
             attached: false,
+            confined: false,
             app: script.app.clone(),
             doubtful: false,
             clean,
@@ -591,9 +593,7 @@ impl Host<'_> {
             "sim_run" => {
                 permissions.require(Permission::SchematicRead, "kelvin.sim.run")?;
                 permissions.require(Permission::ProgramsOpen, "kelvin.sim.run")?;
-                let args: crate::sim::SimRun = parse(op, args)?;
-                let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
-                crate::sim::run(self.engine, args, move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt())
+                self.simulate(parse(op, args.clone())?, args)
             }
             "blender_open" => {
                 permissions.require(Permission::ProgramsOpen, "kelvin.blender.open")?;

@@ -56,6 +56,10 @@ fn leveled(given: &[String]) -> (Vec<String>, Option<Level>, String) {
 }
 
 fn main() {
+    let words: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
+    if let Some((_, words)) = words.split_first().filter(|(first, _)| *first == kelvin_ax::sim_worker::SIM_WORKER) {
+        leave(kelvin_ax::sim_worker::sim_worker(words));
+    }
     #[cfg(feature = "mem-probe")]
     kelvin_engine::kprobe::start();
     kelvin_ax::this_program_is_kelvin();
