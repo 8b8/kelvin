@@ -376,6 +376,7 @@ pub(super) struct BaseFills {
     pub(super) severed: Option<(Board, Vec<i32>)>,
     pub(super) starved: Option<(Board, Vec<(V2, PcbLayerId, i32)>)>,
     pub(super) rejoin_first: bool,
+    pub(super) mended: [Option<usize>; 2],
     fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
     pub(super) timing: VerifyTiming,
     violations: Option<Vec<Violation>>,
@@ -583,7 +584,7 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
         fills.timing.violations_s += start.elapsed().as_secs_f64();
         return Some(Vec::new());
     }
-    let kept = (fills.rejoin_first && found.iter().any(|v| v.code == DrcCode::StarvedThermal)).then(|| filled.clone());
+    let kept = (fills.rejoin_first && fills.mended[1] != Some(log.len()) && found.iter().any(|v| v.code == DrcCode::StarvedThermal)).then(|| filled.clone());
     if found.iter().any(|v| MEASURED.contains(&v.code) || PAIRED.contains(&v.code)) {
         let between: Vec<_> = MEASURED.iter().chain(&PAIRED).copied().collect();
         let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base.clone(), Some(&between), &[], job));
@@ -734,7 +735,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     if !locate {
         return None;
     }
-    if fills.rejoin_first {
+    if fills.rejoin_first && fills.mended[0] != Some(log.len()) {
         return Some(vec![(log.len() - 1, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Rejoin })]);
     }
     let common = log.iter().zip(&fills.cut_log).take_while(|(a, b)| a == b).count();

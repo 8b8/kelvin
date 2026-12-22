@@ -232,17 +232,21 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mend(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, found: &[(usize, Breach)], fills: &mut BaseFills, rules: &RefCell<Spec>, job: &Job) -> Result<bool, CommandError> {
     if found.iter().any(|(_, breach)| breach.remedy == Remedy::Rejoin) {
-        let entry = match (fills.severed.take(), fills.starved.take()) {
-            (Some((filled, nets)), _) => stitch(plan, base, inputs, log, &filled, &nets, rules, job)?,
-            (None, Some((filled, starved))) => thermals(plan, base, inputs, log, &filled, &starved, rules, job)?,
-            (None, None) => None,
+        let (kind, entry) = match (fills.severed.take(), fills.starved.take()) {
+            (Some((filled, nets)), _) => (0, stitch(plan, base, inputs, log, &filled, &nets, rules, job)?),
+            (None, Some((filled, starved))) => (1, thermals(plan, base, inputs, log, &filled, &starved, rules, job)?),
+            (None, None) => return Ok(false),
         };
         log.extend(entry);
+        fills.mended[kind] = Some(log.len());
         return Ok(true);
     }
     let stitched: BTreeSet<usize> = found.iter().map(|&(at, _)| at).filter(|&at| log[at].of.is_empty()).collect();
     for &at in stitched.iter().rev() {
         log.remove(at);
+    }
+    if !stitched.is_empty() {
+        fills.mended = [Some(log.len()); 2];
     }
     Ok(!stitched.is_empty())
 }

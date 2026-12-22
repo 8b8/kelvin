@@ -742,10 +742,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
-    let mut rejoined_at = None;
     while job.stop() == Stop::Run && laid.log != checkpoints.clean {
         job.set_phase(Phase::Checking);
-        checkpoints.fills.rejoin_first = plan.full_check && rejoined_at != Some(laid.log.len());
+        checkpoints.fills.rejoin_first = plan.full_check;
         let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
         checkpoints.fills.rejoin_first = false;
         if job.stop() != Stop::Run {
@@ -754,7 +753,6 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
         laid.tool = None;
         if rejoin::mend(plan, base_board, inputs, &mut laid.log, &found, &mut checkpoints.fills, &rules, job)? {
-            rejoined_at = Some(laid.log.len());
             continue;
         }
         let defer_cut = plan.retry && !plan.second_pass && plan.repair.is_none() && job.search_time_left().is_some()
