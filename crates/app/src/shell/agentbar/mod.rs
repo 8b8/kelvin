@@ -422,7 +422,7 @@ fn run_id() -> String {
 
 pub fn submit(s: &mut State) {
     let prompt = s.agent_bar.edit.text.trim().to_owned();
-    if prompt.is_empty() || !send(s, &prompt, &prompt, false) {
+    if prompt.is_empty() || !send(s, &prompt, &prompt, Sending::Chat) {
         return;
     }
     let bar = &mut s.agent_bar;
@@ -435,7 +435,16 @@ pub fn submit(s: &mut State) {
     bar.save();
 }
 
-pub(super) fn send(s: &mut State, prompt: &str, shown: &str, fresh: bool) -> bool {
+pub(super) enum Sending {
+    Chat,
+    Check { search: bool },
+}
+
+pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -> bool {
+    let (fresh, search) = match sending {
+        Sending::Chat => (false, false),
+        Sending::Check { search } => (true, search),
+    };
     if s.agent_bar.running.is_some() {
         return false;
     }
@@ -466,11 +475,14 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, fresh: bool) -> boo
     let session = s.agent_bar.conversation.sessions.get(&agent.name).filter(|_| !fresh).cloned();
     let now = s.ui.now;
     let key = agent.key();
+    if fresh {
+        end_warm(s);
+    }
     let warmed = (!fresh).then(|| warmed(s, &key, prompt, now)).flatten();
     let started = match warmed {
         Some(running) => Ok(running),
         None => {
-            let launch = agent.launch(&Ask { choice: &s.agent_bar.choice(), prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
+            let launch = agent.launch(&Ask { choice: &s.agent_bar.choice(), prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work, search }, vars);
             Process::start(&launch, &work, s.waker.clone()).map(|process| Running { process, run, started: now, sessions: Vec::new(), reader_done: false, key })
         }
     };
@@ -501,13 +513,17 @@ fn warmed(s: &mut State, key: &str, prompt: &str, now: f64) -> Option<Running> {
     (same && process.send(agents::user_line(prompt)).is_ok()).then_some(Running { process, run: warm.run, started: now, sessions: warm.sessions, reader_done: false, key: warm.key })
 }
 
-pub fn stop(s: &mut State) {
+fn end_warm(s: &mut State) {
     if let Some(warm) = s.agent_bar.warm.take() {
         s.agents.deny(&warm.run, &warm.sessions);
         for &session in &warm.sessions {
             s.cancel_agent_run(session);
         }
     }
+}
+
+pub fn stop(s: &mut State) {
+    end_warm(s);
     let Some(mut running) = s.agent_bar.running.take() else { return };
     running.process.stop();
     s.agents.deny(&running.run, &running.sessions);

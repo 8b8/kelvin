@@ -112,7 +112,8 @@ pub(in crate::shell) fn start(s: &mut State) {
         s.agent_bar.scan();
     }
     s.checks.datasheets.problem = None;
-    if !agentbar::send(s, PROMPT, ASKED, true) {
+    let search = s.engine.as_ref().is_some_and(|engine| sheets::downloads_allowed(&engine.design().dir));
+    if !agentbar::send(s, PROMPT, ASKED, agentbar::Sending::Check { search }) {
         s.checks.datasheets.problem = s.agent_bar.problem.clone();
     }
 }
@@ -287,6 +288,7 @@ fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     } else {
         format!("The agent wants datasheets from {sites}. Kelvin downloads nothing until you allow it for this project.")
     };
+    let words = format!("{words} Allowing it also lets the check search the web, which sends part numbers to a search engine.");
     let button = Button::new("Allow downloads").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(allow).build(k).key("datasheet-allow");
     Some(col().key("datasheet-downloads").gap(step::S1H).child(line(c, "datasheet-sites", words, true)).child(row().child(button)))
 }

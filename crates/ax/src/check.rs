@@ -11,7 +11,8 @@ pub const USAGE: &str = "usage: kelvin check parts|findings|allow|dismiss PROJEC
 The datasheet check: an AI agent compares each chip with its datasheet (kelvin.check.* in kelvin mcp and kelvin do).
   parts PROJECT                every part and net, as the agent reads them
   findings PROJECT             what the agent reported: not proven, out of date and dismissed ones are marked
-  allow PROJECT                let Kelvin download datasheets for this project, and list the sites asked
+  allow PROJECT                let Kelvin download datasheets for this project and let the check search the
+                               web, which sends part numbers to a search engine; lists the sites asked
   dismiss PROJECT ID REASON    dismiss a finding; it stays dismissed until the circuit around it changes";
 
 fn open(project: &str) -> Result<Engine, String> {
@@ -51,7 +52,7 @@ fn done(command: &str, rest: &[String]) -> Result<String, String> {
             sheets::allow_downloads(&folder).map_err(|error| error.to_string())?;
             let asked = sheets::sites(&folder);
             let asked = if asked.is_empty() { "none yet".to_owned() } else { asked.join(", ") };
-            format!("Kelvin may now download datasheets for this project. Sites asked so far: {asked}\n")
+            format!("Kelvin may now download datasheets for this project, and the check may search the web, which sends part numbers to a search engine. Sites asked so far: {asked}\n")
         }
         ("dismiss", [id, reason @ ..]) if !reason.is_empty() => {
             let id = id.parse().map_err(|_| format!("{id} is not a finding number"))?;

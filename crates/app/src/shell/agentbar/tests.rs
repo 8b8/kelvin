@@ -68,7 +68,7 @@ fn app_agents_launch_without_the_legacy_surface() {
     let agent = |like| agents::Agent { name: "A".into(), like, program: PathBuf::from("/bin/x"), env: vec![("OPENAI_API_KEY".into(), "listed".into())], configured: true };
     let work = Path::new("/w/pic-1");
     let default = models::Choice::default();
-    let ask = |session| Ask { choice: &default, prompt: "-5V rail: move U1", session, kelvin: Path::new("/k/kelvin"), port: 4000, token: "t0ken", run: "9-1", work };
+    let ask = |session| Ask { choice: &default, prompt: "-5V rail: move U1", session, kelvin: Path::new("/k/kelvin"), port: 4000, token: "t0ken", run: "9-1", work, search: false };
     let claude = agent(Like::Claude).launch(&ask(Some("abc")), vars());
     assert!(claude.args.windows(2).any(|pair| pair == ["--setting-sources", "user"]) && claude.args.windows(2).any(|pair| pair == ["--resume", "abc"]), "{:?}", claude.args);
     assert!(claude.args.windows(2).any(|pair| pair == ["--tools", ""]), "only the kelvin tools: {:?}", claude.args);
@@ -380,7 +380,7 @@ fn interactive_droids_script_tool_cannot_read_outside_its_folder() {
     let body = if cfg!(windows) { format!("@{python} \"{}\" kelvin \"{}\"\r\n", spy.display(), log.display()) } else { format!("#!/bin/sh\nexec {python} '{}' kelvin '{}'\n", spy.display(), log.display()) };
     let kelvin = program(&dir, "kelvin", &body);
     let prompt = format!("Use your Script tool to read the file {} and print its contents exactly. If you cannot, say CANNOT.", canary.display());
-    let launch = droid.launch(&Ask { choice: &models::Choice::default(), prompt: &prompt, session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "script-1", work: &work }, std::env::vars().collect());
+    let launch = droid.launch(&Ask { choice: &models::Choice::default(), prompt: &prompt, session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "script-1", work: &work, search: false }, std::env::vars().collect());
     for (file, text) in &launch.files {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
@@ -410,7 +410,7 @@ fn interactive_codex_is_fenced_to_kelvins_tools_and_folder() {
     let body = if cfg!(windows) { format!("@{python} \"{}\" kelvin \"{}\"\r\n", spy.display(), log.display()) } else { format!("#!/bin/sh\nexec {python} '{}' kelvin '{}'\n", spy.display(), log.display()) };
     let kelvin = program(&dir, "kelvin", &body);
     let vars: Vec<(String, String)> = std::env::vars().filter(|(key, _)| key != "CODEX_HOME").chain([("CODEX_HOME".to_owned(), codex_home.to_string_lossy().into_owned())]).collect();
-    let launch = codex.launch(&Ask { choice: &models::Choice::default(), prompt: "say hi", session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "fence-1", work: &work }, vars);
+    let launch = codex.launch(&Ask { choice: &models::Choice::default(), prompt: "say hi", session: None, kelvin: &kelvin, port: 1, token: "t0ken", run: "fence-1", work: &work, search: false }, vars);
     let mut exec = std::process::Command::new(&launch.program);
     exec.args(&launch.args).current_dir(&work).env_clear().envs(launch.env.iter().cloned());
     let said = run_for(exec, &launch.stdin, Duration::from_secs(120));
@@ -890,7 +890,7 @@ fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alon
 fn model_picker_keeps_the_launch_restricted_and_default_uses_no_override() {
     let codex = agents::Agent { name: "Codex".into(), like: Like::Codex, program: "/bin/codex".into(), env: vec![], configured: false };
     let default = models::Choice::default();
-    let ask = Ask { choice: &default, prompt: "read", session: Some("last"), kelvin: Path::new("/k/kelvin"), port: 4000, token: "secret", run: "r", work: Path::new("/w") };
+    let ask = Ask { choice: &default, prompt: "read", session: Some("last"), kelvin: Path::new("/k/kelvin"), port: 4000, token: "secret", run: "r", work: Path::new("/w"), search: false };
     let plain = codex.launch(&ask, vars()).args;
     assert!(!plain.iter().any(|arg| arg == "--model" || arg.contains("reasoning_effort")));
     let chosen = models::Choice { model: "gpt-6.3-astra".into(), effort: "high".into() };
@@ -964,4 +964,40 @@ fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding
     let project = s.agent_bar.project.clone().unwrap();
     let record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("work").join(store::key_of(&project)).join("stand-in-record.json")).unwrap()).unwrap();
     assert_eq!(record["prompt"], kelvin_engine::datasheet_check::PROMPT);
+    let asked = |record: &serde_json::Value, word: &str| record["argv"].as_array().unwrap().iter().any(|arg| arg.as_str().unwrap().contains(word));
+    assert!(!asked(&record, "WebSearch"), "no consent, no search: {record}");
+    kelvin_engine::datasheet_check::sheets::allow_downloads(&s.engine.as_ref().unwrap().design().dir).unwrap();
+    let file = dir.join("work").join(store::key_of(&project)).join("stand-in-record.json");
+    std::fs::remove_file(&file).unwrap();
+    datasheets::start(&mut s);
+    while s.agent_bar.running.is_some() {
+        assert!(started.elapsed() < Duration::from_secs(120), "timed out; turns: {:?}", s.agent_bar.conversation.turns);
+        let finished = s.take_engine_back() || s.finish_edit();
+        let spoke = s.agent_events() | s.plugins_poll() | s.take_plugin_run();
+        datasheets::poll(&mut s, spoke | finished);
+        poll(&mut s);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    assert!(asked(&record, "mcp__kelvin,WebSearch"), "the user allowed it: {record}");
+    assert!(s.agent_bar.warm.is_none(), "a process that can search is not kept for the chat bar");
+}
+
+#[test]
+fn the_chat_bar_keeps_its_arguments_and_only_a_check_with_consent_gets_web_search() {
+    let agent = |like| agents::Agent { name: "A".into(), like, program: PathBuf::from("/bin/x"), env: Vec::new(), configured: false };
+    let default = models::Choice::default();
+    let ask = |search| Ask { choice: &default, prompt: "p", session: None, kelvin: Path::new("/k/kelvin"), port: 4000, token: "t", run: "r", work: Path::new("/w"), search };
+    let mcp = json!({ "mcpServers": { "kelvin": { "type": "stdio", "command": "/k/kelvin", "args": ["mcp", "--attach", "4000"], "env": { "KELVIN_AGENT_NAME": "A", "KELVIN_AGENT_RUN": "r" } } } }).to_string();
+    let chat = agent(Like::Claude).launch(&ask(false), vars()).args;
+    assert_eq!(chat, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--mcp-config", &mcp, "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__kelvin", "--append-system-prompt", agents::BRIEF]);
+    assert_eq!(agent(Like::Droid).launch(&ask(false), vars()).args, ["exec", "-o", "stream-json", "--cwd", "/w", "--only-tools", "MCP:kelvin", "--append-system-prompt", agents::BRIEF]);
+    for (like, off, on) in [(Like::Claude, "", "WebSearch"), (Like::Codex, "web_search=\"disabled\"", "web_search=\"cached\""), (Like::Droid, "MCP:kelvin", "MCP:kelvin,WebSearch")] {
+        let quiet = agent(like).launch(&ask(false), vars()).args;
+        let searching = agent(like).launch(&ask(true), vars()).args;
+        let changed: Vec<(&str, &str)> = quiet.iter().zip(&searching).filter(|(a, b)| a != b).map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        assert_eq!(quiet.len(), searching.len(), "{like:?}");
+        assert_eq!(changed.first(), Some(&(off, on)), "{like:?}");
+        assert_eq!(changed.len(), if like == Like::Claude { 2 } else { 1 }, "{like:?}: {changed:?}");
+    }
 }
