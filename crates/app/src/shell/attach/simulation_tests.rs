@@ -1,0 +1,141 @@
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::{Event, State};
+use crate::shell::attach::level::allow_every_level;
+use crate::shell::open;
+
+const ENDLESS: &str = ".tran 1n 1000";
+
+fn opened(test: &str) -> (State, Sender<Event>, PathBuf) {
+    let dir = crate::test_ref::scratch(&format!("attach-simulation-{test}"));
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider");
+    for file in std::fs::read_dir(from).unwrap().flatten() {
+        std::fs::copy(file.path(), dir.join(file.file_name())).unwrap();
+    }
+    let mut s = State::blank();
+    s.install(open::open(&dir.join("sim-divider.kicad_sch"), s.look(), None).unwrap());
+    let (send, events) = channel();
+    s.agents.events = Some(events);
+    send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
+    s.agent_events();
+    allow_every_level(&mut s);
+    (s, send, dir)
+}
+
+fn call(s: &mut State, send: &Sender<Event>, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
+    let (reply, answer) = channel();
+    send.send(Event::Call { session: 1, tool: tool.into(), args, reply }).unwrap();
+    let started = Instant::now();
+    s.agent_events();
+    assert!(started.elapsed() < Duration::from_secs(1), "the call holds the window: {:?}", started.elapsed());
+    answer
+}
+
+fn settle(s: &mut State, answer: &Receiver<Result<Value, String>>, most: Duration) -> Result<String, String> {
+    let started = Instant::now();
+    loop {
+        let frame = Instant::now();
+        s.agent_events();
+        s.plugins_poll();
+        s.step_plugin();
+        assert!(frame.elapsed() < Duration::from_millis(500), "a frame waited {:?}", frame.elapsed());
+        match answer.try_recv() {
+            Ok(result) => return result.map(|value| value["text"].as_str().map_or_else(|| value.to_string(), str::to_owned)),
+            Err(_) => assert!(started.elapsed() < most, "no answer in {most:?}"),
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+const MINUTE: Duration = Duration::from_secs(60);
+
+#[test]
+fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route() {
+    let (mut s, send, dir) = opened("refused");
+    let library = dir.join("marker.dll");
+    std::fs::write(&library, "not a library").unwrap();
+    let library = library.display().to_string();
+    for (tool, args) in [
+        ("query", json!({ "name": "sim.run", "args": { "ngspice": library, "command": ".op" } })),
+        ("sim_run", json!({ "ngspice": library, "command": ".op" })),
+        ("execute", json!({ "code": format!("return kelvin.sim.run({{command: '.op', ngspice: {library:?}}})") })),
+    ] {
+        let answer = call(&mut s, &send, tool, args);
+        let said = settle(&mut s, &answer, MINUTE).unwrap_err();
+        assert!(said.contains("only the simulator that Kelvin found"), "{tool}: {said}");
+    }
+    for (tool, args) in [("query", json!({ "name": "sim.workbook", "args": { "run": true } })), ("sim_ngspice", json!({ "path": library })), ("sim_netlist", json!({}))] {
+        let answer = call(&mut s, &send, tool, args);
+        let said = settle(&mut s, &answer, MINUTE).unwrap_err();
+        assert!(said.contains("the simulator runs commands and loads libraries"), "{tool}: {said}");
+    }
+}
+
+#[test]
+#[ignore = "release: needs the built kelvin program and the ngspice shared library"]
+fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program() {
+    let (mut s, send, dir) = opened("numbers");
+    let made = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
+    for (tool, args) in [
+        ("query", json!({ "name": "sim.run", "args": { "command": ".op" }, "format": "json" })),
+        ("sim_run", json!({ "command": ".op" })),
+        ("execute", json!({ "code": "return kelvin.sim.run({command: '.op', signals: ['V(/out)']}).operating_points", "format": "json" })),
+        ("execute", json!({ "code": "return kelvin.sim.run({command: '.op', signals: ['V(/out)']}).operating_points", "format": "json", "preview": true })),
+    ] {
+        let answer = call(&mut s, &send, tool, args);
+        let said = settle(&mut s, &answer, MINUTE).unwrap();
+        assert!(said.contains("V(/out)") && (said.contains("\"value\":3.0") || said.contains("\"value\": 3.0")), "{tool}: {said}");
+    }
+    let attack = |name: &str| format!(".op\n.control\nshell echo ran > {}\n.endc", made(name));
+    for (tool, args) in [
+        ("query", json!({ "name": "sim.run", "args": { "command": attack("made-query") } })),
+        ("sim_signals", json!({ "command": attack("made-signals") })),
+        ("execute", json!({ "code": format!("return kelvin.sim.run({{command: {:?}}})", attack("made-script")) })),
+        ("execute", json!({ "code": format!("return kelvin.sim.run({{command: {:?}}})", attack("made-preview")), "preview": true })),
+    ] {
+        let answer = call(&mut s, &send, tool, args);
+        drop(settle(&mut s, &answer, MINUTE));
+    }
+    let made: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|file| file.file_name()).filter(|name| name.to_string_lossy().starts_with("made")).collect();
+    assert!(made.is_empty(), "{made:?}");
+}
+
+#[test]
+#[ignore = "release: needs the built kelvin program and the ngspice shared library"]
+fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
+    let (mut s, send, _) = opened("endless");
+    let endless = json!({ "name": "sim.run", "args": { "command": ENDLESS } });
+    let answer = call(&mut s, &send, "query", endless.clone());
+    assert!(s.agents.running.is_some());
+    let until = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < until {
+        let frame = Instant::now();
+        s.agent_events();
+        s.engine.as_ref().unwrap().query("history", &json!({})).unwrap();
+        assert!(frame.elapsed() < Duration::from_millis(100), "a frame waited {:?}", frame.elapsed());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    send.send(Event::Cancel { session: 1 }).unwrap();
+    assert_eq!(settle(&mut s, &answer, Duration::from_secs(3)), Err("cancelled by the client".into()));
+
+    for (tool, args) in [("query", endless), ("execute", json!({ "code": format!("return kelvin.sim.run({{command: '{ENDLESS}', timeout: 100}})") }))] {
+        let answer = call(&mut s, &send, tool, args);
+        let until = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < until {
+            s.agent_events();
+            s.plugins_poll();
+            s.step_plugin();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(answer.try_recv().is_err(), "{tool} still runs");
+        send.send(Event::Disconnected { session: 1 }).unwrap();
+        assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err(), "{tool} ends when its agent leaves");
+        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
+        s.agent_events();
+        allow_every_level(&mut s);
+    }
+}

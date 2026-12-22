@@ -51,6 +51,12 @@ pub fn start(program: &Path, library: &Path, variables: &[(String, String)], mem
     system::start(program, library, &place, environment, memory).map(|(process, pipes)| (Child { process, _folder: folder }, pipes))
 }
 
+impl Drop for system::Process {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
 pub struct Child {
     process: system::Process,
     _folder: Folder,
@@ -129,12 +135,6 @@ mod system {
         }
     }
 
-    impl Drop for Process {
-        fn drop(&mut self) {
-            self.kill();
-        }
-    }
-
     fn checked(result: libc::c_int) -> io::Result<libc::c_int> {
         if result < 0 { Err(io::Error::last_os_error()) } else { Ok(result) }
     }
@@ -195,13 +195,15 @@ mod system {
     use windows_sys::Win32::System::Threading::{
         BELOW_NORMAL_PRIORITY_CLASS, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
         InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES,
-        STARTUPINFOEXW, SetThreadToken, UpdateProcThreadAttribute,
+        STARTUPINFOEXW, SetThreadToken, UpdateProcThreadAttribute, WaitForSingleObject,
     };
 
+    const LONGEST_END: u32 = 5000;
     const SCREEN_LIMITS: u32 = JOB_OBJECT_UILIMIT_DESKTOP | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS | JOB_OBJECT_UILIMIT_EXITWINDOWS | JOB_OBJECT_UILIMIT_GLOBALATOMS | JOB_OBJECT_UILIMIT_HANDLES | JOB_OBJECT_UILIMIT_READCLIPBOARD | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS | JOB_OBJECT_UILIMIT_WRITECLIPBOARD;
 
     pub struct Process {
         job: OwnedHandle,
+        program: OwnedHandle,
     }
 
     fn checked(result: i32) -> io::Result<()> {
@@ -357,8 +359,8 @@ mod system {
         checked(unsafe {
             CreateProcessAsUserW(tokens.locked.as_raw_handle(), application.as_ptr(), line.as_mut_ptr(), null(), null(), 1, flags, block.as_ptr().cast::<c_void>(), place.as_ptr(), &info.StartupInfo, &mut started)
         })?;
-        let (_process, thread) = (owned(started.hProcess), owned(started.hThread));
-        let process = Process { job };
+        let (process, thread) = (owned(started.hProcess), owned(started.hThread));
+        let process = Process { job, program: process };
         let raw = thread.as_raw_handle();
         checked(unsafe { SetThreadToken(&raw, tokens.loading.as_raw_handle()) })?;
         checked(i32::from(unsafe { ResumeThread(raw) } != u32::MAX))?;
@@ -367,7 +369,10 @@ mod system {
 
     impl Process {
         pub fn kill(&self) {
-            unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) };
+            unsafe {
+                TerminateJobObject(self.job.as_raw_handle(), 1);
+                WaitForSingleObject(self.program.as_raw_handle(), LONGEST_END);
+            }
         }
 
         pub fn over(&self, _memory: u64) -> bool {

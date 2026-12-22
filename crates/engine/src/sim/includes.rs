@@ -129,3 +129,41 @@ pub fn inline(netlist: &str, base: Option<&Path>, lib_lines: LibLines) -> Result
     inliner.lines(netlist.lines(), None, 0)?;
     Ok(inliner.out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("kelvin-includes-{name}-{}", std::process::id()));
+        for (file, text) in files {
+            let path = folder.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        folder
+    }
+
+    fn circuit(text: &str) -> Vec<String> {
+        text.lines().filter(|line| !line.starts_with('*')).map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn contract_inlining_gives_the_circuit_that_ngspice_would_read() {
+        let base = folder("nested", &[("a.lib", ".include sub/b.lib\nr2 b 0 2\n.end\n"), ("sub/b.lib", ".inc 'c d.lib'\nr3 c 0 3\n"), ("sub/c d.lib", "r4 d 0 4\n"), ("s.lib", ".lib TT\nr5 e 0 5\n.endl\n.lib FF\nr5 e 0 6\n.endl\n")]);
+        let deck = "title\n.INCLUDE \"a.lib\"\n.lib s.lib ff\n.control\n.include a.lib\n.endc\n.end";
+        let text = inline(deck, Some(&base), LibLines::NameSections).unwrap();
+        assert_eq!(circuit(&text), ["title", "r4 d 0 4", "r3 c 0 3", "r2 b 0 2", "r5 e 0 6", ".control", ".include a.lib", ".endc", ".end"]);
+        let whole = inline("title\n.lib a.lib", Some(&base), LibLines::IncludeFiles).unwrap();
+        assert_eq!(circuit(&whole), ["title", "r4 d 0 4", "r3 c 0 3", "r2 b 0 2"], "in PSpice and LTspice mode .lib is an include");
+        assert!(inline("title\n.lib s.lib none", Some(&base), LibLines::NameSections).unwrap_err().0.contains("no section none"));
+    }
+
+    #[test]
+    fn contract_an_include_loop_or_a_growing_include_ends() {
+        let double = ".include grow.lib\n".repeat(2);
+        let base = folder("loops", &[("self.lib", ".include self.lib\n"), ("grow.lib", &format!("{double}{}", "* 0123456789\n".repeat(100_000)))]);
+        assert!(inline("title\n.include self.lib", Some(&base), LibLines::NameSections).unwrap_err().0.contains("levels deep"));
+        assert!(inline("title\n.include grow.lib", Some(&base), LibLines::NameSections).is_err());
+    }
+}

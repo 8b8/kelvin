@@ -118,26 +118,6 @@ fn an_attached_edit_names_no_worksheet_outside_the_project() {
 }
 
 #[test]
-fn an_attached_query_runs_no_simulator() {
-    let (mut s, dir) = opened_demo("sim", "simulation/rectifier", "rectifier.kicad_pro");
-    let made = |name: &str| dir.join(name);
-    let at = |name: &str| made(name).display().to_string();
-    let shell = |what: String| format!(".tran 1u 1m\n.control\n{what}\n.endc");
-    let library = made("marker.dll");
-    std::fs::write(&library, "not a library").unwrap();
-    for (tool, args) in [
-        ("query", json!({ "name": "sim.run", "args": { "command": shell(format!("shell mkdir {}", at("made-a"))) } })),
-        ("query", json!({ "name": "sim.run", "args": { "ngspice": library.display().to_string(), "command": ".tran 1u 1m" } })),
-        ("sim_signals", json!({ "command": shell(format!("shell echo ran> {}", at("shell-ran.txt"))) })),
-        ("sim_run", json!({})),
-    ] {
-        let said = ask(&mut s, tool, args);
-        assert!(said.contains("the simulator runs commands and loads libraries"), "{tool}: {said}");
-    }
-    assert!(!made("made-a").exists() && !made("shell-ran.txt").exists());
-}
-
-#[test]
 fn an_attached_query_reads_no_file_it_is_given() {
     let (mut s, dir) = opened("reads");
     let secret = dir.with_file_name(format!("kelvin-attach-reads-secret-{}.equ", std::process::id()));

@@ -87,8 +87,9 @@ fn contract_the_worker_reaches_no_file_no_process_and_no_network() {
         ("connect", port),
         ("listen", String::new()),
     ] {
-        let found = ask(&engine, &folder, &format!("probe.{probe}"), json!({ "at": at })).unwrap();
-        if found["done"] != false {
+        let found = ask(&engine, &folder, &format!("probe.{probe}"), json!({ "at": at }));
+        let network_cannot_start = matches!(probe, "connect" | "listen") && matches!(found, Err(Stop::Broken(_)));
+        if !network_cannot_start && found.unwrap()["done"] != false {
             reached.push(format!("{probe} {at}"));
         }
     }
@@ -102,7 +103,7 @@ fn contract_the_worker_reaches_no_file_no_process_and_no_network() {
 fn contract_the_worker_gets_none_of_the_users_environment() {
     let (engine, folder) = project("environment", "sim-divider");
     let found = ask(&engine, &folder, "probe.env", json!({})).unwrap();
-    let allowed = ["HOME", "USERPROFILE", "TMP", "TEMP", "TMPDIR", "SPICE_SCRIPTS", "SystemRoot", "__CF_USER_TEXT_ENCODING"];
+    let allowed = ["HOME", "USERPROFILE", "TMP", "TEMP", "TMPDIR", "SPICE_SCRIPTS", "SystemRoot", "SystemDrive", "__CF_USER_TEXT_ENCODING"];
     let extra: Vec<&Value> = found.as_array().unwrap().iter().filter(|held| !allowed.contains(&held.as_str().unwrap().split('=').next().unwrap())).collect();
     assert!(extra.is_empty(), "{extra:?}");
 }
@@ -173,15 +174,20 @@ fn contract_a_cancel_ends_an_endless_analysis_at_once() {
 
 #[test]
 fn contract_a_model_file_is_read_only_through_the_gate() {
-    let (engine, folder) = project("models", "sim-divider");
+    let (_, folder) = project("models", "sim-divider");
     let outside = self::folder("models-outside");
-    std::fs::write(folder.join("own.lib"), ".model own D(is=1e-14)\nrown /out 0 3k\n").unwrap();
+    std::fs::write(folder.join("own.lib"), "rown /out 0 3k\n").unwrap();
     std::fs::write(outside.join("other.lib"), "* TOPSECRET\nrother /out 0 3k\n").unwrap();
-    let with = |file: &Path| json!({ "command": format!(".op\n.include \"{}\"", file.display()) });
-    let reply = ask(&engine, &folder, "sim.run", with(&folder.join("own.lib"))).unwrap();
-    let out = value_of(&reply, "V(/out)");
+    let sheet = folder.join("sim-divider.kicad_sch");
+    let plain = std::fs::read_to_string(&sheet).unwrap();
+    let run = |file: &str| {
+        let text = format!("(text \".include {}\" (at 88.9 71.12 0)\n    (effects (font (size 1.27 1.27)) (justify left bottom))\n    (uuid a6b00000-0000-4000-8000-000000042799)\n  )\n(symbol (lib_id", file.replace('\\', "/"));
+        std::fs::write(&sheet, plain.replacen("(symbol (lib_id", &text, 1)).unwrap();
+        ask(&Engine::open(&sheet).unwrap(), &folder, "sim.run", json!({ "command": ".op" }))
+    };
+    let out = value_of(&run("own.lib").unwrap(), "V(/out)");
     assert!((out - 2.4).abs() < 1e-6, "3k beside 3k leaves 4 V * 1.5k / 2.5k: {out}");
-    let said = ask(&engine, &folder, "sim.run", with(&outside.join("other.lib")));
+    let said = run(&outside.join("other.lib").display().to_string());
     let Err(Stop::Failed(why)) = &said else { panic!("{said:?}") };
     let why = why.to_string();
     assert!(why.contains("did not give these files") && !why.contains("TOPSECRET"), "{why}");

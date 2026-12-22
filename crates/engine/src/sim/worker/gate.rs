@@ -196,3 +196,93 @@ mod open {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folders(name: &str) -> (PathBuf, PathBuf) {
+        let base = std::env::temp_dir().join(format!("kelvin-gate-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let (project, outside) = (home.join("project"), home.join("outside"));
+        std::fs::create_dir_all(project.join("models/.git")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.lib"), "secret").unwrap();
+        std::fs::write(project.join("models/own.lib"), "own").unwrap();
+        std::fs::write(project.join("models/.git/config"), "hidden").unwrap();
+        (project, outside)
+    }
+
+    #[cfg(unix)]
+    fn link(to: &Path, at: &Path) {
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    #[cfg(windows)]
+    fn link(to: &Path, at: &Path) {
+        assert!(std::process::Command::new("cmd.exe").args(["/c", "mklink", "/J"]).arg(at).arg(to).output().unwrap().status.success());
+    }
+
+    #[test]
+    fn contract_the_gate_gives_plain_files_of_the_project_and_nothing_else() {
+        let (project, outside) = folders("plain");
+        link(&outside, &project.join("linked"));
+        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
+        assert_eq!(gate.read(&project.join("models/own.lib")), Ok(Some(b"own".to_vec())));
+        assert_eq!(gate.read(&project.join("models/../models/own.lib")), Ok(Some(b"own".to_vec())));
+        assert_eq!(gate.read(&project.join("models/none.lib")), Ok(None));
+        for asked in [
+            outside.join("secret.lib"),
+            project.join("../outside/secret.lib"),
+            project.join("linked/secret.lib"),
+            project.join("models/.git/config"),
+            PathBuf::from("models/own.lib"),
+        ] {
+            assert!(gate.read(&asked).is_err(), "{}", asked.display());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn contract_the_gate_does_not_follow_a_file_link_or_wait_on_a_pipe() {
+        let (project, outside) = folders("odd");
+        link(&outside.join("secret.lib"), &project.join("link.lib"));
+        let pipe = std::ffi::CString::new(project.join("pipe.lib").to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
+        assert_eq!(gate.read(&project.join("link.lib")), Err(LINK));
+        assert_eq!(gate.read(&project.join("pipe.lib")), Err(NOT_PLAIN));
+    }
+
+    #[test]
+    fn contract_the_gate_gives_no_folder_that_holds_the_users_home() {
+        let (project, outside) = folders("wide");
+        let home = project.parent().unwrap().to_path_buf();
+        for wide in [home.clone(), home.parent().unwrap().to_path_buf(), PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" })] {
+            assert!(Gate::new(std::slice::from_ref(&wide), std::slice::from_ref(&home)).read(&outside.join("secret.lib")).is_err(), "{}", wide.display());
+        }
+        assert!(Gate::new(std::slice::from_ref(&project), &[home]).read(&project.join("models/own.lib")).is_ok());
+    }
+
+    #[test]
+    fn contract_the_gate_stops_at_its_byte_and_question_limits() {
+        let (project, _) = folders("limits");
+        for (name, size) in [("huge.lib", FILE_LIMIT + 1), ("full.lib", FILE_LIMIT)] {
+            std::fs::File::create(project.join(name)).unwrap().set_len(size).unwrap();
+        }
+        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
+        assert_eq!(gate.read(&project.join("huge.lib")), Err("too large"));
+        for _ in 0..TOTAL_LIMIT / FILE_LIMIT {
+            assert!(gate.read(&project.join("full.lib")).is_ok());
+        }
+        assert_eq!(gate.read(&project.join("models/own.lib")), Err("too large"));
+
+        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
+        let asked = project.join("models/own.lib").display().to_string();
+        for _ in 0..MOST_ASKED {
+            assert!(gate.answer(asked.as_bytes()).is_some());
+        }
+        assert!(gate.answer(asked.as_bytes()).is_none());
+    }
+}

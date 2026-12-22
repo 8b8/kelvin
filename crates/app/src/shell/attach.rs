@@ -994,3 +994,5 @@ mod stale_tests;
 mod project_tests;
 #[cfg(test)]
 mod no_design_tests;
+#[cfg(test)]
+mod simulation_tests;
