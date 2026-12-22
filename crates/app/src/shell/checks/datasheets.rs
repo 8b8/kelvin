@@ -1,0 +1,358 @@
+use std::time::SystemTime;
+
+use kelvin_engine::datasheet_check::{self, Listed, PROMPT, sheets};
+use kelvin_engine::kiid::Kiid;
+use kelvin_engine::settings::layer_ids::{LAYER_ERC_ERR, LAYER_ERC_WARN};
+use kelvin_render::sch::{ErcMarker, ScreenMarker};
+use rune::{Cursor, El, Key, KeyEvent, LiveRegion, TextEdit, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
+
+use super::{panel_kit, severity_mark};
+use super::super::agentbar::{self, store::Outcome};
+use super::super::chrome::{Weight, scrolled};
+use super::super::keymap::Action;
+use super::super::model::Severity;
+use super::super::{State, View};
+use crate::theme::{Colors, radius, space, step, text as ty};
+
+const ASKED: &str = "Check this design against its datasheets";
+
+#[derive(Default)]
+pub struct Datasheets {
+    pub open: bool,
+    listed: Vec<Listed>,
+    selected: Option<u32>,
+    dismissing: Option<TextEdit>,
+    seen: Option<(Option<SystemTime>, u64)>,
+    problem: Option<String>,
+    board_marks: Vec<(kelvin_engine::geom::V2, Severity)>,
+    sheet_marks: Vec<ScreenMarker>,
+}
+
+impl Datasheets {
+    pub(in crate::shell) fn board_marks(&self) -> Option<Vec<(kelvin_engine::geom::V2, Severity)>> {
+        self.open.then(|| self.board_marks.clone())
+    }
+
+    pub(in crate::shell) fn sheet_marks(&self) -> Option<Vec<ScreenMarker>> {
+        self.open.then(|| self.sheet_marks.clone())
+    }
+}
+
+pub(in crate::shell) fn open(s: &mut State) {
+    s.checks.datasheets.open = true;
+    s.checks.datasheets.seen = None;
+    if s.agent_bar.running.is_none() {
+        s.agent_bar.scan();
+    }
+    poll(s);
+}
+
+pub(in crate::shell) fn close(s: &mut State) {
+    if std::mem::take(&mut s.checks.datasheets.open) {
+        s.show_markers();
+    }
+}
+
+pub(in crate::shell) fn poll(s: &mut State) -> bool {
+    if !s.checks.datasheets.open {
+        return false;
+    }
+    let Some(engine) = s.engine.as_ref() else { return false };
+    let now = (std::fs::metadata(datasheet_check::sidecar(engine)).and_then(|found| found.modified()).ok(), engine.revision());
+    if s.checks.datasheets.seen == Some(now) {
+        return false;
+    }
+    let (listed, problem) = match datasheet_check::findings(engine) {
+        Ok(listed) => (listed, None),
+        Err(error) => (Vec::new(), Some(error.to_string())),
+    };
+    let mut board_marks = Vec::new();
+    let mut sheet_marks = Vec::new();
+    for entry in listed.iter().filter(|entry| !entry.dismissed) {
+        let places = datasheet_check::places(engine, &entry.finding);
+        let sure = entry.finding.unproven.is_none() && !entry.out_of_date;
+        if let Some((at, _)) = places.board {
+            board_marks.push((at, if sure { Severity::Error } else { Severity::Warning }));
+        }
+        if let Some((sheet, at, id)) = places.sheet
+            && let Some(path) = engine.design().schematic.as_ref().and_then(|schematic| schematic.hierarchy.get(sheet))
+        {
+            let layer = if sure { LAYER_ERC_ERR } else { LAYER_ERC_WARN };
+            sheet_marks.push(ScreenMarker { screen: path.screen, specific_sheet: Some(sheet), marker: ErcMarker { uuid: id, position: at, layer } });
+        }
+    }
+    let page = &mut s.checks.datasheets;
+    page.seen = Some(now);
+    page.listed = listed;
+    page.problem = problem;
+    page.board_marks = board_marks;
+    page.sheet_marks = sheet_marks;
+    if page.selected.is_some_and(|id| !page.listed.iter().any(|entry| entry.id == id)) {
+        page.selected = None;
+        page.dismissing = None;
+    }
+    s.show_markers();
+    true
+}
+
+fn start(s: &mut State) {
+    if s.agent_bar.agent().is_none() {
+        s.agent_bar.scan();
+    }
+    s.checks.datasheets.problem = None;
+    if !agentbar::send(s, PROMPT, ASKED, true) {
+        s.checks.datasheets.problem = s.agent_bar.problem.clone();
+    }
+}
+
+fn select(s: &mut State, id: u32) {
+    let page = &mut s.checks.datasheets;
+    page.dismissing = None;
+    if page.selected == Some(id) {
+        page.selected = None;
+        return;
+    }
+    page.selected = Some(id);
+    let Some(engine) = s.engine.as_ref() else { return };
+    let Some(entry) = s.checks.datasheets.listed.iter().find(|entry| entry.id == id) else { return };
+    let places = datasheet_check::places(engine, &entry.finding);
+    let ids: std::collections::HashSet<Kiid> = places.board.map(|(_, id)| id).into_iter().chain(places.sheet.map(|(_, _, id)| id)).collect();
+    let on_sheet = places.sheet.filter(|_| s.ui.view == View::Schematic || places.board.is_none());
+    if let Some((sheet, _, _)) = on_sheet {
+        s.set_view(View::Schematic);
+        s.go_to_sheet(sheet);
+    } else if places.board.is_some() {
+        s.set_view(View::Board);
+    }
+    if !ids.is_empty() {
+        s.set_selection(ids);
+        s.focus_on_selection();
+    }
+}
+
+fn dismiss(s: &mut State) {
+    let page = &s.checks.datasheets;
+    let (Some(id), Some(reason), Some(engine)) = (page.selected, page.dismissing.as_ref().map(|edit| edit.text.trim().to_owned()), s.engine.as_ref()) else { return };
+    if reason.is_empty() {
+        return;
+    }
+    match datasheet_check::dismiss(engine, id, &reason) {
+        Ok(()) => {
+            s.checks.datasheets.dismissing = None;
+            s.checks.datasheets.selected = None;
+            s.checks.datasheets.seen = None;
+            poll(s);
+        }
+        Err(error) => s.checks.datasheets.problem = Some(error.to_string()),
+    }
+}
+
+fn allow(s: &mut State) {
+    let Some(engine) = s.engine.as_ref() else { return };
+    if let Err(error) = sheets::allow_downloads(&engine.design().dir) {
+        s.checks.datasheets.problem = Some(error.to_string());
+    }
+}
+
+fn open_datasheet(s: &mut State, name: &str) {
+    let found = s.engine.as_ref().and_then(|engine| sheets::locate(&engine.design().dir, name));
+    match found {
+        Some(path) => s.launch_document(super::super::datasheet::Document::File(path)),
+        None => s.checks.datasheets.problem = Some(format!("The datasheet file {name} is not in the project.")),
+    }
+}
+
+fn line(c: &Colors, key: &str, words: impl Into<String>, muted: bool) -> El {
+    text(words.into()).key(key.to_owned()).font(ty::LABEL).color(if muted { c.ink_muted } else { c.ink }).wrap()
+}
+
+fn marks(entry: &Listed) -> Vec<&'static str> {
+    [(entry.dismissed, "Dismissed"), (entry.finding.unproven.is_some(), "Not proven"), (entry.out_of_date, "Out of date")].into_iter().filter_map(|(on, word)| on.then_some(word)).collect()
+}
+
+fn finding_row(s: &State, c: &Colors, entry: &Listed) -> El {
+    let id = entry.id;
+    let selected = s.checks.datasheets.selected == Some(id);
+    let severity = if entry.dismissed { Severity::Exclusion } else if entry.finding.unproven.is_some() || entry.out_of_date { Severity::Warning } else { Severity::Error };
+    let mut about = vec![if entry.finding.pins.is_empty() { entry.finding.parts.join(", ") } else { entry.finding.pins.join(", ") }];
+    about.extend(marks(entry).into_iter().map(str::to_owned));
+    let about = about.join(" \u{00b7} ");
+    row().key(format!("datasheet-finding-{id}"))
+        .px(step::S4)
+        .py(step::S2)
+        .gap(step::S2)
+        .fill(if selected { c.active } else { rune::Color::TRANSPARENT })
+        .hover(c.hover)
+        .press(c.pressed)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(format!("{}. {about}", entry.finding.claim))
+        .focusable(true)
+        .on_press(move |s: &mut State| select(s, id))
+        .child(el().size(step::S2H, step::S4).center().child(severity_mark(severity, c)))
+        .child(
+            col().gap(step::HALF).min_w(0.0).grow(1.0).shrink()
+                .child(text(entry.finding.claim.clone()).font(ty::LABEL).color(if entry.dismissed { c.ink_muted } else { c.ink }).wrap())
+                .child(text(about).font(ty::MICRO).color(c.ink_muted).wrap()),
+        )
+}
+
+fn dismiss_block(s: &State, k: &Kit) -> El {
+    let Some(edit) = s.checks.datasheets.dismissing.as_ref() else {
+        return row().child(
+            Button::new("Dismiss\u{2026}")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(|s: &mut State| s.checks.datasheets.dismissing = Some(TextEdit::new("")))
+                .build(k)
+                .key("datasheet-dismiss"),
+        );
+    };
+    let field = TextInput::new(edit)
+        .placeholder("Why is this not a problem?")
+        .label("Reason for dismissing")
+        .width(None)
+        .on_edit(|s: &mut State| s.checks.datasheets.dismissing.as_mut().expect("the reason shows while it is in edit"))
+        .on_submit(|s: &mut State, _| dismiss(s))
+        .on_key(|s: &mut State, ev: &KeyEvent, _| {
+            let cancel = ev.key == Key::Escape && s.checks.datasheets.dismissing.is_some();
+            if cancel {
+                s.checks.datasheets.dismissing = None;
+            }
+            cancel
+        })
+        .build(k)
+        .key("datasheet-reason")
+        .autofocus();
+    let keep = Button::new("Dismiss").control_size(ControlSize::Regular).disabled(edit.text.trim().is_empty()).on_press(dismiss).build(k).key("datasheet-reason-keep");
+    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.checks.datasheets.dismissing = None).build(k).key("datasheet-reason-cancel");
+    col().gap(step::S1H).child(field).child(row().gap(step::S1).child(keep).child(cancel))
+}
+
+fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
+    let finding = &entry.finding;
+    let title = |words: &str| text(words.to_owned()).font(ty::LABEL_STRONG).color(c.ink);
+    let section = |name: &str, words: &str| col().gap(step::HALF).child(title(name)).child(line(c, &format!("datasheet-{}", name.to_lowercase()), words, false));
+    let mut block = col().key("datasheet-detail").pl(step::S4 + step::S4).pr(step::S4).pt(step::S1).pb(step::S3).gap(step::S2);
+    if entry.out_of_date {
+        block = block.child(line(c, "datasheet-stale", "The circuit around this changed after the check. Run the check again.", false));
+    }
+    if let Some(why) = &finding.unproven {
+        block = block.child(line(c, "datasheet-unproven", format!("Not proven: {why}."), false));
+    }
+    block = block.child(section("Why", &finding.why)).child(section("Fix", &finding.fix));
+    if !finding.datasheet.is_empty() {
+        let place = match finding.page {
+            Some(page) => format!("{}, page {page}", finding.datasheet),
+            None => finding.datasheet.clone(),
+        };
+        let name = finding.datasheet.clone();
+        let mut proof = col().gap(step::S1).child(title("Datasheet")).child(line(c, "datasheet-place", place, true));
+        if !finding.quote.is_empty() {
+            proof = proof.child(
+                row().gap(step::S2)
+                    .child(el().w(step::HALF).radius(radius::FULL).fill(c.rule))
+                    .child(line(c, "datasheet-quote", format!("\u{201c}{}\u{201d}", finding.quote), false).min_w(0.0).shrink()),
+            );
+        }
+        let open = Button::new("Open datasheet").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(move |s: &mut State| open_datasheet(s, &name)).build(k).key("datasheet-open");
+        block = block.child(proof.child(row().child(open)));
+    }
+    match &finding.reason {
+        Some(reason) if entry.dismissed => block.child(line(c, "datasheet-reason-given", format!("Dismissed: {reason}"), true)),
+        _ => block.child(dismiss_block(s, k)),
+    }
+}
+
+fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
+    let dir = &s.engine.as_ref()?.design().dir;
+    let sites = sheets::sites(dir).join(", ");
+    if sheets::downloads_allowed(dir) {
+        return (!sites.is_empty()).then(|| line(c, "datasheet-sites", format!("Datasheets come from {sites}."), true));
+    }
+    let words = if sites.is_empty() {
+        "Kelvin downloads no datasheets for this project until you allow it.".to_owned()
+    } else {
+        format!("The agent wants datasheets from {sites}. Kelvin downloads nothing until you allow it for this project.")
+    };
+    let button = Button::new("Allow downloads").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(allow).build(k).key("datasheet-allow");
+    Some(col().key("datasheet-downloads").gap(step::S1H).child(line(c, "datasheet-sites", words, true)).child(row().child(button)))
+}
+
+fn last_turn(s: &State) -> Option<(&Outcome, &str)> {
+    let turn = s.agent_bar.conversation.turns.iter().rev().find(|turn| turn.prompt == ASKED)?;
+    let ended = turn.outcome == Outcome::Running && s.agent_bar.running.is_none();
+    Some((if ended { &Outcome::Stopped } else { &turn.outcome }, turn.reply.as_str()))
+}
+
+fn run_state(s: &State, c: &Colors) -> Option<El> {
+    let (outcome, reply) = last_turn(s)?;
+    let count = s.checks.datasheets.listed.iter().filter(|entry| !entry.dismissed).count();
+    let words = match outcome {
+        Outcome::Running => format!("Checking\u{2026} {count} {} so far.", if count == 1 { "finding" } else { "findings" }),
+        Outcome::Stopped => "Stopped. The check is not complete.".to_owned(),
+        Outcome::Failed(why) => format!("The check failed: {why}"),
+        Outcome::Answered if count == 0 => "The agent reported no problems. That does not mean the board is correct.".to_owned(),
+        Outcome::Answered => "The check finished. It can miss problems.".to_owned(),
+    };
+    let mut block = col().key("datasheet-run-state").px(step::S4).py(step::S2).gap(step::S1).role("status").live_region(LiveRegion::Polite).child(line(c, "datasheet-run-words", words, false));
+    if *outcome == Outcome::Answered && !reply.trim().is_empty() {
+        block = block.child(line(c, "datasheet-reply", reply.trim(), true));
+    }
+    Some(block)
+}
+
+fn footer(s: &State, k: &Kit, c: &Colors) -> El {
+    let block = col().key("datasheet-footer").px(step::S3).py(step::S3).gap(step::S2).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(downloads(s, k, c));
+    let running = last_turn(s).is_some_and(|(outcome, _)| *outcome == Outcome::Running);
+    if running {
+        let stop = Button::new("Stop").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.run(Action::StopAgent)).build(k).key("datasheet-stop");
+        return block.child(row().child(stop));
+    }
+    if s.agent_bar.agent().is_none() {
+        let connect = Button::new("Connect\u{2026}").variant(Weight::Primary.variant()).control_size(ControlSize::Regular).on_press(|s: &mut State| s.run(Action::ConnectAgentOutside)).build(k).key("datasheet-connect");
+        let look = Button::new("Look again").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut State| s.agent_bar.scan()).build(k).key("datasheet-look-again");
+        return block.child(line(c, "datasheet-no-agent", "No AI agent is connected, and this check needs one.", false)).child(row().gap(step::S1).child(connect).child(look));
+    }
+    let why = if s.engine.is_none() {
+        Some("Open a project first.")
+    } else if s.agent_bar.running.is_some() {
+        Some("The agent is busy with something else. Stop it or wait.")
+    } else {
+        None
+    };
+    let check = Button::new("Check datasheets")
+        .variant(Weight::Primary.variant())
+        .control_size(ControlSize::Regular)
+        .disabled(why.is_some())
+        .help(why.unwrap_or("Ask your agent to compare the chips with their datasheets"))
+        .on_press(start)
+        .build(k)
+        .key("datasheet-run");
+    block.child(line(c, "datasheet-before", "Your AI agent reads the design and its datasheets. It takes a few minutes.", true)).child(row().child(check))
+}
+
+pub(super) fn page(s: &State, c: &Colors, segments: Option<El>) -> El {
+    let k = panel_kit(c);
+    let page = &s.checks.datasheets;
+    let mut list = col().key("datasheet-list").pb(step::S2);
+    for entry in page.listed.iter().filter(|entry| !entry.dismissed).chain(page.listed.iter().filter(|entry| entry.dismissed)) {
+        list = list.child(finding_row(s, c, entry));
+        if page.selected == Some(entry.id) {
+            list = list.child(detail(s, &k, c, entry));
+        }
+    }
+    col().key("datasheet-page")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(col().px(step::S3).pt(step::S3).pb(step::S2).children(segments))
+        .children(page.problem.clone().map(|why| line(c, "datasheet-problem", why, false).px(step::S4).py(step::S1).role("alert")))
+        .children(run_state(s, c))
+        .child(scrolled(list.shrink().min_h(0.0).grow(1.0)))
+        .child(footer(s, &k, c))
+}
+
+#[cfg(test)]
+#[path = "datasheets_tests.rs"]
+mod tests;

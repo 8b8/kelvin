@@ -422,41 +422,55 @@ fn run_id() -> String {
 
 pub fn submit(s: &mut State) {
     let prompt = s.agent_bar.edit.text.trim().to_owned();
-    if prompt.is_empty() || s.agent_bar.running.is_some() {
+    if prompt.is_empty() || !send(s, &prompt, &prompt, false) {
         return;
+    }
+    let bar = &mut s.agent_bar;
+    bar.edit = TextEdit::new("");
+    bar.edit.focused = true;
+    bar.menu = None;
+    if let Some(project) = bar.project.clone() {
+        bar.drafts.remove(&project);
+    }
+    bar.save();
+}
+
+pub(super) fn send(s: &mut State, prompt: &str, shown: &str, fresh: bool) -> bool {
+    if s.agent_bar.running.is_some() {
+        return false;
     }
     if s.engine.is_none() {
         s.agent_bar.problem = Some("Open a project before asking an agent.".to_owned());
-        return;
+        return false;
     }
     follow_project(s);
-    let Some(agent) = s.agent_bar.agent().cloned() else { return };
+    let Some(agent) = s.agent_bar.agent().cloned() else { return false };
     if s.agents.pending.is_some() {
         s.agent_bar.problem = Some("Another change waits for your review. Accept or reject it first.".to_owned());
-        return;
+        return false;
     }
     let (Some(port), Some(token)) = (s.agents.port, s.agents.token.clone()) else {
         s.agent_bar.problem = Some(format!("Agents cannot reach Kelvin: port {} is taken by another program. Close it and open the project again.", super::attach::port()));
-        return;
+        return false;
     };
     let home = s.agent_bar.home.get_or_insert_with(Home::of_this_computer);
     let Some(kelvin) = home.kelvin.clone() else {
         s.agent_bar.problem = Some("The kelvin command is missing beside Kelvin. Reinstall Kelvin so that agents can reach the design.".to_owned());
-        return;
+        return false;
     };
     let work_base = home.work.clone();
-    let Some(project) = s.agent_bar.project.clone() else { return };
+    let Some(project) = s.agent_bar.project.clone() else { return false };
     let vars: Vec<(String, String)> = std::env::vars().collect();
     let run = run_id();
     let work = work_base.join(store::key_of(&project));
-    let session = s.agent_bar.conversation.sessions.get(&agent.name).cloned();
+    let session = s.agent_bar.conversation.sessions.get(&agent.name).filter(|_| !fresh).cloned();
     let now = s.ui.now;
     let key = agent.key();
-    let warmed = warmed(s, &key, &prompt, now);
+    let warmed = (!fresh).then(|| warmed(s, &key, prompt, now)).flatten();
     let started = match warmed {
         Some(running) => Ok(running),
         None => {
-            let launch = agent.launch(&Ask { choice: &s.agent_bar.choice(), prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
+            let launch = agent.launch(&Ask { choice: &s.agent_bar.choice(), prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
             Process::start(&launch, &work, s.waker.clone()).map(|process| Running { process, run, started: now, sessions: Vec::new(), reader_done: false, key })
         }
     };
@@ -468,20 +482,15 @@ pub fn submit(s: &mut State) {
                 bar.sent = true;
                 crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
             }
-            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
+            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt: shown.to_owned(), steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
             bar.save.clear();
             bar.running = Some(running);
-            bar.edit = TextEdit::new("");
-            bar.edit.focused = true;
             bar.problem = None;
-            bar.menu = None;
-            if let Some(project) = bar.project.clone() {
-                bar.drafts.remove(&project);
-            }
         }
         Err(error) => bar.problem = Some(format!("{} did not start: {error}. Check {}.", agent.name, agent.program.display())),
     }
     bar.save();
+    bar.running.is_some()
 }
 
 fn warmed(s: &mut State, key: &str, prompt: &str, now: f64) -> Option<Running> {

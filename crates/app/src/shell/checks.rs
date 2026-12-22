@@ -2,6 +2,7 @@ use crate::shell::feedback::Kind;
 mod after_edit;
 pub(in crate::shell) mod edit;
 pub(crate) mod inspect;
+pub(in crate::shell) mod datasheets;
 mod detail;
 mod list;
 mod measure;

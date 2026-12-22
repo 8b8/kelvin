@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::core::{Engine, VcsProject};
 use crate::geom::V2;
+use crate::kiid::Kiid;
 use crate::sch::screen::SchItem;
 use crate::vcs::review::{NewPin, Pin, Review, ReviewError};
 
@@ -149,28 +150,44 @@ fn prove(engine: &Engine, finding: &mut Finding) {
     finding.datasheet = name;
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Places {
+    pub board: Option<(V2, Kiid)>,
+    pub sheet: Option<(usize, V2, Kiid)>,
+}
+
+pub fn places(engine: &Engine, finding: &Finding) -> Places {
+    let design = engine.design();
+    let first_pin = finding.pins.first().and_then(|label| label.split_once('.'));
+    let board = design.board.as_ref().and_then(|(_, board)| {
+        finding.parts.iter().find_map(|reference| {
+            let footprint = board.footprints.iter().find(|footprint| footprint.reference() == reference)?;
+            let pad = first_pin.filter(|(part, _)| part == reference).and_then(|(_, number)| footprint.pads.iter().find(|pad| pad.number == number));
+            Some((pad.map_or(footprint.pos, |pad| pad.pos), footprint.uuid))
+        })
+    });
+    let sheet = design.schematic.as_ref().and_then(|schematic| {
+        finding.parts.iter().find_map(|reference| {
+            schematic.hierarchy.iter().enumerate().find_map(|(index, path)| {
+                schematic.screens[path.screen].screen.items.iter().find_map(|item| match item {
+                    SchItem::Symbol(symbol) if symbol.instance(&path.path).is_some_and(|instance| instance.reference == *reference) => Some((index, symbol.position, symbol.uuid)),
+                    _ => None,
+                })
+            })
+        })
+    });
+    Places { board, sheet }
+}
+
 fn spot(engine: &Engine, finding: &Finding) -> (String, V2, f64) {
     let design = engine.design();
     let relative = |path: &std::path::Path| path.strip_prefix(&design.dir).unwrap_or(path).to_string_lossy().replace('\\', "/");
-    let first_pin = finding.pins.first().and_then(|label| label.split_once('.'));
-    if let Some((path, board)) = design.board.as_ref() {
-        for reference in &finding.parts {
-            let Some(footprint) = board.footprints.iter().find(|footprint| footprint.reference() == reference) else { continue };
-            let at = first_pin.filter(|(part, _)| part == reference).and_then(|(_, number)| footprint.pads.iter().find(|pad| pad.number == number)).map_or(footprint.pos, |pad| pad.pos);
-            return (relative(path), at, PCB_IU_PER_MM);
-        }
+    let places = places(engine, finding);
+    if let (Some((at, _)), Some((path, _))) = (places.board, design.board.as_ref()) {
+        return (relative(path), at, PCB_IU_PER_MM);
     }
-    if let Some(schematic) = design.schematic.as_ref() {
-        for path in &schematic.hierarchy {
-            let screen = &schematic.screens[path.screen];
-            for item in &screen.screen.items {
-                if let SchItem::Symbol(symbol) = item
-                    && symbol.instance(&path.path).is_some_and(|instance| finding.parts.contains(&instance.reference))
-                {
-                    return (relative(&screen.file), symbol.position, SCH_IU_PER_MM);
-                }
-            }
-        }
+    if let (Some((index, at, _)), Some(schematic)) = (places.sheet, design.schematic.as_ref()) {
+        return (relative(&schematic.screens[schematic.hierarchy[index].screen].file), at, SCH_IU_PER_MM);
     }
     (String::new(), V2::ZERO, PCB_IU_PER_MM)
 }
