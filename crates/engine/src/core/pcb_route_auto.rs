@@ -32,6 +32,7 @@ mod power;
 mod promote;
 mod retry;
 mod reroute;
+mod negotiate;
 pub(in crate::core) mod rejoin;
 mod stitch;
 pub(super) mod planes;
@@ -605,6 +606,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let mut done: BTreeSet<usize> = log.iter().flat_map(|entry| entry.of.iter().copied()).chain(failed.keys().copied()).collect();
     let mut times: Vec<u64> = Vec::new();
     let mut pair_notes = Vec::new();
+    let mut negotiation = negotiate::Negotiation::default();
     if *pairs {
         for group in groups(plan) {
             if cancelled() {
@@ -656,7 +658,8 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
             Err(reason) if reason == STOPPED => break,
             Err(reason) => {
                 let neck = field_stats.neck.take();
-                let rerouted = match neck.as_ref().and_then(neck_point) {
+                let negotiated = plan.field && limit.is_none() && negotiation.resolve(&mut main, base_board, plan, &layers, index, &mut log, &mut field_stats).map_err(CommandError::Refused)?;
+                let rerouted = negotiated || match neck.as_ref().and_then(neck_point) {
                     Some(at) if limit.is_none() => reroute_around(&mut main, base_board, plan, &layers, index, at, &mut log, &mut field_stats).map_err(CommandError::Refused)?,
                     _ => false,
                 };
@@ -676,7 +679,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     times.sort_unstable();
     let quantile = |part: usize| times.get((times.len() * part / 100).min(times.len().saturating_sub(1))).map_or(0.0, |&ns| ns as f64 / 1e6);
     let per_connection = json!({ "median_ms": quantile(50), "p95_ms": quantile(95), "max_ms": quantile(100) });
-    passes.push(json!({ "pass": "walkaround", "routed": log.iter().map(|entry| entry.of.len()).sum::<usize>(), "failed": failed.len(), "pairs": pair_notes }));
+    passes.push(json!({ "pass": "walkaround", "routed": log.iter().map(|entry| entry.of.len()).sum::<usize>(), "failed": failed.len(), "pairs": pair_notes, "negotiated": [negotiation.won, negotiation.lost] }));
 
     let mut cut: BTreeSet<usize> = BTreeSet::new();
     if *shove && !failed.is_empty() {

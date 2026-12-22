@@ -92,6 +92,10 @@ impl Pass<'_> {
                 return Ok((read.unjoined == 0 && read.dangling_removed == 0 && !self.job.cancelled()).then_some(trial));
             }
             let Some((filled, nets)) = self.fills.severed.take() else { break };
+            if let Some(entry) = super::rejoin::stitch(self.plan, self.base, self.inputs, &trial, &filled, &nets, self.rules, self.job)? {
+                trial.push(entry);
+                continue;
+            }
             let data = ConnectivityData::build(&mut filled.clone());
             let mut edges: Vec<Connection> = data.unconnected_edges().iter().filter(|edge| nets.contains(&edge.net)).filter_map(|edge| ends(&filled, &data, edge)).collect();
             edges.retain(|c| tried.insert((c.net, c.from.x, c.from.y, c.to.x, c.to.y)));

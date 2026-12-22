@@ -1,13 +1,14 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::{CommandError, Entry, Job, Plan, RouterInputs, Spec};
-use crate::core::pcb_route_limits::{CopperIds, ViaBan, apart, written};
+use super::{CommandError, Connection, Entry, FieldStats, Job, Layers, Plan, PnsMode, RouterInputs, Spec, Worlds, layers_of, try_connection};
+use crate::core::pcb_route_limits::{CopperIds, ViaBan, apart, replaced, written};
+use crate::kiid::Kiid;
 use crate::core::pcb_route_verify::board_with;
 use crate::geom::V2;
 use crate::pcb::board::Board;
-use crate::pcb::board_connected_item::Item;
+use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::connectivity::items::ZoneLayer;
 use crate::pcb::layer::{B_CU, F_CU, PcbLayerId};
@@ -28,6 +29,7 @@ struct Island {
 
 struct Cluster {
     pads: Vec<V2>,
+    anchors: Vec<(ItemRef, V2)>,
     islands: Vec<Island>,
     size: usize,
 }
@@ -39,7 +41,7 @@ fn clusters(board: &Board, data: &ConnectivityData, net: i32) -> Vec<Cluster> {
         .iter()
         .filter(|cluster| cluster.origin_net() == net)
         .map(|cluster| {
-            let mut found = Cluster { pads: Vec::new(), islands: Vec::new(), size: cluster.size() };
+            let mut found = Cluster { pads: Vec::new(), anchors: Vec::new(), islands: Vec::new(), size: cluster.size() };
             for &id in cluster.items() {
                 let item = &items[id];
                 if !item.valid() {
@@ -47,10 +49,18 @@ fn clusters(board: &Board, data: &ConnectivityData, net: i32) -> Vec<Cluster> {
                 }
                 if let Some(fill) = &item.zone {
                     found.islands.push(Island { layer: item.board_layer(), fill: fill.clone() });
-                } else if let Item::Pad(pad) = board.item(item.parent) {
-                    found.pads.push(pad.pos);
+                    continue;
+                }
+                match board.item(item.parent) {
+                    Item::Pad(pad) => {
+                        found.pads.push(pad.pos);
+                        found.anchors.push((item.parent, pad.pos));
+                    }
+                    Item::Via(via) => found.anchors.push((item.parent, via.pos)),
+                    _ => {}
                 }
             }
+            found.anchors.sort_by_key(|&(_, at)| (at.x, at.y));
             found
         })
         .filter(|cluster| !cluster.pads.is_empty())
@@ -120,6 +130,7 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
     let mut placed: Vec<BoardChange> = Vec::new();
     let mut ids = CopperIds::new(&board, log.iter().flat_map(|entry| &entry.changes));
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut wanted: Vec<Connection> = Vec::new();
     for &net in nets {
         let mut found = clusters(filled, &data, net);
         found.sort_by_key(|cluster| std::cmp::Reverse((cluster.pads.len(), cluster.size)));
@@ -148,12 +159,42 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
             });
             let Some(at) = site else {
                 *tally.entry(if orphan.islands.is_empty() { "no_island" } else { "no_site" }).or_default() += 1;
+                let ends = orphan.anchors.iter().flat_map(|&from| main.anchors.iter().map(move |&to| (apart(from.1, to.1) as i64, from, to)));
+                if let Some((length, from, to)) = ends.min_by_key(|&(length, from, to)| (length, from.1.x, from.1.y, to.1.x, to.1.y)) {
+                    wanted.push(Connection { net, source: from.0, target: to.0, from: from.1, to: to.1, length });
+                }
                 continue;
             };
             *tally.entry("placed").or_default() += 1;
             let mut item = BoardTrack::Via(through(at, net, diameter, drill));
             ids.assign(&mut item);
             placed.push(BoardChange::Add { item, group: None });
+        }
+    }
+    if !wanted.is_empty() && !job.cancelled() {
+        wanted.sort_by_key(|c| (c.length, c.net, c.from.x, c.from.y, c.to.x, c.to.y));
+        let world = plan.world_board(&board);
+        let mut worlds = Worlds::new(tool, inputs, world, job);
+        worlds.rules = Some(rules);
+        worlds.keep(&placed).map_err(CommandError::Refused)?;
+        let mut stats = FieldStats::default();
+        let protected: BTreeSet<Kiid> = base.tracks.iter().filter(|track| !plan.movable(base, track)).map(BoardTrack::uuid).collect();
+        for connection in &wanted {
+            if job.cancelled() {
+                break;
+            }
+            let layers = Layers { source: layers_of(&board, connection.source), target: layers_of(&board, connection.target), middle: plan.searched_layers().to_vec(), planes: plan.planes().to_vec(), vias: plan.vias, bias: None, avoid_pour: None };
+            match try_connection(&mut worlds, &board, connection, &layers, plan, PnsMode::Walkaround, &mut stats) {
+                Ok(changes) if changes.iter().filter_map(replaced).any(|id| protected.contains(&id)) => {
+                    worlds.forget(&changes).map_err(CommandError::Refused)?;
+                    *tally.entry("protected").or_default() += 1;
+                }
+                Ok(changes) => {
+                    *tally.entry("joined").or_default() += 1;
+                    placed.extend(changes);
+                }
+                Err(_) => *tally.entry("no_path").or_default() += 1,
+            }
         }
     }
     eprintln!("REJOIN nets {:?} {:?}", nets.iter().map(|&net| filled.net_name(net)).collect::<Vec<_>>(), tally);
@@ -164,9 +205,6 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
 }
 
 pub(in crate::core) fn zones_of(board: &Board, log: &[Entry]) -> Vec<u32> {
-    let nets: Vec<i32> = log.iter().filter(|entry| entry.of.is_empty()).flat_map(|entry| entry.changes.iter().filter_map(written)).filter_map(|item| match item {
-        BoardTrack::Via(via) => Some(via.net),
-        BoardTrack::Track(_) => None,
-    }).collect();
+    let nets: Vec<i32> = log.iter().filter(|entry| entry.of.is_empty()).flat_map(|entry| entry.changes.iter().filter_map(written)).map(BoardTrack::net).collect();
     board.zones.iter().enumerate().filter(|(_, zone)| nets.contains(&zone.net) && !zone.is_rule_area).map(|(index, _)| index as u32).collect()
 }
