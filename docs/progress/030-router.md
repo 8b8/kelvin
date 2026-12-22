@@ -107,3 +107,17 @@ Reused: the field search and its tile store, `Worlds` (rebuild), `try_connection
 Pillar 1 carries 17 of the 29 open connections. If stitching vias cannot be placed for most cut islands (no overlap with room for a via, or the check then refuses them), pours must be avoided in the search instead and the plan changes. Run: `rejoin` on mixer and stickhub against the same commit without it, both release builds. Kill if fewer than half of the pour splits close or if a new KiCad DRC error appears.
 
 Pillar 2 is judged next on stickhub: of its 8 blocked connections, how many route on the board without this run's copper (the reroute pass's `alone` search already does that search; I log its answer).
+
+### Results (release builds on seat-router, `~/kelvin-build/030/router/<exe>-<run>/`)
+
+| exe | commit | mixer | stickhub |
+|---|---|---|---|
+| r0 | d18d889a22 | 0.936, 11 open (8 split, 3 thermal), drc_new 0, 326 s, 1,103 laid | 0.852, 19 open (9 split, 7 channel), drc_new 0, 463 s, 894 laid |
+| r1 rejoin by via | 5dba800dbd | **0.983**, 3 open (thermals), drc_new 0, 169 s, 695 laid | 0.828, 22 open, drc_new 0 |
+| r2 + negotiation | a18c676930 minus track rejoin | 0.983, drc_new 0, 134 s | 0.875, 16 open (7 split), drc_new 0, 1,434 laid |
+
+- Kill experiment: passed. On mixer all 8 pour splits closed with a via each. The plan stays.
+- Stickhub: most cut-off GND pieces have no spot where a via fits inside both fills (REJOIN tallies: `no_site` 10 of 12 in one pass). A partial rejoin is not enough, because the next check falls back to the bisection. Then the pieces get a track from the nearest pad or via of the piece to the nearest one of the main part (r3, a18c676930). The r3 tallies so far: about a third join, and most of the rest find no path.
+- Negotiation won 1 and lost 1 on stickhub and did nothing on mixer. Stickhub's blocked channels still fell from 10 to 1 between r1 and r2, so most of that change is the rejoin entries taking a different course, not the negotiation.
+- Thermals: KiCad does not count spokes into an island that has only one connection (`single_connection_outlines`, message "spokes connected to isolated island"). r4 (85320f0b26) places a via that ties such an island to a pour island of the same net on the other layer that has more than one connection.
+- Mixer at 0.884 on main against 0.948 in December: the 11 connections of the gap are the 11 starved-thermal refusals. These came in with a19574c2bf (2026-12-12, "reject new via and thermal faults after refill"), after the December comparison tree 6062c23fd. The drc_new of December was 2, not 11. Not proven by a run of the December tree.
