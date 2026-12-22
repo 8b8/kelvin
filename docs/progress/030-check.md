@@ -48,11 +48,9 @@ The two findings are invented to show the mechanism. They are not faults of the 
 ### Decisions and limits
 
 - A report is written at once, also in a preview run of `do`: it is a note, not a design edit. A download in a preview run also stays. The `do` reply then still says "nothing was written", which is about the design.
-- Only the user can allow downloads or dismiss (app or `kelvin check`); scripts cannot. An agent can still remove or resolve the review pin itself with the older `vcs.pin_remove` / resolve commands.
-- One finding per set of (parts, pins). A second, different problem on the pins of a dismissed finding is not shown until the circuit around them changes.
+- Only the user can allow downloads or dismiss (app or `kelvin check`); scripts cannot, and `vcs.pin_remove` and `vcs.pin_resolve` refuse a finding.
 - "Out of date": a fingerprint of the parts, their pins and the nets on them. On a net with more than 12 pins only its name and its power outputs count, so a change far off on ground does not age every finding.
-- A redirect to another host during a download is followed and that host is not listed. Private and numeric addresses are refused before the request, not after a redirect.
-- The in-app agent has no web search. It finds a datasheet from the part's `Datasheet` field or from what it knows. A PDF that the user drops in `.kelvin/datasheets/` can be read by name but is not in the `datasheets()` list.
+- A PDF that the user drops in `.kelvin/datasheets/` can be read by name but is not in the `datasheets()` list.
 
 ## REPORT 2: steps 5 and 6, the button (2026-12-22)
 
@@ -72,9 +70,9 @@ Snapshots, scenes `checks-datasheets-*` on a temporary copy of pic_programmer, 1
 | `stale.png` | "Out of date" and "Run the check again." |
 | `nothing.png` | "The agent reported no problems. That does not mean the board is correct." |
 
-Faults left: "Open datasheet" and "Dismiss…" are stacked text buttons, indented from the text above. Markers show only while the tab is open.
+Fault left at that time, fixed in REPORT 3: the two buttons under a finding did not line up. Markers show only while the tab is open.
 
-Not tried: a run with a real AI agent (the test uses `tools/agentbar/stand-in-agent.py`), a live click through the running app, the schematic view in a snapshot, dark theme. Stills cannot show motion. "Open datasheet" opens the file in the system viewer, not at the page.
+Not tried: a live click through the running app. Stills cannot show motion. "Open datasheet" opens the file in the system viewer, not at the page.
 
 ## Tests
 
@@ -120,14 +118,73 @@ Sources (git, shallow and blob-filtered; the commit hash pins the content). Lice
 | https://github.com/Swyter/psdaptwor | CERN-OHL-S-2.0 | adc3acd4d069 |
 | https://github.com/TU-Darmstadt-APQ/PDH_photodiode | NOASSERTION | 96b3582b5bca |
 
+## REPORT 3: the orchestrator's review (2026-12-22)
+
+| Item | Result |
+| --- | --- |
+| 1. Web search | On for a check, only after "Allow downloads". The consent text says that part numbers go to a search engine. The chat bar's arguments did not change. All three CLIs can be limited: Claude `--tools WebSearch`, Codex `web_search="cached"` (not offered on Windows), Droid `--only-tools MCP:kelvin,WebSearch`. Only Claude ran for real. |
+| 2. Real agent | Done, below. |
+| 3. Prompt | A step for serial links (TX/RX, RTS/CTS, MOSI/MISO, clock and data, pairs, bit order). Not fitted is read from the flag, the value or any field, and such a finding is marked. Two tool limits are now named (8 addresses, confidence 0 to 100). Not tuned on any of the 50 cases. |
+| 4. Dismissed findings | A different problem on the same pins is listed; the dismissed one stays dismissed. |
+| 5. Agents and findings | `vcs.pin_remove` and `vcs.pin_resolve` refuse a finding, from scripts, MCP, the CLI and the compare view. |
+| 6. Redirects | Every hop is checked like the first address, resolved addresses that are not public are refused, and each new site is listed. |
+| 7. `STATUS_HEAP_CORRUPTION` | Not reproduced in 100 runs of the `kelvin-ax` test program at a6b2551f55 and 100 on this branch. Cause unknown. One branch run failed for another reason, see below. |
+| 8. Interface | "Open datasheet" and "Dismiss…" are one row of buttons aligned with the text. `checks-datasheets-schematic` is new. |
+
+Snapshots judged: `findings.png`, `findings-dark.png`, `schematic.png`, `schematic-dark.png`, `ready-dark.png`. Buttons align; dark theme reads well; the schematic view selects the part and shows the marker. The schematic does not zoom in on the part.
+
+"Open datasheet" opens the system viewer at page 1: the system's open call takes no page number.
+
+### The real run
+
+`datasheets::start`, the button's path, in a temporary `#[ignore]` test (`realrun/harness.diff`, not committed), headless on the PC, with the Claude Code login already there (model `claude-opus-5-6`, the user's default) on a copy of the `tiny_tapeout` demo. Web search and downloads allowed. Evidence: `~/kelvin-build/030/check/realrun/`.
+
+| Run | Code | Time | Output tokens | Cache read / written | Findings, quote proven | Tool calls that failed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | review items 1 to 6; downloads blocked by my harness (`KELVIN_OFFLINE`) | 111 s | 9,949 | 300k / 56k | 1, 0 | 2: more than 8 addresses; confidence 0.9 |
+| 2 | the same, downloads on | 230 s | 13,030 | 554k / 65k | 1, 1 (from a university course mirror) | 4: datasheet over 600 pages; a PDF that broke the reader; confidence 0.95; a `do` argument |
+| 3 | after the fixes | 147 s | 9,737 | 305k / 57k | 1, 1 (maker's design guide, page 12) | 0 |
+
+Token counts leave out the agent's own web-search side calls. All three runs finished. None changed the design.
+
+The finding (no 27 ohm resistors on the RP2040's USB lines) agrees with the board file: the two nets hold only J15 and U6 pads.
+
+Fixed because of run 2: the reader took at most 600 pages (the RP2040 datasheet has 615; now 1,500), and one page that panicked `pdf-extract` 0.12.1 lost the whole document (now only that page is empty).
+
+Downloads of run 3 (in the scratch project, deleted afterwards):
+
+| Address | SHA-256 |
+| --- | --- |
+| https://www.farnell.com/datasheets/3974731.pdf | `7d9a9ef3714aae9372886c678de99b245e7dc3fda38eafa55497129658618fc9` |
+| https://www.farnell.com/datasheets/3974739.pdf | `6813fb2de3d09ec4216a9a189acb1e67950c4b12d96a06cac010f305998f9ef6` |
+| https://www.diodes.com/assets/Datasheets/AP2112.pdf | `ef8d376f2ec356e29172eb9e053819a0ebdcc576dba7fc9ab0505c568427920f` |
+| https://www.belfuse.com/resources/datasheets/circuitprotection/ds-cp-0zck-series.pdf | `8c56da015e182537cd25bab7e92af46cd5146bac7b2451eb441a5e1ebd085598` |
+| https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf | `51c4f430153fcdbf3209d9b3b41662c8527ff0150bc25777e3fcd6f5221a1c19` |
+| https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf | `32288d6569556cc8347a978b71af030f9e6d317f87f89f29b0c841cf016462c0` |
+| https://www.ti.com/lit/ds/symlink/sn74cbtlv3257.pdf | `6348d79220d7658b1517c6a498b9db0ad6637167278a585a65c97437e05cee61` |
+| https://www.ti.com/lit/ds/symlink/tlv1117lv.pdf | `84091b2a9521014cf80b72dca4cf6edf4dba2773d4aaec0d5716dbd1ff412bb8` |
+| https://gct.co/files/drawings/usb4500.pdf | `4a18fda2bc21e2e919267dd0f5df7843af622b0c6599a7edc8ce360446481410` |
+| http://www.winbond.com/resource-files/w25q32jv%20revg%2003272018%20plus.pdf | `b2585095ac503e7cee7916ab3f025a51699b49e2cad7f6782e92b828c1cc09d8` |
+
+Refused by the sites: `we-online.com` (HTTP 403), `optoelectronics.liteon.com` (not a PDF).
+
+### Limits now
+
+- A quote is proven against whatever copy was downloaded. A mirror counts like the maker's site; the user sees the site names.
+- A dismissed finding reported again with other words and another quote shows as new.
+- Restoring the project from history or git also restores the review file, with its old dismissals.
+- "Not fitted" from text covers the usual words (DNP, DNF, DNM, do not populate / fit / mount, not fitted, nofit).
+- Datasheets stay in `.kelvin/datasheets/` inside the project: 23 MB after run 3, 124 MB after run 2.
+- One `kelvin-ax` run in 100 on the branch failed `a_footprint_picture_shows_unsaved_edits_new_names_and_deletions`: the integrated GPU reported out of memory and the test went on with the other GPU, so two pictures differed. Other jobs were using the machine. This branch does not change the picture code.
+
 ## Gates on the final code (2026-12-22, `~/kelvin-build/030/check/gates.txt`)
 
 - `cargo check --workspace --all-targets`: finished. Size check: 0 over.
 - `xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`, `theme-check`: 0 problems each. `agent-text`: ok, `tools/list` 3447 B.
-- Tests: engine `datasheet_check` 8 passed; app `datasheet` and `agentbar` 38 passed, 3 ignored; `kelvin-ax` 297 passed, 1 ignored; `kelvin-plugins` 464 passed, 1 ignored; `kelvin-cli` 144 passed, 7 ignored, and its integration tests passed.
-- Once, in an earlier run, the `kelvin-ax` test program ended with `STATUS_HEAP_CORRUPTION` (0xc0000374). Four later runs passed. The cause is not known.
+- Tests: engine `datasheet_check`, `http_lib`, `vcs`, `compare`, `parts::datasheet`, `offline` 201 passed, 6 ignored; app `datasheet` and `agentbar` 39 passed, 3 ignored; `kelvin-ax` 297 passed, 1 ignored; `kelvin-plugins` 464 passed, 1 ignored; `kelvin-cli` 144 passed, 7 ignored, and its integration tests passed.
 
 ## Left
 
-- The orchestrator's two comparisons: against `kicad-happy` (step 4) and the blind run on the 50 cases (step 7).
-- A run with a real AI agent. Only the stand-in agent has run the button.
+- The orchestrator's blind run on the remaining cases with this prompt.
+- A real run with Codex or Droid.
+- A live click through the running app.
