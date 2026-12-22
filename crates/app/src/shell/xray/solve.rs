@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::PcbLayerId;
-use kelvin_engine::xray::{Load, Path as Route, PinRef, Report, Setup, ThermalOptions, XrayError, analyze, from_file, guess_setup};
+use kelvin_engine::xray::{DcResult, Path as Route, Report, Setup, Stop, ThermalOptions, Xray, XrayError, from_file, guess_setup};
 
 use super::supply;
 use super::picture::{Picture, board_picture, chip_picture, heat_picture};
@@ -10,6 +10,7 @@ use super::picture::{Picture, board_picture, chip_picture, heat_picture};
 const TEST_AMPS: f64 = 0.1;
 
 pub(super) struct Base {
+    pub xray: Arc<Xray>,
     pub setup: Setup,
     pub report: Report,
     pub volts: Option<Arc<Picture>>,
@@ -61,7 +62,7 @@ pub(super) fn ranked(report: &Report) -> (Vec<usize>, usize) {
     (order, by_design)
 }
 
-pub(super) fn base(board: &Board, stored: Option<&str>) -> Result<Base, Failure> {
+pub(super) fn base(board: &Board, stored: Option<&str>, stop: &Stop) -> Result<Base, Failure> {
     let (setup, rejected) = match stored.map(|text| from_file(text, board)) {
         Some(Ok(setup)) => (setup, None),
         Some(Err(reason)) => (guess_setup(board), Some(reason)),
@@ -71,23 +72,21 @@ pub(super) fn base(board: &Board, stored: Option<&str>) -> Result<Base, Failure>
     supply::add_loads(board, &mut setup);
     let known = measured(&setup);
     let options = ThermalOptions::default();
-    let report = analyze(board, &setup, known.then_some(&options)).map_err(Failure::from)?;
+    let xray = Arc::new(Xray::build(board, &setup, stop).map_err(Failure::from)?);
+    let report = xray.report(known.then_some(&options)).map_err(Failure::from)?;
     let volts = known.then(|| Arc::new(board_picture(&report.dc, &setup)));
     let layer_of = |name: &str| report.dc.layers.iter().find(|field| field.layer == name).map_or(PcbLayerId(0), |field| field.layer_id);
     let heat = report.thermal.as_ref().map(|thermal| Arc::new(heat_picture(thermal, layer_of)));
     let (order, by_design) = ranked(&report);
-    let first = order.first().map(|&at| &report.paths[at]).filter(|_| !known).map(|path| chip(board, &setup, &path.part, &path.net, &path.pins)).transpose()?;
-    Ok(Base { setup, report, volts, heat, first, order, by_design, rejected })
+    let first = order.first().map(|&at| &report.paths[at]).filter(|_| !known).map(|path| chip(&xray, path)).transpose()?;
+    Ok(Base { xray, setup, report, volts, heat, first, order, by_design, rejected })
 }
 
-pub(super) fn chip(board: &Board, setup: &Setup, part: &str, net: &str, pins: &[PinRef]) -> Result<Arc<Picture>, Failure> {
-    let mut one = setup.clone();
-    let amps = TEST_AMPS / pins.len().max(1) as f64;
-    one.loads = pins.iter().map(|pin| Load { pin: pin.clone(), amps, guessed: None, source: String::new() }).collect();
-    let report = analyze(board, &one, None).map_err(Failure::from)?;
-    let picture = chip_picture(&report.dc);
+pub(super) fn chip(xray: &Xray, path: &Route) -> Result<Arc<Picture>, Failure> {
+    let layers = xray.field(path, TEST_AMPS).map_err(Failure::from)?;
+    let picture = chip_picture(&DcResult { layers, ..DcResult::default() });
     if picture.patches.is_empty() {
-        return Err(Failure::Other(format!("No current can reach {part} on {net}: nothing joins it to a supply.")));
+        return Err(Failure::Other(format!("No current can reach {} on {}: nothing joins it to a supply.", path.part, path.net)));
     }
     Ok(Arc::new(picture))
 }

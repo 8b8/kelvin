@@ -165,7 +165,8 @@ pub(super) fn chip_picture(dc: &DcResult) -> Picture {
     let nets = carrying(dc);
     let source = dc.layers.iter().filter(|field| nets.contains(field.net.as_str())).flat_map(|field| field.volts.iter().copied()).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
     let patches = picture_of(dc, &nets, |_, volts| (source - volts) * 1e3);
-    Picture { patches, low: 0.0, high: worst_load(dc), unit: Unit::Millivolts, veiled: false }
+    let high = patches.iter().flat_map(|patch| patch.values.iter().copied()).filter(|value| value.is_finite()).fold(0.0, f64::max);
+    Picture { patches, low: 0.0, high, unit: Unit::Millivolts, veiled: false }
 }
 
 fn root(parents: &mut HashMap<String, String>, net: &str) -> String {

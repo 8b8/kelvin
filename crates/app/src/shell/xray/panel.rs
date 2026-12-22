@@ -270,10 +270,10 @@ fn supplies(s: &State, k: &Kit, c: &Colors) -> El {
     };
     let mut body = col().key("xray-supplies").gap(step::S1);
     if let Some(found) = said(false) {
-        body = body.child(line(format!("Power comes in at {found}."), c));
+        body = body.child(line(format!("Power comes from {found}."), c));
     }
     if let Some(found) = said(true) {
-        body = body.child(state_line(c, hollow(c), &format!("Assumed: power comes in at {found}")));
+        body = body.child(state_line(c, hollow(c), &format!("Assumed: power comes from {found}")));
     }
     body.child(row().child(plain_button(k, "xray-add-supply", "Power comes in somewhere else", |s| s.ask_supply())))
 }

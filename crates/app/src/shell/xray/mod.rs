@@ -24,7 +24,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
-use kelvin_engine::xray::{Path as Route, PinRole};
+use kelvin_engine::xray::{Path as Route, PinRole, Stop};
 use kelvin_render::Handle;
 use rune::TextEdit;
 
@@ -50,6 +50,7 @@ pub struct XrayState {
     open: bool,
     checks_were_open: bool,
     job: Option<Solving>,
+    stop: Stop,
     chip_job: Option<(usize, ChipSolving)>,
     base: Option<Base>,
     chips: HashMap<usize, Result<Arc<Picture>, String>>,
@@ -159,6 +160,7 @@ impl State {
         if !self.xray.open {
             return;
         }
+        self.xray.stop.stop();
         self.xray_unpaint();
         let restore = !self.xray.checks_were_open;
         self.xray = XrayState::default();
@@ -200,10 +202,13 @@ impl State {
         self.xray.chip_job = None;
         self.xray.asking = None;
         self.xray.started = self.ui.now;
+        self.xray.stop.stop();
+        self.xray.stop = Stop::default();
+        let stop = self.xray.stop.clone();
         let (send, receive) = channel();
         let waker = self.waker.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-xray", move || {
-            let solved = answers::stored(project.as_deref(), &board, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, stored.as_deref()));
+            let solved = answers::stored(project.as_deref(), &board, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, stored.as_deref(), &stop));
             let _ = send.send(solved);
             if let Some(waker) = waker {
                 waker();
@@ -213,6 +218,7 @@ impl State {
     }
 
     pub(super) fn stop_xray(&mut self) {
+        self.xray.stop.stop();
         self.xray.job = None;
         self.xray.chip_job = None;
         self.xray.stopped = true;
@@ -232,13 +238,13 @@ impl State {
         if self.xray.measured() || self.xray.chips.contains_key(&index) || self.xray.stale || self.xray.chip_job.as_ref().is_some_and(|(solving, _)| *solving == index) {
             return;
         }
-        let (Some(board), Some(base)) = (self.xray_board(), self.xray.base.as_ref()) else { return };
+        let Some(base) = self.xray.base.as_ref() else { return };
         let Some(route) = base.report.paths.get(index) else { return };
-        let (setup, part, net, pins) = (base.setup.clone(), route.part.clone(), route.net.clone(), route.pins.clone());
+        let (xray, route) = (base.xray.clone(), route.clone());
         let (send, receive) = channel();
         let waker = self.waker.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-xray-chip", move || {
-            let _ = send.send(solve::chip(&board, &setup, &part, &net, &pins));
+            let _ = send.send(solve::chip(&xray, &route));
             if let Some(waker) = waker {
                 waker();
             }

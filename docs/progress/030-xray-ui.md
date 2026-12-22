@@ -25,14 +25,14 @@ Rejected:
 - One colour scale with rising or falling lightness (light: pale yellow to deep purple; dark: purple to bright yellow), so that it reads without colour vision.
 - "Where does power come in?" is a normal first step. Candidates are named on the board and in the panel.
 - Answers go to `.kelvin/xray.json` in the solver's setup format. A saved file that was rejected is copied to `xray.json.old` before it is replaced.
-- Stop drops the result. The solver thread runs on until it ends, because the engine has no cancel.
-- The single-chip solve is in one place, `xray/solve.rs::chip`, ready for `Xray::build` and `field`.
+- Stop asks the engine to stop (`xray::Stop`); the result is dropped.
+- One `Xray` object per run; a chip picture is `Xray::field` on the same mesh (`xray/solve.rs::chip`).
 
 ## Wishes for the solver lane (not done here)
 
 - Guess loads for a supply that the user chose (now `xray/supply.rs` adds 10 mA guesses on the app side).
 - Candidates for "Where does power come in?" (now app-side).
-- Cancel and progress for a long run.
+- Progress for a long run (Stop exists).
 
 ## State
 
