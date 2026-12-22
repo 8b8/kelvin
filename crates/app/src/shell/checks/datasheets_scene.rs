@@ -104,7 +104,7 @@ pub(in crate::shell) fn scene(s: &mut State, name: &str) {
     check_run(s, connected, outcome);
     match name {
         "running" => found(s, 1),
-        "findings" | "unproven" | "stale" => found(s, 3),
+        "findings" | "schematic" | "unproven" | "stale" => found(s, 3),
         _ => {}
     }
     if name == "stale" {
@@ -113,10 +113,13 @@ pub(in crate::shell) fn scene(s: &mut State, name: &str) {
     s.ui.checks_open = true;
     super::datasheets::show(s);
     let wanted = match name {
-        "findings" | "stale" => Some(0),
+        "findings" | "schematic" | "stale" => Some(0),
         "unproven" => Some(2),
         _ => None,
     };
+    if name == "schematic" {
+        s.set_view(View::Schematic);
+    }
     if let Some(index) = wanted {
         super::datasheets::choose(s, index);
     }

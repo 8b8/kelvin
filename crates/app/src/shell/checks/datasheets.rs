@@ -210,16 +210,18 @@ fn finding_row(s: &State, c: &Colors, entry: &Listed) -> El {
         )
 }
 
-fn dismiss_block(s: &State, k: &Kit) -> El {
+fn actions(s: &State, k: &Kit, entry: &Listed) -> El {
+    let button = |words: &str| Button::new(words.to_owned()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular);
+    let mut buttons = row().gap(step::S1);
+    if !entry.finding.datasheet.is_empty() {
+        let name = entry.finding.datasheet.clone();
+        buttons = buttons.child(button("Open datasheet").on_press(move |s: &mut State| open_datasheet(s, &name)).build(k).key("datasheet-open"));
+    }
+    if entry.dismissed {
+        return buttons;
+    }
     let Some(edit) = s.checks.datasheets.dismissing.as_ref() else {
-        return row().child(
-            Button::new("Dismiss\u{2026}")
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Regular)
-                .on_press(|s: &mut State| s.checks.datasheets.dismissing = Some(TextEdit::new("")))
-                .build(k)
-                .key("datasheet-dismiss"),
-        );
+        return buttons.child(button("Dismiss\u{2026}").on_press(|s: &mut State| s.checks.datasheets.dismissing = Some(TextEdit::new(""))).build(k).key("datasheet-dismiss"));
     };
     let field = TextInput::new(edit)
         .placeholder("Why is this not a problem?")
@@ -239,7 +241,7 @@ fn dismiss_block(s: &State, k: &Kit) -> El {
         .autofocus();
     let keep = Button::new("Dismiss").control_size(ControlSize::Regular).disabled(edit.text.trim().is_empty()).on_press(dismiss).build(k).key("datasheet-reason-keep");
     let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.checks.datasheets.dismissing = None).build(k).key("datasheet-reason-cancel");
-    col().gap(step::S1H).child(field).child(row().gap(step::S1).child(keep).child(cancel))
+    col().gap(step::S1H).child(buttons).child(field).child(row().gap(step::S1).child(keep).child(cancel))
 }
 
 fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
@@ -259,7 +261,6 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
             Some(page) => format!("{}, page {page}", finding.datasheet),
             None => finding.datasheet.clone(),
         };
-        let name = finding.datasheet.clone();
         let mut proof = col().gap(step::S1).child(title("Datasheet")).child(line(c, "datasheet-place", place, true));
         if !finding.quote.is_empty() {
             proof = proof.child(
@@ -268,13 +269,12 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
                     .child(line(c, "datasheet-quote", format!("\u{201c}{}\u{201d}", finding.quote), false).min_w(0.0).shrink()),
             );
         }
-        let open = Button::new("Open datasheet").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(move |s: &mut State| open_datasheet(s, &name)).build(k).key("datasheet-open");
-        block = block.child(proof.child(row().child(open)));
+        block = block.child(proof);
     }
-    match &finding.reason {
-        Some(reason) if entry.dismissed => block.child(line(c, "datasheet-reason-given", format!("Dismissed: {reason}"), true)),
-        _ => block.child(dismiss_block(s, k)),
+    if let Some(reason) = finding.reason.as_ref().filter(|_| entry.dismissed) {
+        block = block.child(line(c, "datasheet-reason-given", format!("Dismissed: {reason}"), true));
     }
+    block.child(actions(s, k, entry))
 }
 
 fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
