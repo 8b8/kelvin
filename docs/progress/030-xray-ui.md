@@ -34,6 +34,26 @@ Rejected:
 - Candidates for "Where does power come in?" (now app-side).
 - Progress for a long run (Stop exists).
 
-## State
+## State (step 6, waiting for the reader's verdict)
 
-Work in progress. Snapshots, tests, frame times and gates are not finished.
+Done: X-ray view in the app, merged solver object `0db43d6668` (not the branch head), supply question, currents and resistances answered in place, Stop, out of date, unfilled zones, light and dark.
+
+Checks on `seat-app5`: `cargo check --workspace --all-targets`, xtask comments, dead-pub, dup-fn, swallow, test-bar, theme-check all pass; size check 0 over; app tests `xray` 5 pass, engine `--lib xray` 10 pass. Each new test was seen failing with its code broken.
+
+Evidence: `~/kelvin-build/030/xray-ui/*.png`. `answered.png` comes from scripted clicks and typing on a copy of pic_programmer: 5 V typed, saved to `.kelvin/xray.json`, the `.kicad_pcb`, `.kicad_pro` and `.kicad_sch` compare equal to the originals.
+
+Frame time, debug build, RTX 4070 Ti, pan script on Glasgow, p50 per frame: without X-ray 19.7 and 25.8 ms, one chip's path 22.9 and 23.6 ms, whole board 15.8 and 21.7 ms. Run-to-run noise is larger than any difference. Scene GPU time stays under 0.4 ms p95 in all three (first measurement). On the Intel UHD 770 the whole-board picture cost 10 ms p95 of GPU time against 1.4 ms without X-ray.
+
+## Left
+
+- Step 7, colours on the 3D board: not before the verdict.
+- The camera does not allow for the panel: at fit zoom the right part of the board, and paths that run there, are under it.
+- With one series resistor taking most of a path's loss, the copper after it is one dark colour; the picture does not show where along the copper the rest is lost. Hover gives the value.
+- On pic_programmer the engine's guessed supplies are doubtful (a PIC socket, a 7805 output at 3.3 V). The panel marks them "Assumed"; the solver lane is working on this.
+- At the narrowest point the name pill and the chip pill can cover the ring.
+
+## Not proven
+
+- No person has used it: hover readout, Esc, the chip's close button, Stop, "Open datasheet", "Fill zones", clicking copper to select a row, and typing a current are not exercised in a run (only the supply answer is).
+- Very large boards (over 600 footprints) and release-build timings of the view.
+- Whether a newcomer finds the worst spot within a minute.

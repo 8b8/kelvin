@@ -418,7 +418,7 @@ impl State {
         let Some(volts) = self.xray.fields.get(&format!("volts-{index}")).and_then(|field| answers::number(&field.text)) else {
             return self.refuse("Type how many volts come in, above zero.");
         };
-        let known = self.xray.base.as_ref().map(|base| base.setup.clone());
+        let known = self.xray.base.take().map(|base| base.setup);
         self.xray.refused = None;
         self.xray.fields.remove(&format!("volts-{index}"));
         self.run_xray_saving(Some(Box::new(move |board, stored| {
