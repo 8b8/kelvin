@@ -94,3 +94,19 @@ fn a_saved_file_that_was_rejected_is_copied_aside_before_it_is_replaced() {
     assert_eq!(std::fs::read_to_string(&file).expect("new file"), written);
     std::fs::remove_dir_all(&project).expect("cleanup");
 }
+
+#[test]
+fn every_triangle_of_a_large_patch_is_found_at_its_middle() {
+    let cells = 100;
+    let mut field = triangle("A", [1.0; 3]);
+    field.points = (0..=cells).flat_map(|row| (0..=cells).map(move |column| [column * 997, row * 1013])).collect();
+    field.triangles = (0..cells * cells).map(|cell| cell + cell / cells).flat_map(|at| [[at, at + 1, at + cells + 2], [at, at + cells + 2, at + cells + 1]]).map(|t| t.map(|corner| corner as u32)).collect();
+    field.volts = vec![1.0; field.points.len()];
+    let dc = DcResult { layers: vec![field], pins: vec![pin("J1", "1", "A", PinRole::Supply, 3.0, None)], ..DcResult::default() };
+    let picture = board_picture(&dc, &Setup::default());
+    let patch = &picture.patches[0];
+    for corners in &patch.triangles {
+        let middle = [0, 1].map(|axis| corners.iter().map(|&corner| f64::from(patch.points[corner as usize][axis])).sum::<f64>() / 3.0);
+        assert!(picture.value_at(middle, F_CU).is_some(), "nothing found at {middle:?}");
+    }
+}

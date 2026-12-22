@@ -5,6 +5,7 @@ use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::xray::{DcResult, PinRole, Setup, ThermalOptions, ThermalResult};
 
 const CARRIES: f64 = 1e-4;
+const BUCKETS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Unit {
@@ -34,6 +35,7 @@ pub(super) struct Patch {
     pub triangles: Vec<[u32; 3]>,
     pub values: Vec<f64>,
     pub bounds: [i32; 4],
+    buckets: Vec<Vec<u32>>,
 }
 
 impl Patch {
@@ -42,7 +44,25 @@ impl Patch {
         for &[x, y] in &points {
             bounds = [bounds[0].min(x), bounds[1].min(y), bounds[2].max(x), bounds[3].max(y)];
         }
-        Patch { layer, layer_name, net, points, triangles, values, bounds }
+        let mut patch = Patch { layer, layer_name, net, points, triangles, values, bounds, buckets: vec![Vec::new(); BUCKETS * BUCKETS] };
+        for (index, triangle) in patch.triangles.iter().enumerate() {
+            let corners = triangle.map(|corner| patch.points[corner as usize]);
+            let [columns, rows] = [0, 1].map(|axis| {
+                let ends = corners.map(|corner| patch.bucket(axis, f64::from(corner[axis])));
+                ends[0].min(ends[1]).min(ends[2])..=ends[0].max(ends[1]).max(ends[2])
+            });
+            for row in rows {
+                for column in columns.clone() {
+                    patch.buckets[row * BUCKETS + column].push(index as u32);
+                }
+            }
+        }
+        patch
+    }
+
+    fn bucket(&self, axis: usize, at: f64) -> usize {
+        let (low, high) = (f64::from(self.bounds[axis]), f64::from(self.bounds[axis + 2]));
+        (((at - low) / (high - low).max(1.0) * BUCKETS as f64).max(0.0) as usize).min(BUCKETS - 1)
     }
 
     fn value_at(&self, at: [f64; 2]) -> Option<f64> {
@@ -50,7 +70,8 @@ impl Patch {
         if at[0] < x0 || at[0] > x1 || at[1] < y0 || at[1] > y1 {
             return None;
         }
-        self.triangles.iter().find_map(|corners| {
+        self.buckets[self.bucket(1, at[1]) * BUCKETS + self.bucket(0, at[0])].iter().find_map(|&index| {
+            let corners = &self.triangles[index as usize];
             let [a, b, c] = corners.map(|index| self.points[index as usize].map(f64::from));
             let twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
             if twice == 0.0 {
