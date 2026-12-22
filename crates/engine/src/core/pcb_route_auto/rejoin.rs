@@ -12,7 +12,7 @@ use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::connectivity::items::{CnItem, ZoneLayer};
 use crate::pcb::layer::{B_CU, F_CU, PcbLayerId};
-use crate::pcb::track::{BoardTrack, Via};
+use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::router::pns_kicad_iface::{BoardChange, net_handle};
 use crate::router::router_tool::RouterTool;
 
@@ -21,6 +21,7 @@ const NEAR_REACH: i32 = 8_000_000;
 const FAR_STEP: i32 = 400_000;
 const FAR_SITES: i64 = 250_000;
 const MARGIN: i32 = 20_000;
+const STUB_REACH: i32 = 2_000_000;
 const RING: [(f64, f64); 8] = [(1.0, 0.0), (0.7071, 0.7071), (0.0, 1.0), (-0.7071, 0.7071), (-1.0, 0.0), (-0.7071, -0.7071), (0.0, -1.0), (0.7071, -0.7071)];
 
 struct Island {
@@ -119,7 +120,7 @@ fn through(at: V2, net: i32, diameter: i32, drill: i32) -> Via {
 }
 
 struct Placer<'a> {
-    board: Board,
+    board: &'a Board,
     log: &'a [Entry],
     tool: RouterTool,
     gap: i32,
@@ -128,41 +129,96 @@ struct Placer<'a> {
     rules: &'a RefCell<Spec>,
 }
 
+struct Room<'b> {
+    ban: ViaBan<'b>,
+    taken: Vec<V2>,
+    diameter: i32,
+    drill: i32,
+}
+
 impl<'a> Placer<'a> {
-    fn new(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &'a [Entry], rules: &'a RefCell<Spec>) -> Result<Placer<'a>, CommandError> {
-        let board = board_with(base, log);
-        let mut tool = inputs.build(&plan.world_board(&board))?;
+    fn new(plan: &Plan, board: &'a Board, inputs: &RouterInputs, log: &'a [Entry], rules: &'a RefCell<Spec>) -> Result<Placer<'a>, CommandError> {
+        let mut tool = inputs.build(&plan.world_board(board))?;
         tool.use_command_settings();
         let gap = tool.hole_to_hole_min();
-        let ids = CopperIds::new(&board, log.iter().flat_map(|entry| &entry.changes));
+        let ids = CopperIds::new(board, log.iter().flat_map(|entry| &entry.changes));
         Ok(Placer { board, log, tool, gap, ids, placed: Vec::new(), rules })
+    }
+
+    fn room(&self, diameter: i32, drill: i32) -> Room<'a> {
+        let laid: Vec<BoardChange> = self.log.iter().flat_map(|entry| entry.changes.iter().cloned()).chain(self.placed.iter().cloned()).collect();
+        let taken = self.placed.iter().filter_map(written).filter_map(|item| match item {
+            BoardTrack::Via(via) => Some(via.pos),
+            BoardTrack::Track(_) => None,
+        }).collect();
+        Room { ban: ViaBan::of(self.board, &laid, diameter, drill, self.gap), taken, diameter, drill }
+    }
+
+    fn fits(&mut self, room: &Room, net: i32, at: V2) -> bool {
+        room.ban.clear(at)
+            && room.taken.iter().all(|&other| apart(at, other) >= f64::from(room.diameter + self.gap))
+            && self.rules.borrow_mut().allows_via(net, at)
+            && self.tool.via_free(at, net_handle(net), room.diameter, room.drill)
+    }
+
+    fn add(&mut self, mut item: BoardTrack) {
+        self.ids.assign(&mut item);
+        self.placed.push(BoardChange::Add { item, group: None });
     }
 
     fn via(&mut self, net: i32, layer: PcbLayerId, near: &[V2], lows: &[Island], highs: &[Island]) -> bool {
         let Some(&first) = near.first() else { return false };
         let sizes = self.rules.borrow_mut().sizes(net, layer, first);
-        let (diameter, drill, gap) = (sizes.via_diameter, sizes.via_drill, self.gap);
-        let radius = diameter / 2 + MARGIN;
-        let laid: Vec<BoardChange> = self.log.iter().flat_map(|entry| entry.changes.iter().cloned()).chain(self.placed.iter().cloned()).collect();
-        let ban = ViaBan::of(&self.board, &laid, diameter, drill, gap);
-        let taken: Vec<V2> = self.placed.iter().filter_map(written).filter_map(|item| match item {
-            BoardTrack::Via(via) => Some(via.pos),
-            BoardTrack::Track(_) => None,
-        }).collect();
+        let room = self.room(sizes.via_diameter, sizes.via_drill);
+        let radius = room.diameter / 2 + MARGIN;
         let site = sites(near, lows, highs).into_iter().map(|(_, at)| at).find(|&at| {
             lows.iter().any(|low| highs.iter().any(|high| high.layer != low.layer && inside(&low.fill, at, radius) && inside(&high.fill, at, radius)))
-                && ban.clear(at)
-                && taken.iter().all(|&other| apart(at, other) >= f64::from(diameter + gap))
-                && self.rules.borrow_mut().allows_via(net, at)
-                && self.tool.via_free(at, net_handle(net), diameter, drill)
+                && self.fits(&room, net, at)
         });
         let Some(at) = site else { return false };
-        let mut item = BoardTrack::Via(through(at, net, diameter, drill));
-        self.ids.assign(&mut item);
-        self.placed.push(BoardChange::Add { item, group: None });
+        self.add(BoardTrack::Via(through(at, net, room.diameter, room.drill)));
         true
     }
 
+    fn stub(&mut self, plan: &Plan, net: i32, anchors: &[(ItemRef, V2)], highs: &[Island]) -> bool {
+        let steps = STUB_REACH / NEAR_STEP;
+        let mut tries: Vec<(i64, V2, V2, PcbLayerId)> = Vec::new();
+        for &(item, from) in anchors {
+            for layer in layers_of(self.board, item).into_iter().filter(|layer| plan.searched_layers().contains(layer)) {
+                for dx in -steps..=steps {
+                    for dy in -steps..=steps {
+                        let at = V2::new(from.x + dx * NEAR_STEP, from.y + dy * NEAR_STEP);
+                        let length = apart(at, from) as i64;
+                        if length > 0 && length <= i64::from(STUB_REACH) {
+                            tries.push((length, from, at, layer));
+                        }
+                    }
+                }
+            }
+        }
+        tries.sort_unstable_by_key(|&(length, from, at, layer)| (length, from.x, from.y, at.x, at.y, layer.0));
+        let mut rooms: BTreeMap<(i32, i32), Room<'a>> = BTreeMap::new();
+        for (_, from, at, layer) in tries {
+            let sizes = self.rules.borrow_mut().sizes(net, layer, from);
+            let flat = highs.iter().any(|high| high.layer == layer && inside(&high.fill, at, sizes.width / 2 + MARGIN));
+            let down = !flat && highs.iter().any(|high| high.layer != layer && inside(&high.fill, at, sizes.via_diameter / 2 + MARGIN));
+            if !(flat || down) || !self.tool.segment_free(from, at, layer, net_handle(net), sizes.width) {
+                continue;
+            }
+            if down {
+                let room = rooms.entry((sizes.via_diameter, sizes.via_drill)).or_insert_with(|| self.room(sizes.via_diameter, sizes.via_drill));
+                if !self.fits(room, net, at) {
+                    continue;
+                }
+            }
+            self.add(BoardTrack::Track(Track { start: from, mid: None, end: at, width: sizes.width, layer, has_solder_mask: false, local_solder_mask_margin: None, net, locked: false, uuid: Kiid::NIL }));
+            if down {
+                self.add(BoardTrack::Via(through(at, net, sizes.via_diameter, sizes.via_drill)));
+            }
+            return true;
+        }
+        false
+    }
 }
 
 fn entry(placed: Vec<BoardChange>) -> Option<Entry> {
@@ -175,7 +231,8 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
         return Ok(None);
     }
     let data = ConnectivityData::build(&mut filled.clone());
-    let mut placer = Placer::new(plan, base, inputs, log, rules)?;
+    let board = board_with(base, log);
+    let mut placer = Placer::new(plan, &board, inputs, log, rules)?;
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
     let mut wanted: Vec<Connection> = Vec::new();
     for &net in nets {
@@ -191,6 +248,10 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
                 *tally.entry("placed").or_default() += 1;
                 continue;
             }
+            if placer.stub(plan, net, &orphan.anchors, &main.islands) {
+                *tally.entry("stub").or_default() += 1;
+                continue;
+            }
             *tally.entry(if orphan.islands.is_empty() { "no_island" } else { "no_site" }).or_default() += 1;
             let ends = orphan.anchors.iter().flat_map(|&from| main.anchors.iter().map(move |&to| (apart(from.1, to.1) as i64, from, to)));
             if let Some((length, from, to)) = ends.min_by_key(|&(length, from, to)| (length, from.1.x, from.1.y, to.1.x, to.1.y)) {
@@ -198,7 +259,7 @@ pub(super) fn stitch(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[En
             }
         }
     }
-    let Placer { board, tool, mut placed, .. } = placer;
+    let Placer { tool, mut placed, .. } = placer;
     if !wanted.is_empty() && !job.cancelled() {
         wanted.sort_by_key(|c| (c.length, c.net, c.from.x, c.from.y, c.to.x, c.to.y));
         let world = plan.world_board(&board);
@@ -258,7 +319,8 @@ fn thermals(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fil
     }
     let data = ConnectivityData::build(&mut filled.clone());
     let items = &data.algo.list.items;
-    let mut placer = Placer::new(plan, base, inputs, log, rules)?;
+    let board = board_with(base, log);
+    let mut placer = Placer::new(plan, &board, inputs, log, rules)?;
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
     for &(at, layer, net) in starved {
         if job.cancelled() {
