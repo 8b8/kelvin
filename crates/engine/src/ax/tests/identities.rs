@@ -41,11 +41,6 @@ fn opened(name: &str, text: &str) -> Engine {
     Engine::open(&file).unwrap()
 }
 
-fn rows(engine: &Engine, query: Value) -> Value {
-    let query: Query = serde_json::from_value(query).unwrap();
-    serde_json::to_value(engine.ax().find(&query).unwrap().rows).unwrap()
-}
-
 #[test]
 fn field_search_lists_board_labels_and_board_text_with_an_identity_for_each_duplicate() {
     let engine = opened("t.kicad_pcb", BOARD);

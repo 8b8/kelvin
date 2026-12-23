@@ -302,6 +302,7 @@ pub(crate) fn prefetch(remote: &mut Remote, calls: Vec<(&str, Value)>) -> Result
 mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::net::{TcpListener, TcpStream};
+    use std::thread::JoinHandle;
 
     use serde_json::{Value, json};
 
@@ -329,27 +330,32 @@ mod tests {
         }
     }
 
-    fn against(app: App, run: impl FnOnce(&mut Remote)) -> Vec<Value> {
+    fn attached(answer: impl Fn(&Value) -> Value + Send + 'static) -> (Remote, JoinHandle<Vec<Value>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let served = std::thread::spawn(move || {
+        let app = std::thread::spawn(move || {
             let (mut connection, _) = listener.accept().unwrap();
             let mut got = Vec::new();
             for line in BufReader::new(connection.try_clone().unwrap()).lines().map_while(Result::ok) {
                 let message: Value = serde_json::from_str(&line).unwrap();
-                if let Some(tool) = message["tool"].as_str() {
-                    writeln!(connection, "{}", answered(tool, &message["args"], app)).unwrap();
-                    got.push(message);
+                if message.get("tool").is_some() {
+                    writeln!(connection, "{}", answer(&message)).unwrap();
                 }
+                got.push(message);
             }
             got
         });
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let mut remote = Remote::join(stream, port, json!({ "hello": "Probe" })).unwrap();
         remote.begin_call();
+        (remote, app)
+    }
+
+    fn against(app: App, run: impl FnOnce(&mut Remote)) -> Vec<Value> {
+        let (mut remote, served) = attached(move |message| answered(message["tool"].as_str().unwrap(), &message["args"], app));
         run(&mut remote);
         drop(remote);
-        served.join().unwrap()
+        served.join().unwrap().into_iter().filter(|message| message.get("tool").is_some()).collect()
     }
 
     fn surface(remote: &mut Remote, name: &str, args: Value) -> Result<ToolOutput, String> {
@@ -383,23 +389,7 @@ mod tests {
 
     #[test]
     fn after_a_cancel_the_same_call_sends_the_app_nothing_more() {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let app = std::thread::spawn(move || {
-            let (mut connection, _) = listener.accept().unwrap();
-            let mut got = Vec::new();
-            for line in BufReader::new(connection.try_clone().unwrap()).lines().map_while(Result::ok) {
-                let message: Value = serde_json::from_str(&line).unwrap();
-                if message.get("tool").is_some() {
-                    writeln!(connection, "{}", json!({ "ok": { "text": "fine", "png_base64": [] } })).unwrap();
-                }
-                got.push(message);
-            }
-            got
-        });
-        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let mut remote = Remote::join(stream, port, json!({ "hello": "Probe" })).unwrap();
-        remote.begin_call();
+        let (mut remote, app) = attached(|_| json!({ "ok": { "text": "fine", "png_base64": [] } }));
         forward(&mut remote, "summary", json!({})).unwrap();
         remote.canceller().expect("an attached session cancels through the app")();
         let refused = forward(&mut remote, "save", json!({})).map(|out| out.text).unwrap_err();

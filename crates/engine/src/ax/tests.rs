@@ -662,15 +662,15 @@ fn shaped(kind: crate::core::ArgKind, n: i64) -> serde_json::Value {
     }
 }
 
-#[test]
-fn every_argument_measured_in_schematic_units_takes_nanometres() {
+type Resolved<'a> = &'a dyn Fn(serde_json::Value) -> Result<serde_json::Value, AxError>;
+
+fn arguments_measured_in(measure: units::Measure, engine: &Engine, check: impl Fn(&str, crate::core::ArgKind, Resolved)) -> Vec<String> {
     use crate::core::{COMMANDS, QUERIES};
-    let engine = Engine::open(&whole_project("pic_programmer")).unwrap();
     let ax = engine.ax();
     let mut seen = Vec::new();
     let defs = COMMANDS.iter().map(|def| (def.name, def.args, true)).chain(QUERIES.iter().map(|def| (def.name, def.args, false)));
     for (name, args, command) in defs {
-        for arg in args.iter().filter(|arg| units::measure(name, arg) == units::Measure::Sch) {
+        for arg in args.iter().filter(|arg| units::measure(name, arg) == measure) {
             let resolved = |given: serde_json::Value| {
                 let given = serde_json::json!({ arg.name: given });
                 match command {
@@ -678,14 +678,25 @@ fn every_argument_measured_in_schematic_units_takes_nanometres() {
                     false => ax.resolve_query(name, &given).map(|args| args[arg.name].clone()),
                 }
             };
-            let mm_1_27 = shaped(arg.kind, mm_to_nm(1.27));
-            assert_eq!(resolved(mm_1_27).unwrap(), shaped(arg.kind, 12_700), "{name}.{}: mm(1.27)", arg.name);
-            assert_eq!(resolved(in_mm(shaped(arg.kind, 1))).unwrap(), shaped(arg.kind, 10_000), "{name}.{}: \"1mm\"", arg.name);
-            let refused = resolved(shaped(arg.kind, 1_270_050)).unwrap_err();
-            assert!(refused.cause.contains("100 nm"), "{name}.{}: {refused:?}", arg.name);
-            seen.push(format!("{name}.{}", arg.name));
+            let shown = format!("{name}.{}", arg.name);
+            check(&shown, arg.kind, &resolved);
+            seen.push(shown);
         }
     }
+    seen
+}
+
+#[test]
+fn every_argument_measured_in_schematic_units_takes_nanometres() {
+    let engine = Engine::open(&whole_project("pic_programmer")).unwrap();
+    let ax = engine.ax();
+    let seen = arguments_measured_in(units::Measure::Sch, &engine, |name, kind, resolved| {
+        let mm_1_27 = shaped(kind, mm_to_nm(1.27));
+        assert_eq!(resolved(mm_1_27).unwrap(), shaped(kind, 12_700), "{name}: mm(1.27)");
+        assert_eq!(resolved(in_mm(shaped(kind, 1))).unwrap(), shaped(kind, 10_000), "{name}: \"1mm\"");
+        let refused = resolved(shaped(kind, 1_270_050)).unwrap_err();
+        assert!(refused.cause.contains("100 nm"), "{name}: {refused:?}");
+    });
     for known in ["schematic_formatting.set.default_text_size", "schematic_formatting.set.connection_grid_size", "schematic.connection_at.at", "schematic.connection_at.slop", "table.edit.border_width", "table.edit.separators_width"] {
         assert!(seen.iter().any(|name| name == known), "{known} is measured in schematic units: {seen:?}");
     }
@@ -707,26 +718,12 @@ fn mm_to_nm(mm: f64) -> i64 {
 
 #[test]
 fn every_argument_stored_in_millimetres_takes_nanometres() {
-    use crate::core::{COMMANDS, QUERIES};
     let engine = Engine::open(&whole_project("pic_programmer")).unwrap();
-    let ax = engine.ax();
-    let mut seen = Vec::new();
-    let defs = COMMANDS.iter().map(|def| (def.name, def.args, true)).chain(QUERIES.iter().map(|def| (def.name, def.args, false)));
-    for (name, args, command) in defs {
-        for arg in args.iter().filter(|arg| units::measure(name, arg) == units::Measure::Mm) {
-            let resolved = |given: serde_json::Value| {
-                let given = serde_json::json!({ arg.name: given });
-                match command {
-                    true => ax.resolve(&[Call { command: name.into(), args: given }]).map(|calls| calls[0].args[arg.name].clone()),
-                    false => ax.resolve_query(name, &given).map(|args| args[arg.name].clone()),
-                }
-            };
-            assert_eq!(resolved(serde_json::json!(mm_to_nm(1.27))).unwrap(), serde_json::json!(1.27), "{name}.{}: mm(1.27)", arg.name);
-            assert_eq!(resolved(serde_json::json!("2.54mm")).unwrap(), serde_json::json!(2.54), "{name}.{}: \"2.54mm\"", arg.name);
-            assert!(resolved(serde_json::json!(1.5)).is_err(), "{name}.{}: a fraction of a nanometre", arg.name);
-            seen.push(format!("{name}.{}", arg.name));
-        }
-    }
+    let seen = arguments_measured_in(units::Measure::Mm, &engine, |name, kind, resolved| {
+        assert_eq!(resolved(serde_json::json!(mm_to_nm(1.27))).unwrap(), serde_json::json!(1.27), "{name}: mm(1.27)");
+        assert_eq!(resolved(serde_json::json!("2.54mm")).unwrap(), serde_json::json!(2.54), "{name}: \"2.54mm\"");
+        assert!(resolved(serde_json::json!(1.5)).is_err(), "{name}: a fraction of a nanometre");
+    });
     for known in ["ds_item.move.dx", "ds_item.move.dy", "ds_item.set_point.x", "ds_item.set_point.y", "board.set_page_settings.width", "schematic.set_page_settings.height"] {
         assert!(seen.iter().any(|name| name == known), "{known} is stored in millimetres: {seen:?}");
     }
@@ -770,16 +767,20 @@ fn drc_status(engine: &Engine) -> Option<(u64, usize, usize)> {
     }
 }
 
+fn draft_that_moves_u1(engine: &mut Engine) -> crate::core::Draft {
+    let moved: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 5_000_000 } }])).unwrap();
+    let mut draft = engine.begin_draft().unwrap();
+    let calls = engine.ax().resolve(&moved).unwrap();
+    engine.extend_draft(&mut draft, &calls).unwrap();
+    draft
+}
+
 #[test]
 fn a_check_inside_a_draft_leaves_the_committed_report_in_place() {
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let committed = checked(&engine, CheckArgs::default());
     let status = drc_status(&engine).expect("the whole-board check gives a status");
-    let moved: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 5_000_000 } }])).unwrap();
-
-    let mut draft = engine.begin_draft().unwrap();
-    let calls = engine.ax().resolve(&moved).unwrap();
-    engine.extend_draft(&mut draft, &calls).unwrap();
+    let draft = draft_that_moves_u1(&mut engine);
     let drafted = checked(&engine, CheckArgs::default());
     assert_ne!(drafted.revision, committed.revision);
     assert_eq!(engine.ax().last_check(Checked::Drc).expect("the draft reads its own report").revision, drafted.revision);
@@ -796,10 +797,7 @@ fn a_check_inside_a_draft_leaves_the_committed_report_in_place() {
 fn a_check_inside_a_draft_that_is_applied_stays_the_report_of_the_applied_design() {
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     checked(&engine, CheckArgs::default());
-    let moved: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 5_000_000 } }])).unwrap();
-    let mut draft = engine.begin_draft().unwrap();
-    let calls = engine.ax().resolve(&moved).unwrap();
-    engine.extend_draft(&mut draft, &calls).unwrap();
+    let draft = draft_that_moves_u1(&mut engine);
     let drafted = checked(&engine, CheckArgs::default());
     engine.commit_draft(draft, "move U1", crate::core::Author::Human);
     assert_eq!(engine.ax().last_check(Checked::Drc).map(|report| report.revision), Some(drafted.revision));
@@ -811,10 +809,7 @@ fn a_scene_built_inside_a_draft_is_not_served_for_the_committed_design() {
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let area = || CheckArgs { parts: vec!["U1".to_owned(), "U2".to_owned()], per_rule: Some(usize::MAX), ..CheckArgs::default() };
     let before = checked(&engine, area());
-    let moved: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 5_000_000 } }])).unwrap();
-    let mut draft = engine.begin_draft().unwrap();
-    let calls = engine.ax().resolve(&moved).unwrap();
-    engine.extend_draft(&mut draft, &calls).unwrap();
+    let draft = draft_that_moves_u1(&mut engine);
     let inside = checked(&engine, area());
     let drafted_revision = engine.revision();
     engine.abort_draft(draft);
@@ -865,9 +860,18 @@ fn shape_cache_release_cases() {
                 assert!(!engine.ax_cache.0.scenes.watching(), "the watcher ends after the release");
                         }),
     ];
-    for (label, case) in cases {
+    run_cases(&cases);
+}
+
+fn run_cases(cases: &[(&str, fn())]) {
+    for &(label, case) in cases {
         if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
             panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
         }
     }
+}
+
+fn rows(engine: &Engine, query: serde_json::Value) -> serde_json::Value {
+    let query: Query = serde_json::from_value(query).unwrap();
+    serde_json::to_value(engine.ax().find(&query).unwrap().rows).unwrap()
 }
