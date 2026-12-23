@@ -190,7 +190,7 @@ mod refdes_tracker_units {
                 }
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]
@@ -251,7 +251,7 @@ mod refdes_tracker_units {
                 assert_eq!(next(&mut restored, &ic, &unused(), &[], 1), 2);
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
 }
@@ -453,7 +453,7 @@ mod issue24314_power_flag_designators {
                 assert!(restored(&serialized).contains("304"));
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

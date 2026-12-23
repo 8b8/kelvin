@@ -286,11 +286,7 @@ fn group_mirror_cases() {
                 assert_eq!((dimension.start, dimension.end), (V2::new(-1_000_000, 0), V2::new(-5_000_000, 0)));
                         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-        }
-    }
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]
@@ -339,11 +335,7 @@ fn expansion_group_cases() {
                 assert_eq!(ids(&result), [SEGMENTS[0], SEGMENTS[2]]);
                         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-        }
-    }
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]
@@ -822,11 +814,7 @@ fn add_zone_settings_cases() {
                 assert_eq!(engine.design().render(DocId::Board), before);
                         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-        }
-    }
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]
@@ -1165,11 +1153,7 @@ fn edit_text_graphics_scope_cases() {
                 assert_eq!(barcode(&engine).0, 1_000_000, "the barcode takes the fab default text height of the board setup");
                         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-        }
-    }
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

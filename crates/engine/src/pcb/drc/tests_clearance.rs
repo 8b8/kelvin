@@ -131,7 +131,7 @@ fn drc_marker_paths_cases() {
             assert!(apart > 0);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]
@@ -571,7 +571,7 @@ fn memoised_clearance_cases() {
             }
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

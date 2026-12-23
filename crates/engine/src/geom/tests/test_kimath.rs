@@ -24,7 +24,7 @@ fn kimath_intercepts_cases() {
     assert!(intercepts_negative_x(145.0, 225.0));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 fn fmix64(mut k: u64) -> u64 {

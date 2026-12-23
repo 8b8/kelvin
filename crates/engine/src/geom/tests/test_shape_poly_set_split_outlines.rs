@@ -35,6 +35,6 @@ fn split_coincident_outlines() {
     assert!(is_poly_set_valid(&poly));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

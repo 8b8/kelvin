@@ -482,7 +482,7 @@ mod tests {
                 assert_eq!((shape.start, shape.end), (v(0, 0), v(1100, 600)));
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

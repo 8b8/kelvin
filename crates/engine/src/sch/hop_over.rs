@@ -118,7 +118,7 @@ mod tests {
                 assert_eq!(build_wire_with_hop_shape(&horizontal, lines.iter(), 100.0), vec![HopPiece::Segment { start: horizontal.start, end: horizontal.end }]);
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
 }

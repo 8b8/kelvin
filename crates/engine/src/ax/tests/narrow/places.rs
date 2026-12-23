@@ -62,7 +62,7 @@ fn places_far_findings_cases() {
                 findings_agree_where_a_finding_stands_far_from_its_item("atk3-beside-field", &board, "(version 1)\n(rule notext (layer \"F.Fab\") (constraint disallow text))\n", &[moves(NEAR_TRACK, "0mm", "0.1mm"), moves(NEAR_TRACK, "0mm", "-0.1mm")]);
                         }),
     ];
-    run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 fn kept_state_agrees(about: &str, engine: &Engine, base: &mut Scene) -> bool {

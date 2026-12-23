@@ -138,7 +138,7 @@ fn rule_editor_generate() {
     assert!(rule2.generate_rule(&context(&rule2)).is_empty());
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn rule_editor_validate() {
     assert!(has_error(&data, "At least one via type must be selected"));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn rule_editor_panel_matcher() {
     assert_eq!(matcher.get_panel_for_constraint(C::TrackWidth), P::RoutingWidth);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -698,7 +698,7 @@ fn rule_editor_loader() {
     assert_eq!(entries[0].panel_type, P::AbsoluteLength);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -881,7 +881,7 @@ fn rule_editor_round_trips() {
     }
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -1019,7 +1019,7 @@ fn rule_editor_saver() {
     assert_eq!(count(&result, "(condition"), 1);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 fn silk_entry(panel_type: P, rule_name: &str, condition: &str, layers: &[i32], value: f64) -> LoadedPanelEntry {

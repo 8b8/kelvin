@@ -157,7 +157,7 @@ fn away_queue_equivalence_cases() {
     assert_eq!(toasts(&burst), toasts(&one), "the toasts");
 }),
     ];
-    crate::shell::test_support::run_cases(cases);
+    crate::test_cases::run_cases(cases);
 }
 #[derive(Clone, Copy, Debug)]
 enum Entry {

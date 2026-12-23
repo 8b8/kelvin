@@ -38,7 +38,7 @@ fn pad_set_size_cases() {
             assert_eq!(pad.size(F_CU), V2::new(mm_to_iu(1.5), mm_to_iu(0.5)));
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

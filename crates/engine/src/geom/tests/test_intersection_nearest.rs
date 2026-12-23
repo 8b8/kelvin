@@ -40,7 +40,7 @@ fn intersections_cases() {
     assert_eq!(sorted_intersections(&a, &b), vec![V2::new(5, 10), V2::new(10, 5)]);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]

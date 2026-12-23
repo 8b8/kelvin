@@ -140,7 +140,7 @@ mod tests {
                 assert_eq!(panel.get_selected_printer_name(), "");
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
 }

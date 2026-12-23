@@ -132,6 +132,6 @@ fn resolve_drivers_qa_cases() {
             assert_eq!(driver_of("sheet_pins", &text), "OUT");
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 

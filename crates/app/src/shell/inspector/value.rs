@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(refusal(&radius, &Value::Int(2_000_000), &error, MM), "Width: Value must be less than or equal to 1.27 mm");
     }),
         ];
-        crate::shell::test_support::run_cases(cases);
+        crate::test_cases::run_cases(cases);
     }
 
 

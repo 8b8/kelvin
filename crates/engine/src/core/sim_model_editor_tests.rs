@@ -239,12 +239,12 @@ fn an_embedded_library_is_read_from_the_session_and_ok_stores_it_in_the_schemati
     assert_eq!(field(&chosen["session"], "Sim.Library").as_deref(), Some("kicad-embed://diodes.lib"));
     assert_eq!(chosen["session"]["embedded"].as_array().unwrap().len(), 1);
     engine.apply_batch(&[Call { command: "sim.set_model".to_string(), args: json!({ "id": R1, "session": chosen["session"] }) }]).unwrap();
-    assert!(engine.design().schematic().embedded_files.0.contains_key("diodes.lib"), "OK embeds the file in the schematic");
+    assert!(engine.design().schematic().embedded_files.contains_key("diodes.lib"), "OK embeds the file in the schematic");
     let reopened = open(&engine, R1);
     assert_eq!(reopened["view"]["library"]["models"], json!(["DMOD", "DFAST"]), "the embedded copy resolves without the file");
     assert_eq!(reopened["view"]["library"]["model"], "DFAST");
     engine.undo().unwrap();
-    assert!(engine.design().schematic().embedded_files.0.is_empty());
+    assert!(engine.design().schematic().embedded_files.is_empty());
 }
 
 #[test]
@@ -295,12 +295,7 @@ fn sim_editor_type_memory() {
     assert_eq!(group_param(&evaluated["view"], "r")["value"], "2.7k");
 }),
     ];
-    for &(label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            let message = payload.downcast_ref::<String>().map(String::as_str).or_else(|| payload.downcast_ref::<&str>().copied()).unwrap_or("panic");
-            panic!("{label}: {message}");
-        }
-    }
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]

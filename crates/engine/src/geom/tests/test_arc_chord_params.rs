@@ -100,7 +100,7 @@ fn arc_chord_params() {
     assert!(is_close(params.arc_angle(), 3.0 * PI / 2.0, 1.0));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]

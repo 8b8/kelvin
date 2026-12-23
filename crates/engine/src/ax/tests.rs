@@ -860,15 +860,7 @@ fn shape_cache_release_cases() {
                 assert!(!engine.ax_cache.0.scenes.watching(), "the watcher ends after the release");
                         }),
     ];
-    run_cases(&cases);
-}
-
-fn run_cases(cases: &[(&str, fn())]) {
-    for &(label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-        }
-    }
+    crate::test_ref::run_cases(&cases);
 }
 
 fn rows(engine: &Engine, query: serde_json::Value) -> serde_json::Value {

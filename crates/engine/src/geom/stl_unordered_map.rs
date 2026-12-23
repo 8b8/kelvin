@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(order(&map), [0, 64, 1, 65, 2, 3, 4, 5, 6]);
     }),
         ];
-        crate::geom::test_cases::run_cases(cases);
+        crate::test_ref::run_cases(cases);
     }
 
     #[test]

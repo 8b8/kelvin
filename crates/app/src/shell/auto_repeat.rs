@@ -109,7 +109,7 @@ mod tests {
         assert!(on_key(&mut s, &press, &mut tx), "the repeat of the key that is down at the reset and up at the check is swallowed");
     }),
         ];
-        crate::shell::test_support::run_cases(cases);
+        crate::test_cases::run_cases(cases);
     }
 
 

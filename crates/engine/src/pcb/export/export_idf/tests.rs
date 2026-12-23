@@ -202,7 +202,7 @@ PROP \"VENDOR\" \"Kelvin\"
             assert!(error.message.contains("duplicate UID for different Component Outlines: 'BOX_PART1'"), "{}", error.message);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

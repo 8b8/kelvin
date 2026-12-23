@@ -164,6 +164,6 @@ fn wires_junction_analyze_cases() {
             assert!(!info.has_bus_entry);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 

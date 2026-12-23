@@ -257,7 +257,7 @@ fn compare_geometry_cases() {
     assert!(chain_a.compare_geometry(&chain_b, true, 0));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 const ISSUE_22597_POINTS: [(i32, i32); 164] = [
@@ -508,6 +508,6 @@ fn self_intersecting_cases() {
     assert!(chain.self_intersecting().is_some());
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
