@@ -2,6 +2,7 @@ pub mod access;
 pub mod attach;
 pub mod autoroute;
 pub mod ax;
+mod board_command;
 pub mod check;
 pub mod claim;
 pub mod cli;
@@ -28,4 +29,4 @@ pub mod update;
 pub mod xray;
 
 pub use kelvin_plugins::apart as sim_worker;
-pub use kelvin_plugins::{publish_package, this_program_is_kelvin};
+pub use kelvin_plugins::{publish_package, rebuilt_inputs, this_program_is_kelvin};

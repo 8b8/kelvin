@@ -139,9 +139,16 @@ fn num(value: f64) -> Value {
     serde_json::Number::from_f64(round6(value)).map_or(Value::Null, Value::Number)
 }
 
+fn rows<'a>(reply: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    reply[key].as_array().into_iter().flatten()
+}
+
+fn value_of(row: &Value) -> Value {
+    row["value"].as_f64().map_or(Value::Null, num)
+}
+
 fn pairs(trace: &Value) -> (Vec<f64>, Vec<f64>) {
-    let (xs, ys) = (trace["x"].as_array().into_iter().flatten(), trace["y"].as_array().into_iter().flatten());
-    xs.zip(ys).filter_map(|(x, y)| Some((x.as_f64()?, y.as_f64()?))).unzip()
+    rows(trace, "x").zip(rows(trace, "y")).filter_map(|(x, y)| Some((x.as_f64()?, y.as_f64()?))).unzip()
 }
 
 fn decided(mut out: Value, gain: bool, xs: &[f64], ys: &[f64]) -> Value {
@@ -198,7 +205,7 @@ fn findings(reply: &Value, known: &[String], failure: Option<&str>) -> Vec<Strin
     {
         found.push(format!("ngspice stopped at {} s, before tstop {} s", round6(end), round6(stop)));
     }
-    for row in reply["measurements"].as_array().into_iter().flatten().filter(|row| row["value"].is_null()) {
+    for row in rows(reply, "measurements").filter(|row| row["value"].is_null()) {
         let expr = row["expr"].as_str().unwrap_or_default();
         let unknown = measured_signal(expr).filter(|named| !known.iter().any(|name| base_name(name).eq_ignore_ascii_case(base_name(named))));
         found.push(short(&match unknown {
@@ -278,7 +285,7 @@ fn unit_of(signal: &str, key: &str) -> &'static str {
 }
 
 fn names_of(value: &Value) -> Vec<String> {
-    value.as_array().map_or_else(Vec::new, |items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
+    value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
 fn problems_of(reply: &Value, missing: &[String], known: &[String], extra: &[String]) -> Vec<String> {
@@ -309,20 +316,19 @@ fn problems_of(reply: &Value, missing: &[String], known: &[String], extra: &[Str
 fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usize, cap: usize, brief: bool, cancelled: bool, extra: &[String]) -> Value {
     let mut known = names_of(&reply["signals"]);
     if known.is_empty() {
-        let empty: Vec<Value> = Vec::new();
-        for point in reply["operating_points"].as_array().unwrap_or(&empty) {
+        for point in rows(reply, "operating_points") {
             if let Some(name) = point["signal"].as_str().filter(|name| !known.iter().any(|item| item.as_str() == *name)) {
                 known.push(name.to_string());
             }
         }
     }
-    let traced: Vec<String> = reply["traces"].as_array().map_or_else(Vec::new, |traces| traces.iter().filter_map(|trace| trace["signal"].as_str().map(str::to_string)).collect());
+    let traced: Vec<String> = rows(reply, "traces").filter_map(|trace| trace["signal"].as_str().map(str::to_string)).collect();
     let command = reply["command"].as_str().unwrap_or_default();
     let sim_type = command_to_sim_type(command);
     let x_unit = axis_unit(sim_type, command);
     let current_source = sim_type == SimType::Noise && noise_source(command).to_ascii_uppercase().starts_with('I');
     let op = sim_type == SimType::Op;
-    let mut operating: Vec<&Value> = reply["operating_points"].as_array().into_iter().flatten().collect();
+    let mut operating: Vec<&Value> = rows(reply, "operating_points").collect();
     let operated: Vec<String> = operating.iter().filter_map(|point| point["signal"].as_str().map(str::to_string)).collect();
     let answered = |signal: &String| {
         let among = |names: &[String]| names.iter().any(|name| name.eq_ignore_ascii_case(signal));
@@ -335,11 +341,11 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
     } else if !requested.is_empty() {
         operating.sort_by_key(|point| !asked(point));
     }
-    let total_traces = reply["traces"].as_array().map_or(0, Vec::len);
-    let total_measurements = reply["measurements"].as_array().map_or(0, Vec::len);
+    let total_traces = rows(reply, "traces").count();
+    let total_measurements = rows(reply, "measurements").count();
     let unread = total_traces == 0 && total_measurements == 0 && operated.is_empty() && fourier.is_empty();
     let no_values = !cancelled && unread && !op && !is_plottable(sim_type);
-    let unmeasured = reply["measurements"].as_array().into_iter().flatten().any(|row| row["value"].is_null());
+    let unmeasured = rows(reply, "measurements").any(|row| row["value"].is_null());
     let failure = if cancelled { None } else { solver_failure(reply, !fourier.is_empty()) };
     let mut found = if cancelled { Vec::new() } else { findings(reply, &known, failure.as_deref()) };
     let log = reply["log"].as_str().unwrap_or_default();
@@ -390,45 +396,37 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
             .take(keep_ops)
             .map(|point| {
                 let signal = point["signal"].as_str().unwrap_or_default();
-                json!({ "name": signal, "value": point["value"].as_f64().map_or(Value::Null, num), "unit": unit_of(signal, point["key"].as_str().unwrap_or_default()) })
+                json!({ "name": signal, "value": value_of(point), "unit": unit_of(signal, point["key"].as_str().unwrap_or_default()) })
             })
             .collect();
-        let measurements: Vec<Value> = reply["measurements"]
-            .as_array()
-            .map_or_else(Vec::new, |rows| {
-                rows.iter()
-                    .take(keep_measurements)
-                    .map(|row| json!({ "expr": row["expr"], "value": row["value"].as_f64().map_or(Value::Null, num), "unit": row["units"], "text": row["text"] }))
-                    .collect()
-            });
-        let traces: Vec<Value> = reply["traces"]
-            .as_array()
-            .map_or_else(Vec::new, |rows| {
-                rows.iter()
-                    .take(keep_traces)
-                    .map(|trace| {
-                        let (xs, ys) = pairs(trace);
-                        let signal = trace["signal"].as_str().unwrap_or_default();
-                        let unit = if sim_type == SimType::Noise { noise_unit(signal, current_source) } else { trace["y_unit"].as_str().unwrap_or_default() };
-                        if brief {
-                            let mut out = json!({ "signal": signal, "unit": unit, "x_unit": x_unit });
-                            if let Some(sweeps) = trace["sweeps"].as_u64().filter(|sweeps| *sweeps > 1) {
-                                out["sweeps"] = json!(sweeps);
-                            }
-                            return decided(out, sim_type == SimType::Ac && signal.ends_with(" (gain)"), &xs, &ys);
-                        }
-                        let finite: Vec<f64> = ys.iter().copied().filter(|value| value.is_finite()).collect();
-                        json!({
-                            "signal": signal,
-                            "unit": unit,
-                            "min": finite.iter().copied().reduce(f64::min).map_or(Value::Null, num),
-                            "max": finite.iter().copied().reduce(f64::max).map_or(Value::Null, num),
-                            "final": ys.last().copied().map_or(Value::Null, num),
-                            "points": downsample(&xs, &ys, budget),
-                        })
-                    })
-                    .collect()
-            });
+        let measurements: Vec<Value> = rows(reply, "measurements")
+            .take(keep_measurements)
+            .map(|row| json!({ "expr": row["expr"], "value": value_of(row), "unit": row["units"], "text": row["text"] }))
+            .collect();
+        let traces: Vec<Value> = rows(reply, "traces")
+            .take(keep_traces)
+            .map(|trace| {
+                let (xs, ys) = pairs(trace);
+                let signal = trace["signal"].as_str().unwrap_or_default();
+                let unit = if sim_type == SimType::Noise { noise_unit(signal, current_source) } else { trace["y_unit"].as_str().unwrap_or_default() };
+                if brief {
+                    let mut out = json!({ "signal": signal, "unit": unit, "x_unit": x_unit });
+                    if let Some(sweeps) = trace["sweeps"].as_u64().filter(|sweeps| *sweeps > 1) {
+                        out["sweeps"] = json!(sweeps);
+                    }
+                    return decided(out, sim_type == SimType::Ac && signal.ends_with(" (gain)"), &xs, &ys);
+                }
+                let finite: Vec<f64> = ys.iter().copied().filter(|value| value.is_finite()).collect();
+                json!({
+                    "signal": signal,
+                    "unit": unit,
+                    "min": finite.iter().copied().reduce(f64::min).map_or(Value::Null, num),
+                    "max": finite.iter().copied().reduce(f64::max).map_or(Value::Null, num),
+                    "final": ys.last().copied().map_or(Value::Null, num),
+                    "points": downsample(&xs, &ys, budget),
+                })
+            })
+            .collect();
         let mut problems = Vec::new();
         for (name, kept, total) in [("traces", traces.len(), total_traces), ("measurements", measurements.len(), total_measurements)] {
             if kept < total {
@@ -453,14 +451,11 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
             "traces": traces,
             "problems": problems,
         });
-        let noise: Vec<Value> = reply["integrated_noise"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let noise: Vec<Value> = rows(reply, "integrated_noise")
             .map(|row| {
                 let name = row["vector"].as_str().unwrap_or_default();
                 let unit = if current_source && name.starts_with("inoise") { "A" } else { "V" };
-                json!({ "name": name, "value": row["value"].as_f64().map_or(Value::Null, num), "unit": unit })
+                json!({ "name": name, "value": value_of(row), "unit": unit })
             })
             .collect();
         if !noise.is_empty() {

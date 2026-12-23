@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use kelvin_engine::fab::bundle::{build, Options};
 use kelvin_engine::fab::house::House;
 
+use crate::board_command;
 use crate::cli::Outcome;
 
 const USAGE: &str = "usage: kelvin pcb fab BOARD --preset jlcpcb|pcbway|oshpark [-o DIR] [--no-refill] [--smd-only] [--no-drc]\n\
@@ -15,10 +16,6 @@ rules and anything under the house's published limits are FAIL.\n\
 Advice rows (reference text, vias in pads, copper balance) read info or warn and never fail; they need DRC on.\n\
 Price cliff rows name each item (small via, thin track, board size, via in a pad, extended part) that moves the quote past the fab's standard price, and what to change; they warn and never fail.\n\
 Exit code 0: no row failed. Exit code 5: the files were written and at least one row failed.";
-
-pub(crate) fn failure(code: i32, message: String) -> Outcome {
-    Outcome { code, stderr: format!("{message}\n"), ..Outcome::default() }
-}
 
 fn options(args: &[String]) -> Result<Options, String> {
     let (mut board, mut preset, mut out) = (None, None, None);
@@ -44,19 +41,16 @@ fn options(args: &[String]) -> Result<Options, String> {
 }
 
 pub fn run(args: &[String]) -> Outcome {
-    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        return Outcome { stdout: format!("{USAGE}\n"), ..Outcome::default() };
-    }
-    let options = match options(args) {
-        Ok(options) => options,
-        Err(message) => return failure(1, format!("{message}\n{USAGE}")),
-    };
+    board_command::with_options(args, USAGE, options, write)
+}
+
+fn write(options: Options) -> Outcome {
     if !options.board.is_file() {
-        return failure(3, format!("{}: no such board", options.board.display()));
+        return Outcome::failed(3, format!("{}: no such board", options.board.display()));
     }
     let bundle = match build(&options) {
         Ok(bundle) => bundle,
-        Err(error) => return failure(1, error.to_string()),
+        Err(error) => return Outcome::failed(1, error),
     };
     let mut stdout = format!("{} ({} files)\n", bundle.zip.display(), bundle.zipped.len());
     for name in &bundle.zipped {

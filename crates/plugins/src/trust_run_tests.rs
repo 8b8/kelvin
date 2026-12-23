@@ -10,8 +10,7 @@ fn project_plugin(project: &std::path::Path, id: &str, permissions: &str, entry:
     let dir = project.join(".kelvin/plugins").join(id);
     std::fs::create_dir_all(dir.join(entry).parent().unwrap()).unwrap();
     let manifest = format!("id = \"{id}\"\nname = \"{id}\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"{entry}\"\nmounts = [\"mcp\"]\npermissions = [{permissions}]\n");
-    std::fs::write(dir.join("kelvin-plugin.toml"), manifest).unwrap();
-    std::fs::write(dir.join(entry), source).unwrap();
+    crate::testing::write_plugin(&dir, &manifest, entry, source);
     dir
 }
 
@@ -71,8 +70,7 @@ fn an_edit_four_folders_deep_reaches_the_next_run() {
     for (id, entry) in [("deep", "a/b/c/d/index.js"), ("hidden", ".lib/x.js")] {
         let dir = user.join(id);
         std::fs::create_dir_all(dir.join(entry).parent().unwrap()).unwrap();
-        std::fs::write(dir.join("kelvin-plugin.toml"), format!("id = \"{id}\"\nname = \"{id}\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"{entry}\"\npermissions = [\"board.read\"]\n")).unwrap();
-        std::fs::write(dir.join(entry), "return 'old'").unwrap();
+        crate::testing::write_plugin(&dir, &format!("id = \"{id}\"\nname = \"{id}\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"{entry}\"\npermissions = [\"board.read\"]\n"), entry, "return 'old'");
     }
     let mut registry = crate::Registry::at(None, user.clone());
     for (id, entry) in [("deep", "a/b/c/d/index.js"), ("hidden", ".lib/x.js")] {
