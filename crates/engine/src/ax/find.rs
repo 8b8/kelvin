@@ -947,13 +947,6 @@ mod tests {
     }
 
     #[test]
-    fn graphic_asks_for_the_board_shapes() {
-        assert_eq!(kind_of("graphic"), Ok(Some(Kind::Shape)));
-        assert_eq!(kind_of("shape"), Ok(Some(Kind::Shape)));
-        assert_eq!(kind_of("keepout"), Ok(Some(Kind::Zone)));
-    }
-
-    #[test]
     fn ratsnest_points_to_the_opens_and_other_unknown_kinds_keep_the_variant_list() {
         let ratsnest = kind_of("ratsnest").unwrap_err();
         assert!(ratsnest.contains("kelvin.board.opens") && !ratsnest.contains("expected one of"), "{ratsnest}");

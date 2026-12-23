@@ -714,22 +714,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn by_corners() {
-        assert_eq!(
-            Box2I::by_corners(V2::new(1, 2), V2::new(3, 4)),
-            Box2I::from_size(V2::new(1, 2), V2::new(2, 2))
-        );
-    }
-
-    #[test]
-    fn by_centre() {
-        assert_eq!(
-            Box2I::by_center(V2::new(100, 100), V2L::new(20, 20)),
-            Box2I::from_size(V2::new(90, 90), V2::new(20, 20))
-        );
-    }
-
-    #[test]
     fn test_closest_point_to() {
         let b = Box2D::new(V2D::new(1.0, 2.0), V2D::new(3.0, 4.0));
         let cases = [

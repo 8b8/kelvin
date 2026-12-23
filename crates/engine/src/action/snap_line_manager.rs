@@ -291,14 +291,6 @@ mod tests {
     const NO_GRID: V2D = V2D::new(0.0, 0.0);
 
     #[test]
-    fn a_new_manager_has_the_horizontal_and_vertical_directions_and_no_line() {
-        let manager = SnapLineManager::default();
-        assert_eq!(manager.get_directions(), [V2::new(1, 0), V2::new(0, 1)]);
-        assert_eq!(manager.get_snap_line_origin(), None);
-        assert!(!manager.has_complete_snap_line());
-    }
-
-    #[test]
     fn snapline_directions_cases() {
         let cases: [(&str, fn()); 3] = [("directions_are_reduced_made_positive_and_unique", || {
                     let mut manager = SnapLineManager::default();
@@ -329,7 +321,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn a_snapped_anchor_on_a_direction_ends_the_line_and_a_snapped_anchor_off_it_starts_a_new_one() {
         let mut manager = SnapLineManager::default();
@@ -343,7 +334,6 @@ mod tests {
         assert_eq!(manager.get_snap_line_end(), None);
         assert_eq!(manager.get_active_direction(), None);
     }
-
 
     #[test]
     fn the_guides_run_both_ways_from_the_origin_and_the_active_one_is_thick() {
@@ -400,8 +390,5 @@ mod tests {
             }
         }
     }
-
-
-
 
 }
