@@ -284,7 +284,7 @@ fn tour_agent_bar_never_starts_a_process_and_review_keeps_each_segment_identifia
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while s.agents.ghost.is_none() && std::time::Instant::now() < deadline {
             s.agent_events();
-            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         let ghost = s.agents.ghost.as_ref().expect("the tour previews the route without a connected agent");
         let owners = ghost.owners.as_ref().expect("each edit must highlight its own copper");

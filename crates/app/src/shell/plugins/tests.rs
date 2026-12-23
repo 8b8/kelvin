@@ -171,6 +171,7 @@ fn an_attached_agent_exports_in_one_call_but_not_beside_its_own_unaccepted_chang
         while s.native.running() && s.agents.pending.is_none() {
             assert!(started.elapsed().as_secs() < 30);
             s.step_plugin();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert!(!bom.exists(), "a file reached disk before approval");
         use crate::shell::keymap::Action;
@@ -326,6 +327,7 @@ fn cancel_during_a_long_call_ends_the_run_promptly() {
         if s.away.is_some() {
             break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     let pressed = std::time::Instant::now();
     s.cancel_plugin_run();
@@ -334,6 +336,7 @@ fn cancel_during_a_long_call_ends_the_run_promptly() {
         assert!(pressed.elapsed().as_secs() < 30, "the cancelled run never ended");
         s.take_engine_back();
         s.step_plugin();
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     let elapsed = pressed.elapsed();
     unsafe { std::env::remove_var("KELVIN_SLOW_BOARD") };

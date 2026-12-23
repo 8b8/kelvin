@@ -32,7 +32,7 @@
         while s.agents.proposing.is_some() {
             assert!(started.elapsed() < std::time::Duration::from_secs(60), "the proposal's preview did not end");
             s.agent_events();
-            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
@@ -258,6 +258,7 @@
         while s.native.running() && s.agents.pending.is_none() {
             assert!(started.elapsed().as_secs() < 30);
             s.plugins_poll();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
