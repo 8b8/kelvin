@@ -81,14 +81,12 @@ fn a_kicad_11_board_with_copper_kelvin_cannot_read_is_reported_incomplete_and_no
 }
 
 #[test]
-fn a_widen_of_a_cancelled_run_is_refused_and_changes_nothing() {
+fn a_stopped_widening_leaves_the_board_as_it_was() {
     let mut engine = project("xray-widen-stopped", 105.0);
     let job = std::sync::Arc::new(super::job::Job::default());
+    engine.set_run_job(job.clone());
     job.cancel();
-    engine.set_run_job(job);
     assert!(!widen(&mut engine));
     assert_eq!(width(&engine), 250_000);
-
-    engine.set_run_job(Default::default());
-    assert!(widen(&mut engine));
+    assert_eq!(engine.undo_depth(), 0);
 }

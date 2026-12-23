@@ -24,8 +24,8 @@ pub struct Stop {
 }
 
 impl Stop {
-    pub(crate) fn watching(reporter: Arc<ProgressReporter>) -> Stop {
-        Stop { watched: Some(reporter), ..Stop::default() }
+    pub(crate) fn watching(reporter: ProgressReporter) -> Stop {
+        Stop { watched: Some(Arc::new(reporter)), ..Stop::default() }
     }
 
     pub fn stop(&self) {
