@@ -1,46 +1,20 @@
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::path::Path;
+use std::process::ExitCode;
 
-pub fn run(args: &[&str]) -> ExitCode {
-    if !args.is_empty() {
-        eprintln!("usage: cargo xtask test-bar");
-        return ExitCode::FAILURE;
-    }
+use crate::comments::{line_end, string_end, token_end, word_end};
+use crate::source_tree::{report, rust_sources, worktree_root};
+
+pub fn run() -> ExitCode {
     let root = worktree_root();
     let files = rust_sources(&root);
     let entries = allow_entries(&root, "test-bar.txt");
     let mut problems = evaluate(&files, &entries);
     problems.extend(off_budget(&files, &allow_entries(&root, "test-count.txt")));
-    for problem in &problems {
-        println!("{problem}");
-    }
-    println!("test-bar: {} problems", problems.len());
-    if problems.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    report("test-bar", &problems, "")
 }
 
-fn worktree_root() -> PathBuf {
-    let top = Command::new("git").args(["rev-parse", "--show-toplevel"]).output().expect("git names the worktree of the current directory");
-    PathBuf::from(String::from_utf8(top.stdout).expect("git prints a UTF-8 path").trim_end())
-}
-
-fn rust_sources(root: &PathBuf) -> Vec<(String, String)> {
-    let listed = Command::new("git")
-        .current_dir(root)
-        .args(["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.rs"])
-        .output()
-        .expect("git lists the Rust files");
-    let listing = String::from_utf8(listed.stdout).expect("git prints UTF-8 paths");
-    let mut found = Vec::new();
-    for name in listing.lines().filter(|name| !name.starts_with("vendor/")) {
-        if let Ok(source) = std::fs::read_to_string(root.join(name)) {
-            found.push((name.to_string(), source));
-        }
-    }
-    found
-}
-
-fn allow_entries(root: &PathBuf, file: &str) -> Vec<(String, String)> {
+fn allow_entries(root: &Path, file: &str) -> Vec<(String, String)> {
     let path = root.join("xtask/checks").join(file);
     let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
     let mut entries = Vec::new();
@@ -174,32 +148,12 @@ fn attribute_lines_above(source: &str, at: usize) -> String {
 }
 
 fn test_attr_at(source: &str, from: usize) -> Option<usize> {
-    let bytes = source.as_bytes();
     let mut at = from;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'/' if bytes.get(at + 1) == Some(&b'/') => {
-                at = source[at..].find('\n').map_or(source.len(), |offset| at + offset);
-            }
-            b'/' if bytes.get(at + 1) == Some(&b'*') => {
-                at = past_block_comment(source, at);
-            }
-            b'"' => {
-                at = past_string(source, at);
-            }
-            b'\'' => {
-                at = crate::comments::quote_end(source, at);
-            }
-            b'#' if source[at..].starts_with("#[test]") => return Some(at),
-            byte if byte.is_ascii_alphabetic() || byte == b'_' => {
-                let end = at + bytes[at..].iter().take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_').count();
-                at = match &source[at..end] {
-                    "r" | "br" | "cr" => past_raw_string(source, at, end).unwrap_or(end),
-                    _ => end,
-                };
-            }
-            _ => at += 1,
+    while at < source.len() {
+        if source.as_bytes()[at..].starts_with(b"#[test]") {
+            return Some(at);
         }
+        at = token_end(source, at);
     }
     None
 }
@@ -233,17 +187,16 @@ fn next_word(source: &str, mut at: usize) -> Option<(usize, usize)> {
     while at < bytes.len() {
         match bytes[at] {
             b'/' if bytes.get(at + 1) == Some(&b'/') => {
-                at = source[at..].find('\n').map_or(source.len(), |offset| at + offset);
+                at = line_end(source, at);
             }
             b'/' if bytes.get(at + 1) == Some(&b'*') => {
                 at = source[at..].find("*/").map_or(source.len(), |offset| at + offset + 2);
             }
             b'"' => {
-                at = past_string(source, at);
+                at = string_end(bytes, at);
             }
             byte if byte.is_ascii_alphabetic() || byte == b'_' => {
-                let end = at + bytes[at..].iter().take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_').count();
-                return Some((at, end));
+                return Some((at, word_end(bytes, at)));
             }
             _ => at += 1,
         }
@@ -256,7 +209,7 @@ fn body_open(source: &str, from: usize) -> Option<usize> {
     let mut at = from;
     while at < bytes.len() {
         match bytes[at] {
-            b'"' => at = past_string(source, at),
+            b'"' => at = string_end(bytes, at),
             b';' => return None,
             b'{' => return Some(at),
             _ => at += 1,
@@ -266,96 +219,21 @@ fn body_open(source: &str, from: usize) -> Option<usize> {
 }
 
 fn matching_brace(source: &str, open: usize) -> Option<usize> {
-    let bytes = source.as_bytes();
     let (mut depth, mut at) = (0, open);
-    while at < bytes.len() {
-        match bytes[at] {
-            b'/' if bytes.get(at + 1) == Some(&b'/') => {
-                at = source[at..].find('\n').map_or(source.len(), |offset| at + offset);
-            }
-            b'/' if bytes.get(at + 1) == Some(&b'*') => {
-                at = past_block_comment(source, at);
-            }
-            b'"' => {
-                at = past_string(source, at);
-            }
-            b'\'' => {
-                at = crate::comments::quote_end(source, at);
-            }
-            b'{' => {
-                depth += 1;
-                at += 1;
-            }
+    while at < source.len() {
+        match source.as_bytes()[at] {
+            b'{' => depth += 1,
             b'}' => {
                 depth -= 1;
                 if depth == 0 {
                     return Some(at);
                 }
-                at += 1;
             }
-            byte if byte.is_ascii_alphabetic() || byte == b'_' => {
-                let end = at + bytes[at..].iter().take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_').count();
-                at = match &source[at..end] {
-                    "r" | "br" | "cr" => past_raw_string(source, at, end).unwrap_or(end),
-                    _ => end,
-                };
-            }
-            _ => at += 1,
+            _ => {}
         }
+        at = token_end(source, at);
     }
     None
-}
-
-fn past_block_comment(source: &str, start: usize) -> usize {
-    let bytes = source.as_bytes();
-    let (mut depth, mut at) = (0, start);
-    while at < bytes.len() {
-        match (bytes[at], bytes.get(at + 1)) {
-            (b'/', Some(b'*')) => {
-                depth += 1;
-                at += 2;
-            }
-            (b'*', Some(b'/')) => {
-                depth -= 1;
-                at += 2;
-                if depth == 0 {
-                    return at;
-                }
-            }
-            _ => at += 1,
-        }
-    }
-    source.len()
-}
-
-fn past_string(source: &str, start: usize) -> usize {
-    let bytes = source.as_bytes();
-    let mut at = start + 1;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'\\' => at += 2,
-            b'"' => return at + 1,
-            _ => at += 1,
-        }
-    }
-    source.len()
-}
-
-fn past_raw_string(source: &str, _start: usize, after_prefix: usize) -> Option<usize> {
-    let bytes = source.as_bytes();
-    let hashes = bytes[after_prefix..].iter().take_while(|byte| **byte == b'#').count();
-    let open = after_prefix + hashes;
-    if bytes.get(open) != Some(&b'"') {
-        return None;
-    }
-    let mut at = open + 1;
-    while at < bytes.len() {
-        if bytes[at] == b'"' && bytes[at + 1..].iter().take(hashes).filter(|byte| **byte == b'#').count() == hashes {
-            return Some(at + 1 + hashes);
-        }
-        at += 1;
-    }
-    Some(source.len())
 }
 
 fn all_functions(source: &str) -> Vec<(String, String)> {

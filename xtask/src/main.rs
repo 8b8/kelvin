@@ -40,6 +40,7 @@ mod readme_claims;
 mod dead_pub;
 mod dup_fn;
 mod theme_scan;
+mod source_tree;
 mod words;
 mod kicad11;
 mod kicad11_edit;
@@ -287,20 +288,20 @@ fn run() -> ExitCode {
         ["parity-without-oracle"] => parity::without_oracle(),
         ["pcm-live", folder] => pcm_live::run(folder),
         ["comments", rest @ ..] => comments::run(rest),
-        ["feedback", rest @ ..] => feedback::run(rest),
-        ["test-bar"] => test_bar::run(&[]),
-        ["release-tests"] => release_tests::run(&[]),
-        ["file-size"] => file_size::run(&[]),
-        ["swallow"] => swallow::run(&[]),
-        ["rune-class-check"] => rune_classes::run(&[]),
+        ["feedback"] => feedback::run(),
+        ["test-bar"] => test_bar::run(),
+        ["release-tests"] => release_tests::run(),
+        ["file-size"] => file_size::run(),
+        ["swallow"] => swallow::run(),
+        ["rune-class-check"] => rune_classes::run(),
         ["readme-claims"] => readme_claims::run(),
         ["scene-honesty", rest @ ..] => scene_honesty::run(rest),
         ["scenes", rest @ ..] => scenes::run(rest),
-        ["dead-pub"] => dead_pub::run(&[]),
-        ["dup-fn"] => dup_fn::run(&[]),
-        ["empty-hint"] => empty_hint::run(&[]),
-        ["theme-check"] => theme_scan::run(&[]),
-        ["words", rest @ ..] => words::run(rest),
+        ["dead-pub"] => dead_pub::run(),
+        ["dup-fn"] => dup_fn::run(),
+        ["empty-hint"] => empty_hint::run(),
+        ["theme-check"] => theme_scan::run(),
+        ["words"] => words::run(),
         ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
         ["package-check", folder] => package::check(folder, None),

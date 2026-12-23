@@ -2,11 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-pub fn run(args: &[&str]) -> ExitCode {
-    if !args.is_empty() {
-        eprintln!("usage: cargo xtask release-tests");
-        return ExitCode::FAILURE;
-    }
+pub fn run() -> ExitCode {
     let root = workspace_root();
     let groups = collect(&root);
     let mut crates: BTreeMap<String, (u64, u64)> = BTreeMap::new();
