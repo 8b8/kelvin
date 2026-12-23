@@ -187,12 +187,12 @@ pub(super) fn others_running(lock_file: &Path) -> bool {
     }
 }
 
-pub(super) fn wait_alone(lock_file: &Path, limit: Duration) -> Option<File> {
+pub(super) fn wait_alone(lock_file: &Path, limit: Duration) -> Option<Held> {
     let file = open(lock_file).ok()?;
     let started = Instant::now();
     loop {
         match file.try_lock() {
-            Ok(()) => return Some(file),
+            Ok(()) => return Some(Held(file)),
             Err(TryLockError::WouldBlock) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(100)),
             Err(_) => return None,
         }
