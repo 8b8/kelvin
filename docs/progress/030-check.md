@@ -219,3 +219,125 @@ Learned:
 - In the PC's Git Bash, `tar xzf C:/...` reads `C:` as a host name. `cd` into the folder first.
 - Over SSH, `taskkill` needs `//T //F //PID`. Stopping the local `pc-sh` task leaves the PC processes and the lock `pc-sh-run/lock-seat-ax` behind.
 - Claude Code, Codex and Droid are installed and signed in on the PC. Kelvin does not offer Codex on Windows, so the second-agent run there is Droid.
+
+## REPORT 4: finished for 0.2.3 (2026-12-23)
+
+Brief `023-check.md`, items 1 to 8. Evidence: `~/kelvin-build/023/check/`. Nothing is pushed or released.
+
+| Item | Result |
+| --- | --- |
+| 1. Merge | Local `main` merged twice more (last at 4203c39608). `cargo check --workspace --all-targets` on the merged tree: finished. The `State` size test failed by a few hundred bytes (main is just under its limit), so two pieces of state are boxed. |
+| 2. Six boards | B24 11 findings (301 s), B18 9 (589 s), B27 0 (36 s), B10 2, B22 1, B47 2. The main findings of `blind50/findings.txt` on B10, B18, B22, B24 and B47 recur: no damage seen. B27 earlier had 1 speculative finding, now none. B24 keeps its known false alarm (the oscillator X2 read as a 3.3 V part, confidence 65). B47 reported one mistake twice, fixed below. Harness is out of the tree. |
+| 3. Snapshots | 22 scene snapshots and 6 of the real findings, light and dark, with `not-checked-dark`: `run2/snaps/`, `run2/sheet-light.png`, `run2/sheet-dark.png`. Judged: readable in both themes. The footer is tall (consent, size, Clear, button), so a long list shows about six findings before it scrolls. |
+| 4. Click-through | Headless, real pointer events, Claude Sonnet 5.6 medium on a copy of B33 (not used for tuning): Allow downloads, Check datasheets, 7 findings after 224 s and again after 174 s, finding selects 2 items on the board, datasheet file present, Dismiss with a reason, not-checked row selects its parts, Clear datasheets takes 27 MB to 0 B with the findings kept. |
+| 5. Second agent | Codex on the MacBook, with the arguments the app gives it, against `kelvin mcp` on the PC: 7 findings that stand in 4 min 35 s, all quotes proven, 13 MB (`codex/out.jsonl`). |
+| 6. Datasheets | `.kelvin/datasheets/.gitignore` holds `*`; history never took them; the panel shows the size and clears them; `kelvin check clear`. Permission to download moved to the user settings (`datasheet-downloads.json`), so a project file cannot grant it. |
+| 7. Words | App, `docs/manual/checks.md`, `command-line.md`: about 6 in 10, about 1 warning in 40 wrong, an empty list is not an all-clear. Site manual rebuilt. |
+
+Also fixed: the agent's long closing reply squeezed the findings off the panel; a finding filed again with a quote that checks now replaces the unproven one (test seen failing without the change).
+
+### Not fixed, for the orchestrator
+
+- **Droid in the app looks broken on current versions, before this branch.** With the app's arguments (`--only-tools MCP:kelvin,WebSearch`, no `--auto`), Droid 1.30.0 on the MacBook stops at its first Kelvin call: "insufficient permission to proceed. Re-run with --auto medium or --auto high" (`droid/out-app-args.jsonl`); with `--auto medium` it asks for `--auto high`. Not tried through the app window. Droid 0.203.0 on the PC does not know `--only-tools`. `--auto high` was not tried: it loosens permissions while the model reads downloaded files.
+- An agent cannot withdraw its own finding. Codex filed one it then found wrong, filed the correction, and both stay until the user dismisses one. Its "disregard finding 4" is only in the reply, which the panel hides once there is a not-checked list.
+- "Open datasheet" was not clicked headlessly (it starts a viewer). It opens at page 1. No live motion was watched in a window.
+
+### Checks on the final code
+
+GATES
+
+### Downloads of these runs
+
+In scratch projects only. Address and SHA-256, from the `index.json` of the runs that were still on disk (the run with Clear has none).
+
+| Address | SHA-256 |
+| --- | --- |
+| http://ww1.microchip.com/downloads/en/DeviceDoc/mic5355_6.pdf | `043084078a8bc18022e0962991b2afae6a099780b0a0ef7fa74e854b39e555de` |
+| http://www.ti.com/lit/ds/symlink/adc081c021.pdf | `c8d5e363f45986bf908111eb2f51293f089e7f603a6e9b83a569d1c7161fe40b` |
+| http://www.ti.com/lit/ds/symlink/dac081c081.pdf | `58c92fd6e815efd381f08c75d5d7a3342b6e6b1b7d3bd5824a8453223181adaf` |
+| http://www.ti.com/lit/ds/symlink/lm3880.pdf | `31b99b605b27a17cbf50459827252954c6bd56c391a036738f3c05c9d4693219` |
+| http://www.ti.com/lit/ds/symlink/lm4040-n.pdf | `c06c6337438bd950ee514ddd863070ab505f5d90e2dabf9ffc4c4a0843058ff6` |
+| http://www.ti.com/lit/ds/symlink/tl081.pdf | `322eac7bf0c505e389203bbaedf5d7da0e6f0a3cf9f4982aaeec20cb7b0c2860` |
+| http://www.ti.com/lit/ds/symlink/tps731.pdf | `b1e63111fa3c1bb1de65ce4872f484dc96f4a2d280ae225d8484313404db19fb` |
+| https://abracon.com/Oscillators/ASCO.pdf | `0dfef9cfe56b2e2264a1e86718efeb9a1679f1483ad073909c59122343a36b7e` |
+| https://archive.org/download/manualsonline-id-f519e62f-1526-47b5-8374-759576503cb1/f519e62f-1526-47b5-8374-759576503cb1.pdf | `d998078a0a5594b610d9db4db81eee3fb10b020bcaf71371e53f801c62069727` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20190620/C393848_387F32742562D13E357549E3BE0F1F81.pdf | `135c339f60b88082438bb683ee0973b9c1778a2e7c17e6517d6524a282a50506` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20200618/C496613_0A99032B602FED26043941197542A5C1.pdf | `6af6bee5fcbade7021d402a16677e5b800cf6e913a24ded98c3b7d8dbcf72322` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20211231/C64CA014D5308B76F1FAEA605987C139.pdf | `02fdc0bcd575a3e926b154f8847cbc83e2c5b10aede5fd78188880d8dc802c0d` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20250110/4439FFB5C848BB9D24B4503DA714CC49.pdf | `a9f19050ae532ccd0a0cf539dbbb5f66bacf306223af1c1d94315eda0eacd461` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20250218/FCD14DD7A11531F78AC5457FBEC61731.pdf | `72d910efd80c0067b9e410488704775c3b3f469d35e526a49338eddddd70401c` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20250317/F403F9CF1BB3AB4EEC8F5B2B4786BE1F.pdf | `39655800061ed930846e97a8797a1d4bcd9d84782dc08e1d1d1e1d90fc03ff63` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20250624/691ADCAE53366437EF27C536A29728D4.pdf | `678f442661db1bc4878c251298b63e7e1aa12c339db0000e6d856355eb86dc01` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20250815/5DE0CDD676322DB198F6333A467EF16B.pdf | `05624b7f8bc219befe02259947c0da60a22747387b4374000564c435dd68ca74` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20260204/757795B0D9A7FC5F9A76BE084BAE7AAB.pdf | `1af95d0fbea6a54d8f946a217761e5d0b21d12d5c188430ad3263236e08f2009` |
+| https://atta.szlcsc.com/upload/public/pdf/source/20260310/F4877C6C39A58E63241E9F01AD1DBE18.pdf | `5c815ef621d7209baf7a096b2517446ec9f376e4e21b77e8459d6612aee4d161` |
+| https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf | `670517e400d01f76e91187e173c9bb105e5470741604f81243364c5f13d37448` |
+| https://cdn.sparkfun.com/assets/1/f/9/8/0/sp3485CN-LTR.pdf | `826deea355071927f2ae4f71a2a5d30276ce6308246b51eb795a2982e4b85295` |
+| https://cdn.sparkfun.com/datasheets/BreakoutBoards/DS_FT232R.pdf | `0f4e94f51a392d253b28ee92e71b4c2f7636c7e82780af69ce4d00035f4e730c` |
+| https://datasheet.chipsmall.com/XR22417CV48-F/503302.pdf | `78145cf1c2fe9a142bebb4b548dee1a13d11db2e5b1a676b2c777472aee7af95` |
+| https://datasheet.lcsc.com/datasheet/pdf/54344845f46a4165a896e29eb71c949b.pdf?productCode=C157741 | `bd27859fb9adddffa918ceb08149db8568ad1242ab593fbbc53e16caeb52103f` |
+| https://datasheets.raspberrypi.com/cm4/cm4-datasheet.pdf | `d6946f8bb3e0276defa95b99b9d402a01a4805d3de02d53f835e93044ea7af97` |
+| https://datasheets.raspberrypi.com/cm4io/cm4io-datasheet.pdf | `5e89840aba4011f416513ba59f6ca671dae3b342b9e07641bcfe215177f03969` |
+| https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf | `9f7fb5f71e7265f3f741d5b483e934cd5a8712e75fd2ec42cc71b18d55c305a4` |
+| https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf | `4fd7f9edea384ccec4710943a886c5cd922dcdcd3b17f519325d3c70933f8f8e` |
+| https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf | `32288d6569556cc8347a978b71af030f9e6d317f87f89f29b0c841cf016462c0` |
+| https://docs.arduino.cc/resources/datasheets/Atmel-8271-8-bit-AVR-Microcontroller-ATmega48A-48PA-88A-88PA-168A-168PA-328-328P_datasheet_Complete.pdf | `90e4d352f099fe400cc3032dbc245adcb1f85fecb33a6e76f1c0675eef1daf8c` |
+| https://docs.rs-online.com/ca11/A700000013471265.pdf | `61a14df97c6ca144ad96902ca4e6fcef3a4ac212a6592e29e6c2224717c13026` |
+| https://docs.rs-online.com/ce7b/0900766b815124da.pdf | `562667443bcb00e93d61d684bec3262774eec41945dada2881db9e37b1851f1d` |
+| https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/mosfet/qs6m4.pdf | `bae897aabec340580c42f78dce281372a59042ab6f1cb595611decf76ba09eb1` |
+| https://media.digikey.com/pdf/Data%20Sheets/Silego%20PDFs/SLG5NT1487V_Rev1.0_5-22-13.pdf | `957c891c9d9f9d07b9eb450fec25620a8c155f4dab6db892c3400823b395fc39` |
+| https://media.digikey.com/pdf/Data%20Sheets/~No%20Display/Renesas%20PDFs/uPD720210_DS.pdf | `4142aaed32d66c0ebaa405133d40e33fce79564daeed24cbce5d6a1ae4a2df83` |
+| https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6700/74LVC1G34.pdf | `bda3fdeec46fa96fc624a810447bf1867b3821bdc8af5e4e6a1963f8318e6c84` |
+| https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/717/uPD720210_HUM.pdf | `390ef555059cbde60e3a047d15fb277b992ece866bb316d6a2691876aa9bc585` |
+| https://static.chipdip.ru/lib/195/DOC032195067.pdf | `1deac7a3ad2f58b5a8fe8c3744bf54ea4684d4e853a47318be662f6ac894d6fc` |
+| https://static.chipdip.ru/lib/495/DOC042495992.pdf | `b707c8fcc54c1234f6872fc9e255be04427426f373f280d046640a6995c8c39b` |
+| https://static.chipdip.ru/lib/788/DOC030788768.pdf | `ab491aedf0f665e69e4d2f8f4ed540c75677bfae8c7ce893fedf825c16a90101` |
+| https://static.datasheets.com/doc/22114008-nxp-74lvc1g34gw-ds.pdf | `1e451f198c4113a6c81341c56f4edd39e79c050cfa46c8d41d6036e4deac7d32` |
+| https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/External-CAN-FD-Controller-with-SPI-Interface-DS20006027B.pdf | `0041b5bddb2a341794958f7a3195b931b349eb863f685935bb80aee377661ff5` |
+| https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf | `fb84858d0b12c695a12b13f0c74b962d81210247d440c7a24c0ed23dfabfdfaf` |
+| https://ww1.microchip.com/downloads/en/DeviceDoc/doc0006.pdf | `e74bd5346669fa3fef7df1a33e6d2e9f8458f4235f071c403e48a842ef55a700` |
+| https://www.datasheetall.com/pdf/lt3032.pdf | `297af01f402a2dadabf7e9b975a7910eb65eabab91afe0331f9599b2ea1dec3e` |
+| https://www.datasheetall.com/pdf/ltc6268-10.pdf | `91b087575f392e9c5950919d5923e4891509cf2ce1debcd008455204cd0825ed` |
+| https://www.diodes.com/assets/Datasheets/AP1117.pdf | `102b3e3e42ab8cd5fe8ee89420706a2b33d8a0093358945b8fc68459929c90b2` |
+| https://www.diodes.com/assets/Datasheets/AP22652_53_52A_53A.pdf | `972b6c1b8673f7a154e721162c5f1c5bf5d562e6f369341bf73c53565e017b40` |
+| https://www.diodes.com/assets/Datasheets/D5V0H1B2LP.pdf | `09df08ad15e0ae2ba96522ba1d7f55e9ece8c11b3ab420ef23a38763c4389e95` |
+| https://www.farnell.com/datasheets/2007502.pdf | `b438c88fead08e0fb619216da6479699281cd82ec13a9590413f665c8facf633` |
+| https://www.farnell.com/datasheets/4759432.pdf | `1d0475c877142980757046dd0c87690c13f33c9bb2df511f235a5c0f39f22c7a` |
+| https://www.hamamatsu.com/content/dam/hamamatsu-photonics/sites/documents/99_SALES_LIBRARY/ssd/s9055_series_kpin1065e.pdf | `b57b5bc8cb1276c1661c8598c5c3629726084f716508fc09e9de0af8186e34d4` |
+| https://www.hamamatsu.com/resources/pdf/ssd/s5971_etc_kpin1025e.pdf | `436ce653adaf06e7e243b5d7db2e5273c19a24d16b895279a06ad3089439301f` |
+| https://www.jst-mfg.com/product/pdf/eng/eSH.pdf | `ea3071ca5ee5a6069eba534fa39a10f34c9fb742ee42135a69ab4156bfa0f5de` |
+| https://www.kingbrightusa.com/images/catalog/SPEC/APHB1608SGEC.pdf | `93ed460dc39d4c44264a116f26932295ee09fe8832d7b06ffcf84b0aeefe0cd3` |
+| https://www.latticesemi.com/view_document?document_id=51968 | `2ef891342e6bc31ebbdf1d3bef1fafaa2299a3a3ec66dab00ffc7f57d8547cc6` |
+| https://www.latticesemi.com/view_document?document_id=51987 | `2439fd0c7397f43883d13e8d92879904e669461210245906e19e329c806a022c` |
+| https://www.maxlinear.com/document?id=22103 | `d50e99424e7e50838e3dc41f7e1ae41a695f17c638faefd957497091ed8cacfd` |
+| https://www.onsemi.com/pdf/datasheet/bss123-d.pdf | `9648b9e404f9dbb3962d24dda41d5a9b8dcedf41a1088d6a013d63f79b6d6085` |
+| https://www.onsemi.com/pdf/datasheet/cat24c256-d.pdf | `926272f438be7347c0a6bc1f588304fd13575b47620fbb3a408eed19d8d5cf88` |
+| https://www.onsemi.com/pdf/datasheet/fds3672-d.pdf | `d0f0b0317a32f70881597b19b8225142d3a04d5699d1835b90eaf3e83d292069` |
+| https://www.onsemi.com/pdf/datasheet/fxma108-d.pdf | `e43ba938595246f06e1e044c56e413b793d6a0a64f034b985d4996d380093751` |
+| https://www.onsemi.com/pub/Collateral/CAT24M01-D.PDF | `5d45d33708d1b10fd9ebf74e28a2b71a52929e66ca86bfe29a3b939f7d25c424` |
+| https://www.renesas.com/en/document/dst/slg5nt1477v-datasheet | `17fc01406bb2b8988393041a0c4403a84f3392269a492404e10d9f96312a5f37` |
+| https://www.sparkfun.com/datasheets/IC/FT232R_v104.pdf | `206e9adc8acc34d7e694b29dadd266c29c87c102d9ac3bebe685c010a01b3b79` |
+| https://www.ti.com/lit/ds/symlink/iso7721.pdf | `fb039c00ceb601b93618004839b2108d3358777a019f2526bca427b7f6c0649c` |
+| https://www.ti.com/lit/ds/symlink/lm74700-q1.pdf | `e16b3a8c0023201fafa5825436f5f2dd6f885b92b84e65602b3f50d741c58b6f` |
+| https://www.ti.com/lit/ds/symlink/sn74ahc1g125.pdf | `96f44735da317d4b27ddfce0411ebbd707e15e78b9ec131fdce9b994a271ffe4` |
+| https://www.ti.com/lit/ds/symlink/sn74ls138.pdf | `55c86f553d67fbd9b3da929429f73d73fa3f97ba0230badb8e52288c7fb2b887` |
+| https://www.ti.com/lit/ds/symlink/sn74lvc1g34.pdf | `a7e247373690c17f5a7d484918794ed1675d31a1a7e7350b64dfe78c43f28421` |
+| https://www.ti.com/lit/ds/symlink/tcan1044a-q1.pdf | `772463ba2db13b7d56722516300abe846c982aeb315b8e3726e60df13de306e1` |
+| https://www.ti.com/lit/ds/symlink/tlv1117.pdf | `e01707efdfe640bbbc96a8294c1e60b7b2dbd8a8159e32970896ab1afd1298d7` |
+| https://www.ti.com/lit/ds/symlink/tmp112.pdf | `6c8170ee079f3fbfa9dbfa6ab2baa2c15f750ce32afa05768d41b206c8846b56` |
+| https://www.ti.com/lit/ds/symlink/tps563200.pdf | `ec98a636c386d233ed2dfa01cc84cb6c73cd3cc25b0cadd27a2f1c6ca4a45df2` |
+| https://www.ti.com/lit/ds/symlink/tps566238.pdf | `24c72a31e4467e1fcdff8bf5c54f624b691a192b91cc6900665cc5752dae1e62` |
+| https://www.vishay.com/docs/65124/sic46x.pdf | `0cef2db3d1a1b022d13de380a3038cf9f3a2c5155bc12cbd44daae708eaba175` |
+| https://www.westerndesigncenter.com/wdc/documentation/w65c02s.pdf | `a6af3ca9da45c8a03504c94c7399cb6b08f15ce14185dd3e1e880433cdaa8cf5` |
+| https://www.westerndesigncenter.com/wdc/documentation/w65c22.pdf | `d1b530827837e8212237786b40a4c74f585fc9c1f6569eb022f2ecde7394e8a6` |
+| https://www.westerndesigncenter.com/wdc/documentation/w65c51n.pdf | `248096fb285a9050d356bf20aab22c2ba1d7132bac66a0cd14a40c925220e3a8` |
+| https://www.winbond.com/resource-files/w25q16jv%20spi%20revg%2003222018%20plus.pdf | `6d23cdf57fd63fc2c2de517707e293beaf70f3f47b424bf58510666294c04d82` |
+| https://yageogroup.com/download/specsheet/CC0603JRNPO9BN270 | `31b6b0bd7434f0970f1732258310dfe1d18d421197e625858f5e63700e676e78` |
+| https://yageogroup.com/download/specsheet/CC0603KRX7R0BB104 | `bc174af3eb022082aa6f4158845d5ba009b42e331d6c5b08b37c500fb76ee88f` |
+| https://yageogroup.com/download/specsheet/CC0603MRX5R5BB226 | `b643b789ae854177082c311906eaf7b7eb9d908cb8786344b45ba30abaaa72f9` |
+| https://yageogroup.com/download/specsheet/CC0603MRX5R5BB226 | `b947cece7dbf61935b304173227fc4c5b2456bfe3a4a1812907d7953a30b5674` |
+| https://yageogroup.com/download/specsheet/RC0603FR-0710KL | `532ca502b313656bbcead821e116a8ff839a36f1847cc78e9c7df8a8652f04e3` |
+| https://yageogroup.com/download/specsheet/RC0603FR-0715KL | `4a6cde2212c62584d331e5002c84750ce6fd632526e274591ce58ecbfff3bced` |
+| https://yageogroup.com/download/specsheet/RC0603FR-07330RL | `452abc6462a82c5d0dd7196880fb36359173e0135893e0ef41352035aa6bbb13` |
+| https://yageogroup.com/download/specsheet/RC0603FR-0733RL | `5a4d5e33e9464f79fe5f8cd22730dec1d79e4ea6dc12b290130da56b579bd29c` |
+| https://yageogroup.com/download/specsheet/RC0603FR-0743KL | `c60e9c6556ea7b0592dee11fea1bf5cdda29a5a5bd661ea33b0c3fb814b5b529` |
