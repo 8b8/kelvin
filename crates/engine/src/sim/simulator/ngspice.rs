@@ -805,6 +805,7 @@ mod discovery_tests {
     #[test]
     fn contract_a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks() {
         let _alone = INSTANCE.lock().unwrap_or_else(PoisonError::into_inner);
+        let quit_before = EXITED.swap(false, Ordering::SeqCst);
         #[cfg(windows)]
         let own = || libloading::os::windows::Library::this().unwrap().into();
         #[cfg(unix)]
@@ -827,7 +828,6 @@ mod discovery_tests {
                 running: stand_in_running,
             };
             FINISHED.store(false, Ordering::SeqCst);
-            EXITED.store(false, Ordering::SeqCst);
             STEPS.lock().unwrap().clear();
             CHECKS.store(40, Ordering::SeqCst);
             let live = Live(Some(std::sync::Arc::new(|shown: SimResults| {
@@ -842,5 +842,6 @@ mod discovery_tests {
                 assert!(steps.is_empty(), "lock {has_lock}, unlock {has_unlock}: {steps:?}");
             }
         }
+        EXITED.store(quit_before, Ordering::SeqCst);
     }
 }
