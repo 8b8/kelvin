@@ -59,6 +59,9 @@ pub trait Recover {
     fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
         None
     }
+    fn client_gone(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        None
+    }
     fn begin_call(&mut self) -> Arc<Job> {
         Arc::new(Job::default())
     }
@@ -100,8 +103,11 @@ enum Incoming {
 pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead + Send, output: impl Write) -> std::io::Result<()> {
     let (send, lines) = std::sync::mpsc::channel::<std::io::Result<Incoming>>();
     let mut outcome = Ok(());
+    let gone = session.client_gone();
+    let hang_up = move || gone.iter().for_each(|gone| gone());
     std::thread::scope(|scope| {
         let owner = std::thread::current();
+        let at_end = hang_up.clone();
         scope.spawn(move || {
             let mut input = input;
             loop {
@@ -113,12 +119,14 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
                     let available = match input.fill_buf() {
                         Ok(available) => available,
                         Err(error) => {
+                            at_end();
                             let _ = send.send(Err(error));
                             owner.unpark();
                             return;
                         }
                     };
                     if available.is_empty() {
+                        at_end();
                         at_eof = true;
                         break;
                     }
@@ -152,6 +160,9 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
             }
         });
         outcome = run(session, tools, instructions, &lines, output);
+        if outcome.is_err() {
+            hang_up();
+        }
     });
     outcome
 }
@@ -269,6 +280,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                 other => other.to_string(),
             };
             let canceller = session.canceller();
+            let gone = session.client_gone();
             let cancelled = Arc::new(AtomicBool::new(false));
             let flag = cancelled.clone();
             let finished = AtomicBool::new(false);
@@ -345,6 +357,9 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                         output_error = Some(error);
                         break;
                     }
+                }
+                if output_error.is_some() {
+                    gone.iter().for_each(|gone| gone());
                 }
                 let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
                 (answer, input_error, output_error)

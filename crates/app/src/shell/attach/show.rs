@@ -1,4 +1,3 @@
-use std::sync::mpsc::Sender;
 
 use kelvin_ax::ax::{Framed, MarkDraw, MarkKind, Out, Reply, Syntax, format_of, show_in_window, syntax_of};
 use kelvin_engine::geom::V2;
@@ -7,6 +6,7 @@ use rune::{El, Key, KeyEvent, LineCap, Shape, Tx, canvas, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::{Value, json};
 
+use super::owner::Answer;
 use super::{State, View, reply_value};
 use crate::shell::chrome::{caps, lifted};
 use crate::shell::ghost_diff::to_screen;
@@ -39,7 +39,7 @@ fn only_clears(args: &Value) -> bool {
 }
 
 impl State {
-    pub(super) fn show_in_window(&mut self, mut args: Value, reply: Sender<Result<Value, String>>) {
+    pub(super) fn show_in_window(&mut self, mut args: Value, reply: Answer) {
         if only_clears(&args) {
             let answer = out_of(&mut args).map(|out| {
                 let cleared = self.agents.pointing.take().map_or(0, |held| held.marks.len());

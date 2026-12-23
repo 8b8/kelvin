@@ -549,27 +549,23 @@ fn warmed(s: &mut State, key: &str, prompt: &str, now: f64) -> Option<Running> {
     (same && process.send(agents::user_line(prompt)).is_ok()).then_some(Running { process, run: warm.run, started: now, sessions: warm.sessions, reader_done: false, key: warm.key })
 }
 
+fn dismiss(s: &mut State, run: &str, sessions: &[u64]) {
+    s.agents.owners.stop_run(run);
+    s.agents.sessions.retain(|known| !sessions.contains(&known.0));
+    s.settle_ended();
+}
+
 fn end_warm(s: &mut State) {
     if let Some(warm) = s.agent_bar.warm.take() {
-        s.agents.deny(&warm.run, &warm.sessions);
-        for &session in &warm.sessions {
-            s.cancel_agent_run(session);
-        }
+        dismiss(s, &warm.run, &warm.sessions);
     }
 }
 
 pub fn stop(s: &mut State) {
     end_warm(s);
     let Some(mut running) = s.agent_bar.running.take() else { return };
+    dismiss(s, &running.run, &running.sessions);
     running.process.stop();
-    s.agents.deny(&running.run, &running.sessions);
-    for &session in &running.sessions {
-        s.cancel_agent_run(session);
-    }
-    s.drop_proposal_in_flight(Some(&running.sessions), "the user stopped the agent");
-    if s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session)) {
-        s.settle_proposal(false);
-    }
     let bar = &mut s.agent_bar;
     if let Some(turn) = bar.turn() {
         turn.outcome = Outcome::Stopped;

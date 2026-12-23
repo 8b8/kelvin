@@ -1,32 +1,33 @@
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 
 use kelvin_ax::ax::{Out, base64};
 use kelvin_ax::codemode::{self, Action, ExecuteArgs, PluginArgs, TESTS_AT_ONCE};
 use kelvin_engine::core::Author;
-use kelvin_plugins::{Caller, Invocation, Level, Limits, Mode, Plugin, Registry, Runner, Script, Stopper};
+use kelvin_plugins::{Caller, Invocation, Level, Limits, Mode, Plugin, Registry, Runner, Script};
 use serde_json::{Map, Value, json};
 
 use super::super::State;
+use super::super::attach::owner::{Answer, End};
 use super::run::Origin;
 
 pub(in crate::shell) struct Testing {
     session: u64,
-    stop: Stopper,
     done: Receiver<Result<Value, String>>,
-    reply: Option<Sender<Result<Value, String>>>,
+    reply: Answer,
+    answered: bool,
 }
 
 impl Testing {
     fn answer(&mut self, result: Result<Value, String>) {
-        if let Some(reply) = self.reply.take() {
-            let _ = reply.send(result);
+        if !std::mem::replace(&mut self.answered, true) && !self.reply.refused() {
+            let _ = self.reply.send(result);
         }
     }
 }
 
 impl Drop for Testing {
     fn drop(&mut self) {
-        self.stop.stop();
+        self.reply.ending.end(End::Project);
     }
 }
 
@@ -35,7 +36,7 @@ pub(super) fn text(text: String) -> Value {
 }
 
 impl State {
-    pub(in crate::shell) fn plugin_agent_call(&mut self, session: u64, tool: &str, args: &Value, reply: Sender<Result<Value, String>>) {
+    pub(in crate::shell) fn plugin_agent_call(&mut self, session: u64, tool: &str, args: &Value, reply: Answer) {
         let answered = match tool {
             "execute" => codemode::parse::<ExecuteArgs>(tool, args.clone()).and_then(|(args, out)| self.agent_execute(session, args, out, &reply)),
             _ => codemode::parse::<PluginArgs>(tool, args.clone()).and_then(|(args, out)| self.agent_plugin(session, args, out, &reply)),
@@ -66,7 +67,7 @@ impl State {
         if given.is_empty() { self.selected_references() } else { given.to_vec() }
     }
 
-    fn agent_execute(&mut self, session: u64, args: ExecuteArgs, out: Out, reply: &Sender<Result<Value, String>>) -> Result<(), String> {
+    fn agent_execute(&mut self, session: u64, args: ExecuteArgs, out: Out, reply: &Answer) -> Result<(), String> {
         self.agent_busy()?;
         let author = self.author_of(session);
         let mut script = Script::agent(args.code, Caller::Attached(self.level_of(session)));
@@ -77,6 +78,7 @@ impl State {
         script.selection = self.selected_references();
         script.limits = Limits::agent();
         script.app = Some(self.app_facts());
+        script.stop = reply.ending.stopper();
         self.settle_tools();
         let engine = self.engine.as_mut().ok_or("the app has no project open")?;
         let run = kelvin_plugins::Session::start(engine, script, if args.preview { Mode::Preview } else { Mode::Park }).map_err(|failure| codemode::failed(&failure, &[], out))?;
@@ -91,7 +93,7 @@ impl State {
             .is_ok_and(|plugin| plugin.manifest.runtime == kelvin_plugins::Runtime::Python)
     }
 
-    fn agent_plugin(&mut self, session: u64, args: PluginArgs, out: Out, reply: &Sender<Result<Value, String>>) -> Result<(), String> {
+    fn agent_plugin(&mut self, session: u64, args: PluginArgs, out: Out, reply: &Answer) -> Result<(), String> {
         self.native.watch.iter().for_each(super::watch::Watch::wake);
         let project = self.native.project.clone();
         let registry = Registry::new(project.as_deref());
@@ -120,7 +122,7 @@ impl State {
                 let external = self.opens_programs() && kelvin_plugins::asks_to_open(&args.params);
                 let engine = self.engine.as_mut().ok_or("the app has no project open")?;
                 let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external };
-                let run = Runner::new(Caller::Attached(level)).start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
+                let run = Runner::stopped_by(Caller::Attached(level), reply.ending.stopper()).start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
                 let reach = plugin.manifest.runtime == kelvin_plugins::Runtime::Python || plugin.manifest.permissions.iter().any(|permission| matches!(permission, kelvin_plugins::Permission::FilesWrite | kelvin_plugins::Permission::Network | kelvin_plugins::Permission::ProgramsOpen));
                 self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, plugin.manifest.name.clone(), author);
             }
@@ -138,8 +140,8 @@ impl State {
                 let args = PluginArgs { selection, params, ..args };
                 let level = self.level_of(session);
                 let (send, done) = channel();
-                let (wake, stop) = (self.waker.clone(), Stopper::default());
-                let runner = Runner::stopped_by(Caller::Attached(level), stop.clone());
+                let wake = self.waker.clone().or_else(|| self.agents.wake_window.clone());
+                let runner = Runner::stopped_by(Caller::Attached(level), reply.ending.stopper());
                 std::thread::Builder::new()
                     .name("kelvin-plugin-test".into())
                     .spawn(move || {
@@ -151,7 +153,7 @@ impl State {
                         }
                     })
                     .map_err(|error| error.to_string())?;
-                self.native.tests.push(Testing { session, stop, done, reply: Some(reply.clone()) });
+                self.native.tests.push(Testing { session, done, reply: reply.clone(), answered: false });
             }
         }
         Ok(())
@@ -165,17 +167,12 @@ impl State {
         self.runs_script_of(session) || self.native.tests.iter().any(|test| test.session == session)
     }
 
-    pub(in crate::shell) fn cancel_agent_run(&mut self, session: u64) {
-        if self.runs_script_of(session) {
-            self.cancel_plugin_run();
-        }
-        for test in self.native.tests.iter_mut().filter(|test| test.session == session) {
-            test.stop.stop();
-            test.answer(Err("cancelled by the client".to_owned()));
-        }
+    pub(in crate::shell) fn answer_ended_tests(&mut self) -> bool {
+        let ended = self.native.tests.iter_mut().filter(|test| !test.answered && test.reply.refused());
+        ended.map(|test| test.answered = true).count() != 0
     }
 
-    pub(super) fn take_plugin_tests(&mut self) -> bool {
+    pub(in crate::shell) fn take_plugin_tests(&mut self) -> bool {
         let before = self.native.tests.len();
         self.native.tests.retain_mut(|test| match test.done.try_recv() {
             Ok(result) => {

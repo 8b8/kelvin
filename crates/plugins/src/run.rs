@@ -243,6 +243,10 @@ impl Session {
         self.state.datasheets.fetch = fetch;
     }
 
+    pub fn may_wait(&mut self, may: bool) {
+        self.state.may_wait = may;
+    }
+
     pub fn stop_handle(&self) -> Arc<Clock> {
         self.clock.clone()
     }

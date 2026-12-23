@@ -18,14 +18,14 @@ fn opened_demo(name: &str, demo: &str, project: &str) -> (State, PathBuf) {
     }
     let mut s = State::blank();
     s.install(open::open(&dir.join(project), s.look(), None).unwrap());
-    s.agents.sessions.push((1, "Probe".into(), 0.0));
+    s.agents.seat(1, "Probe");
     crate::shell::attach::level::allow_every_level(&mut s);
     (s, dir)
 }
 
 fn ask(s: &mut State, tool: &str, args: Value) -> String {
     let (reply, answer) = channel();
-    s.agent_call(1, tool, &args, reply);
+    s.agent_call(1, tool, &args, reply.into());
     let started = std::time::Instant::now();
     loop {
         match answer.try_recv() {
@@ -190,7 +190,7 @@ fn an_attached_edit_writes_a_staged_file_only_inside_the_project_and_shows_its_p
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
 
     let (reply, answer) = channel();
-    s.agent_call(1, "edit", &edit("inside-copy.kicad_sch".into()), reply);
+    s.agent_call(1, "edit", &edit("inside-copy.kicad_sch".into()), reply.into());
     let started = std::time::Instant::now();
     while s.doc.agent.proposal.is_none() {
         assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", answer.try_recv());

@@ -42,7 +42,7 @@ fn a_connection_sends_hello_then_one_line_per_call() {
     writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
     let Ok(Event::Connected { session, name, run, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a connection") };
     assert_eq!((name.as_str(), run.as_deref()), ("Probe", Some("9-1")));
-    let Ok(Event::Call { session: caller, tool, reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
+    let Ok(Event::Call(Asked { session: caller, tool, reply, .. })) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
     assert_eq!((caller, tool.as_str()), (session, "summary"));
     reply.send(Ok(json!({ "sheets": 5 }))).unwrap();
     let mut line = String::new();
@@ -106,7 +106,7 @@ fn a_line_of_the_limit_is_read_and_a_longer_one_closes_the_connection() {
         json!({ "tool": "summary", "args": "a".repeat(length - empty) }).to_string()
     };
     writeln!(client, "{}", padded(MAX_LINE_BYTES)).unwrap();
-    let Ok(Event::Call { reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("a line of the limit is a call") };
+    let Ok(Event::Call(Asked { reply, .. })) = app.events.recv_timeout(WAIT) else { panic!("a line of the limit is a call") };
     reply.send(Ok(Value::Null)).unwrap();
     BufReader::new(client.try_clone().unwrap()).read_line(&mut String::new()).unwrap();
     let _ = writeln!(client, "{}", padded(MAX_LINE_BYTES + 1));
@@ -131,7 +131,7 @@ fn a_client_that_never_finishes_its_hello_is_dropped_and_an_attached_one_may_idl
     assert!(started.elapsed() < WAIT * 3, "the time limit covers the whole line, not each read: {:?}", started.elapsed());
     writer.join().unwrap();
     writeln!(idle, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
-    let Ok(Event::Call { reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("the idle client still calls") };
+    let Ok(Event::Call(Asked { reply, .. })) = app.events.recv_timeout(WAIT) else { panic!("the idle client still calls") };
     reply.send(Ok(Value::Null)).unwrap();
 }
 
@@ -189,7 +189,7 @@ fn a_second_call_during_a_wait_is_refused_not_queued() {
     client.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
     let mut reader = BufReader::new(client.try_clone().unwrap());
     writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
-    let Ok(Event::Call { reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
+    let Ok(Event::Call(Asked { reply, .. })) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
     writeln!(client, "{}", json!({ "tool": "save", "args": {} })).unwrap();
     let mut refused = String::new();
     let read = reader.read_line(&mut refused);
@@ -202,7 +202,7 @@ fn a_second_call_during_a_wait_is_refused_not_queued() {
     let mut queued = false;
     while Instant::now() < deadline {
         match app.events.try_recv() {
-            Ok(Event::Call { .. }) => {
+            Ok(Event::Call(_)) => {
                 queued = true;
                 break;
             }

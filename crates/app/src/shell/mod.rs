@@ -29,7 +29,7 @@ mod print_board;
 mod print_sch;
 mod agent;
 mod attach;
-pub(crate) use attach::benchmark::serve as benchmark_host;
+pub(crate) use attach::{benchmark::serve as benchmark_host, owner::End};
 pub(crate) mod checks;
 pub(crate) mod chrome;
 pub(crate) mod home;

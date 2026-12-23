@@ -1,6 +1,3 @@
-use std::sync::mpsc::Sender;
-use std::sync::{MutexGuard, PoisonError};
-
 use kelvin_ax::attach::tool_name;
 use kelvin_ax::ax::{Out, Syntax};
 use kelvin_ax::codemode;
@@ -9,10 +6,9 @@ use kelvin_engine::core::{Applied, Author, Call, Diff, Engine, QUERIES, Transact
 use kelvin_plugins::{Failure, apart};
 use serde_json::Value;
 
-use super::{Agents, BoardChange, Event, State, reply_value, to_value};
+use super::owner::Answer;
+use super::{BoardChange, State, reply_value, to_value};
 use crate::shell::feedback::Kind;
-
-const LEFT: &str = "the agent disconnected before this call began";
 
 pub(super) fn said(failure: &Failure, named: Option<Out>) -> String {
     match named {
@@ -117,42 +113,8 @@ pub(super) fn unchanged_reply(revision: u64, description: String, named: Option<
     }
 }
 
-impl Agents {
-    fn cancelled(&self) -> MutexGuard<'_, Vec<u64>> {
-        self.cancelled.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(super) fn forget_cancel(&mut self) {
-        let ended = self.running_session.take();
-        self.cancelled().retain(|session| Some(*session) != ended);
-    }
-
-    pub(crate) fn queue(&mut self, event: Event) {
-        if let Event::Disconnected { session } = event {
-            self.stop_running(session);
-            self.queued.retain(|waiting| match waiting {
-                Event::Call { session: caller, reply, .. } if *caller == session => {
-                    let _ = reply.send(Err(LEFT.to_owned()));
-                    false
-                }
-                _ => true,
-            });
-        }
-        self.queued.push_back(event);
-    }
-
-    pub(super) fn stop_running(&self, session: u64) {
-        if self.running_session == Some(session) {
-            let mut cancelled = self.cancelled();
-            if !cancelled.contains(&session) {
-                cancelled.push(session);
-            }
-        }
-    }
-}
-
 impl State {
-    pub(super) fn agent_simulates(&mut self, session: u64, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
+    pub(super) fn agent_simulates(&mut self, session: u64, tool: &str, args: Value, reply: Answer) {
         let aside = self.engine.as_ref().expect("admission needs the open project").aside();
         let name = query_of(tool, &args).filter(|_| tool != "query").map(|(name, _)| name.to_owned());
         self.agent_away(session, reply, move |_, stopped| match name {
@@ -161,7 +123,7 @@ impl State {
         });
     }
 
-    pub(super) fn nothing_to_review(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>, diff: Diff) {
+    pub(super) fn nothing_to_review(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Answer, diff: Diff) {
         if kelvin_plugins::runs_alone(&calls) {
             let author = self.agent_name(session);
             return self.run_alone(calls, author, named, reply);
@@ -170,7 +132,7 @@ impl State {
         let _ = reply.send(Ok(unchanged_reply(revision, describe(&calls), named, diff)));
     }
 
-    fn run_alone(&mut self, calls: Vec<Call>, author: String, named: Option<Out>, reply: Sender<Result<Value, String>>) {
+    fn run_alone(&mut self, calls: Vec<Call>, author: String, named: Option<Out>, reply: Answer) {
         let title = describe(&calls);
         let engine = self.engine.as_mut().expect("a proposal needs a project");
         let board = match apply_for_agent(engine, calls, Author::Agent { name: author.clone() }, named) {

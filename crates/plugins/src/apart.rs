@@ -73,8 +73,15 @@ impl Host<'_> {
     pub(crate) fn simulate(&self, args: SimRun, given: Value) -> Result<Value, Failure> {
         let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
         let stop = move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt();
+        if self.state.attached && !self.state.may_wait {
+            return Err(window_would_wait());
+        }
         if self.state.attached { script(self.engine, args, given, &stop) } else { sim::run(self.engine, args, stop) }
     }
+}
+
+fn window_would_wait() -> Failure {
+    Failure::new("not while this view is open", TARGET, "the simulation would hold the Kelvin window", "ask the person to open the board or the schematic, then run it again; the query sim.run works in every view")
 }
 
 fn script(engine: &Engine, args: SimRun, given: Value, stop: &dyn Fn() -> bool) -> Result<Value, Failure> {

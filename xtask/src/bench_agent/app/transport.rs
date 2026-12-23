@@ -1,25 +1,37 @@
 use std::fs::{self, File};
+use std::io::Write;
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use kelvin_ax::attach::TOKEN_VAR;
 use serde_json::{Value, json};
 
 fn request(run: &Path, server: &Value, token: &str, code: &str, save: bool) -> Value {
     let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "do", "arguments": {"code": code, "save": save, "verify": "none", "wait": 60}}});
-    let input = run.join("request.json");
     let output = run.join("reply.json");
-    fs::write(&input, format!("{call}\n")).unwrap();
     let mut cli = Command::new(server["command"].as_str().unwrap());
-    cli.args(server["args"].as_array().unwrap().iter().map(|arg| arg.as_str().unwrap()))
+    let mut cli = cli.args(server["args"].as_array().unwrap().iter().map(|arg| arg.as_str().unwrap()))
         .env(TOKEN_VAR, token)
         .env_remove("KELVIN_MCP_TOOLS")
         .current_dir(run.join("work"))
-        .stdin(File::open(input).unwrap())
-        .stdout(File::create(&output).unwrap());
-    assert_eq!(crate::oracle_run::run_child(&mut cli, Duration::from_secs(90)).unwrap(), 0);
+        .stdin(Stdio::piped())
+        .stdout(File::create(&output).unwrap())
+        .spawn()
+        .unwrap();
+    let mut input = cli.stdin.take().unwrap();
+    writeln!(input, "{call}").unwrap();
+    let started = Instant::now();
+    while !fs::read(&output).unwrap().ends_with(b"\n") {
+        if started.elapsed() > Duration::from_secs(90) {
+            let _ = cli.kill();
+            panic!("no reply in 90 s");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(input);
+    assert!(cli.wait().unwrap().success());
     let reply: Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
     assert_eq!(reply["id"], 1, "{reply}");
     reply["result"].clone()
