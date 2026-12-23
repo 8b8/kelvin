@@ -459,12 +459,7 @@ impl Snapshot {
 fn run_script(tally: &mut Tally, client: &mut RequestClient, name: &str, snapshot: &Snapshot, board_uuid: Kiid, token: &str) {
     let (path, board) = (&snapshot.path, &snapshot.board);
     let ctx = BoardCtx::new(board, board_uuid);
-    let file_name = path.file_name().expect("a board file").to_string_lossy().into_owned();
-    let document = ct::DocumentSpecifier {
-        r#type: ct::DocumentType::DoctypePcb as i32,
-        project: None,
-        identifier: Some(ct::document_specifier::Identifier::BoardFilename(file_name.clone())),
-    };
+    let document = common_script::pcb_document(snapshot);
     let header = Some(ct::ItemHeader { document: Some(document.clone()), container: None, field_mask: None });
     let mut send = |label: &str, bytes: Vec<u8>, expected: ApiResponse| {
         let got = client.request(&bytes).unwrap_or_else(|e| panic!("{name}: {label}: {e}"));
@@ -528,6 +523,7 @@ fn run_script(tally: &mut Tally, client: &mut RequestClient, name: &str, snapsho
         unknown.encode_to_vec(),
         error(token, ApiStatusCode::AsUnhandled, "no handler available for request of type kiapi.common.commands.Nothing"),
     );
+    let file_name = path.file_name().expect("a board file").to_string_lossy();
     let other = ct::DocumentSpecifier { identifier: Some(ct::document_specifier::Identifier::BoardFilename(format!("other-{file_name}"))), ..document.clone() };
     let wrong = cmd::GetItems { header: Some(ct::ItemHeader { document: Some(other), container: None, field_mask: None }), types: vec![kicad_t_to_proto(KicadT::PcbFootprint) as i32] };
     send(
@@ -645,24 +641,7 @@ fn run_board_queries(send: &mut impl FnMut(&str, Vec<u8>, ApiResponse), snapshot
     send("GetBoardOrigin drill", origin(bc::BoardOriginType::BotDrill), ok(token, &pack_vector2(board.design.aux_origin).unwrap_or_default()));
     send("GetBoardOrigin unknown", origin(bc::BoardOriginType::BotUnknown), error(token, ApiStatusCode::AsBadRequest, "Unexpected origin type"));
 
-    let block = &board.title_block;
-    let [comment1, comment2, comment3, comment4, comment5, comment6, comment7, comment8, comment9] = block.comments.clone();
-    let title_block = ct::TitleBlockInfo {
-        title: block.title.clone(),
-        date: block.date.clone(),
-        revision: block.revision.clone(),
-        company: block.company.clone(),
-        comment1,
-        comment2,
-        comment3,
-        comment4,
-        comment5,
-        comment6,
-        comment7,
-        comment8,
-        comment9,
-    };
-    send("GetTitleBlockInfo", request("", &cmd::GetTitleBlockInfo { document: Some(document.clone()) }), ok(token, &title_block));
+    send("GetTitleBlockInfo", request("", &cmd::GetTitleBlockInfo { document: Some(document.clone()) }), ok(token, &board_edit_script::info(&board.title_block)));
     let variants = board.variants.iter().map(|variant| ct::DesignVariant { name: variant.name.clone(), description: variant.description.clone() }).collect();
     let expected = cmd::VariantsResponse { document: Some(document.clone()), variants };
     send("GetVariants", request("", &cmd::GetVariants { document: Some(document.clone()) }), ok(token, &expected));
@@ -791,12 +770,7 @@ fn run_commit_script(
 ) {
     let (path, board) = (&snapshot.path, &snapshot.board);
     let ctx = BoardCtx::new(board, board_uuid);
-    let file_name = path.file_name().expect("a board file").to_string_lossy().into_owned();
-    let document = ct::DocumentSpecifier {
-        r#type: ct::DocumentType::DoctypePcb as i32,
-        project: None,
-        identifier: Some(ct::document_specifier::Identifier::BoardFilename(file_name)),
-    };
+    let document = common_script::pcb_document(snapshot);
     let header = Some(ct::ItemHeader { document: Some(document), container: None, field_mask: None });
     let mut session = Session { client, socket, name, token, header: header.clone() };
     let saved = || {

@@ -330,7 +330,7 @@ pub(crate) fn execute(args: &[&str]) -> Result<ExitCode, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
@@ -369,26 +369,27 @@ mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
+    pub(crate) fn night(date: &str, passed: usize, total: usize, cost: f64) -> NightResult {
+        NightResult {
+            date: date.to_string(),
+            kelvin_commit: "abc".to_string(),
+            model: "m".to_string(),
+            arm: "kelvin".to_string(),
+            variant: "generated".to_string(),
+            budget_usd: 20.0,
+            spent_usd: cost,
+            exit_code: 0,
+            seeds_policy: String::new(),
+            families: vec![FamilyNight {
+                family: "design".to_string(),
+                seeds: Vec::new(),
+                runs: (0..total).map(|index| RunRow { seed: index as u64, pass: index < passed, calls: 1, shell_calls: 0, errors: 0, cost_usd: cost / total as f64 }).collect(),
+            }],
+        }
+    }
+
     #[test]
     fn a_twenty_point_drop_writes_a_regression_note_and_a_nineteen_point_one_does_not() {
-        fn night(date: &str, passed: usize, total: usize, cost: f64) -> NightResult {
-            NightResult {
-                date: date.to_string(),
-                kelvin_commit: "abc".to_string(),
-                model: "m".to_string(),
-                arm: "kelvin".to_string(),
-                variant: "generated".to_string(),
-                budget_usd: 20.0,
-                spent_usd: cost,
-                exit_code: 0,
-                seeds_policy: String::new(),
-                families: vec![FamilyNight {
-                    family: "design".to_string(),
-                    seeds: Vec::new(),
-                    runs: (0..total).map(|index| RunRow { seed: index as u64, pass: index < passed, calls: 1, shell_calls: 0, errors: 0, cost_usd: cost / total as f64 }).collect(),
-                }],
-            }
-        }
         let previous: Vec<NightResult> = (1..=5).map(|day| night(&format!("2026-12-{day:02}"), 90, 100, 5.0)).collect();
         let entries = regression_lines(&previous, &night("2026-12-10", 70, 100, 5.0));
         assert_eq!(entries.len(), 1, "{entries:?}");

@@ -10,18 +10,20 @@ use kelvin_engine::pcb::zone::Zone;
 use kelvin_engine::pcb::text::FieldId;
 use serde_json::{Value, json};
 
-use crate::fs_util::{copy_tree, kicad_ref, oracle_root};
+use crate::fs_util::{files_under, copy_tree, kicad_ref, oracle_root};
 
-fn reports(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            reports(&path, found);
-        } else if path.extension().is_some_and(|e| e == "json") {
-            found.push(path);
-        }
-    }
+fn checked_boards(filter: Option<&str>) -> impl Iterator<Item = (PathBuf, String, PathBuf)> {
+    let (root, store) = (kicad_ref(), oracle_root().join("drc"));
+    files_under(&store).into_iter().filter(|path| path.extension().is_some_and(|e| e == "json")).filter_map(move |report| {
+        let relative = report.strip_prefix(&store).expect("a report under the store").with_extension("kicad_pcb");
+        let name = relative.to_string_lossy().replace('\\', "/");
+        filter.is_none_or(|filter| name.contains(filter)).then(|| (report, name, root.join(relative)))
+    })
+}
+
+fn parity_rows(report: &Path) -> Option<usize> {
+    let report: Value = serde_json::from_str(&fs::read_to_string(report).ok()?).ok()?;
+    report["schematic_parity"].as_array().map(Vec::len)
 }
 
 const UNCHECKED: [&str; 7] =
@@ -145,32 +147,17 @@ fn repair(board: &Path) -> Result<(usize, Vec<String>), String> {
 
 pub fn compare(args: &[&str]) -> ExitCode {
     let filter = args.first().copied();
-    let ref_root = kicad_ref();
-    let store = oracle_root().join("drc");
-    let mut found = Vec::new();
-    reports(&store, &mut found);
-    found.sort();
     let (mut no_op_count, mut unchecked_count, mut with_parity, mut without_schematic) = (0, 0, 0, 0);
     let mut unchecked_kinds: BTreeMap<String, usize> = BTreeMap::new();
     let (mut changed, mut failed) = (Vec::new(), Vec::new());
     let (mut repaired, mut repair_left, mut repair_failed, mut repair_before) = (0, Vec::new(), Vec::new(), 0);
     let started = Instant::now();
-    for report in found {
-        let relative = report.strip_prefix(&store).expect("a report under the store").with_extension("kicad_pcb");
-        let name = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|filter| !name.contains(filter)) {
-            continue;
-        }
-        let board = ref_root.join(&relative);
+    for (report, name, board) in checked_boards(filter) {
         if !board.with_extension("kicad_pro").is_file() || !board.with_extension("kicad_sch").is_file() {
             without_schematic += 1;
             continue;
         }
-        let parity = fs::read_to_string(&report)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|json| json["schematic_parity"].as_array().map(Vec::len));
-        match parity {
+        match parity_rows(&report) {
             Some(0) => {}
             Some(count) => {
                 with_parity += 1;
@@ -261,22 +248,13 @@ fn edit_then_update(source: &Path, work: &Path) -> Result<(usize, Vec<String>), 
 
 pub fn edit_compare(args: &[&str]) -> ExitCode {
     let filter = args.first().copied();
-    let ref_root = kicad_ref();
-    let store = oracle_root().join("drc");
-    let mut found = Vec::new();
-    reports(&store, &mut found);
-    found.sort();
     let (mut passed, mut failures) = (0, Vec::new());
     let started = Instant::now();
-    for report in found {
-        let relative = report.strip_prefix(&store).expect("a report under the store").with_extension("kicad_pcb");
-        let name = relative.to_string_lossy().replace('\\', "/");
-        let board = ref_root.join(&relative);
-        if filter.is_some_and(|filter| !name.contains(filter)) || !board.with_extension("kicad_sch").is_file() {
+    for (report, name, board) in checked_boards(filter) {
+        if !board.with_extension("kicad_sch").is_file() {
             continue;
         }
-        let parity = fs::read_to_string(&report).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()).and_then(|json| json["schematic_parity"].as_array().map(Vec::len));
-        if parity != Some(0) {
+        if parity_rows(&report) != Some(0) {
             continue;
         }
         let work = env::temp_dir().join("kelvin-sync-edit").join(name.replace(['/', ' '], "_"));
