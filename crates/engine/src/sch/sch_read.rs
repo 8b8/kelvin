@@ -12,7 +12,7 @@ use super::field::{Field, FieldId, FieldParent, MANDATORY_FIELDS, SHEET_MANDATOR
 use super::label::LabelShape;
 use super::lib_read::parse_lib_symbol;
 use super::read::{
-    R, Reader, bool_arg, child_lists, expect_list, f64_arg, int_arg, iu_arg, maybe_absent_bool, parse_err, parse_fill,
+    R, Reader, bool_arg, child_lists, lists_named, expect_list, f64_arg, int_arg, iu_arg, maybe_absent_bool, parse_err, parse_fill,
     parse_header, parse_stroke, string_arg, token, xy_arg,
 };
 use super::sch_read_items::GroupInfo;
@@ -173,11 +173,8 @@ fn read_into(tree: &List, unfinished: Option<&List>, syntax: Option<sexpr::Parse
 
 impl SchReader {
     fn parse_lib_symbols(&mut self, item: &List, screen: &mut Screen) -> Result<(), SchError> {
-        for child in child_lists(item) {
+        for child in lists_named(item, 0, "symbol") {
             let child = child?;
-            if child.name() != "symbol" {
-                return Err(parse_err(child.span.start, "Expecting symbol"));
-            }
             let symbol = parse_lib_symbol(&mut self.r, child)?;
             screen.lib_symbols.insert(symbol.lib_id.format(), symbol);
         }
@@ -463,17 +460,11 @@ impl SchReader {
     }
 
     fn parse_symbol_instances_token(&mut self, list: &List<'_>, symbol: &mut Symbol) -> R<()> {
-        for project in child_lists(list) {
+        for project in lists_named(list, 0, "project") {
             let project = project?;
-            if project.name() != "project" {
-                return Err(parse_err(project.span.start, "Expecting project"));
-            }
             let project_name = string_arg(project, 0)?;
-            for path in child_lists_from(project, 1) {
+            for path in lists_named(project, 1, "path") {
                 let path = path?;
-                if path.name() != "path" {
-                    return Err(parse_err(path.span.start, "Expecting path"));
-                }
                 let mut instance = SymbolInstance::new(KiidPath::parse(&string_arg(path, 0)?));
                 instance.project_name = project_name.clone();
                 for entry in child_lists_from(path, 1) {
@@ -601,17 +592,11 @@ impl SchReader {
 
     fn parse_sheet_instances_token(&mut self, list: &List<'_>, sheet: &Sheet) -> R<Vec<SheetInstance>> {
         let mut instances = Vec::new();
-        for project in child_lists(list) {
+        for project in lists_named(list, 0, "project") {
             let project = project?;
-            if project.name() != "project" {
-                return Err(parse_err(project.span.start, "Expecting project"));
-            }
             let project_name = string_arg(project, 0)?;
-            for path in child_lists_from(project, 1) {
+            for path in lists_named(project, 1, "path") {
                 let path = path?;
-                if path.name() != "path" {
-                    return Err(parse_err(path.span.start, "Expecting path"));
-                }
                 let mut instance = SheetInstance {
                     path: KiidPath::parse(&string_arg(path, 0)?),
                     page_number: String::new(),
@@ -677,11 +662,8 @@ impl SchReader {
     }
 
     fn parse_sheet_instances(&mut self, list: &List<'_>, screen: &mut Screen) -> R<()> {
-        for path in child_lists(list) {
+        for path in lists_named(list, 0, "path") {
             let path = path?;
-            if path.name() != "path" {
-                return Err(parse_err(path.span.start, "Expecting path"));
-            }
             let mut instance_path = KiidPath::parse(&string_arg(path, 0)?);
             if self.root && self.r.version < 20221002 {
                 instance_path.0.insert(0, self.root_uuid);
@@ -704,11 +686,8 @@ impl SchReader {
     }
 
     fn parse_symbol_instances(&mut self, list: &List<'_>, screen: &mut Screen) -> R<()> {
-        for path in child_lists(list) {
+        for path in lists_named(list, 0, "path") {
             let path = path?;
-            if path.name() != "path" {
-                return Err(parse_err(path.span.start, "Expecting path"));
-            }
             let mut instance = LegacySymbolInstance {
                 path: KiidPath::parse(&string_arg(path, 0)?),
                 reference: String::new(),
