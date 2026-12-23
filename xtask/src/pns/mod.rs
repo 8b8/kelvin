@@ -1,6 +1,6 @@
+// Port of KiCad 10.0.8 qa/tools/pns/qa_pns_regressions_main.cpp.
 use crate::fs_util::kicad_ref;
 
-// Port of KiCad 10.0.8 qa/tools/pns/qa_pns_regressions_main.cpp.
 
 mod pns_log_file;
 mod pns_log_player;
