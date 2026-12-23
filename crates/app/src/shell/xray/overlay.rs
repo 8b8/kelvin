@@ -8,9 +8,11 @@ use super::numbers::{WARM_C, percent_of, too_little};
 use super::results::{TIE, filter_of, piece_place, share_of_loss};
 use super::solve::{Base, basis_amps, drop_of, pieces_of};
 use super::supply::Candidate;
+use super::tags::{Want, place};
 use crate::theme::{radius, space, step, text as ty};
 
 const TAG_W: f32 = 240.0;
+const LETTER_W: f32 = 6.8;
 const MARK: f32 = 18.0;
 const READ_LIFT: f32 = 34.0;
 const MOST_TAGS: usize = 6;
@@ -35,31 +37,41 @@ fn on_screen(s: &State, at: [f64; 2]) -> Option<[f32; 2]> {
     (x >= 0.0 && y >= 0.0 && x <= viewport[0] && y <= viewport[1] - f64::from(crate::shell::frame::ABOVE_PALETTE)).then_some([x as f32, y as f32])
 }
 
-fn pill(s: &State, key: &str, label: String, [x, y]: [f32; 2]) -> El {
-    let c = &s.theme.c;
-    let body = row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::TIP).fill(c.ink).child(text(label.clone()).font(ty::FIGURE).color(c.ground));
-    let widest = (s.canvases[BOARD].viewport()[0] as f32 - TAG_W * 0.75).max(0.0);
-    row().key(key.to_string()).pin(Some((x - TAG_W / 2.0).clamp(0.0, widest)), Some(y.max(0.0)), None, None).w(TAG_W).justify_center().label(label).child(body)
+struct Tag {
+    key: String,
+    label: String,
+    at: [f32; 2],
+    below: bool,
+    choose: Option<usize>,
 }
 
-fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Vec<El> {
-    let c = &s.theme.c;
-    let Some([x, y]) = on_screen(s, at.map(f64::from)) else { return Vec::new() };
-    let ring = el()
-        .key(format!("{key}-ring"))
-        .pin(Some(x - MARK / 2.0), Some(y - MARK / 2.0), None, None)
-        .size(MARK, MARK)
-        .radius(MARK / 2.0)
-        .border(step::HALF, c.ink);
-    let top = if below { y + MARK / 2.0 + step::S1 } else { y - MARK / 2.0 - step::S1 - space::FIELD_H };
-    vec![ring, pill(s, key, label, [x, top])]
+fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Option<Tag> {
+    on_screen(s, at.map(f64::from)).map(|at| Tag { key: key.to_string(), label, at, below, choose: None })
 }
 
-fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Vec<El> {
+fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Option<Tag> {
     let label = format!("{} \u{b7} {}", candidate.part, super::panel::net_said(s, &candidate.net));
-    let mut out = mark(s, &format!("xray-source-{index}"), label, candidate.at, !chosen && index % 2 == 1);
-    if let Some(tag) = out.pop() {
-        out.push(tag.cursor(Cursor::Pointer).on_press(move |s: &mut State| s.choose_supply(index)));
+    mark(s, &format!("xray-source-{index}"), label, candidate.at, !chosen && index % 2 == 1).map(|tag| Tag { choose: Some(index), ..tag })
+}
+
+fn drawn(s: &State, tags: Vec<Tag>) -> Vec<El> {
+    let c = &s.theme.c;
+    let viewport = s.canvases[BOARD].viewport();
+    let room = [viewport[0] as f32, viewport[1] as f32 - crate::shell::frame::ABOVE_PALETTE];
+    let wants: Vec<Want> = tags.iter().map(|tag| Want { at: tag.at, size: [tag.label.chars().count() as f32 * LETTER_W + 2.0 * step::S2, space::FIELD_H], below: tag.below }).collect();
+    let areas = place(&wants, MARK, step::S1, room);
+    let mut out: Vec<El> = tags
+        .iter()
+        .map(|tag| el().key(format!("{}-ring", tag.key)).pin(Some(tag.at[0] - MARK / 2.0), Some(tag.at[1] - MARK / 2.0), None, None).size(MARK, MARK).radius(MARK / 2.0).border(step::HALF, c.ink))
+        .collect();
+    for (tag, area) in tags.into_iter().zip(areas) {
+        let body = row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::TIP).fill(c.ink).child(text(tag.label.clone()).font(ty::FIGURE).color(c.ground));
+        let middle = (area[0] + area[2]) / 2.0;
+        let holder = row().key(tag.key).pin(Some(middle - TAG_W / 2.0), Some(area[1]), None, None).w(TAG_W).justify_center().label(tag.label).child(body);
+        out.push(match tag.choose {
+            Some(index) => holder.cursor(Cursor::Pointer).on_press(move |s: &mut State| s.choose_supply(index)),
+            None => holder,
+        });
     }
     out
 }
@@ -105,9 +117,9 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
                 out.extend(choice(s, index, candidate, chosen));
             }
         }
-        return out;
+        return drawn(s, out);
     }
-    let Some(base) = s.xray.base.as_ref() else { return out };
+    let Some(base) = s.xray.base.as_ref() else { return Vec::new() };
     if s.xray.heat {
         if let Some(hot) = base.hot.first().filter(|hot| hot.celsius >= WARM_C) {
             let at = [(hot.bounds[0] + hot.bounds[2]) / 2, (hot.bounds[1] + hot.bounds[3]) / 2];
@@ -159,6 +171,7 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
             }
         }
     }
-    out.extend(readout(s));
-    out
+    let mut drawn = drawn(s, out);
+    drawn.extend(readout(s));
+    drawn
 }

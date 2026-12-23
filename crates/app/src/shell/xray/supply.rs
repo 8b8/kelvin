@@ -93,7 +93,7 @@ fn made(board: &Board, footprint: &Footprint, net: &str, why: String) -> Option<
     let numbers: BTreeSet<&str> = pads.iter().map(|(number, _, _)| *number).collect();
     let pins = numbers.into_iter().map(|number| PinRef::new(&part, number)).collect();
     let socket = connector(footprint) && socket(footprint);
-    let why = if socket { format!("{why}, but it is a socket: power usually leaves here") } else { why };
+    let why = if socket { format!("{why} It is a socket, so power usually leaves here.") } else { why };
     Some(Candidate { part, pins, net: net.to_string(), volts: volts_named(net), at, why, socket })
 }
 
@@ -103,16 +103,16 @@ fn why_here(board: &Board, footprint: &Footprint, net: &str) -> Option<String> {
         return None;
     }
     if let Some((_, function, _)) = pads.iter().find(|(_, function, _)| looks_like_power(function)) {
-        return Some(format!("its pin is called {function}"));
+        return Some(format!("One of its pins is called {function}."));
     }
     if looks_like_power(net) {
-        return Some(format!("the net {} is named like a supply", short_net(net)));
+        return Some(format!("{} is named like a power line.", short_net(net)));
     }
-    (footprint.pads.len() <= SMALL_CONNECTOR && pads_by_net(board, footprint).len() == 1).then(|| format!("a {}-pin connector with only this and ground", footprint.pads.len()))
+    (footprint.pads.len() <= SMALL_CONNECTOR && pads_by_net(board, footprint).len() == 1).then(|| format!("A {}-pin connector: apart from ground, it has only this wire, so power may come in here.", footprint.pads.len()))
 }
 
 pub(super) fn candidate(board: &Board, footprint: &Footprint, net: &str) -> Option<Candidate> {
-    let why = why_here(board, footprint, net).unwrap_or_else(|| "you clicked it".to_string());
+    let why = why_here(board, footprint, net).unwrap_or_else(|| "You picked it on the board.".to_string());
     made(board, footprint, net, why)
 }
 
@@ -126,9 +126,9 @@ pub(super) fn has_supply(board: &Board, setup: &Setup, net: &str) -> bool {
 
 fn asked_about(board: &Board, question: &Question, voltage_only: bool) -> Vec<Candidate> {
     let why = if voltage_only {
-        format!("it feeds {}, and nothing states the voltage", net_named(board, &question.net))
+        format!("It is connected to {}. The design does not say how many volts that is.", net_named(board, &question.net))
     } else {
-        format!("it is on {}, and X-ray does not know what feeds that", net_named(board, &question.net))
+        format!("It is connected to {}. Nothing in the design says where that gets its power.", net_named(board, &question.net))
     };
     question
         .candidates

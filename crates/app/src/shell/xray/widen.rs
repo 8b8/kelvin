@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use kelvin_engine::core::Call;
+use kelvin_engine::core::job::Job;
 use kelvin_engine::xray::{Path as Route, PieceKind, Setup};
 use serde_json::json;
 
@@ -13,6 +16,7 @@ pub(super) struct Widening {
     pub net: String,
     pub ohms: f64,
     pub done: bool,
+    pub job: Arc<Job>,
 }
 
 pub(super) fn offered(paths: &[Route], index: usize) -> bool {
@@ -36,20 +40,37 @@ pub(super) fn said(widening: &Widening, now: &[Route]) -> Option<String> {
 }
 
 impl State {
+    fn widen_over(&mut self) {
+        if let Some(engine) = self.engine.as_mut() {
+            engine.set_run_job(Arc::default());
+        }
+    }
+
+    pub(super) fn stop_widening(&mut self) {
+        if let Some(widening) = &self.xray.widening {
+            widening.job.cancel();
+        }
+    }
+
     pub(super) fn widen_tracks(&mut self, index: usize) {
         let Some(base) = self.xray.base.as_ref() else { return };
         let Some(route) = base.report.paths.get(index) else { return };
         let call = Call { command: "board.xray_widen".into(), args: json!({ "part": route.part, "power": chosen_power(&base.setup) }) };
-        self.xray.widening = Some(Widening { part: route.part.clone(), net: route.net.clone(), ohms: route.ohms, done: false });
+        let Some(engine) = self.engine.as_mut() else { return };
+        let job = Arc::new(Job::default());
+        engine.set_run_job(job.clone());
+        self.xray.widening = Some(Widening { part: route.part.clone(), net: route.net.clone(), ohms: route.ohms, done: false, job });
         self.xray.widened = None;
         self.engine_send_checked(
             vec![call],
             |s| {
+                s.widen_over();
                 if let Some(widening) = s.xray.widening.as_mut() {
                     widening.done = true;
                 }
             },
             |s, error| {
+                s.widen_over();
                 s.xray.widening = None;
                 s.xray.widened = Some(error);
             },

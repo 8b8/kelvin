@@ -4,6 +4,7 @@ use kelvin_engine::xray::{DcResult, LayerField, Link, Path as Route, PinRef, Pin
 use super::answers;
 use super::picture::{Unit, board_picture};
 use super::solve::through_a_resistor_on_purpose;
+use super::tags::{Want, meets, place};
 
 fn triangle(net: &str, volts: [f64; 3]) -> LayerField {
     LayerField {
@@ -136,4 +137,17 @@ fn x_ray_stays_open_while_the_engine_is_away_with_an_edit_and_then_says_it_is_ou
     s.poll_xray();
     assert!(s.xray_open() && s.xray.stale, "open, and marked out of date");
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn board_labels_cover_neither_a_mark_nor_each_other() {
+    const MARK: f32 = 18.0;
+    let wants: Vec<Want> = [([366.0, 346.0], "Supply", false), ([994.0, 325.0], "U31", false), ([388.0, 394.0], "FB1: 37 % of the loss is here", true), ([414.0, 385.0], "U15: 37 % of the loss is here", false)]
+        .map(|(at, label, below): ([f32; 2], &str, bool)| Want { at, size: [label.len() as f32 * 6.8 + 16.0, 24.0], below })
+        .into();
+    let areas = place(&wants, MARK, 4.0, [1120.0, 840.0]);
+    for (index, &area) in areas.iter().enumerate() {
+        assert!(areas.iter().skip(index + 1).all(|&other| !meets(area, other)), "label {index} covers a label: {areas:?}");
+        assert!(wants.iter().all(|want| !meets(area, [want.at[0] - MARK / 2.0, want.at[1] - MARK / 2.0, want.at[0] + MARK / 2.0, want.at[1] + MARK / 2.0])), "label {index} covers a mark: {areas:?}");
+    }
 }

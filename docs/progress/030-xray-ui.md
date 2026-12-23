@@ -175,5 +175,15 @@ Evidence (PC, seat-app5): build exit 0; `cargo test -p kelvin-app xray` 6 passed
 
 Gaps: the widen command has no cancel (design bar asks for one over 100 ms); widen is offered only for a part's first route; no test pins the widen click.
 
+## Widen tracks: what guarantees it (measured 23 December, glasgow copy)
+
+- Clearance: `board.xray_widen` runs Kelvin's design checks on the board before, and on each widened and refilled candidate. A candidate is refused when any pair (rule, items) is reported more often than before. Limit: the run reports the first error per track (`report_all_track_errors: false`), so a second violation on a track that already had one can be missed.
+- Independent check with KiCad (`kicad-cli pcb drc --severity-all`), before and after widening U31: 383 violations both times, the same count of every kind, 0 unconnected; the same with saved fills and with `--refill-zones`.
+- Undo: one Undo, then save, gives the same bytes as the save before widening. glasgow is in an older format, so any first save upgrades it; the comparison is against that upgraded file.
+- Time, debug build: 15.7 s alone, 24.2 s with snapshots running beside it. So it has a Stop button (the engine's run job; checks, fills and the steps between them end early and nothing is applied).
+- Stop mid-run on glasgow (engine, debug): pressed at 1, 5 and 10 s, the command ended 2.2, 1.7 and 0.3 s later with nothing applied and no undo step. Test `a_stopped_widening_leaves_the_board_as_it_was`, seen failing with the stop checks removed. The button itself was not clicked: headless runs the command in place, so the panel has no time to show it.
+- "1198 board updates from the schematic": main's board check after any edit. `crates/app/src/shell/workspace/` has no change in this branch. Read from the diff, not run on main.
+- The Stop change is in `crates/engine/src/core/xray_widen.rs`, the solver lane's file.
+
 ### 3D colours (paused for the reader points, no code yet)
 Draw them as an overlay in the 3D composite pass, so one path serves all three renderers: position `(x, -y, layer_top_z_pos) * biu_to_3d_units`, camera `projection * view`, no depth test, layers ordered far to near, clipped to the 3D slot in the shader.

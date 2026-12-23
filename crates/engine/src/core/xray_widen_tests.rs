@@ -64,3 +64,14 @@ fn widening_takes_the_widest_step_the_clearance_allows_and_undoes() {
     assert!(!widen(&mut tight));
     assert_eq!(width(&tight), 250_000);
 }
+
+#[test]
+fn a_stopped_widening_leaves_the_board_as_it_was() {
+    let mut engine = project("xray-widen-stopped", 105.0);
+    let job = std::sync::Arc::new(super::job::Job::default());
+    engine.set_run_job(job.clone());
+    job.cancel();
+    assert!(!widen(&mut engine));
+    assert_eq!(width(&engine), 250_000);
+    assert_eq!(engine.undo_depth(), 0);
+}

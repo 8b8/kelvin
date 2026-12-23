@@ -18,7 +18,7 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
     if asking.candidates.is_empty() {
         head = head.child(line("No place where power could come in was found. Click the part on the board that power arrives at.".to_string(), c));
     }
-    let mut rows = col().key("xray-sources").px(step::S2).role("listbox").label("Where power comes in");
+    let mut rows = col().key("xray-sources").px(step::S2).gap(step::S2).role("listbox").label("Where power comes in");
     let likely = asking.candidates.iter().any(|candidate| !candidate.socket);
     let shown = |index: usize, socket: bool| !socket || !likely || asking.elsewhere || asking.chosen == Some(index);
     let mut leaving = false;
@@ -35,9 +35,10 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
             col()
                 .key(format!("xray-source-row-{index}"))
                 .px(space::ROW_PAD)
-                .py(step::S1H)
+                .py(step::S2)
                 .gap(step::S1)
                 .radius(radius::ROW)
+                .border(1.0, c.rule)
                 .fill(if picked { c.active } else { rune::Color::TRANSPARENT })
                 .hover(c.hover)
                 .press(c.pressed)

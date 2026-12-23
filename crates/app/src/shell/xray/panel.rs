@@ -135,7 +135,7 @@ pub(super) fn notices(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
         );
     }
     if let Some(widening) = &s.xray.widening {
-        out.push(col().key("xray-widening").gap(step::S1).child(state_line(c, hollow(c), &format!("Making the tracks to {} wider\u{2026}", widening.part))).child(line("It checks the design rules first, so it can take a while.".to_string(), c)));
+        out.push(col().key("xray-widening").gap(step::S1).child(state_line(c, hollow(c), &format!("Making the tracks to {} wider\u{2026}", widening.part))).child(line("It checks the design rules first, so it can take a while.".to_string(), c)).child(row().child(plain_button(k, "xray-widen-stop", "Stop", |s| s.stop_widening()))));
     }
     if let Some(said) = &s.xray.widened {
         out.push(col().key("xray-widened").child(line(said.clone(), c)));

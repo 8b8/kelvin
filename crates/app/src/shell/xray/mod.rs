@@ -11,6 +11,7 @@ mod results;
 pub(super) mod scenes;
 mod solve;
 mod supply;
+mod tags;
 mod widen;
 #[cfg(test)]
 mod tests;
