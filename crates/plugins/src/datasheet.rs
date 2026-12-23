@@ -54,11 +54,15 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, cache: &mut HashMap<Path
     Ok(json!({ "file": args.file, "pages": doc.len(), "outline": headings }))
 }
 
-pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cache: &'c mut HashMap<PathBuf, Vec<Page>>, permissions: &Permissions) -> Result<(PathBuf, &'c [Page]), Failure> {
+pub(crate) fn resolve(op: &str, file: &str, engine: &Engine, reach: &Reach, permissions: &Permissions) -> Result<PathBuf, Failure> {
     if file.starts_with("http://") || file.starts_with("https://") {
         return Err(Failure::new("cannot read the datasheet", op, format!("{file} is a web address, not a file path"), "save the PDF into the project folder, then give its path inside the project, such as \"datasheet.pdf\""));
     }
-    let chosen = reach.reads.iter().find(|path| path.as_os_str() == file).cloned();
+    let downloaded = match file.strip_prefix(".kelvin/datasheets/") {
+        Some(name) => kelvin_engine::datasheet_check::sheets::locate(&outputs::project_dir(engine, op)?, name),
+        None => None,
+    };
+    let chosen = downloaded.or_else(|| reach.reads.iter().find(|path| path.as_os_str() == file).cloned());
     let path = match chosen {
         Some(path) if path.is_absolute() => path,
         Some(path) => outputs::project_dir(engine, op)?.join(path),
@@ -75,6 +79,11 @@ pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cac
             _ => outputs::inside(engine, op, file)?,
         },
     };
+    Ok(path)
+}
+
+pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cache: &'c mut HashMap<PathBuf, Vec<Page>>, permissions: &Permissions) -> Result<(PathBuf, &'c [Page]), Failure> {
+    let path = resolve(op, file, engine, reach, permissions)?;
     if !cache.contains_key(&path) {
         let bytes = std::fs::read(&path).map_err(|error| missing(op, engine, file, error))?;
         if !bytes.starts_with(b"%PDF-") {
@@ -447,5 +456,22 @@ mod tests {
         assert!(plugin.contains("does not stay inside the project folder"), "a plugin reads no file outside the project: {plugin}");
         let past = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), crate::Caller::Server(crate::Level::All)), Mode::Apply));
         assert!(past.contains("cannot read a part from the datasheet"), "{past}");
+    }
+
+    #[test]
+    fn a_datasheet_is_read_before_the_step_that_holds_the_engine() {
+        for source in ["return kelvin.datasheet({file: 'sheet.pdf'}).pages", "return kelvin.check.report({parts: ['R1'], claim: 'c', why: 'w', fix: 'f', datasheet: 'sheet.pdf', page: 1, quote: 'q'}).id"] {
+            let (mut engine, _) = project("datasheet-aside", &sheet_pdf(&sample_pages(), false));
+            let mut session = crate::Session::start(&mut engine, Script::agent(source, crate::Caller::Server(Level::All)), Mode::Apply).unwrap();
+            let mut progress = crate::Progress::Waiting;
+            while progress == crate::Progress::Waiting {
+                progress = session.step(&mut engine, std::time::Duration::from_millis(4), false);
+            }
+            assert_eq!(progress, crate::Progress::Heavy, "{source}");
+            assert_eq!(session.pdfs_read(), 1, "the engine step would have to read the PDF itself: {source}");
+            while session.step(&mut engine, std::time::Duration::from_millis(4), true) != crate::Progress::Done {}
+            let outcome = session.finish(&mut engine);
+            assert!(outcome.result.is_ok(), "{source}: {:?}", outcome.result.err().map(|failure| failure.to_string()));
+        }
     }
 }
