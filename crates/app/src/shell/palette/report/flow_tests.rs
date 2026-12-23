@@ -161,6 +161,21 @@ fn the_facts_sent_to_the_agent_are_frozen_for_the_whole_run() {
 }
 
 #[test]
+fn a_problem_is_left_out_by_its_own_id_and_the_whole_section_can_be_left_out() {
+    let mut s = State::blank();
+    let mut held = facts(false);
+    let twin = super::facts::ProblemFact { id: 2, ..held.problems[0].clone() };
+    held.problems.push(twin);
+    begin(&mut s, setup(held, None, None, None));
+    assert!(report(&s).facts.text(report(&s).choice()).contains("Recent problems (2)"));
+    remove_problem(&mut s, 2);
+    assert_eq!(report(&s).facts.shown_problems(report(&s).choice()).iter().map(|(id, _)| *id).collect::<Vec<_>>(), [1], "the twin with the same words stays");
+    toggle_problems(&mut s);
+    let text = report(&s).facts.text(report(&s).choice());
+    assert!(!text.contains("Recent problems") && !text.contains("permission denied"), "{text}");
+}
+
+#[test]
 fn nothing_asks_gh_until_review_and_file_is_pressed_and_the_account_is_read_again_before_the_issue_is_made() {
     let dir = scratch("report-flow");
     let (program, record) = fake_gh(&dir, "ok");
