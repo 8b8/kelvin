@@ -76,7 +76,7 @@ enum Target {
 fn table_cell_target(design: &super::design::Design, id: Kiid) -> Option<(DocId, Target)> {
     let Err(CommandError::InsideItem { parent, .. }) = design.find_one(id) else { return None };
     let (doc @ DocId::Screen(_), _) = design.find_one(parent).ok()? else { return None };
-    let Some(SchItem::Table(table)) = design.screen(doc).items.iter().find(|item| item.uuid() == parent) else { return None };
+    let Some(SchItem::Table(table)) = design.sch_item(doc, parent) else { return None };
     let cell = table.cells.iter().position(|cell| cell.uuid == id)?;
     Some((doc, Target::TableCell(table.clone(), cell)))
 }
@@ -86,10 +86,7 @@ fn sheet_target(design: &super::design::Design, id: Kiid) -> Result<(DocId, Targ
         return Ok(found);
     }
     let (doc, _) = design.find_one(id)?;
-    let found = match doc {
-        DocId::Screen(_) => design.screen(doc).items.iter().find(|item| item.uuid() == id),
-        DocId::Board | DocId::DrawingSheet | DocId::Footprint(_) | DocId::SymbolLib(_) => None,
-    };
+    let found = design.sch_item(doc, id);
     match found {
         Some(SchItem::Line(line)) if line.layer == LineLayer::Notes => Ok((doc, Target::Line(line.clone()))),
         Some(SchItem::Bitmap(bitmap)) => Ok((doc, Target::Bitmap(bitmap.clone()))),
@@ -244,10 +241,7 @@ pub(super) const SHAPE_REMOVE_CORNER: CommandDef = CommandDef {
 
 fn corners(commit: &Commit, id: Kiid) -> Result<(DocId, Vec<crate::geom::V2>, bool), CommandError> {
     let doc = commit.find(id)?;
-    let found = match doc {
-        DocId::Screen(_) => commit.design().screen(doc).items.iter().find(|item| item.uuid() == id),
-        DocId::Board | DocId::DrawingSheet | DocId::Footprint(_) | DocId::SymbolLib(_) => None,
-    };
+    let found = commit.design().sch_item(doc, id);
     match found {
         Some(SchItem::Shape(shape)) if shape.kind == ShapeKind::Poly => Ok((doc, shape.points.clone(), false)),
         Some(SchItem::RuleArea(area)) => Ok((doc, area.polyline.points.clone(), true)),

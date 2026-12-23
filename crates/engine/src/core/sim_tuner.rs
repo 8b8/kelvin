@@ -3,7 +3,6 @@
 use crate::core::Effect;
 use crate::geom::V2;
 use crate::sch::common::{KiidPath, unescape_string};
-use crate::sch::eeschema_helpers::load_schematic_with;
 use crate::sch::erc::describe::current_sheet;
 use crate::sch::field::{Field, FieldId, next_field_ordinal};
 use crate::sch::netlist::new_design;
@@ -15,6 +14,7 @@ use crate::sim::lib_mgr::{SimLibMgr, sim_environment};
 use crate::sim::model::SimField;
 use crate::sim::value::Notation;
 
+use super::sim_model_editor::{load_copy, loaded_instance, symbol_of};
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
@@ -40,37 +40,21 @@ pub(super) const SIM_UPDATE_TUNER_VALUE: CommandDef = CommandDef {
 
 fn update_tuner_value(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = args.id("id");
-    let doc = commit.find(id)?;
     let design = commit.design();
-    let slot = design.locate(doc, id).ok_or(CommandError::UnknownItem(id))?;
-    let Item::Sch(SchItem::Symbol(mut symbol)) = design.get(doc, slot) else {
-        return Err(CommandError::argument("id", format!("{id} is not a symbol")));
-    };
+    let (doc, mut symbol) = symbol_of(design, id)?;
     if !design.schematic().variants.get_current_variant().is_empty() {
         return Err(CommandError::Refused("a tuned value for a design variant is not ported: the simulator reads no variant".to_string()));
     }
     let path = variants::instance_path(design, doc, args)?;
     let fields = tuned_fields(design, &path, &symbol, args.text("value"))?;
-    write_fields(&mut symbol, fields, design.drawing.default_text_size);
+    write_fields(&mut symbol.fields, fields, |field| field.name.clone(), design.drawing.default_text_size);
     commit.modify(doc, id, |item| *item = Item::Sch(SchItem::Symbol(symbol)))
 }
 
 fn tuned_fields(design: &Design, path: &KiidPath, symbol: &Symbol, value: &str) -> Result<Vec<SimField>, CommandError> {
-    let schematic = design.schematic();
-    let root_file = schematic.screens[schematic.top_levels[0].screen].file.clone();
-    let loaded = load_schematic_with(&root_file, |_, _| Ok(schematic.clone())).map_err(|error| CommandError::Text(error.to_string()))?;
+    let loaded = load_copy(design)?;
     let d = new_design(&loaded);
-    let sheet = d.sheets.iter().position(|info| info.path == *path).expect("the instance path is a sheet of the hierarchy");
-    let screen = d.sheets[sheet].screen;
-    let loaded_symbol = loaded.schematic.screens[screen]
-        .screen
-        .items
-        .iter()
-        .find_map(|item| match item {
-            SchItem::Symbol(candidate) if candidate.uuid == symbol.uuid => Some(candidate),
-            _ => None,
-        })
-        .expect("the loaded copy holds the symbol");
+    let (sheet, screen, loaded_symbol) = loaded_instance(&loaded, &d, path, symbol.uuid);
     let current = current_sheet(&d);
     let reference = d.symbol_ref(screen, loaded_symbol, sheet, false);
     let project_dir = loaded.project.as_ref().map(|_| loaded.project_dir.clone());
@@ -90,22 +74,22 @@ fn tuned_fields(design: &Design, path: &KiidPath, symbol: &Symbol, value: &str) 
     Ok(fields)
 }
 
-pub(super) fn write_fields(symbol: &mut Symbol, fields: Vec<SimField>, text_size: i32) {
-    let mut old = std::mem::take(&mut symbol.fields);
-    for written in fields {
-        match old.iter().position(|field| field.name == written.name) {
+pub(super) fn write_fields(fields: &mut Vec<Field>, model_fields: Vec<SimField>, name_of: impl Fn(&Field) -> String, text_size: i32) {
+    let mut old = std::mem::take(fields);
+    for written in model_fields {
+        match old.iter().position(|field| name_of(field) == written.name) {
             Some(at) => {
                 let mut field = old.remove(at);
                 field.set_text(&written.text);
-                symbol.fields.push(field);
+                fields.push(field);
             }
             None => {
-                let ordinal = next_field_ordinal(&symbol.fields).max(next_field_ordinal(&old));
+                let ordinal = next_field_ordinal(fields).max(next_field_ordinal(&old));
                 let mut field = Field::new(FieldId::User, &written.name, ordinal);
                 field.text.size = V2::new(text_size, text_size);
                 field.text.text = written.text;
                 field.text.visible = false;
-                symbol.fields.push(field);
+                fields.push(field);
             }
         }
     }

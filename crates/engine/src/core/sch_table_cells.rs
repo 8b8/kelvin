@@ -127,7 +127,7 @@ pub(super) fn selected_table(commit: &Commit, args: &Args) -> Result<(DocId, Tab
     let not_cells = || CommandError::argument("ids", "select cells of a table".to_string());
     let Some(Err(CommandError::InsideItem { parent, .. })) = ids.first().map(|id| design.find_one(*id)) else { return Err(not_cells()) };
     let (doc @ DocId::Screen(_), _) = design.find_one(parent)? else { return Err(not_cells()) };
-    let Some(SchItem::Table(table)) = design.screen(doc).items.iter().find(|item| item.uuid() == parent) else { return Err(not_cells()) };
+    let Some(SchItem::Table(table)) = design.sch_item(doc, parent) else { return Err(not_cells()) };
     let mut cells = Vec::new();
     for id in ids {
         let Some(at) = table.cells.iter().position(|cell| cell.uuid == *id) else {
