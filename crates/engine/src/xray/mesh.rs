@@ -7,6 +7,8 @@ use super::setup::MeshOptions;
 
 const MM: f64 = 1e-6;
 const MERGE_IU: i64 = 500;
+const OFF_OUTLINE_IU: f64 = 20_000.0;
+const MOST_SKIPPED: usize = 24;
 
 #[derive(Debug, Clone, Default)]
 pub struct Mesh {
@@ -25,7 +27,32 @@ fn thinned(chain: &[V2]) -> Vec<V2> {
     while kept.len() > 1 && close(kept[0], kept[kept.len() - 1]) {
         kept.pop();
     }
-    kept
+    straightened(kept)
+}
+
+fn off_chord(point: V2, from: V2, to: V2) -> f64 {
+    let (dx, dy) = (f64::from(to.x) - f64::from(from.x), f64::from(to.y) - f64::from(from.y));
+    let (px, py) = (f64::from(point.x) - f64::from(from.x), f64::from(point.y) - f64::from(from.y));
+    let length = dx * dx + dy * dy;
+    let along = if length > 0.0 { ((px * dx + py * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
+    (px - along * dx).hypot(py - along * dy)
+}
+
+fn straightened(chain: Vec<V2>) -> Vec<V2> {
+    if chain.len() <= 4 {
+        return chain;
+    }
+    let mut kept = vec![chain[0]];
+    let mut anchor = 0;
+    for next in 2..=chain.len() {
+        let to = chain[next % chain.len()];
+        let too_far = next - anchor > MOST_SKIPPED || chain[anchor + 1..next].iter().any(|&point| off_chord(point, chain[anchor], to) > OFF_OUTLINE_IU);
+        if too_far {
+            anchor = next - 1;
+            kept.push(chain[anchor]);
+        }
+    }
+    if kept.len() < 3 { chain } else { kept }
 }
 
 fn point(at: V2) -> Point2<f64> {

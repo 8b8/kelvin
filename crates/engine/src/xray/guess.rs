@@ -4,7 +4,7 @@ use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
 
 use super::schematic::Schematic;
-use super::setup::{Link, Load, PinRef, Question, Setup, Supply};
+use super::setup::{Link, Load, PinRef, Question, Setup, Supply, VOLTS_UNSTATED};
 use super::source::{Board as Sources, Power, resolve};
 
 const MOST_SERIES_OHMS: f64 = 200.0;
@@ -49,7 +49,8 @@ impl Part<'_> {
 
     fn draws_through(&self, pin: &Pin, supply: &BTreeSet<i32>, ground: &BTreeSet<i32>, given: &BTreeSet<i32>) -> bool {
         pin.kind.starts_with("power_in")
-            || (self.untyped() && self.pins.len() >= 3 && supply.contains(&pin.net) && (given.contains(&pin.net) || self.pins.iter().any(|other| ground.contains(&other.net))))
+            || (self.chip() && given.contains(&pin.net))
+            || (self.untyped() && self.pins.len() >= 3 && supply.contains(&pin.net) && self.pins.iter().any(|other| ground.contains(&other.net)))
     }
 
     fn pin_ref(&self, number: &str) -> PinRef {
@@ -222,6 +223,25 @@ fn type_regulator_pins(parts: &mut [Part], names: &[String], ground: &BTreeSet<i
 
 fn total_is_none(out: &BTreeSet<i32>, draws: &BTreeMap<(usize, i32), (f64, Option<String>)>, group: &BTreeMap<i32, i32>) -> bool {
     !draws.keys().any(|(_, net)| out.contains(&group[net]))
+}
+
+fn volts_in_value(value: &str) -> Option<f64> {
+    let value = value.to_ascii_uppercase();
+    let digits = |text: &str| text.chars().take_while(|letter| letter.is_ascii_digit()).collect::<String>();
+    let fixed = value.match_indices("78").chain(value.match_indices("79")).find_map(|(at, _)| {
+        let rest = value[at + 2..].trim_start_matches(['L', 'M', 'S']);
+        (digits(rest).len() == 2).then(|| digits(rest).parse::<f64>().ok()).flatten()
+    });
+    let suffix = || value.rsplit_once('-')?.1.trim_end_matches('V').parse::<f64>().ok().filter(|volts| (0.5..=24.0).contains(volts) && value.contains('.'));
+    fixed.filter(|volts| (3.0..=24.0).contains(volts)).or_else(suffix)
+}
+
+fn voltage_question(parts: &[Part], names: &[String], supply: &Supply) -> Option<Question> {
+    let pin = supply.pins.first()?;
+    let part = parts.iter().find(|part| part.reference == pin.reference)?;
+    let net = &names[part.pins.iter().find(|other| other.number == pin.pad)?.net as usize];
+    let text = format!("What voltage does {} put on {net}? Nothing in the design states it.", pin.reference);
+    Some(Question { net: net.clone(), text, candidates: vec![pin.reference.clone()] })
 }
 
 fn load_guess(part: &Part, schematic: &Schematic) -> (f64, Option<String>) {
@@ -406,7 +426,7 @@ fn guess(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup
     let mut anchors = BTreeSet::new();
     let stated = |named: Option<f64>, given: Option<f64>, from: &str| -> (f64, Option<String>) {
         let volts = given.or(named).unwrap_or(UNKNOWN_VOLTS);
-        let unnamed = if given.or(named).is_some() { "" } else { ", at 3.3 V because no name states the voltage" };
+        let unnamed = if given.or(named).is_some() { String::new() } else { format!(", at 3.3 V because {VOLTS_UNSTATED}") };
         (volts, (!from.is_empty() || !unnamed.is_empty()).then(|| format!("{from}{unnamed}").trim_start_matches(", ").to_string()))
     };
     for (&net, &socket) in &found.sockets {
@@ -429,13 +449,13 @@ fn guess(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup
         let part = &parts[index];
         let nets: BTreeSet<i32> = part.pins.iter().filter(|pin| pin.kind.starts_with("power_out") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
         for net in nets.into_iter().filter(|net| !given.contains(net)) {
-            let named = group_volts(net);
+            let named = group_volts(net).or_else(|| volts_in_value(part.footprint.value()));
             setup.supplies.push(Supply {
                 pins: part.numbers(|pin| pin.net == net && pin.kind.starts_with("power_out")),
                 volts: named.unwrap_or(UNKNOWN_VOLTS),
                 return_pins: part.numbers(on_earth),
                 sense: None,
-                guessed: named.is_none().then(|| "no name states this voltage, so 3.3 V is assumed".to_string()),
+                guessed: named.is_none().then(|| format!("{VOLTS_UNSTATED}, so 3.3 V is assumed")),
                 source: String::new(),
             });
         }
@@ -464,6 +484,8 @@ fn guess(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup
             source: String::new(),
         });
     }
-    setup.questions = found.questions;
+    let mut questions: Vec<Question> = setup.supplies.iter().filter(|supply| supply.stated_volts().is_none()).filter_map(|supply| voltage_question(&parts, &board.nets, supply)).collect();
+    questions.extend(found.questions);
+    setup.questions = questions;
     Ok(setup)
 }

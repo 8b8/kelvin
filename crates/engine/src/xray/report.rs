@@ -4,7 +4,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use super::XrayError;
-use super::network::{DcResult, Narrow, Network, PinResult, PinRole, Probe, ViaResult};
+use super::network::{DcResult, Narrow, Network, Piece, PieceKind, PinResult, PinRole, Probe, ViaResult};
 use super::setup::{Question, PinRef, Setup};
 use super::session::Xray;
 use super::thermal::{HotSpot, ThermalOptions, ThermalResult};
@@ -34,6 +34,12 @@ pub struct Path {
     pub net: String,
     pub pins: Vec<PinRef>,
     pub ohms: f64,
+    pub amps: f64,
+    pub supply_volts: Option<f64>,
+    pub limit_amps: Option<f64>,
+    pub copper_ohms: f64,
+    pub copper_limit_amps: Option<f64>,
+    pub pieces: Vec<Piece>,
     pub through: Vec<Through>,
     pub narrowest: Option<Narrow>,
 }
@@ -57,6 +63,7 @@ pub struct Seconds {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Report {
     pub nothing: Option<String>,
+    pub limit_percent: f64,
     pub questions: Vec<Question>,
     pub measured: bool,
     pub paths: Vec<Path>,
@@ -143,6 +150,15 @@ fn link_amps(solved: &[(String, f64)], part: &str) -> f64 {
 
 fn path_of(chip: &Chip, probe: &Probe, setup: &Setup) -> Option<Path> {
     let ohms = chip.terminals.iter().filter_map(|&terminal| probe.drop[terminal]).reduce(f64::max)?;
+    let amps: f64 = setup.loads.iter().filter(|load| chip.pins.contains(&load.pin) && load.amps > 0.0).map(|load| load.amps).sum();
+    let mut pieces = probe.pieces.clone();
+    for piece in &mut pieces {
+        piece.millivolts = piece.ohms * amps * 1e3;
+    }
+    let parts: f64 = pieces.iter().filter(|piece| piece.kind == PieceKind::Part).map(|piece| piece.ohms).sum();
+    let copper_ohms = (ohms - parts).max(0.0);
+    let allowed = probe.supply_volts.map(|volts| volts * setup.limit_percent.0 / 100.0);
+    let within = |ohms: f64| allowed.filter(|_| ohms > 0.0).map(|volts| volts / ohms);
     let mut through: Vec<Through> = setup
         .links
         .iter()
@@ -150,7 +166,20 @@ fn path_of(chip: &Chip, probe: &Probe, setup: &Setup) -> Option<Path> {
         .filter(|through| through.ohms >= 0.001)
         .collect();
     through.sort_by(|a, b| b.ohms.total_cmp(&a.ohms).then_with(|| a.part.cmp(&b.part)));
-    Some(Path { part: chip.part.clone(), net: chip.net.clone(), pins: chip.pins.clone(), ohms, through, narrowest: probe.narrowest.clone() })
+    Some(Path {
+        part: chip.part.clone(),
+        net: chip.net.clone(),
+        pins: chip.pins.clone(),
+        ohms,
+        amps,
+        supply_volts: probe.supply_volts,
+        limit_amps: within(ohms),
+        copper_ohms,
+        copper_limit_amps: within(copper_ohms),
+        pieces,
+        through,
+        narrowest: probe.narrowest.clone(),
+    })
 }
 
 fn rank_guesses(network: &Network, setup: &Setup, dc: &DcResult, worst_probe: &Probe) -> Vec<Guess> {
@@ -189,6 +218,23 @@ fn missing(setup: &Setup, paths: &[Path]) -> Vec<String> {
         }
     }
     questions
+}
+
+fn current(amps: f64) -> String {
+    if amps < 1.0 { format!("{:.0} mA", amps * 1e3) } else { format!("{amps:.1} A") }
+}
+
+fn place(piece: &Piece) -> String {
+    let layer = piece.layer.as_deref().unwrap_or("copper");
+    match piece.kind {
+        PieceKind::Track => format!("{:.1} mm of {:.2} mm track on {layer}", piece.length_mm, piece.width_mm.unwrap_or(0.0)),
+        PieceKind::Zone => format!("the filled zone on {layer}"),
+        PieceKind::Pad => format!("pads on {layer}"),
+        PieceKind::Vias if piece.vias == 1 => "a via or plated hole".to_string(),
+        PieceKind::Vias => format!("{} vias side by side", piece.vias),
+        PieceKind::Part => piece.part.clone().unwrap_or_default(),
+        PieceKind::Other => "small stretches".to_string(),
+    }
 }
 
 fn distance(a: [i32; 2], b: [i32; 2]) -> f64 {
@@ -232,6 +278,7 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
     let measured = setup.loads.iter().all(|load| load.guessed.is_none()) && setup.links.iter().all(|link| link.guessed.is_none());
     Ok(Report {
         nothing: None,
+        limit_percent: setup.limit_percent.0,
         questions: Vec::new(),
         measured,
         missing: missing(setup, &paths),
@@ -258,7 +305,8 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
 
 pub(super) fn paths_from(found: &[Chip], probes: &[Probe], setup: &Setup) -> Vec<Path> {
     let mut paths: Vec<Path> = found.iter().zip(probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect();
-    paths.sort_by(|a, b| b.ohms.total_cmp(&a.ohms).then_with(|| a.part.cmp(&b.part)).then_with(|| a.net.cmp(&b.net)));
+    let rank = |path: &Path| path.copper_limit_amps.unwrap_or(f64::INFINITY);
+    paths.sort_by(|a, b| rank(a).total_cmp(&rank(b)).then_with(|| b.copper_ohms.total_cmp(&a.copper_ohms)).then_with(|| a.part.cmp(&b.part)).then_with(|| a.net.cmp(&b.net)));
     paths
 }
 
@@ -299,12 +347,24 @@ impl Report {
     }
 
     fn copper_alone(&self, out: &mut String) {
-        out.push_str("The path from each supply to each chip. This needs no guessed current. Worst first:\n");
+        out.push_str("The path from each supply to each chip. This needs no guessed current. The chip that may draw the least comes first:\n");
         for path in self.paths.iter().take(SHOWN) {
             let _ = writeln!(out, "  {} on {} loses {} for every 100 mA it draws.", path.part, path.net, lost(path.ohms));
+            match (path.copper_limit_amps, path.supply_volts) {
+                (Some(amps), Some(volts)) => {
+                    let allowed = volts * self.limit_percent / 100.0 * 1e3;
+                    let _ = writeln!(out, "    The copper allows {} before it loses {}% of {volts} V ({allowed:.0} mV).", current(amps), self.limit_percent);
+                }
+                (_, None) => out.push_str("    Its voltage is not known, so there is no current limit to give.\n"),
+                _ => {}
+            }
+            if let Some(piece) = path.pieces.first() {
+                let _ = writeln!(out, "    Most is lost in {}: {} per 100 mA ({:.0}%).", place(piece), lost(piece.ohms), piece.share * 100.0);
+            }
             if let Some(part) = path.through.first() {
                 let source = if part.guessed { ", assumed because the design does not state it" } else { "" };
-                let _ = writeln!(out, "    Of that, {} is {}{source}.", part.part, lost(part.ohms));
+                let with = path.limit_amps.map_or_else(String::new, |amps| format!(", and with it the chip may draw {}", current(amps)));
+                let _ = writeln!(out, "    {} takes {}{source}{with}.", part.part, lost(part.ohms));
             }
             if let Some(narrow) = &path.narrowest {
                 let _ = writeln!(out, "    Narrowest track on the way: {:.2} mm on {} at {}.", narrow.width_mm, narrow.layer, millimetres(narrow.at));

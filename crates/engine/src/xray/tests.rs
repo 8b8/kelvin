@@ -331,3 +331,80 @@ fn an_unclear_supply_is_asked_for_and_the_answer_is_used() {
     assert!(guess_setup_with(&board, &marked, &["J9".parse().unwrap()]).is_err());
     assert!(guess_setup_with(&board, &Schematic::default(), &[]).unwrap().supplies.is_empty());
 }
+
+#[test]
+fn a_fixed_regulator_states_its_voltage_in_its_part_number() {
+    let part = |reference: &str, value: &str, pads: &[(&str, i32, &str)]| {
+        let nets = ["", "GND", "VIN", "VCC"];
+        let pads: String = pads.iter().map(|(number, net, kind)| format!("(pad \"{number}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net} \"{}\") (pintype \"{kind}\"))", nets[*net as usize])).collect();
+        format!("(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\")) {pads})")
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"VIN\") (net 3 \"VCC\") {} {})",
+        part("U3", "LM78L05", &[("1", 3, "power_out"), ("2", 1, "power_in"), ("3", 2, "power_in")]),
+        part("U4", "chip", &[("1", 3, "power_in"), ("2", 1, "power_in")]),
+    );
+    let setup = guess_setup(&parse_board(&text).expect("test board parses"));
+    let supply = setup.supplies.iter().find(|supply| supply.pins[0] == PinRef::new("U3", "1")).expect("the regulator output is a supply");
+    assert_eq!((supply.volts, &supply.guessed), (5.0, &None));
+}
+
+#[test]
+fn a_path_through_two_tracks_and_a_resistor_is_split_and_allowed_as_worked_out_by_hand() {
+    let pad_on = |reference: &str, x: f64, net: &str| pad(reference, x, 0.0, &format!("(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net {net}))"));
+    let resistor = pad("R1", 11.0, 0.0, "(pad \"1\" smd rect (at -1 0) (size 0.2 0.2) (layers \"F.Cu\") (net 1 \"A\")) (pad \"2\" smd rect (at 1 0) (size 0.2 0.2) (layers \"F.Cu\") (net 2 \"B\"))");
+    let items = [
+        "(net 2 \"B\")".to_string(),
+        "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1))".to_string(),
+        "(segment (start 12 0) (end 22 0) (width 0.5) (layer \"F.Cu\") (net 2))".to_string(),
+        pad_on("IN", 0.0, "1 \"A\""),
+        resistor,
+        pad_on("OUT", 22.0, "2 \"B\""),
+    ];
+    let mut setup = one_amp(0.005);
+    setup.links = vec![Link { part: "R1".to_string(), a: vec![PinRef::new("R1", "1")], b: vec![PinRef::new("R1", "2")], ohms: 0.05, guessed: None, source: String::new() }];
+    let report = analyze(&board(2, &items.concat()), &setup, None).unwrap();
+    let path = &report.paths[0];
+    let by_hand = |width_mm: f64| resistivity_25c() * 10e-3 / (width_mm * 1e-3 * 35e-6);
+    let near = |found: f64, expected: f64, allowed: f64| assert!((found - expected).abs() <= expected * allowed, "{found} against {expected}");
+
+    near(path.pieces.iter().map(|piece| piece.ohms).sum(), path.ohms, 0.01);
+    near(path.ohms, by_hand(1.0) + 0.05 + by_hand(0.5), 0.05);
+    let order: Vec<(PieceKind, Option<f64>)> = path.pieces.iter().filter(|piece| piece.share > 0.05).map(|piece| (piece.kind, piece.width_mm)).collect();
+    assert_eq!(order, [(PieceKind::Part, None), (PieceKind::Track, Some(0.5)), (PieceKind::Track, Some(1.0))]);
+    near(path.pieces[0].ohms, 0.05, 0.01);
+    near(path.pieces[1].ohms, by_hand(0.5), 0.08);
+    near(path.pieces[1].length_mm, 10.0, 0.05);
+    near(path.pieces[2].millivolts, by_hand(1.0) * 1e3, 0.08);
+    near(path.copper_limit_amps.unwrap(), 0.05 / (by_hand(1.0) + by_hand(0.5)), 0.08);
+    near(path.limit_amps.unwrap(), 0.05 / (by_hand(1.0) + 0.05 + by_hand(0.5)), 0.05);
+}
+
+#[test]
+fn a_voltage_no_name_states_is_asked_for_and_gives_no_current_limit() {
+    let part = |reference: &str, value: &str, x: f64| {
+        format!(
+            "(footprint \"t:p\" (layer \"F.Cu\") (at {x} 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\"))
+             (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 2 \"VCC\") (pintype \"power_in\")) (pad \"2\" smd rect (at 0 2) (size 1 1) (layers \"F.Cu\") (net 1 \"GND\") (pintype \"power_in\")))"
+        )
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"VCC\") {} {}
+         (segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 2)) (segment (start 0 2) (end 10 2) (width 1) (layer \"F.Cu\") (net 1)))",
+        part("J1", "PWR", 0.0),
+        part("U1", "chip", 10.0),
+    );
+    let board = parse_board(&text).expect("test board parses");
+    let unsure = guess_setup(&board);
+    assert_eq!((unsure.questions[0].net.as_str(), unsure.questions[0].candidates.as_slice()), ("VCC", &["J1".to_string()][..]));
+    let path = &analyze(&board, &unsure, None).unwrap().paths[0];
+    assert_eq!((path.supply_volts, path.limit_amps, path.copper_limit_amps), (None, None, None));
+
+    let told = guess_setup_with(&board, &Schematic::default(), &["J1=12".parse().unwrap()]).unwrap();
+    assert!(told.questions.is_empty());
+    assert_eq!(analyze(&board, &told, None).unwrap().paths[0].supply_volts, Some(12.0));
+}

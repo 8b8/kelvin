@@ -60,6 +60,14 @@ mod guess_fields {
     }
 }
 
+pub(super) const VOLTS_UNSTATED: &str = "no name states the voltage";
+
+impl Supply {
+    pub(super) fn stated_volts(&self) -> Option<f64> {
+        (!self.guessed.as_ref().is_some_and(|reason| reason.contains(VOLTS_UNSTATED))).then_some(self.volts)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Supply {
     pub pins: Vec<PinRef>,
@@ -127,7 +135,7 @@ pub struct MeshOptions {
 
 impl Default for MeshOptions {
     fn default() -> MeshOptions {
-        MeshOptions { max_edge_mm: 1.0, min_angle_deg: 25.0, arc_error_mm: 0.005 }
+        MeshOptions { max_edge_mm: 1.0, min_angle_deg: 20.0, arc_error_mm: 0.005 }
     }
 }
 
@@ -139,8 +147,19 @@ pub struct Setup {
     pub links: Vec<Link>,
     pub copper: Copper,
     pub mesh: MeshOptions,
+    pub limit_percent: LimitPercent,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<Question>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LimitPercent(pub f64);
+
+impl Default for LimitPercent {
+    fn default() -> LimitPercent {
+        LimitPercent(5.0)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

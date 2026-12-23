@@ -87,7 +87,9 @@ fn likely(part: &Part, group: &BTreeMap<i32, Option<usize>>, ground: &BTreeSet<i
     }
     let connected = || part.pins.iter().filter(|pin| pin.net > 0 && !pin.kind.contains("no_connect"));
     let only_power = connected().any(|pin| ground.contains(&pin.net)) && connected().all(|pin| ground.contains(&pin.net) || group.contains_key(&pin.net));
-    if only_power && !made_here { Likely::OnlyPower } else { Likely::No }
+    let pads = |wanted: &dyn Fn(i32) -> bool| part.pins.iter().filter(|pin| wanted(pin.net)).count();
+    let heavy = pads(&|net| group.contains_key(&net)) >= 2 && pads(&|net| ground.contains(&net)) >= 2;
+    if only_power && (!made_here || heavy) { Likely::OnlyPower } else { Likely::No }
 }
 
 fn listed(names: &[String]) -> String {

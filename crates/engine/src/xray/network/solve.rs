@@ -166,17 +166,34 @@ impl Network {
                     }
                 }
             }
-            if let Some(factor) = &part.factor {
-                let mut right = faer::Mat::from_fn(part.free.len(), injected.len(), |row, column| injected[column][part.free[row] as usize]);
+            let level = |volts: &[f64]| {
+                let first = part.held.first().map(|&node| volts[node as usize])?;
+                part.held.iter().all(|&node| volts[node as usize] == first).then_some(first)
+            };
+            let mut driven = Vec::new();
+            for (column, volts) in volts.iter_mut().enumerate() {
+                match level(volts) {
+                    Some(value) if part.free.iter().all(|&node| injected[column][node as usize] == 0.0) => {
+                        for &node in &part.free {
+                            volts[node as usize] = value;
+                        }
+                    }
+                    _ => driven.push(column),
+                }
+            }
+            if let Some(factor) = &part.factor
+                && !driven.is_empty()
+            {
+                let mut right = faer::Mat::from_fn(part.free.len(), driven.len(), |row, column| injected[driven[column]][part.free[row] as usize]);
                 for &(row, node, value) in &part.boundary {
-                    for (column, volts) in volts.iter().enumerate() {
-                        right[(row, column)] -= value * volts[node as usize];
+                    for (column, &solved) in driven.iter().enumerate() {
+                        right[(row, column)] -= value * volts[solved][node as usize];
                     }
                 }
                 factor.solve_in_place(&mut right);
-                for (column, volts) in volts.iter_mut().enumerate() {
+                for (column, &solved) in driven.iter().enumerate() {
                     for (row, &node) in part.free.iter().enumerate() {
-                        volts[node as usize] = right[(row, column)];
+                        volts[solved][node as usize] = right[(row, column)];
                     }
                 }
             }

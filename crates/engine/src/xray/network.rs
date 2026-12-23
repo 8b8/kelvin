@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::geom::shape::ErrorLoc;
@@ -19,8 +20,10 @@ use super::copper::{Barrel, barrels_of, net_copper};
 use super::mesh::{Mesh, triangulate};
 use super::setup::{Link, PinRef, Setup, Supply};
 
+mod pieces;
 mod solve;
 
+pub use pieces::{Piece, PieceKind};
 pub(super) use solve::Factored;
 
 const DEFAULT_COPPER_MM: f64 = 0.035;
@@ -258,6 +261,8 @@ pub(super) struct Network {
     count: u32,
     barrels: Vec<Barrelled>,
     tracks: Vec<TrackAt>,
+    lines: Vec<Vec<pieces::Line>>,
+    zoned: Vec<bool>,
     pub(crate) mesh_seconds: f64,
     pub(crate) join_seconds: f64,
 }
@@ -279,6 +284,8 @@ pub(crate) struct Probe {
     pub drop: Vec<Option<f64>>,
     pub link_amps: Vec<(String, f64)>,
     pub narrowest: Option<Narrow>,
+    pub pieces: Vec<Piece>,
+    pub supply_volts: Option<f64>,
 }
 
 struct TrackAt {
@@ -372,13 +379,16 @@ impl Network {
     let mut patches: Vec<Patch> = Vec::new();
     let mut barrels: Vec<(i32, Barrel)> = Vec::new();
     let mut vertices = 0u32;
-    for &net in &nets {
-        let found = barrels_of(board, net, setup.copper.via_plating_mm);
-        for &layer in stack.layers.keys() {
+    let layers: Vec<PcbLayerId> = stack.layers.keys().copied().collect();
+    let drilled: Vec<Vec<Barrel>> = nets.iter().map(|&net| barrels_of(board, net, setup.copper.via_plating_mm)).collect();
+    let jobs: Vec<(i32, &Vec<Barrel>, PcbLayerId)> = nets.iter().zip(&drilled).flat_map(|(&net, found)| layers.iter().map(move |&layer| (net, found, layer))).collect();
+    let meshed: Vec<Result<Option<(i32, PcbLayerId, Mesh)>, XrayError>> = jobs
+        .into_par_iter()
+        .map(|(net, found, layer)| {
             stop.check()?;
-            let copper = net_copper(board, net, layer, &found, error);
+            let copper = net_copper(board, net, layer, found, error);
             if copper.outline_count() == 0 {
-                continue;
+                return Ok(None);
             }
             let mut seeds = Vec::new();
             for pad in terminals.iter().filter(|terminal| terminal.net == net).flat_map(|terminal| &terminal.pads) {
@@ -388,14 +398,18 @@ impl Network {
             }
             let mesh = triangulate(&copper, &seeds, &setup.mesh)
                 .map_err(|reason| XrayError::Mesh { net: net_name(net), layer: layer.name(), reason })?;
-            let mut by_x: Vec<u32> = (0..mesh.points.len() as u32).collect();
-            by_x.sort_by(|&a, &b| mesh.points[a as usize].0.total_cmp(&mesh.points[b as usize].0).then(a.cmp(&b)));
-            let count = mesh.points.len() as u32;
-            patches.push(Patch { net, layer, mesh, first: vertices, by_x });
-            vertices += count;
-        }
-        barrels.extend(found.into_iter().map(|barrel| (net, barrel)));
+            Ok(Some((net, layer, mesh)))
+        })
+        .collect();
+    for made in meshed {
+        let Some((net, layer, mesh)) = made? else { continue };
+        let mut by_x: Vec<u32> = (0..mesh.points.len() as u32).collect();
+        by_x.sort_by(|&a, &b| mesh.points[a as usize].0.total_cmp(&mesh.points[b as usize].0).then(a.cmp(&b)));
+        let count = mesh.points.len() as u32;
+        patches.push(Patch { net, layer, mesh, first: vertices, by_x });
+        vertices += count;
     }
+    barrels.extend(nets.iter().zip(drilled).flat_map(|(&net, found)| found.into_iter().map(move |barrel| (net, barrel))));
 
     let mesh_seconds = started.elapsed().as_secs_f64();
     let started = Instant::now();
@@ -493,7 +507,8 @@ impl Network {
         .collect();
     let names = nets.iter().map(|&net| (net, net_name(net))).collect();
     let tracks = track_places(board, &patches);
-    Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, mesh_seconds, join_seconds: started.elapsed().as_secs_f64() })
+    let (lines, zoned) = pieces::lines_of(board, &patches);
+    Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, lines, zoned, mesh_seconds, join_seconds: started.elapsed().as_secs_f64() })
     }
 
     pub(super) fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop) -> Result<DcResult, XrayError> {
@@ -668,6 +683,8 @@ impl Network {
             })
             .collect();
         let solved = self.volts(factored, &injected, &mut Vec::new());
+        let walker = self.walker(factored);
+        let at = self.setup.copper.temperature_c;
         injections
             .iter()
             .zip(&solved.volts)
@@ -679,7 +696,7 @@ impl Network {
                         let node = self.pin_dof(terminal) as usize;
                         reference.get(&factored.component[node]).map(|&(_, high)| high - volts[node]).filter(|drop| drop.is_finite())
                     })
-                    .collect();
+                    .collect::<Vec<Option<f64>>>();
                 let link_amps = link_segments
                     .iter()
                     .map(|(part, a, b, conductance)| (part.clone(), ((volts[*a as usize] - volts[*b as usize]) * conductance).abs()))
@@ -696,7 +713,17 @@ impl Network {
                     })
                     .min_by(|a, b| a.width.total_cmp(&b.width))
                     .map(|track| Narrow { width_mm: track.width * 1e-6, layer: self.patches[track.patch].layer.name(), at: [track.at.x, track.at.y] });
-                Probe { drop, link_amps, narrowest }
+                let farthest = loads
+                    .iter()
+                    .filter_map(|&(terminal, _)| drop.get(terminal).copied().flatten().map(|drop: f64| (terminal, drop)))
+                    .max_by(|a, b| a.1.total_cmp(&b.1));
+                let (pieces, supply) = farthest.map_or((Vec::new(), None), |(terminal, _)| {
+                    let node = self.pin_dof(terminal);
+                    let high = reference.get(&factored.component[node as usize]).map_or(0.0, |&(_, high)| high);
+                    self.pieces(&walker, factored, at, volts, node, high)
+                });
+                let supply_volts = supply.and_then(|number: usize| self.supplies[number].supply.stated_volts());
+                Probe { drop, link_amps, narrowest, pieces, supply_volts }
             })
             .collect()
     }

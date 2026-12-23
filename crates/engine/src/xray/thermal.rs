@@ -1,4 +1,5 @@
 use faer::linalg::solvers::Solve;
+use faer::sparse::linalg::solvers::Llt;
 use faer::sparse::{SparseColMat, Triplet};
 use serde::{Deserialize, Serialize};
 
@@ -295,7 +296,7 @@ impl Plate {
         factor * (mean / length).powf(0.25)
     }
 
-    fn settle(&self, heat: &[f64], rise: &[f64], ambient_c: f64) -> Result<(Vec<f64>, f64), XrayError> {
+    fn settle(&self, heat: &[f64], rise: &[f64], ambient_c: f64, first: &mut Option<Cooling>) -> Result<(Vec<f64>, f64), XrayError> {
         let cells = self.grid.cells();
         let count = self.planes * cells;
         let columns = self.grid.columns();
@@ -349,15 +350,22 @@ impl Plate {
                 entries.push(Triplet::new(here, here, air[node]));
             }
         }
-        let matrix = SparseColMat::<usize, f64>::try_new_from_triplets(size, size, &entries).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
-        let factor = matrix.sp_cholesky(faer::Side::Lower).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
-        let mut solution = faer::Mat::from_fn(size, 1, |row, _| right[row]);
-        factor.solve_in_place(&mut solution);
+        let start = (0..count).filter(|&node| local[node] != usize::MAX).map(|node| rise[node]).collect();
+        let solution = match first.as_ref().filter(|first| first.size == size).and_then(|first| refined(&first.factor, &entries, &right, start)) {
+            Some(solution) => solution,
+            None => {
+                let matrix = SparseColMat::<usize, f64>::try_new_from_triplets(size, size, &entries).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
+                let factor = matrix.sp_cholesky(faer::Side::Lower).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
+                let solution = preconditioned(&factor, &right);
+                *first = Some(Cooling { size, factor });
+                solution
+            }
+        };
         let mut out = vec![0.0; count];
         let mut cooled = 0.0;
         for node in 0..count {
             if local[node] != usize::MAX {
-                out[node] = solution[(local[node], 0)];
+                out[node] = solution[local[node]];
                 cooled += air[node] * out[node];
             }
         }
@@ -370,6 +378,54 @@ pub fn solve_thermal(board: &Board, setup: &Setup, options: &ThermalOptions) -> 
     heat_on(&Network::build(board, setup, &stop)?, board, options, &stop)
 }
 
+struct Cooling {
+    size: usize,
+    factor: Llt<usize, f64>,
+}
+
+const RESIDUAL: f64 = 1e-7;
+const REFINEMENTS: usize = 40;
+
+fn preconditioned(factor: &Llt<usize, f64>, right: &[f64]) -> Vec<f64> {
+    let mut solution = faer::Mat::from_fn(right.len(), 1, |row, _| right[row]);
+    factor.solve_in_place(&mut solution);
+    (0..right.len()).map(|row| solution[(row, 0)]).collect()
+}
+
+fn refined(factor: &Llt<usize, f64>, entries: &[Triplet<usize, usize, f64>], right: &[f64], mut solution: Vec<f64>) -> Option<Vec<f64>> {
+    let times = |vector: &[f64]| {
+        let mut out = vec![0.0; vector.len()];
+        for entry in entries {
+            out[entry.row] += entry.val * vector[entry.col];
+            if entry.row != entry.col {
+                out[entry.col] += entry.val * vector[entry.row];
+            }
+        }
+        out
+    };
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+    let enough = RESIDUAL * RESIDUAL * dot(right, right);
+    let mut residual: Vec<f64> = right.iter().zip(times(&solution)).map(|(right, made)| right - made).collect();
+    let mut direction = preconditioned(factor, &residual);
+    let mut slope = dot(&residual, &direction);
+    for _ in 0..REFINEMENTS {
+        if dot(&residual, &residual) <= enough {
+            return Some(solution);
+        }
+        let made = times(&direction);
+        let step = slope / dot(&direction, &made);
+        for row in 0..solution.len() {
+            solution[row] += step * direction[row];
+            residual[row] -= step * made[row];
+        }
+        let better = preconditioned(factor, &residual);
+        let next = dot(&residual, &better);
+        direction = better.iter().zip(&direction).map(|(better, old)| better + next / slope * old).collect();
+        slope = next;
+    }
+    None
+}
+
 pub(super) fn heat_on(network: &Network, board: &Board, options: &ThermalOptions, stop: &Stop) -> Result<ThermalResult, XrayError> {
     let setup = &network.setup;
     let cold = network.solve(&|_, _, _| options.ambient_c, stop)?;
@@ -377,6 +433,7 @@ pub(super) fn heat_on(network: &Network, board: &Board, options: &ThermalOptions
     let cells = plate.grid.cells();
     let mut rise = vec![0.0; plate.planes * cells];
     let mut rounds = 0;
+    let mut first = None;
     loop {
         stop.check()?;
         rounds += 1;
@@ -386,7 +443,7 @@ pub(super) fn heat_on(network: &Network, board: &Board, options: &ThermalOptions
         };
         let dc = network.solve(&at, stop)?;
         let heat = plate.deposit(network, &dc);
-        let (next, cooled) = plate.settle(&heat, &rise, options.ambient_c)?;
+        let (next, cooled) = plate.settle(&heat, &rise, options.ambient_c, &mut first)?;
         let moved = next.iter().zip(&rise).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
         rise = next;
         if moved >= SETTLED_KELVIN && rounds < ROUNDS {

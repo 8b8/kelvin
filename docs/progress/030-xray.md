@@ -2,6 +2,46 @@
 
 State on 2026-12-22. Branch `030-xray`, seat `seat-eng2`. Nothing merged or pushed.
 
+## Handover on 2026-12-22 evening (0.2.3): this work moves to a new lane
+
+- `main` is merged into `030-xray` (`7ea9ea5aa3`). The only conflict was `Cargo.lock` (kept both new packages). The merged tree has **not** been compiled or tested: the run was stopped for the handover.
+- `crates/engine/src/xray/tests.rs` has a new hand-computed test for 4a and 4b (two track widths and a series resistor), replacing the one-track test. It has **never been compiled or run**. Break-check it after it passes.
+- Next, after the pause notes below: run the xray tests, then steps 1 to 4 of "Exact next step", report the 4a/4b commit (the UI lane replaces its stand-ins in `numbers.rs` with it). The 0.2.3 briefs are `~/kelvin-build/briefs/023-common.md` and `023-xray.md` (seat `seat-eng`).
+- Learned: `pc-sh` puts its release and debug builds in `C:/kelvin-build/target-v02-<seat>`, not `target-<lane>`. A release `kelvin.exe` may still be in `target-v02-seat-eng2/release` (2.6 GB); delete it when no timing is needed. A stopped local pc-sh call can leave its remote run alive: check `lock-<seat>/winpid` and `taskkill //T //F //PID` it.
+- Heat leaves out what regulators and loads give off (brief item 5), and there is no fix finder or live re-solve yet (items 3 and 4).
+
+## State on 2026-12-22: paused by the orchestrator, waiting for a message before any more work
+
+### Done and committed
+- Step 2, supply finding (`bd67ee2be2`): schematic beside the board (pin types, pin names, symbol fields, power symbols, PWR_FLAG), regulator pins by name, questions with candidates, `--power PART[.PAD][=VOLTS]` in `pcb xray` and `ax xray`, `Report.nothing` says why a result is empty. At that commit: xray tests 11 passed 1 ignored, ax 105, cli help 6, `cargo check --workspace --all-targets` clean, comments, dead-pub, dup-fn, swallow, test-bar, file-size, agent-text, size-check all 0.
+- Step 3, speed (`374ef4725d`): mesh outlines straightened within 0.02 mm (`mesh.rs`), nets and layers meshed in parallel, only driven nets solved in the probe, thermal solve refined by conjugate gradients on the first factorisation, min angle 20.
+  - Release, no heat: Glasgow 0.4 s (target 1 s), jetson 4 s (target 5 s), vme-wren 12 to 13 s (was 67 s).
+  - Release, Glasgow with heat: 5.2 s. **Target 3 s missed**: the first thermal factorisation is about 2.4 s and three refinements about 0.5 s each. 20,000 thermal cells would give 3.7 s but moves the peak by 0.3 K, so 30,000 stays.
+  - Accuracy after the change: Glasgow HyperLynx 76/76 (worst 0.189 mV), KiPI 75/76 (worst 0.303 mV).
+  - Gates (comments and the rest) have **not** been rerun since `bd67ee2be2`.
+
+### Supply table (39 boards, run at `374ef4725d`)
+Raw output: `~/kelvin-build/030/xray/sum39.txt` and `sup/`; rerun with `~/kelvin-build/030/xray/run39.sh` (copy it to the PC, run through pc-sh after a release build). The written table with a judgement per board is **not written yet**. Known judgements:
+- Right: video and interf_u (bus connector), multichannel (J5), coldfire and issue3812 (VR201 and charge pumps), CM5 (J101 USB-C), tinytapeout and stonehenge (USB), StickHub (load switch and hub regulator), microwave and NFC antenna (nothing to solve), ecc83 (asks for the pad).
+- jetson: programming headers (J4, J20) and an expansion connector (J18) were wrongly taken as supplies before `bd67ee2be2`; now asked. `VCC_IN` on J2 is the real input and is still asked (the fix for it is in the WIP commit, unchecked on the board).
+- pic_programmer: U3 is a 7805. `374ef4725d` reads it as 3.3 V (guessed). The WIP commit reads 5 V from the part number (unit test only, board not rerun).
+- Harmless noise: regulator bypass pins (BYP, VCAP, VDDCORE) and motor driver outputs (issue22475) are listed as supplies with no loads.
+
+### WIP commit (4a, 4b and the two small items), tests only
+- 4a: `network/pieces.rs` walks from the chip's worst pin up the voltage to the supply and gives each path `pieces` (track with layer, width, length, ends; zone; pads; vias; part), each with ohms, millivolts at the chip's current, and share.
+- 4b: `Setup.limit_percent` (default 5); each path has `supply_volts`, `limit_amps`, `copper_ohms`, `copper_limit_amps`; paths rank by the copper's allowed current, lowest first; text says it.
+- Loads are guessed for any chip on a supply the user named; a fixed regulator's voltage comes from its value (78xx, or a "-3.3" suffix); a power connector with two or more supply pins and two or more ground pins is taken even next to a chip that could make the net.
+- xray tests 13 passed 1 ignored; both new tests were seen failing with their code broken.
+
+### Exact next step
+1. Glasgow release run with `--no-heat --json`: check every path's pieces add up to `ohms` within 1 %, and check one track piece by hand from length, width and 35 um.
+2. Rerun `run39.sh`: confirm pic_programmer U3 at 5 V, jetson `VCC_IN` on J2, and read the new text on several boards.
+3. Gates: ax `ax::` tests, cli help, `cargo check --workspace --all-targets`, comments, dead-pub, dup-fn, swallow, test-bar, file-size, agent-text, `python3 ~/kelvin-build/021-size-check.py`.
+4. Commit 4a and 4b as one commit for the UI lane (replacing the WIP), update "Calling it from the app" with `pieces`, the limit fields, `questions` and `nothing`, write the supply table, and name the commit in the report.
+5. Then step 5 (narrowest place inside zones, tested on a pour with a known neck), report, and delete `C:/kelvin-build/target-v02-seat-eng2/release`.
+
+PC drive C: 24 GB free at the pause (floor 10 GB). The release folder stays until step 5 is done.
+
 ## Done
 
 - Copper to mesh to solve (`crates/engine/src/xray/`): filled zones, tracks, arcs, pads, vias and plated holes per copper layer, joined by via barrels.
@@ -37,6 +77,14 @@ let stop = Stop::default(); stop.clone() elsewhere; stop.stop() ends a running b
 Building takes seconds in a debug build; run it off the UI thread.
 
 Positions are board internal units (nm, i32), the same as `geom::V2`.
+
+Added for 0.2.3:
+
+- `Path { pieces, supply_volts: Option, limit_amps: Option, copper_ohms, copper_limit_amps: Option }`. `pieces: Vec<Piece>` is the path from the chip's worst pin up to its supply, largest resistance first: `kind` (Track, Zone, Pad, Vias, Part, Other), `layer`, `part`, `width_mm`, `length_mm`, `from`, `to`, `vias`, `ohms`, `millivolts` (at the chip's current), `share`. The pieces of a path add up to `ohms` (within 1 %).
+- `Setup.limit_percent` (default 5). `limit_amps` is the current at which the whole path loses that share of the supply voltage; `copper_limit_amps` leaves out series parts. Paths come ranked by `copper_limit_amps`, lowest first, unknown last.
+- `supply_volts`, `limit_amps` and `copper_limit_amps` are `None` when nothing in the design states the supply's voltage (`Kelvin` then solves with 3.3 V and says so). The voltage is asked for in `questions`.
+- `report.questions: Vec<Question{net, text, candidates}>` (also in `setup.questions`): voltages that nothing states, then nets whose supply pin is unknown. The answer to both is `guess_setup_with(board, schematic, &["J1=19".parse()?])`.
+- `report.nothing: Option<String>`: why there is no path to show.
 
 - `report.dc.layers: Vec<LayerField>`: one per net and copper layer. `net`, `layer` (name), `layer_id` (`PcbLayerId`), `points: Vec<[i32;2]>`, `triangles: Vec<[u32;3]>` (indices into points), `volts: Vec<f64>` per point (NaN where no supply reaches), `amps_per_mm2: Vec<f64>` and `watts: Vec<f64>` per triangle.
 - `report.thermal: Option<ThermalResult>`: `x_edges`, `y_edges` (ascending, unevenly spaced), `layers: Vec<ThermalLayer>` with `layer` name and `celsius: Vec<Option<f32>>` row-major, `(x_edges.len()-1) * (y_edges.len()-1)` cells, `None` off the board; `peak: HotSpot{celsius, layer, at}`. Its `dc` field is empty here: use `report.dc`.
