@@ -2,11 +2,12 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
 use crate::shell::chrome::{Cut, group_label};
+use crate::cells::{self, ROW_H};
 use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
@@ -16,7 +17,6 @@ const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 700.0;
 const SIDE_W: f32 = 280.0;
 const TOOLBAR_H: f32 = 52.0;
-const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 52.0;
 const TEXT_W: f32 = 150.0;
 const EDIT: &str = "libfields-cell-edit";
@@ -72,16 +72,7 @@ fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn cell(t: &LibFields, shown_row: usize, at: usize, column_at: usize, column: &Column, wide: bool, c: &Colors) -> El {
     if t.cell == Some((shown_row, column_at)) {
-        let input = text_input(&t.edit, ty::FIGURE).color(c.ink)
-            .key(EDIT)
-            .label(column.label.clone())
-            .single_line()
-            .px(space::ROW_PAD)
-            .py(3.0)
-            .radius(radius::TIP)
-            .fill(c.well)
-            .border(1.0, c.accent)
-            .caret(c.accent, c.accent_wash)
+        let input = cells::editor(&t.edit, EDIT, &column.label, false, c)
             .on_edit(|s: &mut State| &mut table(s).edit)
             .on_input_key(|s: &mut State, ev, tx| {
                 match ev.key {
@@ -139,14 +130,10 @@ fn cell(t: &LibFields, shown_row: usize, at: usize, column_at: usize, column: &C
     } else {
         None
     };
-    sized(row().key(cell_key(shown_row, column_at)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).children(lead).child(body).children(changed.then(|| el().size(size::DOT, size::DOT).radius(radius::FULL).fill(c.edited_dot).a11y_hidden())), column, wide)
+    sized(cells::frame(cell_key(shown_row, column_at), active, c).children(lead).child(body).children(changed.then(|| el().size(size::DOT, size::DOT).radius(radius::FULL).fill(c.edited_dot).a11y_hidden())), column, wide)
         .fill(if active { c.selected_wash } else { rune::Color::TRANSPARENT })
-        .hover(c.hover).press(c.pressed)
         .cursor(if column.read_only() { Cursor::Default } else if column.check { Cursor::Pointer } else { Cursor::Text })
-        .motion(motion::FAST)
-        .focusable(active)
         .focus_ring(1.5, -1.5, c.accent)
-        .role("button")
         .label(if changed { format!("{}: {label}, changed", column.label) } else { format!("{}: {label}", column.label) })
         .on_press_tx(move |s: &mut State, tx| {
             s.lib_fields_commit(Step::Stay, tx);
@@ -165,7 +152,7 @@ fn grid_row(s: &State, shown_row: usize) -> El {
     let Some(&at) = t.shown_rows.get(shown_row) else { return el() };
     let wide = wide(s.ui.window_size, t);
     let cells = t.shown().into_iter().map(|(column_at, column)| cell(t, shown_row, at, column_at, column, wide, c));
-    row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, shown_row, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
+    cells::grid_row(crate::shell::chrome::stripe(s, shown_row, rune::Color::TRANSPARENT), c).children(cells)
 }
 
 fn grid_key(s: &State, shown_row: usize) -> Cow<'_, str> {
@@ -182,16 +169,16 @@ fn header(t: &LibFields, c: &Colors, wide: bool) -> El {
         let head = row().key(format!("libfields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(4.0).items_center().child(label).children(arrow);
         sized(head, column, wide).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true).role("button").label(format!("Sort by {}", column.label)).on_press(move |s: &mut State| s.lib_fields_sort(at))
     });
-    row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
+    cells::head_row(GRID_HEAD_H, c).children(heads)
 }
 
 fn grid(t: &LibFields, c: &Colors, wide: bool) -> El {
     if t.shown_rows.is_empty() {
         let (title, hint) = if t.rows.is_empty() { ("The library has no symbol", "Create a symbol to see its fields here.") } else { ("No symbol matches the filter", "Clear the filter to see every symbol of the scope.") };
-        return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
+        return cells::empty(title, hint, c);
     }
     if t.shown().is_empty() {
-        return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick a field in the list to see its column.").font(ty::LABEL).color(c.ink_muted));
+        return cells::empty("No column is shown", "Tick a field in the list to see its column.", c);
     }
     let rows = col().key("libfields-rows").growth(GrowthSpec::default()).virtual_rows(t.shown_rows.len(), ROW_H, grid_key, grid_row);
     let content = col().grow(1.0).min_h(0.0).child(header(t, c, wide)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
@@ -344,14 +331,9 @@ pub fn view(s: &State, t: &LibFields, window: [f32; 2]) -> El {
         key: "lib-fields",
         scrim: "lib-fields-scrim",
         content: "lib-fields-content",
-        role: "dialog",
-        title: format!("{TITLE} ('{}' Library)", t.library),
-        subject: None,
         width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
-        top: None,
-        click_outside: false,
-        close: Some(State::close_lib_fields),
+        ..crate::dialogs::sheet_spec(format!("{TITLE} ('{}' Library)", t.library), State::close_lib_fields)
     };
     let count = t.shown_rows.len();
     let (summary, error) = match &t.status {

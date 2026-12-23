@@ -26,6 +26,7 @@ mod footprint_assignment;
 mod footprint_viewer;
 mod symbol_viewer;
 mod library_tables;
+mod cells;
 mod dialogs;
 mod fields_table;
 mod fp_fields;
