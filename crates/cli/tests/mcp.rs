@@ -406,6 +406,7 @@ fn contract_an_attached_bridge_ends_when_one_side_of_its_client_closes_while_a_c
             None
         };
         let left = heard.next().is_none_or(|line| line.is_err_and(|error| error.kind() == std::io::ErrorKind::ConnectionReset));
+        drop(heard);
         let until = Instant::now() + Duration::from_secs(10);
         while left && bridge.try_wait().unwrap().is_none() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
