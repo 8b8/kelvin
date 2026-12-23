@@ -130,7 +130,7 @@ impl State {
         (ui.layers_open, ui.inspector_open, ui.show_empty_fields, ui.library_tree_open, ui.hierarchy_open, ui.technical_open) = (layers, inspector, empty_fields, library_tree, hierarchy, technical);
     }
 
-    pub(in crate::shell) fn tour_origin(&mut self) -> Option<&mut State> {
+    pub(in crate::shell) fn state_behind_tour(&mut self) -> Option<&mut State> {
         self.tour.as_mut().map(|tour| &mut *tour.origin)
     }
 
