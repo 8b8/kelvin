@@ -1035,6 +1035,7 @@ pub fn draw_tool(s: &State) -> Option<&draw::Draw> {
     }
 }
 
+#[cfg(test)]
 pub fn routing(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Route(r)) if r.routing())
 }

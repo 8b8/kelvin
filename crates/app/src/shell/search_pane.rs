@@ -222,10 +222,6 @@ pub fn sort_by(s: &mut State, column: usize) {
     pane.anchor = pane.selected.first().copied();
 }
 
-pub fn pick(s: &mut State, at: usize) {
-    click(s, at, Click::Replace);
-}
-
 pub fn click(s: &mut State, at: usize, how: Click) {
     let Some(pane) = s.search_pane.as_mut() else { return };
     if at >= pane.rows.len() {

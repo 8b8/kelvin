@@ -48,7 +48,6 @@ pub use side::side;
 pub use strip::row_of as tool_strip;
 pub use tree::{TreeRow, panel};
 
-pub const WIDTH: f32 = 300.0;
 const TREE: &str = "sym-tree";
 const FILTER: &str = "sym-filter";
 

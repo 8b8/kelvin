@@ -174,14 +174,6 @@ impl PadArray {
             }
         }
     }
-
-    pub(super) fn custom(&self, dc: &mut Draw, positions: &[[f64; 2]]) {
-        for (index, position) in positions.iter().enumerate() {
-            let pos = dc.transform_point(position[0], position[1]);
-            let pad = self.pad_at(index == 0, pos);
-            dc.footprint.pads.push(self.named(pad, || (self.first_pad_num + index as i64).to_string()));
-        }
-    }
 }
 
 pub(super) fn alpha_name_from_number(n: i64, index: i64, alphabet: &str) -> String {

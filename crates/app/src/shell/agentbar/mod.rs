@@ -64,6 +64,7 @@ impl Home {
         Home { store: base.join("conversations"), work: base.join("work"), config: base.join("agents.json"), kelvin: kelvin_cli(&dirs), dirs }
     }
 
+    #[cfg(test)]
     pub fn in_folder(base: &Path, dirs: Vec<PathBuf>, kelvin: Option<PathBuf>) -> Home {
         Home { store: base.join("store"), work: base.join("work"), config: base.join("agents.json"), dirs, kelvin }
     }

@@ -132,6 +132,7 @@ impl Confirm {
         self.do_not_show_again.clear();
     }
 
+    #[cfg(test)]
     pub fn last_unsaved_changes_response(&self) -> Option<Reply> {
         self.last_unsaved_changes
     }
@@ -419,10 +420,6 @@ pub fn apply_layout_html(output: &serde_json::Value) -> String {
         html += "<p>Copied copper has no net assigned. Assign nets to connect it.</p>";
     }
     html
-}
-
-pub fn display_info_message(s: &mut State, message: &str, extra_info: &str) {
-    show(s, Dialog::new("Information", message, |_, _| {}).icon(Icon::Information).extra(extra_info));
 }
 
 pub fn ask_override_lock(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) + 'static) {

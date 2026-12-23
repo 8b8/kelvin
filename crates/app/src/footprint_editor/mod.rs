@@ -33,7 +33,6 @@ use crate::theme::{motion, radius, space, text as ty};
 mod card;
 mod libraries;
 
-pub const WIDTH: f32 = 300.0;
 const TREE: &str = "fp-tree";
 
 #[derive(Debug, Clone, PartialEq)]

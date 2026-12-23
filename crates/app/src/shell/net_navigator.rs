@@ -13,7 +13,6 @@ use super::{State, icons};
 use crate::theme::{motion, radius, space, text as ty};
 use crate::shell::feedback::Kind;
 
-pub const WIDTH: f32 = 240.0;
 const VISIBLE_ROWS: f32 = 14.0;
 const ROW_GAP: f32 = 1.0;
 const LIST_PAD: f32 = 4.0;

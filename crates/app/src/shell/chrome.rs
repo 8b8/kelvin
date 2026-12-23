@@ -227,10 +227,6 @@ pub fn tool_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, act
     glyph_button(c, key, glyph, size, size * 4.0 / 7.0, active)
 }
 
-pub fn step_button(c: &Colors, key: String, glyph: &'static Icon, size: f32) -> El {
-    button_face(c, key, size, false).child(icon(glyph, size * 4.0 / 7.0).color(c.ink))
-}
-
 pub fn picture_button(c: &Colors, key: String, picture: &rune::Pixels, size: f32, active: bool) -> El {
     let side = size * 4.0 / 7.0;
     button_face(c, key, size, active).child(el().w(side).h(side).pixels_fit(picture, rune::SurfaceFit::Fit))
