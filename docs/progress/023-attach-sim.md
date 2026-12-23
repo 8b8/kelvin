@@ -24,7 +24,7 @@ Plan, threat list and the map to the r10 findings: `~/kelvin-build/023/attach-si
 - The level stays `all`.
 - An agent's script and a plugin that an agent starts use the worker too. In 0.2.2 `kelvin.sim.run` in an attached script ran ngspice inside the editor without a lock.
 - A run ends when its agent disconnects.
-- No entry in `docs/deviations.md`: a simulation that the user starts is as before.
+- One entry in `docs/deviations.md`: without `ngSpice_LockRealloc` and `ngSpice_UnlockRealloc` (ngspice 36) the plot of a run appears when the run ends. KiCad reads it unlocked.
 
 - The app talks to the worker on a separate thread, so a cancel never waits for another program that inherited the pipe (seen: 14 s instead of 4 s on Windows).
 - `contract_an_unlocked_program_gets_no_request` was removed: it passed with every protection removed. The proof is checked by hand with `break.py proof` (below).
@@ -43,6 +43,22 @@ In 0.2.2 `kelvin.sim.run` in an attached script ran ngspice inside the editor. I
 8. **Linux.** See "Linux, base against head".
 
 Found on the way: a cancel that came after an answer stopped the next call of the same agent (`forget_cancel`; `a_cancel_that_comes_after_the_answer_does_not_stop_the_next_call`).
+
+## Review 2 (`~/kelvin-build/023/attach-review/review-2.md`, of 8200024be9): what changed
+
+`023-preview-level` (f47aa546ca) is merged in: `policy::Caller::Attached` now selects both the agent's level and the worker, for the main and the preview script. `confine_simulation` is gone.
+
+1. **Major 1, a plugin test has an owner.** `Stopper` (`crates/plugins/src/clock.rs`) is shared by the runner, each script clock and the checks before and after the run. `Testing` in `crates/app/src/shell/plugins/agent.rs` keeps the session and the stopper: cancel, disconnect and a closed project stop it. `Runner::going` refuses each next phase. A session whose plugin runs or is tested does not move to another tab, so its cancel finds it. During the tour the cancel reaches the project behind it at once.
+2. **Major 2, queued calls.** `Agents::queue` (`attach/outside.rs`) answers and removes the waiting calls of a session when its disconnect arrives. All routes use it: the open tab, a parked tab, the tour, the benchmark. `agent_events` also stops that session's plugin run and tests while another agent's call runs.
+3. **Major 3, limits.** `awaited` (`host.rs`) checks cancel and deadline before it takes an answer. The clock starts before the schematic is written for the worker. The defaults stay different, with a reason: 300 s for the queries, 30 s for `kelvin.sim.run`, because an agent's script has 120 s in all. `docs/ax/mcp.md` says this, says that each step of a stepped run has its own `timeout`, and says what the memory limit counts on each system.
+4. **Minor 1.** `docs/ax/mcp.md`: names that start with a dot, not the hidden attribute; at most three refused files of 200 characters, only in a reply that failed.
+5. **Minor 2.** `shape.rs` (35 lines) checks the required fields, the lengths and the numbers of a result. `null` is a valid sample of a query: JSON has no infinity, and the ordinary query writes `null` too (0 V in dB).
+6. **Point 7, the lock pair.** `contract_a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks` runs the four combinations of the two functions with stand-ins. The stand-in for the unlock overwrites the vector, so a copy after it is seen.
+7. **Linux.** The live-run test does not apply without the lock pair. Four comment forms (a quoted section name with `//` in it; `.lib ... // c` in an included file) read otherwise in ngspice 36 than in 46; Kelvin follows 46, and the test leaves them out on Linux.
+
+Not separable: `child.stop()` in `Running::drop`. The thread after it drops the child, and that ends the process too, so no test can fail on its removal alone. It stays because it ends the process before the answer.
+
+A test copies the design folder (at most 200 MB) in one step; a stop in that step takes effect after it.
 
 ## The areas that review 1 did not examine
 
