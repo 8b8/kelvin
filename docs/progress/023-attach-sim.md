@@ -133,7 +133,7 @@ Built:
 
 - **Blocker 1.** `check::simulation` (`crates/plugins/src/check.rs`) and `apart::script`. The window has its engine while the worker runs: Esc, Stop, pan and zoom work, in 3D too. The stop is the script's two clocks, the run's job and the end of the waiting call. A wait does not count as script time, but it counts against the time of the whole script. Gone: `window_would_wait`, `HostState::may_wait`, `Session::may_wait`, the sentence in `docs/ax/mcp.md` and the 3D case of the test.
 - **What the person cannot do meanwhile:** edit the design. The snapshot would allow it, but `tools/mod.rs` refuses edits while any script runs, because the script holds an open draft of the design. That rule is older than this branch and stays.
-- **Blocker 2.** `AgentSession::id` is the agent whose activity is shown. Stop takes the session of the running call, then the shown one, then the last. The shown time is counted for the same agent. When the shown agent leaves or moves to another tab, the next one is shown.
+- **Blocker 2.** `AgentSession::id` is the agent whose activity is shown. What Stop ends: see "Review 5". The shown time is counted for the same agent. When the shown agent leaves or moves to another tab, the next one is shown.
 - **Blocker 3.** `mcp::serve_until_a_side_closes` reads stdin on a thread that nobody joins; only `kelvin mcp --attach` uses it. `serve` still answers all piped input. `Reader` and `served` hold what both share.
 - **P2, array of requests.** `begun` starts each call of an array as it starts a single one, so an earlier cancel does not reach it. A call that runs as part of an array still cannot be cancelled alone, as on `main`.
 - **P2, first call in transit when its project closes.** `agent_arrivals` takes what the sockets posted before a project or tab closes, so that call ends with "the user opened another project". Checked with a throwaway test for both cases (`k3.txt`), not kept. A line that the socket thread has not read yet belongs to the next project; no one can tell it apart.
@@ -158,6 +158,19 @@ Gates:
 - Windows (`p1.txt`, `p2.txt`): app `shell::attach` 67 with the simulation tests, plugins 231, cli `mcp` 8, `sim_worker` 7, `sim_worker_end` 1. None failed. The first run of the bridge test failed there because its stand-in app kept the closed connection open; it now closes it, as the app does.
 - Not run: macOS, the whole suites of engine, render and xtask, the other app tests on Windows, a session by hand in a real window.
 
+## Review 5 (`~/kelvin-build/023/attach-review/review-5.md`, of 15e2ccdece)
+
+1. **Stop ends all live work.** `Owners::working` lists the owners with an unfinished call: `Owner::begin` marks the call, `Answer::send` clears the mark, and a call whose last `Answer` is gone does not count. `stop_agent` retires them with `End::Stopped` and stops a built-in turn in progress, in parked tabs too. An idle chat stays, unless one of its own calls is unfinished. Only when nothing is live: the idle chat, then the agent shown. The command can also be chosen when the only work is in a parked tab. The menu line, `docs/manual/ai.md` (and its site page) and `docs/ax/mcp.md` say so.
+2. **Cancel before launch.** `step` starts no waiting thread for a script that is stopped, out of time or out of calls; `run_with` looks at the stop once more before it starts the worker.
+3. **Another agent's simulation during a script** is refused in `agent_simulates`: a script always holds a draft, also when it has changed nothing yet. The script's own simulation sees its edits.
+4. **The archive test on a loaded Linux.** Cause: a worker that runs out of memory aborts; its pipe closes before the system reports its end. `try_wait` then said "still running", and the signal that `wait` returned afterwards was thrown away. `Process::kill` now keeps the signal from `wait`. On 16 cores beside 32 busy loops, 8 at a time: the old code lost the reason in 14 of 24 runs, the new one in 0 of 24 (`l2.txt`). Windows reads the peak of its job and does not share this code.
+
+Known limit: a single member of a JSON-RPC array cannot be cancelled, waiting or running; the cancel does nothing and its reply still comes.
+
+Broken by hand (`l3.txt`): the idle chat first, and the shown agent in place of the owners' list, each fail `stop_ai_off_and_the_tour_…`; without the refusal `a_long_simulation_…` fails. Items 2 and 4 have no test of their own: 2 is wasted work only, 4 has the archive test.
+
+Gates, Linux on kelvin-5 (`l1.txt`, `l3.txt`): app simulation tests 4, app attach, plugins, agentbar, workspace and enable 130 (3 ignored), plugins 233, cli `sim_worker` 5, `sim_worker_end` 1, workspace check, all source checks but `test-bar` (the same four counts). Not run: Windows, macOS, whole suites.
+
 ## The tests that this branch adds
 
 Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch added 38 tests: app 8, cli 13, engine 14, plugins 3. It adds 27 now. Read each row as: "without this test, <the fault> reaches a user and nothing else catches it". The names stand without `contract_`.
@@ -170,7 +183,7 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | app | `a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` | the window freezes or takes no key during a simulation, or the worker of a query, a script or a plugin test goes on after its agent cancelled or left or the person pressed Stop | process stop; review 1 point 2, review 2 Major 1, review 4 blocker 1 |
 | app | `a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` | a plugin test without a simulation goes on after its agent left, or the cancel of one agent stops the test of another | owner; review 2 Major 1 |
 | app | `an_agent_that_greets_a_busy_tab_keeps_its_level_in_the_next_tab_and_starts_nothing_after_it_left` | after a tab switch an agent works above the level that its server asked for, or a call of an agent that left begins | permission, owner; review 3, blocker 1 |
-| app | `stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next_call` | Stop, AI off or the tour hides an agent whose script goes on, or Stop ends an idle agent in place of the one shown at work | owner; review 3, review 4 blocker 2 |
+| app | `stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next_call` | Stop, AI off or the tour hides an agent whose script goes on, or Stop ends an idle chat or an agent whose call is done while another one works | owner; review 3, 4 and 5 |
 | cli | `an_attached_bridge_ends_when_one_side_of_its_client_closes_while_a_call_runs` | the AI program closes stdin or stops reading, and its call goes on in the app or the bridge process stays | process stop; review 3, review 4 blocker 3; the real program |
 | cli | `the_worker_reaches_no_file_no_process_no_network_and_no_variable_of_the_user` | the lock of one system has a hole and a hostile circuit reads files, starts programs, connects, or reads the keys in the environment | sandbox |
 | cli | `no_command_or_model_that_names_a_file_or_a_program_reaches_one` | a command or model of ngspice reaches a file by a route that the probes do not take | sandbox |
