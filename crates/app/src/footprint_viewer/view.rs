@@ -302,14 +302,10 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         key: "footprint-viewer",
         scrim: "footprint-viewer-scrim",
         content: "footprint-viewer-content",
-        role: "dialog",
-        title: TITLE.to_owned(),
         subject: if v.library.is_empty() { None } else { Some(v.lib_id().unwrap_or_else(|| v.library.clone())) },
         width: WIDTH_SPEC,
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
-        top: None,
-        click_outside: false,
-        close: Some(State::fpv_close),
+        ..crate::dialogs::sheet_spec(TITLE, State::fpv_close)
     };
     let summary = match (v.library.is_empty(), v.footprints.len()) {
         (true, _) => "Read only \u{b7} no library".to_owned(),

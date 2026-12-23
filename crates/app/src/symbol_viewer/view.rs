@@ -271,14 +271,10 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         key: "symbol-viewer",
         scrim: "symbol-viewer-scrim",
         content: "symbol-viewer-content",
-        role: "dialog",
-        title: TITLE.to_owned(),
         subject: Some(if v.library_path.is_empty() { "[no library selected]".to_owned() } else { v.library_path.clone() }),
         width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
-        top: None,
-        click_outside: false,
-        close: Some(State::sv_close),
+        ..crate::dialogs::sheet_spec(TITLE, State::sv_close)
     };
     let summary = match (v.library.is_empty(), v.symbols.len()) {
         (true, _) => "Read only \u{b7} no library".to_owned(),
