@@ -1,5 +1,5 @@
 "use strict";
-(() => {
+((layouts) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false] };
   const KEYS = ["ref", "id", "value", "footprint", "fields", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked"];
@@ -307,10 +307,14 @@
     for (const { command, args, ids } of groups.values()) calls.push({ command, args: { [listed[command] ?? "selection"]: ids, ...args } });
     if (follow.size) calls.push({ command: "board.update_from_schematic", args: { references: [...follow], replace_footprints: swap } });
     if (!calls.length) return { patched: 0, names: [] };
-    const reply = k.apply(calls, options);
+    const { reroute = true, ...how } = options ?? {};
+    const shifted = reroute && !how.preview ? [...plan.values()].filter((row) => row.kind === "part" && ["pos", "angle", "layer"].some((key) => own(row.set, key))).map((row) => row.name) : [];
+    const seats = shifted.length ? layouts().padRows(shifted) : [];
+    const reply = k.apply(calls, options === undefined ? undefined : how);
+    const routes = shifted.length ? layouts().follow(shifted, seats) : undefined;
     const names = [...new Set([...plan.values()].map((row) => row.name))];
-    return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(options?.preview ? { preview: reply } : {}) };
+    return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(routes ? { routes } : {}), ...(options?.preview ? { preview: reply } : {}) };
   };
 
   return { patch };
-})();
+})

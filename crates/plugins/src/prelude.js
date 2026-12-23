@@ -34,7 +34,8 @@
   const settings = lazy(globalThis.__loadSetup);
   const inspection = lazy(globalThis.__loadInspect);
   const layouts = lazy(globalThis.__loadLayout);
-  const patcher = lazy(globalThis.__loadPatch);
+  const loadPatch = globalThis.__loadPatch;
+  const patcher = lazy(() => loadPatch()(layouts));
   const designer = lazy(globalThis.__loadDesign);
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
@@ -525,12 +526,18 @@
     return ["id"];
   };
 
+  const words = new Set(["ref", "pad", "net", "value", "footprint", "name", "text", "layer", "side", "sheet", "type", "shape", "class"]);
+  const worded = (rows) => {
+    for (const row of rows) for (const key of words) if (row[key] === null) row[key] = "";
+    return rows;
+  };
   const findOne = (filter, merging) => {
     const wanted = filter.kind ?? "part";
     const asked = Array.isArray(filter.fields) ? filter.fields : null;
     if (!asked?.length && own(shownColumns, wanted)) {
       const reply = call("find", { ...filter, fields: ["*"] });
       const name = plural[wanted];
+      worded(reply[name]);
       const arcs = reply[name].some((one) => one.xm != null);
       const loose = reply[name].some((one) => one.loose != null);
       const kept = shownColumns[wanted].filter((key) => (arcs || (key !== "xm" && key !== "ym")) && (loose || (key !== "loose" && key !== "gap")));
@@ -545,6 +552,7 @@
     const sent = quiet.length ? { ...filter, fields: [...fields, ...quiet] } : filter;
     const reply = call("find", sent);
     const name = plural[wanted] ?? "parts";
+    worded(reply[name]);
     if (quiet.length) {
       for (const one of reply[name]) {
         for (const key of quiet) hide(one, { [key]: one[key] });

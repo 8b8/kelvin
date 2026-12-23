@@ -429,7 +429,7 @@
           const d = p => Math.hypot(from.x - p.x, from.y - p.y);
           const must = target && found.find(p => p.ref === target.ref && String(p.number) === String(target.number));
           const to = must || found.reduce((a, b) => !a || d(b) < d(a) ? b : a, null);
-          if (to) links.push({ from, to, weight: 1 / Math.sqrt(found.length), radius: must ? d(to) : Infinity });
+          if (to) links.push({ from, to, weight: must ? 1 : 1 / Math.sqrt(found.length), radius: must ? d(to) : Infinity });
         }
         if (!links.length) continue;
         const index = rects.findIndex(r => r.ref === ref);
@@ -1467,14 +1467,19 @@
           const nearPassives = [];
           const nearTarget = new Map();
           const preferredNets = nets.slice().sort((a, b) => Number(a.name === "GND") - Number(b.name === "GND"));
-          for (const part of arriving) {
+          const bypass = (ref) => prefixOf(ref) === "C" && nets.filter((net) => net.pins.some((pin) => pin.ref === ref)).every((net) => net.rail);
+          const served = new Map();
+          for (const part of [...arriving].sort((a, b) => Number(bypass(b.ref)) - Number(bypass(a.ref)))) {
             const prefix = prefixOf(part.ref);
             if (!["R", "C", "L", "D"].includes(prefix)) continue;
             for (const net of preferredNets) {
               const mine = net.pins.find((pin) => pin.ref === part.ref);
               if (!mine) continue;
-              const icPin = net.pins.find((pin) => prefixOf(pin.ref) === "U");
+              const pins = net.pins.filter((pin) => prefixOf(pin.ref) === "U");
+              const load = (pin) => served.get(pin.ref) ?? 0;
+              const icPin = bypass(part.ref) ? pins.reduce((best, pin) => best && load(best) <= load(pin) ? best : pin, undefined) : pins[0];
               if (icPin) {
+                if (bypass(part.ref)) served.set(icPin.ref, load(icPin) + 1);
                 nearPassives.push(part);
                 nearTarget.set(part.ref, icPin);
                 break;
@@ -1502,10 +1507,12 @@
             if (pad && icMove && icRow) {
               const px = icMove.x + (pad.x / 1e6 - icRow.x);
               const py = icMove.y + (pad.y / 1e6 - icRow.y);
+              const slot = bypass(part.ref) && nearestSlot(part.ref, [px, py], spacious ? channel / 2 : 0);
+              if (slot) done = placeAt(part, slot.x, slot.y, slot.w, slot.h, 0);
               const base = Math.hypot(w, h) / 2 + 1.5;
               const away = Math.atan2(py - icMove.y, px - icMove.x);
               const dirs = [away, 0, Math.PI / 2, Math.PI, -Math.PI / 2, away + Math.PI / 4, away - Math.PI / 4, away + Math.PI / 2, away - Math.PI / 2, away + (3 * Math.PI) / 4, away - (3 * Math.PI) / 4, away + Math.PI];
-              for (const extra of [0, 0.5, 1, 1.5, 2, 3, 4, 6, 9]) {
+              for (const extra of done ? [] : [0, 0.5, 1, 1.5, 2, 3, 4, 6, 9]) {
                 if (done) break;
                 for (const dir of dirs) {
                   const cx = px + Math.cos(dir) * (base + extra);
@@ -1580,30 +1587,38 @@
     };
 
     const placeLabels = () => {
-      const open = boardLabels.filter((label) => !k.find({ kind: "text", fields: ["text", "layer"], limit: 1000000 }).some((row) => row.text === label.text && row.layer === "F.SilkS"));
+      const held = new Set(k.find({ kind: "text", fields: ["text", "layer"], limit: 1000000 }).filter((row) => row.layer === "F.SilkS").map((row) => row.text));
       const left = [];
-      for (const { text, near, size_mm: size = 1 } of open) {
+      const groups = new Map();
+      for (const { text, near, size_mm: size = 1 } of boardLabels) {
+        if (held.has(text)) continue;
         const [ref, number] = [near.slice(0, near.indexOf(".")), near.slice(near.indexOf(".") + 1)];
         const pad = k.pads([ref]).find((one) => String(one.number) === number);
+        if (!pad) left.push({ text, why: `no pad ${near} on the board` });
+        else groups.set(ref, [...(groups.get(ref) ?? []), { text, near, size, x: pad.x / 1e6, y: pad.y / 1e6, w: text.length * size * 0.95, h: size * 1.2 }]);
+      }
+      const at = (x, y) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
+      for (const [ref, group] of groups) {
         const [part] = k.find({ kind: "part", ref, fields: ["ref", "x1", "y1", "x2", "y2", "courtyard"], limit: 1000000 });
-        if (!pad || !part) {
-          left.push({ text, why: `no pad ${near} on the board` });
-          continue;
-        }
         const [x1, y1, x2, y2] = part.courtyard ? part.courtyard.split(",").map(Number) : [part.x1, part.y1, part.x2, part.y2];
-        const [px, py] = [pad.x / 1e6, pad.y / 1e6];
-        const [w, h] = [text.length * size * 0.95, size * 1.2];
-        const spots = [0.2, 0.6, 1.1, 1.8].flatMap((gap) => [
-          [px, y1 - gap - h / 2], [px, y2 + gap + h / 2], [x1 - gap - w / 2, py], [x2 + gap + w / 2, py],
-        ]).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
-        const away = ([x, y]) => Math.hypot(x - px, y - py);
-        spots.sort((a, b) => away(a) - away(b));
-        let done = false;
-        for (let from = 0; from < spots.length && !done; from += 8) {
-          const tried = k.tryLabels({ labels: [{ text, layer: "F.SilkS", size: [k.mm(size), k.mm(size)], positions_mm: spots.slice(from, from + 8) }] });
-          done = tried.accepted != null;
-        }
-        if (!done) left.push({ text, why: `no free silkscreen within reach of ${near}` });
+        const sidesOf = (rows) => [0.2, 0.6, 1.1, 1.8, 2.6].flatMap((gap) => {
+          const [w, h] = [Math.max(...rows.map((row) => row.w)), Math.max(...rows.map((row) => row.h))];
+          return [
+            rows.map((row) => at(row.x, y1 - gap - h / 2)), rows.map((row) => at(row.x, y2 + gap + h / 2)),
+            rows.map((row) => at(x1 - gap - w / 2, row.y)), rows.map((row) => at(x2 + gap + w / 2, row.y)),
+          ];
+        }).filter((spots) => rows.every((a, i) => rows.every((b, j) => j <= i || Math.abs(spots[i][0] - spots[j][0]) > (a.w + b.w) / 2 || Math.abs(spots[i][1] - spots[j][1]) > (a.h + b.h) / 2)));
+        const settle = (rows) => {
+          const away = (spots) => spots.reduce((sum, [x, y], i) => sum + Math.hypot(x - rows[i].x, y - rows[i].y), 0);
+          const layouts = sidesOf(rows).sort((a, b) => away(a) - away(b));
+          for (let from = 0; from < layouts.length; from += 8) {
+            const candidates = layouts.slice(from, from + 8).map((spots) => spots.map((spot, i) => ({ text: rows[i].text, layer: "F.SilkS", size: [k.mm(rows[i].size), k.mm(rows[i].size)], at: spot.map(k.mm) })));
+            if (k.tryLabels({ candidates }).accepted != null) return true;
+          }
+          return false;
+        };
+        if (group.length <= 64 && settle(group)) continue;
+        for (const row of group) if (group.length < 2 || !settle([row])) left.push({ text: row.text, why: `no free silkscreen within reach of ${row.near}` });
       }
       return left;
     };
