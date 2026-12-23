@@ -315,7 +315,7 @@ impl IbisTally {
         if includes.is_empty() {
             return;
         }
-        let name = root.strip_prefix(kicad_ref()).unwrap_or(root).to_string_lossy().replace('\\', "/");
+        let name = crate::fs_util::corpus_name(root);
         let cache = match kicad_ibis_cache(root) {
             Ok(cache) => cache,
             Err(error) => return self.different.push(format!("{name}: {error}")),
@@ -737,7 +737,7 @@ pub fn compare(args: &[&str]) -> ExitCode {
     workbook_files(&kicad_ref().join("demos"), &mut workbooks);
     let (mut workbooks_equal, mut workbooks_failed) = (0, 0);
     for path in workbooks.iter().filter(|path| filter.is_none_or(|f| path.to_string_lossy().contains(f))) {
-        let name = path.strip_prefix(kicad_ref()).unwrap_or(path).to_string_lossy().replace('\\', "/");
+        let name = crate::fs_util::corpus_name(path);
         match workbook_check(path) {
             Ok(()) => workbooks_equal += 1,
             Err(error) => {
@@ -753,7 +753,7 @@ pub fn compare(args: &[&str]) -> ExitCode {
     let (mut same_runs, mut different_runs, mut no_oracle, mut both_failed, mut simulated) = (0, 0, Vec::new(), Vec::new(), 0);
     let mut frame_failed = Vec::new();
     for root in corpus_roots().iter().filter(|root| filter.is_none_or(|f| root.to_string_lossy().contains(f))) {
-        let name = root.strip_prefix(kicad_ref()).unwrap_or(root).to_string_lossy().replace('\\', "/");
+        let name = crate::fs_util::corpus_name(root);
         let Some(kicad_netlist) = kicad_spice_netlist(root) else {
             no_oracle.push(name);
             continue;

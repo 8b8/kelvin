@@ -381,6 +381,10 @@ fn corpus(extensions: &[&str]) -> Vec<PathBuf> {
     files
 }
 
+fn corpus_cases(extensions: &[&str], filter: Option<&str>) -> impl Iterator<Item = (PathBuf, String)> {
+    corpus(extensions).into_iter().map(|path| (fs_util::corpus_name(&path), path)).filter(move |(name, _)| filter.is_none_or(|f| name.contains(f))).map(|(name, path)| (path, name))
+}
+
 fn execute_in_reference(argv: &[String]) -> thread::Result<kelvin_ax::cli::Outcome> {
     static COPIES: AtomicUsize = AtomicUsize::new(0);
     let scratch = env::temp_dir().join(format!("kelvin-reference-{}-{}", std::process::id(), COPIES.fetch_add(1, Ordering::Relaxed)));

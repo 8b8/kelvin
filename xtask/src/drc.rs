@@ -305,7 +305,6 @@ pub fn proof(args: &[&str]) -> ExitCode {
 }
 
 pub fn compare(args: &[&str]) -> ExitCode {
-    let ref_root = kicad_ref();
     let oracle_root = oracle_root().join("drc");
     let listing_dir = super::tmp_root().join("drc-compare");
     let out_dir = super::tmp_root().join(super::run_name("drc-compare"));
@@ -326,13 +325,8 @@ pub fn compare(args: &[&str]) -> ExitCode {
     let (mut boards, mut missing, mut errors, mut ties, mut capped, mut variance) = (Vec::new(), 0, Vec::new(), 0, 0, 0);
     let (mut ours_by_type, mut theirs_by_type) = (BTreeMap::<String, usize>::new(), BTreeMap::<String, usize>::new());
     let mut copied = None;
-    for path in super::corpus(&["kicad_pcb"]) {
-        let relative = path.strip_prefix(&ref_root).expect("corpus files are under the reference root");
-        let shown = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !shown.contains(f)) {
-            continue;
-        }
-        let Ok(oracle) = fs::read_to_string(oracle_root.join(relative).with_extension("json")) else {
+    for (path, shown) in crate::corpus_cases(&["kicad_pcb"], filter) {
+        let Ok(oracle) = fs::read_to_string(oracle_root.join(&shown).with_extension("json")) else {
             missing += 1;
             continue;
         };
@@ -381,7 +375,7 @@ pub fn compare(args: &[&str]) -> ExitCode {
         ties += pair_co_located_ties(&path, &mut extra, &mut absent);
         capped += drop_capped_threaded(&ours, &theirs, &mut extra, &mut absent);
         if !extra.is_empty() && !absent.is_empty() {
-            let runs = other_runs(&runs_root.join(relative).with_extension(""), &types, &stored);
+            let runs = other_runs(&runs_root.join(&shown).with_extension(""), &types, &stored);
             variance += pair_run_variance(&runs, &mut extra, &mut absent);
         }
         let differences =

@@ -39,7 +39,7 @@ use kelvin_engine::project::project_file::ProjectFile;
 use prost::Message;
 use prost_types::Any;
 
-use crate::fs_util::{kicad_ref, oracle_root};
+use crate::fs_util::oracle_root;
 
 mod board_edit_script;
 mod client_script;
@@ -176,7 +176,6 @@ fn first_difference(a: &Any, b: &Any) -> String {
 }
 
 pub fn compare(filter: Option<&str>) -> ExitCode {
-    let ref_root = kicad_ref();
     let oracle_root = oracle_root().join("ipc-api");
     let socket = common_script::scratch("ipc-api-gate.sock");
     let config_home = common_script::config_home();
@@ -203,17 +202,12 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
     let mut client = RequestClient::dial(&socket).unwrap_or_else(|e| panic!("{}: {e}", socket.display()));
     client.recv_max_size = 0;
     let (mut tally, mut boards, mut too_large, mut oracle_failed, mut unread) = (Tally::default(), 0, 0, Vec::new(), Vec::new());
-    for path in super::corpus(&["kicad_pcb"]) {
-        let relative = path.strip_prefix(&ref_root).expect("corpus files are under the reference root").to_path_buf();
-        let name = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !name.contains(f)) {
-            continue;
-        }
+    for (path, name) in crate::corpus_cases(&["kicad_pcb"], filter) {
         if fs::metadata(&path).map_or(0, |meta| meta.len()) > BOARD_SIZE_LIMIT {
             too_large += 1;
             continue;
         }
-        let copy = match saved_copy(&path, &relative, &oracle_root) {
+        let copy = match saved_copy(&path, name.as_ref(), &oracle_root) {
             Ok(copy) => copy,
             Err(error) => {
                 oracle_failed.push(format!("{name}: {error}"));
@@ -268,7 +262,7 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
         eprintln!("{name}: done at {:.1} s", started.elapsed().as_secs_f64());
     }
     let mut schematics = 0;
-    schematic_script::run_all(&mut tally, &mut client, &shared, &ref_root, filter, &mut schematics);
+    schematic_script::run_all(&mut tally, &mut client, &shared, filter, &mut schematics);
     println!("schematics: {schematics}");
     println!("boards: {boards}, over {BOARD_SIZE_LIMIT} bytes: {too_large}, kicad-cli failed: {}, unreadable: {}", oracle_failed.len(), unread.len());
     for (kind, counts) in &tally.kinds {

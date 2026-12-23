@@ -5,7 +5,7 @@ use std::time::Duration;
 use std::fs;
 
 use kelvin_engine::jobs::SchNetlistFormat;
-use crate::fs_util::{copy_writable, kicad_ref, oracle_dir};
+use crate::fs_util::{corpus_name, copy_writable, kicad_ref, oracle_dir};
 use crate::oracle_run::{is_known_failure, run_logged};
 use kelvin_engine::sch;
 
@@ -60,15 +60,15 @@ pub fn compare(args: &[&str]) -> ExitCode {
     let mut failed = false;
     for (name, format) in formats {
         let mut tally = Tally::default();
-        for root in roots.iter().filter(|root| filter.is_none_or(|f| display(root).contains(f))) {
+        for root in roots.iter().filter(|root| filter.is_none_or(|f| corpus_name(root).contains(f))) {
             let expected = match oracle(root, name) {
                 Ok(Some(text)) => text,
                 Ok(None) => {
-                    tally.kicad_failed.push(display(root));
+                    tally.kicad_failed.push(corpus_name(root));
                     continue;
                 }
                 Err(error) => {
-                    tally.kelvin_failed.push((display(root), format!("oracle: {error}")));
+                    tally.kelvin_failed.push((corpus_name(root), format!("oracle: {error}")));
                     continue;
                 }
             };
@@ -78,10 +78,10 @@ pub fn compare(args: &[&str]) -> ExitCode {
                     let expected = normalize(&expected, &shared_work());
                     match first_difference(&written, &expected) {
                         None => tally.equal += 1,
-                        Some(reason) => tally.different.push((display(root), reason)),
+                        Some(reason) => tally.different.push((corpus_name(root), reason)),
                     }
                 }
-                Err(error) => tally.kelvin_failed.push((display(root), error.to_string())),
+                Err(error) => tally.kelvin_failed.push((corpus_name(root), error.to_string())),
             }
         }
         println!(
@@ -113,12 +113,12 @@ pub fn fill_oracle(args: &[&str]) -> ExitCode {
     let roots = project_roots();
     for (name, _) in formats {
         let (mut stored, mut failed) = (0, 0);
-        for root in roots.iter().filter(|root| filter.is_none_or(|f| display(root).contains(f))) {
+        for root in roots.iter().filter(|root| filter.is_none_or(|f| corpus_name(root).contains(f))) {
             match oracle(root, name) {
                 Ok(Some(_)) => stored += 1,
                 Ok(None) => failed += 1,
                 Err(error) => {
-                    println!("ERROR {}: {error}", display(root));
+                    println!("ERROR {}: {error}", corpus_name(root));
                     failed += 1;
                 }
             }
@@ -177,10 +177,6 @@ fn root_forms(root: &Path) -> [String; 3] {
 fn shared_paths(text: &str) -> String {
     let (private, shared) = (root_forms(&work_root()), root_forms(&shared_work()));
     private.iter().zip(&shared).fold(text.to_string(), |text, (from, to)| replace_ignore_ascii_case(&text, from, to))
-}
-
-fn display(path: &Path) -> String {
-    path.strip_prefix(kicad_ref()).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }
 
 fn project_roots() -> Vec<PathBuf> {

@@ -81,20 +81,14 @@ pub(crate) fn report_differences(expected: &Value, written: &Value, work: &Path)
 
 pub fn compare(args: &[&str]) -> ExitCode {
     let filter = args.first().copied();
-    let ref_root = kicad_ref();
     let oracle_root = oracle_root();
     let work = oracle_root.join("erc-work").join(super::run_name("gate"));
     let masks = Masks::new(&oracle_root);
     let mut tally = Tally::default();
     let mut without_oracle = Vec::new();
     let mut refused = Vec::new();
-    for design in super::corpus(&["kicad_sch"]) {
-        let relative = design.strip_prefix(&ref_root).expect("corpus files are under the reference root");
-        let name = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !name.contains(f)) {
-            continue;
-        }
-        let oracle = oracle_root.join("erc").join(relative).with_extension("json");
+    for (design, name) in crate::corpus_cases(&["kicad_sch"], filter) {
+        let oracle = oracle_root.join("erc").join(&name).with_extension("json");
         let Ok(text) = fs::read_to_string(&oracle) else {
             if crate::oracle_run::kicad_refuses(&design) {
                 refused.push(name);
@@ -277,18 +271,15 @@ fn copies_subdirectories(design: &Path) -> bool {
 
 pub fn oracle(args: &[&str]) -> ExitCode {
     let filter = args.first().copied();
-    let ref_root = kicad_ref();
     let oracle_root = oracle_root();
     let work = oracle_root.join("erc-work").join(super::run_name("oracle"));
     let (mut stored, mut failed) = (0, Vec::new());
-    for design in super::corpus(&["kicad_sch"]) {
-        let relative = design.strip_prefix(&ref_root).expect("corpus files are under the reference root");
-        let name = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !name.contains(f)) || !copies_subdirectories(&design) {
+    for (design, name) in crate::corpus_cases(&["kicad_sch"], filter) {
+        if !copies_subdirectories(&design) {
             continue;
         }
-        let out = oracle_root.join("erc").join(relative).with_extension("json");
-        let former = oracle_root.join("erc-work").join("top-level-oracle").join(relative).with_extension("json");
+        let out = oracle_root.join("erc").join(&name).with_extension("json");
+        let former = oracle_root.join("erc-work").join("top-level-oracle").join(&name).with_extension("json");
         if out.exists() && !former.exists() {
             fs::create_dir_all(former.parent().expect("a file has a directory")).expect("create the former-oracle directory");
             fs::rename(&out, &former).expect("move the former oracle file");

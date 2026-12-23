@@ -9,7 +9,7 @@ use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::pcb;
 use serde_json::Value;
 
-use crate::fs_util::{copy_writable, kicad_ref, oracle_root};
+use crate::fs_util::{copy_writable, oracle_root};
 use crate::pcb::{CURRENT_VERSION, KICAD, OracleError, mask_new_uuids, same_but_pointer_order, upgraded_with, uuids};
 use crate::oracle_run::run_child;
 
@@ -44,12 +44,7 @@ pub fn run(filter: Option<&str>) -> ExitCode {
     let oracle_root = oracle_root().join("upgrade/pcb-io");
     let work_root = env::temp_dir().join(format!("kelvin-pcb-open-save-{}", std::process::id()));
     let mut tally = Tally::default();
-    for path in super::corpus(&["kicad_pcb"]) {
-        let relative = path.strip_prefix(kicad_ref()).unwrap_or(&path).to_path_buf();
-        let display = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !display.contains(f)) {
-            continue;
-        }
+    for (path, display) in crate::corpus_cases(&["kicad_pcb"], filter) {
         let Ok(bytes) = fs::read(&path) else {
             tally.errors.push((display, "unreadable".into()));
             continue;
@@ -59,8 +54,8 @@ pub fn run(filter: Option<&str>) -> ExitCode {
             tally.skipped += 1;
             continue;
         }
-        let work = work_root.join(&relative);
-        match check(&path, &relative, &source, &work, &oracle_root) {
+        let work = work_root.join(&display);
+        match check(&path, display.as_ref(), &source, &work, &oracle_root) {
             Ok(None) => tally.rejected += 1,
             Ok(Some(checked)) => {
                 let kind = usize::from(!checked.with_project);

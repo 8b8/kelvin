@@ -23,13 +23,8 @@ const OPEN_ZONE_MAX_DISTANCE: f64 = 2.0;
 const OPEN_ZONES: [(&str, &str); 0] = [];
 
 fn zone_boards(filter: Option<&str>) -> Vec<(PathBuf, String)> {
-    let root = kicad_ref();
     let mut boards: Vec<(u64, PathBuf, String)> = Vec::new();
-    for path in super::corpus(&["kicad_pcb"]) {
-        let shown = path.strip_prefix(&root).expect("corpus files are under the reference root").to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !shown.contains(f)) {
-            continue;
-        }
+    for (path, shown) in crate::corpus_cases(&["kicad_pcb"], filter) {
         let Ok(bytes) = fs::read(&path) else { continue };
         if bytes.windows(5).any(|w| w == b"(zone") {
             boards.push((bytes.len() as u64, path, shown));

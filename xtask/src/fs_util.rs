@@ -60,6 +60,10 @@ pub(crate) fn copy_folder_files(design: &Path, work: &Path, wanted: impl Fn(&Pat
     work.join(design.file_name().expect("a design file has a name"))
 }
 
+pub(crate) fn corpus_name(path: &Path) -> String {
+    path.strip_prefix(kicad_ref()).unwrap_or(path).to_string_lossy().replace('\\', "/")
+}
+
 pub(crate) fn is_lock_file(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('~'))
 }

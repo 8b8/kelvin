@@ -14,7 +14,7 @@ use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::pcb::{self};
 use serde_json::Value;
 
-use crate::fs_util::{kicad_ref, oracle_root};
+use crate::fs_util::oracle_root;
 
 const EXTENDED_ERROR_LIMIT: usize = 499;
 
@@ -41,16 +41,10 @@ struct Report {
 }
 
 pub fn compare(filter: Option<&str>) -> ExitCode {
-    let ref_root = kicad_ref();
     let oracle_root = oracle_root().join("drc");
     let (mut reports, mut missing, mut errors) = (Vec::new(), 0, Vec::new());
-    for path in super::corpus(&["kicad_pcb"]) {
-        let relative = path.strip_prefix(&ref_root).expect("corpus files are under the reference root");
-        let shown = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !shown.contains(f)) {
-            continue;
-        }
-        let Ok(oracle) = fs::read_to_string(oracle_root.join(relative).with_extension("json")) else {
+    for (path, shown) in crate::corpus_cases(&["kicad_pcb"], filter) {
+        let Ok(oracle) = fs::read_to_string(oracle_root.join(&shown).with_extension("json")) else {
             missing += 1;
             continue;
         };
@@ -226,16 +220,10 @@ const D356_REFUSED: [&str; 3] = [
 ];
 
 pub fn ipc356_compare(filter: Option<&str>) -> ExitCode {
-    let ref_root = kicad_ref();
     let oracle_root = oracle_root().join("connectivity");
     let (mut equal, mut different, mut records, mut kicad_failed, mut refused, mut errors) = (0, Vec::new(), 0, Vec::new(), Vec::new(), Vec::new());
-    for path in super::corpus(&["kicad_pcb"]) {
-        let relative = path.strip_prefix(&ref_root).expect("corpus files are under the reference root");
-        let shown = relative.to_string_lossy().replace('\\', "/");
-        if filter.is_some_and(|f| !shown.contains(f)) {
-            continue;
-        }
-        let theirs = match d356_oracle(&path, &oracle_root.join(relative)) {
+    for (path, shown) in crate::corpus_cases(&["kicad_pcb"], filter) {
+        let theirs = match d356_oracle(&path, &oracle_root.join(&shown)) {
             Ok(text) => d356_records(&text),
             Err(e) => {
                 if D356_REFUSED.contains(&shown.as_str()) {
