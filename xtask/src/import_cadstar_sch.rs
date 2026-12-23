@@ -9,6 +9,7 @@ use kelvin_engine::import::cadstar::sch_parser::CadstarSchArchive;
 use kelvin_engine::import::cadstar::sch_schematic::{BlockType, SymbolVariantType};
 use kelvin_engine::import::common::wx_log::WxLog;
 
+use crate::fs_util::{oracle_dir, ref_dir};
 use crate::import_eagle::{check_import, safe_name, ItemCounts};
 
 const CORPUS_DIR: &str = "kicad/qa/data/eeschema/io/cadstar";
@@ -20,7 +21,7 @@ pub const EXPECTED_ERRORS: &[(&str, &str)] = &[
 ];
 
 fn corpus() -> Vec<PathBuf> {
-    let reference = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join(CORPUS_DIR);
+    let reference = ref_dir().join(CORPUS_DIR);
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/import/cadstar");
     let mut files: Vec<PathBuf> = [reference, fixtures]
         .iter()
@@ -86,7 +87,7 @@ fn sch_compare(filter: Option<&str>, pdf: bool) -> ExitCode {
         if filter.is_some_and(|f| !name.contains(f)) {
             continue;
         }
-        let private = crate::fs_util::oracle_dir("import-cadstar-sch").join(safe_name(&name));
+        let private = oracle_dir("import-cadstar-sch").join(safe_name(&name));
         let _ = fs::remove_dir_all(&private);
         let stem = file.file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_string();
         let expected_error = EXPECTED_ERRORS.iter().find(|(file, _)| *file == name).map(|(_, message)| *message);

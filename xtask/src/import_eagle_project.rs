@@ -16,12 +16,13 @@ use kelvin_engine::sch::parse_schematic;
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::sexpr;
 
+use crate::fs_util::{oracle_dir, ref_dir};
 use crate::import_compare::{canonical_children, multiset_difference, shorten};
 use crate::import_eagle::{kicad_resave, safe_name, CORPUS_DIRS};
 
 fn corpus() -> Vec<PathBuf> {
     let mut inputs: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
-    let mut dirs: Vec<PathBuf> = CORPUS_DIRS.iter().map(|dir| crate::fs_util::ref_dir().join(dir)).collect();
+    let mut dirs: Vec<PathBuf> = CORPUS_DIRS.iter().map(|dir| ref_dir().join(dir)).collect();
     while let Some(dir) = dirs.pop() {
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         for path in entries.flatten().map(|entry| entry.path()) {
@@ -160,7 +161,7 @@ pub fn project_compare(filter: Option<&str>) -> ExitCode {
         if filter.is_some_and(|f| !name.contains(f)) {
             continue;
         }
-        let private = crate::fs_util::oracle_dir("import-eagle").join("project").join(safe_name(&name));
+        let private = oracle_dir("import-eagle").join("project").join(safe_name(&name));
         let _ = fs::remove_dir_all(&private);
         let project_file = private.join(format!("{name}.kicad_pro"));
         let mut problems = Vec::new();

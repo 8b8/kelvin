@@ -231,37 +231,6 @@ fn numeric_difference(a: &str, b: &str) -> Option<f64> {
     (sa == sb).then(|| na.iter().zip(&nb).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max))
 }
 
-fn multiset_difference<'a>(a: &'a [String], b: &'a [String]) -> (Vec<&'a String>, Vec<&'a String>) {
-    let (mut only_a, mut only_b) = (Vec::new(), Vec::new());
-    let (mut i, mut j) = (0, 0);
-    while i < a.len() || j < b.len() {
-        match (a.get(i), b.get(j)) {
-            (Some(x), Some(y)) if x == y => {
-                i += 1;
-                j += 1;
-            }
-            (Some(x), Some(y)) if x < y => {
-                only_a.push(x);
-                i += 1;
-            }
-            (Some(_), Some(y)) => {
-                only_b.push(y);
-                j += 1;
-            }
-            (Some(x), None) => {
-                only_a.push(x);
-                i += 1;
-            }
-            (None, Some(y)) => {
-                only_b.push(y);
-                j += 1;
-            }
-            (None, None) => break,
-        }
-    }
-    (only_a, only_b)
-}
-
 fn first_difference(ours: &str, theirs: &str) -> String {
     for (index, (a, b)) in ours.lines().zip(theirs.lines()).enumerate() {
         if a != b {
@@ -298,11 +267,11 @@ pub(crate) fn compare_file(ours: &Path, theirs: &Path, format: &str) -> (Class, 
             if sa == sb {
                 return (Class::Order, first_difference(&a, &b));
             }
-            let (only_kicad, _) = multiset_difference(&sb, &sa);
+            let (only_kicad, _) = crate::import_compare::multiset_difference(&sb, &sa);
             let example = only_kicad.first().map(|e| e.chars().take(160).collect::<String>()).unwrap_or_default();
             return (Class::Style, format!("{} elements drawn in another state; e.g. kicad `{example}`; {}", only_kicad.len(), first_difference(&a, &b)));
         }
-        let (only_kicad, only_kelvin) = multiset_difference(&eb, &ea);
+        let (only_kicad, only_kelvin) = crate::import_compare::multiset_difference(&eb, &ea);
         if format == "svg"
             && only_kicad.len() == only_kelvin.len()
             && only_kicad.iter().chain(&only_kelvin).all(|e| e.contains("fill-rule:evenodd"))

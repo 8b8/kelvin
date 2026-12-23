@@ -39,6 +39,8 @@ use kelvin_engine::project::project_file::ProjectFile;
 use prost::Message;
 use prost_types::Any;
 
+use crate::fs_util::{kicad_ref, oracle_root};
+
 mod board_edit_script;
 mod client_script;
 pub(crate) mod common_script;
@@ -174,8 +176,8 @@ fn first_difference(a: &Any, b: &Any) -> String {
 }
 
 pub fn compare(filter: Option<&str>) -> ExitCode {
-    let ref_root = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad");
-    let oracle_root = PathBuf::from(env::var("KELVIN_ORACLE").expect("KELVIN_ORACLE is set in .cargo/config.toml")).join("ipc-api");
+    let ref_root = kicad_ref();
+    let oracle_root = oracle_root().join("ipc-api");
     let socket = common_script::scratch("ipc-api-gate.sock");
     let config_home = common_script::config_home();
     let _ = fs::remove_dir_all(&config_home);

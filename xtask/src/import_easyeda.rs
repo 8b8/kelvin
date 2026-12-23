@@ -2,12 +2,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::fs_util::{oracle_dir, ref_dir};
+
 const CORPUS_DIRS: &[&str] = &["kicad/qa/data/pcbnew/plugins/easyeda", "kicad/qa/data/pcbnew/plugins/easyedapro"];
 
 fn corpus() -> Vec<PathBuf> {
     let mut files = Vec::new();
     for dir in CORPUS_DIRS {
-        let Ok(entries) = fs::read_dir(crate::fs_util::ref_dir().join(dir)) else { continue };
+        let Ok(entries) = fs::read_dir(ref_dir().join(dir)) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -104,7 +106,7 @@ pub(crate) fn first_line_difference(ours: &str, theirs: &str) -> Option<(usize, 
 fn sch_compare(filter: Option<&str>) -> ExitCode {
     use kelvin_engine::import::easyeda::sch;
     use kelvin_engine::sch::{SymbolLib, GENERATOR_VERSION, SEXPR_SYMBOL_LIB_FILE_VERSION};
-    let out_dir = crate::fs_util::oracle_dir("import-easyeda").join("sch");
+    let out_dir = oracle_dir("import-easyeda").join("sch");
     let (mut passed, mut refused, mut failed) = (0, 0, 0);
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/import/easyeda");
     let mut files = corpus();

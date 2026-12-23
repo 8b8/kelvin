@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
@@ -9,6 +9,7 @@ use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::pcb;
 use serde_json::Value;
 
+use crate::fs_util::{copy_writable, kicad_ref, oracle_root};
 use crate::pcb::{CURRENT_VERSION, KICAD, OracleError, mask_new_uuids, same_but_pointer_order, upgraded_with, uuids};
 use crate::oracle_run::run_child;
 
@@ -40,11 +41,11 @@ struct Checked {
 }
 
 pub fn run(filter: Option<&str>) -> ExitCode {
-    let oracle_root = PathBuf::from(env::var("KELVIN_ORACLE").expect("KELVIN_ORACLE is set in .cargo/config.toml")).join("upgrade/pcb-io");
+    let oracle_root = oracle_root().join("upgrade/pcb-io");
     let work_root = env::temp_dir().join(format!("kelvin-pcb-open-save-{}", std::process::id()));
     let mut tally = Tally::default();
     for path in super::corpus(&["kicad_pcb"]) {
-        let relative = path.strip_prefix(crate::fs_util::kicad_ref()).unwrap_or(&path).to_path_buf();
+        let relative = path.strip_prefix(kicad_ref()).unwrap_or(&path).to_path_buf();
         let display = relative.to_string_lossy().replace('\\', "/");
         if filter.is_some_and(|f| !display.contains(f)) {
             continue;
@@ -148,8 +149,7 @@ fn python_saved(path: &Path, relative: &Path, oracle_root: &Path) -> Result<[Opt
             fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
             for extension in COPIED.iter().filter(|extension| path.with_extension(extension).is_file()) {
                 let to = board.with_extension(extension);
-                fs::copy(path.with_extension(extension), &to).map_err(|error| error.to_string())?;
-                crate::sch::make_writable(&to)?;
+                copy_writable(&path.with_extension(extension), &to).map_err(|error| error.to_string())?;
             }
             let (interpreter, environment) = crate::kicad_cli::python();
             let mut command = Command::new(&interpreter);
@@ -198,8 +198,7 @@ fn copy_with_project(path: &Path, work: &Path) -> Result<bool, String> {
         let from = path.with_extension(extension);
         if from.is_file() {
             let to = work.with_extension(extension);
-            fs::copy(&from, &to).map_err(|error| error.to_string())?;
-            crate::sch::make_writable(&to)?;
+            copy_writable(&from, &to).map_err(|error| error.to_string())?;
         }
     }
     Ok(path.with_extension("kicad_pro").is_file())

@@ -11,6 +11,7 @@ use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::sch::hierarchy::Schematic;
 use kelvin_engine::sch::{parse_schematic, parse_symbol_lib, write_screen, write_symbol_lib, Screen, SymbolLib};
 
+use crate::fs_util::{files_under, has_extension, oracle_dir, ref_dir};
 use crate::import_easyeda::first_line_difference;
 
 const RESAVE_LIMIT: Duration = Duration::from_secs(600);
@@ -18,18 +19,7 @@ const RESAVE_LIMIT: Duration = Duration::from_secs(600);
 pub(crate) const CORPUS_DIRS: &[&str] = &["kicad/qa/data/eeschema/io/eagle", "kicad/qa/data/pcbnew/plugins/eagle"];
 
 fn corpus() -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let mut dirs: Vec<PathBuf> = CORPUS_DIRS.iter().map(|dir| crate::fs_util::ref_dir().join(dir)).collect();
-    while let Some(dir) = dirs.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
-        for path in entries.flatten().map(|entry| entry.path()) {
-            if path.is_dir() {
-                dirs.push(path);
-            } else if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("sch")) {
-                files.push(path);
-            }
-        }
-    }
+    let mut files: Vec<PathBuf> = CORPUS_DIRS.iter().flat_map(|dir| files_under(&ref_dir().join(dir))).filter(|path| has_extension(path, &["sch"])).collect();
     files.sort();
     files
 }
@@ -174,7 +164,7 @@ fn sch_compare(filter: Option<&str>) -> ExitCode {
             println!("{name}: not an Eagle schematic");
             continue;
         }
-        let private = crate::fs_util::oracle_dir("import-eagle").join(safe_name(&name));
+        let private = oracle_dir("import-eagle").join(safe_name(&name));
         let _ = fs::remove_dir_all(&private);
         let stem = file.file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_string();
         let mut log = WxLog::default();

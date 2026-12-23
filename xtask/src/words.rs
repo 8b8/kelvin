@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use kelvin_engine::core::{find_command, find_query};
 use kelvin_engine::kiid::Kiid;
 
-use crate::source_tree::{is_test_file, listed_sources, report, worktree_root};
+use crate::source_tree::{is_test_file, listed_sources, worktree_root};
 
 const ALLOW: &str = "xtask/checks/words.txt";
 type Hits = BTreeMap<String, usize>;
@@ -21,8 +21,12 @@ pub fn run() -> ExitCode {
         }
     }
     let problems = evaluate(&hits, &allowed);
+    for problem in &problems {
+        println!("{problem}");
+    }
     println!("words: {} allowed", allowed.lines().count());
-    report("words", &problems, "")
+    println!("words: {} problems", problems.len());
+    if problems.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 fn terms(glossary: &str) -> Vec<&str> {

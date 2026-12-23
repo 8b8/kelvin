@@ -12,6 +12,8 @@ use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::zone::{ptr_cmp_zones, Zone};
 use kelvin_engine::pcb::zone_fill::{fill_board_zones, fill_board_zones_subset, FillReport, Memo};
 
+use crate::fs_util::{kicad_ref, oracle_dir};
+
 const ORACLE_TIMEOUT: Duration = Duration::from_secs(1800);
 
 const DISTANCE_SAMPLES: usize = 2000;
@@ -21,7 +23,7 @@ const OPEN_ZONE_MAX_DISTANCE: f64 = 2.0;
 const OPEN_ZONES: [(&str, &str); 0] = [];
 
 fn zone_boards(filter: Option<&str>) -> Vec<(PathBuf, String)> {
-    let root = crate::fs_util::kicad_ref();
+    let root = kicad_ref();
     let mut boards: Vec<(u64, PathBuf, String)> = Vec::new();
     for path in super::corpus(&["kicad_pcb"]) {
         let shown = path.strip_prefix(&root).expect("corpus files are under the reference root").to_string_lossy().replace('\\', "/");
@@ -38,7 +40,7 @@ fn zone_boards(filter: Option<&str>) -> Vec<(PathBuf, String)> {
 }
 
 fn oracle_copy(shown: &str) -> PathBuf {
-    crate::fs_util::oracle_dir("zones").join(shown)
+    oracle_dir("zones").join(shown)
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -477,7 +479,7 @@ fn gate_fill(board: &mut Board, path: &Path) -> Result<FillReport, String> {
 }
 
 pub fn digest(rest: &[&str]) -> ExitCode {
-    let root = crate::fs_util::kicad_ref();
+    let root = kicad_ref();
     let mut failed = false;
     for shown in DIGEST_BOARDS.iter().filter(|shown| rest.first().is_none_or(|filter| shown.contains(filter))) {
         let path = root.join(shown);
@@ -536,7 +538,7 @@ fn moved_layer(board: &Board, index: usize) -> PcbLayerId {
 }
 
 pub fn incremental(rest: &[&str]) -> ExitCode {
-    let root = crate::fs_util::kicad_ref();
+    let root = kicad_ref();
     kelvin_engine::pcb::zone_fill::set_fill_memo_enabled(true);
     let mut failed = false;
     for shown in DIGEST_BOARDS.iter().filter(|shown| rest.first().is_none_or(|filter| shown.contains(filter))) {

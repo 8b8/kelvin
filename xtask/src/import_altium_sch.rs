@@ -15,6 +15,7 @@ use kelvin_engine::sch::hierarchy::Schematic;
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::sch::{parse_schematic, write_screen, SymbolLib, GENERATOR_VERSION, SEXPR_SYMBOL_LIB_FILE_VERSION};
 
+use crate::fs_util::{oracle_dir, ref_dir};
 use crate::import_cadstar_sch::export_pdf;
 use crate::import_eagle::{check_import, safe_name, ItemCounts};
 
@@ -33,7 +34,7 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let reference = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml"));
+    let reference = ref_dir();
     let mut files = Vec::new();
     for dir in CORPUS_DIRS {
         collect(&reference.join(dir), &mut files);
@@ -135,7 +136,7 @@ fn sch_compare(filter: Option<&str>, pdf: bool) -> ExitCode {
             continue;
         }
         let key = format!("{}-{}", file.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or_default(), name);
-        let private = crate::fs_util::oracle_dir("import-altium-sch").join(safe_name(&key));
+        let private = oracle_dir("import-altium-sch").join(safe_name(&key));
         let _ = fs::remove_dir_all(&private);
         let stem = file.file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_string();
         let mut log = WxLog::default();

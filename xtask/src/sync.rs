@@ -10,6 +10,8 @@ use kelvin_engine::pcb::zone::Zone;
 use kelvin_engine::pcb::text::FieldId;
 use serde_json::{Value, json};
 
+use crate::fs_util::{copy_tree, kicad_ref, oracle_root};
+
 fn reports(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -143,8 +145,8 @@ fn repair(board: &Path) -> Result<(usize, Vec<String>), String> {
 
 pub fn compare(args: &[&str]) -> ExitCode {
     let filter = args.first().copied();
-    let ref_root = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad");
-    let store = PathBuf::from(env::var("KELVIN_ORACLE").expect("KELVIN_ORACLE is set in .cargo/config.toml")).join("drc");
+    let ref_root = kicad_ref();
+    let store = oracle_root().join("drc");
     let mut found = Vec::new();
     reports(&store, &mut found);
     found.sort();
@@ -239,7 +241,7 @@ fn kicad_parity(board: &Path) -> Result<Vec<String>, String> {
 
 fn edit_then_update(source: &Path, work: &Path) -> Result<(usize, Vec<String>), String> {
     let _ = fs::remove_dir_all(work);
-    crate::fs_util::copy_tree(source.parent().expect("a board lies in a folder"), work).map_err(|error| format!("copy: {error}"))?;
+    copy_tree(source.parent().expect("a board lies in a folder"), work).map_err(|error| format!("copy: {error}"))?;
     let board = work.join(source.file_name().expect("a board has a name"));
     let mut engine = Engine::open(&board).map_err(|error| format!("does not open: {error}"))?;
     let mut references: Vec<String> = engine.design().pcb().footprints.iter().map(|footprint| footprint.reference().to_string()).filter(|reference| !reference.is_empty() && !reference.starts_with('#')).collect();
@@ -259,8 +261,8 @@ fn edit_then_update(source: &Path, work: &Path) -> Result<(usize, Vec<String>), 
 
 pub fn edit_compare(args: &[&str]) -> ExitCode {
     let filter = args.first().copied();
-    let ref_root = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad");
-    let store = PathBuf::from(env::var("KELVIN_ORACLE").expect("KELVIN_ORACLE is set in .cargo/config.toml")).join("drc");
+    let ref_root = kicad_ref();
+    let store = oracle_root().join("drc");
     let mut found = Vec::new();
     reports(&store, &mut found);
     found.sort();

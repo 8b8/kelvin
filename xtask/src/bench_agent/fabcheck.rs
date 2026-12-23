@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::grade::Kicad;
 use super::prng::Rng;
 use super::spec::{Draft, Expect, Job, Seeding};
+use crate::fs_util::copy_tree;
 use crate::bench_ax::Verdict;
 use crate::bench_ax::corpus;
 
@@ -104,7 +105,7 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
     let project = scratch.join("project");
     let fabdir = scratch.join("fab");
     let made = (|| -> Result<(Wanted, Vec<(PathBuf, String)>), String> {
-        crate::fs_util::copy_tree(&corpus().join(folder), &project).map_err(|e| e.to_string())?;
+        copy_tree(&corpus().join(folder), &project).map_err(|e| e.to_string())?;
         let board = project.join(format!("{name}.kicad_pcb"));
         let inches = fault == Fault::DrillUnits;
         let files = export(&board, &fabdir, inches)?;

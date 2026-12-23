@@ -10,6 +10,7 @@ use kelvin_engine::import::pads::sch_parser::PadsSchParser;
 use kelvin_engine::sch::hierarchy::Schematic;
 use kelvin_engine::sch::{parse_schematic, write_screen, SymbolLib, GENERATOR_VERSION, SEXPR_SYMBOL_LIB_FILE_VERSION};
 
+use crate::fs_util::{oracle_dir, ref_dir};
 use crate::import_cadstar_sch::export_pdf;
 use crate::import_eagle::{check_import, safe_name, ItemCounts};
 
@@ -19,7 +20,7 @@ const LIBRARY_NAME: &str = "pads_import";
 pub const KICAD_REFUSES_ITS_OUTPUT: &[&str] = &["issue23420_codepage_schematic.txt"];
 
 fn corpus() -> Vec<PathBuf> {
-    let reference = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join(CORPUS_DIR);
+    let reference = ref_dir().join(CORPUS_DIR);
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/import/padslogic");
     let mut files: Vec<PathBuf> = [reference, fixtures]
         .iter()
@@ -100,7 +101,7 @@ fn sch_compare(filter: Option<&str>, pdf: bool) -> ExitCode {
             println!("{name}: not a PADS Logic file");
             continue;
         }
-        let private = crate::fs_util::oracle_dir("import-pads-sch").join(safe_name(&name));
+        let private = oracle_dir("import-pads-sch").join(safe_name(&name));
         let _ = fs::remove_dir_all(&private);
         let stem = file.file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_string();
         let mut log = WxLog::default();

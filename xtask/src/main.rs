@@ -23,6 +23,8 @@ use std::{env, fs, thread};
 
 use kelvin_engine::sexpr::{self, FormatMode};
 
+use fs_util::{kicad_ref, oracle_root};
+
 mod board_plot;
 mod package;
 mod update_sign;
@@ -369,23 +371,12 @@ fn run() -> ExitCode {
 }
 
 fn corpus(extensions: &[&str]) -> Vec<PathBuf> {
-    let root = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad");
-    let mut files = Vec::new();
-    let mut pending = match env::var("KELVIN_CORPUS_ROOT") {
+    let roots = match env::var("KELVIN_CORPUS_ROOT") {
         Ok(roots) => roots.split(';').map(PathBuf::from).collect(),
-        Err(_) => vec![root.join("demos"), root.join("qa/data")],
+        Err(_) => vec![kicad_ref().join("demos"), kicad_ref().join("qa/data")],
     };
-    while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                pending.push(path);
-            } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| extensions.contains(&e)) {
-                files.push(path);
-            }
-        }
-    }
-    files.sort();
+    let mut files = fs_util::corpus_files(roots);
+    files.retain(|path| path.extension().and_then(|e| e.to_str()).is_some_and(|e| extensions.contains(&e)));
     files
 }
 
@@ -465,8 +456,8 @@ fn roundtrip(filter: Option<&str>) -> ExitCode {
 }
 
 fn oracle(kind: &str) -> ExitCode {
-    let out_root = PathBuf::from(env::var("KELVIN_ORACLE").expect("KELVIN_ORACLE is set in .cargo/config.toml"));
-    let ref_root = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad");
+    let out_root = oracle_root();
+    let ref_root = kicad_ref();
     let extension = if kind == "drc" { "kicad_pcb" } else { "kicad_sch" };
     let pending = Mutex::new(corpus(&[extension]));
     let (stored, failed, refused) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
@@ -495,15 +486,7 @@ fn oracle(kind: &str) -> ExitCode {
 }
 
 fn run_kicad_check(kind: &str, design: &Path, out: &Path, work: &Path) -> bool {
-    let project_dir = design.parent().expect("a file has a parent");
-    let _ = fs::remove_dir_all(work);
-    fs::create_dir_all(work).expect("create work directory");
-    for entry in fs::read_dir(project_dir).expect("read project directory").flatten() {
-        let path = entry.path();
-        if path.is_file() && !entry.file_name().to_string_lossy().starts_with('~') {
-            fs::copy(&path, work.join(entry.file_name())).expect("copy project file");
-        }
-    }
+    let copy = fs_util::copy_folder_files(design, work, |path| !fs_util::is_lock_file(path));
     fs::create_dir_all(out.parent().expect("a file has a parent")).expect("create oracle directory");
     let mut command = crate::kicad_cli::command();
     command.args(if kind == "drc" { ["pcb", "drc"] } else { ["sch", "erc"] });
@@ -512,7 +495,7 @@ fn run_kicad_check(kind: &str, design: &Path, out: &Path, work: &Path) -> bool {
     if kind == "drc" {
         command.arg("--schematic-parity");
     }
-    command.arg(work.join(design.file_name().expect("a design file has a name")));
+    command.arg(copy);
     command.stdout(Stdio::null()).stderr(Stdio::null());
     let stored = if oracle_run::kicad_refuses(design) {
         oracle_run::run_oracle(&mut command, Duration::from_secs(900), &[oracle_run::KICAD_REFUSES_EXIT_CODE])

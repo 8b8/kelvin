@@ -5,6 +5,8 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
+use crate::fs_util::{copy_writable, oracle_dir};
+
 mod cases;
 
 const TIMEOUT: Duration = Duration::from_secs(900);
@@ -54,11 +56,7 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
             }
         } else {
             let target = to.join(&name);
-            fs::copy(&path, &target)?;
-            let mut permissions = fs::metadata(&target)?.permissions();
-            #[allow(clippy::permissions_set_readonly_false)]
-            permissions.set_readonly(false);
-            fs::set_permissions(&target, permissions)?;
+            copy_writable(&path, &target)?;
         }
     }
     Ok(())
@@ -134,7 +132,7 @@ fn run_in_copy(program: Command, case: &Case, work: &Path, before: &BTreeMap<Str
     if let Some(text) = &case.jobset {
         fs::write(work.join(cases::JOBSET_FILE), text).ok()?;
     }
-    let temporary = crate::fs_util::oracle_dir("cli-jobs").join(own_scratch()).join("tmp");
+    let temporary = oracle_dir("cli-jobs").join(own_scratch()).join("tmp");
     let _ = fs::remove_dir_all(&temporary);
     fs::create_dir_all(&temporary).ok()?;
     let own_temporary = env::var("LOCALAPPDATA").map(|directory| PathBuf::from(directory).join("Temp")).ok();
@@ -514,7 +512,7 @@ pub fn compare_all(arguments: &[&str]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let root = crate::fs_util::oracle_dir("cli-jobs");
+    let root = oracle_dir("cli-jobs");
     let cases = cases::cases(arguments.first().copied(), arguments.get(1).copied());
     let mut before_cache: BTreeMap<String, BTreeMap<String, Vec<u8>>> = BTreeMap::new();
     let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
