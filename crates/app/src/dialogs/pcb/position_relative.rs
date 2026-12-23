@@ -6,11 +6,11 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::geom::eda_angle::EdaAngle;
 use kelvin_engine::geom::vector2d::V2D;
 use kelvin_engine::kiid::Kiid;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::offset_item::{changed, offset};
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, on, text};
+use crate::dialogs::{Button, Control, Dialog, Picker, Values, on, text, number};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -51,10 +51,6 @@ pub static POSITION_RELATIVE: Dialog = Dialog {
     load,
     ..Dialog::PLAIN
 };
-
-fn number(values: &Values, name: &str) -> f64 {
-    values.get(name).and_then(Value::as_f64).unwrap_or(0.0)
-}
 
 fn polar(values: &Values) -> bool {
     on(values, "polar")

@@ -4,11 +4,11 @@ use kelvin_engine::core::{ArgDef, ArgKind};
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::geom::eda_angle::EdaAngle;
 use kelvin_engine::geom::vector2d::V2D;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::offset_item::offset;
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Control, Dialog, Values, given, on};
+use crate::dialogs::{Control, Dialog, Values, given, on, number};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -39,10 +39,6 @@ pub static MOVE_EXACT: Dialog = Dialog {
     load,
     ..Dialog::PLAIN
 };
-
-fn number(values: &Values, name: &str) -> f64 {
-    values.get(name).and_then(Value::as_f64).unwrap_or(0.0)
-}
 
 fn polar(values: &Values) -> bool {
     on(values, "polar")

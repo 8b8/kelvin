@@ -196,6 +196,10 @@ pub fn refusal_words(command: Option<&str>, message: String) -> String {
     }
 }
 
+pub fn number(values: &Values, name: &str) -> f64 {
+    values.get(name).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
 pub(crate) fn given(values: &Values, names: impl IntoIterator<Item = &'static str>) -> impl Iterator<Item = (String, Value)> {
     names.into_iter().filter_map(|name| Some((name.to_owned(), values.get(name)?.clone())))
 }

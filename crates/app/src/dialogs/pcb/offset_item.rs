@@ -4,10 +4,10 @@ use kelvin_engine::core::{ArgDef, ArgKind};
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::geom::eda_angle::EdaAngle;
 use kelvin_engine::geom::vector2d::V2D;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Button, Control, Dialog, Values, on};
+use crate::dialogs::{Button, Control, Dialog, Values, on, number};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -37,10 +37,6 @@ pub static OFFSET_ITEM: Dialog = Dialog {
     closed,
     ..Dialog::PLAIN
 };
-
-fn number(values: &Values, name: &str) -> f64 {
-    values.get(name).and_then(Value::as_f64).unwrap_or(0.0)
-}
 
 fn polar(values: &Values) -> bool {
     on(values, "polar")
