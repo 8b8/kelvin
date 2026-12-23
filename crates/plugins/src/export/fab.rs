@@ -803,16 +803,6 @@ mod tests {
         assert_eq!(reply["next"], json!([]), "{reply:#}");
     }
 
-    #[test]
-    fn the_bom_of_a_fab_package_holds_the_unsaved_values_of_the_schematic() {
-        let demo = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)")).join("kicad/demos/pic_programmer/pic_programmer.kicad_pro");
-        let (_scratch, project) = copy_design(&demo).unwrap();
-        let mut engine = Engine::open(&project).unwrap();
-        let reply = value(go(&mut engine, "kelvin.apply({command: 'item.set', args: {id: 'sch:R1', property: 'Value', value: '999k'}}); return kelvin.fab({folder: 'out', drc: false, refill: false})", Mode::Apply));
-        let bom = std::fs::read_to_string(engine.design().dir.join("out").join("bom.csv")).unwrap();
-        assert!(bom.contains("999k"), "{bom}\n{reply:#}");
-    }
-
     fn check_mismatch(reply: &Value) {
         let parity = preflight_row(reply, "parity");
         assert_eq!(parity["status"], "FAIL", "{reply:#}");

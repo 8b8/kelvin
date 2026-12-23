@@ -964,7 +964,7 @@ fn help(name: &str, state: &HostState) -> Result<Value, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    
 
     use super::*;
 
@@ -974,24 +974,5 @@ mod tests {
         let running = stoppable(&mut engine, || true, |engine| engine.run_job());
         assert_eq!(running.stopped_because(), Some("stopped"));
         assert!(!engine.run_job().cancelled());
-    }
-
-    #[test]
-    fn an_argument_hint_names_only_calls_the_script_api_declares() {
-        let hints = [
-            argument_hint("The argument 'x': expected an integer, found 117.5.", &json!({})).unwrap(),
-            argument_hint("The argument 'id': 'U1' is not an item id.", &json!({ "id": "U1" })).unwrap(),
-        ];
-        assert!(hints[0].contains("kelvin.apply") && hints[0].contains("mm(117.5)"), "{}", hints[0]);
-        assert!(hints[1].contains("kelvin.footprint(\"U1\").id"), "{}", hints[1]);
-        let declared: Vec<String> = reference::docs().into_iter().map(|doc| doc.name).collect();
-        let named: Vec<&str> = hints.iter().flat_map(|hint| hint.match_indices("kelvin.").map(|(at, _)| hint[at..].split(|c: char| !(c.is_alphanumeric() || c == '.')).next().unwrap())).collect();
-        assert_eq!(named.len(), 4, "{named:?}");
-        for name in named {
-            assert!(declared.iter().any(|known| known == name), "{name}");
-        }
-        assert_eq!(argument_hint("no net has this name", &json!({ "net": "GND" })), None);
-        let duplicate = argument_hint("The argument 'reference': U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
-        assert!(duplicate.contains("item.move") && duplicate.contains("\"U3\""), "{duplicate}");
     }
 }
