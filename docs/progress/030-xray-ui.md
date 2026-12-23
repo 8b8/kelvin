@@ -165,5 +165,15 @@ Also: clicking copper moves the camera to the row's path (not while a gesture is
 
 Snapshots: `~/kelvin-build/023/xray-ui/set3/`; click runs, with `showworst` and `showhot`, in `p7/`. The `design-slop` skill was not run.
 
+## Reader test 3, widen and update (23 December)
+
+Done in 463b70ec5c, on top of the solver merge bca758b28a:
+- "Make these tracks wider" calls `board.xray_widen`; undo puts the tracks back. An edit starts the solve again by itself (`Xray::rebuild`); the old picture is hidden until the new one lands. Stopped or asking: it says it is out of date instead.
+- Reader's nine points: a limit column "fine below"; share of the loss and share of the supply kept apart; the legend says "If U31 drew 928 mA"; sockets behind "Power comes in somewhere else"; nothing warm means no button and no board mark; both tied parts marked.
+
+Evidence (PC, seat-app5): build exit 0; `cargo test -p kelvin-app xray` 6 passed; `cargo check --workspace --all-targets` exit 0; comments, dead-pub, dup-fn, swallow, test-bar, theme-check 0; size-check 0 over. Snapshots `~/kelvin-build/023/xray-ui/set4/`. Scripted click on glasgow (`widen.png`): 269 mOhm became 255 mOhm, U31 limit 928 mA became 982 mA, "Edited" shown.
+
+Gaps: the widen command has no cancel (design bar asks for one over 100 ms); widen is offered only for a part's first route; no test pins the widen click.
+
 ### 3D colours (paused for the reader points, no code yet)
 Draw them as an overlay in the 3D composite pass, so one path serves all three renderers: position `(x, -y, layer_top_z_pos) * biu_to_3d_units`, camera `projection * view`, no depth test, layers ordered far to near, clipped to the 3D slot in the shader.
