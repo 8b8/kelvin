@@ -193,6 +193,7 @@ impl Default for Viewer3d {
             export_dialog: None,
             models_panel: None,
             preview: preview::Preview3d::default(),
+            xray_marks: None,
             scene_aim: None,
             scene_viewports: false,
             mark_synthesized: false,

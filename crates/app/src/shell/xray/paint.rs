@@ -1,5 +1,5 @@
 use kelvin_engine::geom::V2;
-use kelvin_engine::pcb::layer::PcbLayerId;
+use kelvin_engine::pcb::layer::{F_CU, PcbLayerId};
 use kelvin_render::model3d::marks::Sheet;
 use kelvin_render::{Emphasis, Handle, Scene};
 use rune::Color;
@@ -10,6 +10,9 @@ pub(super) const BINS: usize = 48;
 const HEAT_COVER: f32 = 0.75;
 const VEIL_FROM: f32 = 0.3;
 const TRAIL_COVER: f32 = 0.6;
+const RING_SIDES: u32 = 48;
+const RING_INK: [f32; 4] = [0.05, 0.05, 0.05, 1.0];
+const RING_PAPER: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
     let at = share.clamp(0.0, 1.0) as f32 * 3.0;
@@ -71,6 +74,23 @@ pub(super) fn paint(scene: &mut Scene, picture: &Picture, trail: Option<&Picture
         }
     }
     handles
+}
+
+pub(super) fn rings(places: &[([i32; 2], i32)]) -> Sheet {
+    let mut triangles = Vec::new();
+    for &([x, y], radius) in places {
+        for (inner, outer, colour) in [(radius, radius + radius / 8, RING_PAPER), (radius + radius / 8, radius + radius / 5, RING_INK)] {
+            let at = |side: u32, reach: i32| {
+                let angle = f64::from(side) / f64::from(RING_SIDES) * std::f64::consts::TAU;
+                [x + (angle.cos() * f64::from(reach)) as i32, y + (angle.sin() * f64::from(reach)) as i32]
+            };
+            for side in 0..RING_SIDES {
+                triangles.push(([at(side, inner), at(side, outer), at(side + 1, outer)], colour));
+                triangles.push(([at(side, inner), at(side + 1, outer), at(side + 1, inner)], colour));
+            }
+        }
+    }
+    Sheet { layer: F_CU, triangles }
 }
 
 pub(super) fn sheets(picture: &Picture, trail: Option<&Picture>, ramp: &[Color; 4], on_top: PcbLayerId) -> Vec<Sheet> {

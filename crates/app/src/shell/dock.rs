@@ -327,6 +327,12 @@ pub(super) fn open_checks(s: &mut State, _via: Via) {
     }
 }
 
+pub(super) fn set_viewer_column(s: &mut State, open: bool) {
+    let previous = Frame::of(s, s.ui.window_size);
+    s.ui.docks[kind_of(View::Board3d)].checks = open;
+    finish(s, previous);
+}
+
 pub(super) fn toggle_checks(s: &mut State) -> bool {
     let open = !checks_open(s);
     if chat::shown(s) { chat::set(s, false); }

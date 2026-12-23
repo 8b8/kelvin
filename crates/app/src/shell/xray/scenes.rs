@@ -52,6 +52,11 @@ pub fn found_3d(s: &mut State) {
     s.run(Action::View3d);
 }
 
+pub fn found_3d_dark(s: &mut State) {
+    s.show_appearance_of_app(Appearance::Cold);
+    found_3d(s);
+}
+
 pub fn heat_3d(s: &mut State) {
     heat(s);
     s.run(Action::View3d);
