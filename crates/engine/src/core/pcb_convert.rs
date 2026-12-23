@@ -7,7 +7,6 @@ use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::shape_rect::ShapeRect;
 use crate::geom::V2;
 use crate::kiid::Kiid;
-use crate::pcb::footprint_editor::holder_board;
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::PcbLayerId;
 use crate::geom::shape_arc::ShapeArc;
@@ -23,7 +22,7 @@ use super::commit::Commit;
 use super::design::{DocId, Item};
 use super::footprint_edit::{children_document, modify_footprint as modify_library_footprint};
 use super::pcb_delete::{child_and_members, remove_children};
-use super::pcb_draw::drawing_layer_in;
+use super::pcb_draw::{board_holding, drawing_layer_in};
 use super::pcb_item::BoardItem;
 use super::pcb_outset::board_item_width;
 use super::CommandError;
@@ -316,10 +315,7 @@ fn convert_lines(commit: &mut Commit, args: &Args, to_tracks: bool) -> Result<()
     if selected.is_empty() {
         return Err(CommandError::Refused("select graphic segments, arcs, rectangles, polygons or zones".to_string()));
     }
-    let max_error = match library {
-        Some(doc) => holder_board(commit.design().footprint(doc), None, &commit.design().footprint_editor.settings).design.max_error,
-        None => commit.design().pcb().design.max_error,
-    };
+    let max_error = board_holding(commit.design(), library).design.max_error;
     let mut converter = Converter { layer, to_tracks, items: Vec::new() };
     for item in &selected {
         let net = item.net();

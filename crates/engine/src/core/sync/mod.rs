@@ -317,9 +317,7 @@ fn update_from_schematic(commit: &mut Commit, args: &Args) -> Result<(), Command
     if args.bool("apply_design_block_layouts") {
         return Err(CommandError::argument("apply_design_block_layouts", "applying design block layouts is not ported".to_string()));
     }
-    if commit.design().board.is_none() {
-        return Err(CommandError::Refused("the project has no board".to_string()));
-    }
+    commit.design().loaded_board()?;
     let netlist = schematic_netlist(commit.design(), commit.project())?;
     update_board(commit, args, update_options(args), &netlist, Vec::new())
 }
@@ -352,9 +350,7 @@ pub(super) const IMPORT_NETLIST: CommandDef = CommandDef {
 };
 
 fn import_netlist(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    if commit.design().board.is_none() {
-        return Err(CommandError::Refused("the project has no board".to_string()));
-    }
+    commit.design().loaded_board()?;
     let file = std::path::Path::new(args.text("netlist"));
     if !file.is_file() {
         return Err(CommandError::argument("netlist", "The netlist file does not exist.".to_string()));

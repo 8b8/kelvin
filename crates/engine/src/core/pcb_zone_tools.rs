@@ -20,6 +20,7 @@ use crate::pcb::zone::Zone;
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::{CommandDef, merge_filled, report_refused};
 use super::commit::Commit;
+use super::pcb_edit::modify_zone;
 use super::design::{DocId, Item};
 use super::pcb_item::{self, BoardItem};
 use super::pcb_property::layer_by_name;
@@ -187,11 +188,9 @@ fn merge(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let priority = to_merge.iter().map(|&at| board.zones[at].priority).max().unwrap_or(0);
     let (target, removed): (Kiid, Vec<Kiid>) = (board.zones[to_merge[0]].uuid, to_merge[1..].iter().map(|&at| board.zones[at].uuid).collect());
     let chains: Vec<_> = outline.cpolygons().iter().flatten().map(contour).collect();
-    commit.modify(DocId::Board, target, |slot| {
-        if let Item::Board(BoardItem::Zone(zone)) = slot {
-            zone.outline = chains;
-            zone.priority = priority;
-        }
+    modify_zone(commit, target, |zone| {
+        zone.outline = chains;
+        zone.priority = priority;
     })?;
     for id in &removed {
         commit.remove(DocId::Board, *id)?;
@@ -385,10 +384,8 @@ fn move_priority(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let stale: Vec<String> = changes.iter().map(|&(index, _)| board.zones[index].uuid.to_string()).collect();
     let targets: Vec<(Kiid, u32)> = changes.iter().map(|&(index, value)| (board.zones[index].uuid, value)).collect();
     for (zone_id, value) in targets {
-        commit.modify(DocId::Board, zone_id, |slot| {
-            if let Item::Board(BoardItem::Zone(zone)) = slot {
-                zone.priority = value;
-            }
+        modify_zone(commit, zone_id, |zone| {
+            zone.priority = value;
         })?;
     }
     commit.output(json!({ "changed": !stale.is_empty(), "needs_refill": stale }));
@@ -405,19 +402,15 @@ fn unfill(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::argument("zones", "no zone is given".to_string()));
     }
     for id in ids {
-        commit.modify(DocId::Board, id, |slot| {
-            if let Item::Board(BoardItem::Zone(zone)) = slot {
-                zone.un_fill();
-            }
+        modify_zone(commit, id, |zone| {
+            zone.un_fill();
         })?;
     }
     Ok(())
 }
 
 fn fill_selected(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let Some((_, board)) = &commit.design().board else {
-        return Err(CommandError::Refused("the project has no board".to_string()));
-    };
+    let board = commit.design().loaded_board()?;
     let indices: Vec<u32> = args.ids("zones").iter().filter_map(|&id| zone_of(board, id)).map(|at| at as u32).collect();
     if indices.is_empty() {
         return Err(CommandError::argument("zones", "no zone is given".to_string()));
@@ -426,9 +419,7 @@ fn fill_selected(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn fill_dirty(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let Some((_, board)) = &commit.design().board else {
-        return Err(CommandError::Refused("the project has no board".to_string()));
-    };
+    let board = commit.design().loaded_board()?;
     let dirty = args.opt_ids("zones").unwrap_or_default();
     let indices: Vec<u32> = (0..board.zones.len() as u32).filter(|&at| !board.zones[at as usize].is_filled || dirty.contains(&board.zones[at as usize].uuid)).collect();
     fill_indices(commit, &indices)

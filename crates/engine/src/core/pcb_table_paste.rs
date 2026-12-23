@@ -9,7 +9,7 @@ use crate::pcb::table::{Table, TableCell};
 use crate::pcb::text::EdaText;
 
 use super::commit::Commit;
-use super::pcb_table_cells::{block_bounds, column_of, columns, position, replace_table, row_of, set_position};
+use super::pcb_table_cells::{block_bounds, column_of, columns, copy_cell, position, replace_table, row_of, set_position};
 use super::CommandError;
 
 pub(super) fn table_of_cell(drawings: &[Drawing], cell: Kiid) -> Option<&Table> {
@@ -43,14 +43,6 @@ pub(super) fn delete_unselected_cells(table: &mut Table, selected: &BTreeSet<Kii
     table.cells.retain(|cell| selected.contains(&cell.textbox.uuid));
     table.col_count = i32::try_from(max_column - min_column + 1).unwrap_or(1);
     table.normalize();
-}
-
-fn copy_cell(source: &TableCell) -> TableCell {
-    let mut cell = source.clone();
-    cell.textbox.uuid = Kiid::random();
-    cell.textbox.text.text.clear();
-    cell.textbox.text.render_cache = None;
-    cell
 }
 
 fn set_attributes(target: &mut EdaText, source: &EdaText) {

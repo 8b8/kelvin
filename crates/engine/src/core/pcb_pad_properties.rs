@@ -13,9 +13,8 @@ use crate::pcb::trigo::EdaAngle;
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
-use super::design::{DocId, Item};
+use super::pcb_delete::modify_footprint;
 use super::pcb_zone_edit::{ZONE_OVERRIDES, zone_connection};
-use super::pcb_item::BoardItem;
 use super::pcb_pad_primitives;
 use super::pcb_transform::reverse_pad_of_back_footprint;
 use super::{CommandError, bad};
@@ -576,10 +575,8 @@ fn set_pad_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
         }
     }
     for (footprint, index, pad) in changed {
-        commit.modify(DocId::Board, footprint, |slot| {
-            if let Item::Board(BoardItem::Footprint(footprint)) = slot {
-                footprint.pads[index] = pad;
-            }
+        modify_footprint(commit, footprint, |footprint| {
+            footprint.pads[index] = pad;
         })?;
     }
     Ok(())

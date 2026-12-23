@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_table_properties.cpp (TransferDataFromWindow).
 
 use crate::kiid::Kiid;
-use crate::pcb::footprint_editor::holder_board;
 use crate::pcb::item::Drawing;
 use crate::pcb::shape::{LineStyle, Stroke};
 use crate::pcb::table::Table;
@@ -12,7 +11,7 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
 use super::footprint_edit::{child_document, modify_footprint};
-use super::pcb_draw::line_thickness;
+use super::pcb_draw::{board_holding, line_thickness};
 use super::pcb_item::BoardItem;
 use super::pcb_property::layer_by_name;
 use super::pcb_text::is_back_layer;
@@ -94,14 +93,7 @@ fn edit_table(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let design = commit.design();
     let (holder_doc, current) = table_of(design, id)?;
     let current = current.clone();
-    let holder;
-    let board = match holder_doc {
-        Some(doc) => {
-            holder = holder_board(design.footprint(doc), None, &design.footprint_editor.settings);
-            &holder
-        }
-        None => design.pcb(),
-    };
+    let board = &*board_holding(design, holder_doc);
     let layer = match args.opt_text("layer") {
         Some(name) => layer_by_name(board, name).filter(|&layer| board.enabled_layers.contains(layer)).ok_or_else(|| CommandError::argument("layer", format!("{name:?} is not an enabled layer of the board")))?,
         None => current.layer,

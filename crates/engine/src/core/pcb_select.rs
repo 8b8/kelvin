@@ -229,7 +229,7 @@ impl<'a> Scope<'a> {
     }
 
     pub(super) fn with_design(design: &'a Design, filter: SelectionFilter, entered: Option<Kiid>) -> Result<Scope<'a>, CommandError> {
-        let connectivity = design.connectivity().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
+        let connectivity = design.open_connectivity()?;
         Scope::of_board(design.pcb(), Some(connectivity), filter, entered)
     }
 

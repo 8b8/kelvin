@@ -18,8 +18,9 @@ use super::ar_autoplacer::{ArAutoplacer, ArResult, AutoplaceHooks, Placement};
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
-use super::design::{Design, DocId, Item};
-use super::pcb_item::{BoardItem, move_footprint};
+use super::design::Design;
+use super::pcb_delete::modify_footprint;
+use super::pcb_item::move_footprint;
 use super::{CommandError, Engine};
 
 const OVERRIDE_LOCKS: ArgDef = ArgDef::new("override_locks", ArgKind::Bool, "Move locked footprints too.").default("false");
@@ -153,11 +154,9 @@ fn autoplace(commit: &mut Commit, chosen: Vec<Kiid>, override_locks: bool) -> Re
 
 fn move_placed(commit: &mut Commit, placements: &[Placement]) -> Result<(), CommandError> {
     for placement in placements {
-        commit.modify(DocId::Board, placement.footprint, |item| {
-            if let Item::Board(BoardItem::Footprint(footprint)) = item {
-                let delta = placement.position - footprint.pos;
-                move_footprint(footprint, delta);
-            }
+        modify_footprint(commit, placement.footprint, |footprint| {
+            let delta = placement.position - footprint.pos;
+            move_footprint(footprint, delta);
         })?;
     }
     commit.output(serde_json::json!({ "placed": placements.iter().map(|placement| placement.footprint.to_string()).collect::<Vec<_>>() }));

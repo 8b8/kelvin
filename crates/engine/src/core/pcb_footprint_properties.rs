@@ -46,7 +46,7 @@ pub(super) const SET_FOOTPRINT_PROPERTIES: CommandDef = CommandDef {
     run: set_footprint_properties,
 };
 
-fn length(json: &Json, name: &str) -> Result<Option<i32>, CommandError> {
+pub(super) fn length(json: &Json, name: &str) -> Result<Option<i32>, CommandError> {
     if json.is_null() {
         return Ok(None);
     }
@@ -59,6 +59,24 @@ fn set_flag(attributes: &mut i32, flag: i32, on: Option<bool>) {
         Some(false) => *attributes &= !flag,
         None => {}
     }
+}
+
+pub(super) fn set_mounting(attributes: &mut i32, args: &Args) {
+    if let Some(kind) = args.opt_text("type") {
+        *attributes &= !(FP_THROUGH_HOLE | FP_SMD);
+        *attributes |= match kind {
+            "through_hole" => FP_THROUGH_HOLE,
+            "smd" => FP_SMD,
+            _ => 0,
+        };
+    }
+    set_flag(attributes, FP_BOARD_ONLY, args.opt_bool("board_only"));
+}
+
+pub(super) fn set_fabrication_flags(attributes: &mut i32, args: &Args) {
+    set_flag(attributes, FP_EXCLUDE_FROM_POS_FILES, args.opt_bool("exclude_from_position_files"));
+    set_flag(attributes, FP_EXCLUDE_FROM_BOM, args.opt_bool("exclude_from_bom"));
+    set_flag(attributes, FP_DNP, args.opt_bool("dnp"));
 }
 
 fn set_footprint_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
@@ -97,33 +115,18 @@ fn set_footprint_properties(commit: &mut Commit, args: &Args) -> Result<(), Comm
             if let Some(connection) = args.opt_text("zone_connection") {
                 footprint.zone_connection = zone_connection(connection) as i32;
             }
-            let mut attributes = footprint.attributes;
-            if let Some(kind) = args.opt_text("type") {
-                attributes &= !(FP_THROUGH_HOLE | FP_SMD);
-                attributes |= match kind {
-                    "through_hole" => FP_THROUGH_HOLE,
-                    "smd" => FP_SMD,
-                    _ => 0,
-                };
-            }
-            set_flag(&mut attributes, FP_BOARD_ONLY, args.opt_bool("board_only"));
+            set_mounting(&mut footprint.attributes, args);
             if variant.is_empty() {
-                set_flag(&mut attributes, FP_EXCLUDE_FROM_POS_FILES, args.opt_bool("exclude_from_position_files"));
-                set_flag(&mut attributes, FP_EXCLUDE_FROM_BOM, args.opt_bool("exclude_from_bom"));
-                set_flag(&mut attributes, FP_DNP, args.opt_bool("dnp"));
-                footprint.attributes = attributes;
-            } else {
-                footprint.attributes = attributes;
-                if let Some(held) = footprint.add_variant(&variant) {
-                    if let Some(on) = args.opt_bool("exclude_from_position_files") {
-                        held.excluded_from_pos_files = on;
-                    }
-                    if let Some(on) = args.opt_bool("exclude_from_bom") {
-                        held.excluded_from_bom = on;
-                    }
-                    if let Some(on) = args.opt_bool("dnp") {
-                        held.dnp = on;
-                    }
+                set_fabrication_flags(&mut footprint.attributes, args);
+            } else if let Some(held) = footprint.add_variant(&variant) {
+                if let Some(on) = args.opt_bool("exclude_from_position_files") {
+                    held.excluded_from_pos_files = on;
+                }
+                if let Some(on) = args.opt_bool("exclude_from_bom") {
+                    held.excluded_from_bom = on;
+                }
+                if let Some(on) = args.opt_bool("dnp") {
+                    held.dnp = on;
                 }
             }
             if let Some(allow) = args.opt_bool("allow_solder_mask_bridges") {

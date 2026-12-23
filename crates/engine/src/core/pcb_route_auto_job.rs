@@ -38,7 +38,7 @@ pub(super) fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandE
     let resumed = Resume::of(commit, args)?;
     let args = resumed.as_ref().map_or(args, |resumed| &resumed.args);
     let design = commit.design();
-    let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
+    let board = design.open_board()?;
     let job = commit.run_job_arc();
     if resumed.is_some() && args.bool("dry_run") {
         *job.draft() = Default::default();
@@ -51,8 +51,8 @@ pub(super) fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandE
         (RouterInputs::of(commit.design(), project.as_deref(), None, None), matches!(project, Some(Cow::Owned(_))))
     };
     let intent = DesignIntent::read(design,&inputs,args)?;
-    let staged = resumed.as_ref().and_then(|resumed| resumed.planning(&board.1));
-    let (base, mut plan) = super::pcb_route_repair::prepare(staged.as_ref().unwrap_or(&board.1), design.file(DocId::Board),args,&inputs,intent,&job).map_err(|error| out_of_time(&job, error))?;
+    let staged = resumed.as_ref().and_then(|resumed| resumed.planning(board));
+    let (base, mut plan) = super::pcb_route_repair::prepare(staged.as_ref().unwrap_or(board), design.file(DocId::Board),args,&inputs,intent,&job).map_err(|error| out_of_time(&job, error))?;
     if let Some(resumed) = &resumed {
         resumed.restrict(&mut plan, &base)?;
     }
@@ -140,9 +140,7 @@ impl Engine {
         if args.opt_text("continue_id").is_some() {
             return Err(CommandError::Refused("Run continue_id through board.autoroute, not as a background run.".into()));
         }
-        let Some((_, board)) = &self.design().board else {
-            return Err(CommandError::Refused("the design has no board".to_string()));
-        };
+        let Some((_, board)) = &self.design().board else { return Err(super::design::no_board()) };
         let inputs = RouterInputs::of(self.design(), self.project.as_ref(), None, None);
         let intent = super::pcb_route_intent::DesignIntent::read(self.design(), &inputs, &args)?;
         Ok(AutorouteInput { args, intent, file: self.design().file(DocId::Board).to_path_buf(), board: board.clone(), inputs, of: self.stamp() })
