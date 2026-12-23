@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 DRC = "crates/engine/src/pcb/drc/incremental/"
+PROVIDERS = "crates/engine/src/pcb/drc/"
 
 MUTATIONS = {
     "reach-without-slack": [
@@ -110,6 +111,30 @@ MUTATIONS = {
     ],
     "reach-growth-not-a-fallback": [
         (DRC + "mod.rs", "    if ran.reach > base.reach {\n        return Ok(Err(Fallback::ReachGrows));\n    }\n", ""),
+    ],
+    "mask-dirty-ignored": [
+        (PROVIDERS + "solder_mask.rs", "!carry.dirty.iter().any(|dirty| dirty.intersects(&reach))", "!carry.dirty.iter().any(|_| reach.w < 0)"),
+    ],
+    "mask-zone-change-ignored": [
+        (PROVIDERS + "solder_mask.rs", "self.unchanged(zone.uuid(pcb)) && ", ""),
+    ],
+    "mask-events-replayed": [
+        (PROVIDERS + "solder_mask.rs", "kept.quiet && ", ""),
+    ],
+    "mask-changed-record-kept": [
+        (PROVIDERS + "solder_mask.rs", ".filter(|_| self.unchanged(uuid))", ""),
+    ],
+    "silk-changed-empty": [
+        (DRC + "merge.rs", "changed: Arc::new(self.redrawn(expr))", "changed: Arc::new(HashSet::new())"),
+    ],
+    "silk-flashed-dropped": [
+        (DRC + "merge.rs", "self.changed.iter().copied().chain(flashed).collect()", "{ let _ = flashed; self.changed.iter().copied().collect() }"),
+    ],
+    "footprint-changed-ignored": [
+        (PROVIDERS + "footprint_memo.rs", "(!changed.contains(&uuid) && !self.skipped.contains(&uuid))", "(changed.len() < usize::MAX && !self.skipped.contains(&uuid))"),
+    ],
+    "ratsnest-not-as-built": [
+        (PROVIDERS + "job.rs", "connectivity.rebuild_ratsnest_as_built(&mut board);", "connectivity.rebuild_ratsnest(&mut board);"),
     ],
 }
 
