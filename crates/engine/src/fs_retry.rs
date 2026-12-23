@@ -43,7 +43,7 @@ fn remove_entry(path: &Path) -> io::Result<()> {
     }
 }
 
-fn remove_entrywise(path: &Path) -> io::Result<()> {
+pub(crate) fn remove_entrywise(path: &Path) -> io::Result<()> {
     let mut first = None;
     for entry in std::fs::read_dir(path).map_err(|error| named(path, error))? {
         let child = entry.map_err(|error| named(path, error))?.path();
