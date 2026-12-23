@@ -45,7 +45,7 @@ pub(super) fn delete_unselected_cells(table: &mut Table, selected: &BTreeSet<Kii
     table.normalize();
 }
 
-fn set_attributes(target: &mut EdaText, source: &EdaText) {
+pub(super) fn copy_text_attributes(target: &mut EdaText, source: &EdaText) {
     target.font_name.clone_from(&source.font_name);
     target.size = source.size;
     target.stroke_width = source.stroke_width;
@@ -60,6 +60,10 @@ fn set_attributes(target: &mut EdaText, source: &EdaText) {
     target.keep_upright = source.keep_upright;
     target.visible = source.visible;
     target.color = source.color;
+}
+
+fn set_attributes(target: &mut EdaText, source: &EdaText) {
+    copy_text_attributes(target, source);
     target.render_cache = None;
 }
 
