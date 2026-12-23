@@ -221,3 +221,19 @@ fn contract_a_model_file_is_read_only_through_the_gate() {
     let why = why.to_string();
     assert!(why.contains("did not give these files") && !why.contains("TOPSECRET"), "{why}");
 }
+
+#[test]
+fn contract_an_ibis_part_gives_the_locked_worker_the_currents_of_a_run_without_a_lock() {
+    let folder = folder("ibis");
+    let demo = PathBuf::from(std::env::var_os("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/simulation/ibis");
+    for file in std::fs::read_dir(demo).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), folder.join(file.file_name())).unwrap();
+    }
+    let engine = Engine::open(&folder.join("ibis.kicad_sch")).unwrap();
+    let reply = ask(&engine, &folder, "sim.run", json!({ "command": ".op" })).unwrap();
+    for (signal, unlocked) in [("I(r2)", 0.000511402), ("I(r1)", -0.0000114024), ("I(r11)", -0.00000457233), ("I(v1)", -0.00125)] {
+        let found = value_of(&reply, signal);
+        assert!((found - unlocked).abs() < 1e-9, "{signal}: {found}, {unlocked} without the lock");
+    }
+}
