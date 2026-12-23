@@ -106,11 +106,13 @@ fn download_asked(engine: &Engine, permissions: &Permissions, op: &str, args: &s
 }
 
 fn pdf_asked(engine: &Engine, state: &HostState, op: &str, args: &str) -> Option<PathBuf> {
+    if !matches!(op, "check_report" | "datasheet" | "datasheet_read") {
+        return None;
+    }
     let args: Value = serde_json::from_str(args).ok()?;
     let path = match op {
         "check_report" => sheets::locate(&engine.design().dir, args["datasheet"].as_str()?.trim_start_matches(".kelvin/datasheets/"))?,
-        "datasheet" | "datasheet_read" => datasheet::resolve(op, args["file"].as_str()?, engine, &state.reach, &state.permissions).ok()?,
-        _ => return None,
+        _ => datasheet::resolve(op, args["file"].as_str()?, engine, &state.reach, &state.permissions).ok()?,
     };
     (!state.datasheets.pages.contains_key(&path)).then_some(path)
 }
