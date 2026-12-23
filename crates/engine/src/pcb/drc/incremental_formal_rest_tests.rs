@@ -79,3 +79,45 @@ fn mask_bridges_of_a_moved_aperture_find_the_zone_it_arrives_on() {
     let found = bridges(&steps);
     assert!(found[0] > 0 && found[1] == 0, "{found:?}");
 }
+
+fn silk_head() -> String {
+    mask_head().replace("(1 \"F.Mask\" user)", "(1 \"F.Mask\" user) (5 \"F.SilkS\" user)")
+}
+
+fn silk_line(n: u32, from: (f64, f64), to: (f64, f64)) -> String {
+    format!("  (gr_line (start {} {}) (end {} {}) (stroke (width 0.2) (type solid)) (layer \"F.SilkS\") (uuid \"{}\"))\n", from.0, from.1, to.0, to.1, item_id(n))
+}
+
+fn silk_findings(steps: &[Step]) -> Vec<usize> {
+    steps.iter().map(|step| step.order.iter().filter(|row| row.starts_with("Silk")).count()).collect()
+}
+
+#[test]
+#[ignore = "release: a silk line that moves onto a pad and away again is found and lost, with the other silk findings carried"]
+fn silk_findings_follow_a_line_that_moves_while_others_stay() {
+    let items = format!("{OUTLINE}{}{}{}{}", mask_pad(301, (100.0, 100.0), "\"F.Cu\" \"F.Mask\"", "(net 1 \"A\")"), silk_line(311, (99.0, 110.0), (101.0, 110.0)), silk_line(312, (140.0, 100.0), (150.0, 100.0)), silk_line(313, (145.0, 99.0), (145.0, 101.0)));
+    let path = synthetic_on("silk-line", &silk_head(), &items);
+    let line = item_id(311);
+    let edits = [moves(&line, "0mm", "-10mm"), moves(&item_id(312), "0mm", "0.1mm"), moves(&line, "0mm", "10mm")];
+    let steps = agree("silk line", &path, &edits);
+    all_updated("silk line", &steps);
+    let found = silk_findings(&steps);
+    assert!(found[0] > found[2] && found[1] == found[0], "{found:?}");
+}
+
+#[test]
+#[ignore = "release: a silk line over a pad whose unused copper layers are removed is found once a track connects the pad, which the edit leaves alone"]
+fn silk_findings_follow_a_pad_that_a_new_track_flashes() {
+    let pad = "(pad \"1\" thru_hole circle (at 0 0) (size 4 4) (drill 0.5) (layers \"*.Cu\") (remove_unused_layers yes) (keep_end_layers no) (net 1 \"A\") (uuid \"22222222-0000-4000-8000-000000000323\"))";
+    let footprint = edge_pad_footprint(321, (100.0, 100.0), pad);
+    let track = plain_track(331, (110.0, 100.0), (120.0, 100.0), 1);
+    let items = format!("{OUTLINE}{footprint}{track}{}", silk_line(341, (98.5, 99.0), (98.5, 101.0)));
+    let path = synthetic_on("silk-flash", &silk_head(), &items);
+    with_rules(&path, "(version 1)\n(rule \"silk\" (constraint silk_clearance (min 0.1mm)))\n");
+    let track = item_id(331);
+    let edits = [moves(&track, "-10mm", "0mm"), moves(&track, "10mm", "0mm")];
+    let steps = agree("silk flash", &path, &edits);
+    all_updated("silk flash", &steps);
+    let found = silk_findings(&steps);
+    assert!(found[0] == found[1] + 1, "{found:?}");
+}
