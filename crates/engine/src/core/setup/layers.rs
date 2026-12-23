@@ -175,10 +175,7 @@ fn layers_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if !removed.is_empty() && args.bool("delete_items") {
         deleted = board.enabled_layers.without(enabled).seq().into_iter().filter(|&layer| has_items_on_layer(board, layer)).collect();
     } else if !removed.is_empty() {
-        return Err(CommandError::Refused(format!(
-            "Items have been found on removed layers: {}. Kelvin does not delete them; remove the items first.",
-            removed.join(", ")
-        )));
+        return Err(items_on_removed(&removed));
     }
     let resolved: Vec<(PcbLayerId, String)> = enabled.seq().into_iter().map(|layer| (layer, name_of(layer))).collect();
     let layers_changed = enabled != board.enabled_layers;
@@ -187,11 +184,7 @@ fn layers_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     commit.edit_board_settings(|settings| {
         if enabled != settings.enabled_layers {
-            let mut mask = enabled;
-            for layer in MANDATORY {
-                mask.set(layer);
-            }
-            settings.enabled_layers = mask;
+            settings.enabled_layers = with_mandatory(enabled);
         }
         for (layer, name) in &resolved {
             let descr = &mut settings.layers[layer.0 as usize];
@@ -240,6 +233,20 @@ pub fn items_on_removed_layers(board: &Board, layers: &Value, units: EdaUnits) -
         }
     }
     found
+}
+
+pub(super) fn with_mandatory(mut enabled: Lset) -> Lset {
+    for layer in MANDATORY {
+        enabled.set(layer);
+    }
+    enabled
+}
+
+pub(super) fn items_on_removed(layers: &[String]) -> CommandError {
+    CommandError::Refused(format!(
+        "Items have been found on removed layers: {}. Kelvin does not delete them; remove the items first.",
+        layers.join(", ")
+    ))
 }
 
 pub(super) fn removed_layers_with_items(board: &Board, enabled: Lset) -> Vec<String> {
