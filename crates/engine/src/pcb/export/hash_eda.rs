@@ -84,12 +84,6 @@ fn eda_text_fields(key: &mut String, text: &EdaText) {
     );
 }
 
-pub fn text_key(text: &Text, footprint: Option<&Footprint>, flags: i32) -> String {
-    let mut key = String::new();
-    write_text_key(&mut key, text, footprint, flags);
-    key
-}
-
 fn write_text_key(key: &mut String, text: &Text, footprint: Option<&Footprint>, flags: i32) {
     let base = &text.base;
     key.push_str("text");

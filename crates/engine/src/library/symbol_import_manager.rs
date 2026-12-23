@@ -52,10 +52,6 @@ impl SymbolImportManager {
         self.symbols.len()
     }
 
-    pub fn get_symbol_names(&self) -> Vec<String> {
-        self.symbols.keys().cloned().collect()
-    }
-
     pub fn get_symbol_info(&self, name: &str) -> Option<&SymbolImportInfo> {
         self.symbols.get(name)
     }

@@ -218,13 +218,6 @@ impl AltiumBinaryParser {
         value
     }
 
-    pub fn peek_u32(&mut self) -> u32 {
-        let (pos, error) = (self.pos, self.error);
-        let value = self.read_u32();
-        (self.pos, self.error) = (pos, error);
-        value
-    }
-
     pub fn read_char_buffer(&mut self) -> Vec<u8> {
         let len = self.read_u8() as usize;
         if self.get_remaining_bytes() >= len {

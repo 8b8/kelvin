@@ -580,16 +580,6 @@ impl Network {
         self.fields(celsius, &solved.volts.swap_remove(0))
     }
 
-    pub(super) fn set_loads(&mut self, loads: Vec<super::setup::Load>) -> Result<(), XrayError> {
-        let found = loads
-            .iter()
-            .map(|load| self.terminal_of(&load.pin).map(|terminal| (terminal, load.amps)).ok_or_else(|| XrayError::NewPin(load.pin.clone())))
-            .collect::<Result<Vec<_>, _>>()?;
-        self.loads = found;
-        self.setup.loads = loads;
-        Ok(())
-    }
-
     pub(super) fn result(&self, factored: &Factored, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64) -> Result<DcResult, XrayError> {
     let loads = &self.loads;
     let Network { terminals, supplies, links, names, dof_of, .. } = self;

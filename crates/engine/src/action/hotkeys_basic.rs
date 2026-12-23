@@ -405,54 +405,6 @@ pub fn write_hot_key_config(file_name: &Path, actions: &[BoundAction]) -> io::Re
     crate::atomic_file::write(file_name.as_ref(), format_hot_key_config(&hot_keys).as_bytes())
 }
 
-pub fn parse_legacy_hotkey_config(data: &str, map: &mut BTreeMap<String, i32>) {
-    let data = match data.strip_prefix("Keys=") {
-        Some(rest) => rest.replace("\\n", "\n"),
-        None => data.to_string(),
-    };
-
-    let mut tokenizer = Tokenizer::new(&data, &['\r', '\n']);
-
-    while tokenizer.has_more_tokens() {
-        let line = tokenizer.get_next_token();
-        let mut line_tokenizer = Tokenizer::new(line, &[' ', '\t', '\r', '\n']);
-
-        let line_type = line_tokenizer.get_next_token();
-
-        if line_type.starts_with('#') || line_type.starts_with('[') {
-            continue;
-        }
-
-        if line_type == "$Endlist" {
-            break;
-        }
-
-        if line_type != "shortcut" {
-            continue;
-        }
-
-        let remainder_of_line = line_tokenizer.get_string();
-        line_tokenizer.set_string(remainder_of_line, &['"', '\r', '\n', '\t', ' ']);
-        let keyname = line_tokenizer.get_next_token();
-
-        let remainder = line_tokenizer.get_string();
-        let after_first_quote = remainder.split_once('"').map_or("", |(_, after)| after);
-        let fctname = after_first_quote.split('"').next().unwrap_or("");
-
-        map.insert(fctname.to_string(), key_code_from_key_name(keyname));
-    }
-}
-
-pub fn read_legacy_hotkey_config_file(file_name: &Path, map: &mut BTreeMap<String, i32>) -> bool {
-    match fs::read(file_name) {
-        Ok(bytes) => {
-            parse_legacy_hotkey_config(&String::from_utf8_lossy(&bytes), map);
-            true
-        }
-        Err(_) => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -534,14 +486,4 @@ mod tests {
     }
 
 
-
-    #[test]
-    fn legacy_file() {
-        let data = "Keys=# comment\\n[tag]\\nshortcut Ctrl+Z \"Undo\"\\nshortcut   F5   \"Zoom Redraw\"\\n$Endlist\\nshortcut A \"Late\"\\n";
-        let mut map = BTreeMap::new();
-        parse_legacy_hotkey_config(data, &mut map);
-        assert_eq!(map.len(), 2);
-        assert_eq!(map["Undo"], MD_CTRL + 'Z' as i32);
-        assert_eq!(map["Zoom Redraw"], WXK_F5);
-    }
 }
