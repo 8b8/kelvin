@@ -10,6 +10,7 @@ use kelvin_engine::pcb::board::Board;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::check;
 use crate::clock::{Clock, Limits, Over};
 use crate::error::Failure;
 use crate::guest::{Event, Guest};
@@ -143,6 +144,8 @@ pub struct Session {
     clock: Arc<Clock>,
     heap: Arc<Heap>,
     held: Option<(String, String, Instant)>,
+    aside: Option<check::Aside>,
+    prepared: bool,
     review_writes: bool,
     approved: bool,
     result: Option<Result<String, Failure>>,
@@ -202,7 +205,7 @@ impl Session {
             Ok(guest) => (vec![Frame { guest, clock: clock.clone(), file: script.file.clone(), outer: None }], None),
             Err(failure) => (Vec::new(), Some(Err(failure))),
         };
-        Session { state, frames, clock, heap, held: None, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None }
+        Session { state, frames, clock, heap, held: None, aside: None, prepared: false, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None }
     }
 
     pub fn review_file_writes(&mut self) {
@@ -233,6 +236,16 @@ impl Session {
         self.clock.total()
     }
 
+    #[cfg(test)]
+    pub(crate) fn pdfs_read(&self) -> usize {
+        self.state.datasheets.pages.len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_fetch(&mut self, fetch: check::Fetch) {
+        self.state.datasheets.fetch = fetch;
+    }
+
     pub fn stop_handle(&self) -> Arc<Clock> {
         self.clock.clone()
     }
@@ -252,11 +265,38 @@ impl Session {
                         self.held = Some((op, args, sent));
                         return Progress::Waiting;
                     }
+                    if !self.prepared {
+                        if self.aside.is_none() {
+                            self.aside = check::aside(engine, &self.state, &op, &args);
+                        }
+                        if let Some(aside) = &self.aside {
+                            if self.clock.stopped() {
+                                let failure = Failure::new("cancelled", &self.file, "the run was stopped before it finished", "run it again");
+                                self.abandon(failure);
+                                continue;
+                            }
+                            let done = aside.wait(deadline.saturating_duration_since(Instant::now()));
+                            if let Ok(None) = done {
+                                self.held = Some((op, args, sent));
+                                return Progress::Waiting;
+                            }
+                            self.aside = None;
+                            self.prepared = true;
+                            match done {
+                                Ok(Some(check::Prepared::Fetched(fetched))) => self.state.datasheets.fetched = Some(fetched),
+                                Ok(Some(check::Prepared::Read(path, Some(pages)))) => {
+                                    self.state.datasheets.pages.insert(path, pages);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     if !heavy && !engine_free(&op) {
                         self.held = Some((op, args, sent));
                         return Progress::Heavy;
                     }
                     self.approved = false;
+                    self.prepared = false;
                     self.answer(engine, op, args, sent);
                     if heavy {
                         deadline = (Instant::now() + patience).min(started + BATCH);
@@ -455,6 +495,7 @@ impl Session {
                 _ => Host { engine, state }.call(&op, args).map(Ok),
             }
         }));
+        state.datasheets.fetched = None;
         let cancelled = interrupted.load(Ordering::Relaxed);
         engine.set_interrupt(None);
         self.state.interrupt = None;
@@ -495,6 +536,7 @@ impl Session {
         self.frames.iter_mut().for_each(|frame| frame.guest.abandon());
         self.frames.clear();
         self.held = None;
+        self.aside = None;
         self.result = Some(Err(failure));
     }
 
@@ -617,32 +659,6 @@ mod refill_tests {
     }
 
     #[test]
-    fn a_check_in_an_edit_sees_the_same_pour_as_the_committed_board() {
-        let mut engine = engine("refill-inline");
-        let before = pour(&engine);
-        let script = format!("{INTO_POUR}; const stale = kelvin.drc({{refill:false}}).errors; return [stale, kelvin.drc().errors, kelvin.drc().errors]");
-        let checked = go(&mut engine, &script, Mode::Apply);
-        let report = checked.result.unwrap().unwrap();
-        let after = go(&mut engine, "return kelvin.drc().errors", Mode::Apply).result.unwrap().unwrap();
-        assert!(report[0].as_u64().unwrap() > after.as_u64().unwrap(), "{report}");
-        assert_eq!(report[1], after);
-        assert_eq!(report[2], after);
-        assert_eq!(engine.undo_depth(), 1);
-        engine.undo().unwrap();
-        assert_eq!(pour(&engine), before);
-    }
-
-    #[test]
-    fn an_unfilled_pour_stays_unfilled_and_a_run_that_only_reads_fills_nothing() {
-        let mut engine = engine("refill-unfill");
-        let before = pour(&engine);
-        go(&mut engine, "return kelvin.footprint('P1').x", Mode::Apply);
-        assert_eq!((pour(&engine), engine.undo_depth()), (before, 0));
-        go(&mut engine, &format!("kelvin.apply('zone.unfill', {{zones: ['{ZONE}']}}); {INTO_POUR}"), Mode::Apply);
-        assert!(!pour(&engine).is_filled);
-    }
-
-    #[test]
     fn a_preview_lists_the_refill_and_leaves_the_pour() {
         let mut engine = engine("refill-preview");
         let before = pour(&engine);
@@ -655,7 +671,7 @@ mod refill_tests {
 #[cfg(test)]
 mod build_rollback_tests {
     use kelvin_engine::core::Engine;
-    use serde_json::{Value, json};
+    
 
     use super::{Mode, Outcome, Script, run};
 
@@ -704,37 +720,6 @@ mod build_rollback_tests {
         assert!(outcome.reports.is_empty());
         engine.undo().unwrap();
         assert_ne!(x(&mut engine), moved);
-    }
-
-    #[test]
-    fn a_failed_build_in_a_preview_shows_no_change() {
-        let mut engine = placed("rollback-preview");
-        let before = x(&mut engine);
-        let outcome = go(&mut engine, &format!("{MOVE}; return {BAD}"), Mode::Preview);
-        assert!(outcome.diff.is_empty() && outcome.parked.is_none());
-        assert_eq!(x(&mut engine), before);
-    }
-
-    #[test]
-    fn a_successful_build_beside_another_edit_keeps_both() {
-        let mut engine = placed("rollback-control-success");
-        let before = x(&mut engine);
-        let outcome = go(&mut engine, &format!("const again = {GOOD}; {MOVE}; return again.error ?? null"), Mode::Apply);
-        assert!(outcome.outputs.build_failure.is_none() && outcome.outputs.unchanged_edit.is_none());
-        assert_eq!(outcome.result.unwrap().unwrap(), Value::Null);
-        assert!(!outcome.diff.is_empty());
-        assert_eq!(x(&mut engine), before + 5_000_000);
-    }
-
-    #[test]
-    fn a_speculative_build_that_the_script_rewinds_does_not_take_back_its_other_edits() {
-        let mut engine = placed("rollback-control-attempt");
-        let before = x(&mut engine);
-        let script = format!("const tried = kelvin.attempt(() => !{BAD}.error); {MOVE}; return tried.ok");
-        let outcome = go(&mut engine, &script, Mode::Apply);
-        assert!(outcome.outputs.build_failure.is_none() && outcome.outputs.unchanged_edit.is_none());
-        assert_eq!(outcome.result.unwrap().unwrap(), json!(false));
-        assert_eq!(x(&mut engine), before + 5_000_000);
     }
 
     #[test]

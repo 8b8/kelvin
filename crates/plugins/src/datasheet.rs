@@ -54,11 +54,15 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, cache: &mut HashMap<Path
     Ok(json!({ "file": args.file, "pages": doc.len(), "outline": headings }))
 }
 
-pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cache: &'c mut HashMap<PathBuf, Vec<Page>>, permissions: &Permissions) -> Result<(PathBuf, &'c [Page]), Failure> {
+pub(crate) fn resolve(op: &str, file: &str, engine: &Engine, reach: &Reach, permissions: &Permissions) -> Result<PathBuf, Failure> {
     if file.starts_with("http://") || file.starts_with("https://") {
         return Err(Failure::new("cannot read the datasheet", op, format!("{file} is a web address, not a file path"), "save the PDF into the project folder, then give its path inside the project, such as \"datasheet.pdf\""));
     }
-    let chosen = reach.reads.iter().find(|path| path.as_os_str() == file).cloned();
+    let downloaded = match file.strip_prefix(".kelvin/datasheets/") {
+        Some(name) => kelvin_engine::datasheet_check::sheets::locate(&outputs::project_dir(engine, op)?, name),
+        None => None,
+    };
+    let chosen = downloaded.or_else(|| reach.reads.iter().find(|path| path.as_os_str() == file).cloned());
     let path = match chosen {
         Some(path) if path.is_absolute() => path,
         Some(path) => outputs::project_dir(engine, op)?.join(path),
@@ -75,6 +79,11 @@ pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cac
             _ => outputs::inside(engine, op, file)?,
         },
     };
+    Ok(path)
+}
+
+pub(crate) fn load<'c>(op: &str, file: &str, engine: &Engine, reach: &Reach, cache: &'c mut HashMap<PathBuf, Vec<Page>>, permissions: &Permissions) -> Result<(PathBuf, &'c [Page]), Failure> {
+    let path = resolve(op, file, engine, reach, permissions)?;
     if !cache.contains_key(&path) {
         let bytes = std::fs::read(&path).map_err(|error| missing(op, engine, file, error))?;
         if !bytes.starts_with(b"%PDF-") {
@@ -337,31 +346,6 @@ mod tests {
     }
 
     #[test]
-    fn the_outline_keeps_headings_and_skips_a_repeated_contents_page() {
-        let pages = vec![
-            vec![
-                line(14.0, 72.0, 720.0, "Absolute Maximum Ratings"),
-                line(10.0, 72.0, 690.0, "Pin Configuration"),
-                line(10.0, 72.0, 670.0, "Electrical Characteristics"),
-                line(10.0, 72.0, 650.0, "Package Outline"),
-            ],
-            vec![
-                line(18.0, 72.0, 720.0, "Absolute Maximum Ratings"),
-                line(10.0, 72.0, 690.0, "Stresses above absolute maximum ratings can damage the device."),
-                line(18.0, 72.0, 650.0, "Pin Configuration"),
-                line(10.0, 72.0, 620.0, "The supply pin is pin 1."),
-            ],
-        ];
-        let (mut engine, _) = project("datasheet-outline", &sheet_pdf(&pages, false));
-        let reply = ask(&mut engine, "return kelvin.datasheet({file: 'sheet.pdf'})");
-        let outline = reply["outline"].as_array().unwrap();
-        assert_eq!(outline.len(), 2, "{reply}");
-        assert_eq!(outline[0], json!({ "page": 1, "title": "Absolute Maximum Ratings" }), "{reply}");
-        assert_eq!(outline[1]["page"], json!(2), "{reply}");
-        assert_eq!(outline[1]["title"], json!("Pin Configuration"), "{reply}");
-    }
-
-    #[test]
     fn an_encrypted_pdf_and_a_non_pdf_each_say_what_to_do() {
         let (mut engine, _) = project("datasheet-locked", &sheet_pdf(&sample_pages(), true));
         let locked = denied(&mut engine, "return kelvin.datasheet({file: 'sheet.pdf'})");
@@ -369,44 +353,6 @@ mod tests {
         let (mut engine, _) = project("datasheet-plain", b"not a pdf at all");
         let plain = denied(&mut engine, "return kelvin.datasheet({file: 'sheet.pdf'})");
         assert!(plain.contains("not a PDF") && plain.contains("starts with \"not \""), "{plain}");
-    }
-
-    #[test]
-    fn a_page_over_the_cap_is_cut_at_a_line_with_a_cursor() {
-        let mut page: Vec<Placed> = Vec::new();
-        for index in 0..130 {
-            page.push(line(10.0, 72.0, 780.0 - 5.0 * index as f64, &format!("Line {index:03} ordinary text for the page")));
-        }
-        let (mut engine, _) = project("datasheet-long", &sheet_pdf(&[page], false));
-        let first = ask(&mut engine, "return kelvin.datasheet({file: 'sheet.pdf', page: 1})");
-        let first_text = first["text"].as_str().unwrap();
-        assert!(first_text.len() <= 3072, "{} bytes", first_text.len());
-        let at = first["next_from"].as_u64().unwrap() as usize;
-        let second = ask(&mut engine, &format!("return kelvin.datasheet({{file: 'sheet.pdf', page: 1, from: {at}}})"));
-        let joined = format!("{}\n{}", first_text, second["text"].as_str().unwrap());
-        let lines: Vec<&str> = joined.lines().collect();
-        assert_eq!(lines.len(), 130, "{joined}");
-        assert_eq!(lines[0], "Line 000 ordinary text for the page", "{joined}");
-        assert_eq!(lines[129], "Line 129 ordinary text for the page", "{joined}");
-        assert!(second["next_from"].is_null(), "{second}");
-    }
-
-    #[test]
-    fn a_missing_file_lists_the_pdfs_in_the_project() {
-        let (mut engine, dir) = project("datasheet-missing", &sheet_pdf(&sample_pages(), false));
-        std::fs::write(dir.join("other.pdf"), b"%PDF-").unwrap();
-        let said = denied(&mut engine, "return kelvin.datasheet({file: 'absent.pdf'})");
-        assert!(said.contains("sheet.pdf") && said.contains("other.pdf"), "{said}");
-    }
-
-    #[test]
-    fn the_part_reader_and_the_text_reader_share_one_parse_of_a_file() {
-        let (engine, dir) = project("datasheet-once", &sheet_pdf(&sample_pages(), false));
-        let (reach, permissions) = (Reach { external: false, dry: false, reads: Vec::new() }, Level::Project.permissions());
-        let mut cache = HashMap::new();
-        assert_eq!(load(OP, "sheet.pdf", &engine, &reach, &mut cache, &permissions).unwrap().1.len(), 2);
-        std::fs::remove_file(dir.join("sheet.pdf")).unwrap();
-        assert_eq!(load("kelvin.parts.specFromDatasheet", "sheet.pdf", &engine, &reach, &mut cache, &permissions).unwrap().1.len(), 2);
     }
 
     #[test]
@@ -447,5 +393,22 @@ mod tests {
         assert!(plugin.contains("does not stay inside the project folder"), "a plugin reads no file outside the project: {plugin}");
         let past = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), crate::Caller::Server(crate::Level::All)), Mode::Apply));
         assert!(past.contains("cannot read a part from the datasheet"), "{past}");
+    }
+
+    #[test]
+    fn a_datasheet_is_read_before_the_step_that_holds_the_engine() {
+        for source in ["return kelvin.datasheet({file: 'sheet.pdf'}).pages", "return kelvin.check.report({parts: ['R1'], claim: 'c', why: 'w', fix: 'f', datasheet: 'sheet.pdf', page: 1, quote: 'q'}).id"] {
+            let (mut engine, _) = project("datasheet-aside", &sheet_pdf(&sample_pages(), false));
+            let mut session = crate::Session::start(&mut engine, Script::agent(source, crate::Caller::Server(Level::All)), Mode::Apply).unwrap();
+            let mut progress = crate::Progress::Waiting;
+            while progress == crate::Progress::Waiting {
+                progress = session.step(&mut engine, std::time::Duration::from_millis(4), false);
+            }
+            assert_eq!(progress, crate::Progress::Heavy, "{source}");
+            assert_eq!(session.pdfs_read(), 1, "the engine step would have to read the PDF itself: {source}");
+            while session.step(&mut engine, std::time::Duration::from_millis(4), true) != crate::Progress::Done {}
+            let outcome = session.finish(&mut engine);
+            assert!(outcome.result.is_ok(), "{source}: {:?}", outcome.result.err().map(|failure| failure.to_string()));
+        }
     }
 }

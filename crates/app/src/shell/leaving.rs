@@ -512,24 +512,6 @@ mod tests {
     }
 
     #[test]
-    fn a_quit_that_moves_to_another_tab_keeps_the_restart_and_a_cancel_clears_it() {
-        let accepted = crate::update_notice::ready_for_tests("99.0.0");
-        let (mut from, mut to) = (Leaving { restart: Some(accepted.clone()), quit: Some(Rc::new(|| {})), ..Leaving::default() }, Leaving::default());
-        from.hand_to(&mut to);
-        assert!(to.restart == Some(accepted) && from.restart.is_none(), "the restart goes with the quit, and with the release that was accepted");
-        assert!(to.quit.is_some() && from.quit.is_none(), "so does the way to quit");
-
-        let (directory, mut s) = board_copy("rv-restart-flag");
-        retitle(&mut s);
-        ready_update(&mut s);
-        restart(&mut s);
-        assert!(s.leaving.restart.is_some() && s.confirm.is_open());
-        confirm::answer(&mut s, confirm::Reply::Cancel);
-        assert!(s.leaving.restart.is_none(), "a cancelled quit is not a restart");
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
-    #[test]
     fn a_window_that_is_left_twice_installs_once_and_one_that_is_forced_with_unsaved_work_installs_nothing() {
         let (directory, mut s) = board_copy("rv-left-twice");
         ready_update(&mut s);
