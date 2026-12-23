@@ -39,7 +39,7 @@ impl Drop for Folder {
 }
 
 fn environment(folder: &Path, variables: &[(String, String)]) -> Vec<(String, std::ffi::OsString)> {
-    let own = ["HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "SPICE_SCRIPTS"].map(|name| (name.to_string(), folder.as_os_str().to_owned()));
+    let own = ["HOME", "USERPROFILE", "LOCALAPPDATA", "TMPDIR", "TEMP", "TMP", "SPICE_SCRIPTS"].map(|name| (name.to_string(), folder.as_os_str().to_owned()));
     let system = ["SystemRoot", "SystemDrive"].into_iter().filter_map(|name| Some((name.to_string(), std::env::var_os(name)?)));
     own.into_iter().chain(system).chain(variables.iter().map(|(name, value)| (name.clone(), value.into()))).collect()
 }

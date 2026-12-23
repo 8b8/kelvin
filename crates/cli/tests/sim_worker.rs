@@ -103,7 +103,7 @@ fn contract_the_worker_reaches_no_file_no_process_and_no_network() {
 fn contract_the_worker_gets_none_of_the_users_environment() {
     let (engine, folder) = project("environment", "sim-divider");
     let found = ask(&engine, &folder, "probe.env", json!({})).unwrap();
-    let allowed = ["HOME", "USERPROFILE", "TMP", "TEMP", "TMPDIR", "SPICE_SCRIPTS", "SystemRoot", "SystemDrive", "__CF_USER_TEXT_ENCODING"];
+    let allowed = ["HOME", "USERPROFILE", "LOCALAPPDATA", "TMP", "TEMP", "TMPDIR", "SPICE_SCRIPTS", "SystemRoot", "SystemDrive", "__CF_USER_TEXT_ENCODING"];
     let extra: Vec<&Value> = found.as_array().unwrap().iter().filter(|held| !allowed.contains(&held.as_str().unwrap().split('=').next().unwrap())).collect();
     assert!(extra.is_empty(), "{extra:?}");
 }
