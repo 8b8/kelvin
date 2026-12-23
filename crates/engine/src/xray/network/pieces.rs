@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
+use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::track::BoardTrack;
 
@@ -36,6 +37,12 @@ pub struct Piece {
     pub ohms: f64,
     pub millivolts: f64,
     pub share: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "as_text")]
+    pub tracks: Vec<Kiid>,
+}
+
+fn as_text<S: Serializer>(ids: &[Kiid], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(ids.iter().map(ToString::to_string))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -43,6 +50,7 @@ pub(in crate::xray) struct Line {
     a: (f64, f64),
     b: (f64, f64),
     width: f64,
+    id: Kiid,
 }
 
 impl Line {
@@ -79,10 +87,10 @@ pub(super) fn lines_of(board: &Board, patches: &[Patch]) -> (Vec<Vec<Line>>, Vec
                     _ => None,
                 })
                 .flat_map(|track| {
-                    let (start, end, width) = (point(track.start.x, track.start.y), point(track.end.x, track.end.y), f64::from(track.width));
+                    let (start, end, width, id) = (point(track.start.x, track.start.y), point(track.end.x, track.end.y), f64::from(track.width), track.uuid);
                     match track.mid {
-                        Some(mid) => vec![Line { a: start, b: point(mid.x, mid.y), width }, Line { a: point(mid.x, mid.y), b: end, width }],
-                        None => vec![Line { a: start, b: end, width }],
+                        Some(mid) => vec![Line { a: start, b: point(mid.x, mid.y), width, id }, Line { a: point(mid.x, mid.y), b: end, width, id }],
+                        None => vec![Line { a: start, b: end, width, id }],
                     }
                 })
                 .collect();
@@ -254,12 +262,15 @@ impl Network {
         let mut shown = 0.0;
         for run in runs.iter().filter(|run| run.volts >= total * SHOWN_SHARE) {
             let straight = (run.to.0 - run.from.0).hypot(run.to.1 - run.from.1);
-            let mut piece = Piece { kind: PieceKind::Other, layer: None, part: None, width_mm: None, length_mm: straight * 1e-6, from: round(run.from), to: round(run.to), vias: 0, ohms: run.volts, millivolts: 0.0, share: 0.0 };
+            let mut piece = Piece { kind: PieceKind::Other, layer: None, part: None, width_mm: None, length_mm: straight * 1e-6, from: round(run.from), to: round(run.to), vias: 0, ohms: run.volts, millivolts: 0.0, share: 0.0, tracks: Vec::new() };
             match run.key {
                 Key::Track(patch, width) => {
                     piece.kind = PieceKind::Track;
                     piece.layer = Some(self.patches[patch].layer.name());
                     piece.width_mm = Some(width as f64 * 1e-6);
+                    piece.tracks = run.covered.keys().map(|&index| self.lines[patch][index].id).collect();
+                    piece.tracks.sort_unstable();
+                    piece.tracks.dedup();
                     piece.length_mm = run.covered.iter().map(|(&index, &(low, high))| (high - low) * self.lines[patch][index].length()).sum::<f64>() * 1e-6;
                 }
                 Key::Zone(patch) | Key::Pad(patch) => {
@@ -286,7 +297,7 @@ impl Network {
             pieces.push(piece);
         }
         if total - shown > total * 1e-6 {
-            pieces.push(Piece { kind: PieceKind::Other, layer: None, part: None, width_mm: None, length_mm: 0.0, from: [0, 0], to: [0, 0], vias: 0, ohms: total - shown, millivolts: 0.0, share: 0.0 });
+            pieces.push(Piece { kind: PieceKind::Other, layer: None, part: None, width_mm: None, length_mm: 0.0, from: [0, 0], to: [0, 0], vias: 0, ohms: total - shown, millivolts: 0.0, share: 0.0, tracks: Vec::new() });
         }
         for piece in &mut pieces {
             piece.share = if total > 0.0 { piece.ohms / total } else { 0.0 };

@@ -74,6 +74,7 @@ pub struct Report {
     pub hottest_high_c: Option<f64>,
     pub hot_part: Option<String>,
     pub heat_watts: Option<f64>,
+    pub part_watts: f64,
     pub densest: Option<Densest>,
     pub busiest_via: Option<ViaResult>,
     pub guesses: Vec<Guess>,
@@ -267,13 +268,13 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
         .and_then(|worst| found.iter().position(|chip| chip.pins.contains(&worst.pin) && chip.net == worst.net))
         .map_or_else(Vec::new, |chip| rank_guesses(network, setup, &dc, &probes[chip]));
     let hot_part = thermal.as_ref().and_then(|thermal| {
-        network
-            .link_places()
-            .into_iter()
-            .zip(&dc.link_watts)
-            .filter(|((_, places), _)| places.iter().any(|place| distance([place.at.x, place.at.y], thermal.peak.at) <= NEAR_IU))
-            .max_by(|a, b| a.1.1.total_cmp(&b.1.1))
-            .map(|((part, _), _)| part)
+        let series = network.link_places().into_iter().zip(&dc.link_watts).map(|((part, places), (_, watts))| (part, *watts, places));
+        let chips = if heat.is_some_and(|options| options.part_heat) { network.part_heat(&dc) } else { Vec::new() };
+        series
+            .chain(chips)
+            .filter(|(_, _, places)| places.iter().any(|place| distance([place.at.x, place.at.y], thermal.peak.at) <= NEAR_IU))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(part, _, _)| part)
     });
     let measured = setup.loads.iter().all(|load| load.guessed.is_none()) && setup.links.iter().all(|link| link.guessed.is_none());
     Ok(Report {
@@ -286,6 +287,7 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
         total_amps: setup.loads.iter().map(|load| load.amps.max(0.0)).sum(),
         worst,
         heat_watts: thermal.as_ref().map(|thermal| thermal.heat_watts),
+        part_watts: thermal.as_ref().map_or(0.0, |thermal| thermal.part_watts),
         hottest: thermal.as_ref().map(|thermal| thermal.peak.clone()),
         hottest_high_c: heat.zip(thermal.as_ref()).map(|(options, thermal)| thermal.peak.celsius + (thermal.peak.celsius - options.ambient_c) * HEAT_LOW),
         hot_part,
@@ -403,7 +405,7 @@ impl Report {
         }
         if let Some(spot) = &self.hottest {
             let high = self.hottest_high_c.unwrap_or(spot.celsius);
-            let _ = writeln!(out, "Hottest spot: {:.1} to {high:.1} °C on {} at {} (copper and series parts only, still air).", spot.celsius, spot.layer, millimetres(spot.at));
+            let _ = writeln!(out, "Hottest spot: {:.1} to {high:.1} °C on {} at {} ({}, still air).", spot.celsius, spot.layer, millimetres(spot.at), if self.part_watts > 0.0 { "copper, series parts and the chips whose current is stated" } else { "copper and series parts only" });
             let milliwatts = self.heat_watts.unwrap_or(0.0) * 1e3;
             match (&self.hot_part, &self.densest) {
                 (Some(part), _) => {

@@ -35,10 +35,18 @@ pub struct Xray {
 
 impl Xray {
     pub fn build(board: &Board, setup: &Setup, stop: &Stop) -> Result<Xray, XrayError> {
-        let network = Network::build(board, setup, stop)?;
+        Xray::make(board, setup, stop, None)
+    }
+
+    pub fn rebuild(&self, board: &Board, setup: &Setup, stop: &Stop) -> Result<Xray, XrayError> {
+        Xray::make(board, setup, stop, Some(self))
+    }
+
+    fn make(board: &Board, setup: &Setup, stop: &Stop, earlier: Option<&Xray>) -> Result<Xray, XrayError> {
+        let network = Network::build(board, setup, stop, earlier.map(|xray| &xray.network))?;
         let started = Instant::now();
         let celsius = setup.copper.temperature_c;
-        let factored = network.factor(&|_, _, _| celsius, stop)?;
+        let factored = network.factor(&|_, _, _| celsius, stop, earlier.map(|xray| &xray.factored))?;
         Ok(Xray { board: board.clone(), network, factored, factor_seconds: started.elapsed().as_secs_f64(), stop: stop.clone() })
     }
 

@@ -11,7 +11,7 @@ use crate::pcb::track::BoardTrack;
 
 use super::copper::all_copper;
 use super::grid::{Grid, graded_edges};
-use super::network::{DcResult, Network};
+use super::network::{DcResult, Network, PadPlace};
 use super::setup::Setup;
 use super::{Stop, XrayError};
 
@@ -36,11 +36,12 @@ pub struct ThermalOptions {
     pub sublayers: usize,
     pub most_cells: usize,
     pub lying_flat: bool,
+    pub part_heat: bool,
 }
 
 impl Default for ThermalOptions {
     fn default() -> ThermalOptions {
-        ThermalOptions { cell_mm: 0.25, far_cell_mm: 2.0, ambient_c: 25.0, board_w_per_mk: FR4_W_PER_MK, sublayers: 4, most_cells: 30_000, lying_flat: false }
+        ThermalOptions { cell_mm: 0.25, far_cell_mm: 2.0, ambient_c: 25.0, board_w_per_mk: FR4_W_PER_MK, sublayers: 4, most_cells: 30_000, lying_flat: false, part_heat: true }
     }
 }
 
@@ -64,6 +65,7 @@ pub struct ThermalResult {
     pub layers: Vec<ThermalLayer>,
     pub peak: HotSpot,
     pub heat_watts: f64,
+    pub part_watts: f64,
     pub cooled_watts: f64,
     pub rounds: usize,
     pub dc: DcResult,
@@ -229,7 +231,7 @@ impl Plate {
         layer * self.per_gap * self.grid.cells() + cell
     }
 
-    fn deposit(&self, network: &Network, dc: &DcResult) -> Vec<f64> {
+    fn deposit(&self, network: &Network, dc: &DcResult, parts: &[(String, f64, Vec<PadPlace>)]) -> Vec<f64> {
         let mut heat = vec![0.0; self.planes * self.grid.cells()];
         let depth = |layer: PcbLayerId| self.layers.iter().position(|&other| other == layer).unwrap_or(0);
         for field in &dc.layers {
@@ -248,7 +250,9 @@ impl Plate {
                 heat[self.node(layer, cell)] += via.watts / self.layers.len() as f64;
             }
         }
-        for ((_, places), (_, watts)) in network.link_places().iter().zip(&dc.link_watts) {
+        let links = network.link_places();
+        let series = links.iter().zip(&dc.link_watts).map(|((_, places), (_, watts))| (places, *watts));
+        for (places, watts) in series.chain(parts.iter().map(|(_, watts, places)| (places, *watts))) {
             for place in places {
                 let side = f64::from(place.size.x.min(place.size.y)) / 2.0;
                 let (x, y) = (f64::from(place.at.x), f64::from(place.at.y));
@@ -375,7 +379,7 @@ impl Plate {
 
 pub fn solve_thermal(board: &Board, setup: &Setup, options: &ThermalOptions) -> Result<ThermalResult, XrayError> {
     let stop = Stop::default();
-    heat_on(&Network::build(board, setup, &stop)?, board, options, &stop)
+    heat_on(&Network::build(board, setup, &stop, None)?, board, options, &stop)
 }
 
 struct Cooling {
@@ -442,7 +446,8 @@ pub(super) fn heat_on(network: &Network, board: &Board, options: &ThermalOptions
             options.ambient_c + rise[plate.node(depth, plate.grid.cell_at(x, y))]
         };
         let dc = network.solve(&at, stop)?;
-        let heat = plate.deposit(network, &dc);
+        let parts = if options.part_heat { network.part_heat(&dc) } else { Vec::new() };
+        let heat = plate.deposit(network, &dc, &parts);
         let (next, cooled) = plate.settle(&heat, &rise, options.ambient_c, &mut first)?;
         let moved = next.iter().zip(&rise).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
         rise = next;
@@ -474,6 +479,7 @@ pub(super) fn heat_on(network: &Network, board: &Board, options: &ThermalOptions
             layers,
             peak: HotSpot { celsius: options.ambient_c + peak.1, layer: plate.layers[peak.0 / cells].name(), at: [x as i32, y as i32] },
             heat_watts: heat.iter().sum(),
+            part_watts: parts.iter().map(|(_, watts, _)| watts).sum(),
             cooled_watts: cooled,
             rounds,
             dc,

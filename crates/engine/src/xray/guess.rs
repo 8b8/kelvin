@@ -4,7 +4,7 @@ use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
 
 use super::schematic::Schematic;
-use super::setup::{Link, Load, PinRef, Question, Setup, Supply, VOLTS_UNSTATED};
+use super::setup::{Link, Load, PinRef, Question, Setup, Supply, VOLTS_UNSTATED, is_connector};
 use super::source::{Board as Sources, Power, resolve};
 
 const MOST_SERIES_OHMS: f64 = 200.0;
@@ -36,7 +36,7 @@ impl Part<'_> {
     }
 
     pub fn connector(&self) -> bool {
-        matches!(self.letters().as_str(), "J" | "P" | "CN" | "USB" | "BUS" | "BT" | "X")
+        is_connector(&self.reference)
     }
 
     fn chip(&self) -> bool {

@@ -1,4 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
 use faer::linalg::solvers::Solve;
 use faer::sparse::linalg::solvers::Llt;
@@ -16,7 +18,7 @@ struct Part {
     held: Vec<u32>,
     supplies: Vec<usize>,
     boundary: Vec<(usize, u32, f64)>,
-    factor: Option<Llt<usize, f64>>,
+    factor: Option<(u64, Arc<Llt<usize, f64>>)>,
 }
 
 pub(in crate::xray) struct Factored {
@@ -25,12 +27,20 @@ pub(in crate::xray) struct Factored {
     pub(super) link_segments: Vec<(String, u32, u32, f64)>,
     pub(super) triangles: usize,
     pub(super) component: Vec<u32>,
+    pub(in crate::xray) reused: usize,
     parts: Vec<Part>,
 }
 
 pub(super) struct Solved {
     pub(super) volts: Vec<Vec<f64>>,
     pub(super) reference: Vec<BTreeMap<u32, (f64, f64)>>,
+}
+
+fn matrix_key(size: usize, entries: &[Triplet<usize, usize, f64>]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    size.hash(&mut hasher);
+    entries.iter().for_each(|entry| (entry.row, entry.col, entry.val.to_bits()).hash(&mut hasher));
+    hasher.finish()
 }
 
 impl Network {
@@ -88,7 +98,9 @@ impl Network {
         (stamps, segments, link_segments, triangles)
     }
 
-    pub(in crate::xray) fn factor(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop) -> Result<Factored, XrayError> {
+    pub(in crate::xray) fn factor(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop, earlier: Option<&Factored>) -> Result<Factored, XrayError> {
+        let kept: HashMap<u64, &Arc<Llt<usize, f64>>> = earlier.into_iter().flat_map(|factored| factored.parts.iter().filter_map(|part| part.factor.as_ref().map(|(key, factor)| (*key, factor)))).collect();
+        let mut reused = 0;
         let (stamps, segments, link_segments, triangles) = self.assemble(celsius);
         let count = self.count as usize;
         let mut connected = Joined::new(count);
@@ -139,13 +151,17 @@ impl Network {
             }
             let factor = if free.is_empty() {
                 None
+            } else if let Some((key, &factor)) = Some(matrix_key(free.len(), &entries)).and_then(|key| Some((key, kept.get(&key)?))) {
+                reused += 1;
+                Some((key, factor.clone()))
             } else {
                 let matrix = SparseColMat::<usize, f64>::try_new_from_triplets(free.len(), free.len(), &entries).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
-                Some(matrix.sp_cholesky(faer::Side::Lower).map_err(|error| XrayError::Solve(format!("{error:?}")))?)
+                let factor = matrix.sp_cholesky(faer::Side::Lower).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
+                Some((matrix_key(free.len(), &entries), Arc::new(factor)))
             };
             parts.push(Part { root, nodes, free, held, supplies: supplied[&root].clone(), boundary, factor });
         }
-        Ok(Factored { stamps, segments, link_segments, triangles, component, parts })
+        Ok(Factored { stamps, segments, link_segments, triangles, component, reused, parts })
     }
 
     pub(super) fn volts(&self, factored: &Factored, injected: &[Vec<f64>], notes: &mut Vec<String>) -> Solved {
@@ -181,7 +197,7 @@ impl Network {
                     _ => driven.push(column),
                 }
             }
-            if let Some(factor) = &part.factor
+            if let Some((_, factor)) = &part.factor
                 && !driven.is_empty()
             {
                 let mut right = faer::Mat::from_fn(part.free.len(), driven.len(), |row, column| injected[driven[column]][part.free[row] as usize]);

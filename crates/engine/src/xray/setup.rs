@@ -60,6 +60,11 @@ mod guess_fields {
     }
 }
 
+pub(super) fn is_connector(reference: &str) -> bool {
+    let letters: String = reference.chars().take_while(|letter| letter.is_ascii_alphabetic()).collect();
+    matches!(letters.as_str(), "J" | "P" | "CN" | "USB" | "BUS" | "BT" | "X")
+}
+
 pub(super) const VOLTS_UNSTATED: &str = "no name states the voltage";
 
 impl Supply {
