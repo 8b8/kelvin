@@ -32,7 +32,7 @@
         while s.agents.proposing.is_some() {
             assert!(started.elapsed() < std::time::Duration::from_secs(60), "the proposal's preview did not end");
             s.agent_events();
-            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
@@ -214,7 +214,7 @@
         assert_eq!(s.agents.queued.len(), 1, "the summary waits for the check");
         assert!(checked.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("check: drc"));
         while s.agents.running.as_ref().is_some_and(|running| !running.is_finished()) {
-            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         s.agent_events();
         assert!(s.agents.running.is_none() && s.agents.queued.is_empty());
@@ -316,6 +316,7 @@
         while s.native.running() && s.agents.pending.is_none() {
             assert!(started.elapsed().as_secs() < 30);
             s.plugins_poll();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
