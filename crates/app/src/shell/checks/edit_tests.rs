@@ -13,7 +13,7 @@ use crate::test_ref::reference;
 fn opened(name: &str) -> (State, PathBuf) {
     let dir = crate::test_ref::scratch(&format!("checks-panel-{name}"));
     crate::test_ref::copy_dir(&reference("kicad/demos/pic_programmer"), &dir);
-    let mut s = crate::shell::test_support::opened(dir.join("pic_programmer.kicad_pro"));
+    let s = crate::shell::test_support::opened(dir.join("pic_programmer.kicad_pro"));
     (s, dir)
 }
 

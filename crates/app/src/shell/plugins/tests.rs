@@ -31,7 +31,7 @@ pub(super) fn opened(name: &str, script: &str) -> (State, PathBuf) {
     std::fs::write(&board, BOARD).unwrap();
     let plugin = kelvin_plugins::scaffold(&kelvin_plugins::project_plugins(&dir), "mover", None, "", kelvin_plugins::Runtime::Js).unwrap().dir;
     std::fs::write(plugin.join("index.js"), script).unwrap();
-    let mut s = crate::shell::test_support::opened(board);
+    let s = crate::shell::test_support::opened(board);
     (s, plugin)
 }
 
