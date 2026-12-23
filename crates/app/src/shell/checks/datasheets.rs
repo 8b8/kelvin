@@ -1,3 +1,4 @@
+use super::super::datasheet::Document;
 use kelvin_engine::datasheet_check::{self, Listed, PROMPT, Places, Unchecked, sheets};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::settings::layer_ids::{LAYER_ERC_ERR, LAYER_ERC_WARN};
@@ -28,8 +29,22 @@ pub struct Datasheets {
     seen: Option<u64>,
     problem: Option<String>,
     incomplete: Option<String>,
+    kept: Kept,
     board_marks: Vec<(kelvin_engine::geom::V2, Severity)>,
     sheet_marks: Vec<ScreenMarker>,
+}
+
+#[derive(Default, PartialEq)]
+struct Kept {
+    sites: Vec<String>,
+    downloads_allowed: bool,
+    bytes: u64,
+}
+
+impl Kept {
+    fn of(project: &std::path::Path) -> Kept {
+        Kept { sites: sheets::sites(project), downloads_allowed: sheets::downloads_allowed(project), bytes: sheets::size(project) }
+    }
 }
 
 impl Datasheets {
@@ -102,7 +117,8 @@ pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
     }
     let page = &mut s.checks.datasheets;
     let incomplete = datasheet_check::incomplete(engine);
-    if page.seen == Some(now) && page.listed == listed && page.unchecked == unchecked && page.problem == problem && page.incomplete == incomplete {
+    let kept = Kept::of(&engine.design().dir);
+    if page.seen == Some(now) && page.listed == listed && page.unchecked == unchecked && page.problem == problem && page.incomplete == incomplete && page.kept == kept {
         return false;
     }
     page.seen = Some(now);
@@ -113,6 +129,7 @@ pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
     }
     page.problem = problem;
     page.incomplete = incomplete;
+    page.kept = kept;
     page.board_marks = board_marks;
     page.sheet_marks = sheet_marks;
     if page.selected.is_some_and(|id| !page.listed.iter().any(|entry| entry.id == id)) {
@@ -203,24 +220,47 @@ fn dismiss(s: &mut State) {
 
 fn allow(s: &mut State) {
     let Some(engine) = s.engine.as_ref() else { return };
-    if let Err(error) = sheets::allow_downloads(&engine.design().dir) {
-        s.checks.datasheets.problem = Some(error.to_string());
+    let done = sheets::allow_downloads(&engine.design().dir);
+    reread(s, done.err());
+}
+
+fn is_pdf(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let named = |path: &std::path::Path| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+    let mut head = [0; 5];
+    named(path) && path.canonicalize().is_ok_and(|real| named(&real)) && std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head)).is_ok() && head == *b"%PDF-"
+}
+
+fn opened(project: &std::path::Path, name: &str, url: &str) -> Result<Document, String> {
+    match sheets::locate(project, name) {
+        Some(path) if is_pdf(&path) => Ok(Document::File(path)),
+        Some(_) => Err(format!("{name} is not a PDF, so Kelvin does not open it.")),
+        None if sheets::public_address(url) => Ok(Document::Url(url.to_owned())),
+        None if url.is_empty() => Err(format!("The datasheet file {name} is not in the project.")),
+        None => Err("This finding's datasheet link is not a public web address, so Kelvin does not open it.".to_owned()),
     }
 }
 
 fn open_datasheet(s: &mut State, name: &str, url: &str) {
-    use super::super::datasheet::Document;
-    let found = s.engine.as_ref().and_then(|engine| sheets::locate(&engine.design().dir, name));
-    match found {
-        Some(path) => s.launch_document(Document::File(path)),
-        None if !url.is_empty() => s.launch_document(Document::Url(url.to_owned())),
-        None => s.checks.datasheets.problem = Some(format!("The datasheet file {name} is not in the project.")),
+    let Some(engine) = s.engine.as_ref() else { return };
+    match opened(&engine.design().dir, name, url) {
+        Ok(found) => s.launch_document(found),
+        Err(problem) => s.checks.datasheets.problem = Some(problem),
     }
 }
 
 fn clear(s: &mut State) {
     let Some(engine) = s.engine.as_ref() else { return };
-    s.checks.datasheets.problem = sheets::clear(&engine.design().dir).err().map(|error| error.to_string());
+    let done = sheets::clear(&engine.design().dir);
+    reread(s, done.err());
+}
+
+fn reread(s: &mut State, failed: Option<datasheet_check::CheckError>) {
+    s.checks.datasheets.seen = None;
+    poll(s, false);
+    if let Some(error) = failed {
+        s.checks.datasheets.problem = Some(error.to_string());
+    }
 }
 
 fn line(c: &Colors, key: &str, words: impl Into<String>, muted: bool) -> El {
@@ -326,10 +366,9 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
 }
 
 fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
-    let dir = &s.engine.as_ref()?.design().dir;
-    let asked = sheets::sites(dir);
+    let Kept { sites: asked, downloads_allowed, .. } = &s.checks.datasheets.kept;
     let sites = asked.join(", ");
-    if sheets::downloads_allowed(dir) {
+    if *downloads_allowed {
         let named = match asked.len() {
             0 => return None,
             1..=3 => sites,
@@ -348,7 +387,7 @@ fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
 }
 
 fn stored(s: &State, k: &Kit, c: &Colors) -> Option<El> {
-    let bytes = sheets::size(&s.engine.as_ref()?.design().dir);
+    let bytes = s.checks.datasheets.kept.bytes;
     if bytes == 0 {
         return None;
     }

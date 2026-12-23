@@ -592,6 +592,52 @@ fn a_light_step_hands_every_engine_read_to_the_engine_step() {
 }
 
 #[test]
+fn a_slow_datasheet_download_holds_neither_the_window_nor_the_engine_and_stop_ends_it() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+    use kelvin_engine::datasheet_check::sheets::{self, Fetched};
+    static STOPPED: AtomicBool = AtomicBool::new(false);
+    fn slow(_: &std::path::Path, urls: &[String], stop: &AtomicBool) -> Result<Vec<Fetched>, kelvin_engine::datasheet_check::CheckError> {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(1500) && !stop.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        STOPPED.store(stop.load(Ordering::Relaxed), Ordering::Relaxed);
+        Ok(urls.iter().map(|url| Fetched { url: url.clone(), file: Some("slow.pdf".to_owned()), error: None }).collect())
+    }
+    kelvin_engine::project::protect_user_settings();
+    let mut engine = engine("slow-datasheet");
+    sheets::allow_downloads(&engine.design().dir).unwrap();
+    let source = "return kelvin.check.datasheets({urls: ['https://www.ti.com/a.pdf']}).downloaded[0].file";
+    for stopped in [false, true] {
+        let mut session = Session::start(&mut engine, Script::agent(source, crate::Permissions::all()), Mode::Preview).unwrap();
+        session.set_fetch(slow);
+        let (mut progress, mut longest, started) = (Progress::Waiting, Duration::ZERO, Instant::now());
+        while progress != Progress::Done {
+            let before = Instant::now();
+            progress = session.step(&mut engine, Duration::from_millis(4), false);
+            if progress == Progress::Heavy {
+                assert!(stopped || started.elapsed() >= Duration::from_millis(1400), "the pending download was handed to the step that holds the engine");
+                progress = session.step(&mut engine, Duration::from_millis(4), true);
+            }
+            longest = longest.max(before.elapsed());
+            if stopped && started.elapsed() > Duration::from_millis(300) {
+                session.stop_handle().stop();
+            }
+        }
+        assert!(longest < Duration::from_millis(700), "one step took {longest:?}");
+        let outcome = session.finish(&mut engine);
+        if stopped {
+            assert!(outcome.result.is_err_and(|failure| failure.to_string().contains("stopped")));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(STOPPED.load(Ordering::Relaxed), "the download went on after Stop");
+        } else {
+            assert_eq!(outcome.result.unwrap(), Some(serde_json::json!("slow.pdf")));
+        }
+    }
+}
+
+#[test]
 fn a_test_refuses_to_copy_a_crowded_design_folder() {
     let dir = crate::testing::scratch("crowded");
     std::fs::write(dir.join("board.kicad_pcb"), "(kicad_pcb)").unwrap();

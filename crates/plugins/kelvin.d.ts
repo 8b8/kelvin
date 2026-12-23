@@ -309,6 +309,11 @@ interface KelvinCheck {
    */
   report(finding: { parts?: string[]; pins?: string[]; claim: string; why: string; fix: string; datasheet?: string; page?: number; quote?: string; confidence?: number }): { id: number; proven: boolean; not_proven_because?: string; dismissed_by_user?: string };
   /**
+   * Take back a finding of yours that turned out wrong. Only one first reported in this run and not dismissed by the user.
+   * Example: return kelvin.check.withdraw({id: 3})
+   */
+  withdraw(options: { id: number }): { withdrawn: number };
+  /**
    * The findings already kept, with the reason of each dismissed one.
    * Example: return kelvin.check.findings()
    */

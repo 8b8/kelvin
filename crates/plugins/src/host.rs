@@ -56,6 +56,8 @@ pub(crate) struct HostState {
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
     pub(crate) datasheets: HashMap<PathBuf, Vec<Page>>,
+    pub(crate) fetch: crate::check::Fetch,
+    pub(crate) fetched: Option<crate::check::Downloaded>,
     pub(crate) outputs: Outputs,
     pub(crate) clock: Arc<Clock>,
     pub(crate) interrupt: Option<Arc<ProgressReporter>>,
@@ -90,6 +92,8 @@ impl HostState {
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
             datasheets: HashMap::new(),
+            fetch: kelvin_engine::datasheet_check::sheets::fetch,
+            fetched: None,
             outputs: Outputs::default(),
             clock,
             interrupt: None,
@@ -647,7 +651,7 @@ impl Host<'_> {
                 self.state.rewind(self.engine, mark);
                 Ok(Value::Null)
             }
-            other => crate::check::call(other, self.engine, permissions, args).unwrap_or_else(|| Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8, None)))),
+            other => crate::check::call(other, self.engine, &mut self.state, args).unwrap_or_else(|| Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8, None)))),
         }
     }
 

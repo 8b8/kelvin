@@ -64,6 +64,7 @@ kelvin.parts.specFromDatasheet	extract the pin table and land pattern from a dat
 kelvin.parts.create	draw a part spec into the project library as symbol and footprint
 kelvin.check.design	list every part value pin and net to compare with datasheets
 kelvin.check.report	record a mistake found by reading a datasheet with the page that shows it
+kelvin.check.withdraw	take back a datasheet finding that turned out wrong	remove a false alarm of this run from the check
 kelvin.check.findings	list the datasheet check findings and the dismissed ones
 kelvin.check.datasheets	download the datasheets of the chips on the board|check my board before ordering
 kelvin.check.unchecked	say which parts the datasheet check could not look at|list the chips left out of the check with a reason

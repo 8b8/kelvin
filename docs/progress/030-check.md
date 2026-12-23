@@ -361,3 +361,21 @@ In scratch projects only. Address and SHA-256, from the `index.json` of the runs
 ### Blind run on the 11 boards no reader had seen
 
 Same code path, Claude Sonnet 5.6 medium, one reading each, 100 to 441 s. A separate agent scored against the key (`blind11/SCORE.md`): 7 found, 1 partly, 3 missed (B28, B31, B45); 66 findings, the other warnings not checked. All 11 had been set aside earlier as hard to score (B28, B44, B45 design choice; B30, B31 not visible in the schematic; the rest converted netlist differs or no board). Do not add this to the 58 % or the 69 %; the app keeps "about 6 in 10".
+
+## Hostile-project round (2026-12-23)
+
+A project from a stranger is hostile input: its sidecar, `.kelvin/datasheets`, `index.json` and links. Each fault below was seen failing in a test before its fix unless it says otherwise.
+
+| # | Fault | Fix |
+| --- | --- | --- |
+| 1 | **Open datasheet** handed `run.bat`, `x.command` and `file://` addresses to the system | opens a file only if its name and its link target end in `.pdf` and it starts `%PDF-`; an address only if it passes the download host check |
+| 2 | **Clear datasheets** deleted every PDF, also through a junction | deletes only plain names listed in `index.json`; refuses a linked folder; no write goes through a link |
+| 3 | `stored` passed on `../../x.pdf` from `index.json` | only plain `.pdf` names are read |
+| 4 | a download held the engine, and the window outside the board and schematic views, with no total limit and no Stop | downloads and PDF reads run on their own thread; 120 s for each address; Stop ends a download |
+| 5 | the panel read three files each frame | read in `poll`; no test |
+| 6 | Droid 1.30.0 refused the run without `--auto` | `--auto high` beside `--only-tools`; an older Droid is told to run `droid update` |
+| 7 | the agent could not take back a wrong finding | `kelvin.check.withdraw({id})`: first reported in this run, not dismissed |
+
+- Reading the 1371-page RP2350 datasheet took 26.4 s on the PC (debug build, dependencies at opt-level 2). URL `https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf`, SHA-256 `b048edd5bed92643912697e04c70f3e482c9b7db88375863d21faf1cae09c537`. A download is at most 120 s an address, 16 minutes for 8.
+- Droid on the MacBook, by hand with the launch arguments of the app and the stand-in server: inside `Script` only `ToolSearch` and Kelvin's tool exist (`Read`, `Execute`, `Create`, `SpawnAgent`, `Grep`, `require`, `fetch` all fail), the canary did not leak, one Kelvin tool call went through. The ignored canary test itself was not run: no cargo on the MacBook, and the PC's Droid 0.203.0 has no `--only-tools`.
+- `frame_touch_budget.txt` has no row for the panel; the row this branch added is `datasheets_scene.rs` (the snapshot scene copies a demo project), and it stays.

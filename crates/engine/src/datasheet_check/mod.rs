@@ -4,7 +4,8 @@ pub mod sheets;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -14,6 +15,7 @@ use crate::core::{Engine, VcsProject};
 use crate::geom::V2;
 use crate::kicad11::incomplete_check;
 use crate::kiid::Kiid;
+use crate::parts::datasheet::text::Page;
 use crate::sch::screen::SchItem;
 use crate::vcs::review::{NewPin, Pin, Review, ReviewError};
 
@@ -36,7 +38,7 @@ A maker's or shop's order number in any field (MPN, LCSC, JLC, Digi-Key, Mouser)
 4. For each chip, regulator, transistor, oscillator, connector and LED: is each pin on the right net, by the pin numbers of the datasheet for that part number and package? Is each supply voltage right, and do feedback, enable and threshold resistors give the intended values? Are the pull-ups, pull-downs, resistors and capacitors the chip needs present, fitted and sensible? Do signals between chips go the right way at the right voltage?
 5. Follow every serial link from end to end, by pin number and direction on both sides, not by net name: TX to RX, RTS to CTS, MOSI, MISO, clock and data, the two lines of a pair, and the order of the bits.
 6. A part is not fitted when the DNP column, its value or any field says so (DNP, DNF, do not populate). Do not rely on it in the circuit. A finding about such a part says in its claim that it is not fitted.
-7. Report each mistake as soon as you find it: kelvin.check.report({parts, pins, claim, why, fix, datasheet, page, quote, confidence}), confidence a whole number from 0 to 100. claim is one plain sentence a beginner understands. quote is copied exactly from that page. Report only what you would defend: a false alarm costs more trust than a missed mistake. No layout or style advice.
+7. Report each mistake as soon as you find it: kelvin.check.report({parts, pins, claim, why, fix, datasheet, page, quote, confidence}), confidence a whole number from 0 to 100. claim is one plain sentence a beginner understands. quote is copied exactly from that page. Report only what you would defend: a false alarm costs more trust than a missed mistake. If a finding of yours turns out wrong, take it back: kelvin.check.withdraw({id}). No layout or style advice.
 8. When you are done, call once: kelvin.check.unchecked({items: [{parts, why}]}), naming every part you could not check, or could check only in part, with one short plain reason. Give {items: []} if nothing was left out.
 Change nothing in the design. End with one short sentence on what you could not check.";
 
@@ -48,6 +50,7 @@ pub enum CheckError {
     NotAllowed(Vec<String>),
     Url(String, String),
     Io(PathBuf, String),
+    Linked(PathBuf),
     Review(ReviewError),
 }
 
@@ -60,6 +63,7 @@ impl fmt::Display for CheckError {
             CheckError::NotAllowed(sites) => write!(f, "the user has not allowed datasheet downloads for this project; the sites asked are {}", sites.join(", ")),
             CheckError::Url(url, why) => write!(f, "{url} was not downloaded: {why}"),
             CheckError::Io(path, why) => write!(f, "{}: {why}", path.display()),
+            CheckError::Linked(path) => write!(f, "{} is a link to another place, so Kelvin leaves it alone. Put a real folder or file there.", path.display()),
             CheckError::Review(error) => error.fmt(f),
         }
     }
@@ -205,7 +209,7 @@ pub struct Reported {
     pub dismissed_by_user: Option<String>,
 }
 
-fn prove(engine: &Engine, finding: &mut Finding) {
+fn prove(engine: &Engine, finding: &mut Finding, read: &HashMap<PathBuf, Vec<Page>>) {
     let project = engine.design().dir.clone();
     if finding.datasheet.is_empty() {
         finding.unproven = Some("no datasheet was given".to_owned());
@@ -216,8 +220,9 @@ fn prove(engine: &Engine, finding: &mut Finding) {
         finding.unproven = Some(format!("the datasheet file {name} is not in the project"));
         return;
     };
-    match sheets::read(&path) {
-        Ok((pages, _)) => finding.unproven = finding::unproven(&pages, finding.page, &finding.quote),
+    let pages = read.get(&path).map_or_else(|| sheets::read(&path).map(|(pages, _)| Cow::Owned(pages)), |pages| Ok(Cow::Borrowed(pages)));
+    match pages {
+        Ok(pages) => finding.unproven = finding::unproven(&pages, finding.page, &finding.quote),
         Err(error) => finding.unproven = Some(format!("the datasheet cannot be read: {error}")),
     }
     finding.url = sheets::stored(&project).into_iter().find(|sheet| sheet.file == name).map(|sheet| sheet.url).unwrap_or_default();
@@ -268,12 +273,17 @@ fn spot(engine: &Engine, finding: &Finding) -> (String, V2, f64) {
 }
 
 pub fn report(engine: &Engine, report: Report) -> Result<Reported, CheckError> {
+    report_reading(engine, report, &HashMap::new())
+}
+
+pub fn report_reading(engine: &Engine, report: Report, read: &HashMap<PathBuf, Vec<Page>>) -> Result<Reported, CheckError> {
     let circuit = Circuit::of(engine)?;
     let mut finding = report.checked(&circuit)?;
-    prove(engine, &mut finding);
+    prove(engine, &mut finding, read);
     let (file, at, per_mm) = spot(engine, &finding);
     let note = format!("{AUTHOR}: {}", finding.claim);
     let (x_mm, y_mm) = (at.x as f64 / per_mm, at.y as f64 / per_mm);
+    let mut added = None;
     let reply = |id: u32, finding: &Finding, dismissed: Option<String>| Reported { id, proven: finding.unproven.is_none(), not_proven_because: finding.unproven.clone(), dismissed_by_user: dismissed };
     Review::update(&sidecar(engine), |review| {
         let matching = |wanted: &dyn Fn(&Pin, &Finding) -> bool| review.pins.iter().position(|pin| pin.finding.as_deref().is_some_and(|held| wanted(pin, held)));
@@ -294,9 +304,41 @@ pub fn report(engine: &Engine, report: Report) -> Result<Reported, CheckError> {
         if let Some(pin) = review.pins.iter_mut().find(|pin| pin.id == id) {
             pin.finding = Some(Box::new(finding.clone()));
         }
+        added = Some(id);
         Ok(reply(id, &finding, None))
     })
+    .inspect(|_| remember(engine, added))
     .map_err(CheckError::from)
+}
+
+fn reported(engine: &Engine) -> std::sync::MutexGuard<'_, (Option<u64>, std::collections::BTreeSet<u32>)> {
+    let mut reported = engine.check_reported.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if reported.0 != engine.agent_run() {
+        *reported = (engine.agent_run(), Default::default());
+    }
+    reported
+}
+
+fn remember(engine: &Engine, added: Option<u32>) {
+    reported(engine).1.extend(added);
+}
+
+pub fn withdraw(engine: &Engine, id: u32) -> Result<(), CheckError> {
+    if !reported(engine).1.contains(&id) {
+        return Err(CheckError::Unknown(format!("finding {id} was not first reported in this run, so it stays; the user can dismiss it")));
+    }
+    let dismissed = Review::update(&sidecar(engine), |review| {
+        let dismissed = review.pins.iter().any(|pin| pin.id == id && pin.resolved);
+        if !dismissed {
+            review.remove(id)?;
+        }
+        Ok(dismissed)
+    })?;
+    if dismissed {
+        return Err(CheckError::Unknown(format!("the user dismissed finding {id}, so it stays")));
+    }
+    reported(engine).1.remove(&id);
+    Ok(())
 }
 
 pub fn dismiss(engine: &Engine, id: u32, reason: &str) -> Result<(), CheckError> {

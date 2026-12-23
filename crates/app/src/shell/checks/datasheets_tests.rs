@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use kelvin_engine::datasheet_check;
+use kelvin_engine::datasheet_check::{self, sheets};
 use serde_json::json;
 
 use super::{Severity, State, close, dismiss, open, select, start};
@@ -73,4 +73,26 @@ fn with_no_findings_the_unchecked_parts_stop_the_panel_from_reading_as_all_clear
 fn a_kicad_11_board_that_was_not_read_whole_never_reads_as_clean() {
     let words = super::nothing_found(Some(&[]), true);
     assert!(words.contains("not an all-clear"), "{words}");
+}
+
+#[test]
+fn a_shared_project_cannot_make_open_datasheet_launch_a_program_or_a_strange_address() {
+    use crate::shell::datasheet::Document;
+    let project = crate::test_ref::scratch("datasheet-open");
+    let folder = sheets::folder(&project);
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, bytes) in [("run.bat", "@calc"), ("x.command", "#!/bin/sh"), ("page.pdf", "<script>"), ("real.pdf", "%PDF-1.4")] {
+        std::fs::write(folder.join(name), bytes).unwrap();
+    }
+    for name in ["run.bat", "x.command", "page.pdf"] {
+        let found = super::opened(&project, name, "https://www.ti.com/a.pdf");
+        assert!(found.is_err_and(|why| why.contains("not a PDF")), "{name} would be handed to the system");
+    }
+    for url in ["file:///C:/Windows/System32/calc.exe", "ms-msdt:/id", "http://127.0.0.1/a.pdf", "https://user@ti.com/a.pdf", "https://printer.local/a.pdf", "\\\\server\\share\\a.exe"] {
+        let found = super::opened(&project, "gone.pdf", url);
+        assert!(found.is_err(), "{url} would be handed to the system");
+    }
+    assert!(matches!(super::opened(&project, "real.pdf", ""), Ok(Document::File(file)) if file.ends_with("real.pdf")));
+    assert!(matches!(super::opened(&project, "gone.pdf", "https://www.ti.com/a.pdf"), Ok(Document::Url(url)) if url == "https://www.ti.com/a.pdf"));
+    std::fs::remove_dir_all(project).unwrap();
 }

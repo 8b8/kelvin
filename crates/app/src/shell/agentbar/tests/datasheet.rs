@@ -55,7 +55,7 @@ fn the_chat_bar_keeps_its_arguments_and_only_a_check_with_consent_gets_web_searc
     let mcp = json!({ "mcpServers": { "kelvin": { "type": "stdio", "command": "/k/kelvin", "args": ["mcp", "--attach", "4000"], "env": { "KELVIN_AGENT_NAME": "A", "KELVIN_AGENT_RUN": "r" } } } }).to_string();
     let chat = agent(Like::Claude).launch(&ask(false), vars()).args;
     assert_eq!(chat, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--mcp-config", &mcp, "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__kelvin", "--append-system-prompt", agents::BRIEF]);
-    assert_eq!(agent(Like::Droid).launch(&ask(false), vars()).args, ["exec", "-o", "stream-json", "--cwd", "/w", "--only-tools", "MCP:kelvin", "--append-system-prompt", agents::BRIEF]);
+    assert_eq!(agent(Like::Droid).launch(&ask(false), vars()).args, ["exec", "-o", "stream-json", "--cwd", "/w", "--only-tools", "MCP:kelvin", "--auto", "high", "--append-system-prompt", agents::BRIEF]);
     for (like, off, on) in [(Like::Claude, "", "WebSearch"), (Like::Codex, "web_search=\"disabled\"", "web_search=\"cached\""), (Like::Droid, "MCP:kelvin", "MCP:kelvin,WebSearch")] {
         let quiet = agent(like).launch(&ask(false), vars()).args;
         let searching = agent(like).launch(&ask(true), vars()).args;

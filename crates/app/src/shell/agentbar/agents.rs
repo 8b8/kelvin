@@ -314,7 +314,7 @@ impl Agent {
             }
             Like::Droid => {
                 files.push((ask.work.join(".factory").join("mcp.json"), mcp_config.clone()));
-                let mut args = words(&["exec", "-o", "stream-json", "--cwd", &work, "--only-tools", if ask.search { "MCP:kelvin,WebSearch" } else { "MCP:kelvin" }, "--append-system-prompt", BRIEF]);
+                let mut args = words(&["exec", "-o", "stream-json", "--cwd", &work, "--only-tools", if ask.search { "MCP:kelvin,WebSearch" } else { "MCP:kelvin" }, "--auto", "high", "--append-system-prompt", BRIEF]);
                 if let Some(session) = session {
                     args.extend(words(&["-s", session]));
                 }

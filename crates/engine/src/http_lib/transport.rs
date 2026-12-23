@@ -415,11 +415,11 @@ pub fn get_with_headers(url: &str, request_headers: &[(String, String)], follow_
     request(url, request_headers, None, follow_redirects, limit, None, &mut |_, _| {})
 }
 
-pub fn get_public_hop(url: &str, limit: u64) -> Result<Reply, String> {
+pub fn get_public_hop(url: &str, limit: u64, stop: &AtomicBool) -> Result<Reply, String> {
     let mut parsed = Url::parse(url)?;
     parsed.public_only = true;
     let headers = [("Accept".to_string(), "application/pdf,*/*".to_string())];
-    fetch(&parsed, &headers, None, limit, None, &mut |_, _| {})
+    fetch(&parsed, &headers, None, limit, Some(stop), &mut |_, _| {})
 }
 
 pub fn resolve_location(url: &str, location: &str) -> Result<String, String> {
@@ -550,7 +550,7 @@ mod tests {
     #[test]
     fn a_public_download_never_connects_to_a_private_address() {
         let (port, heads) = serve(OK);
-        let refused = get_public_hop(&format!("http://127.0.0.1:{port}/"), 100).unwrap_err();
+        let refused = get_public_hop(&format!("http://127.0.0.1:{port}/"), 100, &AtomicBool::new(false)).unwrap_err();
         assert!(refused.contains("not a public address"), "{refused}");
         assert!(heads.try_recv().is_err(), "nothing was sent");
         for address in ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::1"] {

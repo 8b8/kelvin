@@ -192,6 +192,21 @@ fn ask(s: &mut State, prompt: &str) {
 }
 
 #[test]
+fn a_droid_without_only_tools_tells_the_user_to_update_it() {
+    let (mut s, dir) = with_bar("old-droid");
+    let bin = dir.join("bin");
+    std::fs::remove_file(bin.join(if cfg!(windows) { "claude.cmd" } else { "claude" })).unwrap();
+    let said = "error: unknown option '--only-tools'";
+    program(&bin, "droid", &if cfg!(windows) { format!("@echo {said}>&2\r\n@exit /b 1\r\n") } else { format!("#!/bin/sh\necho \"{said}\" >&2\nexit 1\n") });
+    s.agent_bar.scan();
+    assert_eq!(s.agent_bar.agent().map(|agent| agent.like), Some(Like::Droid));
+    ask(&mut s, "what is U1");
+    until(&mut s, "the end of the run", |s| s.agent_bar.running.is_none());
+    let outcome = &s.agent_bar.conversation.turns.last().unwrap().outcome;
+    assert!(matches!(outcome, super::Outcome::Failed(why) if why.contains("too old") && why.contains("droid update")), "{outcome:?}");
+}
+
+#[test]
 fn the_mode_menu_names_why_it_cannot_open_while_the_agent_works_or_a_proposal_waits() {
     let (mut s, _dir) = with_bar("mode-blocked");
     assert_eq!(super::mode_menu_blocked(&s), None, "an idle agent lets the menu open");

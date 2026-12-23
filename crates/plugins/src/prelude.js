@@ -1104,6 +1104,7 @@
     check: Object.freeze({
       design: (options) => call("check_design", options ?? {}),
       report: (finding) => call("check_report", finding ?? {}),
+      withdraw: (options) => call("check_withdraw", options ?? {}),
       findings: (options) => call("check_findings", options ?? {}),
       datasheets: (options) => call("check_datasheets", options ?? {}),
       unchecked: (options) => call("check_unchecked", options ?? {}),

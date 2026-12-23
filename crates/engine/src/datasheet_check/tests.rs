@@ -182,3 +182,22 @@ fn what_was_not_checked_is_kept_with_the_reading_and_replaced_by_the_next() {
     assert_eq!(unchecked(&engine).unwrap(), None);
     assert_eq!(findings(&engine).unwrap().len(), 1);
 }
+
+#[test]
+fn only_a_finding_first_reported_in_this_run_and_not_dismissed_can_be_withdrawn() {
+    let dir = crate::test_ref::scratch("check-withdraw");
+    std::fs::write(dir.join("t.kicad_pcb"), board("10k")).unwrap();
+    let mut engine = open(&dir);
+    let asked = |claim: &str| Report { pins: vec!["U1.1".to_owned()], claim: claim.to_owned(), why: "w".to_owned(), fix: "f".to_owned(), ..Report::default() };
+    engine.set_agent_run(Some(1));
+    let earlier = report(&engine, asked("The regulator is always on.")).unwrap().id;
+    engine.set_agent_run(Some(2));
+    report(&engine, asked("The regulator is always on.")).unwrap();
+    assert!(withdraw(&engine, earlier).is_err(), "a finding of an earlier run was withdrawn");
+    let dismissed = report(&engine, asked("The enable pin has no series resistor.")).unwrap().id;
+    dismiss(&engine, dismissed, "intended").unwrap();
+    assert!(withdraw(&engine, dismissed).is_err(), "a finding the user dismissed was withdrawn");
+    let wrong = report(&engine, asked("The capacitor is missing.")).unwrap().id;
+    withdraw(&engine, wrong).unwrap();
+    assert_eq!(findings(&engine).unwrap().iter().map(|entry| entry.id).collect::<Vec<_>>(), [earlier, dismissed]);
+}

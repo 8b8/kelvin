@@ -69,7 +69,7 @@ The **Chips** tab of Checks asks your connected AI agent to compare the chips an
 - **Findings:** Select one to see the part on the board or schematic, why it is a problem, a suggested fix, and the datasheet page and words that show it. **Not proven** means Kelvin could not find those words on that page. **Out of date** means the circuit around the finding changed after the check. **Dismiss** asks for a reason, and a dismissed finding stays dismissed.
 - **Not checked:** The agent lists the parts it could not check and why. A part with no order number is usually one of them.
 - **Downloads:** Kelvin downloads no datasheets for a project until you press **Allow downloads**. Allowing it also lets the check search the web, which sends part numbers to a search engine. The permission is kept in your Kelvin settings, not in the project.
-- **Stored datasheets:** They are kept in `.kelvin/datasheets/` inside the project and can take over 100 MB. Git and local history leave them out. **Clear datasheets** deletes them; findings stay.
+- **Stored datasheets:** They are kept in `.kelvin/datasheets/` inside the project and can take over 100 MB. Git and local history leave them out. **Clear datasheets** deletes the ones Kelvin downloaded; findings and files you put there yourself stay. **Open datasheet** opens only a PDF or a public web address.
 
 ## Checks and agents
 

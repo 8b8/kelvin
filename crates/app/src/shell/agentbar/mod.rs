@@ -623,13 +623,17 @@ pub fn poll(s: &mut State) -> bool {
     }
     if ended.is_some() || answered {
         let running = bar.running.take().expect("a run is running");
-        let codex = bar.agent().is_some_and(|agent| agent.like == agents::Like::Codex);
+        let like = bar.agent().map(|agent| agent.like);
         if let Some(turn) = bar.turn() {
             turn.outcome = match (&ended, turn.reply.is_empty()) {
                 (None, _) | (Some((true, _)), _) | (Some((false, _)), false) => Outcome::Answered,
                 (Some((false, last_error)), true) => {
                     let cause = last_error.clone().unwrap_or_else(|| format!("{agent} stopped without an answer"));
-                    Outcome::Failed(if codex { format!("{cause}. {}.", agents::CODEX_WITHOUT_CONFIG) } else { cause })
+                    Outcome::Failed(match like {
+                        Some(agents::Like::Codex) => format!("{cause}. {}.", agents::CODEX_WITHOUT_CONFIG),
+                        Some(agents::Like::Droid) if cause.contains("unknown option '--only-tools'") => "This Droid is too old: Kelvin needs its --only-tools option. Run droid update, then try again.".to_owned(),
+                        _ => cause,
+                    })
                 }
             };
         }
