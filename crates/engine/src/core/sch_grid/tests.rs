@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+use super::super::sheet_fixture_tests::open_sheet;
 use super::super::Engine;
 
 const WIRE: &str = "cccccccc-0000-4000-8000-000000000001";
@@ -9,16 +10,12 @@ const WIRE: &str = "cccccccc-0000-4000-8000-000000000001";
 fn engine(name: &str) -> Engine {
     let dir = crate::test_ref::scratch(&format!("sch-grid-{name}"));
     let file: PathBuf = dir.join("t.kicad_sch");
-    std::fs::write(
+    open_sheet(
         &file,
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") \
-             (uuid \"cccccccc-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols) \
-             (wire (pts (xy 0 0) (xy 12.7 0)) (stroke (width 0) (type default)) (uuid \"{WIRE}\")) (embedded_fonts no))\n"
-        ),
+        "cccccccc-0000-4000-8000-0000000000ff",
+        "",
+        &format!("(wire (pts (xy 0 0) (xy 12.7 0)) (stroke (width 0) (type default)) (uuid \"{WIRE}\"))"),
     )
-    .unwrap();
-    Engine::open(&file).unwrap()
 }
 
 fn snap(engine: &Engine, at: [i64; 2], grid: &str, snap_to_grid: bool) -> Value {

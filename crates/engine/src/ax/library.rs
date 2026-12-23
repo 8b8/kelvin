@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+use crate::geom::box2::Box2I;
 use crate::library::search::{FootprintFilter, SearchHit, search as library_search};
 use crate::library::tables::LibraryScopeName;
 use crate::library::{LibraryError, LibraryKind, LibraryManager, split_lib_id};
@@ -12,7 +13,7 @@ use crate::sch::lib_symbol::{LibItem, Pin, PinOrientation};
 use crate::sch::pin_type_token;
 
 use super::error::{AxError, Fault};
-use super::find::Glob;
+use super::find::{Glob, hull};
 use super::{mm, sch_mm, toon};
 
 pub const SYMBOL_CARD_BYTES: usize = 3700;
@@ -361,22 +362,10 @@ pub fn footprint_card(manager: &LibraryManager, lib_id: &str) -> Result<Footprin
     }
     let total = grouped.len();
     grouped.truncate(MAX_PAD_ROWS);
-    let mut bounds: Option<crate::geom::box2::Box2I> = None;
-    let mut grow = |item: crate::geom::box2::Box2I| match bounds.as_mut() {
-        Some(held) => {
-            held.merge(&item);
-        }
-        None => bounds = Some(item),
-    };
-    for pad in &footprint.pads {
-        grow(pad_bbox(pad, 0));
-    }
     let court = courtyard(&footprint, if footprint.layer == crate::pcb::layer::B_CU { B_CRTYD } else { F_CRTYD });
     let court_box = (court.outline_count() > 0).then(|| court.bbox(0));
-    if let Some(item) = court_box {
-        grow(item);
-    }
-    let size = |item: Option<crate::geom::box2::Box2I>| item.map_or([0.0, 0.0], |item| [mm(item.width()), mm(item.height())]);
+    let bounds = hull(footprint.pads.iter().map(|pad| pad_bbox(pad, 0)).chain(court_box));
+    let size = |item: Option<Box2I>| item.map_or([0.0, 0.0], |item| [mm(item.width()), mm(item.height())]);
     let notes: Vec<String> = footprint
         .drawings
         .iter()
@@ -552,11 +541,7 @@ pub fn libraries_page(
             }
             let mut entry = LibRow { name: row.nickname.clone(), kind: kind.name(), count: None, unread: None };
             if counts {
-                let count = match kind {
-                    LibraryKind::Symbol => manager.symbol_library(&row.nickname).map(|library| library.infos.len()),
-                    LibraryKind::Footprint => manager.footprint_library(&row.nickname).map(|library| library.infos.len()),
-                };
-                match count {
+                match with_names(manager, kind, &row.nickname, |names| names.count()) {
                     Ok(n) => entry.count = Some(n),
                     Err(error) => entry.unread = Some(error.to_string()),
                 }
@@ -588,18 +573,19 @@ pub(super) fn smd_name(prefix: &str, token: &str) -> String {
     }
 }
 
-pub(super) fn symbol_exists(manager: &LibraryManager, lib_id: &str) -> bool {
-    match split_lib_id(lib_id) {
-        Ok((nickname, name)) => manager.symbol_library(nickname).is_ok_and(|library| library.infos.iter().any(|info| info.name == name)),
-        Err(_) => false,
+fn with_names<T>(manager: &LibraryManager, kind: LibraryKind, nickname: &str, read: impl FnOnce(&mut dyn Iterator<Item = &str>) -> T) -> Result<T, LibraryError> {
+    match kind {
+        LibraryKind::Symbol => manager.symbol_library(nickname).map(|library| read(&mut library.infos.iter().map(|info| info.name.as_str()))),
+        LibraryKind::Footprint => manager.footprint_library(nickname).map(|library| read(&mut library.infos.iter().map(|info| info.name.as_str()))),
     }
 }
 
+pub(super) fn exists(manager: &LibraryManager, kind: LibraryKind, lib_id: &str) -> bool {
+    split_lib_id(lib_id).is_ok_and(|(nickname, name)| with_names(manager, kind, nickname, |mut names| Iterator::any(&mut names, |held| held == name)).unwrap_or(false))
+}
+
 pub(super) fn footprint_exists(manager: &LibraryManager, lib_id: &str) -> bool {
-    match split_lib_id(lib_id) {
-        Ok((nickname, name)) => manager.footprint_library(nickname).is_ok_and(|library| library.infos.iter().any(|info| info.name == name)),
-        Err(_) => false,
-    }
+    exists(manager, LibraryKind::Footprint, lib_id)
 }
 
 fn closest(manager: &LibraryManager, kind: LibraryKind, text: &str) -> Vec<String> {
@@ -647,12 +633,7 @@ fn rank_near<'a, T>(items: impl Iterator<Item = (&'a str, T)>, wanted: &str) -> 
 }
 
 fn closest_in_library(manager: &LibraryManager, kind: LibraryKind, nickname: &str, wanted: &str) -> Vec<String> {
-    let id = |name: &str| format!("{nickname}:{name}");
-    match kind {
-        LibraryKind::Symbol => manager.symbol_library(nickname).map(|library| rank_near(library.infos.iter().map(|info| (info.name.as_str(), info.name.as_str())), wanted).into_iter().map(id).collect::<Vec<String>>()),
-        LibraryKind::Footprint => manager.footprint_library(nickname).map(|library| rank_near(library.infos.iter().map(|info| (info.name.as_str(), info.name.as_str())), wanted).into_iter().map(id).collect::<Vec<String>>()),
-    }
-    .unwrap_or_default()
+    with_names(manager, kind, nickname, |names| rank_near(names.map(|name| (name, format!("{nickname}:{name}"))), wanted)).unwrap_or_default()
 }
 
 fn shortened(text: &str) -> Option<&str> {
@@ -725,7 +706,7 @@ pub(super) fn alternatives(manager: &LibraryManager, symbol: &str, footprint: &s
         "Switch:SW_Push" => Some(("Switch:SW_Push_Dual", "two contacts; the need does not ask for them")),
         _ => None,
     };
-    if let Some((id, reason)) = other.filter(|(id, _)| symbol_exists(manager, id)) {
+    if let Some((id, reason)) = other.filter(|(id, _)| exists(manager, LibraryKind::Symbol, id)) {
         found.push(Alternative { symbol: id.to_owned(), footprint: footprint.to_owned(), reason: reason.to_owned() });
     }
     found.truncate(MAX_ALTERNATIVES);

@@ -270,8 +270,7 @@ impl Session {
                         }
                         if let Some(aside) = &self.aside {
                             if self.clock.stopped() {
-                                let failure = Failure::new("cancelled", &self.file, "the run was stopped before it finished", "run it again");
-                                self.abandon(failure);
+                                self.abandon(cancelled(&self.file, "run it again"));
                                 continue;
                             }
                             let done = aside.wait(deadline.saturating_duration_since(Instant::now()));
@@ -304,9 +303,7 @@ impl Session {
                 }
                 Event::Quiet => {
                     if frame.clock.over_by(GRACE) {
-                        frame.guest.abandon();
-                        let failure = sandbox::timed_out(&frame.clock, &frame.file);
-                        self.end(engine, Err(failure));
+                        self.time_out(engine);
                     }
                 }
                 Event::Done(result) => self.end(engine, result),
@@ -333,7 +330,7 @@ impl Session {
 
     pub fn cancel(mut self, engine: &mut Engine) -> Outcome {
         if self.result.is_none() {
-            self.abandon(Failure::new("cancelled", &self.file.clone(), "the run was stopped before it finished", "run it again"));
+            self.abandon(cancelled(&self.file, "run it again"));
         }
         self.finish(engine)
     }
@@ -343,10 +340,7 @@ impl Session {
             Some(result) => result,
             None => return self.cancel(engine),
         };
-        let result = result.and_then(|text| match text.as_str() {
-            "" => Ok(None),
-            text => serde_json::from_str(text).map(Some).map_err(|error| Failure::new("unreadable result", &self.file, error.to_string(), "return plain data")),
-        });
+        let result = result.and_then(|text| returned(&text, &self.file));
         let taken_back = result.is_ok() && self.state.outputs.build_failure.is_some();
         let result = result.and_then(|value| {
             if !taken_back && self.mode != Mode::Preview && self.state.for_agent() {
@@ -471,12 +465,10 @@ impl Session {
         frame.clock.add_host(sent.elapsed());
         if frame.clock.must_stop() || self.clock.must_interrupt() {
             if frame.clock.over().is_some() || self.clock.over() == Some(Over::Total) {
-                frame.guest.abandon();
-                let failure = sandbox::timed_out(&frame.clock, &frame.file);
-                return self.end(engine, Err(failure));
+                return self.time_out(engine);
             }
             let file = frame.file.clone();
-            return self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", "run the plugin again to start over"));
+            return self.abandon(cancelled(&file, "run the plugin again to start over"));
         }
         let frame_clock = frame.clock.clone();
         self.state.clock = frame_clock.clone();
@@ -500,25 +492,23 @@ impl Session {
             }
         }));
         state.datasheets.fetched = None;
-        let cancelled = interrupted.load(Ordering::Relaxed);
+        let interrupted = interrupted.load(Ordering::Relaxed);
         engine.set_interrupt(None);
         self.state.interrupt = None;
         frame.clock.add_host(started.elapsed());
-        if !cancelled {
+        if !interrupted {
             frame.clock.allow_to_report();
             self.clock.allow_to_report();
         }
-        let stopped = cancelled || frame.clock.must_stop() || self.clock.must_interrupt();
+        let stopped = interrupted || frame.clock.must_stop() || self.clock.must_interrupt();
         let timed = frame.clock.over().is_some() || self.clock.over() == Some(Over::Total);
         match reply {
             Ok(Ok(Ok(_))) | Ok(Err(_)) if stopped && op != "plugin" => {
                 if timed {
-                    frame.guest.abandon();
-                    let failure = sandbox::timed_out(&frame.clock, &frame.file);
-                    self.end(engine, Err(failure));
+                    self.time_out(engine);
                 } else {
                     let file = frame.file.clone();
-                    self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", "run the plugin again to start over"));
+                    self.abandon(cancelled(&file, "run the plugin again to start over"));
                 }
             }
             Ok(Ok(Ok(value))) => frame.guest.reply(json!({ "ok": value }).to_string()),
@@ -534,6 +524,13 @@ impl Session {
                 ));
             }
         }
+    }
+
+    fn time_out(&mut self, engine: &mut Engine) {
+        let frame = self.frames.last_mut().expect("a running session has a script");
+        frame.guest.abandon();
+        let failure = sandbox::timed_out(&frame.clock, &frame.file);
+        self.end(engine, Err(failure));
     }
 
     fn abandon(&mut self, failure: Failure) {
@@ -555,10 +552,7 @@ impl Session {
         self.state.marks = outer.marks;
         let inner_reports = std::mem::take(&mut self.state.reports);
         self.state.reports = outer.reports;
-        let value = result.and_then(|text| match text.as_str() {
-            "" => Ok(Value::Null),
-            text => serde_json::from_str(text).map_err(|error| Failure::new("unreadable result", &frame.file, error.to_string(), "return plain data")),
-        });
+        let value = result.and_then(|text| returned(&text, &frame.file)).map(Option::unwrap_or_default);
         if value.is_ok() {
             self.state.reports.extend(inner_reports);
         }
@@ -573,6 +567,17 @@ impl Session {
         parent.clock.add_host(outer.asked.elapsed().saturating_sub(frame.clock.script()));
         parent.guest.reply(reply.to_string());
     }
+}
+
+fn cancelled(file: &str, next: &str) -> Failure {
+    Failure::new("cancelled", file, "the run was stopped before it finished", next)
+}
+
+fn returned(text: &str, file: &str) -> Result<Option<Value>, Failure> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    serde_json::from_str(text).map(Some).map_err(|error| Failure::new("unreadable result", file, error.to_string(), "return plain data"))
 }
 
 fn engine_free(op: &str) -> bool {

@@ -10,9 +10,9 @@ use crate::pcb::track::BoardTrack;
 
 use super::Engine;
 use super::pcb_tests::call;
-use super::route_critic_tests::{drc, on_disk};
+use super::route_critic_tests::{added, drc, on_disk};
 
-struct Rng(u64);
+pub(super) struct Rng(pub u64);
 
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -22,7 +22,7 @@ impl Rng {
         self.0
     }
 
-    fn below(&mut self, n: u64) -> u64 {
+    pub(super) fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
 }
@@ -121,14 +121,6 @@ fn vias_on_solder_pads(board: &Board, new: &dyn Fn(&Kiid) -> bool) -> Vec<String
         }
     }
     found
-}
-
-fn added(before: &BTreeMap<String, usize>, after: &BTreeMap<String, usize>) -> Vec<String> {
-    after
-        .iter()
-        .filter(|&(code, &count)| code != "UnconnectedItems" && count > before.get(code).copied().unwrap_or(0))
-        .map(|(code, &count)| format!("{code} +{}", count - before.get(code).copied().unwrap_or(0)))
-        .collect()
 }
 
 fn range() -> std::ops::Range<u64> {

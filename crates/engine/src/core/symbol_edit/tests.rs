@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::super::{Call, Engine};
 use crate::sch::lib_symbol::{LibItem, PinOrientation};
 
-fn project(name: &str) -> PathBuf {
+pub(super) fn project(name: &str) -> PathBuf {
     let dir = crate::test_ref::scratch(&format!("symbol-edit-{name}"));
     std::fs::write(dir.join("t.kicad_pro"), "{\n  \"meta\": {\n    \"filename\": \"t.kicad_pro\",\n    \"version\": 3\n  }\n}\n").unwrap();
     std::fs::write(

@@ -1,9 +1,14 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+
+#[path = "common/folder.rs"]
+mod folder;
+
+use folder::folder;
 
 struct Client {
     child: Child,
@@ -212,8 +217,7 @@ fn mm(nanometres: i64) -> String {
 #[test]
 fn a_session_below_level_all_starts_no_simulator() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider");
-    let dir = std::env::temp_dir().join(format!("kelvin-mcp-sim-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = folder("mcp-sim");
     for name in ["sim-divider.kicad_pro", "sim-divider.kicad_sch"] {
         std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
     }
@@ -235,11 +239,15 @@ fn a_session_below_level_all_starts_no_simulator() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+fn leveled(dir: &Path, level: Option<&str>, args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
+    command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).env("KICAD_CONFIG_HOME", dir.join("config")).current_dir(dir);
+    command.args(args).output().unwrap()
+}
+
 #[test]
 fn a_shell_under_a_lower_level_runs_no_jobset_that_starts_a_program() {
-    let dir = std::env::temp_dir().join(format!("kelvin-mcp-jobset-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = folder("mcp-jobset");
     std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
     let jobs = json!([
         { "id": "copy", "type": "special_copyfiles", "description": "", "settings": { "source": "t.kicad_pro" } },
@@ -247,11 +255,7 @@ fn a_shell_under_a_lower_level_runs_no_jobset_that_starts_a_program() {
     ]);
     let outputs = json!([{ "id": "dest", "type": "folder", "description": "", "only": [], "settings": { "output_path": "out/" } }]);
     std::fs::write(dir.join("t.kicad_jobset"), json!({ "jobs": jobs, "meta": { "version": 1 }, "outputs": outputs }).to_string()).unwrap();
-    let run = |level: Option<&str>| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
-        command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).current_dir(&dir);
-        command.args(["jobset", "run", "-f", "t.kicad_jobset", "t.kicad_pro"]).output().unwrap()
-    };
+    let run = |level| leveled(&dir, level, &["jobset", "run", "-f", "t.kicad_jobset", "t.kicad_pro"]);
     let refused = run(Some("project"));
     assert!(String::from_utf8_lossy(&refused.stderr).contains("needs level all") && !refused.status.success(), "{refused:?}");
     assert!(!dir.join("shell-ran").exists() && !dir.join("out").exists(), "no job of a refused jobset runs");
@@ -263,15 +267,9 @@ fn a_shell_under_a_lower_level_runs_no_jobset_that_starts_a_program() {
 
 #[test]
 fn a_shell_under_a_lower_level_starts_no_python_plugin() {
-    let dir = std::env::temp_dir().join(format!("kelvin-mcp-python-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = folder("mcp-python");
     let marker = dir.join("python-ran");
-    let kelvin = |level: Option<&str>, args: &[&str]| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
-        command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).env("KICAD_CONFIG_HOME", dir.join("config")).current_dir(&dir);
-        command.args(args).output().unwrap()
-    };
+    let kelvin = |level, args: &[&str]| leveled(&dir, level, args);
     let scaffolded = kelvin(None, &["plugin", "scaffold", "mine", "--python"]);
     let said = String::from_utf8_lossy(&scaffolded.stdout);
     let made = said.lines().next().and_then(|line| line.strip_prefix("created ")).unwrap();
@@ -292,14 +290,8 @@ fn a_shell_under_a_lower_level_starts_no_python_plugin() {
 
 #[test]
 fn a_shell_under_a_lower_level_records_no_trust_for_a_python_plugin() {
-    let dir = std::env::temp_dir().join(format!("kelvin-mcp-trust-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let kelvin = |level: Option<&str>, args: &[&str]| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
-        command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).env("KICAD_CONFIG_HOME", dir.join("config")).current_dir(&dir);
-        command.args(args).output().unwrap()
-    };
+    let dir = folder("mcp-trust");
+    let kelvin = |level, args: &[&str]| leveled(&dir, level, args);
     assert!(kelvin(None, &["plugin", "scaffold", "theirs", "--dir", ".", "--python"]).status.success());
     std::fs::write(dir.join("t.kicad_pcb"), "(kicad_pcb (version 20241229) (generator \"pcbnew\") (footprint \"R\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"R1\" (at 0 0) (layer \"F.SilkS\"))))\n").unwrap();
     let refused = kelvin(Some("project"), &["plugin", "trust", "theirs"]);
@@ -313,8 +305,7 @@ fn a_shell_under_a_lower_level_records_no_trust_for_a_python_plugin() {
 
 #[test]
 fn a_retry_cannot_change_the_request_or_claim_an_undone_save() {
-    let dir = std::env::temp_dir().join(format!("kelvin-key-retry-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
+    let dir = folder("key-retry");
     let board = dir.join("retry.kicad_pcb");
     std::fs::write(&board, r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user)))"#).unwrap();
     let mut client = Client::start_with(&board, &[], &[]);

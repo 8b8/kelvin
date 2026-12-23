@@ -1,11 +1,11 @@
 use serde_json::{Value, json};
 
+use super::sheet_fixture_tests::{FONT, write_sheet};
 use super::{Call, Engine};
 
 const ROOT: &str = "ffffffff-0000-4000-8000-0000000000ff";
 const CHILD: &str = "ffffffff-0000-4000-8000-0000000000ee";
 const SHEET_ITEM: &str = "ffffffff-0000-4000-8000-000000000010";
-const FONT: &str = "(effects (font (size 1.27 1.27)))";
 
 fn id(n: u32) -> String {
     format!("ffffffff-0000-4000-8000-{n:012x}")
@@ -62,25 +62,9 @@ fn project(name: &str) -> Engine {
         wire(50.8, 135.89, 76.2, 135.89, 0xb),
         tag("global_label", "SDA", Some("input"), 63.5, 46.99, 0, 0xc),
         tag("global_label", "SCL", Some("input"), 63.5, 135.89, 0, 0xd),
-        format!(
-            "(sheet (at 101.6 50.8) (size 25.4 12.7) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) \
-             (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid \"{SHEET_ITEM}\") \
-             (property \"Sheetname\" \"S\" (at 101.6 50.0884 0) (effects (font (size 1.27 1.27)) (justify left bottom))) \
-             (property \"Sheetfile\" \"s.kicad_sch\" (at 101.6 64.0846 0) (effects (font (size 1.27 1.27)) (justify left top))) \
-             (pin \"SDA\" input (at 101.6 54.61 180) (uuid \"{}\") (effects (font (size 1.27 1.27)) (justify left))) \
-             (instances (project \"t\" (path \"/{ROOT}\" (page \"2\")))))",
-            id(0x11)
-        ),
+        sheet_item(SHEET_ITEM, "S", "2", 50.8, &id(0x11), 54.61),
     ];
-    std::fs::write(
-        dir.join("t.kicad_sch"),
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{ROOT}\") \
-             (paper \"A4\") (lib_symbols {libs}) {} (embedded_fonts no))\n",
-            root_items.join(" ")
-        ),
-    )
-    .unwrap();
+    write_sheet(&dir.join("t.kicad_sch"), ROOT, &libs, &root_items.join(" "));
     let child_path = format!("/{ROOT}/{SHEET_ITEM}");
     let child_items = [
         placed("R", 0x20, "R3", 50.8, 50.8, &child_path, &[(1, 0x21), (2, 0x22)]),
@@ -100,15 +84,7 @@ fn project(name: &str) -> Engine {
         wire(50.8, 130.81, 101.6, 130.81, 0x4a),
         format!("(junction (at 101.6 97.79) (diameter 0) (color 0 0 0 0) (uuid \"{}\"))", id(0x45)),
     ];
-    std::fs::write(
-        dir.join("s.kicad_sch"),
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{CHILD}\") \
-             (paper \"A4\") (lib_symbols {libs}) {} (embedded_fonts no))\n",
-            child_items.join(" ")
-        ),
-    )
-    .unwrap();
+    write_sheet(&dir.join("s.kicad_sch"), CHILD, &libs, &child_items.join(" "));
     Engine::open(&dir.join("t.kicad_sch")).unwrap()
 }
 
@@ -209,15 +185,7 @@ fn project_two_instances() -> Engine {
         sheet_item(SHEET_A, "S", "2", 50.8, &id(0x51), 54.61),
         sheet_item(SHEET_B, "T", "3", 76.2, &id(0x53), 85.09),
     ];
-    std::fs::write(
-        dir.join("t.kicad_sch"),
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{ROOT}\") \
-             (paper \"A4\") (lib_symbols {libs}) {} (embedded_fonts no))\n",
-            root_items.join(" ")
-        ),
-    )
-    .unwrap();
+    write_sheet(&dir.join("t.kicad_sch"), ROOT, &libs, &root_items.join(" "));
     let child_path = format!("/{ROOT}/{SHEET_A}");
     let child_items = [
         placed("R", 0x60, "R3", 50.8, 50.8, &child_path, &[(1, 0x61), (2, 0x62)]),
@@ -227,15 +195,7 @@ fn project_two_instances() -> Engine {
         tag("hierarchical_label", "SDA", Some("output"), 63.5, 46.99, 0, 0x66),
         tag("label", "SDA", None, 69.85, 46.99, 0, 0x67),
     ];
-    std::fs::write(
-        dir.join("s.kicad_sch"),
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{CHILD}\") \
-             (paper \"A4\") (lib_symbols {libs}) {} (embedded_fonts no))\n",
-            child_items.join(" ")
-        ),
-    )
-    .unwrap();
+    write_sheet(&dir.join("s.kicad_sch"), CHILD, &libs, &child_items.join(" "));
     Engine::open(&dir.join("t.kicad_sch")).unwrap()
 }
 

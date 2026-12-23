@@ -24,6 +24,12 @@ pub fn scratch(name: &str) -> PathBuf {
 }
 
 #[cfg(test)]
+pub(crate) fn write_plugin(dir: &Path, manifest: &str, entry: &str, source: &str) {
+    std::fs::write(dir.join("kelvin-plugin.toml"), manifest).unwrap();
+    std::fs::write(dir.join(entry), source).unwrap();
+}
+
+#[cfg(test)]
 fn scratch_root() -> &'static Path {
     static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     unsafe extern "C" {

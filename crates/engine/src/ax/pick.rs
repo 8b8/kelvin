@@ -1,6 +1,6 @@
 use crate::library::{LibraryKind, LibraryManager};
 
-use super::library::{Pick, alternatives, find_footprint, footprint_exists, metric_of, miss, search_names, smd_name, symbol_exists};
+use super::library::{Pick, alternatives, exists, find_footprint, footprint_exists, metric_of, miss, search_names, smd_name};
 use super::{AxError, Fault};
 
 const PACKAGES: [&str; 26] = [
@@ -236,7 +236,7 @@ pub fn pick(manager: &LibraryManager, text: &str) -> Result<Pick, AxError> {
         },
     };
     let Made { symbol, footprint, used, assumed } = found;
-    if !symbol_exists(manager, &symbol) {
+    if !exists(manager, LibraryKind::Symbol, &symbol) {
         return Err(miss(manager, "symbol", &symbol, LibraryKind::Symbol, symbol.rsplit(':').next().unwrap_or(&symbol)));
     }
     if !footprint.is_empty() && !footprint_exists(manager, &footprint) {

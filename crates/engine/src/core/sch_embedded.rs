@@ -10,6 +10,7 @@ use crate::sch::embedded::{EmbeddedFile, EmbeddedFileType};
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
+use super::design::Design;
 use super::pcb_embedded::type_of_extension;
 use super::{CommandError, Engine};
 
@@ -67,22 +68,31 @@ fn add_embedded_file(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     embed_schematic_file(commit, args.text("file")).map(|_| ())
 }
 
-pub(super) fn embed_schematic_file(commit: &mut Commit, file: &str) -> Result<String, CommandError> {
-    if commit.design().schematic.is_none() {
-        return Err(CommandError::Refused("the design has no schematic".to_string()));
-    }
-    let given = Path::new(file);
-    let path = if given.is_absolute() { given.to_path_buf() } else { commit.design().dir.join(given) };
+pub(super) fn read_embedded_file(design: &Design, file: &str) -> Result<EmbeddedFile, CommandError> {
+    let path = design.dir.join(file);
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .ok_or_else(|| CommandError::argument("file", "the path has no file name".to_string()))?;
     let data = std::fs::read(&path).map_err(|error| CommandError::Refused(format!("{}: {error}", path.display())))?;
     let (compressed_encoded_data, data_hash) = compress_and_encode(&data);
-    let embedded = EmbeddedFile { kind: file_type(&name), name: name.clone(), compressed_encoded_data, data_hash };
-    let key = name.clone();
+    Ok(EmbeddedFile { kind: file_type(&name), name, compressed_encoded_data, data_hash })
+}
+
+pub(super) fn extract(file: &EmbeddedFile, path: &Path) -> Result<(), String> {
+    let (data, _) = decompress_and_decode(&file.compressed_encoded_data, &file.data_hash, true)
+        .ok_or_else(|| format!("The embedded file '{}' does not decompress.", file.name))?;
+    crate::atomic_file::write(path, &data).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+pub(super) fn embed_schematic_file(commit: &mut Commit, file: &str) -> Result<String, CommandError> {
+    if commit.design().schematic.is_none() {
+        return Err(CommandError::Refused("the design has no schematic".to_string()));
+    }
+    let embedded = read_embedded_file(commit.design(), file)?;
+    let name = embedded.name.clone();
     commit.edit_schematic_embedded_files(|files, _| {
-        files.0.entry(key).or_insert(embedded);
+        files.0.entry(embedded.name.clone()).or_insert(embedded);
     });
     Ok(name)
 }
@@ -102,8 +112,6 @@ impl Engine {
     pub fn extract_schematic_embedded_file(&self, name: &str, path: &Path) -> Result<(), String> {
         let schematic = self.design.schematic.as_ref().ok_or("The design has no schematic.")?;
         let file = schematic.embedded_files.0.get(name).ok_or_else(|| format!("The schematic has no embedded file '{name}'."))?;
-        let (data, _) = decompress_and_decode(&file.compressed_encoded_data, &file.data_hash, true)
-            .ok_or_else(|| format!("The embedded file '{name}' does not decompress."))?;
-        crate::atomic_file::write(path, &data).map_err(|error| format!("{}: {error}", path.display()))
+        extract(file, path)
     }
 }

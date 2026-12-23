@@ -91,7 +91,7 @@ pub(super) fn drc(path: &Path) -> BTreeMap<String, usize> {
     found
 }
 
-fn added(before: &BTreeMap<String, usize>, after: &BTreeMap<String, usize>) -> Vec<String> {
+pub(super) fn added(before: &BTreeMap<String, usize>, after: &BTreeMap<String, usize>) -> Vec<String> {
     after
         .iter()
         .filter(|&(code, &count)| code != "UnconnectedItems" && count > before.get(code).copied().unwrap_or(0))
