@@ -102,6 +102,7 @@ The app answers more names than `tools/list` shows. They are part of the wire, a
 - A run ends after 300 s at the most, at 2 GiB of memory, when the call is cancelled, and when the agent disconnects.
 - `ngspice` cannot be given. The other simulator queries are refused, as before.
 - A model that opens a file while the circuit runs, such as `filesource`, does not work.
+- The circuit is the one a save would write. In a sheet from an older KiCad the parts can come in another order until it is saved.
 - Where the operating system cannot lock the process, the call is refused and says so.
 
 The attached MCP client sends a `do {setup}` patch as data to `execute`. The app reviews it like any other script. An attached save still needs the app's approval and the usual checks. Standalone automatic approval of exact settings does not apply.
