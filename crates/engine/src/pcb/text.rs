@@ -342,20 +342,12 @@ impl Parser<'_> {
         let cache_text = self.text();
         let angle = EdaAngle(self.parse_double("render cache angle")?);
         let mut glyphs = Vec::new();
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             if !self.is("polygon") {
                 return Err(self.lx.expecting("polygon"));
             }
             let mut polygon = Vec::new();
-            while self.next()? != Tok::Right {
-                if self.lx.cur_tok() != Tok::Left {
-                    return Err(self.lx.expecting("("));
-                }
-                self.next()?;
+            while self.next_list()? {
                 if !self.is("pts") {
                     return Err(self.lx.expecting("pts"));
                 }
@@ -420,10 +412,7 @@ impl Parser<'_> {
                     }
                     text.base.visible = !hide;
                 }
-                "locked" => {
-                    text.locked = self.parse_bool()?;
-                    self.need_right()?;
-                }
+                "locked" => text.locked = self.closing(Self::parse_bool)?,
                 "unlocked" => {
                     if frame.is_none() {
                         return Err(self.lx.expecting("layer, effects, locked, render_cache or tstamp"));

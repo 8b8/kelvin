@@ -128,6 +128,15 @@ pub enum SchItem {
 }
 
 impl SchItem {
+    pub(super) fn has_child(&self, uuid: Kiid) -> bool {
+        match self {
+            SchItem::Symbol(symbol) => symbol.pins.iter().any(|pin| pin.uuid == uuid),
+            SchItem::Sheet(sheet) => sheet.pins.iter().any(|pin| pin.uuid == uuid),
+            SchItem::Table(table) => table.cells.iter().any(|cell| cell.uuid == uuid),
+            _ => false,
+        }
+    }
+
     pub fn uuid(&self) -> Kiid {
         match self {
             SchItem::Symbol(item) => item.uuid,

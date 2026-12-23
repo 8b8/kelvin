@@ -688,10 +688,7 @@ impl ConnectivityAlgo {
             })
             .collect();
         *serial += roots.len() as u64;
-        let mut order: Vec<usize> = (0..clusters.len()).collect();
-        stl_sort::sort_by(&mut order, |&a, &b| clusters[a].origin_net() < clusters[b].origin_net());
-        let mut slots: Vec<Option<CnCluster>> = clusters.into_iter().map(Some).collect();
-        order.into_iter().map(|i| slots[i].take().expect("each cluster once")).collect()
+        in_net_order(clusters)
     }
 
     pub fn unsettle(&mut self) {
@@ -808,10 +805,7 @@ impl ConnectivityAlgo {
             })
             .collect();
         self.next_cluster_serial += roots.len() as u64;
-        let mut order: Vec<usize> = (0..clusters.len()).collect();
-        stl_sort::sort_by(&mut order, |&a, &b| clusters[a].origin_net() < clusters[b].origin_net());
-        let mut slots: Vec<Option<CnCluster>> = clusters.into_iter().map(Some).collect();
-        order.into_iter().map(|i| slots[i].take().expect("each cluster once")).collect()
+        in_net_order(clusters)
     }
 
     fn propagate_connections(&mut self, board: &mut impl NetTarget) {
@@ -970,4 +964,11 @@ fn check_zone_zone_connection(a: &CnItem, b: &CnItem) -> bool {
         }
     }
     false
+}
+
+fn in_net_order(clusters: Vec<CnCluster>) -> Vec<CnCluster> {
+    let mut order: Vec<usize> = (0..clusters.len()).collect();
+    stl_sort::sort_by(&mut order, |&a, &b| clusters[a].origin_net() < clusters[b].origin_net());
+    let mut slots: Vec<Option<CnCluster>> = clusters.into_iter().map(Some).collect();
+    order.into_iter().map(|i| slots[i].take().expect("each cluster once")).collect()
 }

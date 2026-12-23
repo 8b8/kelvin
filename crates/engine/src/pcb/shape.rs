@@ -104,11 +104,7 @@ impl Stroke {
 
 impl Parser<'_> {
     pub fn parse_stroke(&mut self, stroke: &mut Stroke) -> Result<()> {
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             if self.is("width") {
                 stroke.width = ki_round(self.parse_double("stroke width")? * super::units::IU_PER_MM);
                 self.need_right()?;
@@ -588,11 +584,9 @@ impl Parser<'_> {
         if !self.is(first) {
             return Err(self.lx.expecting(first));
         }
-        let a = self.parse_xy_values()?;
-        self.need_right()?;
+        let a = self.closing(Self::parse_xy_values)?;
         self.need_keyword(second)?;
-        let b = self.parse_xy_values()?;
-        self.need_right()?;
+        let b = self.closing(Self::parse_xy_values)?;
         Ok((a, b))
     }
 
@@ -631,14 +625,11 @@ impl Parser<'_> {
                     if !self.is("start") {
                         return Err(self.lx.expecting("start"));
                     }
-                    let start = self.parse_xy_values()?;
-                    self.need_right()?;
+                    let start = self.closing(Self::parse_xy_values)?;
                     self.need_keyword("mid")?;
-                    let mid = self.parse_xy_values()?;
-                    self.need_right()?;
+                    let mid = self.closing(Self::parse_xy_values)?;
                     self.need_keyword("end")?;
-                    let end = self.parse_xy_values()?;
-                    self.need_right()?;
+                    let end = self.closing(Self::parse_xy_values)?;
                     shape.base.set_arc_geometry(start, mid, end);
                 }
             }
@@ -686,11 +677,7 @@ impl Parser<'_> {
         }
 
         let mut found_fill = false;
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             let token = self.keyword();
             match token.as_str() {
                 "angle" => {
@@ -706,14 +693,8 @@ impl Parser<'_> {
                     let set = self.parse_board_item_layers_as_mask()?;
                     shape.set_layer_set(set);
                 }
-                "solder_mask_margin" => {
-                    shape.local_solder_mask_margin = Some(self.parse_board_units("local solder mask margin value")?);
-                    self.need_right()?;
-                }
-                "width" => {
-                    stroke.width = self.parse_board_units("width")?;
-                    self.need_right()?;
-                }
+                "solder_mask_margin" => shape.local_solder_mask_margin = Some(self.closing(|p| p.parse_board_units("local solder mask margin value"))?),
+                "width" => stroke.width = self.closing(|p| p.parse_board_units("width"))?,
                 "radius" => {
                     let radius = self.parse_board_units("corner radius")?;
                     shape.base.set_corner_radius(radius);

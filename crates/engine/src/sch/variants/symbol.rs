@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 eeschema/sch_symbol.cpp (Get/SetDNP, Get/SetExcludedFromBOM, …Sim, …Board, …PosFiles,
-// GetFieldText, SetFieldText, SetValueFieldText, GetVariant, AddVariant, DeleteVariant, RenameVariant, CopyVariant)
+// GetFieldText, SetFieldText, SetValueFieldText, GetVariant, AddVariant)
 // and eeschema/sch_sheet_path.cpp (SCH_SYMBOL_VARIANT::InitializeAttributes, HasDifferentials).
 
-use super::Attribute;
+use super::{Attribute, Variants, set_variant_attribute, set_variant_field_text};
 use crate::sch::common::KiidPath;
 use crate::sch::field::FieldId;
-use crate::sch::symbol::{Symbol, SymbolInstance, Variant};
+use crate::sch::symbol::{Symbol, Variant};
 
 impl Symbol {
     fn base_attribute(&self, attribute: Attribute) -> bool {
@@ -28,8 +28,8 @@ impl Symbol {
         }
     }
 
-    fn instance_mut(&mut self, path: &KiidPath) -> Option<&mut SymbolInstance> {
-        self.instances.iter_mut().find(|instance| &instance.path == path)
+    pub(super) fn variants_mut(&mut self, path: &KiidPath) -> Option<&mut Variants> {
+        self.instances.iter_mut().find(|instance| &instance.path == path).map(|instance| &mut instance.variants)
     }
 
     pub fn new_variant(&self, name: &str) -> Variant {
@@ -51,15 +51,9 @@ impl Symbol {
             self.set_base_attribute(attribute, enable);
             return true;
         };
-        let base = self.base_attribute(attribute);
-        let mut created = self.new_variant(variant);
-        created.set(attribute, enable);
-        let Some(instance) = self.instance_mut(path) else { return false };
-        if let Some(existing) = instance.variants.get_mut(variant) {
-            existing.set(attribute, enable);
-        } else if enable != base {
-            instance.variants.insert(variant.to_string(), created);
-        }
+        let base = self.new_variant(variant);
+        let Some(variants) = self.variants_mut(path) else { return false };
+        set_variant_attribute(variants, base, attribute, enable);
         true
     }
 
@@ -85,18 +79,9 @@ impl Symbol {
             }
             return true;
         }
-        let mut created = self.new_variant(variant);
-        created.fields.insert(name.to_string(), text.to_string());
-        let Some(instance) = path.and_then(|path| self.instance_mut(path)) else { return false };
-        if let Some(existing) = instance.variants.get_mut(variant) {
-            if text != default_text {
-                existing.fields.insert(name.to_string(), text.to_string());
-            } else {
-                existing.fields.remove(name);
-            }
-        } else if text != default_text {
-            instance.variants.insert(variant.to_string(), created);
-        }
+        let base = self.new_variant(variant);
+        let Some(variants) = path.and_then(|path| self.variants_mut(path)) else { return false };
+        set_variant_field_text(variants, base, name, text, &default_text);
         true
     }
 
@@ -105,28 +90,8 @@ impl Symbol {
     }
 
     pub fn add_variant(&mut self, path: &KiidPath, variant: Variant) {
-        if let Some(instance) = self.instance_mut(path) {
-            instance.variants.entry(variant.name.clone()).or_insert(variant);
+        if let Some(variants) = self.variants_mut(path) {
+            variants.entry(variant.name.clone()).or_insert(variant);
         }
-    }
-
-    pub fn delete_variant(&mut self, path: &KiidPath, name: &str) {
-        if let Some(instance) = self.instance_mut(path) {
-            instance.variants.remove(name);
-        }
-    }
-
-    pub fn rename_variant(&mut self, path: &KiidPath, old: &str, new: &str) {
-        let Some(instance) = self.instance_mut(path) else { return };
-        let Some(mut variant) = instance.variants.remove(old) else { return };
-        variant.name = new.to_string();
-        instance.variants.entry(new.to_string()).or_insert(variant);
-    }
-
-    pub fn copy_variant(&mut self, path: &KiidPath, source: &str, new: &str) {
-        let Some(instance) = self.instance_mut(path) else { return };
-        let Some(mut variant) = instance.variants.get(source).cloned() else { return };
-        variant.name = new.to_string();
-        instance.variants.entry(new.to_string()).or_insert(variant);
     }
 }

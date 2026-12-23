@@ -5,7 +5,7 @@ use crate::geom::box2::Box2I;
 use crate::geom::{V2, V2L};
 
 use super::bounding_box::{DrawingSettings, field_bbox, field_text_pos, pin_draw_orient, symbol_body_bbox, symbol_pin_bbox};
-use super::common::{HAlign, VAlign};
+use super::common::{HAlign, VAlign, flip_h};
 use super::field::Field;
 use super::format::mils_to_iu;
 use super::lib_symbol::{LibItem, LibSymbol, Pin, PinOrientation};
@@ -78,14 +78,6 @@ fn to_h_alignment(x: i32) -> HAlign {
         -1 => HAlign::Left,
         1 => HAlign::Right,
         _ => HAlign::Center,
-    }
-}
-
-fn flipped(align: HAlign) -> HAlign {
-    match align {
-        HAlign::Left => HAlign::Right,
-        HAlign::Right => HAlign::Left,
-        HAlign::Center => HAlign::Center,
     }
 }
 
@@ -290,7 +282,7 @@ impl<'a> Autoplacer<'a> {
     fn justify_field(&self, symbol: &Symbol, field: &mut Field, side: V2) {
         field.text.h_align = to_h_alignment(-side.x);
         if self.is_h_justify_flipped(symbol, field) {
-            field.text.h_align = flipped(field.text.h_align);
+            field.text.h_align = flip_h(field.text.h_align);
         }
         field.text.v_align = VAlign::Center;
     }
