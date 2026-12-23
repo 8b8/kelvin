@@ -157,12 +157,13 @@
         let (first, second) = (pic_programmer("switch-running"), demo("complex_hierarchy", "switch-running"));
         let mut s = State::blank();
         s.install(open::open(&first, s.look(), None).unwrap());
+        let next = open::open(&second, s.look(), None).unwrap();
         let agent = s.agents.door()(1, None);
         let checked = agent.call("check", json!({})).unwrap();
         let summed = agent.call("summary", json!({})).unwrap();
         s.agent_events();
         assert!(s.agents.running.is_some() && s.agents.queued.len() == 1);
-        s.install(open::open(&second, s.look(), None).unwrap());
+        s.install(next);
         assert_eq!(summed.recv().unwrap(), Err(End::Project.words().to_owned()));
         assert_eq!(checked.recv().unwrap(), Err(End::Project.words().to_owned()));
         for project in [first, second] {
@@ -430,7 +431,8 @@
         let project = pic_programmer("forty");
         let mut s = State::blank();
         s.install(open::open(&project, s.look(), None).unwrap());
-        s.agents.seat(1, "Probe");
+        let agent = s.agents.door()(1, None);
+        s.agent_events();
         apply_mode(&mut s);
         let start = u1_x(&s);
         move_step(&mut s);
@@ -448,8 +450,7 @@
         assert_eq!(s.agents.run_card.as_ref().unwrap().steps, 40);
         use crate::shell::keymap::Action;
         s.run(Action::StopAgent);
-        let after_stop = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
-        assert!(after_stop.try_recv().unwrap().unwrap_err().contains("stopped"));
+        assert_eq!(agent.call("edit", json!({})).err(), Some(End::Stopped));
         assert_eq!(u1_x(&s), start + 41_000_000);
         s.run(Action::UndoAgentRun);
         assert_eq!(u1_x(&s), start + 1_000_000);

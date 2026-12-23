@@ -35,7 +35,7 @@ What does not stop: every other command runs to the end, including zone fill and
 
 An agent with a running job ID can send `do {job:"j3", stop:true}` to keep checked work. Add `drop_copper:true` to drop it. See [long jobs and retained results](long-jobs.md).
 
-Attached calls (the app holds the design) cancel differently: the cancel withdraws the proposal the call is waiting on, and the call returns the cancelled error to its caller inside the app. No MCP reply is sent either way.
+Attached calls (the app holds the design) cancel differently: the cancel withdraws the proposal the call is waiting on, and the call returns the cancelled error to its caller inside the app. No MCP reply is sent either way. When the client closes stdin or stops reading, `kelvin mcp --attach` closes its connection to the app at once, which ends the running call; keep stdin open until the last reply has arrived. Without `--attach` the server still answers the requests it has read.
 
 ## The attach wire
 
@@ -100,8 +100,9 @@ The app answers more names than `tools/list` shows. They are part of the wire, a
 
 - Model files are read from the project folder, the KiCad library folders and `SPICE_LIB_DIR`: at most 16 MiB for one file and 64 MiB for one run. A file or folder whose name starts with a dot is not read below those folders; the hidden attribute of the operating system is not checked. Links and files with a second name on the disk (hard links) are not read. A model file from another place must be copied into the project first. When a run fails, the reply can name up to three files that were not read, each with up to 200 characters of its path and the reason. A run that succeeds names none.
 - `timeout` bounds one analysis: 1 to 300 s. Left out, it is 300 s for the queries and 30 s for `kelvin.sim.run`, which has to fit in the 120 s that a script gets in all. When the circuit steps a value through several runs, each run gets the whole `timeout`.
-- The call as a whole ends `timeout` plus 120 s after it begins, and after 300 s at the latest. This covers the hand-over of the schematic, the start of the process, every run and the reply. An answer that comes later is not used. The time that a call waits behind another call does not count, and the process can take a moment more to go away.
-- The process ends when the call is cancelled and when the agent disconnects. This holds for a script, a plugin run and both scripts of a plugin test as well. A call that still waits when its agent disconnects does not begin.
+- The process has `timeout` plus 120 s to answer, and 300 s at the most: that covers its start, every run and its reply. An answer that comes later is not used. Preparing the schematic in the app and delivering the reply to the agent do not count, nor does the time that a call waits behind another call. The process can take a moment more to go away.
+- The process ends when the call is cancelled, when the agent disconnects, and when the person stops the agent, turns AI off, opens another project or starts the practice tour. This holds for a script, a plugin run and both scripts of a plugin test as well, whichever tab is shown. A call that still waits then does not begin.
+- In a view where a script runs on the window's own thread (any view but the board and the schematic), `kelvin.sim.run` is refused and the reply says to open the board or the schematic. The queries work in every view.
 - Memory is 2 GiB, and what counts differs. Windows refuses the process more committed memory. Linux refuses it more data memory (`RLIMIT_DATA`: heap and private writable mappings); the program, its libraries and shared mappings do not count, so the total can be higher. macOS has no such limit for one process: Kelvin reads its memory about 50 times a second and ends it above 2 GiB, so for a moment it can hold more.
 - `ngspice` cannot be given. The other simulator queries are refused, as before.
 - A model that opens a file while the circuit runs, such as `filesource`, does not work.
