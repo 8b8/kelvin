@@ -1,4 +1,4 @@
-// Port of KiCad 10.0.8 pcbnew/tools/pcb_grid_helper.cpp (AlignToSegment, AlignToArc, GetItemGrid, GetSnapped, OnBoardItemRemoved, GetArcAnchors) on the state of common/tool/grid_helper.cpp.
+// Port of KiCad 10.0.8 pcbnew/tools/pcb_grid_helper.cpp (AlignToSegment, AlignToArc, GetItemGrid, GetArcAnchors) on the state of common/tool/grid_helper.cpp.
 
 use super::grid_helper::{CORNER, GridHelper, GridHelperGrids, ORIGIN, OUTLINE, SNAPPABLE};
 use crate::geom::V2;
@@ -12,7 +12,6 @@ use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::shape_segment::ShapeSegment;
 use crate::geom::shape_utils::get_circle_key_points;
 use crate::geom::trigo::{calc_arc_center, rotate_point};
-use crate::kiid::Kiid;
 use crate::pcb::layer::{F_CU, PcbLayerId};
 use crate::pcb::pad::Pad;
 use crate::pcb::padstack::PadShape;
@@ -106,20 +105,6 @@ pub fn get_item_grid(item: Option<&ItemRef>) -> GridHelperGrids {
         Some(ItemRef::Track(_)) => GridHelperGrids::Wires,
         Some(ItemRef::Via(_)) => GridHelperGrids::Vias,
         _ => GridHelperGrids::Current,
-    }
-}
-
-pub fn get_snapped(helper: &GridHelper) -> Option<Kiid> {
-    helper.snap_item.as_ref()?.items.first().copied()
-}
-
-pub fn on_board_item_removed(helper: &mut GridHelper, removed: Kiid, parent_footprint: impl Fn(Kiid) -> Option<Kiid>) {
-    let Some(snap_item) = &helper.snap_item else { return };
-
-    let involved = snap_item.items.iter().any(|&item| item == removed || parent_footprint(item) == Some(removed));
-
-    if involved {
-        helper.snap_item = None;
     }
 }
 
@@ -226,7 +211,7 @@ pub fn pad_anchors(pad: &Pad, layer: PcbLayerId, max_error: i32, from: bool) -> 
 
 #[cfg(test)]
 mod tests {
-    use crate::action::grid_helper::Anchor;
+    use crate::kiid::Kiid;
     use crate::geom::vector2d::V2D;
     use crate::pcb::footprint::Footprint;
     use crate::pcb::pad::Pad;
@@ -256,13 +241,6 @@ mod tests {
             net: 0,
             locked: false,
             uuid: Kiid::random(),
-        }
-    }
-
-    fn snapped_on(items: Vec<Kiid>) -> GridHelper {
-        GridHelper {
-            snap_item: Some(Anchor { pos: V2::ZERO, flags: SNAPPABLE, point_types: 0, items }),
-            ..GridHelper::default()
         }
     }
 
@@ -327,26 +305,6 @@ mod tests {
         assert_eq!(get_item_grid(Some(&ItemRef::Via(&via))), GridHelperGrids::Vias);
         assert_eq!(get_item_grid(Some(&ItemRef::Zone(&zone))), GridHelperGrids::Current);
         assert_eq!(get_item_grid(None), GridHelperGrids::Current);
-    }
-
-    #[test]
-    fn pcb_snap_removal_cases() {
-        let cases: [(&str, fn()); 2] = [("removing_an_item_clears_the_snap_only_when_the_item_is_involved", || {
-                    let item = Kiid::random();
-                    let mut helper = snapped_on(vec![item]);
-                    on_board_item_removed(&mut helper, Kiid::random(), |_| None);
-                    assert_eq!(get_snapped(&helper), Some(item));
-                    on_board_item_removed(&mut helper, item, |_| None);
-                    assert_eq!(get_snapped(&helper), None);
-                                        }),
-            ("removing_a_footprint_clears_a_snap_on_one_of_its_pads", || {
-                    let (footprint, pad) = (Kiid::random(), Kiid::random());
-                    let mut helper = snapped_on(vec![pad]);
-                    on_board_item_removed(&mut helper, footprint, |item| (item == pad).then_some(footprint));
-                    assert!(helper.snap_item.is_none());
-                                        }),
-        ];
-        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

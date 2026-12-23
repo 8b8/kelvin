@@ -87,20 +87,8 @@ impl GridHelper {
         self.manual_origin
     }
 
-    pub fn set_aux_axes(&mut self, enable: bool, origin: V2) {
-        self.aux_axis = enable.then_some(origin);
-    }
-
     pub fn get_grid_size(&self, _grid: GridHelperGrids) -> V2D {
         self.manual_grid
-    }
-
-    pub fn set_mask_flag(&mut self, flag: i32) {
-        self.mask_types |= flag;
-    }
-
-    pub fn clear_mask_flag(&mut self, flag: i32) {
-        self.mask_types &= !flag;
     }
 
     pub fn add_anchor(&mut self, pos: V2, flags: i32, items: Vec<Kiid>, point_types: i32) {
@@ -260,10 +248,10 @@ mod tests {
                                         }),
             ("align_with_auxiliary_axes", || {
                     let mut helper = helper(100.0, V2::ZERO);
-                    helper.set_aux_axes(true, V2::new(75, 75));
+                    helper.aux_axis = Some(V2::new(75, 75));
                     assert_eq!(helper.align(V2::new(80, 80)), V2::new(75, 75));
                     assert_eq!(helper.align(V2::new(95, 95)), V2::new(100, 100));
-                    helper.set_aux_axes(false, V2::ZERO);
+                    helper.aux_axis = None;
                     assert_eq!(helper.align(V2::new(80, 80)), V2::new(100, 100));
                                         }),
             ("grid_snapping_disabled", || {
@@ -324,12 +312,9 @@ mod tests {
     }
 
     #[test]
-    fn mask_operations_keep_the_anchors_that_fit_the_mask() {
+    fn only_the_anchors_that_fit_the_mask_are_kept() {
         let mut helper = GridHelper::default();
-        helper.mask_types = CORNER | OUTLINE;
-        helper.set_mask_flag(SNAPPABLE);
-        helper.clear_mask_flag(CORNER);
-        assert_eq!(helper.mask_types, OUTLINE | SNAPPABLE);
+        helper.mask_types = OUTLINE | SNAPPABLE;
         helper.add_anchor(V2::ZERO, OUTLINE, Vec::new(), 0);
         helper.add_anchor(V2::ZERO, CORNER, Vec::new(), 0);
         helper.add_anchor(V2::ZERO, OUTLINE | CORNER, Vec::new(), 0);
