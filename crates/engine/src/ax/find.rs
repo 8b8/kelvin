@@ -265,12 +265,8 @@ pub(super) struct Target {
 }
 
 impl Target {
-    pub fn hull(&self) -> Box2I {
-        let mut hull = self.boxes[0];
-        for bbox in &self.boxes[1..] {
-            hull.merge(bbox);
-        }
-        hull
+    pub(super) fn hull(&self) -> Box2I {
+        hull(self.boxes.iter().copied()).expect("a target has a box")
     }
 
     fn distance(&self, measure: impl Fn(&Box2I) -> i64) -> i64 {
@@ -336,10 +332,9 @@ pub fn target(engine: &Engine, board: &Board, names: &Names, place: &Place) -> R
     }
     if names.is_net(name) {
         let code = names.net(name)?;
-        let mut boxes: Vec<Box2I> = board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == code).map(|pad| pad_bbox(pad, max_error)).collect();
-        boxes.extend(board.tracks.iter().filter(|track| net_of(track) == code).map(|track| track_bbox(board, track)));
+        let boxes: Vec<Box2I> = net_boxes(board, code).collect();
         if boxes.is_empty() {
-            return Err(AxError::new(Fault::NotFound, Some(name), "the net has no pad and no track", "its summary shows what the net holds").then(Hint::new("summary", "what the net holds").arg("of", name)));
+            return Err(empty_net(name));
         }
         return Ok(Target { boxes, own_part: None, own_net: Some(code), own_items: HashSet::new() });
     }
@@ -352,22 +347,22 @@ pub fn target(engine: &Engine, board: &Board, names: &Names, place: &Place) -> R
     Err(names.unknown(name))
 }
 
+pub(super) fn hull(boxes: impl Iterator<Item = Box2I>) -> Option<Box2I> {
+    boxes.reduce(|mut hull, bbox| *hull.merge(&bbox))
+}
+
+fn net_boxes(board: &Board, code: i32) -> impl Iterator<Item = Box2I> {
+    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(move |pad| pad.net == code).map(|pad| pad_bbox(pad, board.design.max_error));
+    pads.chain(board.tracks.iter().filter(move |track| net_of(track) == code).map(|track| track_bbox(board, track)))
+}
+
+fn empty_net(net: &str) -> AxError {
+    AxError::new(Fault::NotFound, Some(net), "the net has no pad and no track", "its summary shows what the net holds").then(Hint::new("summary", "what the net holds").arg("of", net))
+}
+
 pub fn net_box(board: &Board, names: &Names, net: &str) -> Result<Box2I, AxError> {
     let code = names.net(net)?;
-    let mut bbox: Option<Box2I> = None;
-    let mut grow = |item: Box2I| match bbox.as_mut() {
-        Some(bbox) => {
-            bbox.merge(&item);
-        }
-        None => bbox = Some(item),
-    };
-    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == code) {
-        grow(pad_bbox(pad, board.design.max_error));
-    }
-    for track in board.tracks.iter().filter(|track| net_of(track) == code) {
-        grow(track_bbox(board, track));
-    }
-    bbox.ok_or_else(|| AxError::new(Fault::NotFound, Some(net), "the net has no pad and no track", "its summary shows what the net holds").then(Hint::new("summary", "what the net holds").arg("of", net)))
+    hull(net_boxes(board, code)).ok_or_else(|| empty_net(net))
 }
 
 pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxError> {
