@@ -126,6 +126,12 @@ pub(super) fn modify_board(commit: &mut Commit, id: Kiid, change: impl FnOnce(&m
     })
 }
 
+pub(super) fn set_given<T>(held: &mut T, given: Option<T>) {
+    if let Some(given) = given {
+        *held = given;
+    }
+}
+
 pub(super) fn modify_via(commit: &mut Commit, id: Kiid, change: impl FnOnce(&mut Via)) -> Result<(), CommandError> {
     modify_board(commit, id, |item| {
         if let BoardItem::Track(BoardTrack::Via(via)) = item {
@@ -150,7 +156,7 @@ pub(super) fn set_track_net(commit: &mut Commit, id: Kiid, net: i32) -> Result<(
     })
 }
 
-fn direction(args: &Args, name: &str) -> FlipDirection {
+pub(super) fn direction(args: &Args, name: &str) -> FlipDirection {
     if args.text(name) == "left_right" { FlipDirection::LeftRight } else { FlipDirection::TopBottom }
 }
 

@@ -20,6 +20,7 @@ use crate::pcb::units::mm_to_iu;
 use crate::project::Project;
 use crate::settings::params::{ParamScaled, Spec};
 
+use crate::core::pcb_edit::set_given;
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
@@ -165,12 +166,8 @@ fn text_options(base: &mut EdaText, args: &Args) -> Result<(), CommandError> {
         }
         base.stroke_width = thickness.min(i64::from(i32::MAX)) as i32;
     }
-    if let Some(bold) = args.opt_bool("bold") {
-        base.bold = bold;
-    }
-    if let Some(italic) = args.opt_bool("italic") {
-        base.italic = italic;
-    }
+    set_given(&mut base.bold, args.opt_bool("bold"));
+    set_given(&mut base.italic, args.opt_bool("italic"));
     if let Some(angle) = args.opt_number("angle") {
         base.set_text_angle(EdaAngle(angle).normalize());
     }
@@ -223,8 +220,6 @@ fn add_text_box(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     base.text = escape_string(&convert_cross_references_to_kiids(board, &input), EscapeContext::QuotedStr);
     text_options(base, args)?;
     text_box.locked = args.opt_bool("locked").unwrap_or(false);
-    if let Some(border) = args.opt_bool("border") {
-        text_box.border_enabled = border;
-    }
+    set_given(&mut text_box.border_enabled, args.opt_bool("border"));
     add_drawing(commit, args, Drawing::TextBox(Box::new(text_box)))
 }

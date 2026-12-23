@@ -12,6 +12,7 @@ use crate::pcb::layer::{
     B_ADHES, B_CRTYD, B_FAB, B_MASK, B_PASTE, B_SILKS, EDGE_CUTS, F_ADHES, F_CRTYD, F_FAB, F_MASK, F_PASTE, F_SILKS, Lset, MARGIN, PcbLayerId, RESCUE,
 };
 
+use crate::core::pcb_edit::set_given;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
@@ -194,12 +195,8 @@ fn set_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         }
         set_mounting(&mut footprint.attributes, args);
         set_fabrication_flags(&mut footprint.attributes, args);
-        if let Some(allow) = args.opt_bool("allow_missing_courtyard") {
-            footprint.allow_missing_courtyard = allow;
-        }
-        if let Some(allow) = args.opt_bool("allow_solder_mask_bridges") {
-            footprint.allow_solder_mask_bridges = allow;
-        }
+        set_given(&mut footprint.allow_missing_courtyard, args.opt_bool("allow_missing_courtyard"));
+        set_given(&mut footprint.allow_solder_mask_bridges, args.opt_bool("allow_solder_mask_bridges"));
         if let Some(json) = args.opt_json("clearance") {
             let clearance = length(json, "clearance")?;
             if clearance.is_some_and(|value| value < 0) {
@@ -235,9 +232,7 @@ fn set_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         if let Some(json) = args.opt_json("net_tie_pad_groups") {
             footprint.net_tie_pad_groups = texts(json, "net_tie_pad_groups")?.into_iter().filter(|group| !group.is_empty()).collect();
         }
-        if let Some(jumpers) = args.opt_bool("duplicate_pad_numbers_are_jumpers") {
-            footprint.duplicate_pad_numbers_are_jumpers = jumpers;
-        }
+        set_given(&mut footprint.duplicate_pad_numbers_are_jumpers, args.opt_bool("duplicate_pad_numbers_are_jumpers"));
         if let Some(json) = args.opt_json("jumper_pad_groups") {
             footprint.jumper_pad_groups = jumper_pad_groups(footprint, &texts(json, "jumper_pad_groups")?)?;
         }

@@ -43,7 +43,7 @@ pub(super) const ADD_TRACK: CommandDef = CommandDef {
         ArgDef::new("width", ArgKind::Integer, WIDTH_DOC),
     ],
     kicad_actions: &["pcbnew.InteractiveRouter.SingleTrack"],
-    run: add_track,
+    run: |commit, args| place_track(commit, args, None),
 };
 
 pub(super) const ADD_TRACK_ARC: CommandDef = CommandDef {
@@ -242,10 +242,6 @@ fn place_track(commit: &mut Commit, args: &Args, mid: Option<V2>) -> Result<(), 
         split_adjacent_segment(commit, &track, end)?;
     }
     Ok(())
-}
-
-fn add_track(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    place_track(commit, args, None)
 }
 
 fn add_track_arc(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {

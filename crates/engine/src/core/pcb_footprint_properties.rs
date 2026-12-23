@@ -6,6 +6,7 @@ use crate::kiid::Kiid;
 use crate::pcb::layer::B_CU;
 use crate::pcb::footprint::{FP_BOARD_ONLY, FP_DNP, FP_EXCLUDE_FROM_BOM, FP_EXCLUDE_FROM_POS_FILES, FP_SMD, FP_THROUGH_HOLE};
 
+use crate::core::pcb_edit::set_given;
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::{CommandDef, set_item_property};
 use super::commit::Commit;
@@ -100,18 +101,10 @@ fn set_footprint_properties(commit: &mut Commit, args: &Args) -> Result<(), Comm
     for id in ids {
         commit.modify_changed(DocId::Board, id, |slot| {
             let Item::Board(BoardItem::Footprint(footprint)) = slot else { return };
-            if let Some(value) = clearance {
-                footprint.clearance = value;
-            }
-            if let Some(value) = solder_mask_margin {
-                footprint.solder_mask_margin = value;
-            }
-            if let Some(value) = solder_paste_margin {
-                footprint.solder_paste_margin = value;
-            }
-            if let Some(value) = ratio {
-                footprint.solder_paste_margin_ratio = value;
-            }
+            set_given(&mut footprint.clearance, clearance);
+            set_given(&mut footprint.solder_mask_margin, solder_mask_margin);
+            set_given(&mut footprint.solder_paste_margin, solder_paste_margin);
+            set_given(&mut footprint.solder_paste_margin_ratio, ratio);
             if let Some(connection) = args.opt_text("zone_connection") {
                 footprint.zone_connection = zone_connection(connection) as i32;
             }
@@ -119,22 +112,12 @@ fn set_footprint_properties(commit: &mut Commit, args: &Args) -> Result<(), Comm
             if variant.is_empty() {
                 set_fabrication_flags(&mut footprint.attributes, args);
             } else if let Some(held) = footprint.add_variant(&variant) {
-                if let Some(on) = args.opt_bool("exclude_from_position_files") {
-                    held.excluded_from_pos_files = on;
-                }
-                if let Some(on) = args.opt_bool("exclude_from_bom") {
-                    held.excluded_from_bom = on;
-                }
-                if let Some(on) = args.opt_bool("dnp") {
-                    held.dnp = on;
-                }
+                set_given(&mut held.excluded_from_pos_files, args.opt_bool("exclude_from_position_files"));
+                set_given(&mut held.excluded_from_bom, args.opt_bool("exclude_from_bom"));
+                set_given(&mut held.dnp, args.opt_bool("dnp"));
             }
-            if let Some(allow) = args.opt_bool("allow_solder_mask_bridges") {
-                footprint.allow_solder_mask_bridges = allow;
-            }
-            if let Some(locked) = args.opt_bool("locked") {
-                footprint.locked = locked;
-            }
+            set_given(&mut footprint.allow_solder_mask_bridges, args.opt_bool("allow_solder_mask_bridges"));
+            set_given(&mut footprint.locked, args.opt_bool("locked"));
         })?;
         let current = commit.design().pcb().footprints.iter().find(|footprint| footprint.uuid == id).map(|footprint| (footprint.pos, footprint.orient, footprint.layer)).ok_or(CommandError::UnknownItem(id))?;
         for (name, property, held) in [("x", "Position X", i64::from(current.0.x)), ("y", "Position Y", i64::from(current.0.y))] {
