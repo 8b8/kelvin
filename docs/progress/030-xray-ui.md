@@ -195,3 +195,11 @@ Done in 6fb50412ec, after merging local main 741068484c (solver and KiCad 11); `
 Evidence (PC, seat-app5, at 6fb50412ec): build exit 0; app xray tests 7 passed; engine `--lib xray` 21 passed, 1 ignored; `cargo check --workspace --all-targets` exit 0; comments, dead-pub, dup-fn, swallow, test-bar, theme-check 0; size-check 0 over. Snapshots `~/kelvin-build/023/xray-ui/set6/`, judged by eye in light and dark. Click runs exit 0 except `fill-again`: its script clicks `xray-again`, a button that is gone because X-ray now updates by itself after a zone fill.
 
 Next: 3D heat from branch `030-xray-3d-wip` (never built).
+
+## 3D board (23 December)
+
+The X-ray colours are drawn over the 3D board (`render/src/model3d/marks.rs`, one overlay for all three renderers, no depth test), for voltage and heat. The panel stays beside it, rings mark the supply, the chosen part or the warmest place, and "Show" goes back to the 2D board. Scenes `xray-3d`, `xray-3d-dark`, `xray-3d-heat`.
+
+Evidence (PC, seat-app5, at 7b4864c9e0): snapshots and two click runs (Heat tab, "Show U36") in `~/kelvin-build/023/xray-ui/3d/`, judged by eye. Whole app suite: 1521 passed, 3 failed, 94 ignored; the three (two agentbar tests, "file in use by another process"; one api_host test, "Kelvin is busy") each passed run alone. `cargo check --workspace --all-targets` exit 0; comments, dead-pub, dup-fn, swallow, test-bar, theme-check 0; size-check 0 over; user KiCad settings unchanged.
+
+Gaps: no name labels in 3D, only rings; no test pins the 3D column or its close; the 3D view was not turned or flipped in a snapshot, so the overlay from below is unseen. The solver has not yet given the field for which parts' heat is uncertain.
