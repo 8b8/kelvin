@@ -118,8 +118,8 @@ Each `sim::` test of the engine in a process of its own, with the same files, `K
 | head | 51 | 49 | the same, and the new comment test |
 
 - The 11 failures in `linux1.txt` were none of this branch: that run had no `KELVIN_REF`. All 11 pass on both commits with it.
-- Both present failures are one crash of ngspice 36: `setplot const` after a run that gave no plot (`linux-gdb2.txt`). `Loaded::collect` of `main` sends that command; this branch did not change it. The crash ends the worker of an agent's run. In a run that the user starts it can end Kelvin, on Linux with ngspice 36. Not fixed here.
-- So the comment rules are proven against ngspice on Windows and macOS, not on Linux.
+- Both present failures are one crash of ngspice 36: `setplot const` after a run that gave no plot (`linux-gdb2.txt`). `Loaded::collect` of `main` sends that command. The crash ends the worker of an agent's run. In a run that the user starts it can end Kelvin, on Linux with ngspice 36. The branch `023-setplot` (7026e6f4ff) fixes it.
+- After review 2, this branch alone: 52 of 54, the same two (`c4-linux.txt`). With `023-setplot` merged in for the test: 55 of 56 (`c7-linux-merge.txt`); `an_sp_run…` fails as an ordinary assertion, because ngspice 36 has no `.sp`. The comment rules are now proven on Linux too, but for the four forms that ngspice 36 reads otherwise. The worker tests pass, 10 of 10 and 1 of 1.
 - With all tests in one process, base and head both end with that crash.
 
 Protections removed, each on a build of its own (`break.py <set>` in the PC checkout):

@@ -188,3 +188,18 @@ fn contract_the_preview_script_of_an_attached_agents_plugin_is_refused_what_its_
     }
     assert!(looser.is_empty(), "{looser:#?}");
 }
+
+#[test]
+fn contract_a_plugin_test_that_is_stopped_begins_no_run_of_its_script() {
+    kelvin_engine::project::protect_user_settings();
+    let folder = engine("stopped-test").design().dir.clone();
+    let dir = project_plugin(&folder, "quick", "\"board.read\"", "index.js", "return 1");
+    let plugin = Plugin::load(&dir, Scope::Project).unwrap();
+    let board = std::fs::read_dir(&folder).unwrap().flatten().map(|file| file.path()).find(|path| path.extension().is_some_and(|end| end == "kicad_pcb")).unwrap();
+    for stops in [false, true] {
+        let stop = crate::Stopper::default();
+        let runner = Runner::stopped_by(Caller::Attached(Level::Project), stop.clone());
+        let tested = crate::test(&runner, &plugin, &board, &Default::default(), &[], |_| if stops { stop.stop() });
+        assert_eq!(tested.err().map(|failure| failure.error), stops.then(|| "cancelled".to_owned()));
+    }
+}
