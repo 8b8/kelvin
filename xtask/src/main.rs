@@ -71,6 +71,7 @@ mod import_cadstar_sch;
 mod import_pads_sch;
 mod import_project_sch;
 mod import_eagle;
+mod import_gate;
 mod import_eagle_project;
 mod import_easyeda;
 mod fp_assign;
