@@ -6,6 +6,7 @@ const SOURCES_THAT_NAME_THE_PROGRAM: [&str; 4] = [
     "xtask/src/kicad_cli.rs",
     "crates/engine/src/project/env_vars.rs",
     "crates/engine/src/sch/bom_plugins.rs",
+    "tools/ax/attach-small/harness.py",
     "tools/release/macos.sh",
 ];
 
