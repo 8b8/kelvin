@@ -738,7 +738,7 @@ pub struct Engine {
     autoplace_hooks: ar_autoplacer::AutoplaceHooks,
     empty_drawing_sheet_pending: bool,
     free_pads: bool,
-    pending_fill: Option<Board>,
+    pending_fill: Option<Box<Board>>,
     pending_autoroute: Option<Arc<Autorouted>>,
     autoroute_reports: pcb_route_contract::Reports,
     drafting: Option<BTreeSet<DocId>>,
@@ -852,7 +852,7 @@ impl Engine {
     pub fn hand_over_filled_board(&mut self, filled: Board, of: &Stamp) -> bool {
         let current = *of == self.stamp();
         if current {
-            self.pending_fill = Some(filled);
+            self.pending_fill = Some(Box::new(filled));
         }
         current
     }

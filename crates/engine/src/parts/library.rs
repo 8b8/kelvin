@@ -121,7 +121,7 @@ impl PartLibrary {
     pub fn symbols(&self) -> Result<SymbolLib, PartError> {
         let path = self.symbol_file();
         if !path.is_file() {
-            return Ok(SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new() });
+            return Ok(SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new(), kicad11: None });
         }
         let text = std::fs::read_to_string(&path).map_err(|error| failed(&path, error))?;
         parse_symbol_lib(&text).map_err(|error| failed(&path, error))

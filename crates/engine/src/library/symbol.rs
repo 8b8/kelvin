@@ -206,7 +206,7 @@ fn symbol_plugin(library_type: &str) -> Option<&'static SymbolLibraryPlugin> {
 }
 
 fn live_library(symbols: Vec<LibSymbol>) -> SymbolLib {
-    SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols }
+    SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols, kicad11: None }
 }
 
 fn field_text(symbol: &LibSymbol, id: FieldId) -> String {
