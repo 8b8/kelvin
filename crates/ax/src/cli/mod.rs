@@ -53,6 +53,7 @@ pub const KELVIN_COMMANDS: &[(&str, &str)] = &[
     ("pcb autoroute", "route the open connections: kelvin pcb autoroute BOARD --help"),
     ("pcb update", "update the board from its schematic: kelvin pcb update BOARD"),
     ("pcb diff", "compare two board versions: kelvin pcb diff --help"),
+    ("pcb xray", "voltage drop, crowded copper and heat: kelvin pcb xray BOARD --help"),
     ("pcb place", "placement file with options: kelvin pcb place BOARD"),
     ("pcb plot", "plot layers to one image file: kelvin pcb plot BOARD"),
     ("pcb models", "3D models: fetch and cache status: kelvin pcb models BOARD"),
