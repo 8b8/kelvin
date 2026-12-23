@@ -358,6 +358,10 @@ impl AltiumBinaryParser {
         }
     }
 
+    pub fn expect_fully_parsed(&self, stream: &str) -> Result<(), AltiumError> {
+        if self.get_remaining_bytes() == 0 { Ok(()) } else { Err(AltiumError(format!("{stream} stream is not fully parsed"))) }
+    }
+
     pub fn get_remaining_bytes(&self) -> usize {
         self.content.len().saturating_sub(self.pos)
     }
