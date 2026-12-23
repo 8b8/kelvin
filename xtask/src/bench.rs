@@ -18,6 +18,8 @@ use kelvin_engine::sch::erc::{self, settings::ErcSettings};
 use kelvin_engine::sch::netlist::{new_design, Netlist};
 use serde_json::{json, Value};
 
+use crate::fs_util::kicad_ref;
+
 const PCB_BOARDS: [&str; 5] = ["jetson-agx-thor-baseboard", "vme-wren", "video", "kit-dev-coldfire-xilinx_5213", "pic_programmer"];
 const SCH_ONLY_BOARDS: [&str; 1] = ["complex_hierarchy"];
 const PHASE_SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/bench/pcbnew_phases.py");
@@ -370,7 +372,7 @@ fn copy_board(name: &str, boards: &Path) -> Result<(), String> {
     if done.exists() {
         return Ok(());
     }
-    let source = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/demos").join(name);
+    let source = kicad_ref().join("demos").join(name);
     println!("bench: copying {} to {}", source.display(), target.display());
     let _ = fs::remove_dir_all(&target);
     crate::cli_jobs::copy_tree(&source, &target).map_err(|error| format!("cannot copy {}: {error}", source.display()))?;
