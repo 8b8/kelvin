@@ -222,6 +222,41 @@
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 
+    #[test]
+    fn contract_a_queued_call_of_an_agent_that_left_never_begins() {
+        let project = pic_programmer("left");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        let (send, events) = channel();
+        s.agents.events = Some(events);
+        for session in [1, 2] {
+            send.send(Event::Connected { session, name: "Probe".into(), run: None, level: None }).unwrap();
+        }
+        let ask = |session, tool: &str| {
+            let (reply, answer) = channel();
+            send.send(Event::Call { session, tool: tool.into(), args: json!({}), reply }).unwrap();
+            answer
+        };
+        let first = ask(1, "check");
+        let left = [ask(2, "summary"), ask(2, "check")];
+        let after = ask(1, "summary");
+        send.send(Event::Disconnected { session: 2 }).unwrap();
+        s.agent_events();
+        for call in left {
+            assert_eq!(call.try_recv().unwrap(), Err("the agent disconnected before this call began".to_owned()));
+        }
+        assert!(first.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("check: drc"));
+        let started = std::time::Instant::now();
+        while s.agents.running.is_some() || !s.agents.queued.is_empty() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(60));
+            std::thread::yield_now();
+            s.agent_events();
+        }
+        assert!(after.recv().unwrap().is_ok());
+        assert_eq!(s.agents.sessions.iter().map(|session| session.0).collect::<Vec<_>>(), [1]);
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
     fn opened(test: &str) -> (State, Kiid) {
         let mut s = State::blank();
         s.install(open::open(&pic_programmer(test), s.look(), None).unwrap());

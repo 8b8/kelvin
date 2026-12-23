@@ -10,7 +10,7 @@ use kelvin_engine::pcb::board::Board;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::clock::{Clock, Limits, Over};
+use crate::clock::{Clock, Limits, Over, Stopper};
 use crate::error::Failure;
 use crate::guest::{Event, Guest};
 use crate::heap::Heap;
@@ -25,7 +25,7 @@ use crate::sandbox;
 
 const GRACE: Duration = Duration::from_millis(500);
 const NESTING: u32 = 3;
-const BLOCKING: Duration = Duration::from_secs(3600);
+const WATCH: Duration = Duration::from_millis(100);
 const BATCH: Duration = Duration::from_millis(50);
 const NAMED_FILES: usize = 10;
 const TAKEN_BACK: &str = "Nothing kept: kelvin.build returned a failure, so every edit this script made was taken back, as a throw does. Earlier steps stay. Check any remaining file writes and run the corrected script again.";
@@ -40,6 +40,7 @@ pub struct Script {
     pub permissions: Permissions,
     pub selection: Vec<String>,
     pub limits: Limits,
+    pub stop: Stopper,
     pub callable: Vec<Plugin>,
     pub external: bool,
     pub reads: Vec<std::path::PathBuf>,
@@ -60,6 +61,7 @@ impl Script {
             permissions: caller.permissions(),
             selection: Vec::new(),
             limits: Limits::default(),
+            stop: Stopper::default(),
             callable: Vec::new(),
             external: false,
             reads: Vec::new(),
@@ -186,7 +188,7 @@ impl HostState {
 impl Session {
     pub fn start(engine: &mut Engine, script: Script, mode: Mode) -> Result<Session, Failure> {
         let logs = LogSink::new(script.limits.log_bytes);
-        let clock = Arc::new(Clock::start(script.limits));
+        let clock = Arc::new(Clock::start(script.limits, script.stop.clone()));
         let state = HostState::new(engine, &script, mode, logs.clone(), clock.clone())?;
         let heap = Heap::new(script.limits.memory);
         let request = sandbox::JsRequest { source: script.source.clone(), file: script.file.clone(), params: script.params.clone(), heap: heap.clone() };
@@ -283,7 +285,11 @@ impl Session {
     }
 
     pub fn drive(mut self, engine: &mut Engine) -> Outcome {
-        while self.step(engine, BLOCKING, true) != Progress::Done {}
+        while self.step(engine, WATCH, true) != Progress::Done {
+            if self.clock.stopped() {
+                return self.cancel(engine);
+            }
+        }
         self.finish(engine)
     }
 
@@ -558,7 +564,7 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
     invoke::sandboxed(state.permissions.level().unwrap_or(Level::All), &plugin)?;
     let params = invoke::params(engine, &plugin.manifest, &call.params.unwrap_or_default(), &state.selection)?;
     let limits = Limits { cpu: clock.limits.cpu.saturating_sub(clock.script()), wall: clock.limits.wall.saturating_sub(clock.total()), ..clock.limits };
-    let inner = Arc::new(Clock::start(limits));
+    let inner = Arc::new(Clock::start(limits, clock.owner()));
     let request = sandbox::JsRequest { source: plugin.source.clone(), file: format!("{}/{}", plugin.manifest.id, plugin.manifest.entry), params, heap };
     let file = request.file.clone();
     let guest = Box::new(sandbox::spawn(request, inner.clone(), state.logs.clone())?);

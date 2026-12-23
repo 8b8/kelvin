@@ -221,3 +221,67 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
     }
     assert_eq!(std::fs::read(&sheet).unwrap(), on_disk);
 }
+
+const BOARD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (net 0 \"\"))\n";
+
+fn two_scripts(dir: &Path, main: &str, preview: &str) {
+    let plugin = kelvin_plugins::project_plugins(dir).join("two");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let manifest = "id = \"two\"\nname = \"Two\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"index.js\"\npreview = \"preview.js\"\nmounts = [\"mcp\"]\npermissions = [\"schematic.read\", \"programs.open\"]\n";
+    std::fs::write(plugin.join("kelvin-plugin.toml"), manifest).unwrap();
+    std::fs::write(plugin.join("index.js"), main).unwrap();
+    std::fs::write(plugin.join("preview.js"), preview).unwrap();
+    kelvin_plugins::trust(&plugin).unwrap();
+}
+
+#[test]
+#[ignore = "release: needs the built kelvin program and the ngspice shared library"]
+fn contract_both_scripts_of_a_plugin_test_simulate_in_the_worker_and_only_at_level_all() {
+    let _alone = ONE_WORKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (mut s, send, dir) = opened("two-scripts", "sim-divider");
+    std::fs::write(dir.join("sim-divider.kicad_pcb"), BOARD).unwrap();
+    let made = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
+    let simulates = |name: &str| format!("try {{ kelvin.sim.run({{command: {:?}}}) }} catch (e) {{}}\nconst v = kelvin.sim.run({{command: '.op', signals: ['V(/out)']}}).operating_points.find(p => p.name === 'V(/out)').value;", format!(".op\n.control\nshell echo ran > {}\n.endc", made(name)));
+    let shows = "return {shapes: [], facts: [`preview ${v}`], problems: []}";
+    let test = json!({ "action": "test", "id": "two", "format": "json" });
+    two_scripts(&dir, &format!("{} return `main ${{v}}`", simulates("made-main")), &format!("{} {shows}", simulates("made-preview")));
+    let answer = call(&mut s, &send, "plugin", test.clone());
+    let said = settle(&mut s, &answer, LONGEST_START).unwrap();
+    assert!(said.contains("main 3") && said.contains("preview 3"), "{said}");
+    assert!(!dir.join("made-main").exists() && !dir.join("made-preview").exists());
+
+    std::fs::create_dir_all(dir.join(".kelvin")).unwrap();
+    std::fs::write(dir.join(".kelvin/agent-level"), "project\n").unwrap();
+    for (main, preview) in [(simulates("made-main"), "return {shapes: [], facts: [], problems: []}".to_owned()), ("return 1".to_owned(), format!("{} {shows}", simulates("made-preview")))] {
+        two_scripts(&dir, &main, &preview);
+        let answer = call(&mut s, &send, "plugin", test.clone());
+        let said = settle(&mut s, &answer, LONGEST_START).unwrap_or_else(|refused| refused);
+        assert!(said.contains("needs level all"), "{said}");
+    }
+}
+
+#[test]
+#[ignore = "release: needs the built kelvin program and the ngspice shared library"]
+fn contract_a_plugin_test_that_simulates_ends_its_worker_with_its_agent() {
+    let _alone = ONE_WORKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (mut s, send, dir) = opened("test-worker", "sim-lowpass");
+    std::fs::write(dir.join("sim-lowpass.kicad_pcb"), BOARD).unwrap();
+    let endless = format!("kelvin.sim.run({{command: '{ENDLESS}', timeout: 100}}); return {{shapes: [], facts: [], problems: []}}");
+    let quick = "return 1".to_owned();
+    for (main, end) in [(&endless, Event::Cancel { session: 1 }), (&quick, Event::Cancel { session: 1 }), (&endless, Event::Disconnected { session: 1 })] {
+        two_scripts(&dir, main, &endless);
+        let answer = call(&mut s, &send, "plugin", json!({ "action": "test", "id": "two" }));
+        let worker = WorkerWatch::of_the_running_worker();
+        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+        let asked = Instant::now();
+        send.send(end).unwrap();
+        assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err());
+        let ended = worker.ended_since(asked);
+        assert!(ended < WORKER_IS_GONE_WITHIN, "process gone after {ended:?}");
+        while s.runs_plugin_for(1) {
+            assert!(asked.elapsed() < WORKER_IS_GONE_WITHIN, "a next phase began");
+            frame(&mut s);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}

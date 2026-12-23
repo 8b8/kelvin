@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::sim::simulator::ngspice::Ngspice;
 
 use super::spawn::{self, Child, Pipes};
-use super::{Gate, REPLY_LIMIT, Request, Tag, receive, send};
+use super::{Gate, REPLY_LIMIT, Request, Tag, receive, send, shape};
 
 const WATCH: Duration = Duration::from_millis(20);
 const LONGEST_CALL: u64 = 300;
@@ -84,11 +84,31 @@ impl Drop for Running {
     }
 }
 
+type Answered = (Result<Value, Stop>, String);
+
+fn awaited(answer: &Receiver<Answered>, limits: Limits, cancelled: &dyn Fn() -> bool, mut over_memory: impl FnMut() -> bool) -> Result<Answered, Stop> {
+    loop {
+        let found = answer.recv_timeout(WATCH);
+        if cancelled() {
+            return Err(Stop::Cancelled);
+        }
+        if limits.started.elapsed() > limits.whole_call {
+            return Err(broken(format!("it did not finish within {} s", limits.whole_call.as_secs())));
+        }
+        match found {
+            Ok(answered) => return Ok(answered),
+            Err(RecvTimeoutError::Disconnected) => return Err(broken("its answer could not be read")),
+            Err(RecvTimeoutError::Timeout) if over_memory() => return Err(broken(format!("it used more than {} MB of memory", limits.memory >> 20))),
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
 fn text(body: &[u8]) -> String {
     String::from_utf8_lossy(body).into_owned()
 }
 
-fn exchange(pipes: Pipes, request: &[u8], gate: &mut Gate) -> Result<Value, Stop> {
+fn exchange(pipes: Pipes, name: &str, request: &[u8], gate: &mut Gate) -> Result<Value, Stop> {
     let Pipes { mut to, mut from } = pipes;
     let ended = |error: io::Error| match error.kind() {
         io::ErrorKind::InvalidData => broken("it sent an answer that Kelvin does not accept"),
@@ -108,7 +128,10 @@ fn exchange(pipes: Pipes, request: &[u8], gate: &mut Gate) -> Result<Value, Stop
                 Some(bytes) => send(&mut to, Tag::Bytes, &bytes).map_err(ended)?,
                 None => send(&mut to, Tag::Nothing, &[]).map_err(ended)?,
             },
-            Tag::Done => return serde_json::from_slice(&body).map_err(broken),
+            Tag::Done => {
+                let reply = serde_json::from_slice(&body).map_err(broken)?;
+                return if shape::sound(name, &reply) { Ok(reply) } else { Err(broken("its result is not complete")) };
+            }
             Tag::Failed => return Err(Stop::Failed(serde_json::from_slice(&body).map_err(broken)?)),
             Tag::Broken => return Err(Stop::Broken(text(&body))),
             _ => return Err(broken("it sent an answer that Kelvin does not accept")),
@@ -132,34 +155,19 @@ impl Worker {
         let library = Ngspice::locate_with(None).map_err(|error| Stop::Broken(error.0))?;
         let (done, answer) = channel();
         let (born, begun) = channel::<Child>();
-        let (program, variables) = (self.program.clone(), variables.to_vec());
+        let (program, variables, name) = (self.program.clone(), variables.to_vec(), request.name.clone());
         std::thread::Builder::new()
             .name("kelvin-sim-worker".into())
             .spawn(move || {
                 let result = spawn::start(&program, library.library(), &variables, limits.memory).map_err(broken).and_then(|(child, pipes)| match born.send(child) {
-                    Ok(()) => exchange(pipes, &body, &mut gate),
+                    Ok(()) => exchange(pipes, &name, &body, &mut gate),
                     Err(_) => Err(Stop::Cancelled),
                 });
                 drop(done.send((result, gate.note())));
             })
             .map_err(broken)?;
         let mut running = Running { begun, child: None };
-        let (result, note) = loop {
-            match answer.recv_timeout(WATCH) {
-                Ok(answered) => break answered,
-                Err(RecvTimeoutError::Disconnected) => return Err(broken("its answer could not be read")),
-                Err(RecvTimeoutError::Timeout) => {}
-            }
-            if cancelled() {
-                return Err(Stop::Cancelled);
-            }
-            if running.child().is_some_and(|child| child.over(limits.memory)) {
-                return Err(broken(format!("it used more than {} MB of memory", limits.memory >> 20)));
-            }
-            if limits.started.elapsed() > limits.whole_call {
-                return Err(broken(format!("it did not finish within {} s", limits.whole_call.as_secs())));
-            }
-        };
+        let (result, note) = awaited(&answer, limits, cancelled, || running.child().is_some_and(|child| child.over(limits.memory)))?;
         let result = match (result, running.child()) {
             (Err(Stop::Broken(why)), Some(child)) => {
                 child.kill();
@@ -187,6 +195,8 @@ mod tests {
     use std::fs::File;
     use std::io::{Read, Write};
 
+    use serde_json::json;
+
     #[cfg(unix)]
     type Owned = std::os::fd::OwnedFd;
     #[cfg(windows)]
@@ -198,7 +208,7 @@ mod tests {
         bytes
     }
 
-    fn told(worker_says: Vec<u8>, gate: &mut Gate) -> (Result<Value, Stop>, Vec<Tag>) {
+    fn told(name: &str, worker_says: Vec<u8>, gate: &mut Gate) -> (Result<Value, Stop>, Vec<Tag>) {
         let ((from, mut worker_to), (mut worker_from, to)) = (io::pipe().unwrap(), io::pipe().unwrap());
         let saying = std::thread::spawn(move || drop(worker_to.write_all(&worker_says)));
         let heard = std::thread::spawn(move || {
@@ -208,7 +218,7 @@ mod tests {
             std::iter::from_fn(|| receive(&mut left, REPLY_LIMIT).ok()).map(|(tag, _)| tag).collect()
         });
         let pipes = Pipes { to: File::from(Owned::from(to)), from: File::from(Owned::from(from)) };
-        let result = exchange(pipes, b"the request", gate);
+        let result = exchange(pipes, name, b"the request", gate);
         saying.join().unwrap();
         (result, heard.join().unwrap())
     }
@@ -239,7 +249,7 @@ mod tests {
             ("a deep answer", after(&frames(&[(Tag::Done, deep.as_bytes())])), vec![Tag::Request]),
             ("a deep failure", after(&frames(&[(Tag::Failed, deep.as_bytes())])), vec![Tag::Request]),
         ] {
-            let (said, heard) = told(says, &mut Gate::new(std::slice::from_ref(&folder), &[]));
+            let (said, heard) = told("sim.signals", says, &mut Gate::new(std::slice::from_ref(&folder), &[]));
             assert!(matches!(said, Err(Stop::Broken(_))), "{what}: {said:?}");
             assert_eq!(heard, asked_for, "{what}");
         }
@@ -247,8 +257,57 @@ mod tests {
         let long = "x".repeat(5000);
         let system = if cfg!(windows) { "C:\\Windows\\win.ini" } else { "/etc/hosts" };
         let asked = [system.as_bytes(), b"\xff\xfe", b"own.lib\0", long.as_bytes(), b"", own.as_bytes()].map(|name| (Tag::Ask, name));
-        let (said, heard) = told(after(&[frames(&asked), frames(&[(Tag::Done, b"7")])].concat()), &mut Gate::new(std::slice::from_ref(&folder), &[]));
-        assert_eq!(said, Ok(Value::from(7)));
+        let signals = json!({ "command": ".op", "type": "OP", "signals": ["V(/out)"] });
+        let (said, heard) = told("sim.signals", after(&[frames(&asked), frames(&[(Tag::Done, signals.to_string().as_bytes())])].concat()), &mut Gate::new(std::slice::from_ref(&folder), &[]));
+        assert_eq!(said, Ok(signals));
         assert_eq!(heard, [Tag::Request, Tag::Nothing, Tag::Nothing, Tag::Nothing, Tag::Nothing, Tag::Nothing, Tag::Bytes]);
+    }
+
+    #[test]
+    fn contract_an_incomplete_result_does_not_count_as_a_simulation() {
+        let trace = json!({ "command": ".tran 1u 1m", "type": "TRAN", "signal": "V(/out)", "vector": "/out", "x_axis": "time", "y_unit": "V", "x": [0.0, 0.1], "y": [0.0, null] });
+        let run = json!({
+            "command": ".tran 1u 1m", "type": "TRAN", "analysis": "Transient", "plot": "tran1", "x_axis": "time", "netlist": "", "log": "",
+            "vectors": ["time"], "signals": ["V(/out)"], "problems": [], "tuner_messages": [], "traces": [trace],
+            "operating_points": [{ "signal": "V(/out)", "value": 3.0 }], "measurements": [{ "expr": "MAX V(/out)", "value": null }], "integrated_noise": [{ "vector": "onoise_total", "value": 1e-9 }],
+        });
+        let script = json!({ "command": ".op", "type": "OP", "ok": true, "problems": [], "operating_points": [{ "name": "V(/out)", "value": 3.0 }], "measurements": [], "traces": [{ "signal": "V(/out)", "points": [[0.0, 3.0]] }] });
+        let answers = |name: &str, reply: &Value| {
+            let says = frames(&[(Tag::Ready, env!("CARGO_PKG_VERSION").as_bytes()), (Tag::Done, reply.to_string().as_bytes())]);
+            told(name, says, &mut Gate::new(&[], &[])).0
+        };
+        for (name, whole) in [("sim.trace", &trace), ("sim.run", &run), ("kelvin.sim.run", &script)] {
+            assert_eq!(answers(name, whole).as_ref(), Ok(whole), "{name}");
+            let fields = whole.as_object().unwrap();
+            for key in fields.keys() {
+                let mut short = whole.clone();
+                short.as_object_mut().unwrap().remove(key);
+                assert!(matches!(answers(name, &short), Err(Stop::Broken(_))), "{name} without {key}");
+            }
+        }
+        for (name, whole, at, wrong) in [
+            ("sim.trace", &trace, "/y", json!([0.0])),
+            ("sim.trace", &trace, "/y", json!([0.0, "NaN"])),
+            ("sim.run", &run, "/traces/0/y", json!([0.0])),
+            ("sim.run", &run, "/operating_points/0", json!({ "signal": "V(/out)" })),
+            ("kelvin.sim.run", &script, "/traces/0/points/0", json!([0.0, null])),
+            ("kelvin.sim.run", &script, "", json!(7)),
+        ] {
+            let mut reply = whole.clone();
+            *reply.pointer_mut(at).unwrap() = wrong;
+            assert!(matches!(answers(name, &reply), Err(Stop::Broken(_))), "{name} {at}: {reply}");
+        }
+    }
+
+    #[test]
+    fn contract_an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken() {
+        let asked = |ago: u64, cancelled: bool| {
+            let (say, answer) = channel();
+            say.send((Ok(json!(1)), String::new())).unwrap();
+            awaited(&answer, Limits::since(Instant::now() - Duration::from_secs(ago), Duration::from_secs(12), MEMORY), &|| cancelled, || false).map(|(result, _)| result)
+        };
+        assert_eq!(asked(1, false), Ok(Ok(json!(1))));
+        assert!(matches!(asked(13, false), Err(Stop::Broken(why)) if why.contains("did not finish within 12 s")));
+        assert_eq!(asked(1, true), Err(Stop::Cancelled));
     }
 }

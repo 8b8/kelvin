@@ -9,8 +9,10 @@ use kelvin_engine::core::{Applied, Author, Call, Diff, Engine, QUERIES, Transact
 use kelvin_plugins::{Failure, apart};
 use serde_json::Value;
 
-use super::{Agents, BoardChange, State, reply_value, to_value};
+use super::{Agents, BoardChange, Event, State, reply_value, to_value};
 use crate::shell::feedback::Kind;
+
+const LEFT: &str = "the agent disconnected before this call began";
 
 pub(super) fn said(failure: &Failure, named: Option<Out>) -> String {
     match named {
@@ -119,6 +121,20 @@ impl Agents {
     pub(super) fn forget_cancel(&mut self) {
         let ended = self.running_session.take();
         self.cancelled.lock().unwrap_or_else(PoisonError::into_inner).retain(|session| Some(*session) != ended);
+    }
+
+    pub(crate) fn queue(&mut self, event: Event) {
+        if let Event::Disconnected { session } = event {
+            self.stop_running(session);
+            self.queued.retain(|waiting| match waiting {
+                Event::Call { session: caller, reply, .. } if *caller == session => {
+                    let _ = reply.send(Err(LEFT.to_owned()));
+                    false
+                }
+                _ => true,
+            });
+        }
+        self.queued.push_back(event);
     }
 
     pub(super) fn stop_running(&self, session: u64) {

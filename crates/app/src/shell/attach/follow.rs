@@ -40,7 +40,7 @@ impl Agents {
 impl State {
     pub(crate) fn release_session(&mut self, session: u64, now: f64) -> Option<Departing> {
         let between_steps = self.agents.bound.get(&session).is_some_and(|binding| now - binding.busy < IDLE_AFTER);
-        if crate::shell::agentbar::serves_run(self, session) || self.agents.works_for(session) || between_steps {
+        if crate::shell::agentbar::serves_run(self, session) || self.agents.works_for(session) || self.runs_plugin_for(session) || between_steps {
             return None;
         }
         let at = self.agents.sessions.iter().position(|known| known.0 == session)?;

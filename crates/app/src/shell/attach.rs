@@ -150,10 +150,6 @@ impl Agents {
         }
     }
 
-    pub(crate) fn queue(&mut self, event: Event) {
-        self.queued.push_back(event);
-    }
-
     pub(crate) fn waits_for_review(&self) -> Option<&str> {
         self.pending.as_ref().map(|pending| pending.author.as_str())
     }
@@ -266,12 +262,7 @@ impl State {
         for event in fresh {
             match super::workspace::route_agent_event(self, event) {
                 Some(Event::Cancel { session }) => self.agent_cancel(session),
-                Some(event) => {
-                    if let Event::Disconnected { session } = event {
-                        self.agents.stop_running(session);
-                    }
-                    self.agents.queued.push_back(event);
-                }
+                Some(event) => self.agents.queue(event),
                 None => {}
             }
         }
@@ -282,7 +273,12 @@ impl State {
                     self.agent_cancel(session);
                     changed = true;
                 }
-                other => queued.push_back(other),
+                other => {
+                    if let Event::Disconnected { session } = other {
+                        self.cancel_agent_run(session);
+                    }
+                    queued.push_back(other);
+                }
             }
         }
         self.agents.queued = queued;

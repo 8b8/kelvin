@@ -323,8 +323,8 @@ fn unload(loaded: Option<Loaded>) {
     drop(loaded);
 }
 
-fn optional(library: &libloading::Library, name: &[u8]) -> Option<ReallocLock> {
-    unsafe { library.get(name) }.ok().map(|symbol| *symbol)
+fn realloc_locks(find: impl Fn(&[u8]) -> Option<ReallocLock>) -> Option<(ReallocLock, ReallocLock)> {
+    find(b"ngSpice_LockRealloc\0").zip(find(b"ngSpice_UnlockRealloc\0"))
 }
 
 fn load(path: &Path) -> Result<Loaded, SimError> {
@@ -341,7 +341,7 @@ fn load(path: &Path) -> Result<Loaded, SimError> {
         command: symbol!("ngSpice_Command"),
         circ: symbol!("ngSpice_Circ"),
         vec_info: symbol!("ngGet_Vec_Info"),
-        realloc_locks: optional(&library, b"ngSpice_LockRealloc\0").zip(optional(&library, b"ngSpice_UnlockRealloc\0")),
+        realloc_locks: realloc_locks(|name| unsafe { library.get(name) }.ok().map(|symbol| *symbol)),
         input_path: unsafe { library.get(b"ngCM_Input_Path\0") }.ok().map(|symbol| *symbol),
         cur_plot: symbol!("ngSpice_CurPlot"),
         all_plots: symbol!("ngSpice_AllPlots"),
@@ -722,5 +722,95 @@ mod discovery_tests {
         let found = lookup(folders, MAC_NAMES);
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(found.unwrap().library, expected);
+    }
+
+    static STEPS: Mutex<Vec<&str>> = Mutex::new(Vec::new());
+    static SAMPLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static CHECKS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+    fn step(name: &'static str) -> c_int {
+        STEPS.lock().unwrap().push(name);
+        0
+    }
+
+    unsafe extern "C" fn stand_in_lock() -> c_int {
+        step("lock")
+    }
+
+    unsafe extern "C" fn stand_in_unlock() -> c_int {
+        SAMPLE.store(9f64.to_bits(), Ordering::SeqCst);
+        step("unlock")
+    }
+
+    unsafe extern "C" fn stand_in_vector(_name: *mut c_char) -> *mut VectorInfo {
+        step("find");
+        SAMPLE.store(1f64.to_bits(), Ordering::SeqCst);
+        Box::leak(Box::new(VectorInfo { name: std::ptr::null_mut(), kind: 1, flags: 0, real: SAMPLE.as_ptr().cast(), complex: std::ptr::null_mut(), length: 1 }))
+    }
+
+    unsafe extern "C" fn stand_in_text(_: *mut c_char) -> c_int {
+        0
+    }
+
+    unsafe extern "C" fn stand_in_circuit(_: *mut *mut c_char) -> c_int {
+        0
+    }
+
+    unsafe extern "C" fn stand_in_plot() -> *mut c_char {
+        c"tran1".as_ptr().cast_mut()
+    }
+
+    unsafe extern "C" fn stand_in_names(_: *mut c_char) -> *mut *mut c_char {
+        Box::leak(Box::new([c"time".as_ptr().cast_mut(), std::ptr::null_mut()])).as_mut_ptr()
+    }
+
+    unsafe extern "C" fn stand_in_plots() -> *mut *mut c_char {
+        std::ptr::null_mut()
+    }
+
+    unsafe extern "C" fn stand_in_running() -> bool {
+        CHECKS.fetch_sub(1, Ordering::SeqCst) > 0
+    }
+
+    #[test]
+    fn contract_a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks() {
+        let _alone = INSTANCE.lock().unwrap_or_else(PoisonError::into_inner);
+        #[cfg(windows)]
+        let own = || libloading::os::windows::Library::this().unwrap().into();
+        #[cfg(unix)]
+        let own = || libloading::os::unix::Library::this().into();
+        for (has_lock, has_unlock) in [(true, true), (true, false), (false, true), (false, false)] {
+            let locks = realloc_locks(|name| match name {
+                b"ngSpice_LockRealloc\0" => has_lock.then_some(stand_in_lock as ReallocLock),
+                _ => has_unlock.then_some(stand_in_unlock as ReallocLock),
+            });
+            let loaded = Loaded {
+                _library: own(),
+                command: stand_in_text,
+                circ: stand_in_circuit,
+                vec_info: stand_in_vector,
+                realloc_locks: locks,
+                input_path: None,
+                cur_plot: stand_in_plot,
+                all_plots: stand_in_plots,
+                all_vecs: stand_in_names,
+                running: stand_in_running,
+            };
+            FINISHED.store(false, Ordering::SeqCst);
+            EXITED.store(false, Ordering::SeqCst);
+            STEPS.lock().unwrap().clear();
+            CHECKS.store(40, Ordering::SeqCst);
+            let live = Live(Some(std::sync::Arc::new(|shown: SimResults| {
+                assert_eq!(shown.plots[0].raw.vectors[0].data, Data::Real(vec![1.0]), "the values are copied before the unlock");
+                step("show");
+            }) as std::sync::Arc<dyn Fn(SimResults) + Send + Sync>));
+            loaded.wait(false, None, None, &live).unwrap();
+            let steps = std::mem::take(&mut *STEPS.lock().unwrap());
+            if has_lock && has_unlock {
+                assert!(!steps.is_empty() && steps.chunks(4).all(|read| read == ["lock", "find", "unlock", "show"]), "{steps:?}");
+            } else {
+                assert!(steps.is_empty(), "lock {has_lock}, unlock {has_unlock}: {steps:?}");
+            }
+        }
     }
 }

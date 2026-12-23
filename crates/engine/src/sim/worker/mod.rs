@@ -4,6 +4,7 @@ mod host;
 mod lock;
 #[cfg(debug_assertions)]
 mod probe;
+mod shape;
 mod spawn;
 
 use std::collections::BTreeMap;

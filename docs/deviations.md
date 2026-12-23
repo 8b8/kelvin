@@ -1730,3 +1730,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `vcs::tests_savers::a_kill_before_head_moves_to_the_new_draft_leaves_the_old_draft_offered`, `a_kill_between_the_head_move_and_the_save_tag_offers_the_new_draft` and the two beside them; `autosave::tests::library_save_kill`.
 - Outputs: no commit, message, author, parent or tag differs after a save that finishes. Only the order of the ref updates differs: HEAD moves before the tags, and never stops on the save commit.
 - Decided: the orchestrator, 2026-12-22.
+
+## Lane 023-attach-sim (0.2.3)
+
+### A run shows its plot while it goes only when ngspice can lock its vectors
+
+- Lane: 023-attach-sim
+- Reason class: crashes
+- KiCad source: `eeschema/sim/ngspice.cpp` (`NGSPICE::init_dll`, which loads `ngSpice_LockRealloc` and `ngSpice_UnlockRealloc` when the library has them, and `NgspiceLockRealloc`-guarded reads such as `GetRealVector`)
+- KiCad does: reads the vectors of a running simulation without a lock when the library has no such functions, as ngspice 36 has not.
+- Kelvin does: `Loaded::wait` (`crates/engine/src/sim/simulator/ngspice.rs`) reads no vector while the run goes unless the library has both functions. The plot appears when the run ends.
+- Why: ngspice moves a vector when it grows, so a read without the lock can read freed memory.
+- Test: `contract_a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks`.
+- Outputs: the finished run has the same numbers. Only the plot during the run is missing with such a library; the library that KiCad 10 brings has both functions.
+- Decided: the orchestrator, 2026-12-23.

@@ -142,7 +142,7 @@ fn hand_agents_back(from: &mut State, to: &mut State) {
 
 pub(crate) fn route_agent_event(s: &mut State, event: super::attach::Event) -> Option<super::attach::Event> {
     if s.tour.is_some() {
-        match s.tour_origin_agents().filter(|origin| origin.serves(&event)) {
+        match s.tour_origin().filter(|origin| origin.agents.serves(&event)) {
             Some(origin) => origin.hold_for_return(event),
             None => s.agents.busy(event),
         }

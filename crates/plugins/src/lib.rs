@@ -39,7 +39,7 @@ pub mod sugar;
 mod testing;
 mod trust;
 
-pub use clock::{Clock, Limits};
+pub use clock::{Clock, Limits, Stopper};
 pub use outputs::{Outputs, Written, copy_assembly_marks, inside};
 pub use picture::{Band, Image, stack};
 pub use python::{kelvin_program, package_folder as python_package_folder, program as python_program, this_program_is_kelvin};

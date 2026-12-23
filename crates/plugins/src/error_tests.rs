@@ -205,7 +205,7 @@ fn thirty_bad_calls_each_teach_and_the_example_runs() {
             Box::new(|engine| {
                 let script = Script::agent("", crate::Caller::User);
                 let logs = LogSink::new(script.limits.log_bytes);
-                let mut state = HostState::new(engine, &script, Mode::Apply, logs, std::sync::Arc::new(crate::clock::Clock::start(script.limits))).expect("the host state");
+                let mut state = HostState::new(engine, &script, Mode::Apply, logs, std::sync::Arc::new(crate::clock::Clock::start(script.limits, script.stop.clone()))).expect("the host state");
                 match (Host { engine, state: &mut state }).call("frobnicate", json!({})) {
                     Err(failure) => Saw::Failure(failure),
                     Ok(value) => panic!("an unknown operation: the bad call succeeded with {value}"),

@@ -3,15 +3,31 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use kelvin_ax::ax::{Out, base64};
 use kelvin_ax::codemode::{self, Action, ExecuteArgs, PluginArgs, TESTS_AT_ONCE};
 use kelvin_engine::core::Author;
-use kelvin_plugins::{Caller, Invocation, Level, Limits, Mode, Plugin, Registry, Runner, Script};
+use kelvin_plugins::{Caller, Invocation, Level, Limits, Mode, Plugin, Registry, Runner, Script, Stopper};
 use serde_json::{Map, Value, json};
 
 use super::super::State;
 use super::run::Origin;
 
 pub(in crate::shell) struct Testing {
+    session: u64,
+    stop: Stopper,
     done: Receiver<Result<Value, String>>,
-    reply: Sender<Result<Value, String>>,
+    reply: Option<Sender<Result<Value, String>>>,
+}
+
+impl Testing {
+    fn answer(&mut self, result: Result<Value, String>) {
+        if let Some(reply) = self.reply.take() {
+            let _ = reply.send(result);
+        }
+    }
+}
+
+impl Drop for Testing {
+    fn drop(&mut self) {
+        self.stop.stop();
+    }
 }
 
 pub(super) fn text(text: String) -> Value {
@@ -122,11 +138,12 @@ impl State {
                 let args = PluginArgs { selection, params, ..args };
                 let level = self.level_of(session);
                 let (send, done) = channel();
-                let wake = self.waker.clone();
+                let (wake, stop) = (self.waker.clone(), Stopper::default());
+                let runner = Runner::stopped_by(Caller::Attached(level), stop.clone());
                 std::thread::Builder::new()
                     .name("kelvin-plugin-test".into())
                     .spawn(move || {
-                        let tested = codemode::test(Caller::Attached(level), &found, &board, unsaved, &args, out)
+                        let tested = codemode::test(&runner, &found, &board, unsaved, &args, out)
                             .map(|reply| json!({ "text": reply.text, "png_base64": reply.images.iter().map(|png| base64(png)).collect::<Vec<_>>() }));
                         let _ = send.send(tested);
                         if let Some(wake) = wake {
@@ -134,28 +151,40 @@ impl State {
                         }
                     })
                     .map_err(|error| error.to_string())?;
-                self.native.tests.push(Testing { done, reply: reply.clone() });
+                self.native.tests.push(Testing { session, stop, done, reply: Some(reply.clone()) });
             }
         }
         Ok(())
     }
 
+    fn runs_script_of(&self, session: u64) -> bool {
+        self.native.run.as_ref().is_some_and(|run| matches!(run.origin, Origin::Agent { session: by, .. } if by == session))
+    }
+
+    pub(in crate::shell) fn runs_plugin_for(&self, session: u64) -> bool {
+        self.runs_script_of(session) || self.native.tests.iter().any(|test| test.session == session)
+    }
+
     pub(in crate::shell) fn cancel_agent_run(&mut self, session: u64) {
-        if self.native.run.as_ref().is_some_and(|run| matches!(run.origin, Origin::Agent { session: by, .. } if by == session)) {
+        if self.runs_script_of(session) {
             self.cancel_plugin_run();
+        }
+        for test in self.native.tests.iter_mut().filter(|test| test.session == session) {
+            test.stop.stop();
+            test.answer(Err("cancelled by the client".to_owned()));
         }
     }
 
     pub(super) fn take_plugin_tests(&mut self) -> bool {
         let before = self.native.tests.len();
-        self.native.tests.retain(|test| match test.done.try_recv() {
+        self.native.tests.retain_mut(|test| match test.done.try_recv() {
             Ok(result) => {
-                let _ = test.reply.send(result);
+                test.answer(result);
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                let _ = test.reply.send(Err("the test stopped without a result".to_string()));
+                test.answer(Err("the test stopped without a result".to_string()));
                 false
             }
         });
