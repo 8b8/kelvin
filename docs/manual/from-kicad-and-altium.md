@@ -45,6 +45,8 @@ Kelvin preserves KiCad's formatting, field order, and rounding. KiCad 10 files f
 
 A project from an older KiCad version opens in Kelvin and saves in the KiCad 10 format, which older KiCad versions cannot open. With backups enabled, Kelvin saves a copy before the first write.
 
+KiCad 11 files (up to 11.0 RC1) open, edit and save in the KiCad 11 format. Kelvin works on them as it does on KiCad 10 files: items that are new in KiCad 11, such as ellipses, line endings and geometric constraints, are not drawn or checked, but they stay in the file. A footprint scaled to another size cannot be opened yet.
+
 To go back to KiCad 10, open the same project files in KiCad 10. Every intentional difference from KiCad 10.0.8 is listed in [deviations.md](https://github.com/hridaya423/kelvin/blob/main/docs/deviations.md). Because Kelvin and KiCad can flag different items on the same design, run checks in both before fabricating an important board.
 
 ## From Altium Designer

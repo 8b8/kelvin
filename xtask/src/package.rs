@@ -216,7 +216,7 @@ fn stage_unit(options: &Options) -> Result<(), String> {
         println!("ngspice not packaged: no {} in the install folder", NGSPICE_NAMES.join(" or "));
     }
     stage_python(install, &bin)?;
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
+    let repository = &repository()?;
     stage_pcbnew(&pcbnew_source(repository), &pcbnew_folder(&options.folder))?;
     let licenses = license_folder(&options.folder);
     fs::create_dir_all(&licenses).map_err(io("create licenses"))?;
@@ -370,8 +370,13 @@ fn isolated(program: PathBuf, scratch: &Path) -> Command {
     command
 }
 
+fn repository() -> Result<PathBuf, String> {
+    let built_in = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
+    Ok(std::env::var_os("KELVIN_REPOSITORY").map_or_else(|| built_in.to_path_buf(), PathBuf::from))
+}
+
 fn pcbnew_run(folder: &Path, scratch: &Path) -> Result<String, String> {
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no repository folder")?;
+    let repository = &repository()?;
     let shipped = pcbnew_folder(folder);
     let count = pcbnew_files_match(&pcbnew_source(repository), &shipped)?;
     let plugin = scratch.join("pcbnew-probe");
