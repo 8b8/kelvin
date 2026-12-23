@@ -145,8 +145,7 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
     let stem = path.file_stem().expect("a KiCad file has a name").to_string_lossy().into_owned();
     let (open, edited) = prepare(kind, path, &stem, dir)?;
     let original = read(&edited)?;
-    let original = first_list(&original);
-    let started = parsed_view(kind, original)?;
+    let started = parsed_view(kind, first_list(&original))?;
     let mut engine = Engine::open(&open).map_err(|e| format!("open: {e}"))?;
     let mut seed = Seed::of(shown);
     let document = (kind == "kicad_mod").then(|| format!("t:{stem}"));
@@ -184,22 +183,21 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
     let did = labels.join(", ");
     save(&mut engine, kind)?;
     let saved = read(&edited)?;
-    let saved = first_list(&saved);
     let held = view(kind, &engine).ok_or("the edited document is gone")?;
     let held = parsed_view(kind, &held).map_err(|e| format!("Kelvin's own view does not parse: {e}"))?;
     let touched: BTreeSet<&str> = applied.iter().flat_map(|op| op.touched.iter().map(String::as_str)).collect();
     let framed: BTreeMap<&str, Frame> = applied.iter().filter_map(|op| Some((op.touched.first()?.as_str(), op.frame?))).collect();
     let expected = compare(kind, &started, &held, &touched, &framed)?;
-    let (faults, same) = new_in_11(compare(kind, original, saved, &touched, &framed)?, &expected);
+    let (faults, same) = new_in_11(compare(kind, &original, &saved, &touched, &framed)?, &expected);
     totals.faults.extend(faults.into_iter().map(|fault| format!("{fault} [{did}]")));
     for what in same {
         *totals.as_kicad_10.entry(what).or_default() += 1;
     }
-    for fault in reread(kind, &held, saved)? {
+    for fault in reread(kind, &held, first_list(&saved))? {
         totals.faults.push(format!("{fault} [{did}]"));
     }
     if cli {
-        kicad_checks(kind, path, &stem, dir, [original, saved, &started, &held], totals).map_err(|e| format!("{e} [{did}]"))?;
+        kicad_checks(kind, path, &stem, dir, [&original, &saved, &started, &held], totals).map_err(|e| format!("{e} [{did}]"))?;
     }
     while engine.undo_depth() > opened {
         engine.undo().ok_or("undo stopped early")?;
@@ -210,11 +208,11 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
         let undone = parsed_view(kind, &view(kind, &engine).ok_or("the edited document is gone")?)?;
         let (none, unframed) = (BTreeSet::new(), BTreeMap::new());
         let expected = compare(kind, &started, &undone, &none, &unframed)?;
-        let (lost, _) = new_in_11(compare(kind, original, &back, &none, &unframed)?, &expected);
+        let (lost, _) = new_in_11(compare(kind, &original, &back, &none, &unframed)?, &expected);
         if lost.is_empty() {
             *totals.as_kicad_10.entry("undo of everything saves what Kelvin writes differently from the file".to_owned()).or_default() += 1;
         } else {
-            totals.faults.push(format!("undo of everything does not save the original: {}; {} [{did}]", first_difference(original, &back), lost[0]));
+            totals.faults.push(format!("undo of everything does not save the original: {}; {} [{did}]", first_difference(&original, &back), lost[0]));
         }
     }
     Ok(())
@@ -491,8 +489,8 @@ fn new_in_11(found: BTreeMap<String, Change>, expected: &BTreeMap<String, Change
 }
 
 fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, framed: &BTreeMap<&str, Frame>) -> Result<BTreeMap<String, Change>, String> {
-    let before = sexpr::parse(original).map_err(|e| format!("original: {e}"))?;
-    let after = sexpr::parse(saved).map_err(|e| format!("saved file does not parse: {e}"))?;
+    let before = sexpr::parse(first_list(original)).map_err(|e| format!("original: {e}"))?;
+    let after = sexpr::parse(first_list(saved)).map_err(|e| format!("saved file does not parse: {e}"))?;
     let mut faults = BTreeMap::new();
     let (mut old_ids, mut new_ids) = (BTreeMap::new(), BTreeMap::new());
     uuids(&before, &mut old_ids);
@@ -529,7 +527,8 @@ fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, fr
                         let at = text.bytes().zip(other.bytes()).position(|(a, b)| a != b).unwrap_or(0).saturating_sub(40);
                         let around = |s: &str| s.chars().skip(at).take(120).collect::<String>();
                         let fault = format!("untouched {} changed or lost: {:?} -> {:?}", name.chars().take(60).collect::<String>(), around(&text), around(&other));
-                        faults.insert(name.clone(), Change { fault, lost: lost_heads(old, new), excusable: true });
+                        let lost = if new.is_empty() { Vec::new() } else { lost_heads(old, new) };
+                        faults.insert(name.clone(), Change { fault, lost, excusable: true });
                     }
                 }
             }
@@ -730,6 +729,10 @@ fn kicad_checks(kind: &str, path: &Path, stem: &str, dir: &Path, texts: [&str; 4
         totals.faults.push("KiCad 11 does not load or check the saved file".to_owned());
     }
     totals.loaded += usize::from(b.is_some());
+    let missing: Vec<&str> = [("original", &a), ("saved", &b), ("view-original", &c), ("view-edited", &d)].iter().filter(|(_, report)| report.is_none()).map(|(label, _)| *label).collect();
+    if !missing.is_empty() {
+        println!("not compared: {} has no KiCad 11 report for {missing:?}", path.display());
+    }
     if let (Some(a), Some(b), Some(c), Some(d)) = (a, b, c, d) {
         totals.compared += 1;
         let (real, expected) = (delta(&a, &b), delta(&c, &d));
