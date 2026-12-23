@@ -860,7 +860,7 @@ pub(super) fn select_pad_connections(scope: &Scope, selection: &mut Selection, m
     Ok(())
 }
 
-fn board_refs(board: &Board) -> impl Iterator<Item = BoardRef<'_>> {
+pub(super) fn board_refs(board: &Board) -> impl Iterator<Item = BoardRef<'_>> {
     let footprints = board.footprints.iter().map(|footprint| BoardRef::Footprint(footprint));
     let drawings = board.drawings.iter().map(BoardRef::Drawing);
     let tracks = board.tracks.iter().map(BoardRef::Track);
