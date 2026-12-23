@@ -645,7 +645,7 @@ pub struct State {
     Tab pub sheet_pin: Option<sheet_pin::Prompt>,
     Tab pub confirm: confirm::Confirm,
     Tab panic_reported: bool,
-    Tab pub focus_items: Vec<Kiid>, Tab pub lens: lens::LensState, Tab pub xray: xray::XrayState,
+    Tab pub focus_items: Vec<Kiid>, Tab pub lens: lens::LensState, Tab pub xray: Box<xray::XrayState>,
     Tab pub sheet_sync: Option<sheet_sync::Dialog>,
     Tab pub ds: Option<Box<drawing_sheet_editor::Editor>>,
     Tab pub viewer3d: Box<viewer3d::Viewer3d>,
