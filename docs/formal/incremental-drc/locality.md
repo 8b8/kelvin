@@ -157,8 +157,7 @@ A copper clearance finding needs `actual < clearance - epsilon` with `drc_epsilo
 The scopes in the table do not change: each provider below still emits every finding of the board, so no merge rule changed. What it reuses from the last check:
 
 - Row 22, `solder_mask`: per item, whether its test met nothing, which pairs it marked and which zones it hit (`solder_mask/memo.rs`). An unchanged, quiet item with no dirty box within twice the largest clearance is not tested; its marks are still honoured. A changed, loud or disturbed item is tested in full. A zone test is skipped only for an unchanged item against an unchanged zone it did not hit. The dirty boxes are `Changes::solid_boxes` (old and new footprint, track and drawing boxes) and the renet boxes.
-- Row 23, `silk_clearance`: the carry is wired. `changed` is `Plan::changed` and every pad and via of a dirty box (`Plan::redrawn`): the flashing of a pad on an unused layer changes when a track arrives.
-- Rows 10 and 13, `footprint_checks` and `library_parity`: per footprint results (`footprint_memo.rs`), dropped for a changed or duplicated footprint. A library comparison that the error limit skipped is not stored. Error limits apply in the same loop as in a full run.
+- Rows 10, 13 and 23 (`footprint_checks`, `library_parity`, `silk_clearance`): run whole. A reuse for each was exact, and in a release build none made an update 10 % or 50 ms faster.
 - Row 26, `sliver_checker`: unchanged. A union of one component is not the full layer's: Clipper clamps an intersection to the scanbeam, which every vertex of the layer sets (`geom/clipper/scanbeam.rs`).
 - Row 4, ratsnest: a net the edit did not touch is rebuilt when a fresh build would take its clusters in another order (`rebuild_ratsnest_as_built`). The cluster sort by net is unstable, so another net's clusters decide the order of tied ones.
 

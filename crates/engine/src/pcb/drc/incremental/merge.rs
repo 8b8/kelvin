@@ -17,9 +17,7 @@ use super::super::diff_pair_coupling::{diff_pair_boxes, pair_reach};
 use super::super::eval::is_net_a_diff_pair;
 use super::super::engine::{DrcEngine, ERROR_LIMIT, EXTENDED_ERROR_LIMIT};
 use super::super::registry::PROVIDERS;
-use super::super::silk_clearance::{SilkCarry, SilkHits};
 use super::super::solder_mask::memo::{MaskCarry, MaskMemo};
-use super::super::footprint_memo::{FootprintCarry, FootprintMemo};
 use super::super::report::{MarkerLayer, Violation};
 use super::{Changes, Checked, EXACT_REACH, Noted, Renet, Source};
 
@@ -272,15 +270,7 @@ impl Plan {
         self.changed.len()
     }
 
-    fn redrawn(&self, expr: &ExprBoard) -> HashSet<Kiid> {
-        let flashed = all_items(expr.board)
-            .into_iter()
-            .filter(|&item| copper_unit(item) && self.touched_items.iter().any(|dirty| dirty.intersects(&expr.bounding_box(item))))
-            .map(|item| item.uuid(expr.board));
-        self.changed.iter().copied().chain(flashed).collect()
-    }
-
-    pub(super) fn apply(&self, checker: &mut DrcEngine, memo: Option<Arc<MaskMemo>>, silk: Option<Arc<SilkHits>>, expr: &ExprBoard, footprints: Option<Arc<FootprintMemo>>) {
+    pub(super) fn apply(&self, checker: &mut DrcEngine, memo: Option<Arc<MaskMemo>>) {
         if !self.nets_whole {
             checker.examine_only_nets(Arc::new(self.nets.clone()));
         }
@@ -290,8 +280,6 @@ impl Plan {
         let changed = Arc::new(self.changed.clone());
         checker.keep_mask_memo(memo.map(|memo| MaskCarry { memo, changed: changed.clone(), dirty: self.touched_items.clone() }));
         checker.examine_items(changed.clone());
-        checker.keep_footprint_memo(FootprintCarry::new(footprints.map(|memo| (memo, changed.clone())), Arc::new(self.duplicated.clone())));
-        checker.keep_silk_hits(silk.map(|hits| SilkCarry { hits, changed: Arc::new(self.redrawn(expr)) }));
         checker.examine_local_items(changed);
     }
 

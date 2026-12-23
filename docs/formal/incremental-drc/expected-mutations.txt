@@ -35,7 +35,4 @@ mask-dirty-ignored caught
 mask-zone-change-ignored caught
 mask-events-replayed caught
 mask-changed-record-kept caught
-silk-changed-empty caught
-silk-flashed-dropped caught
-footprint-changed-ignored caught
 ratsnest-not-as-built caught

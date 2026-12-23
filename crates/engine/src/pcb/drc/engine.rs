@@ -125,7 +125,6 @@ pub struct DrcEngine {
     silk_hits: Option<Mutex<Option<Arc<super::silk_clearance::SilkHits>>>>,
     mask_carry: Option<super::solder_mask::memo::MaskCarry>,
     mask_memo: Option<Mutex<Option<super::solder_mask::memo::MaskMemo>>>,
-    footprints: super::footprint_memo::FootprintCarry,
     board_max_clearances: Option<super::cache::MaxClearances>,
     examined_tracks: Option<Arc<HashSet<Kiid>>>,
     examined_nets: Option<Arc<HashSet<i32>>>,
@@ -169,7 +168,6 @@ impl DrcEngine {
             silk_hits: None,
             mask_carry: None,
             mask_memo: None,
-            footprints: Default::default(),
             board_max_clearances: None,
             examined_tracks: None,
             examined_nets: None,
@@ -503,14 +501,6 @@ impl DrcEngine {
 
     pub fn take_mask_memo(&self) -> Option<super::solder_mask::memo::MaskMemo> {
         self.mask_memo.as_ref().and_then(|store| store.lock().expect("the lock is not poisoned").take())
-    }
-
-    pub(super) fn keep_footprint_memo(&mut self, carry: super::footprint_memo::FootprintCarry) {
-        self.footprints = carry;
-    }
-
-    pub(super) fn footprints(&self) -> &super::footprint_memo::FootprintCarry {
-        &self.footprints
     }
 
     pub fn examine_only(&mut self, tracks: Arc<HashSet<Kiid>>) {

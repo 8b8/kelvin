@@ -319,11 +319,6 @@ impl SilkHits {
         self.carried
     }
 
-    #[cfg(test)]
-    pub(super) fn heap_bytes(&self) -> usize {
-        self.hits.capacity() * std::mem::size_of::<(usize, EntryKey, EntryKey)>() + self.texts.capacity() * std::mem::size_of::<(Kiid, u128)>() + self.tree.heap_bytes()
-    }
-
     pub fn reused_tree_layers(&self) -> usize {
         self.tree.reused()
     }

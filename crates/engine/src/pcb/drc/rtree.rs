@@ -110,11 +110,6 @@ impl LayerTrees {
     pub fn reused(&self) -> usize {
         self.reused
     }
-
-    #[cfg(test)]
-    pub(super) fn heap_bytes(&self) -> usize {
-        self.rects.iter().map(|rects| rects.capacity() * std::mem::size_of::<PendingRect>()).sum::<usize>() + self.trees.iter().map(RTree::heap_bytes).sum::<usize>()
-    }
 }
 
 impl Default for DrcRtree {

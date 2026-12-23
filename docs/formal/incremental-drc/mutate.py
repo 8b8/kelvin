@@ -124,15 +124,6 @@ MUTATIONS = {
     "mask-changed-record-kept": [
         (PROVIDERS + "solder_mask.rs", ".filter(|_| self.unchanged(uuid))", ""),
     ],
-    "silk-changed-empty": [
-        (DRC + "merge.rs", "changed: Arc::new(self.redrawn(expr))", "changed: Arc::new(HashSet::new())"),
-    ],
-    "silk-flashed-dropped": [
-        (DRC + "merge.rs", "self.changed.iter().copied().chain(flashed).collect()", "{ let _ = flashed; self.changed.iter().copied().collect() }"),
-    ],
-    "footprint-changed-ignored": [
-        (PROVIDERS + "footprint_memo.rs", "(!changed.contains(&uuid) && !self.skipped.contains(&uuid))", "(changed.len() < usize::MAX && !self.skipped.contains(&uuid))"),
-    ],
     "ratsnest-not-as-built": [
         (PROVIDERS + "job.rs", "connectivity.rebuild_ratsnest_as_built(&mut board);", "connectivity.rebuild_ratsnest(&mut board);"),
     ],
