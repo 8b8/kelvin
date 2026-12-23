@@ -265,7 +265,8 @@ pub fn report(engine: &Engine, report: Report) -> Result<Reported, CheckError> {
     let reply = |id: u32, finding: &Finding, dismissed: Option<String>| Reported { id, proven: finding.unproven.is_none(), not_proven_because: finding.unproven.clone(), dismissed_by_user: dismissed };
     Review::update(&sidecar(engine), |review| {
         let matching = |wanted: &dyn Fn(&Pin, &Finding) -> bool| review.pins.iter().position(|pin| pin.finding.as_deref().is_some_and(|held| wanted(pin, held)));
-        let held = matching(&|_, held| held.same_problem(&finding)).or_else(|| matching(&|pin, held| !pin.resolved && held.key() == finding.key() && held.stale(&circuit)));
+        let replaces = |held: &Finding| held.stale(&circuit) || held.unproven.is_some() && finding.unproven.is_none();
+        let held = matching(&|_, held| held.same_problem(&finding)).or_else(|| matching(&|pin, held| !pin.resolved && held.key() == finding.key() && replaces(held)));
         if let Some(pin) = held.map(|at| &mut review.pins[at]) {
             let previous = pin.finding.as_deref().expect("found by its finding");
             if pin.resolved && !previous.stale(&circuit) {

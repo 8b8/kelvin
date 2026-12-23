@@ -84,6 +84,20 @@ fn a_report_is_stored_beside_the_project_and_a_dismissed_finding_stays_dismissed
 }
 
 #[test]
+fn a_finding_filed_again_with_a_quote_that_checks_replaces_the_unproven_one() {
+    let dir = crate::test_ref::scratch("check-refiled");
+    std::fs::write(dir.join("t.kicad_pcb"), board("10k")).unwrap();
+    std::fs::create_dir_all(sheets::folder(&dir)).unwrap();
+    std::fs::write(sheets::folder(&dir).join("ldo.pdf"), pdf("The EN pin must be pulled below 0.4 V to disable.")).unwrap();
+    let engine = open(&dir);
+    let asked = |claim: &str, quote: &str| Report { pins: vec!["U1.1".to_owned()], claim: claim.to_owned(), why: "w".to_owned(), fix: "f".to_owned(), datasheet: "ldo.pdf".to_owned(), page: Some(1), quote: quote.to_owned(), ..Report::default() };
+    let first = report(&engine, asked("The regulator is stuck on.", "EN pin")).unwrap();
+    let second = report(&engine, asked("The regulator is always on.", "EN pin must be pulled below 0.4 V")).unwrap();
+    assert_eq!((second.id, second.proven), (first.id, true));
+    assert_eq!(findings(&engine).unwrap().len(), 1);
+}
+
+#[test]
 fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     let dir = crate::test_ref::scratch("check-design");
     let many: String = (100..500).map(|number| format!("(footprint \"L:R\" (layer \"F.Cu\") (at {number} 40) (property \"Reference\" \"R{number}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"10k\" (at 0 0) (layer \"F.Fab\")) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"BIG\") (pinfunction \"GROUND\") (pintype \"passive\")))\n")).collect();
