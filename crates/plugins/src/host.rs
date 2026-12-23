@@ -21,7 +21,7 @@ use crate::logs::LogSink;
 use crate::outputs::{Outputs, Reach};
 use crate::outside;
 use crate::panel;
-use crate::policy::{self, Level, Permission, Permissions};
+use crate::policy::{self, Caller, Level, Permission, Permissions};
 use crate::parts;
 use crate::reads::{self, Check, PartKind};
 use crate::reference;
@@ -99,7 +99,7 @@ impl HostState {
             interrupt: None,
             mode,
             by_user: false,
-            attached: false,
+            attached: matches!(script.caller, Caller::Attached(_)),
             app: script.app.clone(),
             doubtful: false,
             clean,
