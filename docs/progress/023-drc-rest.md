@@ -28,6 +28,10 @@ The `main` video run with `KELVIN_REFILL=0` (a9275caa52, `main-video-norefill.lo
 
 `cargo xtask test-bar`: `crates/engine` 3682 tests, 3680 allowed. The orchestrator raises the line at the merge.
 
-## Open
+## The two breaks that looked uncaught
 
-- The breaks `far-net-not-refilled` and `courtyard-rules-local` are listed as caught in `expected-mutations.txt` and are not, on this branch and on unchanged `main` 6d2bf38883, also with the sweep.
+`far-net-not-refilled` and `courtyard-rules-local` each had a scenario (`pins_a_bug_an_island_...`, `pins_a_bug_a_rule_about_the_courtyard_...`) that is not `#[ignore]`, and the `mutations` and `scenarios` tiers passed `--ignored`, so neither ever ran there. Both tiers now pass `--include-ignored` (44 scenarios). With each break its scenario fails; the control passes 44 of 44.
+
+## Final run on the merged tree (kelvin-lane-2, Linux, e67427021c)
+
+Corpus differential: 0 mismatches in all three settings, test ok in each. Sweep on four boards: 0 mismatches in settings 0, 1 and 2 (614, 596, 705 edits). Scenarios 44, `incremental_tests` 3 (1 ignored), merge tests 2. The eight breaks listed as uncaught that were rerun against the two added scenarios still survive them. Logs `box-diff.log`, `box-breaks.log`.
