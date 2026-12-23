@@ -408,7 +408,7 @@ impl State {
     pub(super) fn ask_supply(&mut self) {
         let Some(board) = self.xray_board() else { return };
         let questions = self.xray.base.as_ref().map(|base| base.setup.questions.clone()).unwrap_or_default();
-        self.xray.asking = Some(Asking { candidates: supply::candidates(&board, &questions), chosen: None });
+        self.xray.asking = Some(Asking { candidates: supply::candidates(&board, &questions, self.xray.base.as_ref().map(|base| &base.setup)), chosen: None });
         self.emphasize();
     }
 
@@ -546,8 +546,9 @@ impl State {
         self.xray.show_numbers = !self.xray.show_numbers;
     }
 
-    pub(super) fn xray_show_piece(&mut self, part: Option<String>) {
-        match part.and_then(|part| self.part_bounds(&part)) {
+    pub(super) fn xray_show_piece(&mut self, part: Option<String>, ends: Option<[[i32; 2]; 2]>) {
+        let along = ends.map(|[a, b]| [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]);
+        match part.and_then(|part| self.part_bounds(&part)).or(along) {
             Some(area) => self.xray_frame(Want::Area(area)),
             None => self.xray_frame(Want::Path),
         }

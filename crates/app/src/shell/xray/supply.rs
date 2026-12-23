@@ -120,8 +120,16 @@ fn footprint_named<'a>(board: &'a Board, reference: &str) -> Option<&'a Footprin
     board.footprints.iter().map(|footprint| &**footprint).find(|footprint| footprint.reference() == reference)
 }
 
-fn asked_about(board: &Board, question: &Question) -> Vec<Candidate> {
-    let why = format!("it is on {}, and X-ray does not know what feeds that", short_net(&question.net));
+pub(super) fn has_supply(board: &Board, setup: &Setup, net: &str) -> bool {
+    !net.is_empty() && answered(board, setup, net)
+}
+
+fn asked_about(board: &Board, question: &Question, voltage_only: bool) -> Vec<Candidate> {
+    let why = if voltage_only {
+        format!("it feeds {}, and nothing states the voltage", short_net(&question.net))
+    } else {
+        format!("it is on {}, and X-ray does not know what feeds that", short_net(&question.net))
+    };
     question
         .candidates
         .iter()
@@ -131,8 +139,9 @@ fn asked_about(board: &Board, question: &Question) -> Vec<Candidate> {
         .collect()
 }
 
-pub(super) fn candidates(board: &Board, questions: &[Question]) -> Vec<Candidate> {
-    let mut found: Vec<Candidate> = questions.iter().flat_map(|question| asked_about(board, question)).collect();
+pub(super) fn candidates(board: &Board, questions: &[Question], setup: Option<&Setup>) -> Vec<Candidate> {
+    let voltage_only = |net: &str| setup.is_some_and(|setup| has_supply(board, setup, net));
+    let mut found: Vec<Candidate> = questions.iter().flat_map(|question| asked_about(board, question, voltage_only(&question.net))).collect();
     let mut others: Vec<(usize, Candidate)> = board
         .footprints
         .iter()

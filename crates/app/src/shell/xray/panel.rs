@@ -10,6 +10,7 @@ use super::ask::supply_question;
 use super::picture::rounded;
 use super::results::results;
 use super::solve::Failure;
+use super::supply::has_supply;
 use crate::theme::{Colors, kit, radius, space, step, text as ty};
 
 const AMOUNT_W: f32 = 96.0;
@@ -102,7 +103,8 @@ pub(super) fn message(k: &Kit, c: &Colors, title: &str, detail: String, action: 
 pub(super) fn unsure_supplies(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
     let mut out = Vec::new();
     for unsure in s.xray.base.iter().flat_map(|base| &base.setup.questions).filter(|question| !question.net.is_empty()).take(2) {
-        let said = format!("X-ray does not know where the power on {} comes from.", short_net(&unsure.net));
+        let stated = s.pcb.as_ref().zip(s.xray.base.as_ref()).is_some_and(|(pcb, base)| has_supply(pcb.board(), &base.setup, &unsure.net));
+        let said = if stated { format!("X-ray does not know the voltage on {}.", short_net(&unsure.net)) } else { format!("X-ray does not know where the power on {} comes from.", short_net(&unsure.net)) };
         let key = format!("xray-unsure-{}", unsure.net);
         out.push(col().key(key.clone()).gap(step::S2).child(state_line(c, hollow(c), &said)).child(row().child(plain_button(k, &format!("{key}-answer"), "Answer", |s| s.ask_supply()))));
     }

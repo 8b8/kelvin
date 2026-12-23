@@ -107,3 +107,33 @@ Briefs: `~/kelvin-build/briefs/023-common.md` and `023-xray-ui.md`. Local `main`
 - A board without filled zones does not exist in the PC folders yet: strip `filled_polygon` from a copy of pic_programmer.
 - Killing the Mac `pc-sh` did not stop the run on the PC: kill the PC process tree (`ssh win-pc 'taskkill //PID <pid> //T //F'`, pid in `pc-sh-run/lock-<seat>/winpid`, then check for orphan `cargo.exe`/`rustc.exe` whose command line names the seat).
 - Snapshot set and PC folders: `C:/kelvin-build/tmp-v02-seat-app5/x/`. The scene-and-folder list is in "Exact next step"; dark variants are `xray-dark`, `xray-heat-dark`, `xray-supply-dark`.
+
+## 0.2.3, third agent (23 December): build, point 7, report
+
+Built and tested the merged tree on `seat-app5` (drive C filled once during a check: 2 GB free; I removed only this seat's incremental cache).
+
+Fixed, each seen in the real app first:
+- X-ray closed itself (and left its colours on the board) whenever the engine was busy with a command in the background, for example "Fill zones" or an edit. Test `x_ray_stays_open_while_the_engine_is_away_with_an_edit_and_then_says_it_is_out_of_date`, seen failing with the fix removed.
+- The hover readout showed `B.Cu` where the board calls the layer `bottom_layer`.
+- "1 copper zones are not filled"; the unfilled notice no longer shows on an out-of-date picture.
+- "X-ray found no source for VCC_PIC, and it touches it" reworded.
+- When every loss is under 0.5 % of its supply the whole-board picture paints nothing; the legend now says so.
+
+Point 7, by scripted input in the real app (pictures in `~/kelvin-build/023/xray-ui/p7/`):
+- hover over copper: value, net and layer shown (`hover`).
+- Esc and the panel's close button: X-ray closes, board back to normal (`esc`, `close`).
+- Stop during a run: "Stopped, nothing was changed", with "Run again" (`stop`).
+- click copper: a via gives the usual which-item menu; after choosing, the row of a part on that net is selected (`copper`).
+- type a current: 250 mA saved to `.kelvin/xray.json`, "1 of 2 currents given" (`amps0`); `abc`, `-5` and empty refused in words (`bad-*`).
+- supply volts: `abc` and `0` refused, `5` accepted, "P1 at 5 V, given by you" (`volts-*`).
+- "Fill zones" on a copy of pic_programmer without fills: fills, says out of date; "Run again" gives the new picture (`fill`, `fill-again`).
+- "Open datasheet": the button shows for a part with a link (URL added to a scratch copy); headless it opens nothing (`datasheet`).
+
+Snapshot set, each judged by eye: `~/kelvin-build/023/xray-ui/set1/`.
+
+### Left
+- Waiting for a reader test of the snapshots.
+- Solver lane: 4a/4b not listed in `~/kelvin-build/023/xray-solver-ready.txt` yet. Then: replace `numbers.rs` `may_draw` and `pieces`; "add copper here"; update after an edit.
+- 3D colours, heat first, after the reader's verdict.
+- pic_programmer's U3 reads 3.3 V (it is a 7805): fixed on the solver branch, not merged.
+- Choosing copper on the canvas selects the row but does not move the camera, so the new path can run under the panel.

@@ -4,14 +4,15 @@ use std::sync::Arc;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::layer::{B_CU, PcbLayerId};
-use kelvin_engine::xray::{DcResult, Path as Route, PinRef, Report, Schematic, Setup, Stop, ThermalOptions, ThermalResult, Xray, XrayError, from_file, guess_setup_with};
+use kelvin_engine::xray::{DcResult, Path as Route, PieceKind, PinRef, Report, Schematic, Setup, Stop, ThermalOptions, ThermalResult, Xray, XrayError, from_file, guess_setup_with};
 
-use super::numbers::{self, Piece, may_draw, percent_of};
+use super::numbers::percent_of;
 use super::picture::{Picture, board_picture, chip_picture, heat_picture, source_volts};
 use super::supply;
 
 const TEST_AMPS: f64 = 0.1;
 const HOT_PARTS: usize = 12;
+const MOST_PIECES: usize = 6;
 
 #[derive(Clone)]
 pub(super) struct Hot {
@@ -78,7 +79,7 @@ fn ranked(report: &Report, supply_volts: &HashMap<String, f64>) -> (Vec<usize>, 
         order.sort_by(|&a, &b| lost(b).total_cmp(&lost(a)));
         return (order, 0);
     }
-    let allowed = |at: usize| may_draw(report.paths[at].ohms, volts(&report.paths[at]));
+    let allowed = |at: usize| report.paths[at].limit_amps.unwrap_or(f64::INFINITY);
     order.sort_by(|&a, &b| allowed(a).total_cmp(&allowed(b)));
     order.sort_by_key(|&at| through_a_resistor_on_purpose(&report.paths[at]));
     let by_design = report.paths.iter().filter(|route| through_a_resistor_on_purpose(route)).count();
@@ -145,20 +146,56 @@ pub(super) fn chip(xray: &Xray, path: &Route, supply_volts: f64) -> Result<Arc<P
     Ok(Arc::new(picture))
 }
 
+#[derive(Clone)]
+pub(super) struct Piece {
+    pub kind: PieceKind,
+    pub part: Option<String>,
+    pub layer: Option<String>,
+    pub width_mm: Option<f64>,
+    pub length_mm: f64,
+    pub ends: Option<[[i32; 2]; 2]>,
+    pub amount: f64,
+}
+
+fn rest(amount: f64) -> Piece {
+    Piece { kind: PieceKind::Other, part: None, layer: None, width_mm: None, length_mm: 0.0, ends: None, amount }
+}
+
 pub(super) fn pieces_of(base: &Base, index: usize) -> Vec<Piece> {
     let Some(route) = base.report.paths.get(index) else { return Vec::new() };
     let volts_at = |pin: Option<&PinRef>| base.report.pins.iter().find(|found| Some(&found.pin) == pin).and_then(|found| found.volts);
-    let parts = route
-        .through
+    let across = |part: &str| {
+        let link = base.setup.links.iter().find(|link| link.part == part)?;
+        Some((volts_at(link.a.first())? - volts_at(link.b.first())?).abs() * 1e3)
+    };
+    let between = |layer: &str, [from, to]: [[i32; 2]; 2]| {
+        let picture = base.volts.as_ref()?;
+        let layer = base.report.dc.layers.iter().find(|field| field.layer == layer)?.layer_id;
+        let lost = |at: [i32; 2]| picture.value_at(at.map(f64::from), layer).map(|(lost, _)| lost);
+        Some((lost(from)? - lost(to)?).abs())
+    };
+    let mut found: Vec<Piece> = route
+        .pieces
         .iter()
-        .filter_map(|through| {
-            if !base.report.measured {
-                return Some((through.part.clone(), through.ohms));
-            }
-            let link = base.setup.links.iter().find(|link| link.part == through.part)?;
-            Some((through.part.clone(), (volts_at(link.a.first())? - volts_at(link.b.first())?).abs() * 1e3))
+        .filter_map(|piece| {
+            let ends = (piece.from != piece.to).then_some([piece.from, piece.to]);
+            let amount = match (base.report.measured, piece.kind) {
+                (false, _) => piece.ohms,
+                (true, PieceKind::Part) => across(piece.part.as_deref()?)?,
+                (true, PieceKind::Track | PieceKind::Zone) => between(piece.layer.as_deref()?, ends?)?,
+                (true, _) => return None,
+            };
+            Some(Piece { kind: piece.kind, part: piece.part.clone(), layer: piece.layer.clone(), width_mm: piece.width_mm, length_mm: piece.length_mm, ends, amount })
         })
         .collect();
-    let total = if base.report.measured { drop_of(&base.report, route) * 1e3 } else { route.ohms };
-    numbers::pieces(total, parts)
+    if base.report.measured {
+        let total = drop_of(&base.report, route) * 1e3;
+        let named: f64 = found.iter().map(|piece| piece.amount).sum();
+        if total - named > total * 0.005 {
+            found.push(rest(total - named));
+        }
+    }
+    found.sort_by(|a, b| b.amount.total_cmp(&a.amount));
+    found.truncate(MOST_PIECES);
+    found
 }

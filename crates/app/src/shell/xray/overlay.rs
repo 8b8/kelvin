@@ -4,6 +4,7 @@ use rune::{Cursor, El, col, el, row, text};
 use super::super::{BOARD, State, View};
 use super::paint::ramp_at;
 use super::picture::{Unit, rounded};
+use super::results::piece_place;
 use super::solve::pieces_of;
 use super::supply::Candidate;
 use crate::theme::{radius, space, step, text as ty};
@@ -105,12 +106,18 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
         if let Some(at) = s.chip_place() {
             out.extend(mark(s, "xray-chip", route.part.clone(), at, false));
         }
-        if let Some((part, amount)) = pieces_of(base, s.xray.selected).into_iter().next().and_then(|piece| Some((piece.part?, piece.amount)))
-            && part != route.part
-            && let Some([left, top, right, bottom]) = s.part_bounds(&part)
-        {
-            let lost = if base.report.measured { Unit::Millivolts.say(amount) } else { format!("{} %", rounded(amount / route.ohms * 100.0, 0)) };
-            out.extend(mark(s, "xray-piece", format!("{part}: {lost} lost here"), [(left + right) / 2, (top + bottom) / 2], true));
+        if let Some(piece) = pieces_of(base, s.xray.selected).into_iter().next() {
+            let at = match (&piece.part, piece.ends) {
+                (Some(part), _) if *part != route.part => s.part_bounds(part).map(|[left, top, right, bottom]| [(left + right) / 2, (top + bottom) / 2]),
+                (None, Some([from, _])) => Some(from),
+                _ => None,
+            };
+            if let Some(at) = at {
+                let lost = if base.report.measured { Unit::Millivolts.say(piece.amount) } else { format!("{} %", rounded(piece.amount / route.ohms * 100.0, 0)) };
+                let place = if piece.part.is_some() { piece_place(s, &piece) } else { "Most".to_string() };
+                let said = if piece.part.is_some() { format!("{place}: {lost} lost here") } else { format!("{lost} lost from here") };
+                out.extend(mark(s, "xray-piece", said, at, true));
+            }
         }
     }
     out.extend(readout(s));
