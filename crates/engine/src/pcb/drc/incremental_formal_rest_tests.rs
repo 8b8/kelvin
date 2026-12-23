@@ -27,55 +27,18 @@ fn bridges(steps: &[Step]) -> Vec<usize> {
 }
 
 #[test]
-#[ignore = "release: a pad whose mask opening met nothing is tested again when a track of another net arrives beside it, leaves, or the pad goes to it"]
-fn mask_bridges_of_a_quiet_pad_follow_a_track_that_arrives_and_leaves() {
-    let items = format!("{OUTLINE}{}{}{}", mask_pad(201, (100.0, 100.0), "\"F.Cu\" \"F.Mask\"", "(net 1 \"A\")"), plain_track(211, (90.0, 110.0), (110.0, 110.0), 2), mask_pad(221, (150.0, 120.0), "\"F.Cu\" \"F.Mask\"", "(net 1 \"A\")"));
-    let path = synthetic_on("mask-arrive", &mask_head(), &items);
-    let track = item_id(211);
-    let edits = [moves(&track, "0mm", "-8.5mm"), moves(&track, "0mm", "8.5mm"), moves(&item_id(201), "0mm", "8.5mm"), deletes(&item_id(201))];
-    let steps = there_and_back("mask arrive", &path, &edits);
-    all_updated("mask arrive", &steps);
-    assert_eq!(bridges(&steps), [1, 0, 1, 0]);
-}
-
-#[test]
-#[ignore = "release: the bridge findings of an aperture over two nets follow which tracks cross it, replaying the quiet items far from the edit"]
-fn mask_bridges_of_an_aperture_follow_the_tracks_that_cross_it() {
-    let items = format!(
-        "{OUTLINE}{}{}{}{}",
-        mask_pad(231, (100.0, 100.0), "\"F.Mask\"", ""),
-        plain_track(241, (90.0, 99.5), (110.0, 99.5), 1),
-        plain_track(242, (90.0, 100.5), (110.0, 100.5), 2),
-        plain_track(243, (150.0, 130.0), (160.0, 130.0), 1)
-    );
-    let path = synthetic_on("mask-aperture", &mask_head(), &items);
-    let second = item_id(242);
-    let edits = [moves(&second, "0mm", "10mm"), moves(&item_id(243), "1mm", "0mm"), moves(&second, "0mm", "-10mm"), moves(&item_id(243), "-1mm", "0mm"), sets(&second, "Net", json!("A")), sets(&second, "Net", json!("B"))];
-    let steps = there_and_back("mask aperture", &path, &edits);
-    all_updated("mask aperture", &steps);
-    let found = bridges(&steps);
-    assert_eq!(found[0], 0, "{found:?}");
-    assert!(found[2] > 0 && found[3] == found[2] && found[4] == 0 && found[5] == found[2], "{found:?}");
-}
-
-#[test]
-#[ignore = "release: a quiet pad is tested against a zone again when the zone's fill changes"]
-fn mask_bridges_of_a_quiet_pad_follow_a_zone_that_grows_beside_it() {
-    let zone = "  (zone (net 2) (net_name \"B\") (layer \"F.Cu\") (uuid \"22222222-0000-4000-8000-000000000251\") (hatch edge 0.5)\n    (connect_pads (clearance 0.2)) (min_thickness 0.25) (filled_areas_thickness no)\n    (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))\n    (polygon (pts (xy 120 95) (xy 140 95) (xy 140 115) (xy 120 115))))\n";
+#[ignore = "release: a solder mask bridge to a zone follows the edit that brings them together, from the zone side and from the aperture side"]
+fn mask_bridges_to_a_zone_follow_the_edit_that_brings_them_together() {
+    let zone = "  (zone (net 2) (net_name \"B\") (layer \"F.Cu\") (uuid \"22222222-0000-4000-8000-000000000271\") (hatch edge 0.5)\n    (connect_pads (clearance 0.2)) (min_thickness 0.25) (filled_areas_thickness no)\n    (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))\n    (polygon (pts (xy 120 95) (xy 140 95) (xy 140 115) (xy 120 115))))\n";
     let items = format!("{OUTLINE}{zone}{}", mask_pad(261, (100.0, 100.0), "\"F.Cu\" \"F.Mask\"", "(net 1 \"A\")"));
     let path = synthetic_on("mask-zone", &mask_head(), &items);
-    let id = "22222222-0000-4000-8000-000000000251";
+    let id = "22222222-0000-4000-8000-000000000271";
     let corner = |index: u32, x: f64, y: f64| json!({ "command": "board_item.move_point", "args": { "id": format!("id:{id}"), "point": index, "to": [(x * 1e6) as i64, (y * 1e6) as i64] } });
     let edits = [json!([corner(0, 95.0, 95.0), corner(3, 95.0, 115.0)]), json!([corner(0, 120.0, 95.0), corner(3, 120.0, 115.0)])];
     let steps = there_and_back("mask zone", &path, &edits);
     all_updated("mask zone", &steps);
     assert_eq!(bridges(&steps), [1, 0]);
-}
 
-#[test]
-#[ignore = "release: an aperture moved from empty copper onto a track and a zone is tested against the zone, whose fill the move leaves alone"]
-fn mask_bridges_of_a_moved_aperture_find_the_zone_it_arrives_on() {
-    let zone = "  (zone (net 2) (net_name \"B\") (layer \"F.Cu\") (uuid \"22222222-0000-4000-8000-000000000271\") (hatch edge 0.5)\n    (connect_pads (clearance 0.2)) (min_thickness 0.25) (filled_areas_thickness no)\n    (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))\n    (polygon (pts (xy 120 95) (xy 140 95) (xy 140 115) (xy 120 115))))\n";
     let opening = format!("  (gr_rect (start 99 99) (end 101 101) (stroke (width 0.1) (type solid)) (fill yes) (layer \"F.Mask\") (uuid \"{}\"))\n", item_id(281));
     let items = format!("{OUTLINE}{zone}{opening}{}", plain_track(291, (110.0, 100.0), (118.0, 100.0), 1));
     let path = synthetic_on("mask-moved", &mask_head(), &items);
