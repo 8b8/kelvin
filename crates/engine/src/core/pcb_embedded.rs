@@ -13,6 +13,7 @@ use crate::pcb::embedded::{add_file, EmbeddedFile, EmbeddedFileType, EmbeddedFil
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
+use super::design::Design;
 use super::{CommandError, Engine};
 
 pub const SET_EMBEDDED_FILES: CommandDef = CommandDef {
@@ -109,7 +110,7 @@ fn set_embedded_fonts(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
     Ok(())
 }
 
-pub(super) fn type_of_extension(name: &str) -> EmbeddedFileType {
+fn type_of_extension(name: &str) -> EmbeddedFileType {
     match Path::new(name).extension().map(|extension| extension.to_string_lossy().to_uppercase()).as_deref() {
         Some("STP" | "STPZ" | "STEP" | "WRL" | "WRZ") => EmbeddedFileType::Model,
         Some("WOFF" | "WOFF2" | "TTF" | "OTF") => EmbeddedFileType::Font,
@@ -124,15 +125,14 @@ fn add_embedded_file(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
 }
 
 pub(super) fn embed_board_file(commit: &mut Commit, file: &str) -> Result<String, CommandError> {
-    let embedded = read_file(commit, file)?;
+    let embedded = read_file(commit.design(), file)?;
     let name = embedded.name.clone();
     commit.edit_board_embedded_files(|files, _| add_file(files, embedded));
     Ok(name)
 }
 
-pub(super) fn read_file(commit: &Commit, file: &str) -> Result<EmbeddedFile, CommandError> {
-    let given = Path::new(file);
-    let path = if given.is_absolute() { given.to_path_buf() } else { commit.design().dir.join(given) };
+pub(super) fn read_file(design: &Design, file: &str) -> Result<EmbeddedFile, CommandError> {
+    let path = design.dir.join(file);
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

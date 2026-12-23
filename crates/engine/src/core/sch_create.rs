@@ -383,8 +383,8 @@ pub fn flatten(library: &SymbolLib, symbol: &LibSymbol) -> LibSymbol {
     flat.name = symbol.name.clone();
     flat.lib_id = symbol.lib_id.clone();
     inherit(&mut flat, symbol);
-    for (name, file) in &symbol.embedded_files.0 {
-        flat.embedded_files.0.insert(name.clone(), file.clone());
+    for (name, file) in &symbol.embedded_files {
+        flat.embedded_files.insert(name.clone(), file.clone());
     }
     let first = chain[0];
     flat.excluded_from_sim = first.excluded_from_sim;

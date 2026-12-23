@@ -62,7 +62,7 @@ pub(super) fn set_drawing_sheet_file(commit: &mut Commit, key: &str, name: &str)
                     if key == BOARD_KEY {
                         design.board.as_ref()?.1.embedded_files.get(wanted).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
                     } else {
-                        design.schematic.as_ref()?.embedded_files.0.get(wanted).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
+                        design.schematic.as_ref()?.embedded_files.get(wanted).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
                     }
                 });
                 let (_, path) = found.ok_or_else(|| CommandError::argument("drawing_sheet", format!("there is no embedded file {embedded}")))?;

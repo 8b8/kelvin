@@ -12,7 +12,7 @@ use super::out::{quote, Out};
 use super::parser::Parser;
 use super::text::EdaText;
 
-const MIME_BASE64_LENGTH: usize = 76;
+pub(crate) const MIME_BASE64_LENGTH: usize = 76;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddedFileType {

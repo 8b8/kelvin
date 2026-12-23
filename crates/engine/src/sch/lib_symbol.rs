@@ -7,7 +7,7 @@ use crate::geom::V2;
 use crate::kiid::Kiid;
 
 use super::common::{DEFAULT_PIN_NAME_OFFSET_MILS, LibId};
-use super::embedded::EmbeddedFiles;
+use crate::pcb::embedded::EmbeddedFiles;
 use super::field::{Field, FieldId, MANDATORY_FIELDS, next_field_ordinal};
 use super::format::mils_to_iu;
 use super::shape::Shape;

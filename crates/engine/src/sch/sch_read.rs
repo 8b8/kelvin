@@ -191,10 +191,10 @@ pub fn update_local_lib_symbol_links(screen: &mut Screen) {
     }
 }
 
-pub fn fixup_embedded_data(screen: &mut Screen, schematic_files: &super::embedded::EmbeddedFiles) {
+pub fn fixup_embedded_data(screen: &mut Screen, schematic_files: &crate::pcb::embedded::EmbeddedFiles) {
     for symbol in screen.lib_symbols.values_mut() {
-        for (name, file) in symbol.embedded_files.0.iter_mut() {
-            if let Some(source) = schematic_files.0.get(name) {
+        for (name, file) in symbol.embedded_files.iter_mut() {
+            if let Some(source) = schematic_files.get(name) {
                 file.compressed_encoded_data = source.compressed_encoded_data.clone();
                 file.data_hash = source.data_hash.clone();
             }

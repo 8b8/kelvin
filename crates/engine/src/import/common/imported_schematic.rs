@@ -1,6 +1,6 @@
 use crate::kiid::Kiid;
 use crate::sch::hierarchy::{LoadedScreen, Schematic, TopLevel};
-use crate::sch::embedded::EmbeddedFiles;
+use crate::pcb::embedded::EmbeddedFiles;
 
 pub fn imported_schematic(screens: Vec<LoadedScreen>, sheet_screens: Vec<Vec<usize>>, root_uuid: Kiid, project_name: &str) -> Schematic {
     Schematic {

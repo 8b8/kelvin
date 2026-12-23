@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::import::common::embedded_files::decompress_and_decode;
 use crate::project::EMBED_PREFIX;
 use crate::project::env_vars::{Environment, versioned_env_var_name};
-use crate::sch::embedded::EmbeddedFiles;
+use crate::pcb::embedded::EmbeddedFiles;
 use crate::sch::lib_symbol::str_num_cmp_ignore_case;
 use crate::sch::std_sort;
 
@@ -61,7 +61,6 @@ impl SimLibMgr {
 
     pub fn with_embedded_files(mut self, files: &EmbeddedFiles) -> SimLibMgr {
         self.embedded = files
-            .0
             .iter()
             .filter_map(|(name, file)| decompress_and_decode(&file.compressed_encoded_data, &file.data_hash, true).map(|(data, _)| (name.clone(), data)))
             .collect();

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::kiid::Kiid;
 
 use super::common::KiidPath;
-use super::embedded::EmbeddedFiles;
+use crate::pcb::embedded::EmbeddedFiles;
 use super::items::{Bitmap, BusAlias, BusEntry, Group, Junction, Line, NoConnect, RuleArea, Table};
 use super::label::{Label, LabelKind};
 use super::lib_symbol::LibSymbol;

@@ -18,7 +18,7 @@ use crate::sch::bounding_box::{
 };
 use crate::sch::common::{KiidPath, LibId};
 use crate::sch::connectivity::connection::parse_bus_vector;
-use crate::sch::embedded::EmbeddedFiles;
+use crate::pcb::embedded::EmbeddedFiles;
 use crate::sch::field::{Field, FieldId};
 use crate::sch::format::{mils_to_iu, IU_PER_MILS};
 use crate::sch::hierarchy::{LoadedScreen, Schematic, TopLevel};

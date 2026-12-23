@@ -8,7 +8,8 @@ use crate::kiid::Kiid;
 use crate::sexpr::{FormatMode, Writer};
 
 use super::common::{KiidPath, LineStyle, Stroke};
-use super::embedded::{EmbeddedFiles, clear_embedded_fonts, write_embedded};
+use crate::pcb::embedded::EmbeddedFiles;
+use super::embedded::{clear_embedded_fonts, write_embedded};
 use super::field::{Field, FieldId, FieldParent};
 use super::format::{format_angle, format_double, format_g};
 use super::items::{Bitmap, BusEntry, Group, Junction, Line, LineLayer, NoConnect, RuleArea, Table, base64_encode};
@@ -109,7 +110,7 @@ fn screen_text(screen: &Screen, ctx: &SaveContext) -> String {
         if !fonts_embedded {
             clear_embedded_fonts(&mut files);
         }
-        if !files.0.is_empty() {
+        if !files.is_empty() {
             write_embedded(&mut w, &files, true);
         }
     }
