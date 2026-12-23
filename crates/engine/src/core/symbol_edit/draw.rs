@@ -4,21 +4,21 @@
 
 use std::collections::BTreeMap;
 
-use crate::font::text::pen_size_for_bold;
 use crate::geom::V2;
 use crate::kiid::Kiid;
-use crate::sch::common::{FillType, HAlign, Stroke, VAlign};
+use crate::sch::common::{EdaText, Stroke};
 use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::{LibItem, Pin, PinAlt, PinOrientation, PinShape, PinType};
-use crate::sch::shape::{Shape, ShapeKind};
+use crate::sch::shape::ShapeKind;
 use crate::sch::symbol_editor::pins;
 use crate::sch::text::{Text, TextBox, TextBoxLayer};
 use crate::sch::{pin_shape_token, pin_type_token};
 
-use super::super::args::{ArgDef, ArgKind, Args};
+use super::super::args::{ArgDef, ArgKind, Args, set_if_given};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::sch_create::{point_iu, to_iu};
+use super::super::sch_draw::{fill_type, format_text, line_style, line_width, shape_through, text_size};
 use super::super::CommandError;
 use super::{Edit, LIBRARY, SYMBOL, item_index};
 
@@ -331,9 +331,7 @@ fn alternates(args: &Args) -> Result<Option<BTreeMap<String, PinAlt>>, CommandEr
 }
 
 fn transfer_pin(args: &Args, pin: &mut Pin, unit_count: i32, body_style_count: i32) -> Result<(), CommandError> {
-    if let Some(alternates) = alternates(args)? {
-        pin.alternates = alternates;
-    }
+    set_if_given(&mut pin.alternates, alternates(args)?);
     if let Some(name) = args.opt_text("name") {
         pin.set_name(name);
     }
@@ -368,9 +366,7 @@ fn transfer_pin(args: &Args, pin: &mut Pin, unit_count: i32, body_style_count: i
     if args.opt_int("unit").is_some() {
         pin.unit = unit_arg(args, "unit", unit_count)?;
     }
-    if let Some(visible) = args.opt_bool("visible") {
-        pin.visible = visible;
-    }
+    set_if_given(&mut pin.visible, args.opt_bool("visible"));
     Ok(())
 }
 
@@ -445,19 +441,7 @@ fn lib_pin_repeat(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
 }
 
 fn stroke(args: &Args) -> Result<Stroke, CommandError> {
-    let width = match args.int("stroke_width") {
-        width if width < 0 => return Err(CommandError::argument("stroke_width", "the width is negative".to_string())),
-        width => to_iu("stroke_width", width)?,
-    };
-    Ok(Stroke::new(width, crate::core::sch_draw::line_style(args.text("line_style"))))
-}
-
-fn fill(args: &Args) -> FillType {
-    match args.text("fill") {
-        "outline" => FillType::Outline,
-        "background" => FillType::Background,
-        _ => FillType::None,
-    }
+    Ok(Stroke::new(line_width(args, "stroke_width")?, line_style(args.text("line_style"))))
 }
 
 pub(super) fn placement(args: &Args, unit_count: i32, body_style_count: i32) -> Result<(i32, i32), CommandError> {
@@ -478,29 +462,9 @@ fn lib_shape_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if count.is_some_and(|count| points.len() != count) {
         return Err(CommandError::argument("points", format!("a {kind_name} takes {} points, not {}", count.unwrap_or(0), points.len())));
     }
-    let mut shape = Shape::new(kind, new_id(args));
-    match kind {
-        ShapeKind::Arc => {
-            let (start, mid, end) = (points[0], points[1], points[2]);
-            if (mid - start).cross(end - start) == 0 {
-                return Err(CommandError::argument("points", "the three points of an arc lie on one line".to_string()));
-            }
-            shape.set_arc_geometry(start, mid, end);
-        }
-        ShapeKind::Bezier => {
-            shape.start = points[0];
-            shape.bezier_c1 = points[1];
-            shape.bezier_c2 = points[2];
-            shape.end = points[3];
-        }
-        ShapeKind::Poly => shape.points = points,
-        _ => {
-            shape.start = points[0];
-            shape.end = points[1];
-        }
-    }
+    let mut shape = shape_through(kind, new_id(args), points)?;
     shape.stroke = stroke(args)?;
-    shape.fill.kind = fill(args);
+    shape.fill.kind = fill_type(args.text("fill"));
     (shape.unit, shape.body_style) = placement(args, edit.symbol.unit_count, edit.symbol.body_style_count())?;
     edit.symbol.items.push(LibItem::Shape(shape));
     edit.store(commit);
@@ -515,32 +479,18 @@ fn lib_shape_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let LibItem::Shape(shape) = &mut edit.symbol.items[index] else {
         return Err(CommandError::argument("id", format!("{id} is not a shape")));
     };
-    if let Some(width) = args.opt_int("stroke_width") {
-        if width < 0 {
-            return Err(CommandError::argument("stroke_width", "the width is negative".to_string()));
-        }
-        shape.stroke.width = to_iu("stroke_width", width)?;
+    if args.opt_int("stroke_width").is_some() {
+        shape.stroke.width = line_width(args, "stroke_width")?;
     }
     if let Some(style) = args.opt_text("line_style") {
-        shape.stroke.style = crate::core::sch_draw::line_style(style);
+        shape.stroke.style = line_style(style);
     }
-    if let Some(color) = crate::core::sch_global_edit::parse_color(args, "line_color")? {
-        shape.stroke.color = color;
-    }
+    set_if_given(&mut shape.stroke.color, crate::core::sch_global_edit::parse_color(args, "line_color")?);
     if let Some(kind) = args.opt_text("fill") {
-        shape.fill.kind = match kind {
-            "outline" => FillType::Outline,
-            "background" => FillType::Background,
-            "color" => FillType::Color,
-            _ => FillType::None,
-        };
+        shape.fill.kind = fill_type(kind);
     }
-    if let Some(color) = crate::core::sch_global_edit::parse_color(args, "fill_color")? {
-        shape.fill.color = color;
-    }
-    if let Some(private) = args.opt_bool("private") {
-        shape.private = private;
-    }
+    set_if_given(&mut shape.fill.color, crate::core::sch_global_edit::parse_color(args, "fill_color")?);
+    set_if_given(&mut shape.private, args.opt_bool("private"));
     for (name, count, slot) in [("unit", unit_count, &mut shape.unit), ("body_style", body_style_count, &mut shape.body_style)] {
         if let Some(value) = args.opt_int(name) {
             match i32::try_from(value) {
@@ -553,31 +503,10 @@ fn lib_shape_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn transfer_text(args: &Args, text: &mut crate::sch::common::EdaText) -> Result<(), CommandError> {
-    let size = match args.int("size") {
-        nm if !(10_000..=1_000_000_000).contains(&nm) => {
-            return Err(CommandError::argument("size", format!("{nm} nm is outside 0.01 mm to 1000 mm")));
-        }
-        nm => to_iu("size", nm)?,
-    };
+fn transfer_text(args: &Args, text: &mut EdaText) -> Result<(), CommandError> {
+    let size = text_size(args.int("size"))?;
     text.text = args.text("text").to_string();
-    text.size = V2::new(size, size);
-    if args.bool("bold") {
-        text.thickness = pen_size_for_bold(size);
-        text.bold = true;
-    }
-    text.italic = args.bool("italic");
-    text.h_align = match args.text("h_justify") {
-        "center" => HAlign::Center,
-        "right" => HAlign::Right,
-        _ => HAlign::Left,
-    };
-    text.v_align = match args.text("v_justify") {
-        "top" => VAlign::Top,
-        "bottom" => VAlign::Bottom,
-        _ => VAlign::Center,
-    };
-    text.angle = if args.bool("vertical") { 90.0 } else { 0.0 };
+    format_text(args, text, size);
     Ok(())
 }
 
@@ -606,7 +535,7 @@ fn lib_text_box_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     text_box.end = point_iu("end", args.point("end"))?;
     transfer_text(args, &mut text_box.text)?;
     text_box.stroke = stroke(args)?;
-    text_box.fill.kind = fill(args);
+    text_box.fill.kind = fill_type(args.text("fill"));
     (text_box.unit, text_box.body_style) = placement(args, edit.symbol.unit_count, edit.symbol.body_style_count())?;
     edit.symbol.items.push(LibItem::TextBox(text_box));
     edit.store(commit);

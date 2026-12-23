@@ -12,6 +12,7 @@ use crate::sch::screen::SchItem;
 use crate::sch::symbol::{Symbol, Transform};
 use crate::sch::{GENERATOR_VERSION, SEXPR_SYMBOL_LIB_FILE_VERSION};
 
+use super::sch_item::placed_symbol;
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
@@ -47,10 +48,7 @@ impl Engine {
         let design = &self.design;
         let found = design.documents().into_iter().filter(|doc| matches!(doc, DocId::Screen(_))).find_map(|doc| {
             let screen = design.screen(doc);
-            screen.items.iter().find_map(|item| match item {
-                SchItem::Symbol(symbol) if symbol.uuid == id => Some((symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name()))),
-                _ => None,
-            })
+            placed_symbol(screen, id).map(|symbol| (symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())))
         });
         let Some((symbol, lib)) = found else { return Err(CommandError::UnknownItem(id)) };
         let Some(lib) = lib else { return Err(CommandError::Refused("The symbol has no library symbol in the schematic to edit.".to_string())) };
@@ -132,7 +130,7 @@ fn symbol_update_from_editor(commit: &mut Commit, args: &Args) -> Result<(), Com
         .map(KiidPath::parse)
         .filter(|path| design.schematic().hierarchy.iter().any(|entry| entry.path == *path && DocId::Screen(entry.screen) == principal_doc));
     let principal_path = current.or_else(|| sheet_paths(design, principal_doc).first().cloned());
-    let principal_ref = match (design.screen(principal_doc).items.iter().find(|item| item.uuid() == id), &principal_path) {
+    let principal_ref = match (design.sch_item(principal_doc, id), &principal_path) {
         (Some(SchItem::Symbol(symbol)), Some(path)) => Some(symbol_ref(symbol, path)).filter(|reference| !reference.ends_with('?')),
         _ => None,
     };
@@ -162,7 +160,7 @@ fn symbol_update_from_editor(commit: &mut Commit, args: &Args) -> Result<(), Com
         }
     }
     for &(doc, unit) in &units {
-        let mut symbol = match commit.design().screen(doc).items.iter().find(|item| item.uuid() == unit) {
+        let mut symbol = match commit.design().sch_item(doc, unit) {
             Some(SchItem::Symbol(symbol)) => symbol.clone(),
             _ => continue,
         };
