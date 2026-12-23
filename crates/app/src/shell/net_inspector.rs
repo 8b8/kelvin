@@ -8,10 +8,9 @@ use rune::{Cursor, El, GrowthSpec, Key, TextEdit, col, edit_access, el, row, tex
 use serde_json::{Value, json};
 
 use super::chrome::{Cut, Weight, button, face, panel};
-use crate::theme::Colors;
 use super::State;
 use super::search_pane::chip;
-use crate::theme::{motion, radius, space, text as ty};
+use crate::theme::{radius, space, text as ty};
 
 const ROW_H: f32 = space::ROW_H;
 const FILTER: &str = "net-inspector-filter";
