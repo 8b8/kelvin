@@ -37,6 +37,7 @@ use rune::TextEdit;
 
 use crate::theme::Appearance;
 
+use super::workspace::split;
 use super::{BOARD, State, View, dock};
 use picture::Picture;
 use solve::{Base, Failure};
@@ -46,6 +47,7 @@ type ChipSolving = Receiver<Result<Arc<Picture>, Failure>>;
 
 const DIM_TO: f32 = 0.24;
 const NEAR_IU: i32 = 2_000_000;
+const RING_IU: i32 = 1_200_000;
 const LAYOUT_FRAMES: u8 = 2;
 const PATH_SHARE: f64 = 1.2;
 const PATH_KEEP: f64 = 1.25;
@@ -178,6 +180,12 @@ impl State {
         self.run_xray();
     }
 
+    pub(super) fn xray_follows_view(&mut self, view: View) {
+        if self.xray.open && view == View::Board3d {
+            dock::set_viewer_column(self, true);
+        }
+    }
+
     pub(super) fn close_xray(&mut self) {
         if !self.xray.open {
             return;
@@ -186,7 +194,12 @@ impl State {
         self.xray_unpaint();
         let restore = !self.xray.checks_were_open;
         *self.xray = XrayState::default();
-        if restore && dock::checks_open(self) {
+        if self.ui.view == View::Board3d {
+            dock::set_viewer_column(self, false);
+            if restore {
+                self.ui.docks[dock::kind_of(View::Board)].checks = false;
+            }
+        } else if restore && dock::checks_open(self) {
             dock::toggle_checks(self);
         }
         self.emphasize();
@@ -502,6 +515,7 @@ impl State {
             scene.remove(handle);
         }
         self.xray.painted_as = None;
+        self.viewer3d.xray_marks = None;
     }
 
     pub(super) fn xray_paint(&mut self) -> bool {
@@ -524,8 +538,23 @@ impl State {
         self.xray_unpaint();
         let ramp = wanted.appearance.ramp();
         self.xray.painted = paint::paint(&mut self.canvases[BOARD].scene, &picture, trail.as_deref(), &ramp, wanted.on_top);
+        let mut sheets = paint::sheets(&picture, trail.as_deref(), &ramp, wanted.on_top);
+        sheets.push(paint::rings(&self.xray_rings()));
+        self.viewer3d.xray_marks = Some(Arc::new(sheets));
         self.xray.painted_as = Some(wanted);
         true
+    }
+
+    fn xray_rings(&self) -> Vec<([i32; 2], i32)> {
+        let Some(base) = self.xray.base.as_ref() else { return Vec::new() };
+        if self.xray.heat {
+            let warmest = base.hot.first().filter(|hot| hot.celsius >= numbers::WARM_C);
+            return warmest.map(|hot| {
+                let [left, top, right, bottom] = hot.bounds;
+                ([(left + right) / 2, (top + bottom) / 2], ((right - left).max(bottom - top) / 2).max(RING_IU))
+            }).into_iter().collect();
+        }
+        [self.supply_place(), self.chip_place()].into_iter().flatten().map(|at| (at, RING_IU)).collect()
     }
 
     fn part_bounds(&self, part: &str) -> Option<[i32; 4]> {
@@ -571,7 +600,14 @@ impl State {
         true
     }
 
+    fn xray_to_board(&mut self) {
+        if !split::shows(self, View::Board) {
+            self.set_view(View::Board);
+        }
+    }
+
     pub(super) fn xray_show_area(&mut self, area: [i32; 4]) {
+        self.xray_to_board();
         self.xray_frame(Want::Area(area));
     }
 
@@ -580,6 +616,7 @@ impl State {
     }
 
     pub(super) fn xray_show_piece(&mut self, part: Option<String>, ends: Option<[[i32; 2]; 2]>) {
+        self.xray_to_board();
         let along = ends.map(|[a, b]| [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]);
         match part.and_then(|part| self.part_bounds(&part)).or(along) {
             Some(area) => self.xray_frame(Want::Area(area)),
