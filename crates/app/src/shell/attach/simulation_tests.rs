@@ -293,6 +293,7 @@ fn contract_a_plugin_test_that_simulates_ends_its_worker_with_its_agent() {
 #[test]
 fn contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase() {
     let (mut s, send, dir) = opened("test-owner", "sim-divider");
+    std::fs::write(dir.join("sim-divider.kicad_pcb"), BOARD).unwrap();
     two_scripts(&dir, "while (true) {}", "while (true) {}");
     let test = json!({ "action": "test", "id": "two" });
     let asks = |s: &mut State, session: u64| {
@@ -304,6 +305,12 @@ fn contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase()
     };
     let first = call(&mut s, &send, "plugin", test.clone());
     let second = asks(&mut s, 2);
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        frame(&mut s);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!((first.try_recv(), second.try_recv()), (Err(TryRecvError::Empty), Err(TryRecvError::Empty)), "both scripts run");
     let gone = |s: &mut State, session: u64| {
         let started = Instant::now();
         while s.runs_plugin_for(session) {
