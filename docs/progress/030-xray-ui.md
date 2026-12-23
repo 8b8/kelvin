@@ -129,11 +129,22 @@ Point 7, by scripted input in the real app (pictures in `~/kelvin-build/023/xray
 - "Fill zones" on a copy of pic_programmer without fills: fills, says out of date; "Run again" gives the new picture (`fill`, `fill-again`).
 - "Open datasheet": the button shows for a part with a link (URL added to a scratch copy); headless it opens nothing (`datasheet`).
 
-Snapshot set, each judged by eye: `~/kelvin-build/023/xray-ui/set1/`.
+### Solver merged (030-xray 4d98231b32)
+- The stand-ins (`may_draw`, `Piece`, `pieces` in `numbers.rs`) and their two tests are gone; the panel reads `Path.pieces`, `supply_volts` and `limit_amps`.
+- A voltage nothing states is said ("voltage not known") and asked for.
+- The first view frames the whole path; the copper mark is left out when it would sit on the part or supply mark.
+- pic_programmer's U3 now reads 5 V.
+
+### Checks on 7b14aa91fb (23 December)
+`cargo check --workspace --all-targets` and `cargo check -p kelvin-engine --all-targets`: pass. comments, dead-pub, dup-fn, swallow, test-bar, theme-check, size check: 0. `cargo test -p kelvin-app xray`: 6 passed. `cargo te xray::`: 14 passed, 1 ignored. The engine test build ran out of memory on this PC earlier in the day; it passed on this run.
+
+All point 7 scripts were run again after the solver merge. `copper`: clicking the +5 V track selects the U31 +5V row; a track on no power path leaves the row as it was.
+
+Snapshot set, each judged by eye, light and dark: `~/kelvin-build/023/xray-ui/set2/`.
 
 ### Left
 - Waiting for a reader test of the snapshots.
-- Solver lane: 4a/4b not listed in `~/kelvin-build/023/xray-solver-ready.txt` yet. Then: replace `numbers.rs` `may_draw` and `pieces`; "add copper here"; update after an edit.
+- "Add copper here" and update after an edit: the solver does not offer either yet.
 - 3D colours, heat first, after the reader's verdict.
-- pic_programmer's U3 reads 3.3 V (it is a 7805): fixed on the solver branch, not merged.
-- Choosing copper on the canvas selects the row but does not move the camera, so the new path can run under the panel.
+- Choosing copper on the canvas selects the row but does not move the camera.
+- Click scripts aim at screen points: a change of framing moves their targets (scripts in `C:/kelvin-build/tmp-v02-seat-app5/x/scripts`).
