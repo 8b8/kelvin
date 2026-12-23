@@ -324,9 +324,15 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
 
 fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     let dir = &s.engine.as_ref()?.design().dir;
-    let sites = sheets::sites(dir).join(", ");
+    let asked = sheets::sites(dir);
+    let sites = asked.join(", ");
     if sheets::downloads_allowed(dir) {
-        return (!sites.is_empty()).then(|| line(c, "datasheet-sites", format!("Datasheets come from {sites}."), true));
+        let named = match asked.len() {
+            0 => return None,
+            1..=3 => sites,
+            count => format!("{} and {} more sites", asked[..3].join(", "), count - 3),
+        };
+        return Some(line(c, "datasheet-sites", format!("Datasheets come from {named}."), true));
     }
     let words = if sites.is_empty() {
         "Kelvin downloads no datasheets for this project until you allow it.".to_owned()
@@ -343,7 +349,7 @@ fn stored(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     if bytes == 0 {
         return None;
     }
-    let words = format!("Datasheets take {} MB in this project. Git and history leave them out.", bytes.div_ceil(1_000_000));
+    let words = format!("Datasheets take {} MB here. Git and history skip them.", bytes.div_ceil(1_000_000));
     let button = Button::new("Clear datasheets")
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Regular)
@@ -375,7 +381,7 @@ fn nothing_found(unchecked: Option<&[Unchecked]>) -> String {
 
 fn run_state(s: &State, c: &Colors) -> Option<El> {
     let unchecked = s.checks.datasheets.unchecked.as_deref();
-    let (outcome, reply) = last_turn(s).or_else(|| unchecked.map(|_| (&Outcome::Answered, "")))?;
+    let (outcome, _) = last_turn(s).or_else(|| unchecked.map(|_| (&Outcome::Answered, "")))?;
     let count = s.checks.datasheets.listed.iter().filter(|entry| !entry.dismissed).count();
     let words = match outcome {
         Outcome::Running => format!("Checking\u{2026} {count} {} so far.", if count == 1 { "finding" } else { "findings" }),
@@ -384,11 +390,13 @@ fn run_state(s: &State, c: &Colors) -> Option<El> {
         Outcome::Answered if count == 0 => nothing_found(unchecked),
         Outcome::Answered => "The check finished. It can miss problems.".to_owned(),
     };
-    let mut block = col().key("datasheet-run-state").px(step::S4).py(step::S2).gap(step::S1).role("status").live_region(LiveRegion::Polite).child(line(c, "datasheet-run-words", words, false));
-    if *outcome == Outcome::Answered && !reply.trim().is_empty() {
-        block = block.child(line(c, "datasheet-reply", reply.trim(), true));
-    }
-    Some(block)
+    Some(col().key("datasheet-run-state").px(step::S4).py(step::S2).role("status").live_region(LiveRegion::Polite).child(line(c, "datasheet-run-words", words, false)))
+}
+
+fn unlisted_reply(s: &State, c: &Colors) -> Option<El> {
+    let (outcome, reply) = last_turn(s)?;
+    let wanted = *outcome == Outcome::Answered && s.checks.datasheets.unchecked.is_none() && !reply.trim().is_empty();
+    wanted.then(|| line(c, "datasheet-reply", reply.trim(), true).px(step::S4).py(step::S2))
 }
 
 fn footer(s: &State, k: &Kit, c: &Colors) -> El {
@@ -418,7 +426,9 @@ fn footer(s: &State, k: &Kit, c: &Colors) -> El {
         .on_press(start)
         .build(k)
         .key("datasheet-run");
-    block.child(line(c, "datasheet-before", "Your AI agent reads the design and its datasheets. It takes a few minutes. In tests it found about 6 in 10 of the mistakes board makers later fixed, so an empty list is not an all-clear.", true)).child(row().child(check))
+    let first_time = last_turn(s).is_none() && s.checks.datasheets.unchecked.is_none() && s.checks.datasheets.listed.is_empty();
+    let before = first_time.then(|| line(c, "datasheet-before", "Your AI agent reads the design and its datasheets. It takes a few minutes. In tests it found about 6 in 10 of the mistakes board makers later fixed, so an empty list is not an all-clear.", true));
+    block.children(before).child(row().child(check))
 }
 
 fn unchecked_rows(s: &State, c: &Colors) -> Option<El> {
@@ -465,7 +475,7 @@ pub(super) fn page(s: &State, c: &Colors, segments: Option<El>) -> El {
             list = list.child(detail(s, &k, c, entry));
         }
     }
-    list = list.children(unchecked_rows(s, c));
+    list = list.children(unchecked_rows(s, c)).children(unlisted_reply(s, c));
     col().key("datasheet-page")
         .grow(1.0)
         .min_h(0.0)
