@@ -295,10 +295,6 @@ pub fn parse<T: DeserializeOwned>(tool: &str, args: Value) -> Result<T, AxError>
 
 #[cfg(test)]
 mod tests {
-    
-
-    
-
     #[derive(serde::Deserialize, Debug)]
     #[allow(dead_code)]
     struct Scoped {

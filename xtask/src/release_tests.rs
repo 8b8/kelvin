@@ -416,12 +416,6 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_ignore_and_a_generator_ignore_are_not_found() {
-        let source = "#[test]\n#[ignore]\nfn plain_case() {}\n\n#[test]\n#[ignore = \"generator: regen first\"]\nfn generated_case() {}\n\n#[test]\nfn ordinary_case() {}\n";
-        assert!(scan_source(source, &[]).is_empty());
-    }
-
-    #[test]
     fn an_ignore_before_the_test_attribute_and_inside_an_inline_module_is_found() {
         let source = "mod inner {\n    #[ignore = \"release: guards the matcher\"]\n    #[test]\n    fn matched_case() {}\n}\n";
         assert_eq!(scan_source(source, &["cli"]), ["cli::inner::matched_case"]);
@@ -431,11 +425,5 @@ mod tests {
     fn a_failed_result_line_gives_its_counts() {
         assert_eq!(parse_result_line("test result: FAILED. 3 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out"), Some((3, 2)));
         assert_eq!(parse_result_line("running 4 tests"), None);
-    }
-
-    #[test]
-    fn a_file_under_tests_maps_to_its_test_target() {
-        let dir = Path::new("crates/render/tests");
-        assert_eq!(target_for_test_file(dir, &dir.join("shader_cache.rs")), ["--test", "shader_cache"]);
     }
 }

@@ -197,10 +197,6 @@ fn type_of(def: &ArgDef, length: bool, surface: Surface) -> String {
 
 #[cfg(test)]
 mod tests {
-    
-    
-    
-
     use super::*;
 
     fn section<'a>(text: &'a str, interface: &str) -> &'a str {

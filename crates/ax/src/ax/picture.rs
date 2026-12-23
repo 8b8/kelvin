@@ -892,8 +892,3 @@ fn label_on(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, text: 
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    
-}

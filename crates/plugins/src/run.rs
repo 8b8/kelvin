@@ -666,7 +666,6 @@ mod refill_tests {
 #[cfg(test)]
 mod build_rollback_tests {
     use kelvin_engine::core::Engine;
-    
 
     use super::{Mode, Outcome, Script, run};
 

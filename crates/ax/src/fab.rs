@@ -70,12 +70,3 @@ pub fn run(args: &[String]) -> Outcome {
     }
     Outcome { code: if bundle.failures() > 0 { 5 } else { 0 }, stdout, ..Outcome::default() }
 }
-
-#[cfg(test)]
-mod tests {
-    
-    
-
-    
-    
-}

@@ -108,11 +108,3 @@ fn strip_path(base: &Path, kind: DocKind, strips: usize) -> PathBuf {
     let extension = base.extension().map_or("png".into(), |extension| extension.to_string_lossy());
     base.with_file_name(format!("{stem}-{}.{extension}", kind.noun()))
 }
-
-#[cfg(test)]
-mod tests {
-    
-
-    
-    
-}

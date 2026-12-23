@@ -260,8 +260,3 @@ pub fn model_arrays(scene: &OpenglScene) -> (Vec<ModelVertex>, Vec<u32>) {
     }
     (vertices, indices)
 }
-
-#[cfg(test)]
-mod tests {
-    
-}

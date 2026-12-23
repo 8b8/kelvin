@@ -347,7 +347,6 @@ impl State {
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    
 
     use super::*;
     use crate::test_ref::pic_project;

@@ -58,8 +58,3 @@ impl Renderer {
         Some(wgpu::ComputePassTimestampWrites { query_set: stamps.queries(), beginning_of_pass_write_index: Some(at), end_of_pass_write_index: Some(at + 1) })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    
-}

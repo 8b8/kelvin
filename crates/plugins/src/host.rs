@@ -964,8 +964,6 @@ fn help(name: &str, state: &HostState) -> Result<Value, Failure> {
 
 #[cfg(test)]
 mod tests {
-    
-
     use super::*;
 
     #[test]
