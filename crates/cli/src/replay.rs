@@ -20,6 +20,15 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
     folder
 }
 
+pub(crate) const EMPTY_BOARD: &str = "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))";
+
+pub(crate) fn empty_board(dir: &Path) -> PathBuf {
+    let board = dir.join("t.kicad_pcb");
+    std::fs::write(&board, EMPTY_BOARD).unwrap();
+    std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+    board
+}
+
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap().flatten() {

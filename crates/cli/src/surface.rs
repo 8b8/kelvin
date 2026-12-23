@@ -85,13 +85,23 @@ fn default_hints(name: &str) -> Hints {
 }
 
 pub(crate) fn tools() -> Vec<Tool<Session>> {
-    let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, title: if tool.name == "search" { "Search" } else { "Render" }, hints: default_hints(&tool.name), ..tool }).collect();
     let mut tools = vec![
         Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: false, idempotent: true, open_world: false }, call: open_local },
         Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: EDITS_THE_OPEN_DESIGN, call: do_local },
     ];
-    tools.append(&mut kept);
+    tools.extend(render_and_search().map(|tool| Tool { call: local_call, ..tool }));
     tools
+}
+
+fn render_and_search() -> impl Iterator<Item = Tool<Session>> {
+    agent_tools().into_iter().filter_map(|tool| {
+        let title = match tool.name.as_str() {
+            "render" => "Render",
+            "search" => "Search",
+            _ => return None,
+        };
+        Some(Tool { title, hints: default_hints(&tool.name), ..tool })
+    })
 }
 
 pub(crate) fn attached() -> Vec<Tool<Remote>> {
@@ -101,7 +111,12 @@ pub(crate) fn attached() -> Vec<Tool<Remote>> {
         Tool { name: "open".to_owned(), title: "Open", description: "Current design, selection and view. Use focus for a part, pad, net or symbol. Add check for violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
         Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: EDITS_THE_OPEN_DESIGN, call: do_remote },
     ];
-    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; let mut input_schema = tool.input_schema; if tool.name == "render" { kelvin_ax::ax::constrain_render(&mut input_schema); } Tool { description: format!("{}{}", tool.description, crate::session::attached_note(&tool.name)), name: tool.name, title, input_schema, hints, call: forward_do } }));
+    tools.extend(render_and_search().map(|mut tool| {
+        if tool.name == "render" {
+            kelvin_ax::ax::constrain_render(&mut tool.input_schema);
+        }
+        crate::session::for_attached(tool, forward_do)
+    }));
     tools
 }
 
@@ -521,9 +536,7 @@ mod tests {
     #[test]
     fn open_of_the_open_design_keeps_the_undo_history() {
         let dir = crate::replay::scratch("cli-reopen");
-        let board = dir.join("t.kicad_pcb");
-        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
-        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let board = crate::replay::empty_board(&dir);
         let mut session = Session::new(None);
         let tools = super::tools();
         let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
@@ -542,9 +555,7 @@ mod tests {
     #[test]
     fn open_after_an_outside_write_names_the_file_it_read_again() {
         let dir = crate::replay::scratch("cli-reread");
-        let board = dir.join("t.kicad_pcb");
-        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
-        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let board = crate::replay::empty_board(&dir);
         let mut session = Session::new(None);
         let tools = super::tools();
         let open = tools.iter().find(|tool| tool.name == "open").unwrap();
@@ -685,9 +696,7 @@ mod tests {
     #[test]
     fn a_file_outside_the_project_is_refused_below_level_all() {
         let dir = crate::replay::scratch("cli-plan-outside");
-        let board = dir.join("t.kicad_pcb");
-        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
-        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let board = crate::replay::empty_board(&dir);
         let outside = dir.parent().unwrap().join(format!("kelvin-outside-{}", std::process::id()));
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("x.net"), "(export (version D))").unwrap();
@@ -774,7 +783,7 @@ mod tests {
         for (surface, tools) in [("full", crate::session::tools()), ("legacy", super::legacy_tools())] {
             let dir = crate::replay::scratch(&format!("cli-legacy-{surface}"));
             let board = dir.join("t.kicad_pcb");
-            std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+            std::fs::write(&board, crate::replay::EMPTY_BOARD).unwrap();
             let project = dir.join("t.kicad_pro");
             std::fs::write(&project, "{}").unwrap();
             let mut session = Session::new(Some(kelvin_engine::core::Engine::open(&board).unwrap()));

@@ -455,47 +455,27 @@ fn shares_reference(names: &Names, kind: Kind, row: &[(&'static str, Cell)]) -> 
     }
 }
 
-fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hint> {
-    let count = |trial: &Query| candidates(engine, names, trial, kind).map_or(0, |found| found.len());
+fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Option<Hint> {
     let mut trials: Vec<(&'static str, Query)> = Vec::new();
     if query.near.is_some() {
         let radius = query.radius.unwrap_or(DEFAULT_RADIUS_MM);
-        trials.push(("a radius of 4 times as much", Query { radius: Some((radius * 4.0).max(1.0)), ..query.clone() }));
-        trials.push(("near left out", Query { near: None, radius: None, ..query.clone() }));
+        trials.push(("0 matched; a wider radius matches", Query { radius: Some((radius * 4.0).max(1.0)), ..query.clone() }));
+        trials.push(("0 matched; without near some match", Query { near: None, radius: None, ..query.clone() }));
     }
-    for (why, trial) in [
-        ("box left out", Query { area: None, ..query.clone() }),
-        ("layer left out", Query { layer: None, ..query.clone() }),
-        ("net left out", Query { net: None, ..query.clone() }),
-        ("value left out", Query { value: None, ..query.clone() }),
-        ("ref left out", Query { reference: None, ..query.clone() }),
-        ("name left out", Query { name: None, ..query.clone() }),
-        ("text left out", Query { text: None, ..query.clone() }),
-        ("field left out", Query { field: None, ..query.clone() }),
-    ] {
-        if trial != *query {
-            trials.push((why, trial));
-        }
-    }
-    for (why, trial) in trials {
-        let found = count(&trial);
-        if found > 0 {
-            let note = match why {
-                "a radius of 4 times as much" => "0 matched; a wider radius matches",
-                "near left out" => "0 matched; without near some match",
-                "box left out" => "0 matched; without box some match",
-                "layer left out" => "0 matched; without layer some match",
-                "net left out" => "0 matched; without net some match",
-                "value left out" => "0 matched; without value some match",
-                "name left out" => "0 matched; without name some match",
-                "text left out" => "0 matched; without text some match",
-                "field left out" => "0 matched; without field some match",
-                _ => "0 matched; without ref some match",
-            };
-            return vec![Hint::new("find", note).args_of(&Query { from: None, kind: Some(kind), limit: None, ..trial })];
-        }
-    }
-    Vec::new()
+    trials.extend([
+        ("0 matched; without box some match", Query { area: None, ..query.clone() }),
+        ("0 matched; without layer some match", Query { layer: None, ..query.clone() }),
+        ("0 matched; without net some match", Query { net: None, ..query.clone() }),
+        ("0 matched; without value some match", Query { value: None, ..query.clone() }),
+        ("0 matched; without ref some match", Query { reference: None, ..query.clone() }),
+        ("0 matched; without name some match", Query { name: None, ..query.clone() }),
+        ("0 matched; without text some match", Query { text: None, ..query.clone() }),
+        ("0 matched; without field some match", Query { field: None, ..query.clone() }),
+    ].into_iter().filter(|(_, trial)| trial != query));
+    trials
+        .into_iter()
+        .find(|(_, trial)| candidates(engine, names, trial, kind).is_ok_and(|found| !found.is_empty()))
+        .map(|(note, trial)| Hint::new("find", note).args_of(&Query { from: None, kind: Some(kind), limit: None, ..trial }))
 }
 
 fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Result<Vec<Candidate>, AxError> {
