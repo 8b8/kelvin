@@ -10,7 +10,7 @@ use crate::pcb::drc::code::DrcCode;
 use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::track::BoardTrack;
 use crate::progress_reporter::ProgressReporter;
-use crate::xray::{Path, Piece, PieceKind, Power, Schematic, Stop, Xray, guess_setup_with};
+use crate::xray::{Path, Piece, PieceKind, Power, Schematic, Stop, Xray, XrayError, guess_setup_with};
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::checks::DrcInput;
@@ -46,17 +46,25 @@ fn refused(text: impl Into<String>) -> CommandError {
     CommandError::Refused(text.into())
 }
 
+fn stopped_or(progress: &ProgressReporter, error: XrayError) -> CommandError {
+    unstopped(progress).err().unwrap_or_else(|| refused(error.to_string()))
+}
+
 fn item_ids(board: &Board) -> BTreeSet<Kiid> {
     let footprints = board.footprints.iter().flat_map(|footprint| footprint.pads.iter().map(|pad| pad.uuid).chain([footprint.uuid]));
     board.tracks.iter().map(BoardTrack::uuid).chain(board.zones.iter().map(|zone| zone.uuid)).chain(footprints).collect()
 }
 
-fn findings(commit: &Commit, board: &Board) -> Result<Findings, CommandError> {
+fn unstopped(progress: &ProgressReporter) -> Result<(), CommandError> {
+    if progress.is_cancelled() { Err(refused("widening was stopped: the board was not changed")) } else { Ok(()) }
+}
+
+fn findings(commit: &Commit, board: &Board, progress: &ProgressReporter) -> Result<Findings, CommandError> {
     let known = item_ids(board);
     let input = DrcInput::of(commit.design(), commit.project(), Arc::new(board.clone()))?;
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
-    input
-        .run(options, None, move |_, _, violations, _| {
+    let found = input
+        .run(options, Some(progress), move |_, _, violations, _| {
             let mut found = Findings::new();
             for violation in violations {
                 let mut items: Vec<Kiid> = violation.items.iter().copied().filter(|id| known.contains(id)).collect();
@@ -65,16 +73,20 @@ fn findings(commit: &Commit, board: &Board) -> Result<Findings, CommandError> {
             }
             found
         })
-        .map_err(|error| refused(error.to_string()))
+        .map_err(|error| refused(error.to_string()));
+    unstopped(progress)?;
+    found
 }
 
-fn filled(commit: &Commit, mut board: Board) -> Board {
-    let Some((path, _)) = &commit.design().board else { return board };
-    if board.zones.iter().any(|zone| !zone.is_rule_area) {
+fn filled(commit: &Commit, mut board: Board, progress: &ProgressReporter) -> Result<Board, CommandError> {
+    if let Some((path, _)) = &commit.design().board
+        && board.zones.iter().any(|zone| !zone.is_rule_area)
+    {
         let rules = commit.design().rules_source();
-        crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, path, commit.project_file().ok(), &ProgressReporter::default(), rules.text, &rules.name);
+        crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, path, commit.project_file().ok(), progress, rules.text, &rules.name);
     }
-    board
+    unstopped(progress)?;
+    Ok(board)
 }
 
 fn widened(board: &Board, ids: &BTreeSet<Kiid>, factor: f64) -> Board {
@@ -102,10 +114,13 @@ fn widen(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (schematic, _) = Schematic::beside(file);
     let powers = args.texts("power").iter().map(|text| text.parse::<Power>()).collect::<Result<Vec<_>, _>>().map_err(|error| CommandError::argument("power", error))?;
     let setup = guess_setup_with(&board, &schematic, &powers).map_err(|error| CommandError::argument("power", error))?;
-    let board = filled(commit, board);
-    let stop = Stop::default();
-    let xray = Xray::build(&board, &setup, &stop).map_err(|error| refused(error.to_string()))?;
+    let job = commit.run_job_arc();
+    let progress = Arc::new(ProgressReporter::watching(move || job.cancelled()));
+    let stop = Stop::watching(progress.clone());
+    let board = filled(commit, board, &progress)?;
+    let xray = Xray::build(&board, &setup, &stop).map_err(|error| stopped_or(&progress, error))?;
     let paths = xray.paths();
+    unstopped(&progress)?;
     let part = args.opt_text("part");
     let chosen = paths
         .iter()
@@ -115,15 +130,15 @@ fn widen(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if candidates.is_empty() {
         return Err(refused(format!("{} loses little in tracks that can be widened: widening would not help", chosen.part)));
     }
-    let before = findings(commit, &board)?;
+    let before = findings(commit, &board, &progress)?;
     for factor in FACTORS {
         let mut ids = candidates.clone();
         for _ in 0..TRIES {
             if ids.is_empty() {
                 break;
             }
-            let candidate = filled(commit, widened(&board, &ids, factor));
-            let after = findings(commit, &candidate)?;
+            let candidate = filled(commit, widened(&board, &ids, factor), &progress)?;
+            let after = findings(commit, &candidate, &progress)?;
             let new: BTreeSet<Kiid> = after.iter().filter(|(key, count)| **count > before.get(*key).copied().unwrap_or(0)).flat_map(|((_, items), _)| items.iter().copied()).collect();
             if after.iter().any(|(key, count)| *count > before.get(key).copied().unwrap_or(0)) {
                 let kept: BTreeSet<Kiid> = ids.difference(&new).copied().collect();
@@ -133,8 +148,9 @@ fn widen(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 ids = kept;
                 continue;
             }
-            let rebuilt = xray.rebuild(&candidate, &setup, &stop).map_err(|error| refused(error.to_string()))?;
+            let rebuilt = xray.rebuild(&candidate, &setup, &stop).map_err(|error| stopped_or(&progress, error))?;
             let now = rebuilt.paths().iter().find(|path| path.part == chosen.part && path.net == chosen.net).map(|path| path.ohms);
+            unstopped(&progress)?;
             let Some(now) = now.filter(|&now| now <= chosen.ohms * (1.0 - WORTH_GAIN)) else { break };
             for &id in &ids {
                 commit.modify(DocId::Board, id, |item| {
@@ -144,7 +160,8 @@ fn widen(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 })?;
             }
             if board.zones.iter().any(|zone| !zone.is_rule_area) {
-                fill_zones(commit, ProgressReporter::default())?;
+                let job = commit.run_job_arc();
+                fill_zones(commit, ProgressReporter::watching(move || job.cancelled()))?;
             }
             commit.output(json!({
                 "part": chosen.part,

@@ -505,3 +505,30 @@ fn a_chip_with_a_stated_current_heats_with_the_power_it_takes_in_and_a_guessed_o
     setup.loads[0].guessed = Some("a guess".to_string());
     assert!(watts(&setup) < 0.01);
 }
+
+#[test]
+fn the_report_names_the_chips_heated_those_that_may_pass_power_on_and_those_left_out() {
+    let nets = ["", "A", "GND", "OUT"];
+    let part = |reference: &str, x: f64, pads: &[(usize, &str)]| {
+        let pads: String = pads.iter().enumerate().map(|(at, (net, kind))| format!("(pad \"{}\" smd rect (at 0 {at}) (size 0.5 0.5) (layers \"F.Cu\") (net {net} \"{}\") (pintype \"{kind}\"))", at + 1, nets[*net])).collect();
+        format!("(footprint \"t:p\" (layer \"F.Cu\") (at {x} 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) {pads})")
+    };
+    let items = [
+        "(gr_rect (start -5 -5) (end 35 5) (layer \"Edge.Cuts\") (stroke (width 0.1)))".to_string(),
+        "(net 2 \"GND\") (net 3 \"OUT\")".to_string(),
+        "(segment (start 0 0) (end 30 0) (width 2) (layer \"F.Cu\") (net 1))".to_string(),
+        smd("IN", 0.0, 0.0, 1.0, 1.0, "F.Cu"),
+        part("U1", 10.0, &[(1, "power_in"), (2, "power_in")]),
+        part("U2", 20.0, &[(1, "power_in"), (3, "output")]),
+        part("U3", 30.0, &[(1, "power_in")]),
+    ];
+    let board = board(2, &items.concat());
+    let mut setup = one_amp(0.005);
+    setup.loads = ["U1", "U2", "U3"].iter().map(|reference| Load { pin: PinRef::new(reference, "1"), ..setup.loads[0].clone() }).collect();
+    setup.loads[2].guessed = Some("a guess".to_string());
+    let report = analyze(&board, &setup, Some(&ThermalOptions::default())).unwrap();
+    assert_eq!(
+        report.heat_basis.as_deref(),
+        Some("Chip heat included, as all the power each takes in: U1, U2. May be overstated, because power can leave through their other pins: U2. Left out, because their current is not stated or cannot be worked out: U3. The hottest spot is an estimate, not a measurement.")
+    );
+}
