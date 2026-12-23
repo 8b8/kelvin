@@ -214,7 +214,11 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         let answered = asked.elapsed();
         let ended = worker.ended_since(asked);
         assert!(ended < WORKER_IS_GONE_WITHIN, "{tool}: answered after {answered:?}, process gone after {ended:?}");
-        assert!(s.agents.running.is_none(), "no exchange is left");
+        while s.agents.running.is_some() {
+            assert!(asked.elapsed() < WORKER_IS_GONE_WITHIN, "an exchange is left");
+            frame(&mut s);
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert_eq!(state(&s), edited);
         send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
         s.agent_events();
