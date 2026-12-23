@@ -149,6 +149,24 @@ Protections of the review fixes removed (`break2.py one` and `two`, `b2-*.txt`):
 
 A first test for the changed folder, which renamed folders during the reads, passed without the protection. It was replaced by a test that calls the open step on a path that became a link.
 
+Protections of the review 2 fixes removed (`break3.py one` to `four`, `m3.sh`; `c6-muts.txt`, `c8-muts.txt`, `c9.txt`):
+
+| Removed | Failed as it must |
+| --- | --- |
+| the check of the deadline and the cancel before a ready answer | `contract_an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken` |
+| the check of a result's shape | `contract_an_incomplete_result_does_not_count_as_a_simulation` |
+| the need of both lock functions; the hold of the lock during the copy | the lock pair test, once each |
+| the removal of queued calls at a disconnect | `contract_a_queued_call_of_an_agent_that_left_never_begins` |
+| the stop of a plugin test | `contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` and `contract_a_plugin_test_that_simulates_ends_its_worker_with_its_agent` (the worker was still there after 10 s) |
+| `Runner::going` | `contract_a_plugin_test_that_is_stopped_begins_no_run_of_its_script` |
+| the end of a test while another agent's call runs; the hold of a session whose plugin is tested | the owner test, once each |
+
+The first form of the owner test passed without the stop: its design had no board, and the plugin test ended by itself. It now shows first that both scripts run.
+
+## Gates after review 2
+
+Seat `seat-app4`, logs `c10-gates.txt` and `c11-tests.txt`. GATES
+
 ## Gates on the merged tree
 
 `main` at eeb03548f0 is merged. Seat `seat-app4`, logs `final1.txt`, `final2.txt`, `r8.txt`, `r9.txt`.
