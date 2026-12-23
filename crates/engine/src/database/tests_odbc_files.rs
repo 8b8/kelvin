@@ -29,38 +29,6 @@ struct FileDriver {
     close_quote: &'static str,
 }
 
-const ACCESS: FileDriver = FileDriver {
-    name: "access",
-    driver: "Microsoft Access Driver (*.mdb, *.accdb)",
-    file: "parts.accdb",
-    database_key: "Dbq",
-    suffix: "",
-    text_type: "TEXT(255)",
-    integer_type: "LONG",
-    real_type: "DOUBLE",
-    extra: "",
-    server: "",
-    dsn: false,
-    open_quote: "`",
-    close_quote: "`",
-};
-
-const EXCEL: FileDriver = FileDriver {
-    name: "excel",
-    driver: "Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)",
-    file: "parts.xls",
-    database_key: "Dbq",
-    suffix: "$",
-    text_type: "TEXT",
-    integer_type: "LONG",
-    real_type: "DOUBLE",
-    extra: "DriverId=790;ReadOnly=0;",
-    server: "",
-    dsn: false,
-    open_quote: "`",
-    close_quote: "`",
-};
-
 const POSTGRES: FileDriver = FileDriver {
     name: "postgres",
     driver: "PostgreSQL Unicode",
