@@ -80,13 +80,6 @@ fn choose_library(_: &mut State, tx: &mut Tx) {
     });
 }
 
-fn shortened(path: &str) -> String {
-    let chars: Vec<char> = path.chars().collect();
-    let tail: String = chars[chars.len() - (LIBRARY_PATH_CHARS - 1)..].iter().collect();
-    let whole_names = tail.find(['\\', '/']).map_or(tail.as_str(), |at| &tail[at..]);
-    format!("\u{2026}{whole_names}")
-}
-
 fn model_description(name: &str, device: &str) -> String {
     if device == "Diode" {
         let code = name.to_ascii_uppercase();

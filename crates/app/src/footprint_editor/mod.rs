@@ -33,7 +33,6 @@ use crate::theme::{motion, radius, space, text as ty};
 mod card;
 mod libraries;
 
-pub const WIDTH: f32 = 300.0;
 const TREE: &str = "fp-tree";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -272,11 +271,6 @@ impl State {
             let (center, _) = self.canvases[FOOTPRINT].destination();
             self.canvases[FOOTPRINT].jump_to((center, scale));
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_footprint_autozoom_for_test(&mut self, on: bool) {
-        self.ui.pcbnew.footprint_viewer_autozoom = on;
     }
 
     pub fn toggle_footprint_autozoom(&mut self) {
@@ -531,7 +525,7 @@ fn tree_row(s: &State, i: usize) -> El {
                 .child(el().size(16.0, 16.0).center().child(chevron))
                 .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(nickname.clone()).font(ty::LABEL).color(c.ink)))
                 .children(pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
-                .children(matches.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink_muted)))
+                .children(matches.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))
         }
         TreeRow::Footprint { nickname, name } => {
             let lib_id = format!("{nickname}:{name}");
@@ -631,7 +625,7 @@ pub fn panel(s: &State, room: f32) -> El {
         .child(text("Footprint libraries").font(ty::LABEL_STRONG).color(c.ink))
         .child(spacer())
         .children(viewer_controls(s))
-        .child(text(libraries.to_string()).font(ty::FIGURE).color(c.ink_muted));
+        .child(text(libraries.to_string()).font(ty::FIGURE).color(c.ink));
     let body = if count == 0 {
         empty(s)
     } else {

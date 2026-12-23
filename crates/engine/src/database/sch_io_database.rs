@@ -171,10 +171,6 @@ impl SchIoDatabase {
         Ok(names)
     }
 
-    pub fn get_available_symbol_fields(&self) -> Vec<String> {
-        self.custom_fields.iter().cloned().collect()
-    }
-
     pub fn get_default_symbol_fields(&self) -> Vec<String> {
         self.default_shown_fields.iter().cloned().collect()
     }

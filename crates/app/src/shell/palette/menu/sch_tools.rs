@@ -2,7 +2,6 @@
 
 use std::collections::HashSet;
 
-use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::items::LineLayer;
 use kelvin_engine::sch::label::LabelKind;

@@ -3,7 +3,7 @@
 use crate::geom::V2;
 use crate::pcb::shape::{FillType as PcbFill, LineStyle as PcbStyle, ShapeType, Stroke as PcbStroke, StrokeColor};
 use crate::pcb::trigo::{EdaAngle, rotate_point_about};
-use crate::sch::common::{Color, Fill as SchFill, FillType as SchFillType, LineStyle as SchStyle, Stroke as SchStroke};
+use crate::sch::common::{Color, Fill as SchFill, FillType as SchFillType, Stroke as SchStroke};
 use crate::sch::shape::{ShapeKind, rotate_point};
 
 use super::access::*;

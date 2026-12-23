@@ -87,11 +87,6 @@ impl GridHelper {
         self.manual_origin
     }
 
-    pub fn full_reset(&mut self) {
-        self.snap_line_manager.clear_snap_line();
-        self.anchors.clear();
-    }
-
     pub fn set_aux_axes(&mut self, enable: bool, origin: V2) {
         self.aux_axis = enable.then_some(origin);
     }
@@ -100,20 +95,12 @@ impl GridHelper {
         self.manual_grid
     }
 
-    pub fn clear_skip_point(&mut self) {
-        self.skip_point = V2::new(i32::MIN, i32::MIN);
-    }
-
     pub fn set_mask_flag(&mut self, flag: i32) {
         self.mask_types |= flag;
     }
 
     pub fn clear_mask_flag(&mut self, flag: i32) {
         self.mask_types &= !flag;
-    }
-
-    pub fn get_snapped_point(&self) -> Option<V2> {
-        self.snap_item.as_ref().map(|anchor| anchor.pos)
     }
 
     pub fn add_anchor(&mut self, pos: V2, flags: i32, items: Vec<Kiid>, point_types: i32) {

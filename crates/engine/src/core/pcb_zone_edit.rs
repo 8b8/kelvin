@@ -18,7 +18,6 @@ use super::pcb_property::layer_by_name;
 use super::pcb_zone_derived::unique_zone_name;
 use super::CommandError;
 
-const EMPTY: &str = "Omit to keep the zone value.";
 pub(super) const ZONE_OVERRIDES: &[&str] = &["inherited", "full", "thermal", "none", "solid"];
 
 pub(super) fn zone_connection(value: &str) -> ZoneConnection {
