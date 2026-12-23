@@ -14,7 +14,7 @@ use crate::pcb::board_stackup_reporter::build_stackup_report;
 use crate::pcb::layer::*;
 use crate::pcb::setup::{DielectricPrms, NOT_SPECIFIED_PRM, StackupItem, StackupItemType, is_prm_specified};
 
-use super::super::args::{ArgDef, ArgKind, Args};
+use super::super::args::{ArgDef, ArgKind, Args, set_if_given};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::queries::QueryDef;
@@ -431,9 +431,7 @@ fn finish_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         let index = EDGE_CONNECTORS.iter().position(|e| *e == name).ok_or_else(|| CommandError::argument("edge_connector", "the value is none, yes, or bevelled".to_string()))?;
         stackup.edge_connector_constraints = index as i32;
     }
-    if let Some(plated) = args.opt_bool("edge_plating") {
-        stackup.edge_plating = plated;
-    }
+    set_if_given(&mut stackup.edge_plating, args.opt_bool("edge_plating"));
     if stackup == board_stackup(board) {
         return Ok(());
     }
