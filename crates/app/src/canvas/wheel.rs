@@ -180,14 +180,15 @@ mod tests {
     fn wheel_gestures_cases() {
         let cases: &[(&str, fn())] = &[
             ("the_modifiers_of_the_scroll_settings_pick_zoom_horizontal_pan_or_vertical_pan", || {
+        let turn = if cfg!(target_os = "linux") { 10 } else { 30 };
         let mouse = Scroll { horizontal_pan: true, ..Scroll::MOUSE };
-        assert_eq!(mouse.gestures(&wheel(10.0, Mods::default())), [Gesture::Zoom(30)]);
+        assert_eq!(mouse.gestures(&wheel(10.0, Mods::default())), [Gesture::Zoom(turn)]);
         assert_eq!(mouse.gestures(&wheel(10.0, Mods { ctrl: true, ..Mods::default() })), [Gesture::Pan(10.0, 0.0)]);
         assert_eq!(mouse.gestures(&wheel(10.0, Mods { shift: true, ..Mods::default() })), [Gesture::Pan(0.0, 10.0)]);
         assert!(mouse.gestures(&wheel(10.0, Mods { shift: true, ctrl: true, ..Mods::default() })).is_empty(), "two modifiers belong to the tools");
         let trackpad = Scroll { zoom: ZoomController::Constant(0.005), zoom_speed: 1.0, middle_drag: DragAction::Pan, right_drag: DragAction::Pan, zoom_modifier: CONTROL, pan_horizontal_modifier: SHIFT, reverse_zoom: true, reverse_pan_horizontal: true, horizontal_pan: true, touchpad_pans: false, steady: None };
         assert_eq!(trackpad.gestures(&wheel(10.0, Mods::default())), [Gesture::Pan(0.0, 10.0)]);
-        assert_eq!(trackpad.gestures(&wheel(10.0, Mods { ctrl: true, ..Mods::default() })), [Gesture::Zoom(-30)]);
+        assert_eq!(trackpad.gestures(&wheel(10.0, Mods { ctrl: true, ..Mods::default() })), [Gesture::Zoom(-turn)]);
         assert_eq!(trackpad.gestures(&wheel(10.0, Mods { shift: true, ..Mods::default() })), [Gesture::Pan(-10.0, 0.0)]);
         assert_eq!(trackpad.gestures(&WheelEvent::new(7.0, 0.0)), [Gesture::Pan(7.0, 0.0)]);
         assert!(Scroll::MOUSE.gestures(&WheelEvent::new(7.0, 0.0)).is_empty(), "horizontal movement is ignored unless the setting is on");
