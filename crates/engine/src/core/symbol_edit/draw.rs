@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::font::text::pen_size_for_bold;
 use crate::geom::V2;
 use crate::kiid::Kiid;
-use crate::sch::common::{FillType, HAlign, LineStyle, Stroke, VAlign};
+use crate::sch::common::{FillType, HAlign, Stroke, VAlign};
 use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::{LibItem, Pin, PinAlt, PinOrientation, PinShape, PinType};
 use crate::sch::shape::{Shape, ShapeKind};

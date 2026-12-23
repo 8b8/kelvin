@@ -91,3 +91,13 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - PC round on 06745af513: one failure, an xtask test with a 600 ms limit for starting a process; only its hanging case keeps that limit now.
 - drc-rest: `far-net-not-refilled` and `courtyard-rules-local` are caught (the script never ran their scenarios); 44 scenarios pass, corpus comparison and sweep 0 mismatches. On Linux a third scenario fails under both breaks as well, on the PC it does not; reason unknown.
 - Running: cull batch 2 (engine; the rest), test speed round 2, attached SPICE (one app test timed out twice, cause unknown), Rust release settings and hot paths.
+
+### 18:55, 23 December
+
+- `023-gate` at 49209291d2 holds everything merged since b32ebb2641: test cull batch 2 of the engine (3,618 to 3,290) and of the other crates (1,560 to 1,355), and a compile fix for the macOS tests. 4,674 tests in all, from 6,721. Linux round 0 failed, source checks 0, `mac-check` 0.
+- `~/kelvin-build/mac-check <worktree>` (every target on the Mac mini, about 2 min 20 s) is part of each merge gate: GitHub's macOS check failed on b32ebb2641 because the cull had broken test code that only macOS compiles.
+- `box-full` is sharded: 154 s on two boxes, and it proves that each test ran exactly once.
+- Windows: round 2 failed 100 tests with `os error 1450`, and the PC crashed at 18:19. Round 4 runs with 14 threads. Failed so far: one named pipe test of the KiCad API server with a 0.6 s idle limit, under load.
+- The Linux loader crash has a second entry: `vkGetDeviceProcAddr` while a device is made. Branch `023-loader` keeps one instance per setting for the life of the process and makes devices one at a time on Linux.
+- PRs 71 and 72 are merged and tested on Linux in `023-prs`; the owner decides on them, on a reply to 74 and on 73 (AppImage).
+- Attached SPICE is at eae4c8db01 and in security review 3 (GPT-6.3 Astra). The cleanup lane (`023-cleanup`) surveys, the Rust speed lane compares four release builds, the test speed lane looks for two flakes.

@@ -39,13 +39,6 @@ impl Sheet {
         }
     }
 
-    pub fn has_differentials(&self, variant: &Variant) -> bool {
-        variant.dnp != self.dnp
-            || variant.excluded_from_bom != self.excluded_from_bom
-            || variant.excluded_from_sim != self.excluded_from_sim
-            || !variant.fields.is_empty()
-    }
-
     pub fn get_attribute(&self, attribute: Attribute, path: Option<&KiidPath>, variant: &str) -> bool {
         if matches!(attribute, Attribute::ExcludedFromBoard | Attribute::ExcludedFromPosFiles) {
             return self.base_attribute(attribute);

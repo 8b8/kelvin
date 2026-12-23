@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::{KeyPlatform, Keybind};
 pub use self::{chord::kicad_chord, import::command_scope, scope::{Area, Preset, Scope}};
-pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of};
 pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_id, action_named, differing};

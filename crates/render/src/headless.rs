@@ -281,8 +281,9 @@ pub fn render_timings(scene: &mut Scene, frames: &[(Camera, (u32, u32))], split:
 }
 
 pub fn adapter_names() -> Vec<String> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::all(), ..wgpu::InstanceDescriptor::new_without_display_handle() });
-    let mut names: Vec<String> = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
+    let flags = wgpu::InstanceDescriptor::new_without_display_handle().flags;
+    let found = with_instance(wgpu::Backends::all(), flags, |instance| pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all())));
+    let mut names: Vec<String> = found
         .into_iter()
         .map(|adapter| adapter.get_info())
         .filter(|info| info.device_type != wgpu::DeviceType::Cpu)
@@ -322,16 +323,41 @@ fn request_headless_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
     request_device_flagged(wgpu::InstanceDescriptor::new_without_display_handle().flags)
 }
 
+// Forced by the Vulkan loader of Linux: it reads its instance list without a lock when a device is made or an object is named, and crashes while another thread makes or drops an instance.
+#[cfg(target_os = "linux")]
+fn with_instance<T>(backends: wgpu::Backends, flags: wgpu::InstanceFlags, work: impl FnOnce(&wgpu::Instance) -> T) -> T {
+    static MADE: std::sync::Mutex<Vec<(wgpu::Backends, wgpu::InstanceFlags, wgpu::Instance)>> = std::sync::Mutex::new(Vec::new());
+    let mut made = MADE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let flags = flags - wgpu::InstanceFlags::DEBUG;
+    let at = made.iter().position(|(b, f, _)| (*b, *f) == (backends, flags)).unwrap_or_else(|| {
+        made.push((backends, flags, new_instance(backends, flags)));
+        made.len() - 1
+    });
+    work(&made[at].2)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn with_instance<T>(backends: wgpu::Backends, flags: wgpu::InstanceFlags, work: impl FnOnce(&wgpu::Instance) -> T) -> T {
+    work(&new_instance(backends, flags))
+}
+
+fn new_instance(backends: wgpu::Backends, flags: wgpu::InstanceFlags) -> wgpu::Instance {
+    wgpu::Instance::new(wgpu::InstanceDescriptor { backends, flags, ..wgpu::InstanceDescriptor::new_without_display_handle() })
+}
+
 fn request_device_flagged(flags: wgpu::InstanceFlags) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let backends = if cfg!(target_os = "windows") { wgpu::Backends::DX12 } else { wgpu::Backends::all() };
-    // Forced by the Vulkan loader of Linux: naming an object reads its instance list without a lock and crashes while another thread makes or drops an instance.
-    let used = if cfg!(target_os = "linux") { flags - wgpu::InstanceFlags::DEBUG } else { flags };
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, flags: used, ..wgpu::InstanceDescriptor::new_without_display_handle() });
-    let candidates = adapters(&instance, backends);
-    if candidates.is_empty() {
+    with_instance(backends, flags, |instance| {
+        let candidates = adapters(instance, backends);
+        (!candidates.is_empty()).then(|| first_device(&candidates))
+    })
+    .unwrap_or_else(|| {
         let noncompliant = flags | wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
-        return if noncompliant == flags { Err("no GPU adapter".to_owned()) } else { request_device_flagged(noncompliant) };
-    }
+        if noncompliant == flags { Err("no GPU adapter".to_owned()) } else { request_device_flagged(noncompliant) }
+    })
+}
+
+fn first_device(candidates: &[wgpu::Adapter]) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let mut failure = String::new();
     for (index, adapter) in candidates.iter().enumerate() {
         let request = wgpu::DeviceDescriptor {

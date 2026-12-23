@@ -333,15 +333,6 @@ impl Color4d {
         self
     }
 
-    pub fn saturate(&mut self, factor: f64) -> &mut Color4d {
-        if self.r == self.g && self.r == self.b {
-            return self;
-        }
-        let (hue, _, _) = self.to_hsv(true);
-        self.from_hsv(hue, factor, 1.0);
-        self
-    }
-
     pub fn desaturate(&mut self) -> &mut Color4d {
         if self.r == self.g && self.r == self.b {
             return self;

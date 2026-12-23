@@ -13,6 +13,7 @@ use super::tools;
 use super::tools::select::Modifiers;
 use super::{State, View};
 
+#[cfg(test)]
 pub(super) const NO_EFFECT: &[(&str, &str)] = &[
     ("common.Control.openWithTextEditor", "only the tools of the footprint editor and the symbol editor handle it"),
     ("common.Control.openDirectory", "only the tools of the footprint editor and the symbol editor handle it"),

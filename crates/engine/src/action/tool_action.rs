@@ -1,6 +1,5 @@
 // Port of KiCad 10.0.8 include/tool/tool_action.h and common/tool/tool_action.cpp.
 
-use super::hotkeys_basic::key_name_from_key_code;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionScope {
@@ -154,16 +153,6 @@ impl<'a> BoundAction<'a> {
     pub fn is_hot_key_user_bound(&self, matched_hot_key: i32) -> bool {
         (self.hot_key == matched_hot_key && self.hot_key != self.action.get_default_hot_key())
             || (self.hot_key_alt == matched_hot_key && self.hot_key_alt != self.action.default_hotkey_alt)
-    }
-
-    pub fn get_tooltip(&self, include_hotkey: bool) -> String {
-        let mut tooltip = self.action.tooltip_text().to_string();
-
-        if include_hotkey && self.hot_key != 0 {
-            tooltip.push_str(&format!("  ({})", key_name_from_key_code(self.hot_key)));
-        }
-
-        tooltip
     }
 }
 

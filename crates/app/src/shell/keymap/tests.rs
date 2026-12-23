@@ -2,6 +2,7 @@
 mod manual;
 #[path = "layout_tests.rs"]
 mod layouts;
+use super::import::kicad_hotkeys_of;
 use super::platform::save_preset_in;
 use super::*;
 use kelvin_engine::action::default_bindings;

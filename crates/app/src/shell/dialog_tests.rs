@@ -8,7 +8,6 @@ use super::{State, View, open};
 use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
-mod lifecycle;
 
 fn args(s: &State) -> Value {
     s.palette.form.as_ref().expect("a form is open").call().args

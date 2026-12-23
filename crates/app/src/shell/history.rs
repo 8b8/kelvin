@@ -31,11 +31,6 @@ thread_local! {
     static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-#[cfg(test)]
-pub(super) fn built() -> usize {
-    BUILT.with(std::cell::Cell::get)
-}
-
 fn entries(s: &State) -> Option<Kept> {
     let engine = s.engine.as_ref()?;
     let key = (engine.stamp(), engine.undo_depth());
@@ -242,7 +237,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
         i = end;
     }
     let list_h = (rows.len() as f32 * space::ROW_H).min(LIST_MAX_H).max(space::ROW_H);
-    let list = col().key("history-list").h(list_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().children(rows));
+    let list = crate::shell::chrome::scrolled(col().key("history-list").h(list_h).child(col().children(rows)));
     let card = surface(c)
             .on_press(|_: &mut State| {})
             .key("history-popover")
@@ -260,7 +255,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
                     .gap(12.0)
                     .items_center()
                     .child(text("History").font(ty::LABEL_STRONG).color(c.ink))
-                    .children((applied < entries.len()).then(|| text(format!("{} undone", entries.len() - applied)).font(ty::FIGURE).color(c.ink_muted).key("history-undone")))
+                    .children((applied < entries.len()).then(|| text(format!("{} undone", entries.len() - applied)).font(ty::FIGURE).color(c.ink).key("history-undone")))
                     .child(el().grow(1.0))
                     .child(row().gap(4.0).child(caps(c, &s.keymap.caps(Action::Undo))).child(caps(c, &s.keymap.caps(Action::Redo)))),
             )

@@ -6,7 +6,7 @@ use kelvin_app::canvas::CANVAS_MARK;
 use rune::{Color, Cursor, El, TextEdit, col, edit_access, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{Cut, face, group_label, icon_button, panel};
+use super::chrome::{Cut, face, group_label, icon_button};
 use super::keymap::Action;
 use super::palette;
 use super::{PREVIEW, State, View, icons, tools};

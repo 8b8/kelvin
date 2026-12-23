@@ -81,6 +81,7 @@ impl State {
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn save(&mut self) -> bool {
         self.save_from(super::project_less_save::editor(self))
     }

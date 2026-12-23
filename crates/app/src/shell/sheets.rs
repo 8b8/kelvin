@@ -354,10 +354,6 @@ impl Sheets {
         self.highlighted = connection;
     }
 
-    pub fn highlighted_items(&self) -> usize {
-        self.highlights.get(self.current).map_or(0, |highlight| highlight.items.len())
-    }
-
     pub fn highlight_matches(&mut self, schematic: &Schematic, names: &[String]) {
         self.highlights = nets_highlights(schematic, &self.settings, names);
     }

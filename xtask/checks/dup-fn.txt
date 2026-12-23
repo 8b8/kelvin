@@ -1,4 +1,3 @@
-crates/app/src/shell/net_inspector.rs::chip|crates/app/src/shell/search_pane.rs::chip	key parameter types differ (&'static str vs String)
 crates/engine/src/geom/clipper/add_paths.rs::add_loc_min|crates/engine/src/geom/clipper_oracle/engine.rs::add_loc_min	clipper_oracle is the independent twin the kernel-diff gate compares against; kept while kernel-diff is a gate (decisions.md)
 crates/engine/src/geom/clipper/ael.rs::add_local_max_poly|crates/engine/src/geom/clipper_oracle/ael.rs::add_local_max_poly	clipper_oracle is the independent twin the kernel-diff gate compares against; kept while kernel-diff is a gate (decisions.md)
 crates/engine/src/geom/clipper/ael.rs::add_local_min_poly|crates/engine/src/geom/clipper_oracle/ael.rs::add_local_min_poly	clipper_oracle is the independent twin the kernel-diff gate compares against; kept while kernel-diff is a gate (decisions.md)

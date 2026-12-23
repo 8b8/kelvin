@@ -565,17 +565,6 @@ pub fn is_running(exports: &[Running], form: &Form) -> bool {
     form.export.as_ref().and_then(|export| export.running).is_some_and(|id| exports.iter().any(|running| running.id == id))
 }
 
-pub fn follow(s: &mut State, done: Receiver<Result<Written, String>>) {
-    let Some(form) = s.palette.form.as_ref() else { return };
-    let Some(export) = form.export.as_ref() else { return };
-    let job = export.spec.job;
-    let title = job.map_or(form.title, |job| job.title);
-    let target = PathBuf::from(export.path.text.trim());
-    let drc_notice = job.is_some_and(|job| job_run::wants_notice(job.name, format_label(form).as_deref()));
-    let id = track(s, title, target, job.is_some_and(|job| !job.report.is_empty()), Vec::new(), done, drc_notice, None);
-    attach(s, id);
-}
-
 pub fn poll(s: &mut State) -> bool {
     let mut ended = Vec::new();
     let mut at = 0;

@@ -25,7 +25,6 @@ use crate::shell::{State, View, icons};
 use crate::theme::{motion, radius, space, text as ty};
 use crate::shell::feedback::Kind;
 
-pub const WIDTH: f32 = 240.0;
 const SWATCH: f32 = 14.0;
 
 const IN_STACKUP_COLORS: [i32; 8] = [
