@@ -34,7 +34,7 @@ use reply::trimmed;
 pub use query::simulation;
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use session_help::session_search;
-pub use surface::{SCRIPTED, TOOLS, ToolDef, attached_do_args, attached_open_args, constrain_do, constrain_open, constrain_render};
+pub use surface::{SCRIPTED, TOOLS, ToolDef, attached_do_args, attached_open_args, constrain_do, constrain_open, constrain_render, object};
 
 const DEFAULT_SEARCH_LIMIT: usize = 5;
 const SEARCH_LIMIT_MOST: usize = 10;

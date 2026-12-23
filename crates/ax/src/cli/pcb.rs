@@ -503,7 +503,7 @@ fn odb() -> Command {
     )
 }
 
-fn pdf() -> Command {
+fn page_plot_arguments() -> Vec<Arg> {
     let mut arguments = vec![input(Io::File), output(Io::Directory), layers(), common_layers(), drawing_sheet(), define_var()];
     arguments.push(Arg::flag(&["-m", "--mirror"], "Mirror the board (useful for trying to show bottom layers)"));
     arguments.push(exclude_refdes());
@@ -516,6 +516,25 @@ fn pdf() -> Command {
     arguments.push(Arg::string(&["-t", "--theme"], "", "THEME_NAME", "Color theme to use (will default to PCB Editor settings)"));
     arguments.push(drill_shape(""));
     arguments.push(mode_single());
+    arguments
+}
+
+fn read_page_plot(args: &Args, plot: &mut PcbPlot) -> (String, f64) {
+    plot.plot_footprint_values = !args.flag("--exclude-value");
+    plot.plot_ref_des = !args.flag("--exclude-refdes");
+    plot.plot_drawing_sheet = args.flag("--include-border-title");
+    plot.subtract_solder_mask_from_silk = args.flag("--subtract-soldermask");
+    plot.mirror = args.flag("--mirror");
+    plot.black_and_white = args.flag("--black-and-white");
+    plot.negative = args.flag("--negative");
+    plot.check_zones_before_plot = args.flag("--check-zones");
+    read_fab_layer_flags(args, plot);
+    plot.drill_shape_option = drill_marks(args.int("--drill-shape-opt"));
+    (args.string("--theme"), args.float("--scale"))
+}
+
+fn pdf() -> Command {
+    let mut arguments = page_plot_arguments();
     arguments.push(Arg::flag(&["--mode-separate"], "Plot the layers to individual PDF files"));
     arguments.push(Arg::flag(&["--mode-multipage"], "Plot the layers to a single PDF file with multiple pages"));
     arguments.push(scale());
@@ -535,26 +554,15 @@ fn pdf() -> Command {
             let mut job = ExportPcbPdf::default();
             read_plot_input(args, &mut job.base, &mut job.plot);
             require_board_file(args)?;
-            job.plot.plot_footprint_values = !args.flag("--exclude-value");
-            job.plot.plot_ref_des = !args.flag("--exclude-refdes");
-            job.plot.plot_drawing_sheet = args.flag("--include-border-title");
-            job.plot.subtract_solder_mask_from_silk = args.flag("--subtract-soldermask");
-            job.plot.mirror = args.flag("--mirror");
-            job.plot.black_and_white = args.flag("--black-and-white");
-            job.color_theme = args.string("--theme");
-            job.plot.negative = args.flag("--negative");
-            job.scale = args.float("--scale");
-            job.plot.check_zones_before_plot = args.flag("--check-zones");
+            (job.color_theme, job.scale) = read_page_plot(args, &mut job.plot);
             if args.flag("--no-property-popups") {
                 job.pdf_front_fp_property_popups = false;
                 job.pdf_back_fp_property_popups = false;
             }
-            read_fab_layer_flags(args, &mut job.plot);
             let background = args.string("--bg-color");
             if !background.is_empty() {
                 job.pdf_background_color = background;
             }
-            job.plot.drill_shape_option = drill_marks(args.int("--drill-shape-opt"));
             let multi = args.flag("--mode-multipage");
             let separate = args.flag("--mode-separate");
             let single = args.flag("--mode-single");
@@ -637,18 +645,7 @@ fn pos() -> Command {
 }
 
 fn ps() -> Command {
-    let mut arguments = vec![input(Io::File), output(Io::Directory), layers(), common_layers(), drawing_sheet(), define_var()];
-    arguments.push(Arg::flag(&["-m", "--mirror"], "Mirror the board (useful for trying to show bottom layers)"));
-    arguments.push(exclude_refdes());
-    arguments.push(exclude_value());
-    arguments.push(include_border_title());
-    arguments.push(subtract_soldermask());
-    arguments.extend(fab_layer_flags());
-    arguments.push(Arg::flag(&["-n", "--negative"], NEGATIVE_DESC));
-    arguments.push(Arg::flag(&["--black-and-white"], BLACK_AND_WHITE_DESC));
-    arguments.push(Arg::string(&["-t", "--theme"], "", "THEME_NAME", "Color theme to use (will default to PCB Editor settings)"));
-    arguments.push(drill_shape(""));
-    arguments.push(mode_single());
+    let mut arguments = page_plot_arguments();
     arguments.push(mode_multi());
     arguments.push(Arg::float(
         &["-C", "--track-width-correction"],
@@ -669,18 +666,7 @@ fn ps() -> Command {
             let mut job = ExportPcbPs::default();
             read_plot_input(args, &mut job.base, &mut job.plot);
             require_board_file(args)?;
-            job.plot.plot_footprint_values = !args.flag("--exclude-value");
-            job.plot.plot_ref_des = !args.flag("--exclude-refdes");
-            job.plot.plot_drawing_sheet = args.flag("--include-border-title");
-            job.plot.subtract_solder_mask_from_silk = args.flag("--subtract-soldermask");
-            job.plot.mirror = args.flag("--mirror");
-            job.plot.black_and_white = args.flag("--black-and-white");
-            job.color_theme = args.string("--theme");
-            job.plot.negative = args.flag("--negative");
-            job.scale = args.float("--scale");
-            job.plot.check_zones_before_plot = args.flag("--check-zones");
-            read_fab_layer_flags(args, &mut job.plot);
-            job.plot.drill_shape_option = drill_marks(args.int("--drill-shape-opt"));
+            (job.color_theme, job.scale) = read_page_plot(args, &mut job.plot);
             read_plot_layers(args, &mut job.plot);
             if args.flag("--mode-multi") {
                 job.gen_mode = PsGenMode::Multi;
