@@ -78,7 +78,7 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | cli | `a_cancel_ends_though_another_program_holds_the_pipes` | a cancel waits for an unrelated program that inherited the pipe (seen: 14 s for 4 s) | process stop |
 | cli | `the_worker_gives_hand_calculated_values_and_reads_a_model_only_through_the_gate` | the locked worker gives wrong numbers, or a schematic includes a file from outside the project | sandbox; the only values of the locked run that do not come from Kelvin |
 | cli | `an_ibis_part_gives_the_locked_worker_the_values_of_a_run_without_a_lock` | each schematic with an IBIS part fails for an agent, because its model files are generated and the lock hides them | no other test has generated models |
-| cli | `the_worker_process_is_gone_after_a_cancel_a_timeout_and_the_deadline` | an answered call leaves a process that uses a processor, or the timeout of an analysis is ignored | process stop; review 1 points 2 and 3 |
+| cli | `the_worker_process_is_gone_after_a_cancel_and_the_deadline_and_an_analysis_ends_at_its_timeout` | an answered call leaves a process that uses a processor, or the timeout of an analysis is ignored | process stop; review 1 points 2 and 3 |
 | engine | `inlining_gives_the_circuit_that_ngspice_would_read_and_ends_on_a_loop` | a model library that includes others gives another circuit without an error, or a file that includes itself hangs the worker | silent wrong result |
 | engine | `comments_on_include_and_lib_lines_read_as_ngspice_reads_them` | a library line with a comment selects no section or another one than in KiCad | review 1 point 5; compared with ngspice itself |
 | engine | `a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks` | the live plot reads memory that ngspice frees, and Kelvin crashes with the user's work open | review 1 and 2, point 7 |
@@ -91,7 +91,7 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | engine | `an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken` | an answer that came too late counts as in time | limit; review 2 Major 3 |
 | plugins | `a_plugin_test_that_is_stopped_begins_no_run_of_its_script` | a cancel between two phases of a plugin test lets the next script begin; the app test does not see it, because the script ends at once | owner; review 2 Major 1 |
 
-Per crate: app 5, cli 8, engine 10, plugins 1. COUNTS
+Per crate: app 5, cli 8, engine 10, plugins 1. Over the lines of `main` b32ebb2641: app 701 of 697 (this branch also deletes one), cli 145 of 137, engine 3628 of 3618, plugins 246 of 245. `test-bar` fails with these four lines and nothing else, until the orchestrator raises them.
 
 Joined, with every assertion kept: hard links and the home folder into the plain-file test; the swapped folder into the Windows names; the include loop into the inliner test; the environment into the probe test; 13 commands into the list of 33; the low-pass into the model file test; the timeout of an analysis into `sim_worker_end`; the late cancel into the queued call test; both scripts of a plugin test and level all into the route test; the end of a plugin test's worker into the long simulation test.
 
@@ -206,23 +206,31 @@ Protections of the review 2 fixes removed (`break3.py one` to `four`, `m3.sh`; `
 
 The first form of the owner test passed without the stop: its design had no board, and the plugin test ended by itself. It now shows first that both scripts run.
 
+## The worker that did not end (found on 2026-12-23 after review 2, Windows only)
+
+`contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` failed in two suite runs with "process not gone within 10 s" (`c14-tests.txt`, `d1.txt`), then passed 23 suites and 6 runs alone (`d2.txt` to `d5.txt`). The limit of 10 s was not touched.
+
+Cause: the worker ran at `BELOW_NORMAL_PRIORITY_CLASS`. Windows accepts the kill, but a process exits on its own threads, and on a full processor they got no time. `starve.py` shows it on two cores, so the rest of the PC stays free:
+
+| On two cores | Idle | Beside 6 busy loops of normal priority |
+| --- | --- | --- |
+| below normal (before) | gone 2 to 6 ms after the kill | 3 of 3 fail: still there after 10 s (`d6-before.txt`) |
+| below normal, raised to normal just before the kill | the same | gone within 32 ms, but the starved analysis saw its own 5 s timeout only after 60 s; 2 of 3 runs passed 110 s (`d7.txt`) |
+| normal (now) | PROOF | PROOF |
+
+The worker now runs at normal priority. That also covers the one end in which no code of Kelvin runs: when Kelvin exits or crashes, Windows closes the job. All other ends (cancel, disconnect, deadline, memory limit, end of a plugin test, a dropped run) go through one function, `Process::stop` in `spawn.rs`. An analysis can now compete with other programs, as it did in 0.2.2, where it ran inside the app.
+
+Linux does not have the fault: 3 of 3 pass on two cores beside 6 busy loops (`x6.txt`), with the worker's `setpriority` of 10.
+
+No test holds this: a test that fills two cores would slow each round. `starve2.py` repeats the measurement.
+
 ## Gates after review 2
 
-Seat `seat-app4`, logs `c10-gates.txt` and `c11-tests.txt`, before the last merge of `main`:
+GATES
 
-| Gate | Result |
-| --- | --- |
-| `cargo check --workspace --all-targets` | 0 errors |
-| `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`; `agent-text`; `021-size-check.py` | 0 problems each; ok; 0 over |
-| engine `sim::` with the release tests | 55 of 55 |
-| cli `sim_worker`, `sim_worker_end` | 12 of 12, 1 of 1 |
-| kelvin-plugins, whole | 468 passed, 1 ignored |
-| ax `plugin` and `codemode` | 9 of 9 |
-| app `shell::attach` and `shell::plugins` with the release tests | 115 of 115 |
+Two app tests ended in a SIGSEGV on Linux before b32ebb2641 was merged (`x3.txt` to `x5.txt`), on `main` as often as here (7 of 64 each): a race in the Vulkan loader, fixed on `main`.
 
-MERGED
-
-## Gates on the merged tree
+## Gates after review 1
 
 `main` at eeb03548f0 is merged. Seat `seat-app4`, logs `final1.txt`, `final2.txt`, `r8.txt`, `r9.txt`.
 

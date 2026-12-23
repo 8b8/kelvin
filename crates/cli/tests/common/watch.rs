@@ -11,13 +11,13 @@ fn watcher() -> Command {
     let own = std::process::id();
     if cfg!(windows) {
         let script = format!(
-            "$ErrorActionPreference='Stop'; do {{ $w = @(Get-CimInstance Win32_Process -Filter \"ParentProcessId={own} AND Name='kelvin.exe'\") }} until ($w.Count); if ($w.Count -ne 1) {{ throw 'more than one worker' }}; $p = [Diagnostics.Process]::GetProcessById($w[0].ProcessId); $null = $p.Handle; 'held'; $p.WaitForExit(); 'ended'"
+            "$ErrorActionPreference='Stop'; $until = (Get-Date).AddSeconds(60); do {{ if ((Get-Date) -gt $until) {{ throw 'no worker' }}; $w = @(Get-CimInstance Win32_Process -Filter \"ParentProcessId={own} AND Name='kelvin.exe'\") }} until ($w.Count); if ($w.Count -ne 1) {{ throw 'more than one worker' }}; $p = [Diagnostics.Process]::GetProcessById($w[0].ProcessId); $null = $p.Handle; 'held'; $p.WaitForExit(); 'ended'"
         );
         let mut command = Command::new("powershell.exe");
         command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
         command
     } else {
-        let script = format!("until w=$(pgrep -P {own} -f [s]im-worker); do sleep 0.05; done; [ $(echo \"$w\" | wc -l) -eq 1 ] || exit 1; echo held; while [ -n \"$(ps -o pid= -p $w)\" ]; do sleep 0.02; done; echo ended");
+        let script = format!("n=0; until w=$(pgrep -P {own} -f [s]im-worker); do n=$((n+1)); [ $n -gt 1200 ] && exit 1; sleep 0.05; done; [ $(echo \"$w\" | wc -l) -eq 1 ] || exit 1; echo held; while [ -n \"$(ps -o pid= -p $w)\" ]; do sleep 0.02; done; echo ended");
         let mut command = Command::new("/bin/sh");
         command.args(["-c", &script]);
         command

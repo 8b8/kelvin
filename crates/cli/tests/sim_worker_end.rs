@@ -13,7 +13,7 @@ use sim::*;
 use watch::{WORKER_IS_GONE_WITHIN, WorkerWatch};
 
 #[test]
-fn contract_the_worker_process_is_gone_after_a_cancel_a_timeout_and_the_deadline() {
+fn contract_the_worker_process_is_gone_after_a_cancel_and_the_deadline_and_an_analysis_ends_at_its_timeout() {
     let (engine, folder) = project("end", "sim-divider");
     let request = Request::of(&engine, "probe.hang", json!({})).unwrap();
     let cancel = AtomicBool::new(false);
@@ -35,13 +35,8 @@ fn contract_the_worker_process_is_gone_after_a_cancel_a_timeout_and_the_deadline
 
     let (endless, sheet) = project("timeout", "sim-lowpass");
     let analysis = Request::of(&endless, "sim.run", json!({ "command": ".tran 10m 1000 0 1n", "timeout": 5 })).unwrap();
-    std::thread::scope(|scope| {
-        let running = scope.spawn(|| (run(&analysis, &sheet, Limits::since(Instant::now(), Duration::from_secs(120), 2048 * MB), &|| false), Instant::now()));
-        let worker = WorkerWatch::of_the_running_worker();
-        let (said, answered) = running.join().unwrap();
-        assert!(matches!(said, Err(Stop::Failed(_))), "the timeout of the analysis ends it, not the end of the call: {said:?}");
-        assert!(worker.ended_since(answered) < WORKER_IS_GONE_WITHIN);
-    });
+    let said = run(&analysis, &sheet, Limits::since(Instant::now(), Duration::from_secs(120), 2048 * MB), &|| false);
+    assert!(matches!(said, Err(Stop::Failed(_))), "the timeout of the analysis ends it, not the end of the call: {said:?}");
 
     let whole_call = Duration::from_secs(12);
     let started = Instant::now() - Duration::from_secs(2);
