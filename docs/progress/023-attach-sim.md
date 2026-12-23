@@ -104,8 +104,8 @@ What went: `Event::Cancel`, `Agents::{cancelled, running_session, project, denie
 
 Stop the agent, AI off, the tour and a closed project call `retire_agents` before a session, a process or the listener goes.
 
-- **3D.** `kelvin.sim.run` of an attached script is refused in a view whose steps run on the window's thread (`Session::may_wait`). Refusing is the smaller of the two choices: the engine goes to its own thread only for the board and the schematic. The reply says to open one of them. The three queries work in each view.
-- **Bridge.** `Recover::client_gone` (`crates/cli/src/mcp.rs`, `session/remote.rs`). Piped input without `--attach` is still answered to its end. With `--attach` stdin must stay open until the reply; `xtask/src/bench_agent/app/transport.rs` gave a file as stdin and now holds a pipe.
+- **3D.** The refusal of this round is gone, see "Review 4".
+- **Bridge.** `Recover::client_gone` (`crates/cli/src/mcp.rs`, `session/remote.rs`). Piped input without `--attach` is still answered to its end. With `--attach` stdin must stay open until the reply; `xtask/src/bench_agent/app/transport.rs` gave a file as stdin and now holds a pipe. Since review 4 it also exits when stdout fails while stdin stays open.
 - **Deadline.** `docs/ax/mcp.md` promises a time for the worker's answer only.
 - **Found on the way, from this branch.** `drive` has looked at its stop every 100 ms since review 2, and a script that ran out of time could lose the half second in which it says why (`endless_scripts_and_memory_hogs_are_stopped` failed 6 of 7 on Linux). `Clock::over_by` gives the half second back in every mode of polling; 25 of 25 pass.
 - **Seen, not changed.** A script whose call lands in a parked tab makes no step until that tab is shown, as on `main`. It can be stopped there. `sessions` and the cards are still brought up to date by the poll: they are display only.
@@ -116,10 +116,10 @@ Stop the agent, AI off, the tour and a closed project call `retire_agents` befor
 | --- | --- |
 | `access_of` and `level_of` ignore the owner's level | `an_agent_that_greets_a_busy_tab_…`, `closing_a_tab_keeps_the_level_…` |
 | AI off does not retire | `stop_ai_off_and_the_tour_…` |
-| the bridge does not close at the end of stdin | `the_app_hears_at_once_…` |
+| the bridge does not close at the end of stdin | `an_attached_bridge_ends_…` (it replaced `the_app_hears_at_once_…`) |
 | the socket thread does not end the call when it leaves | `a_long_simulation_…` (no answer, the worker goes on), `a_plugin_test_ends_with_its_agent_…`, `an_agent_that_greets_a_busy_tab_…` |
 
-`frame` in `simulation_tests.rs` now polls as the desktop does: while `engine_running()` it does not reach `agent_events()`. The long simulation test asserts that state before it stops a script.
+`frame` in `simulation_tests.rs` polls as the desktop does: while `engine_running()` it does not reach `agent_events()`.
 
 ## Review 4: a script gives the engine back while it waits (`~/kelvin-build/023/attach-review/review-4.md`, of 09dcf2facd)
 
@@ -128,6 +128,35 @@ Design, written before the code:
 1. The step loop already has `check::Aside` for datasheet downloads: a thread does the work, `step` holds the call and returns `Waiting`, a later step answers. `kelvin.sim.run` of an attached script becomes the third kind of that work.
 2. One heavy step takes the snapshot (`Request::of`) and starts the thread; the thread waits for the worker with the clocks of the script as its stop; the light steps only look whether it is done, and the last heavy step hands the result over.
 3. Every session uses that loop (script, preview, plugin test, JavaScript, Python, each view), so `may_wait`, the refusal in 3D, its text and its test case go.
+
+Built:
+
+- **Blocker 1.** `check::simulation` (`crates/plugins/src/check.rs`) and `apart::script`. The window has its engine while the worker runs: Esc, Stop, pan and zoom work, in 3D too. The stop is the script's two clocks, the run's job and the end of the waiting call. A wait does not count as script time, but it counts against the time of the whole script. Gone: `window_would_wait`, `HostState::may_wait`, `Session::may_wait`, the sentence in `docs/ax/mcp.md` and the 3D case of the test.
+- **What the person cannot do meanwhile:** edit the design. The snapshot would allow it, but `tools/mod.rs` refuses edits while any script runs, because the script holds an open draft of the design. That rule is older than this branch and stays.
+- **Blocker 2.** `AgentSession::id` is the agent whose activity is shown. Stop takes the session of the running call, then the shown one, then the last. The shown time is counted for the same agent. When the shown agent leaves or moves to another tab, the next one is shown.
+- **Blocker 3.** `mcp::serve_until_a_side_closes` reads stdin on a thread that nobody joins; only `kelvin mcp --attach` uses it. `serve` still answers all piped input. `Reader` and `served` hold what both share.
+- **P2, array of requests.** `begun` starts each call of an array as it starts a single one, so an earlier cancel does not reach it. A call that runs as part of an array still cannot be cancelled alone, as on `main`.
+- **P2, first call in transit when its project closes.** `agent_arrivals` takes what the sockets posted before a project or tab closes, so that call ends with "the user opened another project". Checked with a throwaway test for both cases (`k3.txt`), not kept. A line that the socket thread has not read yet belongs to the next project; no one can tell it apart.
+- **P3.** Both sentences in `docs/ax/mcp.md`. Python has the 120 s too (`python.rs::limits` changes only its processor time), so the text names 120 s and the 900 s of built-in plugins.
+
+On Windows a closed connection wakes the bridge's read only when the app closes its side as well. The app does so at once; an app that hangs would keep the bridge until it ends.
+
+Broken by hand on Linux (`k1.txt`, `k2.txt`), each seen to fail:
+
+| Changed line | Failing test |
+| --- | --- |
+| the step waits for the worker with the engine | `a_long_simulation_…`: the Stop key gives no answer in 3 s |
+| Stop takes the last session | `stop_ai_off_and_the_tour_…`: the idle agent was ended |
+| the attached bridge uses `serve` | `an_attached_bridge_ends_…`: "stdout closed: the bridge goes on" |
+| the reader does not hang up at the end of stdin | `an_attached_bridge_ends_…`: "stdin closed: the app still holds the connection" |
+
+With the 3D view open the long simulation test passes as well (`k2.txt`, a changed copy).
+
+Gates:
+
+- Linux, kelvin-5: `cargo check --workspace --all-targets`; app 509 passed, 1 failed (the known `a_real_failure_with_project_data_…`, see below), 49 ignored; the four simulation tests; every test program of the cli crate; plugins 233; ax 130 (`i2.txt` to `i4.txt`, `k2.txt`, `k3.txt`). All source checks pass but `test-bar` (the four counts below).
+- Windows (`p1.txt`, `p2.txt`): app `shell::attach` 67 with the simulation tests, plugins 231, cli `mcp` 8, `sim_worker` 7, `sim_worker_end` 1. None failed. The first run of the bridge test failed there because its stand-in app kept the closed connection open; it now closes it, as the app does.
+- Not run: macOS, the whole suites of engine, render and xtask, the other app tests on Windows, a session by hand in a real window.
 
 ## The tests that this branch adds
 
@@ -138,11 +167,11 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | app | `an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call` | a call of an agent that left still runs, or a healthy call is answered "cancelled by the client" | review 2, Major 2; the second half is a bug found on the way |
 | app | `an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route` | an agent loads its own library as the simulator, or a new `sim.*` query runs ngspice unlocked in the editor | permission |
 | app | `every_route_of_an_attached_agent_simulates_in_the_worker_and_a_plugin_only_at_level_all` | one route (query, tool, script, preview, plugin, plugin preview) runs an agent's circuit in the editor, where it starts programs, or below level all | sandbox, permission; the preview script was open before `023-preview-level` |
-| app | `a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` | the window freezes during a simulation, or the worker of a query, a script or a plugin test goes on after its agent cancelled or left | process stop; review 1 point 2, review 2 Major 1 |
+| app | `a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` | the window freezes or takes no key during a simulation, or the worker of a query, a script or a plugin test goes on after its agent cancelled or left or the person pressed Stop | process stop; review 1 point 2, review 2 Major 1, review 4 blocker 1 |
 | app | `a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` | a plugin test without a simulation goes on after its agent left, or the cancel of one agent stops the test of another | owner; review 2 Major 1 |
 | app | `an_agent_that_greets_a_busy_tab_keeps_its_level_in_the_next_tab_and_starts_nothing_after_it_left` | after a tab switch an agent works above the level that its server asked for, or a call of an agent that left begins | permission, owner; review 3, blocker 1 |
-| app | `stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next_call` | Stop, AI off or the tour hides an agent whose script goes on | owner; review 3 |
-| cli | `the_app_hears_at_once_that_the_client_is_gone_while_a_call_runs` | the AI program ends and its simulation goes on, because the bridge waits for the reply | process stop; review 3 |
+| app | `stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next_call` | Stop, AI off or the tour hides an agent whose script goes on, or Stop ends an idle agent in place of the one shown at work | owner; review 3, review 4 blocker 2 |
+| cli | `an_attached_bridge_ends_when_one_side_of_its_client_closes_while_a_call_runs` | the AI program closes stdin or stops reading, and its call goes on in the app or the bridge process stays | process stop; review 3, review 4 blocker 3; the real program |
 | cli | `the_worker_reaches_no_file_no_process_no_network_and_no_variable_of_the_user` | the lock of one system has a hole and a hostile circuit reads files, starts programs, connects, or reads the keys in the environment | sandbox |
 | cli | `no_command_or_model_that_names_a_file_or_a_program_reaches_one` | a command or model of ngspice reaches a file by a route that the probes do not take | sandbox |
 | cli | `the_worker_loads_libraries_only_from_windows_kelvin_and_ngspice` | a DLL that lies in a downloaded project runs inside Kelvin's worker before the lock | sandbox |
@@ -163,7 +192,7 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | engine | `an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken` | an answer that came too late counts as in time | limit; review 2 Major 3 |
 | plugins | `a_plugin_test_that_is_stopped_begins_no_run_of_its_script` | a cancel between two phases of a plugin test lets the next script begin; the app test does not see it, because the script ends at once | owner; review 2 Major 1 |
 
-Per crate: app 7, cli 9, engine 10, plugins 1. The branch also deletes two app tests (the second, `a_session_that_slipped_in_during_the_tour_…`, described a case that cannot exist now). Counts against the limits after `023-prs`: app 575 of 570, cli 144 of 135, engine 3299 of 3289, plugins 234 of 233. `test-bar` fails with these four lines and nothing else, until the orchestrator raises them.
+Per crate: app 7, cli 9, engine 10, plugins 1. The branch also deletes two app tests (the second, `a_session_that_slipped_in_during_the_tour_…`, described a case that cannot exist now). Counts against the limits after the merge of `main` in review 4: app 576 of 571, cli 144 of 135, engine 3299 of 3289, plugins 234 of 233. `test-bar` fails with these four lines and nothing else, until the orchestrator raises them.
 
 Joined, with every assertion kept: hard links and the home folder into the plain-file test; the swapped folder into the Windows names; the include loop into the inliner test; the environment into the probe test; 13 commands into the list of 33; the low-pass into the model file test; the timeout of an analysis into `sim_worker_end`; the late cancel into the queued call test; both scripts of a plugin test and level all into the route test; the end of a plugin test's worker into the long simulation test.
 
