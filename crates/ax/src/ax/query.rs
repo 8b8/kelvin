@@ -11,6 +11,8 @@ struct QueryArgs {
     args: Value,
     #[serde(default)]
     limit: Option<usize>,
+    #[serde(default)]
+    write: Option<String>,
 }
 
 fn missing_query(name: &str, given: &Value) -> AxError {
@@ -57,6 +59,9 @@ pub(super) fn query(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxE
         && (op.command || !op.effects.is_empty() || op.args.iter().any(|arg| arg.file.is_some()) || kelvin_plugins::level_for(&op, &given) != kelvin_plugins::Level::Read)
     {
         return Err(AxError::new(Fault::Refused, Some(&args.name), "ax query only reads the open design", "look up the operation with kelvin ax search and use its documented interface"));
+    }
+    if args.write.is_some() {
+        return Err(AxError::new(Fault::Refused, Some(&args.name), "an agent attached to the desktop app cannot write this file", "leave out path to read the text, or run the plan in a standalone session"));
     }
     let resolved = engine.ax().resolve_query(&args.name, &given)?;
     let value = engine.query(&args.name, &resolved).map_err(|error| match error {

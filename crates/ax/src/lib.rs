@@ -9,6 +9,7 @@ pub mod codemode;
 pub mod diff;
 pub mod do_keys;
 pub mod do_tool;
+pub mod dsn_file;
 pub mod exporters;
 pub mod fab;
 pub mod ibom;
