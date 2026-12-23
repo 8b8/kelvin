@@ -250,8 +250,8 @@ fn contract_both_scripts_of_a_plugin_test_simulate_in_the_worker_and_only_at_lev
     assert!(said.contains("main 3") && said.contains("preview 3"), "{said}");
     assert!(!dir.join("made-main").exists() && !dir.join("made-preview").exists());
 
-    std::fs::create_dir_all(dir.join(".kelvin")).unwrap();
-    std::fs::write(dir.join(".kelvin/agent-level"), "project\n").unwrap();
+    send.send(Event::Disconnected { session: 1 }).unwrap();
+    send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: Some(kelvin_plugins::Level::Project) }).unwrap();
     for (main, preview) in [(simulates("made-main"), "return {shapes: [], facts: [], problems: []}".to_owned()), ("return 1".to_owned(), format!("{} {shows}", simulates("made-preview")))] {
         two_scripts(&dir, &main, &preview);
         let answer = call(&mut s, &send, "plugin", test.clone());
