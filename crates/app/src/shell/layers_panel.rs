@@ -22,6 +22,8 @@ use appearance::Tab;
 use objects::{OBJECT_SETTINGS, SPACER_H, object_row};
 
 pub use appearance::{Appearance, local_settings, sync_visible_items};
+#[cfg(test)]
+pub use appearance::save_local;
 
 pub const WIDTH: f32 = 240.0;
 const SECTION_W: f32 = 24.0;

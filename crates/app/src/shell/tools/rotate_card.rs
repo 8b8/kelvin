@@ -331,6 +331,7 @@ pub(super) fn type_into(s: &mut State, text: &str) {
 
 #[cfg(test)]
 pub(super) fn press(s: &mut State, key: Key) {
+    use rune::Mods;
     let mut tx = Tx::default();
     answer_key(s, &KeyEvent { key, mods: Mods::default() }, &mut tx);
 }
