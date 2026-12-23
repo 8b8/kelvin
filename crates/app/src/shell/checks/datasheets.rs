@@ -224,16 +224,9 @@ fn allow(s: &mut State) {
     reread(s, done.err());
 }
 
-fn is_pdf(path: &std::path::Path) -> bool {
-    use std::io::Read;
-    let named = |path: &std::path::Path| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
-    let mut head = [0; 5];
-    named(path) && path.canonicalize().is_ok_and(|real| named(&real)) && std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head)).is_ok() && head == *b"%PDF-"
-}
-
 fn opened(project: &std::path::Path, name: &str, url: &str) -> Result<Document, String> {
     match sheets::locate(project, name) {
-        Some(path) if is_pdf(&path) => Ok(Document::File(path)),
+        Some(path) if sheets::starts_as_pdf(&path) => Ok(Document::File(path)),
         Some(_) => Err(format!("{name} is not a PDF, so Kelvin does not open it.")),
         None if sheets::public_address(url) => Ok(Document::Url(url.to_owned())),
         None if url.is_empty() => Err(format!("The datasheet file {name} is not in the project.")),

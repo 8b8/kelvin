@@ -238,12 +238,12 @@ impl Session {
 
     #[cfg(test)]
     pub(crate) fn pdfs_read(&self) -> usize {
-        self.state.datasheets.len()
+        self.state.datasheets.pages.len()
     }
 
     #[cfg(test)]
     pub(crate) fn set_fetch(&mut self, fetch: check::Fetch) {
-        self.state.fetch = fetch;
+        self.state.datasheets.fetch = fetch;
     }
 
     pub fn stop_handle(&self) -> Arc<Clock> {
@@ -283,9 +283,9 @@ impl Session {
                             self.aside = None;
                             self.prepared = true;
                             match done {
-                                Ok(Some(check::Prepared::Fetched(fetched))) => self.state.fetched = Some(fetched),
+                                Ok(Some(check::Prepared::Fetched(fetched))) => self.state.datasheets.fetched = Some(fetched),
                                 Ok(Some(check::Prepared::Read(path, Some(pages)))) => {
-                                    self.state.datasheets.insert(path, pages);
+                                    self.state.datasheets.pages.insert(path, pages);
                                 }
                                 _ => {}
                             }
@@ -495,7 +495,7 @@ impl Session {
                 _ => Host { engine, state }.call(&op, args).map(Ok),
             }
         }));
-        state.fetched = None;
+        state.datasheets.fetched = None;
         let cancelled = interrupted.load(Ordering::Relaxed);
         engine.set_interrupt(None);
         self.state.interrupt = None;

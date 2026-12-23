@@ -462,7 +462,7 @@ mod tests {
     fn a_datasheet_is_read_before_the_step_that_holds_the_engine() {
         for source in ["return kelvin.datasheet({file: 'sheet.pdf'}).pages", "return kelvin.check.report({parts: ['R1'], claim: 'c', why: 'w', fix: 'f', datasheet: 'sheet.pdf', page: 1, quote: 'q'}).id"] {
             let (mut engine, _) = project("datasheet-aside", &sheet_pdf(&sample_pages(), false));
-            let mut session = crate::Session::start(&mut engine, Script::agent(source, Level::All.permissions()), Mode::Apply).unwrap();
+            let mut session = crate::Session::start(&mut engine, Script::agent(source, crate::Caller::Server(Level::All)), Mode::Apply).unwrap();
             let mut progress = crate::Progress::Waiting;
             while progress == crate::Progress::Waiting {
                 progress = session.step(&mut engine, std::time::Duration::from_millis(4), false);

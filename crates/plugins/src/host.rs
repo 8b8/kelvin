@@ -5,11 +5,9 @@ use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use kelvin_engine::parts::datasheet::text::Page;
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
@@ -55,9 +53,7 @@ pub(crate) struct HostState {
     pub(crate) calls: usize,
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
-    pub(crate) datasheets: HashMap<PathBuf, Vec<Page>>,
-    pub(crate) fetch: crate::check::Fetch,
-    pub(crate) fetched: Option<crate::check::Downloaded>,
+    pub(crate) datasheets: crate::check::Datasheets,
     pub(crate) outputs: Outputs,
     pub(crate) clock: Arc<Clock>,
     pub(crate) interrupt: Option<Arc<ProgressReporter>>,
@@ -91,9 +87,7 @@ impl HostState {
             calls: 0,
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
-            datasheets: HashMap::new(),
-            fetch: kelvin_engine::datasheet_check::sheets::fetch,
-            fetched: None,
+            datasheets: Default::default(),
             outputs: Outputs::default(),
             clock,
             interrupt: None,
@@ -569,12 +563,12 @@ impl Host<'_> {
             "datasheet" => {
                 permissions.require(Permission::FilesRead, "kelvin.parts.specFromDatasheet")?;
                 let args = parse(op, args)?;
-                parts::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets, permissions, args)
+                parts::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets.pages, permissions, args)
             }
             "datasheet_read" => {
                 permissions.require(Permission::FilesRead, "kelvin.datasheet")?;
                 let args = parse(op, args)?;
-                datasheet::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets, permissions, args)
+                datasheet::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets.pages, permissions, args)
             }
             "part_import" => {
                 permissions.require(Permission::Network, "kelvin.parts.import")?;

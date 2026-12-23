@@ -301,6 +301,12 @@ pub fn locate(project: &Path, name: &str) -> Option<PathBuf> {
     real.starts_with(project.canonicalize().ok()?).then_some(found)
 }
 
+pub fn starts_as_pdf(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0; 5];
+    is_pdf(path) && path.canonicalize().is_ok_and(|real| is_pdf(&real)) && std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head)).is_ok() && head == *b"%PDF-"
+}
+
 pub fn read(path: &Path) -> Result<(Vec<Page>, String), CheckError> {
     let io = |why: String| CheckError::Io(path.to_path_buf(), why);
     let bytes = std::fs::read(path).map_err(|error| io(error.to_string()))?;
