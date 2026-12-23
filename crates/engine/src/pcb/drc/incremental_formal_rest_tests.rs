@@ -1,5 +1,12 @@
 use super::*;
 
+fn there_and_back(about: &str, path: &PathBuf, edits: &[Value]) -> Vec<Step> {
+    let history = ["undo", "redo"].into_iter().flat_map(|command| std::iter::repeat_n(json!(command), edits.len()));
+    let mut steps = agree(about, path, &edits.iter().cloned().chain(history).collect::<Vec<_>>());
+    steps.truncate(edits.len());
+    steps
+}
+
 fn mask_head() -> String {
     HEAD.replace("(25 \"Edge.Cuts\" user)", "(1 \"F.Mask\" user) (25 \"Edge.Cuts\" user)").replace("(pad_to_mask_clearance 0)", "(pad_to_mask_clearance 1.0)")
 }
@@ -26,7 +33,7 @@ fn mask_bridges_of_a_quiet_pad_follow_a_track_that_arrives_and_leaves() {
     let path = synthetic_on("mask-arrive", &mask_head(), &items);
     let track = item_id(211);
     let edits = [moves(&track, "0mm", "-8.5mm"), moves(&track, "0mm", "8.5mm"), moves(&item_id(201), "0mm", "8.5mm"), deletes(&item_id(201))];
-    let steps = agree("mask arrive", &path, &edits);
+    let steps = there_and_back("mask arrive", &path, &edits);
     all_updated("mask arrive", &steps);
     assert_eq!(bridges(&steps), [1, 0, 1, 0]);
 }
@@ -44,7 +51,7 @@ fn mask_bridges_of_an_aperture_follow_the_tracks_that_cross_it() {
     let path = synthetic_on("mask-aperture", &mask_head(), &items);
     let second = item_id(242);
     let edits = [moves(&second, "0mm", "10mm"), moves(&item_id(243), "1mm", "0mm"), moves(&second, "0mm", "-10mm"), moves(&item_id(243), "-1mm", "0mm"), sets(&second, "Net", json!("A")), sets(&second, "Net", json!("B"))];
-    let steps = agree("mask aperture", &path, &edits);
+    let steps = there_and_back("mask aperture", &path, &edits);
     all_updated("mask aperture", &steps);
     let found = bridges(&steps);
     assert_eq!(found[0], 0, "{found:?}");
@@ -60,7 +67,7 @@ fn mask_bridges_of_a_quiet_pad_follow_a_zone_that_grows_beside_it() {
     let id = "22222222-0000-4000-8000-000000000251";
     let corner = |index: u32, x: f64, y: f64| json!({ "command": "board_item.move_point", "args": { "id": format!("id:{id}"), "point": index, "to": [(x * 1e6) as i64, (y * 1e6) as i64] } });
     let edits = [json!([corner(0, 95.0, 95.0), corner(3, 95.0, 115.0)]), json!([corner(0, 120.0, 95.0), corner(3, 120.0, 115.0)])];
-    let steps = agree("mask zone", &path, &edits);
+    let steps = there_and_back("mask zone", &path, &edits);
     all_updated("mask zone", &steps);
     assert_eq!(bridges(&steps), [1, 0]);
 }
@@ -74,7 +81,7 @@ fn mask_bridges_of_a_moved_aperture_find_the_zone_it_arrives_on() {
     let path = synthetic_on("mask-moved", &mask_head(), &items);
     let pad = item_id(281);
     let edits = [moves(&pad, "18.5mm", "0mm"), moves(&pad, "-18.5mm", "0mm")];
-    let steps = agree("mask moved", &path, &edits);
+    let steps = there_and_back("mask moved", &path, &edits);
     all_updated("mask moved", &steps);
     let found = bridges(&steps);
     assert!(found[0] > 0 && found[1] == 0, "{found:?}");
@@ -99,7 +106,7 @@ fn silk_findings_follow_a_line_that_moves_while_others_stay() {
     let path = synthetic_on("silk-line", &silk_head(), &items);
     let line = item_id(311);
     let edits = [moves(&line, "0mm", "-10mm"), moves(&item_id(312), "0mm", "0.1mm"), moves(&line, "0mm", "10mm")];
-    let steps = agree("silk line", &path, &edits);
+    let steps = there_and_back("silk line", &path, &edits);
     all_updated("silk line", &steps);
     let found = silk_findings(&steps);
     assert!(found[0] > found[2] && found[1] == found[0], "{found:?}");
@@ -116,7 +123,7 @@ fn silk_findings_follow_a_pad_that_a_new_track_flashes() {
     with_rules(&path, "(version 1)\n(rule \"silk\" (constraint silk_clearance (min 0.1mm)))\n");
     let track = item_id(331);
     let edits = [moves(&track, "-10mm", "0mm"), moves(&track, "10mm", "0mm")];
-    let steps = agree("silk flash", &path, &edits);
+    let steps = there_and_back("silk flash", &path, &edits);
     all_updated("silk flash", &steps);
     let found = silk_findings(&steps);
     assert!(found[0] == found[1] + 1, "{found:?}");
@@ -133,7 +140,7 @@ fn footprint_pad_findings_follow_the_footprint_that_changes() {
     let items = format!("{OUTLINE}{}{}{}", edge_pad_footprint(401, (100.0, 100.0), &pad(403, "(solder_mask_margin -2)")), edge_pad_footprint(411, (120.0, 100.0), &pad(413, "(solder_mask_margin -2)")), plain_track(421, (100.0, 120.0), (110.0, 120.0), 1));
     let path = synthetic_on("footprint-pads", &silk_head(), &items);
     let edits = [deletes(&item_id(401)), moves(&item_id(421), "0mm", "1mm"), sets(&item_id(411), "Reference", json!("J9")), moves(&item_id(411), "1mm", "0mm")];
-    let steps = agree("footprint pads", &path, &edits);
+    let steps = there_and_back("footprint pads", &path, &edits);
     all_updated("footprint pads", &steps);
     let found = codes(&steps, "Padstack");
     assert_eq!(found[0].len(), 1, "{found:?}");
@@ -146,7 +153,7 @@ fn library_findings_follow_the_footprint_that_changes() {
     let items = format!("{OUTLINE}{}{}{}", sized_text_footprint(431, (100.0, 100.0)), sized_text_footprint(441, (120.0, 100.0)), sized_text_footprint(451, (140.0, 100.0))).replace("(footprint \"X\"", "(footprint \"Nowhere:X\"");
     let path = synthetic_on("footprint-library", &silk_head(), &items);
     let edits = [deletes(&item_id(441)), moves(&item_id(431), "0mm", "1mm"), moves(&item_id(451), "1mm", "0mm")];
-    let steps = agree("footprint library", &path, &edits);
+    let steps = there_and_back("footprint library", &path, &edits);
     let found = codes(&steps, "LibFootprintIssues");
     assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2, 2], "{found:?}");
 }
@@ -164,7 +171,7 @@ fn library_mismatch_findings_follow_the_footprint_that_changes() {
     std::fs::write(dir.join("local.pretty/X.kicad_mod"), "(footprint \"X\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\") (property \"Reference\" \"REF**\" (at 0 -3 0) (layer \"F.SilkS\") (effects (font (size 1 1) (thickness 0.15)))) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")))").unwrap();
     let width = |n: u32, nm: i64| sets(&item_id(n), "Size X", json!(nm));
     let edits = [width(463, 2_000_000), width(473, 2_000_000), width(463, 1_000_000)];
-    let steps = agree("footprint mismatch", &path, &edits);
+    let steps = there_and_back("footprint mismatch", &path, &edits);
     all_updated("footprint mismatch", &steps);
     assert_eq!(codes(&steps, "LibFootprintMismatch"), [vec![vec![461]], vec![vec![461], vec![471]], vec![vec![471]]]);
 }
