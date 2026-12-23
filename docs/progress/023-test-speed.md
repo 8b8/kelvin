@@ -43,3 +43,19 @@ Cold, engine crate only, seat-ax, load 68 % falling to 41 %: `rustc` 451 s, of i
 ## Left (round 2)
 
 A. `affected`: run only what a change can break. B. Build time (jobs, warm round, fewer test programs). C. Engine crate split study. D. Slowest surviving tests.
+
+## C. Splitting the engine crate (study, no code)
+
+Counted from `crate::` references in non-test files. 502,000 of 553,000 code lines are one cycle of 34 folders: `core` 112k, `pcb` 103k, `import` 74k, `sch` 35k, `router` 27k, `sim` 21k, `ax` 15k and 27 smaller ones. So there is no large leaf to lift out today.
+
+| Can leave now | Lines with tests | Note |
+| --- | --- | --- |
+| `geom` | 40k | No engine dependency; used by 22 folders |
+| `zint` | 4k | No engine dependency |
+| `sexpr.rs` | 1k | One file |
+
+These three are 45k lines that rarely change, so an edit elsewhere would save their compile: about 7 %.
+
+The guess `fonts`, `plot` and `import` needs cuts first. `font` depends only on `text_eval` (1 reference), which pulls in `libeval` and `plot`. `plot` depends on `sch` (10) and `font` (20). `import` (76k) is the best large cut: it needs `pcb` and `sch`, and only about 24 references into `core`; back into it are about 50, most from `core`.
+
+The split that pays is at the top, not the bottom: `core` + `ax` (169k lines with tests) as their own crate above `pcb`, `sch` and the rest. An edit in `core` would compile that crate and its tests, not 630k lines twice. It needs about 60 references from below into `core` moved down (`import` 24, `pcb` 8, `vcs` 8, `fab` 5, `router` 5, `sim` 3, `project` 2, `parts` 2). Estimate by line share from the 451 s cold `rustc` run: about 120 s for the `core` test program after a cold change, against 451 s now. The estimate assumes compile time grows with lines; it was not measured.
