@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use rune::Color;
 
-use crate::dialogs::{Button, Control, Dialog, Values, source_value, text};
+use crate::dialogs::{Button, Control, Dialog, Values, source_value, text as text_of};
 use crate::shell::State;
 use crate::shell::palette::form::{Form, Input, Pick};
 use crate::shell::feedback::Kind;
@@ -81,7 +81,7 @@ fn zone_id(form: &Form, field: usize) -> Option<String> {
 
 fn visible(s: &State, form: &Form) -> Vec<usize> {
     let values = form.values();
-    let needle = text(&values, "zone_filter").trim().to_lowercase();
+    let needle = text_of(&values, "zone_filter").trim().to_lowercase();
     if needle.is_empty() {
         return form.rows.clone();
     }

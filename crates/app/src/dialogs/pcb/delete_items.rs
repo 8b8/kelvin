@@ -2,7 +2,7 @@
 
 use kelvin_engine::core::{ArgDef, ArgKind};
 
-use crate::dialogs::{Control, Dialog, Picker, Values, given, on, text};
+use crate::dialogs::{Control, Dialog, Picker, Values, given, on, text as text_of};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -49,7 +49,7 @@ pub static DELETE_ITEMS: Dialog = Dialog {
 
 fn shown(values: &Values, name: &str) -> bool {
     match name {
-        "layer" => text(values, "layer_scope") == "current",
+        "layer" => text_of(values, "layer_scope") == "current",
         "locked_graphics" | "unlocked_graphics" => on(values, "graphics") || on(values, "board_edges"),
         "locked_footprints" | "unlocked_footprints" => on(values, "footprints"),
         "locked_tracks" | "unlocked_tracks" | "locked_vias" | "unlocked_vias" => on(values, "tracks"),
@@ -66,7 +66,7 @@ fn load(s: &State, form: &mut Form) {
 fn args(values: &Values, _: &Form) -> Values {
     let mut args = Values::new();
     args.extend(given(values, CONTROLS.iter().map(|control| control.def.name).filter(|name| !matches!(*name, "layer_scope" | "layer" | "markers"))));
-    if text(values, "layer_scope") == "current"
+    if text_of(values, "layer_scope") == "current"
         && let Some(layer) = values.get("layer").filter(|layer| layer.as_str().is_some_and(|name| !name.is_empty()))
     {
         args.insert("layer".into(), layer.clone());
