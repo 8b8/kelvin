@@ -1,6 +1,7 @@
 
 use serde_json::{Value, json};
 
+use super::sheet_fixture_tests::open_sheet;
 use super::Engine;
 
 const ROOT: &str = "dddddddd-0000-4000-8000-0000000000ff";
@@ -24,12 +25,7 @@ fn engine() -> Engine {
         wire((25.4, 76.2), (50.8, 76.2), 3),
         label("OTHER", (25.4, 76.2), 3),
     ];
-    std::fs::write(
-        &file,
-        format!("(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{ROOT}\") (paper \"A4\") (lib_symbols) {} (embedded_fonts no))\n", items.join(" ")),
-    )
-    .unwrap();
-    Engine::open(&file).unwrap()
+    open_sheet(&file, ROOT, "", &items.join(" "))
 }
 
 fn tree(engine: &Engine, args: Value) -> Value {

@@ -6,6 +6,7 @@ use serde_json::json;
 
 use crate::kiid::Kiid;
 
+use super::sheet_fixture_tests::{open_sheet, write_sheet};
 use super::*;
 
 const WIRE_A: &str = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -15,12 +16,7 @@ const LABEL: &str = "aaaaaaaa-0000-4000-8000-000000000003";
 fn scratch(name: &str) -> PathBuf {
     let dir = crate::test_ref::scratch(&format!("core-{name}"));
     let file = dir.join("t.kicad_sch");
-    std::fs::write(
-        &file,
-        "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") \
-         (uuid \"aaaaaaaa-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols) (embedded_fonts no))\n",
-    )
-    .unwrap();
+    write_sheet(&file, "aaaaaaaa-0000-4000-8000-0000000000ff", "", "");
     file
 }
 
@@ -399,22 +395,15 @@ fn a_save_after_an_edit_keeps_the_page_numbers_of_a_legacy_root() {
 fn field_columns_add_rename_and_remove_the_fields_of_every_symbol() {
     let dir = crate::test_ref::scratch("core-field-columns");
     let font = "(effects (font (size 1.27 1.27)))";
-    std::fs::write(
-        dir.join("t.kicad_sch"),
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") \
-             (uuid \"aaaaaaaa-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols (symbol \"Device:R\" \
-             (exclude_from_sim no) (in_bom yes) (on_board yes) (property \"Reference\" \"R\" (at 0 0 0) {font}) \
-             (property \"Value\" \"R\" (at 0 0 0) {font}))) \
-             (symbol (lib_id \"Device:R\") (at 50.8 50.8 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) \
-             (dnp no) (uuid \"aaaaaaaa-0000-4000-8000-000000000020\") (property \"Reference\" \"R1\" (at 53.34 50.8 90) {font}) \
-             (property \"Value\" \"10k\" (at 50.8 50.8 90) {font}) (property \"MPN\" \"123\" (at 50.8 50.8 0) {font}) \
-             (instances (project \"t\" (path \"/aaaaaaaa-0000-4000-8000-0000000000ff\" (reference \"R1\") (unit 1))))) \
-             (embedded_fonts no))\n"
-        ),
-    )
-    .unwrap();
-    let mut engine = Engine::open(&dir.join("t.kicad_sch")).unwrap();
+    let mut engine = open_sheet(
+        &dir.join("t.kicad_sch"),
+        "aaaaaaaa-0000-4000-8000-0000000000ff",
+        &format!("(symbol \"Device:R\" (exclude_from_sim no) (in_bom yes) (on_board yes) (property \"Reference\" \"R\" (at 0 0 0) {font}) (property \"Value\" \"R\" (at 0 0 0) {font}))"),
+        &format!("(symbol (lib_id \"Device:R\") (at 50.8 50.8 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) \
+                  (uuid \"aaaaaaaa-0000-4000-8000-000000000020\") (property \"Reference\" \"R1\" (at 53.34 50.8 90) {font}) \
+                  (property \"Value\" \"10k\" (at 50.8 50.8 90) {font}) (property \"MPN\" \"123\" (at 50.8 50.8 0) {font}) \
+                  (instances (project \"t\" (path \"/aaaaaaaa-0000-4000-8000-0000000000ff\" (reference \"R1\") (unit 1)))))"),
+    );
     let fields = |engine: &Engine| -> Vec<(String, String)> {
         let table = engine.query("symbol.fields", &json!({})).unwrap();
         let fields = table["rows"][0]["fields"].as_object().unwrap();

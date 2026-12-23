@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::sheet_fixture_tests::open_sheet;
 use super::{Call, Engine};
 
 const ROOT: &str = "eeeeeeee-0000-4000-8000-0000000000ff";
@@ -41,8 +42,7 @@ fn the_embedded_sheet_of_a_corpus_board_project_opens_as_a_file_that_exists() {
 fn a_schematic_embeds_its_drawing_sheet_in_the_step_that_sets_the_link_and_undo_and_redo_follow() {
     let dir = scratch("sch");
     let file = dir.join("t.kicad_sch");
-    std::fs::write(&file, format!("(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{ROOT}\") (paper \"A4\") (lib_symbols) (embedded_fonts no))\n")).unwrap();
-    let mut engine = Engine::open(&file).unwrap();
+    let mut engine = open_sheet(&file, ROOT, "", "");
     let default_items = engine.design().drawing_sheet.items.len();
     assert!(default_items > 1);
 

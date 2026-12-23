@@ -516,6 +516,8 @@ mod sch_wire_label_tests;
 #[cfg(test)]
 mod sch_text_tests;
 #[cfg(test)]
+mod sheet_fixture_tests;
+#[cfg(test)]
 mod sch_net_rename_tests;
 #[cfg(test)]
 mod sch_net_navigator_tests;
