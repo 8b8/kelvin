@@ -54,7 +54,7 @@ fn item_ids(board: &Board) -> BTreeSet<Kiid> {
 fn findings(commit: &Commit, board: &Board) -> Result<Findings, CommandError> {
     let known = item_ids(board);
     let input = DrcInput::of(commit.design(), commit.project(), Arc::new(board.clone()))?;
-    let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
+    let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
     input
         .run(options, Some(&until_stopped(commit)), move |_, _, violations, _| {
             let mut found = Findings::new();
