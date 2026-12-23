@@ -93,6 +93,9 @@ impl Gate {
         let found = self.roots.iter().find_map(|root| Some((&root.real, below(&path, &root.named).or_else(|| below(&path, &root.real))?)));
         let Some((root, names)) = found else { return Err("outside the project and the model libraries, or hidden") };
         let Some(file) = open::plain_file(root, &names)? else { return Ok(None) };
+        if open::names_on_disk(&file) != Some(1) {
+            return Err(HARD_LINK);
+        }
         let left = TOTAL_LIMIT - self.bytes;
         let mut bytes = Vec::new();
         file.take(FILE_LIMIT.min(left) + 1).read_to_end(&mut bytes).map_err(|_| "not readable")?;
@@ -113,6 +116,7 @@ impl Gate {
 
 const LINK: &str = "a link";
 const NOT_PLAIN: &str = "not a plain file";
+const HARD_LINK: &str = "a hard link, or its links cannot be counted; put a separate copy in its place";
 
 #[cfg(unix)]
 mod open {
@@ -120,6 +124,11 @@ mod open {
     use std::ffi::CString;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    pub(super) fn names_on_disk(file: &File) -> Option<u64> {
+        file.metadata().ok().map(|about| about.nlink())
+    }
 
     fn at(folder: libc::c_int, name: &[u8], flags: libc::c_int) -> Result<OwnedFd, std::io::Error> {
         let name = CString::new(name)?;
@@ -164,7 +173,13 @@ mod open {
     use std::os::windows::ffi::OsStringExt;
     use std::os::windows::io::AsRawHandle;
 
-    use windows_sys::Win32::Storage::FileSystem::{FILE_TYPE_DISK, GetFileType, GetFinalPathNameByHandleW};
+    use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, FILE_TYPE_DISK, GetFileInformationByHandle, GetFileType, GetFinalPathNameByHandleW};
+
+    pub(super) fn names_on_disk(file: &File) -> Option<u64> {
+        let mut about: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        let asked = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut about) };
+        (asked != 0).then_some(u64::from(about.nNumberOfLinks))
+    }
 
     fn final_path(file: &File) -> Option<PathBuf> {
         let mut text = vec![0u16; 32768];
@@ -241,6 +256,76 @@ mod tests {
         ] {
             assert!(gate.read(&asked).is_err(), "{}", asked.display());
         }
+    }
+
+    #[test]
+    fn contract_the_gate_gives_a_file_with_one_name_and_refuses_one_with_two() {
+        let (project, outside) = folders("names");
+        let (one, two) = (project.join("one.lib"), project.join("two.lib"));
+        std::fs::write(&one, "same").unwrap();
+        std::fs::write(outside.join("same.lib"), "same").unwrap();
+        std::fs::hard_link(outside.join("same.lib"), &two).unwrap();
+        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
+        assert_eq!(gate.read(&one), Ok(Some(b"same".to_vec())));
+        assert_eq!(gate.answer(two.to_str().unwrap().as_bytes()), None);
+        assert!(gate.note().contains("two.lib (a hard link") && gate.note().contains("put a separate copy in its place"), "{}", gate.note());
+    }
+
+    #[test]
+    fn contract_a_folder_that_turns_into_a_link_during_the_reads_gives_nothing_from_outside() {
+        let (project, outside) = folders("race");
+        std::fs::write(outside.join("own.lib"), "secret").unwrap();
+        let (models, plain, linked) = (project.join("models"), project.join("plain"), project.join("linked"));
+        link(&outside, &linked);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let (own, flips) = std::thread::scope(|scope| {
+            let flipping = scope.spawn(|| {
+                let mut flips = 0;
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    if std::fs::rename(&models, &plain).is_ok() {
+                        while std::fs::rename(&linked, &models).is_err() {}
+                        while std::fs::rename(&models, &linked).is_err() {}
+                        while std::fs::rename(&plain, &models).is_err() {}
+                        flips += 1;
+                    }
+                }
+                flips
+            });
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            let mut own = 0;
+            while std::time::Instant::now() < until {
+                let found = Gate::new(std::slice::from_ref(&project), &[]).read(&models.join("own.lib"));
+                own += u32::from(found == Ok(Some(b"own".to_vec())));
+                if found == Ok(Some(b"secret".to_vec())) {
+                    done.store(true, std::sync::atomic::Ordering::Relaxed);
+                    panic!("the gate read a file outside the project");
+                }
+            }
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            (own, flipping.join().unwrap())
+        });
+        assert!(own > 10 && flips > 10, "{own} reads, {flips} flips");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn contract_the_gate_refuses_streams_devices_and_short_names() {
+        let (project, _) = folders("aliases");
+        let own = project.join("models/own.lib");
+        std::fs::write(format!("{}:hidden", own.display()), "stream").unwrap();
+        std::fs::write(project.join("a long model name.lib"), "long").unwrap();
+        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
+        for asked in ["models/own.lib:hidden", "models/own.lib::$DATA", "models/own.lib.", "models/own.lib ", "models::$INDEX_ALLOCATION/own.lib"] {
+            assert!(gate.read(&project.join(asked)).is_err(), "{asked}");
+        }
+        for device in ["NUL", "CON", "COM1", "NUL.lib", "CONIN$"] {
+            assert!(!matches!(gate.read(&project.join(device)), Ok(Some(_))), "{device}");
+        }
+        for device in [r"\\.\NUL", r"\\.\pipe\kelvin", r"\\?\GLOBALROOT\Device\Null", r"\\localhost\C$\Windows\win.ini"] {
+            assert!(gate.read(Path::new(device)).is_err(), "{device}");
+        }
+        assert!(project.join("ALONGM~1.LIB").is_file(), "this disk makes short names");
+        assert_eq!(gate.read(&project.join("ALONGM~1.LIB")), Err(LINK));
     }
 
     #[cfg(unix)]

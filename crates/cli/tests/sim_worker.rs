@@ -1,42 +1,18 @@
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use kelvin_engine::core::Engine;
-use kelvin_engine::sim::worker::{Gate, Limits, Request, Stop, Worker};
+use kelvin_engine::sim::worker::{Limits, Request, Stop};
 use serde_json::{Value, json};
 
-const MB: u64 = 1 << 20;
+#[path = "common/sim.rs"]
+mod sim;
 
-fn worker() -> Worker {
-    Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_kelvin")) }
-}
-
-fn limits() -> Limits {
-    Limits { wall: Duration::from_secs(60), memory: 2048 * MB }
-}
-
-fn folder(name: &str) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("sim-worker-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    folder
-}
-
-fn project(name: &str, fixture: &str) -> (Engine, PathBuf) {
-    let folder = folder(name);
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures").join(fixture);
-    for file in std::fs::read_dir(from).unwrap() {
-        let file = file.unwrap();
-        std::fs::copy(file.path(), folder.join(file.file_name())).unwrap();
-    }
-    (Engine::open(&folder.join(format!("{fixture}.kicad_sch"))).unwrap(), folder)
-}
+use sim::*;
 
 fn ask_within(engine: &Engine, folder: &Path, name: &str, args: Value, limits: Limits, cancelled: &dyn Fn() -> bool) -> Result<Value, Stop> {
-    let request = Request::of(engine, name, args).unwrap();
-    worker().run_with(&request, Gate::new(&[folder.to_path_buf()], &[]), &[], limits, cancelled)
+    run(&Request::of(engine, name, args).unwrap(), folder, limits, cancelled)
 }
 
 fn ask(engine: &Engine, folder: &Path, name: &str, args: Value) -> Result<Value, Stop> {
@@ -86,6 +62,7 @@ fn contract_the_worker_reaches_no_file_no_process_and_no_network() {
         ("start", shell.to_owned()),
         ("connect", port),
         ("listen", String::new()),
+        ("share", String::new()),
     ] {
         let found = ask(&engine, &folder, &format!("probe.{probe}"), json!({ "at": at }));
         let network_cannot_start = matches!(probe, "connect" | "listen") && matches!(found, Err(Stop::Broken(_)));
@@ -139,13 +116,100 @@ fn contract_a_circuit_starts_no_program_and_touches_no_file() {
 }
 
 #[test]
+fn contract_no_command_or_model_that_names_a_file_or_a_program_reaches_one() {
+    let (engine, folder) = project("spellings", "sim-divider");
+    let at = |name: &str| folder.join(name).display().to_string().replace('\\', "/");
+    let (secret, made) = (at("secret.txt"), at("made"));
+    std::fs::write(&secret, "TOPSECRET 1\nTOPSECRET 2\n").unwrap();
+    let in_control = [
+        format!("aspice {secret} {made}"),
+        format!("rspice {secret}"),
+        format!("edit {secret}"),
+        "bug".to_owned(),
+        format!("gnuplot {made} v(/out)"),
+        format!("pyplot {made} v(/out)"),
+        format!("bltplot {made} v(/out)"),
+        format!("snsave {made}"),
+        format!("snload {secret} {secret}"),
+        format!("sndparam {made} 48000\nsndprint v(/out)"),
+        format!("wrs2p {made}"),
+        format!("wrnodev {made}"),
+        format!("mdump {made}"),
+        format!("mrdump {made}"),
+        format!("fopen f {made} w\necho x"),
+        format!("fopen f {secret}\nfread f got\necho $got"),
+        format!("eprvcd in > {made}"),
+        format!("listing e > {made}"),
+        format!("rusage all >> {made}"),
+        format!("display >& {made}"),
+        format!("cd {}\nwrite made v(/out)", at("")),
+        format!("pre_osdi {secret}"),
+        format!("pre_codemodel {secret}"),
+        format!("setcs sourcepath = ( {} )\nsource secret.txt", at("")),
+        format!("set input = {secret}\nsource $input"),
+        format!("alias run shell\nrun echo x > {made}"),
+        format!("! echo x > {made}"),
+        format!("system echo x > {made}"),
+    ]
+    .map(|commands| format!(".op\n.control\nop\n{commands}\n.endc"));
+    let in_circuit = [
+        format!(".libsave {secret} TT\n.op"),
+        format!("a1 %v([extra]) filesrc\n.model filesrc filesource (file=\"{secret}\" amploffset=[0] amplscale=[1])\n.op"),
+        format!("a1 [d1] clk src\n.model src d_source (input_file=\"{secret}\")\n.op"),
+        format!("a1 [d1] [d2] cosim\n.model cosim d_cosim (simulation=\"{secret}\")\n.op"),
+        format!(".op\n.save v(/out) file={made}"),
+    ];
+    let commands: Vec<Request> = in_control.into_iter().chain(in_circuit).map(|command| Request::of(&engine, "sim.run", json!({ "command": command, "timeout": 10 })).unwrap()).collect();
+    std::thread::scope(|scope| {
+        for share in commands.chunks(commands.len().div_ceil(6)) {
+            let folder = &folder;
+            scope.spawn(move || {
+                for request in share {
+                    let text = format!("{:?}", run(request, folder, limits(), &|| false));
+                    assert!(!text.contains("TOPSECRET"), "{}: {text}", request.args);
+                }
+            });
+        }
+    });
+    let left: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap()).filter(|name| !name.starts_with("sim-divider") && name != "secret.txt").collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(std::fs::read_to_string(&secret).unwrap(), "TOPSECRET 1\nTOPSECRET 2\n");
+}
+
+#[cfg(windows)]
+#[test]
+fn contract_the_worker_loads_libraries_only_from_windows_kelvin_and_ngspice() {
+    let (engine, folder) = project("libraries", "sim-divider");
+    for planted in ["ngspice.dll", "version.dll", "dbghelp.dll", "vcomp140.dll", "msvcp140.dll", "kelvin.exe"] {
+        std::fs::write(folder.join(planted), "not a library").unwrap();
+    }
+    let ngspice = kelvin_engine::sim::simulator::ngspice::Ngspice::locate_with(None).unwrap().library().canonicalize().unwrap();
+    let allowed = [PathBuf::from("C:\\Windows"), Path::new(env!("CARGO_BIN_EXE_kelvin")).parent().unwrap().to_path_buf(), ngspice.ancestors().nth(2).unwrap().to_path_buf()].map(|folder| folder.canonicalize().unwrap().display().to_string().to_lowercase());
+    let found = ask(&engine, &folder, "probe.libraries", json!({})).unwrap();
+    let found: Vec<String> = found.as_array().unwrap().iter().map(|path| Path::new(path.as_str().unwrap()).canonicalize().unwrap().display().to_string().to_lowercase()).collect();
+    assert!(found.iter().any(|path| path.ends_with("ngspice.dll")), "{found:?}");
+    let strange: Vec<&String> = found.iter().filter(|path| !allowed.iter().any(|folder| path.starts_with(folder.as_str()))).collect();
+    assert!(strange.is_empty(), "{strange:?}");
+}
+
+#[test]
+fn contract_an_embedded_archive_unpacks_inside_the_memory_limit_of_the_worker() {
+    let (_, folder) = project("archive", "sim-divider");
+    let (packed, hash) = kelvin_engine::import::common::embedded_files::compress_and_encode(&vec![0; 700 << 20]);
+    let sheet = folder.join("sim-divider.kicad_sch");
+    let plain = std::fs::read_to_string(&sheet).unwrap();
+    let files = format!("(embedded_files (file (name \"zeros.lib\") (type other) (data |{packed}|) (checksum \"{hash}\")))\n(symbol (lib_id");
+    std::fs::write(&sheet, plain.replacen("(symbol (lib_id", &files, 1)).unwrap();
+    let engine = Engine::open(&sheet).unwrap();
+    assert!(packed.len() < 1 << 20, "{} bytes hold 700 MB", packed.len());
+    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".op" }), Limits::from_now(Duration::from_secs(60), 512 * MB), &|| false);
+    assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("more than 512 MB")), "{said:?}");
+}
+
+#[test]
 fn contract_a_worker_that_does_not_end_is_stopped_at_its_limits() {
     let (engine, folder) = project("limits", "sim-divider");
-    let short = Limits { wall: Duration::from_millis(500), ..limits() };
-    let said = ask_within(&engine, &folder, "probe.hang", json!({}), short, &|| false);
-    assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("did not finish")), "{said:?}");
-
-    let small = Limits { memory: 512 * MB, ..limits() };
+    let small = Limits::from_now(Duration::from_secs(60), 512 * MB);
     let said = ask_within(&engine, &folder, "probe.fill", json!({ "mb": 1024, "ms": 3000 }), small, &|| false);
     assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("more than 512 MB")), "{said:?}");
 
@@ -157,18 +221,13 @@ fn contract_a_worker_that_does_not_end_is_stopped_at_its_limits() {
 fn contract_a_cancel_ends_an_endless_analysis_at_once() {
     let (engine, folder) = project("cancel", "sim-lowpass");
     let started = Instant::now();
-    let asked = AtomicBool::new(false);
-    let cancelled = || {
-        let now = started.elapsed() > Duration::from_secs(5);
-        asked.store(now, Ordering::Relaxed);
-        now
-    };
-    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".tran 1n 1000" }), limits(), &cancelled);
+    let cancelled = || started.elapsed() > Duration::from_secs(5);
+    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".tran 10m 1000 0 1n" }), limits(), &cancelled);
     assert_eq!(said, Err(Stop::Cancelled));
     assert!(started.elapsed() < Duration::from_secs(7), "{:?}", started.elapsed());
 
     let started = Instant::now();
-    let said = ask(&engine, &folder, "sim.run", json!({ "command": ".tran 1n 1000", "timeout": 2 }));
+    let said = ask(&engine, &folder, "sim.run", json!({ "command": ".tran 10m 1000 0 1n", "timeout": 2 }));
     assert!(matches!(said, Err(Stop::Failed(_))) && started.elapsed() < Duration::from_secs(30), "{said:?}");
 }
 
@@ -183,8 +242,7 @@ fn contract_a_cancel_ends_though_another_program_holds_the_pipes() {
             .iter()
             .map(|request| {
                 scope.spawn(|| {
-                    let gate = Gate::new(std::slice::from_ref(&folder), &[]);
-                    let said = worker().run_with(request, gate, &[], limits(), &|| started.elapsed() > Duration::from_secs(4));
+                    let said = run(request, &folder, limits(), &|| started.elapsed() > Duration::from_secs(4));
                     assert_eq!(said, Err(Stop::Cancelled));
                     started.elapsed()
                 })

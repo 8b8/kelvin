@@ -63,6 +63,10 @@ pub struct Child {
 }
 
 impl Child {
+    pub fn stop(&self) {
+        self.process.stop();
+    }
+
     pub fn kill(&self) {
         self.process.kill();
     }
@@ -86,7 +90,7 @@ mod system {
     use std::os::unix::process::ExitStatusExt;
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicI32, Ordering};
-    use std::sync::{Mutex, PoisonError};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
 
     pub struct Process {
@@ -105,16 +109,22 @@ mod system {
     }
 
     impl Process {
-        pub fn kill(&self) {
+        fn stopped(&self) -> MutexGuard<'_, std::process::Child> {
             let mut child = self.child.lock().unwrap_or_else(PoisonError::into_inner);
             match child.try_wait() {
                 Ok(Some(status)) => self.signal.store(status.signal().unwrap_or(0), Ordering::Relaxed),
-                _ => {
-                    unsafe { libc::kill(self.id as libc::pid_t, libc::SIGKILL) };
-                    if let Err(error) = child.wait() {
-                        eprintln!("kelvin: the simulation worker was not collected: {error}");
-                    }
-                }
+                _ => drop(unsafe { libc::kill(self.id as libc::pid_t, libc::SIGKILL) }),
+            }
+            child
+        }
+
+        pub fn stop(&self) {
+            drop(self.stopped());
+        }
+
+        pub fn kill(&self) {
+            if let Err(error) = self.stopped().wait() {
+                eprintln!("kelvin: the simulation worker was not collected: {error}");
             }
         }
 
@@ -370,11 +380,13 @@ mod system {
     }
 
     impl Process {
+        pub fn stop(&self) {
+            unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) };
+        }
+
         pub fn kill(&self) {
-            unsafe {
-                TerminateJobObject(self.job.as_raw_handle(), 1);
-                WaitForSingleObject(self.program.as_raw_handle(), LONGEST_END);
-            }
+            self.stop();
+            unsafe { WaitForSingleObject(self.program.as_raw_handle(), LONGEST_END) };
         }
 
         pub fn over(&self, _memory: u64) -> bool {

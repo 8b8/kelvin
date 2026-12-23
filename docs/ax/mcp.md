@@ -98,8 +98,10 @@ The app answers more names than `tools/list` shows. They are part of the wire, a
 
 `kelvin.sim.run` in a script and the queries `sim.run`, `sim.signals` and `sim.trace` simulate the schematic that is open, unsaved edits included. They need level `all`. The app hands the schematic to a separate `kelvin` process that gives up its access to files, programs and the network before it reads the circuit, so a command in the circuit cannot use them. The rules for an attached agent:
 
-- Model files are read from the project folder, the KiCad library folders and `SPICE_LIB_DIR`: at most 16 MiB for one file and 64 MiB for one run. Hidden files and links are not read. A model file from another place must be copied into the project first; the reply names it.
-- A run ends after 300 s at the most, at 2 GiB of memory, when the call is cancelled, and when the agent disconnects.
+- Model files are read from the project folder, the KiCad library folders and `SPICE_LIB_DIR`: at most 16 MiB for one file and 64 MiB for one run. Hidden files, links, and files with a second name on the disk (hard links) are not read. A model file from another place must be copied into the project first; the reply names the file and says why it was not read.
+- `timeout` bounds the analysis: 1 to 300 s, 300 s when left out. The whole call, with the start of the process and the reply, ends 120 s after that `timeout` at the latest and never takes more than 300 s.
+- The process ends when the call is cancelled and when the agent disconnects.
+- Memory is 2 GiB. Windows and Linux refuse the process more. macOS has no such limit for one process: Kelvin reads its memory about 50 times a second and ends it above 2 GiB, so for a moment it can hold more.
 - `ngspice` cannot be given. The other simulator queries are refused, as before.
 - A model that opens a file while the circuit runs, such as `filesource`, does not work.
 - The circuit is the one a save would write. In a sheet from an older KiCad the parts can come in another order until it is saved.

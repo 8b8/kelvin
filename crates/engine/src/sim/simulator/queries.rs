@@ -128,10 +128,9 @@ fn run_simulation_of(loaded: &LoadedSchematic, request: &RunRequest) -> Result<M
     with_loaded(loaded, |netlist| simulate_multi_run(netlist, &ngspice, &request.command, request.options, &extras, &multi_run, timeout).map_err(|error| error.0)).map_err(CommandError::Refused)
 }
 
-fn run_simulation(loaded: &LoadedSchematic, args: &Args) -> Result<Simulation, CommandError> {
+fn signal_request(args: &Args) -> Result<RunRequest, CommandError> {
     let options = u32::try_from(args.int("options")).map_err(|_| CommandError::argument("options", "must be a positive 32-bit number".to_string()))?;
-    let request = RunRequest { command: args.text("command").to_owned(), options, timeout: args.int("timeout").max(1) as u64, ..RunRequest::default() };
-    run_simulation_of(loaded, &request).map(|multi| multi.last().clone())
+    Ok(RunRequest { command: args.text("command").to_owned(), options, timeout: args.int("timeout").max(1) as u64, ..RunRequest::default() })
 }
 
 fn op_point_json(point: &OpPoint) -> Value {
@@ -225,9 +224,9 @@ pub const WORKER_QUERIES: [&str; 3] = ["sim.run", "sim.signals", "sim.trace"];
 
 pub fn worker_query(loaded: &LoadedSchematic, name: &str, args: &Value) -> Result<Value, CommandError> {
     let run: fn(&LoadedSchematic, &Args) -> Result<Value, CommandError> = match name {
-        "sim.run" => run_of,
-        "sim.signals" => signals_of,
-        "sim.trace" => trace_of,
+        "sim.run" => |loaded, args| run_request(loaded, &run_request_of(args)?),
+        "sim.signals" => |loaded, args| signals_of(loaded, &signal_request(args)?),
+        "sim.trace" => |loaded, args| trace_of(loaded, &signal_request(args)?, args.text("signal")),
         _ => return Err(CommandError::UnknownCommand(name.to_string())),
     };
     let def = crate::core::find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_string()))?;
@@ -235,10 +234,11 @@ pub fn worker_query(loaded: &LoadedSchematic, name: &str, args: &Value) -> Resul
 }
 
 pub fn sim_run(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    run_of(&loaded_schematic(engine)?, args)
+    let request = run_request_of(args)?;
+    run_request(&loaded_schematic(engine)?, &request)
 }
 
-fn run_of(loaded: &LoadedSchematic, args: &Args) -> Result<Value, CommandError> {
+fn run_request_of(args: &Args) -> Result<RunRequest, CommandError> {
     let mut tuners = Vec::new();
     for text in args.texts("tuners") {
         let (reference, value) = text.split_once('=').ok_or_else(|| CommandError::argument("tuners", format!("'{text}' is not REF=VALUE")))?;
@@ -259,7 +259,7 @@ fn run_of(loaded: &LoadedSchematic, args: &Args) -> Result<Value, CommandError> 
         fourier.push((signal.trim().to_owned(), fundamental.trim().to_owned()));
     }
     let options = u32::try_from(args.int("options")).map_err(|_| CommandError::argument("options", "must be a positive 32-bit number".to_string()))?;
-    let request = RunRequest {
+    Ok(RunRequest {
         command: args.text("command").to_owned(),
         options,
         timeout: args.int("timeout").max(1) as u64,
@@ -273,8 +273,7 @@ fn run_of(loaded: &LoadedSchematic, args: &Args) -> Result<Value, CommandError> 
         ngspice: args.opt_text("ngspice").map(str::to_owned),
         cancel: CancelFlag::default(),
         live: Live::default(),
-    };
-    run_request(loaded, &request)
+    })
 }
 
 pub fn run_request(loaded: &LoadedSchematic, request: &RunRequest) -> Result<Value, CommandError> {
@@ -345,11 +344,13 @@ fn run_reply(multi: &MultiRun, request: &RunRequest, live: bool) -> Value {
 }
 
 pub fn sim_signals(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    signals_of(&loaded_schematic(engine)?, args)
+    let request = signal_request(args)?;
+    signals_of(&loaded_schematic(engine)?, &request)
 }
 
-fn signals_of(loaded: &LoadedSchematic, args: &Args) -> Result<Value, CommandError> {
-    let simulation = run_simulation(loaded, args)?;
+fn signals_of(loaded: &LoadedSchematic, request: &RunRequest) -> Result<Value, CommandError> {
+    let multi = run_simulation_of(loaded, request)?;
+    let simulation = multi.last();
     let mut signals = simulation.signals.clone();
     sort_signals(&mut signals);
     Ok(json!({ "command": simulation.command, "type": type_to_name(simulation.sim_type, true), "signals": signals }))
@@ -566,11 +567,11 @@ fn trace_json(multi: &MultiRun, signal: &str, user_signals: &BTreeMap<i32, Strin
 }
 
 pub fn sim_trace(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    trace_of(&loaded_schematic(engine)?, args)
+    let request = signal_request(args)?;
+    trace_of(&loaded_schematic(engine)?, &request, args.text("signal"))
 }
 
-fn trace_of(loaded: &LoadedSchematic, args: &Args) -> Result<Value, CommandError> {
-    let simulation = run_simulation(loaded, args)?;
-    let multi = MultiRun { steps: Vec::new(), runs: vec![simulation] };
-    trace_json(&multi, args.text("signal"), &BTreeMap::new())
+fn trace_of(loaded: &LoadedSchematic, request: &RunRequest, signal: &str) -> Result<Value, CommandError> {
+    let last = run_simulation_of(loaded, request)?.last().clone();
+    trace_json(&MultiRun { steps: Vec::new(), runs: vec![last] }, signal, &BTreeMap::new())
 }

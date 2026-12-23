@@ -140,6 +140,7 @@ const WORKING_FOLDER_INIT_FILES: &[&str] = &[".spiceinit", "spice.rc", "spinit",
 
 type SendChar = extern "C" fn(*mut c_char, c_int, *mut c_void) -> c_int;
 type ControlledExit = extern "C" fn(c_int, bool, bool, c_int, *mut c_void) -> c_int;
+type ReallocLock = unsafe extern "C" fn() -> c_int;
 type BgThreadRunning = extern "C" fn(bool, c_int, *mut c_void) -> c_int;
 
 #[repr(C)]
@@ -164,8 +165,7 @@ struct Loaded {
     command: unsafe extern "C" fn(*mut c_char) -> c_int,
     circ: unsafe extern "C" fn(*mut *mut c_char) -> c_int,
     vec_info: unsafe extern "C" fn(*mut c_char) -> *mut VectorInfo,
-    lock_realloc: Option<unsafe extern "C" fn() -> c_int>,
-    unlock_realloc: Option<unsafe extern "C" fn() -> c_int>,
+    realloc_locks: Option<(ReallocLock, ReallocLock)>,
     input_path: Option<unsafe extern "C" fn(*const c_char) -> c_int>,
     cur_plot: unsafe extern "C" fn() -> *mut c_char,
     all_plots: unsafe extern "C" fn() -> *mut *mut c_char,
@@ -323,6 +323,10 @@ fn unload(loaded: Option<Loaded>) {
     drop(loaded);
 }
 
+fn optional(library: &libloading::Library, name: &[u8]) -> Option<ReallocLock> {
+    unsafe { library.get(name) }.ok().map(|symbol| *symbol)
+}
+
 fn load(path: &Path) -> Result<Loaded, SimError> {
     let homes: Vec<OsString> = ["HOME", "USERPROFILE"].into_iter().filter_map(std::env::var_os).collect();
     refuse_working_folder_init(Path::new("."), &homes)?;
@@ -337,8 +341,7 @@ fn load(path: &Path) -> Result<Loaded, SimError> {
         command: symbol!("ngSpice_Command"),
         circ: symbol!("ngSpice_Circ"),
         vec_info: symbol!("ngGet_Vec_Info"),
-        lock_realloc: unsafe { library.get(b"ngSpice_LockRealloc\0") }.ok().map(|symbol| *symbol),
-        unlock_realloc: unsafe { library.get(b"ngSpice_UnlockRealloc\0") }.ok().map(|symbol| *symbol),
+        realloc_locks: optional(&library, b"ngSpice_LockRealloc\0").zip(optional(&library, b"ngSpice_UnlockRealloc\0")),
         input_path: unsafe { library.get(b"ngCM_Input_Path\0") }.ok().map(|symbol| *symbol),
         cur_plot: symbol!("ngSpice_CurPlot"),
         all_plots: symbol!("ngSpice_AllPlots"),
@@ -378,7 +381,7 @@ struct NgspiceLockRealloc<'a>(&'a Loaded);
 
 impl<'a> NgspiceLockRealloc<'a> {
     fn new(loaded: &'a Loaded) -> NgspiceLockRealloc<'a> {
-        if let Some(lock) = loaded.lock_realloc {
+        if let Some((lock, _)) = loaded.realloc_locks {
             unsafe { lock() };
         }
         NgspiceLockRealloc(loaded)
@@ -387,7 +390,7 @@ impl<'a> NgspiceLockRealloc<'a> {
 
 impl Drop for NgspiceLockRealloc<'_> {
     fn drop(&mut self) {
-        if let Some(unlock) = self.0.unlock_realloc {
+        if let Some((_, unlock)) = self.0.realloc_locks {
             unsafe { unlock() };
         }
     }
@@ -497,6 +500,7 @@ impl Loaded {
                 return stop(format!("ngspice did not finish within {limit:?}"));
             }
             if let Some(show) = &live.0
+                && self.realloc_locks.is_some()
                 && refreshed.elapsed() >= REFRESH_INTERVAL
             {
                 show(self.snapshot());

@@ -1,4 +1,4 @@
-use kelvin_engine::core::{CommandError, Engine};
+use kelvin_engine::core::{Args, CommandError, Engine, find_query};
 use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
 use kelvin_engine::sim::simulator::queries::{WORKER_QUERIES, worker_query};
 use kelvin_engine::sim::worker::{self, Limits, Request, Stop, Worker, longest_wait};
@@ -32,7 +32,7 @@ pub fn runs_apart(name: &str) -> bool {
 }
 
 fn timed(args: &mut Value, asked: u64) -> Limits {
-    let timeout = longest_wait(Some(asked));
+    let timeout = longest_wait(asked);
     if let Some(args) = args.as_object_mut() {
         args.insert("timeout".to_owned(), json!(timeout));
     }
@@ -44,6 +44,11 @@ fn started(engine: &Engine, name: &str, args: Value, limits: Limits, stop: &dyn 
     Worker::installed().map_err(Stop::Broken)?.run(&request, &engine.design().dir, limits, stop)
 }
 
+fn asked_timeout(name: &str, args: &Value) -> Result<u64, CommandError> {
+    let def = find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_owned()))?;
+    Ok(Args::parse(def.args, args)?.int("timeout").max(1).unsigned_abs())
+}
+
 pub fn query(engine: &Engine, name: &str, args: &Value, stop: &dyn Fn() -> bool) -> Result<Value, CommandError> {
     if !runs_apart(name) {
         return Err(CommandError::UnknownCommand(name.to_owned()));
@@ -52,7 +57,7 @@ pub fn query(engine: &Engine, name: &str, args: &Value, stop: &dyn Fn() -> bool)
     if !args["ngspice"].is_null() {
         return Err(CommandError::argument("ngspice", OWN_SIMULATOR.to_owned()));
     }
-    let asked = args["timeout"].as_u64().unwrap_or(u64::MAX);
+    let asked = asked_timeout(name, &args)?;
     let limits = timed(&mut args, asked);
     started(engine, name, args, limits, stop).map_err(|stopped| match stopped {
         Stop::Cancelled => CommandError::Refused("the simulation was stopped".to_owned()),
@@ -86,4 +91,47 @@ fn script(engine: &Engine, args: SimRun, given: Value, stop: &dyn Fn() -> bool) 
             Err(Failure::new(text("error"), text("target"), text("cause"), text("hint")))
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn a_wrong_argument_gets_the_words_of_the_ordinary_query_and_a_timeout_stays_in_its_bounds() {
+        let divider = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sim-divider/sim-divider.kicad_sch");
+        let engine = Engine::open(&divider).unwrap();
+        for name in WORKER_QUERIES {
+            let signal = if name == "sim.trace" { json!("V(/out)") } else { Value::Null };
+            for (timeout, taken) in [(None, Some(300)), (Some(Value::Null), Some(300)), (Some(json!(-1)), Some(1)), (Some(json!(0)), Some(1)), (Some(json!(1)), Some(1)), (Some(json!(301)), Some(300)), (Some(json!("soon")), None), (Some(json!(1.5)), None), (Some(json!([1])), None)] {
+                let mut args = json!({ "command": ".op" });
+                if !signal.is_null() {
+                    args["signal"] = signal.clone();
+                }
+                if let Some(timeout) = &timeout {
+                    args["timeout"] = timeout.clone();
+                }
+                match (taken, asked_timeout(name, &args)) {
+                    (Some(taken), found) => assert_eq!(found.map(longest_wait), Ok(taken), "{name} {timeout:?}"),
+                    (None, found) => {
+                        let ordinary = engine.query(name, &args).unwrap_err();
+                        assert!(ordinary.to_string().contains("timeout"), "{ordinary}");
+                        assert_eq!(found, Err(ordinary.clone()), "{name} {timeout:?}");
+                        assert_eq!(query(&engine, name, &args, &|| false), Err(ordinary), "{name} {timeout:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_malformed_tuner_is_named_before_a_missing_schematic() {
+        let engine = Engine::empty();
+        for (name, args, argument) in [("sim.run", json!({ "tuners": ["R1"] }), "tuners"), ("sim.signals", json!({ "options": -1 }), "options"), ("sim.trace", json!({ "options": -1, "signal": "V(/out)" }), "options")] {
+            let said = engine.query(name, &args).unwrap_err();
+            assert!(matches!(&said, CommandError::Argument { name, .. } if name == argument), "{name}: {said:?}");
+        }
+    }
 }

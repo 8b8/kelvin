@@ -32,6 +32,38 @@ fn starts(line: &str, word: &str) -> bool {
     line.get(..word.len()).is_some_and(|head| head.eq_ignore_ascii_case(word))
 }
 
+fn after_word(text: &str) -> &str {
+    text.trim_start_matches(|c: char| !c.is_whitespace()).trim_start()
+}
+
+fn inp_stripcomments_line(line: &str, inc: bool) -> &str {
+    let bytes = line.as_bytes();
+    let mut d = 0;
+    if inc {
+        let name = after_word(line);
+        d = line.len() - if name.starts_with('$') { after_word(name) } else { name }.len();
+    }
+    while let Some(&c) = bytes.get(d) {
+        d += 1;
+        if matches!(c, b'"' | b'\'') {
+            while bytes.get(d).is_some_and(|next| *next != c || bytes[d - 1] == b'\\') {
+                d += 1;
+            }
+            d = bytes.len().min(d + 1);
+            continue;
+        }
+        let next = bytes.get(d);
+        if next == Some(&b';') {
+            break;
+        }
+        if (c == b'$' && d >= 2 && matches!(bytes[d - 2], b' ' | b',' | b'\t')) || (c == b'/' && next == Some(&b'/')) {
+            d -= 1;
+            break;
+        }
+    }
+    line[..d].trim_end_matches([' ', '\t'])
+}
+
 fn words(line: &str) -> Vec<String> {
     let mut rest = line.split_once(char::is_whitespace).map_or("", |(_, rest)| rest).trim_start();
     let mut words = Vec::new();
@@ -41,22 +73,20 @@ fn words(line: &str) -> Vec<String> {
         let end = body.find(|c: char| if quoted { c == first } else { c.is_whitespace() }).unwrap_or(body.len());
         words.push(body[..end].to_owned());
         rest = body[end..].trim_start_matches(|c: char| quoted && c == first).trim_start();
-        if rest.starts_with(['$', ';']) {
-            break;
-        }
     }
     words
 }
 
 fn section<'t>(text: &'t str, name: &str) -> Option<Vec<&'t str>> {
-    let mut lines = text.lines().skip_while(|line| {
-        let line = line.trim_start();
+    let mut lines = text.lines().enumerate().skip_while(|(at, line)| {
+        let line = if *at == 0 { line.trim_start() } else { inp_stripcomments_line(line.trim_start(), false) };
         !(starts(line, ".lib") && matches!(words(line).as_slice(), [only] if only.eq_ignore_ascii_case(name)))
     });
     lines.next()?;
-    Some(lines.take_while(|line| !starts(line.trim_start(), ".endl")).collect())
+    Some(lines.map(|(_, line)| line).take_while(|line| !starts(line.trim_start(), ".endl")).collect())
 }
 
+// Forced by ngspice: it reads the comments of the netlist and of the first line of a file as words when it looks for sections.
 impl Inliner<'_> {
     fn open(&self, name: &str, beside: Option<&Path>) -> Result<(PathBuf, String), SimError> {
         let path = Path::new(name);
@@ -76,11 +106,11 @@ impl Inliner<'_> {
         Ok(())
     }
 
-    fn lines<'t>(&mut self, lines: impl Iterator<Item = &'t str>, beside: Option<&Path>, depth: usize) -> Result<(), SimError> {
+    fn lines<'t>(&mut self, lines: impl Iterator<Item = &'t str>, beside: Option<&Path>, depth: usize, raw_lines: usize) -> Result<(), SimError> {
         if depth > MOST_DEPTH {
             return Err(SimError(format!("The model files include each other more than {MOST_DEPTH} levels deep.")));
         }
-        for raw in lines {
+        for (at, raw) in lines.enumerate() {
             let line = raw.trim_start();
             if starts(line, ".control") {
                 self.control = true;
@@ -94,8 +124,14 @@ impl Inliner<'_> {
             if depth > 0 && line.trim_end().eq_ignore_ascii_case(".end") {
                 continue;
             }
-            let named = if starts(line, ".inc") || starts(line, ".lib") { words(line) } else { Vec::new() };
-            let wanted = match (starts(line, ".lib"), self.lib_lines, named.as_slice()) {
+            let (inc, lib) = (starts(line, ".inc"), starts(line, ".lib"));
+            let named = match lib && self.lib_lines != LibLines::IncludeFiles {
+                true if at < raw_lines && self.lib_lines == LibLines::NameSections => words(line),
+                true => words(inp_stripcomments_line(line, false)),
+                false if inc || lib => words(inp_stripcomments_line(line, true)),
+                false => Vec::new(),
+            };
+            let wanted = match (lib, self.lib_lines, named.as_slice()) {
                 (_, _, []) => None,
                 (false, _, [file, ..]) | (true, LibLines::IncludeFiles, [file, ..]) | (true, LibLines::ByWords, [file]) => Some((file, None)),
                 (true, _, [file, name, ..]) => Some((file, Some(name))),
@@ -106,17 +142,17 @@ impl Inliner<'_> {
                 continue;
             };
             let opened = self.open(file, beside);
-            if opened.is_err() && self.lib_lines == LibLines::ByWords && name.is_none() && starts(line, ".lib") {
+            if opened.is_err() && self.lib_lines == LibLines::ByWords && name.is_none() && lib {
                 self.line(raw)?;
                 continue;
             }
             let (path, text) = opened?;
             self.line(&format!("*{line}"))?;
             match name {
-                None => self.lines(text.lines(), path.parent(), depth + 1)?,
+                None => self.lines(text.lines(), path.parent(), depth + 1, usize::from(depth == 0))?,
                 Some(name) => {
                     let found = section(&text, name).ok_or_else(|| SimError(format!("The library {file} has no section {name}")))?;
-                    self.lines(found.into_iter(), path.parent(), depth + 1)?;
+                    self.lines(found.into_iter(), path.parent(), depth + 1, 0)?;
                 }
             }
         }
@@ -126,13 +162,14 @@ impl Inliner<'_> {
 
 pub fn inline(netlist: &str, base: Option<&Path>, lib_lines: LibLines) -> Result<String, SimError> {
     let mut inliner = Inliner { base, lib_lines, out: String::with_capacity(netlist.len()), control: false };
-    inliner.lines(netlist.lines(), None, 0)?;
+    inliner.lines(netlist.lines(), None, 0, usize::MAX)?;
     Ok(inliner.out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::simulator::ngspice::{Ngspice, Session};
 
     fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("kelvin-includes-{name}-{}", std::process::id()));
@@ -157,6 +194,48 @@ mod tests {
         let whole = inline("title\n.lib a.lib", Some(&base), LibLines::IncludeFiles).unwrap();
         assert_eq!(circuit(&whole), ["title", "r4 d 0 4", "r3 c 0 3", "r2 b 0 2"], "in PSpice and LTspice mode .lib is an include");
         assert!(inline("title\n.lib s.lib none", Some(&base), LibLines::NameSections).unwrap_err().0.contains("no section none"));
+    }
+
+    #[test]
+    fn contract_comments_on_include_and_lib_lines_read_as_ngspice_reads_them() {
+        let headers = [".lib TT", ".lib TT // typical", ".lib TT //typical", ".lib TT; typical", ".lib TT ;typical", ".lib TT $ typical", ".lib TT $typical", ".lib \"TT\" // typical", ".lib TT$typical", ".lib 'TT // typical'", ".lib TT typical"];
+        let mut files: Vec<(String, String)> = headers.iter().enumerate().flat_map(|(at, header)| [(format!("{at}.lib"), format!("* models\n{header}\nr2 out 0 3k\n.endl\n")), (format!("first{at}.lib"), format!("{header}\nr2 out 0 3k\n.endl\n"))]).collect();
+        files.push(("nested.lib".into(), ".lib OUTER // all\n.lib 1.lib TT // inner\n.endl\n".into()));
+        files.push(("first.inc".into(), ".lib 0.lib TT // c\n".into()));
+        files.push(("second.inc".into(), "* models\n.lib 0.lib TT // c\n".into()));
+        files.push(("third.inc".into(), ".include first.inc\n".into()));
+        files.push(("bare.inc".into(), ".lib 0.lib // c\n".into()));
+        files.push(("bare2.inc".into(), "* models\n.lib 0.lib // c\n".into()));
+        files.push(("whole.lib".into(), "r2 out 0 3k\n".into()));
+        let base = folder("comments", &files.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect::<Vec<_>>());
+        let at = |name: &str| base.join(name).display().to_string().replace('\\', "/");
+        let mut cases: Vec<(&str, String)> = (0..headers.len()).flat_map(|file| [format!("{file}.lib"), format!("first{file}.lib")]).map(|file| ("unset ngbehavior", format!(".lib {} TT", at(&file)))).collect();
+        cases.extend(["first.inc", "second.inc", "third.inc", "bare.inc", "bare2.inc"].map(|file| ("unset ngbehavior", format!(".include {}", at(file)))));
+        cases.push(("unset ngbehavior", format!(".lib {} // c", at("0.lib"))));
+        cases.push(("unset ngbehavior", format!(".lib {} outer", at("nested.lib"))));
+        for comment in ["", " // c", " ; c", ";c", " $ c", " $c"] {
+            cases.push(("unset ngbehavior", format!(".lib {} TT{comment}", at("0.lib"))));
+            for (mode, word) in [("unset ngbehavior", ".include"), ("set ngbehavior=psa", ".lib"), ("set ngbehavior=lta", ".lib"), ("set ngbehavior=psa", ".inc")] {
+                cases.push((mode, format!("{word} {}{comment}", at("whole.lib"))));
+                cases.push((mode, format!("{word} \"{}\"{comment}", at("whole.lib"))));
+            }
+        }
+        let ngspice = Ngspice::locate().unwrap();
+        let mut differ = Vec::new();
+        let mut read = 0;
+        for (mode, line) in cases {
+            let before = vec![mode.to_string()];
+            let deck = format!("title\nv1 in 0 dc 4\nr1 in out 1k\nr3 out 0 1meg\n{line}\n.op\n.end");
+            let volts = |netlist: String| ngspice.run(&Session { before: before.clone(), netlist, ..Session::default() }).ok().and_then(|found| found.get_real_vector("v(out)", Some(1)).first().map(|volts| (volts * 1e6).round()));
+            let own = volts(deck.clone());
+            let ours = inline(&deck, Some(&base), LibLines::of(&before)).ok().and_then(volts);
+            read += u32::from(own.is_some_and(|volts| volts < 3.1e6));
+            if own != ours {
+                differ.push(format!("{mode}: {line}: ngspice {own:?}, inlined {ours:?}"));
+            }
+        }
+        assert!(differ.is_empty(), "{differ:#?}");
+        assert!(read > 40, "ngspice read the resistor of the file in {read} cases");
     }
 
     #[test]
