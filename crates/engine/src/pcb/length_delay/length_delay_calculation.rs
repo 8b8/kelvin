@@ -193,6 +193,24 @@ fn find_arc_pad_intersection(arc: &ShapeArc, pad_shape: &ShapePolySet, inside_po
     found
 }
 
+fn replace_clipped_end(line: &mut ShapeLineChain, first_outside: i32, intersection_pt: Option<V2>, centre: V2, forward: bool) {
+    let mut new_chain = ShapeLineChain::new();
+    if forward {
+        new_chain.append(centre, false);
+        if let Some(pt) = intersection_pt {
+            new_chain.append(pt, false);
+        }
+        new_chain.append_chain(&line.slice(first_outside, -1));
+    } else {
+        new_chain.append_chain(&line.slice(0, first_outside));
+        if let Some(pt) = intersection_pt {
+            new_chain.append(pt, false);
+        }
+        new_chain.append(centre, false);
+    }
+    *line = new_chain;
+}
+
 fn clip_line_to_pad(line: &mut ShapeLineChain, pad: &LengthPad, layer: PcbLayerId, forward: bool) {
     debug_assert!(line.point_count() >= 2);
 
@@ -227,25 +245,9 @@ fn clip_line_to_pad(line: &mut ShapeLineChain, pad: &LengthPad, layer: PcbLayerI
         vertex += delta;
     }
 
-    if first_outside < 0 {
-        return;
+    if first_outside >= 0 {
+        replace_clipped_end(line, first_outside, intersection_pt, pad.get_position(), forward);
     }
-
-    let mut new_chain = ShapeLineChain::new();
-    if forward {
-        new_chain.append(pad.get_position(), false);
-        if let Some(pt) = intersection_pt {
-            new_chain.append(pt, false);
-        }
-        new_chain.append_chain(&line.slice(first_outside, -1));
-    } else {
-        new_chain.append_chain(&line.slice(0, first_outside));
-        if let Some(pt) = intersection_pt {
-            new_chain.append(pt, false);
-        }
-        new_chain.append(pad.get_position(), false);
-    }
-    *line = new_chain;
 }
 
 fn clip_line_to_via(line: &mut ShapeLineChain, via: &LengthVia, layer: PcbLayerId, forward: bool) {
@@ -284,25 +286,9 @@ fn clip_line_to_via(line: &mut ShapeLineChain, via: &LengthVia, layer: PcbLayerI
         vertex += delta;
     }
 
-    if first_outside < 0 {
-        return;
+    if first_outside >= 0 {
+        replace_clipped_end(line, first_outside, intersection_pt, via.get_position(), forward);
     }
-
-    let mut new_chain = ShapeLineChain::new();
-    if forward {
-        new_chain.append(via.get_position(), false);
-        if let Some(pt) = intersection_pt {
-            new_chain.append(pt, false);
-        }
-        new_chain.append_chain(&line.slice(first_outside, -1));
-    } else {
-        new_chain.append_chain(&line.slice(0, first_outside));
-        if let Some(pt) = intersection_pt {
-            new_chain.append(pt, false);
-        }
-        new_chain.append(via.get_position(), false);
-    }
-    *line = new_chain;
 }
 
 pub fn optimise_trace_in_pad(line: &mut ShapeLineChain, pad: &LengthPad, pcb_layer: PcbLayerId) {

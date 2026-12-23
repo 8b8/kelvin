@@ -12,6 +12,42 @@ pub struct Box2I {
     init: bool,
 }
 
+fn inflate_axis(pos: &mut i32, size: &mut i64, delta: i32) {
+    if *size >= 0 {
+        if *size < delta.wrapping_mul(-2) as i64 {
+            *pos = ki_checked_cast(*pos as i64 + *size / 2);
+            *size = 0;
+        } else {
+            *pos = pos.wrapping_sub(delta);
+            *size += delta.wrapping_mul(2) as i64;
+        }
+    } else if *size > delta.wrapping_mul(2) as i64 {
+        *pos = ki_checked_cast(*pos as i64 - *size / 2);
+        *size = 0;
+    } else {
+        *pos = pos.wrapping_add(delta);
+        *size -= delta.wrapping_mul(2) as i64;
+    }
+}
+
+fn inflate_axis_d(pos: &mut f64, size: &mut f64, delta: f64) {
+    if *size >= 0.0 {
+        if *size < -2.0 * delta {
+            *pos += *size / 2.0;
+            *size = 0.0;
+        } else {
+            *pos -= delta;
+            *size += 2.0 * delta;
+        }
+    } else if *size > 2.0 * delta {
+        *pos -= *size / 2.0;
+        *size = 0.0;
+    } else {
+        *pos += delta;
+        *size -= 2.0 * delta;
+    }
+}
+
 impl PartialEq for Box2I {
     fn eq(&self, other: &Box2I) -> bool {
         let mut t1 = *self;
@@ -272,36 +308,8 @@ impl Box2I {
     }
 
     pub fn inflate(&mut self, dx: i32, dy: i32) -> &mut Box2I {
-        if self.size.x >= 0 {
-            if self.size.x < dx.wrapping_mul(-2) as i64 {
-                self.pos.x = ki_checked_cast(self.pos.x as i64 + self.size.x / 2);
-                self.size.x = 0;
-            } else {
-                self.pos.x = self.pos.x.wrapping_sub(dx);
-                self.size.x += dx.wrapping_mul(2) as i64;
-            }
-        } else if self.size.x > dx.wrapping_mul(2) as i64 {
-            self.pos.x = ki_checked_cast(self.pos.x as i64 - self.size.x / 2);
-            self.size.x = 0;
-        } else {
-            self.pos.x = self.pos.x.wrapping_add(dx);
-            self.size.x -= dx.wrapping_mul(2) as i64;
-        }
-        if self.size.y >= 0 {
-            if self.size.y < dy.wrapping_mul(-2) as i64 {
-                self.pos.y = ki_checked_cast(self.pos.y as i64 + self.size.y / 2);
-                self.size.y = 0;
-            } else {
-                self.pos.y = self.pos.y.wrapping_sub(dy);
-                self.size.y += dy.wrapping_mul(2) as i64;
-            }
-        } else if self.size.y > dy.wrapping_mul(2) as i64 {
-            self.pos.y = ki_checked_cast(self.pos.y as i64 - self.size.y / 2);
-            self.size.y = 0;
-        } else {
-            self.pos.y = self.pos.y.wrapping_add(dy);
-            self.size.y -= dy.wrapping_mul(2) as i64;
-        }
+        inflate_axis(&mut self.pos.x, &mut self.size.x, dx);
+        inflate_axis(&mut self.pos.y, &mut self.size.y, dy);
         self
     }
 
@@ -572,37 +580,8 @@ impl Box2D {
     }
 
     pub fn inflate(&mut self, delta: f64) -> &mut Box2D {
-        let (dx, dy) = (delta, delta);
-        if self.size.x >= 0.0 {
-            if self.size.x < -2.0 * dx {
-                self.pos.x += self.size.x / 2.0;
-                self.size.x = 0.0;
-            } else {
-                self.pos.x -= dx;
-                self.size.x += 2.0 * dx;
-            }
-        } else if self.size.x > 2.0 * dx {
-            self.pos.x -= self.size.x / 2.0;
-            self.size.x = 0.0;
-        } else {
-            self.pos.x += dx;
-            self.size.x -= 2.0 * dx;
-        }
-        if self.size.y >= 0.0 {
-            if self.size.y < -2.0 * dy {
-                self.pos.y += self.size.y / 2.0;
-                self.size.y = 0.0;
-            } else {
-                self.pos.y -= dy;
-                self.size.y += 2.0 * dy;
-            }
-        } else if self.size.y > 2.0 * dy {
-            self.pos.y -= self.size.y / 2.0;
-            self.size.y = 0.0;
-        } else {
-            self.pos.y += dy;
-            self.size.y -= 2.0 * dy;
-        }
+        inflate_axis_d(&mut self.pos.x, &mut self.size.x, delta);
+        inflate_axis_d(&mut self.pos.y, &mut self.size.y, delta);
         self
     }
 
@@ -716,12 +695,7 @@ mod tests {
         assert!(!b.intersects_circle_edge(V2D::new(14.0, 6.0), 5, 1));
     }),
         ];
-        for &(label, case) in cases {
-            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-                let message = payload.downcast_ref::<String>().map(String::as_str).or_else(|| payload.downcast_ref::<&str>().copied()).unwrap_or("panic");
-                panic!("{label}: {message}");
-            }
-        }
+        crate::geom::test_cases::run_cases(cases);
     }
 
 }
