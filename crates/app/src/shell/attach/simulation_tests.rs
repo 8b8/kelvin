@@ -18,12 +18,24 @@ fn opened(test: &str, fixture: &str) -> (State, Sender<Event>, PathBuf) {
     }
     let mut s = State::blank();
     s.install(open::open(&dir.join(format!("{fixture}.kicad_sch")), s.look(), None).unwrap());
+    allow_every_level(&mut s);
     let (send, events) = channel();
     s.agents.events = Some(events);
     send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
     s.agent_events();
-    allow_every_level(&mut s);
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    s.first_frame = true;
     (s, send, dir)
+}
+
+fn frame(s: &mut State) {
+    let started = Instant::now();
+    s.agent_events();
+    if !s.engine_running() {
+        s.take_engine_back();
+        s.plugins_poll();
+    }
+    assert!(started.elapsed() < Duration::from_millis(500), "a frame waited {:?}", started.elapsed());
 }
 
 fn call(s: &mut State, send: &Sender<Event>, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
@@ -38,14 +50,10 @@ fn call(s: &mut State, send: &Sender<Event>, tool: &str, args: Value) -> Receive
 fn settle(s: &mut State, answer: &Receiver<Result<Value, String>>, most: Duration) -> Result<String, String> {
     let started = Instant::now();
     loop {
-        let frame = Instant::now();
-        s.agent_events();
-        s.plugins_poll();
-        s.step_plugin();
-        assert!(frame.elapsed() < Duration::from_millis(500), "a frame waited {:?}", frame.elapsed());
+        frame(s);
         match answer.try_recv() {
             Ok(result) => return result.map(|value| value["text"].as_str().map_or_else(|| value.to_string(), str::to_owned)),
-            Err(_) => assert!(started.elapsed() < most, "no answer in {most:?}"),
+            Err(_) => assert!(started.elapsed() < most, "no answer in {most:?}: script {}, away {}, proposal {}, running {}", s.native.running(), s.away.is_some(), s.agents.pending.is_some(), s.agents.running.is_some()),
         }
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -126,9 +134,7 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         let answer = call(&mut s, &send, tool, args);
         let until = Instant::now() + Duration::from_secs(3);
         while Instant::now() < until {
-            s.agent_events();
-            s.plugins_poll();
-            s.step_plugin();
+            frame(&mut s);
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(answer.try_recv().is_err(), "{tool} still runs");
@@ -136,6 +142,5 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err(), "{tool} ends when its agent leaves");
         send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
         s.agent_events();
-        allow_every_level(&mut s);
     }
 }
