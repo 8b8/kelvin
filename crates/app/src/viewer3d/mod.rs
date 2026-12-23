@@ -11,6 +11,7 @@ pub mod appearance;
 mod export;
 pub mod export_dialog;
 mod look_bar;
+mod named_save;
 pub mod models_panel;
 pub mod select_model;
 pub(crate) mod navlib;

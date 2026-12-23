@@ -8,7 +8,7 @@ use kelvin_engine::sch::screen::{PageInfo, PageType, TitleBlock};
 use kelvin_render::library::page_preview;
 use serde_json::{Value, json};
 
-use super::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged};
+use super::{Button, Control, Dialog, Picker, Values, on, text};
 use crate::shell::{PREVIEW, State};
 use crate::shell::palette::form::{self, Form};
 use crate::shell::feedback::Kind;
@@ -107,29 +107,20 @@ pub static BOARD: Dialog = dialog("board.set_page_settings", &BOARD_CONTROLS, lo
 
 const fn dialog(command: &'static str, controls: &'static [Control], load: fn(&State, &mut Form)) -> Dialog {
     Dialog {
-        report: "",
-        idle: "",
         title: "Page Settings",
         command,
         controls,
         args,
-        renamed: &[],
         shown,
-        changed: unchanged,
-        key: title_key,
-        check: no_check,
         apply: "Save page settings",
         buttons: &BUTTONS,
-        default: None,
-        modeless: false,
-        selection: false,
         load,
-        closed: no_close,
+        ..Dialog::PLAIN
     }
 }
 
 fn shown(values: &Values, name: &str) -> bool {
-    let custom = values.get("paper").and_then(Value::as_str) == Some("User");
+    let custom = text(values, "paper") == "User";
     match name {
         "width" | "height" => custom,
         "orientation" => !custom,
@@ -149,9 +140,9 @@ fn args(values: &Values, form: &Form) -> Values {
             }
         }
     } else {
-        args.insert("portrait".into(), json!(values.get("orientation").and_then(Value::as_str) == Some("portrait")));
+        args.insert("portrait".into(), json!(text(values, "orientation") == "portrait"));
     }
-    let sheet = values.get("drawing_sheet").and_then(Value::as_str).unwrap_or_default();
+    let sheet = text(values, "drawing_sheet");
     match embedded_source(values) {
         Some(source) => args.insert("drawing_sheet_embed".into(), json!(source)),
         None => args.insert("drawing_sheet".into(), json!(sheet)),
@@ -159,7 +150,7 @@ fn args(values: &Values, form: &Form) -> Values {
     for name in ["title", "date", "revision", "company"].into_iter().chain(COMMENTS) {
         args.insert(name.into(), json!(values.get(name).and_then(Value::as_str).unwrap_or_default()));
     }
-    let exported: Vec<&str> = EXPORTS.iter().filter(|(name, _)| values.get(*name) == Some(&Value::Bool(true))).map(|(name, _)| &name["export_".len()..]).collect();
+    let exported: Vec<&str> = EXPORTS.iter().filter(|(name, _)| on(values, name)).map(|(name, _)| &name["export_".len()..]).collect();
     if !exported.is_empty() {
         args.insert("export".into(), json!(exported));
     }

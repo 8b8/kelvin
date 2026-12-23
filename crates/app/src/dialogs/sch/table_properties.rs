@@ -9,13 +9,12 @@ use kelvin_engine::sch::screen::SchItem;
 use serde_json::json;
 
 use super::field_properties::color_text;
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged, on};
+use crate::dialogs::table_borders::{STYLES, STYLE_LABELS, border_args, shown};
+use crate::dialogs::{Button, Control, Dialog, Values};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_table::TableDraft;
 
-const STYLES: [&str; 5] = ["solid", "dash", "dot", "dash_dot", "dash_dot_dot"];
-const STYLE_LABELS: [&str; 5] = ["Solid", "Dash", "Dot", "Dash-dot", "Dash-dot-dot"];
 const LENGTH: &str = "A length in nanometres.";
 const WIDTH_HELP: &str = "Empty: the default line width.";
 const COLOR_HELP: &str = "#rrggbb or #rrggbbaa, or the word default for the default color.";
@@ -40,33 +39,17 @@ fn syntax_help(s: &mut State) {
 }
 
 pub static TABLE_PROPERTIES: Dialog = Dialog {
-    report: "",
-    idle: "",
     title: "Table Properties",
     command: "table.edit",
     controls: &CONTROLS,
     args,
-    renamed: &[],
     shown,
-    changed: unchanged,
-    key: title_key,
-    check: no_check,
     apply: "Save table changes",
     buttons: &BUTTONS,
-    default: None,
-    modeless: false,
     selection: true,
     load,
-    closed: no_close,
+    ..Dialog::PLAIN
 };
-
-fn shown(values: &Values, name: &str) -> bool {
-    match name {
-        "border_width" | "border_style" | "border_color" => on(values, "external_border") || on(values, "header_border"),
-        "separators_width" | "separators_style" | "separators_color" => on(values, "row_lines") || on(values, "column_lines"),
-        _ => true,
-    }
-}
 
 fn style_token(style: LineStyle) -> &'static str {
     match style {
@@ -110,18 +93,7 @@ fn load(s: &State, form: &mut Form) {
 fn args(values: &Values, form: &Form) -> Values {
     let mut args = Values::new();
     args.insert("ids".to_owned(), json!(form.ids));
-    let border = on(values, "external_border") || on(values, "header_border");
-    let separators = on(values, "row_lines") || on(values, "column_lines");
-    for name in ["external_border", "header_border", "border_style", "border_color", "row_lines", "column_lines", "separators_style", "separators_color"] {
-        if let Some(value) = values.get(name).filter(|value| value.as_str() != Some("")) {
-            args.insert(name.to_owned(), value.clone());
-        }
-    }
-    for (name, wanted) in [("border_width", border), ("separators_width", separators)] {
-        if let Some(value) = values.get(name).filter(|_| wanted) {
-            args.insert(name.to_owned(), value.clone());
-        }
-    }
+    args.extend(border_args(values, &["external_border", "header_border", "border_style", "border_color", "row_lines", "column_lines", "separators_style", "separators_color"]));
     if let Some(table) = &form.table {
         args.insert("cells".to_owned(), json!(table.texts()));
     }
