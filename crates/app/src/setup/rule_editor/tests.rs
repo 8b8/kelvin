@@ -254,7 +254,6 @@ fn a_value_that_is_not_a_number_is_refused_with_a_message_and_nothing_is_written
     assert_eq!(rule_text(&s), before, "a refused rule writes nothing");
 }
 
-
 #[test]
 fn an_unsaved_edit_of_a_rule_survives_a_change_of_the_selected_rule() {
     let mut s = board();
@@ -272,4 +271,55 @@ fn an_unsaved_edit_of_a_rule_survives_a_change_of_the_selected_rule() {
     assert!(matches!(editor(&mut s).selected, Some(Target::Rule(id)) if id != first));
     s.select_rule_target(Some(Target::Rule(first)));
     assert_eq!(draft_mut(&mut s).name.text, "typed_but_not_saved", "KiCad builds a new panel at each selection and loses the edit");
+}
+
+#[test]
+fn the_tree_adds_copies_removes_and_filters_rules_and_close_asks_about_unsaved_edits() {
+    let mut s = board();
+    s.open_rule_editor();
+    let start = editor(&mut s).tree.rules.len();
+    let node = editor(&mut s).tree.node_of(ConstraintName::MinimumClearance).unwrap();
+    s.select_rule_target(Some(Target::Node(node)));
+    s.add_rule();
+    assert_eq!(editor(&mut s).tree.rules.len(), start + 1, "the plus button adds a rule under the selected node");
+    let draft = draft_mut(&mut s);
+    draft.name = edit("keep_me");
+    if let Fields::Numeric { value, .. } = &mut draft.fields {
+        *value = edit("0.3");
+    }
+    s.save_rule();
+    assert!(editor(&mut s).fault.is_none());
+    s.duplicate_rule();
+    assert_eq!(editor(&mut s).tree.rules.len(), start + 2, "the copy button adds a copy of the selected rule");
+    s.remove_rule();
+    assert_eq!(editor(&mut s).tree.rules.len(), start + 1, "a rule that was never saved goes without a question");
+    let saved = editor(&mut s).tree.rules.iter().find(|(_, rule)| rule.data.base.rule_name == "keep_me").map(|(id, _)| *id).unwrap();
+    s.select_rule_target(Some(Target::Rule(saved)));
+    s.remove_rule();
+    assert!(matches!(editor(&mut s).prompt, Some(super::Prompt::Delete(id)) if id == saved), "a saved rule asks first");
+    assert_eq!(editor(&mut s).tree.rules.len(), start + 1);
+    s.delete_rule(saved);
+    assert_eq!(editor(&mut s).tree.rules.len(), start, "the answer Yes deletes it");
+    assert!(!rule_text(&s).contains("keep_me"), "and writes the rules without it");
+
+    let all = editor(&mut s).rows.len();
+    let e = editor(&mut s);
+    e.filter = edit("via");
+    e.refresh_rows();
+    assert!(e.rows.len() < all && e.rows.iter().any(|row| row.label.to_lowercase().contains("via")), "the filter keeps the rows that match");
+
+    e.filter = edit("");
+    e.refresh_rows();
+    s.select_rule_target(Some(Target::Node(node)));
+    s.add_rule();
+    if let Fields::Numeric { value, .. } = &mut draft_mut(&mut s).fields {
+        *value = edit("0.4");
+    }
+    s.save_rule();
+    assert!(editor(&mut s).fault.is_none());
+    super::edited(&mut s);
+    s.close_rule_editor();
+    assert!(matches!(editor(&mut s).prompt, Some(super::Prompt::Unsaved(_))), "Close asks while a rule has unsaved edits");
+    s.answer_unsaved(false);
+    assert!(s.rule_editor.is_none(), "No closes the dialog");
 }

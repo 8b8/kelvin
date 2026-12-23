@@ -157,6 +157,15 @@ fn a_release_without_a_signature_asset_is_left_to_the_release_page() {
 }
 
 #[test]
+fn a_users_file_in_the_running_version_does_not_stop_a_download_because_nothing_there_is_replaced() {
+    let fixture = build("user-file", NEW);
+    std::fs::write(fixture.install.unit.join("my-notes.txt"), "a user's file").unwrap();
+    fixture.prepare(&fixture.key).expect("the new version is unpacked beside the old one");
+    assert_eq!(std::fs::read_to_string(fixture.install.unit.join("my-notes.txt")).unwrap(), "a user's file");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
 fn two_copies_of_kelvin_do_not_download_the_same_update_at_once() {
     let fixture = build("slot", NEW);
     let busy = journal::download_slot(&fixture.work).unwrap().expect("the first copy takes the slot");

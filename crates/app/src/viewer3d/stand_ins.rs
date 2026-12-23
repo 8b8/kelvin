@@ -105,18 +105,6 @@ impl State {
         NOTE.with(|pending| *pending.borrow_mut() = Some((of, id, result)));
     }
 
-    #[cfg(test)]
-    pub(crate) fn wait_for_stand_in_note(&self) {
-        NOTE.with(|pending| {
-            let mut pending = pending.borrow_mut();
-            let (_, _, result) = pending.as_mut().expect("a stand-in note was asked");
-            let found = result.recv_timeout(std::time::Duration::from_secs(300)).expect("the stand-in job ends");
-            let (send, ready) = std::sync::mpsc::channel();
-            send.send(found).expect("the receiver is here");
-            *result = ready;
-        });
-    }
-
     pub(crate) fn poll_stand_in_note(&mut self) -> bool {
         let Some(now) = self.engine.as_ref().map(|engine| engine.stamp()) else { return false };
         let received = NOTE.with(|pending| {

@@ -117,6 +117,20 @@ fn a_new_version_replaces_the_install_in_one_exchange_and_the_old_one_is_kept_wh
 }
 
 #[test]
+fn the_new_version_is_started_after_the_exchange_with_the_arguments_and_in_the_folder_of_the_request() {
+    let setup = setup("relaunch", Some(vec!["a.kicad_pro".to_owned(), "b b".to_owned()]));
+    let report = setup.parent.join("report");
+    let app = format!("[ \"$1\" = --version ] && exit 0; echo \"$1|$2|$(pwd)\" > '{}'", report.display());
+    install(&setup, &setup.parent.join("previous"), &LIMITS, new_version("exit 0", &app)).unwrap();
+    assert!(wait_for(&report));
+    std::thread::sleep(Duration::from_millis(100));
+    let said = std::fs::read_to_string(&report).unwrap();
+    let here = setup.txn.cwd.clone().unwrap().canonicalize().unwrap();
+    assert_eq!(said.trim(), format!("a.kicad_pro|b b|{}", here.display()));
+    let _ = std::fs::remove_dir_all(&setup.parent);
+}
+
+#[test]
 fn an_earlier_previous_version_is_deleted_only_when_it_is_still_whole_and_nothing_else_in_the_folder_is_touched() {
     let setup = setup("prune", None);
     let previous = setup.parent.join("previous");

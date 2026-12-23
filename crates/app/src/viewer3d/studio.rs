@@ -489,8 +489,8 @@ pub(super) fn navigator_clearance(viewer: &Viewer3d, height: i32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Look, STILL_SIZE, Shot, TURNTABLE_FRAMES, Watch, fitted, save, turntable};
-    use crate::shell::State;
+    use super::{Look, TURNTABLE_FRAMES, Watch, save, turntable};
+    
     use std::process::Command;
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
@@ -563,7 +563,6 @@ mod tests {
         }
         rt
     }
-
 
     #[test]
     fn a_broken_settings_file_is_not_overwritten() {

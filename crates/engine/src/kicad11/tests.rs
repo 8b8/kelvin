@@ -4,7 +4,7 @@ use crate::core::{Call, Engine};
 use crate::core::checks::{DrcInput, erc_input, erc_report_file};
 use crate::jobs::{ExportPcbGerbers, Job};
 use crate::pcb::drc::provider::RunOptions;
-use crate::pcb::layer::F_CU;
+use crate::pcb::layer::{B_CU, F_CU};
 use crate::sch::erc::describe::Units;
 
 use super::{Output, refusal};
@@ -30,6 +30,18 @@ fn folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kelvin-kicad11-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch folder");
     dir
+}
+
+#[test]
+fn a_hidden_copper_ellipse_blocks_that_layers_outputs_only() {
+    let board = crate::pcb::parse_board(&board_with_an_ellipse()).expect("the view parses");
+    let found = &board.unread();
+    let front = refusal(found, Output::Plot(&[F_CU])).expect("the front copper plot lacks the ellipse");
+    assert!(front.contains("ellipses on F.Cu (1 on the board)"), "{front}");
+    assert!(refusal(found, Output::Fabrication).is_some());
+    assert_eq!(refusal(found, Output::Plot(&[B_CU])), None);
+    assert_eq!(refusal(found, Output::DrillFiles), None);
+    assert_eq!(refusal(found, Output::Netlist), None);
 }
 
 #[test]
@@ -177,6 +189,22 @@ fn a_non_component_pad_opens_and_stays_non_component_when_its_number_changes() {
     footprint.pads[0].number = "2".to_owned();
     let written = crate::pcb::write_footprint(&footprint);
     assert!(written.contains("\"2\" non_component circle"), "{written}");
+}
+
+#[test]
+fn an_unread_ellipse_on_the_edge_refuses_hyperlynx_and_statistics() {
+    let dir = folder("outline");
+    let file = dir.join("b.kicad_pcb");
+    let ask = |source: &str| {
+        std::fs::write(&file, source).expect("the board is written");
+        let engine = Engine::open(&file).expect("the board opens");
+        ["board.export_hyperlynx", "board.statistics"].map(|query| engine.query(query, &serde_json::json!({})).is_ok())
+    };
+    let on_copper = ask(&board_with_an_ellipse());
+    let on_edge = ask(&board_with_an_ellipse().replace("(fill no) (layer \"F.Cu\")", "(fill no) (layer \"Edge.Cuts\")"));
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(on_copper, [true, true]);
+    assert_eq!(on_edge, [false, false]);
 }
 
 #[test]

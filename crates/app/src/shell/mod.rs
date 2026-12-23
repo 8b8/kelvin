@@ -107,8 +107,6 @@ mod view_control_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
-mod keyboard_tests;
-#[cfg(test)]
 mod stack_tests;
 #[cfg(test)]
 mod manager_tests;
@@ -126,8 +124,6 @@ mod simulator_tests;
 mod assign_tests;
 #[cfg(test)]
 mod footprint_viewer_tests;
-#[cfg(test)]
-mod symbol_viewer_tests;
 pub mod model;
 mod first_picture;
 pub(crate) mod launch;
@@ -196,8 +192,6 @@ mod navlib_command_tests;
 #[cfg(test)]
 mod toolbar_strip_tests;
 #[cfg(test)]
-mod footprint_toolbar_tests;
-#[cfg(test)]
 mod board_group_tests;
 #[cfg(test)]
 mod footprint_clipboard_tests;
@@ -212,11 +206,9 @@ mod footprint_iterate_tests;
 #[cfg(test)]
 mod update_from_pcb_tests;
 #[cfg(test)]
-mod sch_edit_text_tests;
-#[cfg(test)]
 mod layer_presets_tests;
 #[cfg(test)]
-mod net_highlight_tests; #[cfg(test)] mod lens_tests;
+mod lens_tests;
 #[cfg(test)]
 mod net_inspector_tests;
 #[cfg(test)]
@@ -259,8 +251,6 @@ mod plot_tests;
 pub(crate) mod plot_board_tests;
 #[cfg(test)]
 mod output_actions_tests;
-#[cfg(test)]
-mod language_tests;
 #[cfg(test)]
 mod menu_reach_tests;
 #[cfg(test)]

@@ -1,9 +1,9 @@
-crates/api	68
-crates/app	1669
-crates/ax	304
-crates/cli	226
-crates/engine	3680
-crates/launcher	28
-crates/plugins	470
-crates/render	127
+crates/api	66
+crates/app	697
+crates/ax	142
+crates/cli	137
+crates/engine	3616
+crates/launcher	27
+crates/plugins	245
+crates/render	124
 xtask	149

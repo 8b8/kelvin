@@ -311,3 +311,35 @@ pub fn labelled_at(c: &Colors, label: &str, width: f32, field: El, units: Option
     parts::field_row(name, field, false).min_h(space::ROW_H)
         .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_length_that_is_not_a_length_is_an_error_not_zero() {
+        let mut length = Length::new(Some(500_000), EdaUnits::Mm);
+        assert_eq!(length.get(EdaUnits::Mm), Ok(Some(500_000)));
+        length.edit = TextEdit::new("abc");
+        assert_eq!(length.get(EdaUnits::Mm), Err("The text is not a length.".to_owned()));
+        length.edit = TextEdit::new("");
+        assert_eq!(length.get(EdaUnits::Mm), Ok(None));
+        length.edit = TextEdit::new("0.5 + 0.5");
+        assert_eq!(length.get(EdaUnits::Mm), Ok(Some(1_000_000)));
+        length.edit = TextEdit::new("0.5mm");
+        assert_eq!(length.get(EdaUnits::Mm), Ok(Some(500_000)));
+    }
+
+    #[test]
+    fn a_number_that_is_not_a_number_is_an_error_not_the_old_value() {
+        let mut number = Number::new(50.0, (20.0, 100.0));
+        assert_eq!(number.get(), Ok(50.0));
+        number.edit = TextEdit::new("abc");
+        assert_eq!(number.get(), Err("The text is not a number.".to_owned()));
+        number.edit = TextEdit::new("");
+        assert_eq!(number.get(), Err("The text is not a number.".to_owned()));
+        number.edit = TextEdit::new("150");
+        assert_eq!(number.get(), Ok(100.0));
+    }
+
+}

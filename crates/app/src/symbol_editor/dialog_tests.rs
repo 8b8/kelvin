@@ -24,15 +24,6 @@ fn written(directory: &Path) -> String {
     std::fs::read_to_string(directory.join("pic_programmer.kicad_sym")).unwrap().replace("\r\n", "\n")
 }
 
-fn change(s: &mut State, name: &'static str) {
-    let form = s.palette.form.as_mut().unwrap();
-    (form.dialog.unwrap().changed)(form, name);
-}
-
-fn picks(s: &State, name: &str) -> Vec<String> {
-    s.palette.form.as_ref().unwrap().fields.iter().find(|field| field.def.name == name).map(|field| field.picks.iter().map(|pick| pick.value.clone()).collect()).unwrap_or_default()
-}
-
 fn shown(s: &State, name: &str) -> bool {
     let form = s.palette.form.as_ref().unwrap();
     (form.dialog.unwrap().shown)(&form.values(), name)
@@ -93,6 +84,30 @@ fn update_symbol_fields_lists_the_fields_of_the_symbol_and_its_parent_and_writes
     let file = written(&directory);
     assert_eq!(field_text(&file, "DERIVED", "Value").as_deref(), Some("24C16"), "the ticked field takes the parent's text");
     assert_eq!(field_text(&file, "DERIVED", "Description").as_deref(), Some("Own description"), "the field that is not ticked stays");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn the_fields_table_edit_of_a_group_row_reaches_every_symbol_of_the_group_in_the_saved_library_file() {
+    use crate::lib_fields::{Step, table};
+    let (mut s, directory) = copied_editor("fields-group");
+    s.open_library_symbol("pic_programmer:24C16".into(), true);
+    s.run(Action::SymbolLibraryFieldsTable);
+    let t = table(&mut s);
+    let column = |t: &crate::lib_fields::LibFields, name: &str| t.columns.iter().position(|column| column.name == name).unwrap();
+    let (reference, keywords) = (column(t, "Reference"), column(t, "Keywords"));
+    s.lib_fields_group_by(reference);
+    s.lib_fields_grouping();
+    let t = table(&mut s);
+    let (row, size) = (0..t.shown_rows.len()).map(|row| (row, t.targets(row).len())).max_by_key(|(_, size)| *size).unwrap();
+    assert!(size > 1 && t.is_group(row), "some reference is shared by several symbols, {size}");
+    let mut tx = rune::Tx::default();
+    s.lib_fields_begin(row, keywords, Some("grouped edit"), &mut tx);
+    s.lib_fields_commit(Step::Stay, &mut tx);
+    s.lib_fields_ok();
+    assert!(s.lib_fields.is_none());
+    s.run(Action::SaveAll);
+    assert_eq!(written(&directory).matches("\"grouped edit\"").count(), size);
     let _ = std::fs::remove_dir_all(&directory);
 }
 

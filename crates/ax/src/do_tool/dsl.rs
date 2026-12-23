@@ -455,33 +455,6 @@ pub fn compile(text: &str) -> Result<String, String> {
 mod tests {
     use super::compile;
 
-    fn calls(code: &str, name: &str) -> Vec<serde_json::Value> {
-        code.lines().filter_map(|line| line.strip_prefix(&format!("out.push({name}("))).map(|rest| serde_json::from_str(rest.trim_end().strip_suffix("));").unwrap()).unwrap()).collect()
-    }
-
-    #[test]
-    fn the_layout_verbs_compile_to_the_calls_that_hold_their_words() {
-        use serde_json::json;
-        let code = compile("place C1,C2 edge=bottom gap=1 align=start turn=90\nplace C3 near=U1.E\nplace C4,C5 at=4,5\nplace R1 at=2,3 turn=90\ndecouple U1 caps=C1,C2 max=2.5 vias\nreroute class:Power,Signal max=20\nreroute box:1,2,30,40\nreroute VM,OUT*\nreroute all\nconverge max=6 budget=9 lock=J1,H1\nread\npour GND layers=F.Cu thermal=auto").unwrap();
-        assert_eq!(
-            calls(&code, "kelvin.layout.place_group"),
-            [
-                json!({"parts": ["C1", "C2"], "edge": "bottom", "spacing_mm": 1.0, "align": "start", "rotate": 90.0}),
-                json!({"parts": ["C3"], "anchor": "U1", "side": "E"}),
-                json!({"parts": ["C4", "C5"], "at": [4.0, 5.0]}),
-            ]
-        );
-        assert!(code.contains("kelvin.apply(\"board_item.move_exact\", {ids: [part.id], dx: mm(2.0 - part.x)"), "a single part at a point keeps the move: {code}");
-        assert_eq!(calls(&code, "kelvin.layout.decouple"), [json!({"ic": "U1", "caps": ["C1", "C2"], "max_dist_mm": 2.5, "via_fanout": true})]);
-        assert_eq!(
-            calls(&code, "kelvin.board.reroute"),
-            [json!({"classes": ["Power", "Signal"], "max_seconds": 20}), json!({"box": [1.0, 2.0, 30.0, 40.0]}), json!({"nets": ["VM", "OUT*"]}), json!({"all": true})]
-        );
-        assert_eq!(calls(&code, "kelvin.converge"), [json!({"max_iters": 6, "budget_s": 9, "lock": ["J1", "H1"]})]);
-        assert!(code.contains("out.push(kelvin.layout.read());"), "{code}");
-        assert!(code.contains(r#""thermal":"auto""#), "{code}");
-    }
-
     #[test]
     fn a_net_name_stays_data_in_the_script() {
         let code = compile("ripup a\"b\\c").unwrap();

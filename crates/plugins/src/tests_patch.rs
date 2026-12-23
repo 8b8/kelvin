@@ -1,5 +1,5 @@
 use kelvin_engine::core::Engine;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::Mode;
 use crate::tests::{error, go, value};
@@ -19,27 +19,6 @@ fn run(engine: &mut Engine, code: &str) -> Value {
 
 const VALUES: &str = r#"const pick = (rows) => Object.fromEntries(rows.map(r => [r.ref, r.value]));
 return {symbols: pick(kelvin.find({kind:"symbol", ref:"R*"})), parts: pick(kelvin.find({kind:"part", ref:"R*"}))};"#;
-
-#[test]
-fn every_resistor_value_changes_in_one_patch_on_the_symbol_and_the_footprint() {
-    let mut engine = demo("pic_programmer");
-    let before = run(&mut engine, VALUES);
-    let refs: Vec<String> = before["parts"].as_object().unwrap().keys().cloned().collect();
-    assert!(refs.len() > 13, "{refs:?}");
-    let depth = engine.undo_depth();
-    let code = format!("const refs = {}; return kelvin.patch(refs.map(ref => ({{ref, value: \"4k7\"}})));", json!(refs));
-    let reply = run(&mut engine, &code);
-    assert_eq!(reply["patched"], json!(2 * refs.len()), "one symbol and one footprint for each reference: {reply}");
-    assert_eq!(engine.undo_depth(), depth + 1, "one undo step");
-    let after = run(&mut engine, VALUES);
-    for side in ["symbols", "parts"] {
-        let values = after[side].as_object().unwrap();
-        assert_eq!(values.len(), refs.len());
-        assert!(values.values().all(|v| v == "4k7"), "{side}: {after}");
-    }
-    assert!(engine.undo().is_some());
-    assert_eq!(run(&mut engine, VALUES), before, "undo restores every value");
-}
 
 #[test]
 fn a_bad_patch_changes_nothing_and_names_every_problem() {

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use kelvin_engine::gerber::{OUTDATED_JOB_FILE, UNSELECTED_LAYER};
 use kelvin_engine::pcb::layer::F_CU;
@@ -24,56 +24,6 @@ fn finish_loading(s: &mut State) {
 
 fn toast_detail(s: &State, title: &str) -> String {
     s.ui.toasts.iter().find(|toast| toast.title == title).map(|toast| toast.detail.clone()).unwrap_or_else(|| panic!("no toast `{title}` in {:?}", s.ui.toasts.iter().map(|t| &t.title).collect::<Vec<_>>()))
-}
-
-fn push_u16(out: &mut Vec<u8>, value: u16) {
-    out.extend(value.to_le_bytes());
-}
-
-fn push_u32(out: &mut Vec<u8>, value: u32) {
-    out.extend(value.to_le_bytes());
-}
-
-fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let (mut out, mut central) = (Vec::new(), Vec::new());
-    for (name, data) in entries {
-        let offset = out.len() as u32;
-        push_u32(&mut out, 0x0403_4b50);
-        for field in [20, 0, 0, 0, 0] {
-            push_u16(&mut out, field);
-        }
-        for field in [0, data.len() as u32, data.len() as u32] {
-            push_u32(&mut out, field);
-        }
-        push_u16(&mut out, name.len() as u16);
-        push_u16(&mut out, 0);
-        out.extend(name.as_bytes());
-        out.extend(*data);
-        push_u32(&mut central, 0x0201_4b50);
-        for field in [20, 20, 0, 0, 0, 0] {
-            push_u16(&mut central, field);
-        }
-        for field in [0, data.len() as u32, data.len() as u32] {
-            push_u32(&mut central, field);
-        }
-        for field in [name.len() as u16, 0, 0, 0, 0] {
-            push_u16(&mut central, field);
-        }
-        push_u32(&mut central, 0);
-        push_u32(&mut central, offset);
-        central.extend(name.as_bytes());
-    }
-    let directory = out.len() as u32;
-    let (size, count) = (central.len() as u32, entries.len() as u16);
-    out.extend(central);
-    push_u32(&mut out, 0x0605_4b50);
-    for field in [0, 0, count, count] {
-        push_u16(&mut out, field);
-    }
-    push_u32(&mut out, size);
-    push_u32(&mut out, directory);
-    push_u16(&mut out, 0);
-    out
 }
 
 #[test]
@@ -144,33 +94,4 @@ fn export_to_pcb_editor_refuses_an_empty_view_and_writes_a_board_from_the_layers
     assert_eq!(board.drawings.iter().filter(|drawing| drawing.layer() == F_CU).count(), 2, "both drawings sit on the mapped layer");
     assert_eq!(board.tracks.iter().filter(|track| track.layer() == F_CU).count(), 1, "the track sits on the mapped layer");
     let _ = std::fs::remove_dir_all(directory);
-}
-
-
-fn plotted_set(tag: &str) -> (State, PathBuf) {
-    let directory = crate::test_ref::scratch(tag);
-    let files = [
-        ("b-B_Cu.gbr", "Copper,L2,Bot"),
-        ("b-B_SilkS.gbr", "Legend,Bot"),
-        ("b-Edge_Cuts.gbr", "Profile,NP"),
-        ("b-F_CrtYd.gbr", "Other,User"),
-        ("b-F_Cu.gbr", "Copper,L1,Top"),
-        ("b-F_Mask.gbr", "Soldermask,Top"),
-    ];
-    let paths: Vec<PathBuf> = files
-        .iter()
-        .map(|(name, function)| {
-            let path = directory.join(name);
-            std::fs::write(&path, format!("%TF.FileFunction,{function}*%\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\nX1000000Y1000000D03*\nM02*\n")).unwrap();
-            path
-        })
-        .collect();
-    let mut s = viewer();
-    s.open_gerber_list(paths, Kind::Gerber);
-    finish_loading(&mut s);
-    (s, directory)
-}
-
-fn shown_names(s: &State) -> Vec<String> {
-    s.gerbview.roles().into_iter().filter(|(slot, _)| s.gerbview.file_at(*slot).is_some_and(|file| file.visible)).map(|(_, role)| role.name).collect()
 }

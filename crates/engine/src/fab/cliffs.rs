@@ -442,8 +442,8 @@ pub fn cliff_checks(cliffs: &[Cliff]) -> Vec<Check> {
 mod tests {
     use super::super::house_rules::tests::board;
     use super::*;
-    
-    
+    use crate::pcb::item::Drawing;
+    use crate::pcb::setup::StackupItemType;
 
     fn id(n: u32) -> String {
         format!("eeeeeeee-0000-4000-8000-{n:012}")
@@ -489,6 +489,56 @@ mod tests {
         for house in [House::Jlcpcb, House::Pcbway] {
             assert!(of(house, Kind::Hole, &board).is_empty(), "{house:?}");
         }
+    }
+
+    fn pad_part() -> String {
+        "(footprint \"Pad\" (layer \"F.Cu\") (uuid \"bbbbbbbb-0000-4000-8000-000000000001\") (at 10 10) (attr smd) \
+         (property \"Reference\" \"U1\" (at 0 -1 0) (layer \"F.SilkS\") (uuid \"bbbbbbbb-0000-4000-8000-000000000002\")) \
+         (property \"Value\" \"x\" (at 0 1 0) (layer \"F.Fab\") (uuid \"bbbbbbbb-0000-4000-8000-000000000003\")) \
+         (pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (uuid \"bbbbbbbb-0000-4000-8000-000000000004\")))"
+            .to_string()
+    }
+
+    #[test]
+    fn each_price_limit_of_the_fab_houses_counts_what_is_past_it_and_nothing_at_it() {
+        let gap = |y: f64| vec![track(1, 5.0, 0.2, "F.Cu"), track(2, y, 0.2, "F.Cu").replace("(net \"A\")", "(net \"B\")")];
+        let holes = |count: u32| (0..count).map(|n| via(n + 1, (2.0 + f64::from(n % 20) * 1.8, 2.0 + f64::from(n / 20) * 2.5), 0.6, 0.3)).collect::<Vec<_>>();
+        let widths = vec![track(1, 5.0, 0.0889, "F.Cu"), track(2, 8.0, 0.09, "F.Cu"), track(3, 11.0, 0.0889, "In1.Cu")];
+        let rows: [(&str, &str, House, Kind, Vec<String>, usize); 11] = [
+            ("pcbway-hole", "pcbway-4", House::Pcbway, Kind::Hole, vec![via(1, (5.0, 5.0), 0.4, 0.15), via(2, (8.0, 5.0), 0.4, 0.2)], 1),
+            ("jlcpcb-width-4", "jlcpcb-4-7628", House::Jlcpcb, Kind::Width, widths.clone(), 2),
+            ("jlcpcb-width-2", "jlcpcb-2", House::Jlcpcb, Kind::Width, widths, 0),
+            ("pcbway-width", "pcbway-4", House::Pcbway, Kind::Width, vec![track(1, 5.0, 0.12, "F.Cu"), track(2, 8.0, 0.13, "F.Cu"), track(3, 11.0, 0.11, "In1.Cu")], 1),
+            ("pcbway-gap-tight", "pcbway-4", House::Pcbway, Kind::Spacing, gap(5.35), 1),
+            ("pcbway-gap-roomy", "pcbway-4", House::Pcbway, Kind::Spacing, gap(5.4), 0),
+            ("jlcpcb-holes", "jlcpcb-2", House::Jlcpcb, Kind::HoleDensity, holes(181), 1),
+            ("jlcpcb-holes-fewer", "jlcpcb-2", House::Jlcpcb, Kind::HoleDensity, holes(180), 0),
+            ("jlcpcb-via-in-pad", "jlcpcb-4-7628", House::Jlcpcb, Kind::ViaInPad, vec![pad_part(), via(5, (10.0, 10.0), 0.45, 0.2), via(6, (12.0, 10.0), 0.45, 0.2)], 1),
+            ("oshpark-hole", "oshpark-4", House::Oshpark, Kind::Hole, vec![via(1, (5.0, 5.0), 0.4, 0.15)], 0),
+            ("jlcpcb-gap", "pcbway-4", House::Jlcpcb, Kind::Spacing, gap(5.4), 0),
+        ];
+        for (name, preset, house, kind, items, count) in rows {
+            let (path, board) = fixture(&format!("cliff-{name}"), preset, &items);
+            let found = if kind == Kind::Spacing { spacing(house, &path, &board) } else { of(house, kind, &board) };
+            assert_eq!(found.len(), count, "{name}: {found:#?}");
+        }
+        let (_, mut board) = fixture("cliff-size", "jlcpcb-2", &[]);
+        for (width, height, count) in [(102.0, 102.0, 0), (102.5, 80.0, 1)] {
+            for drawing in board.drawings.iter_mut() {
+                if let Drawing::Shape(shape) = drawing
+                    && shape.layer.name() == "Edge.Cuts"
+                {
+                    shape.base.end = V2::new((width * 1e6) as i32, (height * 1e6) as i32);
+                }
+            }
+            assert_eq!(of(House::Jlcpcb, Kind::BoardSize, &board).len(), count, "{width} x {height}");
+        }
+        let (_, mut board) = fixture("cliff-copper", "jlcpcb-4-7628", &[]);
+        assert!(of(House::Jlcpcb, Kind::CopperWeight, &board).is_empty());
+        for item in board.design.stackup.items.iter_mut().filter(|item| item.item_type == StackupItemType::Copper) {
+            item.sublayers[0].thickness = 70_000;
+        }
+        assert_eq!(of(House::Jlcpcb, Kind::CopperWeight, &board).len(), 2);
     }
 
     #[test]

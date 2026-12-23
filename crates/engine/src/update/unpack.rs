@@ -523,6 +523,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_version_file_that_cannot_be_read_is_a_fault_of_this_computer_and_a_missing_one_is_a_verdict_on_the_package() {
+        let directory = folder("version-file");
+        let root = directory.join("Kelvin");
+        fake_unit(&root, "0.3.0");
+        assert_eq!(staged_version(&root).unwrap(), "0.3.0");
+        std::fs::remove_file(root.join("VERSION")).unwrap();
+        assert!(staged_version(&root).unwrap_err().refuses(), "a package without a VERSION file does not say which version it is");
+        std::fs::create_dir(root.join("VERSION")).unwrap();
+        assert!(!staged_version(&root).unwrap_err().refuses(), "a VERSION that cannot be read is not a verdict on the release");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
     #[test]
     fn a_program_that_unpacks_more_than_its_budget_and_ends_before_the_next_look_is_refused_all_the_same() {
         let directory = folder("grow-fast");
@@ -584,6 +598,21 @@ mod tests {
         assert_eq!(all.lines().count(), 301, "the same listing within its limit is read whole");
         let failed = run_with(Command::new(tar()).arg("-tf").arg(directory.join("missing")), "listing the archive", &LISTING).unwrap_err();
         assert!(!failed.refuses() && matches!(failed, Fault::Said(_)), "{failed}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_unpacks_more_than_its_budget_is_stopped_while_it_writes() {
+        let directory = folder("grow");
+        let container = directory.join("out");
+        std::fs::create_dir(&container).unwrap();
+        let mut writer = Command::new("sh");
+        writer.arg("-c").arg(format!("for i in 1 2 3 4 5 6 7 8 9 10; do head -c 5000 /dev/zero > '{}'/f$i; sleep 0.3; done", container.display()));
+        let started = Instant::now();
+        let stopped = run_with(&mut writer, "unpacking the archive", &Budget { deadline: Duration::from_secs(60), output: 1 << 20, grow: Some((container.clone(), 12_000)) }).unwrap_err();
+        assert!(stopped.refuses() && stopped.to_string().contains("would unpack more than"), "{stopped}");
+        assert!(started.elapsed() < Duration::from_millis(2900) && std::fs::read_dir(&container).unwrap().count() < 10, "it was stopped before it finished");
         let _ = std::fs::remove_dir_all(&directory);
     }
 

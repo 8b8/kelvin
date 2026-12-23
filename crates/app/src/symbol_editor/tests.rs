@@ -16,7 +16,6 @@ pub(in crate::shell) fn editor() -> State {
     s
 }
 
-
 #[test]
 fn a_field_edit_commits_through_lib_field_set_and_a_refusal_keeps_the_typed_text() {
     let mut s = editor();
@@ -35,7 +34,6 @@ fn a_field_edit_commits_through_lib_field_set_and_a_refusal_keeps_the_typed_text
     assert_eq!(s.symbol_editor.field_text.text, "123");
     assert!(s.symbol_editor.edit.as_ref().is_some_and(|edit| edit.error.is_some()));
 }
-
 
 #[test]
 fn the_pin_table_edits_adds_and_deletes_pins_and_one_undo_takes_all_of_it_back() {
@@ -154,10 +152,6 @@ fn the_pin_table_imports_a_table_to_replace_or_to_append_and_asks_about_the_mess
     s.pin_table_ok();
     assert_eq!(pin_names(&s).len(), 8);
     let _ = std::fs::remove_dir_all(&directory);
-}
-
-fn lib_symbol(s: &State, name: &str) -> kelvin_engine::sch::lib_symbol::LibSymbol {
-    s.symbol_view("Amplifier_Operational", name).unwrap()
 }
 
 #[test]
@@ -289,7 +283,6 @@ fn a_changed_schematic_copy_is_titled_from_schematic_and_closing_the_editor_asks
     confirm::answer(&mut s, Reply::No);
     assert!(s.manager.shown);
 }
-
 
 #[test]
 fn a_symbol_save_to_the_schematic_that_fails_says_so_and_not_saved() {

@@ -28,6 +28,11 @@ struct Group {
 
 impl Details {
 
+    #[cfg(test)]
+    pub fn members(&self) -> (String, usize) {
+        self.groups.first().map(|group| (group.name.clone(), group.rows.len())).unwrap_or_default()
+    }
+
     pub fn list(title: &str, name: String, lines: Vec<String>) -> Box<Details> {
         Box::new(Details {
             title: title.to_owned(),
