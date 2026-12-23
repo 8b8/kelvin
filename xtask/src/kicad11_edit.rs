@@ -183,6 +183,9 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
     let did = labels.join(", ");
     save(&mut engine, kind)?;
     let saved = read(&edited)?;
+    if saved.contains('\r') {
+        totals.faults.push(format!("saved with doubled carriage returns [{did}]"));
+    }
     let held = view(kind, &engine).ok_or("the edited document is gone")?;
     let held = parsed_view(kind, &held).map_err(|e| format!("Kelvin's own view does not parse: {e}"))?;
     let touched: BTreeSet<&str> = applied.iter().flat_map(|op| op.touched.iter().map(String::as_str)).collect();
