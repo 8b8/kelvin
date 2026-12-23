@@ -5,6 +5,8 @@ use std::time::Duration;
 use super::loopback::{LoopbackServer, parse_authorization_response};
 use super::pkce::{create_code_challenge, generate_code_verifier, generate_state};
 use super::session::OauthSession;
+#[cfg(windows)]
+use super::token_store::PlatformSecretBackend;
 use super::token_store::{MemorySecretBackend, OauthTokenSet, SecretBackend, SecureTokenStore};
 
 #[test]
