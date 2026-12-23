@@ -108,6 +108,10 @@ impl Clock {
         }
     }
 
+    pub(crate) fn over_by(&self, grace: Duration) -> bool {
+        self.total() >= self.wall() + grace || self.script() >= self.limits.cpu + grace
+    }
+
     pub fn remaining(&self) -> Duration {
         self.limits.cpu.saturating_sub(self.script()).min(self.wall().saturating_sub(self.total()))
     }

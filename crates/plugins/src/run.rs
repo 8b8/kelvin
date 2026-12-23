@@ -304,7 +304,7 @@ impl Session {
                     }
                 }
                 Event::Quiet => {
-                    if frame.clock.over().is_some() {
+                    if frame.clock.over_by(GRACE) {
                         frame.guest.abandon();
                         let failure = sandbox::timed_out(&frame.clock, &frame.file);
                         self.end(engine, Err(failure));
