@@ -335,10 +335,8 @@ fn sch_sheet(name: &str) -> Option<Accessor> {
                 _ => wrong_item(),
             },
             |_, i, v| {
-                if let ItemMut::SchSheet(s) = i {
-                    if let Some(f) = s.fields.iter_mut().find(|f| f.id == FieldId::SheetName) {
-                        f.text.text = string(v);
-                    }
+                if let ItemMut::SchSheet(s) = i && let Some(f) = s.fields.iter_mut().find(|f| f.id == FieldId::SheetName) {
+                    f.text.text = string(v);
                 }
                 Ok(())
             },

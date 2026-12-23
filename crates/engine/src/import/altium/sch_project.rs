@@ -131,10 +131,8 @@ fn reachable_screens(screens: &[LoadedScreen], targets: &HashMap<Kiid, usize>, r
             continue;
         }
         for item in &screens[screen].screen.items {
-            if let SchItem::Sheet(sheet) = item {
-                if let Some(&target) = targets.get(&sheet.uuid) {
-                    stack.push(target);
-                }
+            if let SchItem::Sheet(sheet) = item && let Some(&target) = targets.get(&sheet.uuid) {
+                stack.push(target);
             }
         }
     }
