@@ -258,7 +258,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
             (view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded))),
         View::Footprint => ready,
         View::Gerber => s.gerbview.loaded() > 0 && (s.gerbview.selected.is_some() || s.gerbview.dcodes_open || s.gerbview.export.is_some() || s.gerbview.draw_params.is_some() || s.gerbview.print.is_some()),
-        View::Board3d => split::stored_both(s) && layout_of(s).checks,
+        View::Board3d => (split::stored_both(s) || s.xray_open()) && layout_of(s).checks,
         View::Symbol => s.symbol_editor.open.is_some(),
     };
     let bottom = !tabs_of(view).is_empty() && match view {

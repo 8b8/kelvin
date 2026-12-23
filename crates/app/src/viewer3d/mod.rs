@@ -139,6 +139,7 @@ pub struct Viewer3d {
     pub export_dialog: Option<Box<export_dialog::ExportDialog>>,
     pub models_panel: Option<Box<models_panel::ModelsPanel>>,
     pub preview: preview::Preview3d,
+    pub xray_marks: Option<std::sync::Arc<Vec<kelvin_render::model3d::marks::Sheet>>>,
     pub scene_aim: Option<(bool, &'static str)>,
     pub scene_viewports: bool,
     pub mark_synthesized: bool,

@@ -178,6 +178,12 @@ impl State {
         self.run_xray();
     }
 
+    pub(super) fn xray_follows_view(&mut self, view: View) {
+        if self.xray.open && view == View::Board3d && !dock::checks_open(self) {
+            dock::toggle_checks(self);
+        }
+    }
+
     pub(super) fn close_xray(&mut self) {
         if !self.xray.open {
             return;
@@ -502,6 +508,7 @@ impl State {
             scene.remove(handle);
         }
         self.xray.painted_as = None;
+        self.viewer3d.xray_marks = None;
     }
 
     pub(super) fn xray_paint(&mut self) -> bool {
@@ -524,6 +531,7 @@ impl State {
         self.xray_unpaint();
         let ramp = wanted.appearance.ramp();
         self.xray.painted = paint::paint(&mut self.canvases[BOARD].scene, &picture, trail.as_deref(), &ramp, wanted.on_top);
+        self.viewer3d.xray_marks = Some(Arc::new(paint::sheets(&picture, trail.as_deref(), &ramp, wanted.on_top)));
         self.xray.painted_as = Some(wanted);
         true
     }

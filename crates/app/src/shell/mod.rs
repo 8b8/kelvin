@@ -1736,7 +1736,7 @@ impl State {
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
         if split_open { workspace::split::view_changed(self); }
-        self.checks_follow_view(view);
+        self.checks_follow_view(view); self.xray_follows_view(view);
         self.ui.marquee = None;
         let marked = std::mem::take(&mut self.probe_other);
         let probe = marked && (!workspace::split::stored_both(self) || self.split.linked) && (!matches!(view, View::Schematic | View::Board) || self.cross_probing().cross_probing_on_selection);

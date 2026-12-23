@@ -1,4 +1,6 @@
+use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::layer::PcbLayerId;
+use kelvin_render::model3d::marks::Sheet;
 use kelvin_render::{Emphasis, Handle, Scene};
 use rune::Color;
 
@@ -15,13 +17,19 @@ pub(super) fn ramp_at(ramp: &[Color; 4], share: f64) -> Color {
     ramp[from].mix(ramp[from + 1], at - from as f32)
 }
 
-pub(super) fn paint(scene: &mut Scene, picture: &Picture, trail: Option<&Picture>, ramp: &[Color; 4], on_top: PcbLayerId) -> Vec<Handle> {
+type Triangle = ([V2; 3], u32);
+
+fn layers_of(picture: &Picture, trail: Option<&Picture>, on_top: PcbLayerId) -> Vec<PcbLayerId> {
     let mut order = picture.draw_order(on_top);
     for layer in trail.iter().flat_map(|trail| trail.draw_order(on_top)) {
         if !order.contains(&layer) {
             order.insert(0, layer);
         }
     }
+    order
+}
+
+fn palette_of(picture: &Picture, ramp: &[Color; 4]) -> Vec<[f32; 4]> {
     let cover = |share: f64| match picture.unit {
         Unit::Celsius if share < BARELY => 0.0,
         Unit::Celsius => VEIL_FROM + (HEAT_COVER - VEIL_FROM) * share as f32,
@@ -32,30 +40,45 @@ pub(super) fn paint(scene: &mut Scene, picture: &Picture, trail: Option<&Picture
     let mut palette = vec![[0.0; 4]];
     palette.extend((0..BINS).map(|bin| bin as f64 / (BINS - 1) as f64).map(|share| ramp_at(ramp, share).premul_srgb(cover(share))));
     palette.push(ramp_at(ramp, 0.0).premul_srgb(TRAIL_COVER));
+    palette
+}
+
+fn tinted(picture: &Picture, trail: Option<&Picture>, palette: &[[f32; 4]], layer: PcbLayerId) -> Vec<(u32, Vec<Triangle>)> {
+    let path: Vec<_> = trail.iter().flat_map(|trail| &trail.patches).filter(|patch| patch.layer == layer).flat_map(|patch| patch.triangles.iter().zip(patch.outline_bits()).map(|(triangle, edges)| (patch.corners(triangle), edges))).collect();
+    let mut bins = vec![Vec::new(); BINS];
+    for patch in picture.patches.iter().filter(|patch| patch.layer == layer) {
+        for (triangle, edges) in patch.triangles.iter().zip(patch.outline_bits()) {
+            let value = triangle.iter().map(|&index| patch.values[index as usize]).sum::<f64>() / 3.0;
+            let bin = (picture.share(patch, value) * (BINS - 1) as f64).round() as usize;
+            bins[bin].push((patch.corners(triangle), edges));
+        }
+    }
+    let shown = bins.into_iter().enumerate().filter(|(bin, _)| palette[bin + 1][3] > 0.0).map(|(bin, triangles)| (bin as u32 + 1, triangles));
+    std::iter::once((BINS as u32 + 1, path)).chain(shown).filter(|(_, triangles)| !triangles.is_empty()).collect()
+}
+
+pub(super) fn paint(scene: &mut Scene, picture: &Picture, trail: Option<&Picture>, ramp: &[Color; 4], on_top: PcbLayerId) -> Vec<Handle> {
+    let order = layers_of(picture, trail, on_top);
+    let palette = palette_of(picture, ramp);
     let mut handles = Vec::new();
-    for (layer, id) in order.iter().zip(scene.overlay_layers(order.len())) {
+    for (&layer, id) in order.iter().zip(scene.overlay_layers(order.len())) {
         scene.set_layer_palette(id, palette.clone());
-        let path: Vec<_> = trail.iter().flat_map(|trail| &trail.patches).filter(|patch| patch.layer == *layer).flat_map(|patch| patch.triangles.iter().zip(patch.outline_bits()).map(|(triangle, edges)| (patch.corners(triangle), edges))).collect();
-        if !path.is_empty() {
-            let handle = scene.insert_triangles(id, &path);
-            scene.set_tint(handle, BINS as u32 + 1);
-            scene.set_emphasis(handle, Emphasis::Keep);
-            handles.push(handle);
-        }
-        let mut bins = vec![Vec::new(); BINS];
-        for patch in picture.patches.iter().filter(|patch| patch.layer == *layer) {
-            for (triangle, edges) in patch.triangles.iter().zip(patch.outline_bits()) {
-                let value = triangle.iter().map(|&index| patch.values[index as usize]).sum::<f64>() / 3.0;
-                let bin = (picture.share(patch, value) * (BINS - 1) as f64).round() as usize;
-                bins[bin].push((patch.corners(triangle), edges));
-            }
-        }
-        for (bin, triangles) in bins.iter().enumerate().filter(|(bin, triangles)| palette[bin + 1][3] > 0.0 && !triangles.is_empty()) {
-            let handle = scene.insert_triangles(id, triangles);
-            scene.set_tint(handle, bin as u32 + 1);
+        for (tint, triangles) in tinted(picture, trail, &palette, layer) {
+            let handle = scene.insert_triangles(id, &triangles);
+            scene.set_tint(handle, tint);
             scene.set_emphasis(handle, Emphasis::Keep);
             handles.push(handle);
         }
     }
     handles
+}
+
+pub(super) fn sheets(picture: &Picture, trail: Option<&Picture>, ramp: &[Color; 4], on_top: PcbLayerId) -> Vec<Sheet> {
+    let palette = palette_of(picture, ramp);
+    let coloured = |layer: PcbLayerId| {
+        let groups = tinted(picture, trail, &palette, layer);
+        let triangles = groups.iter().flat_map(|(tint, triangles)| triangles.iter().map(|(corners, _)| (corners.map(|corner| [corner.x, corner.y]), palette[*tint as usize])));
+        Sheet { layer, triangles: triangles.collect() }
+    };
+    layers_of(picture, trail, on_top).into_iter().map(coloured).collect()
 }
