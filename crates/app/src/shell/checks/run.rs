@@ -154,7 +154,7 @@ pub struct Running {
 
 pub struct Checks {
     pub shown: Checker,
-    pub datasheets: super::datasheets::Datasheets,
+    pub datasheets: Box<super::datasheets::Datasheets>,
     pub running: Option<Running>,
     pub(in crate::shell) fill: Option<super::super::zone_fill::Run>,
     pub(in crate::shell) after_edit: super::after_edit::AfterEdit,
