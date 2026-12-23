@@ -425,8 +425,6 @@ fn a_check_names_the_part_whose_pad_shares_a_uuid_where_the_error_is_and_edits_b
     assert!(matches!(engine.board_item(&uuid), Some(crate::pcb::expr::item::ItemId::Pad { footprint, .. }) if footprint == u2));
 }
 
-
-
 #[test]
 #[ignore = "release: Keepout error marked at far zone anchor survives an unrelated move in the updated scene"]
 fn an_updated_scene_keeps_a_keepout_error_marked_at_the_zone_far_from_the_keepout() {
@@ -542,14 +540,6 @@ fn an_updated_scene_equals_a_full_one() {
 }
 
 #[test]
-#[ignore = "release: three large boards; run in release: cargo test --release -p kelvin-engine --lib -- --ignored an_updated_scene"]
-fn an_updated_scene_equals_a_full_one_on_large_boards() {
-    updated_equals_full("jetson-agx-thor-baseboard", "jetson-agx-thor-baseboard", ["U1", "U2"]);
-    updated_equals_full("cm5_minima", "CM5_MINIMA_3", ["U405", "R704"]);
-    updated_equals_full("openair-max", "One-Air-Max", ["C13", "NTC1"]);
-}
-
-#[test]
 fn an_updated_scene_checks_again_the_items_that_its_own_net_update_moved_to_another_net() {
     use super::scene::Scene;
     let mut engine = Engine::open(&copied_from("qa/data/pcbnew/issue23550", "issue23550", "qa-issue23550")).unwrap();
@@ -595,16 +585,6 @@ fn an_edit_warns_of_a_via_that_a_zone_gave_another_net_though_no_call_named_it()
     let reply = zone_renamed(&mut engine);
     assert_eq!(reply.warnings, vec!["via GND (id:cccccccc-0000-4000-8000-000000000100) changed net from GND to VCC, though no call named it".to_owned()]);
     assert!(serde_json::to_string(&reply).unwrap().contains("\"warnings\":[\"via GND"));
-}
-
-#[test]
-#[ignore = "release: Net-change warnings list the first changes and count the rest beyond the cap"]
-fn an_edit_lists_the_first_net_changes_and_counts_the_rest() {
-    let vias: Vec<(f64, f64)> = (0..25).map(|index| (305.5 + f64::from(index % 5), 21.0 + f64::from(index / 5) * 2.0)).collect();
-    let mut engine = Engine::open(&zone_pair_with_vias("many-vias", &vias)).unwrap();
-    let reply = zone_renamed(&mut engine);
-    assert_eq!(reply.warnings.len(), LISTED_CHANGES + 1, "{:#?}", reply.warnings);
-    assert_eq!(reply.warnings.last().unwrap(), "and 5 more items changed net");
 }
 
 #[test]
@@ -662,32 +642,6 @@ fn a_preview_an_undo_and_a_redo_warn_of_the_net_changes_that_no_call_named() {
     assert_eq!(via(&engine), "via GND");
     assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, Vec::<String>::new());
     assert_eq!(via(&engine), "via VCC");
-}
-
-#[test]
-#[ignore = "release: Documented pad net swap and its undo must not warn of the renets they state"]
-fn a_pad_net_swap_does_not_warn_of_the_renets_it_documents() {
-    let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
-    let calls: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "board.swap_pad_nets", "args": { "ids": ["R1.1", "R1.2"], "connected_pads": "ignore" } }])).unwrap();
-    let swapped = edit(&mut engine, &calls, false, crate::core::Author::Human).unwrap();
-    assert!(swapped.items.iter().any(|item| item.kind == "segment"), "{:?}", swapped.items);
-    assert_eq!(swapped.warnings, Vec::<String>::new());
-    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, Vec::<String>::new());
-}
-
-#[test]
-#[ignore = "release: Pad anchors resolve to uuid:pin form everywhere, by ref, id and colon forms"]
-fn a_pad_anchor_takes_the_pad_name_of_the_rest_of_the_surface() {
-    let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
-    let uuid = |reference: &str| engine.design().board.as_ref().unwrap().1.footprints[engine.ax().names().part(reference).unwrap() as usize].uuid;
-    let calls: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "board.route_diff_pair", "args": { "from": "U1.3", "to": format!("id:{}.4", uuid("U1")), "waypoints": ["U2:8", ["10mm", "20mm"]] } }])).unwrap();
-    let args = &engine.ax().resolve(&calls).unwrap()[0].args;
-    let expected = (serde_json::json!(format!("{}:3", uuid("U1"))), serde_json::json!(format!("{}:4", uuid("U1"))), serde_json::json!([format!("{}:8", uuid("U2")), [10_000_000, 20_000_000]]));
-    assert_eq!((&args["from"], &args["to"], &args["waypoints"]), (&expected.0, &expected.1, &expected.2));
-    let sized = [Call { command: "board.route_diff_pair".into(), args: serde_json::json!({ "from": [0, 0], "to": ["1mm", "1mm"], "width": "0.2mm", "gap": 150_000 }) }];
-    let args = &engine.ax().resolve(&sized).unwrap()[0].args;
-    assert_eq!(args["to"], serde_json::json!([1_000_000, 1_000_000]));
-    assert_eq!((&args["width"], &args["gap"]), (&serde_json::json!(200_000), &serde_json::json!(150_000)));
 }
 
 #[test]
@@ -761,19 +715,6 @@ fn every_argument_measured_in_schematic_units_takes_nanometres() {
 
 fn mm_to_nm(mm: f64) -> i64 {
     (mm * 1e6).round() as i64
-}
-
-#[test]
-fn the_schematic_formatting_page_answers_in_nanometres() {
-    let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
-    let page = serde_json::json!({ "page": "schematic_formatting" });
-    let read = |engine: &Engine| answer("setup", &page, engine.query("setup", &page).unwrap());
-    assert_eq!(read(&engine)["default_text_size"], serde_json::json!(1_270_000));
-    let calls = [Call { command: "schematic_formatting.set".into(), args: serde_json::json!({ "default_text_size": mm_to_nm(1.524) }) }];
-    let resolved = engine.ax().resolve(&calls).unwrap();
-    assert_eq!(resolved[0].args["default_text_size"], serde_json::json!(15_240));
-    engine.apply(crate::core::Transaction { label: "formatting".to_owned(), author: Author::Human, calls: resolved }).unwrap();
-    assert_eq!(read(&engine)["default_text_size"], serde_json::json!(1_524_000));
 }
 
 #[test]

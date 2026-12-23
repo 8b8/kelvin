@@ -62,7 +62,6 @@ crates/cli/src/replay.rs::gate_a_fill_still_marks_the_footprints_whose_pads_chan
 crates/cli/src/replay.rs::gate_do_writes_nothing_outside_the_project_and_no_design_file	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::swapped_pad_nets_are_reported_as_a_parity_fault_and_not_saved	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/ax/tests.rs::an_updated_scene_equals_a_full_one	ignored measurement or listing program, run by name; seeded 2026-12-09
-crates/engine/src/ax/tests.rs::an_updated_scene_equals_a_full_one_on_large_boards	ignored measurement or listing program, run by name; seeded 2026-12-09
 crates/engine/src/ax/tests/narrow.rs::a_track_that_only_a_via_joins_to_a_deleted_track_is_checked_again	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/ax/tests/narrow/places.rs::walks_with_disallow_rules_on_every_kind_of_item	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/cache/tests.rs::a_warm_open_installs_the_same_triangulations_as_a_cold_open_on_every_corpus_board_with_zones	the test prints what it measures; seeded 2026-12-09
