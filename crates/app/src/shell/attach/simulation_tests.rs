@@ -291,14 +291,15 @@ fn contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase()
     let (mut s, send, dir) = opened("test-owner", "sim-divider");
     two_scripts(&dir, "while (true) {}", "while (true) {}");
     let test = json!({ "action": "test", "id": "two" });
-    let mut asked = vec![call(&mut s, &send, "plugin", test.clone())];
-    for session in [2, 3] {
+    let asks = |s: &mut State, session: u64| {
         let (reply, answer) = channel();
         send.send(Event::Connected { session, name: "Probe".into(), run: None, level: None }).unwrap();
         send.send(Event::Call { session, tool: "plugin".into(), args: test.clone(), reply }).unwrap();
-        asked.push(answer);
-    }
-    s.agent_events();
+        s.agent_events();
+        answer
+    };
+    let first = call(&mut s, &send, "plugin", test.clone());
+    let second = asks(&mut s, 2);
     let gone = |s: &mut State, session: u64| {
         let started = Instant::now();
         while s.runs_plugin_for(session) {
@@ -309,9 +310,10 @@ fn contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase()
     };
     send.send(Event::Cancel { session: 1 }).unwrap();
     s.agent_events();
-    assert_eq!(asked[0].try_recv(), Ok(Err("cancelled by the client".to_owned())));
-    assert_eq!((asked[1].try_recv(), asked[2].try_recv()), (Err(TryRecvError::Empty), Err(TryRecvError::Empty)));
+    assert_eq!(first.try_recv(), Ok(Err("cancelled by the client".to_owned())));
+    assert_eq!(second.try_recv(), Err(TryRecvError::Empty));
     gone(&mut s, 1);
+    let third = asks(&mut s, 3);
     assert!(s.release_session(3, 1e9).is_none(), "an agent whose test runs stays with its project");
 
     let (let_go, held) = channel::<()>();
@@ -321,8 +323,8 @@ fn contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase()
     }));
     send.send(Event::Disconnected { session: 2 }).unwrap();
     s.agent_events();
-    assert_eq!(asked[1].try_recv(), Ok(Err("cancelled by the client".to_owned())), "the end does not wait for the call of another agent");
-    assert_eq!(asked[2].try_recv(), Err(TryRecvError::Empty));
+    assert_eq!(second.try_recv(), Ok(Err("cancelled by the client".to_owned())), "the end does not wait for the call of another agent");
+    assert_eq!(third.try_recv(), Err(TryRecvError::Empty));
     drop(let_go);
     gone(&mut s, 2);
     send.send(Event::Disconnected { session: 3 }).unwrap();
