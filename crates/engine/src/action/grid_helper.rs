@@ -5,7 +5,7 @@ use crate::geom::util::ki_round;
 use crate::geom::vector2d::V2D;
 use crate::kiid::Kiid;
 
-use super::snap_line_manager::SnapLineManager;
+use super::snap_line_manager::{SnapLineManager, best_grid_point};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GridHelperGrids {
@@ -196,32 +196,7 @@ impl GridHelper {
                     candidate.x = f64::from(nearest_grid.x);
                     candidate.y = f64::from(snap_origin.y);
                 } else {
-                    let grid_origin = V2D::from(self.get_origin());
-                    let rel_projection = projection - grid_origin;
-                    let mut best_grid_dist = f64::MAX;
-                    let mut best_grid_pt = projection;
-
-                    for dx in -1..=1 {
-                        for dy in -1..=1 {
-                            let grid_x = (rel_projection.x / grid.x).round() * grid.x + f64::from(dx) * grid.x;
-                            let grid_y = (rel_projection.y / grid.y).round() * grid.y + f64::from(dy) * grid.y;
-                            let grid_pt = V2D::new(grid_x + grid_origin.x, grid_y + grid_origin.y);
-
-                            let grid_delta = grid_pt - origin_vec;
-                            let grid_dist_along = grid_delta.dot(dir_unit);
-                            let grid_projection = origin_vec + dir_unit * grid_dist_along;
-                            let grid_perp_dist = (grid_pt - grid_projection).euclidean_norm();
-                            let dist_from_cursor = (grid_pt - cursor_vec).euclidean_norm();
-                            let score = grid_perp_dist + dist_from_cursor * 0.1;
-
-                            if score < best_grid_dist {
-                                best_grid_dist = score;
-                                best_grid_pt = grid_pt;
-                            }
-                        }
-                    }
-
-                    candidate = best_grid_pt;
+                    candidate = best_grid_point(V2D::from(self.get_origin()), grid, projection, origin_vec, dir_unit, cursor_vec);
                 }
             }
 
@@ -345,11 +320,7 @@ mod tests {
                     }
                                         }),
         ];
-        for (label, case) in cases {
-            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-                panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-            }
-        }
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

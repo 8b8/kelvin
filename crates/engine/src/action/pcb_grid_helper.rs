@@ -309,17 +309,8 @@ mod tests {
                     assert_eq!(align_to_segment(&helper, V2::new(95, 95), &seg((100, 100), (100, 100))), V2::new(100, 100));
                                         }),
         ];
-        for (label, case) in cases {
-            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-                panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-            }
-        }
+        crate::test_ref::run_cases(&cases);
     }
-
-
-
-
-
 
     #[test]
     fn the_item_grid_follows_the_kind_of_item() {
@@ -355,15 +346,8 @@ mod tests {
                     assert!(helper.snap_item.is_none());
                                         }),
         ];
-        for (label, case) in cases {
-            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-                panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-            }
-        }
+        crate::test_ref::run_cases(&cases);
     }
-
-
-
 
     #[test]
     fn an_arc_crossing_the_grid_snaps_to_its_midpoint() {
@@ -371,8 +355,6 @@ mod tests {
         let arc = ShapeArc::new(V2::new(50, 0), V2::new(50, 50), V2::new(0, 50), 0);
         assert_eq!(align_to_arc(&helper, V2::new(25, 25), &arc), V2::new(50, 50));
     }
-
-
 
     #[test]
     fn the_drag_origin_of_a_grid_aligned_arc_stays_on_the_grid() {
