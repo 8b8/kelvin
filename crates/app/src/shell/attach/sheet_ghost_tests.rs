@@ -165,6 +165,7 @@ fn a_parked_script_ghost_is_built_beside_the_frame() {
     while s.native.running() {
         assert!(started.elapsed() < Duration::from_secs(60), "the script did not end");
         s.plugins_poll();
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     until(&mut s, "the parked ghost", State::sheet_ghost_shown, |s| {
         s.agent_events();

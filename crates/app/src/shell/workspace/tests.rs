@@ -591,7 +591,7 @@ fn an_agent_job_of_a_parked_tab_wakes_the_window_when_it_ends() {
     assert!(answer.recv().unwrap().is_ok(), "the parked tab runs the check");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while woken.load(std::sync::atomic::Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     assert!(woken.load(std::sync::atomic::Ordering::SeqCst) > 0, "the window wakes to take the job's result");
 }

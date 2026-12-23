@@ -802,6 +802,7 @@ fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_i
     s.run_panel_plugin();
     while s.native.running() {
         s.plugins_poll();
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     let at = s.engine.as_ref().unwrap().ax().names().part("U2").unwrap() as usize;
     assert_eq!(s.ghost_board().unwrap().footprints[at].pos.x, u2 + 2_000_000, "the ghost shows U2 two millimetres on");
