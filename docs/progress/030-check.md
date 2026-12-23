@@ -379,3 +379,10 @@ A project from a stranger is hostile input: its sidecar, `.kelvin/datasheets`, `
 - Reading the 1371-page RP2350 datasheet took 26.4 s on the PC (debug build, dependencies at opt-level 2). URL `https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf`, SHA-256 `b048edd5bed92643912697e04c70f3e482c9b7db88375863d21faf1cae09c537`. A download is at most 120 s an address, 16 minutes for 8.
 - Droid on the MacBook, by hand with the launch arguments of the app and the stand-in server: inside `Script` only `ToolSearch` and Kelvin's tool exist (`Read`, `Execute`, `Create`, `SpawnAgent`, `Grep`, `require`, `fetch` all fail), the canary did not leak, one Kelvin tool call went through. The ignored canary test itself was not run: no cargo on the MacBook, and the PC's Droid 0.203.0 has no `--only-tools`.
 - `frame_touch_budget.txt` has no row for the panel; the row this branch added is `datasheets_scene.rs` (the snapshot scene copies a demo project), and it stays.
+
+### Round of the hostile-project fixes (head ff9cc81f5f, main merged)
+
+- Check, `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`, `theme-check`, `agent-text`, size check, site test 6 of 6, `network-check` (0 attempts): clean.
+- engine `te` 3409 passed, 174 ignored; `ti` passed; app 1536 passed, 94 ignored; `kelvin-ax` 298; `kelvin-cli` 144 and its integration tests; `kelvin-plugins` 467 passed, 1 ignored, whole suite.
+- `tests_build::resolve_uses_the_schematic_assignment…` and `…resolving_names_lists_the_nearest_ids…` hit the 120 s script limit in three runs while 5 to 9 other `rustc` processes ran (once run alone as a pair). With 3 running, the pair passed in 78.9 s. They resolve parts against KiCad's libraries on drive D.
+- Panel snapshots `findings` and `listed`, light and dark, taken from the build before the last merge: footer text and buttons as before.
