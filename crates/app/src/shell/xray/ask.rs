@@ -3,6 +3,7 @@ use rune_kit::Kit;
 
 use super::super::State;
 use super::super::chrome::{Cut, cut};
+use super::supply::names_a_connector;
 use super::panel::{line, net_said, plain_button, question};
 use crate::theme::{Colors, radius, space, step, text as ty};
 
@@ -22,10 +23,15 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
     let likely = asking.candidates.iter().any(|candidate| !candidate.socket);
     let shown = |index: usize, socket: bool| !socket || !likely || asking.elsewhere || asking.chosen == Some(index);
     let mut leaving = false;
+    let mut others = false;
     for (index, candidate) in asking.candidates.iter().enumerate().filter(|(index, candidate)| shown(*index, candidate.socket)) {
         if candidate.socket && likely && !leaving {
             leaving = true;
             rows = rows.child(col().px(space::ROW_PAD).pt(step::S3).pb(step::S1).child(line("Power usually leaves through these".to_string(), c)));
+        }
+        if index > 0 && !candidate.socket && !names_a_connector(&candidate.part) && !others {
+            others = true;
+            rows = rows.child(col().px(space::ROW_PAD).pt(step::S3).pb(step::S1).child(line("Less likely: not a connector".to_string(), c)));
         }
         let picked = asking.chosen == Some(index);
         let net = net_said(s, &candidate.net);

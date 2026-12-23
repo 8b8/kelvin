@@ -115,7 +115,16 @@ pub(super) fn unsure_supplies(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
     let mut out = Vec::new();
     for unsure in s.xray.base.iter().flat_map(|base| &base.setup.questions).filter(|question| !question.net.is_empty()).take(2) {
         let stated = s.pcb.as_ref().zip(s.xray.base.as_ref()).is_some_and(|(pcb, base)| has_supply(pcb.board(), &base.setup, &unsure.net));
-        let said = if stated { format!("X-ray does not know the voltage on {}.", net_said(s, &unsure.net)) } else { format!("X-ray does not know where the power on {} comes from.", net_said(s, &unsure.net)) };
+        let mut unchecked: Vec<&str> = s.xray.base.iter().flat_map(|base| &base.report.paths).filter(|path| path.net == unsure.net).map(|path| path.part.as_str()).collect();
+        unchecked.sort_unstable();
+        unchecked.dedup();
+        let missed = match unchecked.as_slice() {
+            [] => "what it feeds is not checked".to_string(),
+            [one] => format!("whether {one} gets enough is not checked"),
+            [first, rest @ ..] => format!("whether {first} and {} more get enough is not checked", rest.len()),
+        };
+        let what = if stated { "the voltage on" } else { "where the power comes from on" };
+        let said = format!("X-ray does not know {what} {}, so {missed}.", net_said(s, &unsure.net));
         let answer = if stated { "Give the voltage" } else { "Pick the source" };
         let key = format!("xray-unsure-{}", unsure.net);
         out.push(col().key(key.clone()).gap(step::S2).child(state_line(c, hollow(c), &said)).child(row().child(plain_button(k, &format!("{key}-answer"), answer, |s| s.ask_supply()))));

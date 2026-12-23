@@ -19,7 +19,7 @@ use crate::theme::{Colors, radius, space, step, text as ty};
 const LEGEND_STEPS: usize = 32;
 const LEGEND_H: f32 = 8.0;
 pub(super) const TIE: f64 = 0.9;
-const SHARE_W: f32 = 56.0;
+const SHARE_W: f32 = 76.0;
 
 fn allowed(route: &Route) -> String {
     match (route.supply_volts, route.limit_amps) {
@@ -143,27 +143,32 @@ fn verdict(s: &State, base: &Base, first: usize) -> Option<Verdict> {
         let index = unanswered(base).unwrap_or(first);
         let route = base.report.paths.get(index)?;
         let (said, ask) = match (route.supply_volts, route.limit_amps) {
-            (Some(_), Some(most)) => (format!("Fine if {} draws less than {}", route.part, current(most)), unanswered(base)),
-            (Some(_), None) => (format!("How much current does {} draw?", route.part), unanswered(base)),
-            (None, _) => (format!("What voltage is on {}?", net_said(s, &route.net)), None),
+            (Some(_), Some(most)) => (format!("Not known yet: fine if {} draws less than {}", route.part, current(most)), unanswered(base)),
+            (Some(_), None) => (format!("Not known yet: how much does {} draw?", route.part), unanswered(base)),
+            (None, _) => (format!("Not known yet: what voltage is on {}?", net_said(s, &route.net)), None),
         };
         return Some(Verdict { said, ask, reasons: vec![biggest_said(s, base, index)] });
     }
     let lost = drop_of(&base.report, route);
     let percent = rounded(lost_percent(base, route), 1);
     let drawing = current(amps_of(&base.setup, route));
-    let gets = format!("{} gets {} V of {} V", route.part, rounded(volts - lost, 2), rounded(volts, 2));
+    let gets = format!("it gets {} V of {} V", rounded(volts - lost, 2), rounded(volts, 2));
     let mut short: Vec<&str> = base.report.paths.iter().filter(|path| too_little(drop_of(&base.report, path), base.volts_of(&path.net))).map(|path| path.part.as_str()).collect();
     short.sort_unstable();
     short.dedup();
     let limit = format!("Most parts accept {} % less.", LIMIT * 100.0);
     let less = format!("{}, drawing {drawing}, gets {} V of {} V, {percent} % less.", route.part, rounded(volts - lost, 2), rounded(volts, 2));
     let (said, rest) = match short.len() {
-        0 => (format!("Every part gets enough voltage. The lowest is {}, drawing {drawing}: {percent} % under {} V.", route.part, rounded(volts, 2)), format!("{gets}. {limit}")),
+        0 => (all_within(base.report.paths.len()), format!("{} loses the most, {percent} %, drawing {drawing}: {gets}. {limit}", route.part)),
         1 => (less, limit),
         count => (less, format!("{limit} {count} parts get less than that.")),
     };
     Some(Verdict { said, ask: None, reasons: vec![format!("{rest} {}", biggest_said(s, base, first))] })
+}
+
+fn all_within(parts: usize) -> String {
+    let limit = LIMIT * 100.0;
+    if parts == 1 { format!("With your current, the one part loses less than {limit} %.") } else { format!("With your currents, all {parts} parts lose less than {limit} %.") }
 }
 
 fn show_label(base: &Base, first: usize) -> String {
@@ -297,7 +302,7 @@ fn part_row(s: &State, c: &Colors, base: &Base, index: usize, route: &Route) -> 
 }
 
 fn column(measured: bool) -> &'static str {
-    if measured { "less than its supply" } else { "current limit" }
+    if measured { "less than its supply" } else { "limit from the copper" }
 }
 
 pub(super) fn legend(s: &State, c: &Colors) -> Option<El> {
@@ -421,7 +426,8 @@ pub(super) fn results(s: &State, k: &Kit, c: &Colors) -> El {
         let mut body = col().key("xray-verdict").gap(step::S1).label(format!("{said} {}", reasons.join(" "))).child(text(said).font(ty::BODY_STRONG).color(c.ink).wrap());
         if let Some(index) = ask {
             let route = &report.paths[index];
-            let asked = format!("{} has the lowest current limit here. How much does it draw from {}?", route.part, short_net(&route.net));
+            let why = route.limit_amps.map_or_else(String::new, |most| format!("At {} it loses {} % of its supply on the way, more than any other part would. ", current(most), LIMIT * 100.0));
+            let asked = format!("{why}How much does {} draw from {}?", route.part, short_net(&route.net));
             body = body.child(question(s, k, c, asked, format!("amps-{index}"), format!("amps-source-{index}"), "", "mA", move |s| s.answer_current(index)));
             if let Some(refused) = &s.xray.refused {
                 body = body.child(text(refused.clone()).font(ty::LABEL).color(c.error).wrap().role("alert"));
