@@ -4,7 +4,7 @@ Goal: every test earns its place (AGENTS.md, Verification). No product behaviour
 
 ## Batch 1 ready
 
-Commit: pending
+Commit: `66a903c35185b2feb3950c65d1aa54abf2654aa8` (checks green; merge this one)
 
 | Area | Main 2181a3621b | Batch 1 | Main reason for deletions |
 | --- | --- | --- | --- |
