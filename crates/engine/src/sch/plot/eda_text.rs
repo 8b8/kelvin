@@ -4,7 +4,7 @@
 use crate::font::{self, Angle, Font, TextAttributes, TextItem};
 use crate::geom::box2::Box2I;
 use crate::geom::eda_angle::EdaAngle;
-use crate::geom::{V2, V2L};
+use crate::geom::V2;
 use crate::sch::common::{EdaText, HAlign, VAlign};
 
 pub fn halign(align: HAlign) -> font::HAlign {
@@ -71,7 +71,7 @@ pub fn text_item(text: &EdaText, shown: &str, default_font: &str) -> TextItem {
 }
 
 pub fn to_box(b: font::Box2I) -> Box2I {
-    Box2I::new(b.pos, V2L::new(b.width, b.height))
+    b.geom()
 }
 
 pub fn text_box(text: &EdaText, shown: &str, default_font: &str, line: i32, metrics: &font::Metrics) -> Box2I {
