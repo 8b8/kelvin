@@ -151,6 +151,7 @@ fn lib_name(project_name: &str) -> String {
 
 fn cache_library(cache: &SymbolCache) -> SymbolLib {
     SymbolLib {
+        kicad11: None,
         version: crate::sch::SEXPR_SYMBOL_LIB_FILE_VERSION,
         generator_version: crate::sch::GENERATOR_VERSION.to_string(),
         symbols: cache.symbols.values().cloned().collect(),

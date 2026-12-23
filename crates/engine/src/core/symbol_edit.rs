@@ -315,7 +315,7 @@ fn symbol_library_create(commit: &mut Commit, args: &Args) -> Result<(), Command
         };
         project.path.with_file_name("sym-lib-table")
     };
-    let lib = SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: crate::sch::GENERATOR_VERSION.to_string(), symbols: Vec::new() };
+    let lib = SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: crate::sch::GENERATOR_VERSION.to_string(), symbols: Vec::new(), kicad11: None };
     commit.new_library(&nickname, file, lib, Some(table));
     Ok(())
 }

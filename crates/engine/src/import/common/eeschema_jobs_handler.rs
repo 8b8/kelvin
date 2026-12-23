@@ -115,6 +115,7 @@ pub(crate) fn convert_library(plugin: &SymbolLibraryPlugin, old_path: &Path, new
         }
     }
     let library = SymbolLib {
+        kicad11: None,
         version: SEXPR_SYMBOL_LIB_FILE_VERSION,
         generator_version: GENERATOR_VERSION.to_string(),
         symbols: converted,
