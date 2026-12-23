@@ -116,6 +116,11 @@ pub(super) fn unchanged_reply(revision: u64, description: String, named: Option<
 }
 
 impl Agents {
+    pub(super) fn forget_cancel(&mut self) {
+        let ended = self.running_session.take();
+        self.cancelled.lock().unwrap_or_else(PoisonError::into_inner).retain(|session| Some(*session) != ended);
+    }
+
     pub(super) fn stop_running(&self, session: u64) {
         if self.running_session == Some(session) {
             let mut cancelled = self.cancelled.lock().unwrap_or_else(PoisonError::into_inner);

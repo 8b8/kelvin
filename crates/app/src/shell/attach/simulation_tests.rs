@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -66,7 +66,21 @@ fn divided(said: &str) -> bool {
     ["3", "3.0"].iter().any(|value| plain.contains(&format!("\"value\":{value}}}")) || plain.contains(&format!("\"value\":{value},")))
 }
 
-const MINUTE: Duration = Duration::from_secs(60);
+#[test]
+fn a_cancel_that_comes_after_the_answer_does_not_stop_the_next_call() {
+    let (mut s, send, _) = opened("late-cancel", "sim-divider");
+    let check = json!({ "calls": [{ "command": "item.delete", "args": { "ids": [] } }] });
+    let first = call(&mut s, &send, "preview_batch", check.clone());
+    drop(first.recv_timeout(LONGEST_START).unwrap());
+    while !s.agents.running.as_ref().unwrap().is_finished() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    s.agents.stop_running(1);
+    let next = call(&mut s, &send, "preview_batch", check);
+    assert_ne!(settle(&mut s, &next, LONGEST_START), Err("cancelled by the client".into()));
+}
+
+const LONGEST_START: Duration = Duration::from_secs(150);
 
 #[test]
 fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route() {
@@ -80,12 +94,12 @@ fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_r
         ("execute", json!({ "code": format!("return kelvin.sim.run({{command: '.op', ngspice: {library:?}}})") })),
     ] {
         let answer = call(&mut s, &send, tool, args);
-        let said = settle(&mut s, &answer, MINUTE).unwrap_err();
+        let said = settle(&mut s, &answer, LONGEST_START).unwrap_err();
         assert!(said.contains("only the simulator that Kelvin found"), "{tool}: {said}");
     }
     for (tool, args) in [("query", json!({ "name": "sim.workbook", "args": { "run": true } })), ("sim_workbook", json!({ "run": true }))] {
         let answer = call(&mut s, &send, tool, args);
-        let said = settle(&mut s, &answer, MINUTE).unwrap_err();
+        let said = settle(&mut s, &answer, LONGEST_START).unwrap_err();
         assert!(said.contains("the simulator runs commands and loads libraries"), "{tool}: {said}");
     }
 }
@@ -102,7 +116,7 @@ fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program
         ("execute", json!({ "code": "return kelvin.sim.run({command: '.op', signals: ['V(/out)']}).operating_points", "format": "json", "preview": true })),
     ] {
         let answer = call(&mut s, &send, tool, args);
-        let said = settle(&mut s, &answer, MINUTE).unwrap();
+        let said = settle(&mut s, &answer, LONGEST_START).unwrap();
         assert!(said.contains("V(/out)") && divided(&said), "{tool}: {said}");
     }
     let attack = |name: &str| format!(".op\n.control\nshell echo ran > {}\n.endc", made(name));
@@ -113,7 +127,7 @@ fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program
         ("execute", json!({ "code": format!("return kelvin.sim.run({{command: {:?}}})", attack("made-preview")), "preview": true })),
     ] {
         let answer = call(&mut s, &send, tool, args);
-        drop(settle(&mut s, &answer, MINUTE));
+        drop(settle(&mut s, &answer, LONGEST_START));
     }
     let made: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|file| file.file_name()).filter(|name| name.to_string_lossy().starts_with("made")).collect();
     assert!(made.is_empty(), "{made:?}");
@@ -144,7 +158,7 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
             frame(&mut s);
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(answer.try_recv().is_err(), "{tool} still runs");
+        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "{tool} still runs");
         send.send(Event::Disconnected { session: 1 }).unwrap();
         assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err(), "{tool} ends when its agent leaves");
         send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();

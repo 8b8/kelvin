@@ -164,6 +164,8 @@ struct Loaded {
     command: unsafe extern "C" fn(*mut c_char) -> c_int,
     circ: unsafe extern "C" fn(*mut *mut c_char) -> c_int,
     vec_info: unsafe extern "C" fn(*mut c_char) -> *mut VectorInfo,
+    lock_realloc: Option<unsafe extern "C" fn() -> c_int>,
+    unlock_realloc: Option<unsafe extern "C" fn() -> c_int>,
     input_path: Option<unsafe extern "C" fn(*const c_char) -> c_int>,
     cur_plot: unsafe extern "C" fn() -> *mut c_char,
     all_plots: unsafe extern "C" fn() -> *mut *mut c_char,
@@ -335,6 +337,8 @@ fn load(path: &Path) -> Result<Loaded, SimError> {
         command: symbol!("ngSpice_Command"),
         circ: symbol!("ngSpice_Circ"),
         vec_info: symbol!("ngGet_Vec_Info"),
+        lock_realloc: unsafe { library.get(b"ngSpice_LockRealloc\0") }.ok().map(|symbol| *symbol),
+        unlock_realloc: unsafe { library.get(b"ngSpice_UnlockRealloc\0") }.ok().map(|symbol| *symbol),
         input_path: unsafe { library.get(b"ngCM_Input_Path\0") }.ok().map(|symbol| *symbol),
         cur_plot: symbol!("ngSpice_CurPlot"),
         all_plots: symbol!("ngSpice_AllPlots"),
@@ -370,6 +374,25 @@ fn load(path: &Path) -> Result<Loaded, SimError> {
     Ok(loaded)
 }
 
+struct NgspiceLockRealloc<'a>(&'a Loaded);
+
+impl<'a> NgspiceLockRealloc<'a> {
+    fn new(loaded: &'a Loaded) -> NgspiceLockRealloc<'a> {
+        if let Some(lock) = loaded.lock_realloc {
+            unsafe { lock() };
+        }
+        NgspiceLockRealloc(loaded)
+    }
+}
+
+impl Drop for NgspiceLockRealloc<'_> {
+    fn drop(&mut self) {
+        if let Some(unlock) = self.0.unlock_realloc {
+            unsafe { unlock() };
+        }
+    }
+}
+
 impl Loaded {
     fn ask(&self, command: &str) -> String {
         let before = output().len();
@@ -382,6 +405,7 @@ impl Loaded {
 
     fn vector(&self, plot: &str, name: &str) -> Option<Vector> {
         let wanted = CString::new(format!("{plot}.{name}")).ok()?;
+        let _lock = NgspiceLockRealloc::new(self);
         let info = unsafe { (self.vec_info)(wanted.as_ptr().cast_mut()).as_ref() }?;
         let length = usize::try_from(info.length).unwrap_or(0);
         let data = if !info.real.is_null() {

@@ -336,7 +336,7 @@ impl State {
         if let Ok(views) = running.join() {
             self.agents.views = views;
         }
-        self.agents.running_session = None;
+        self.agents.forget_cancel();
         true
     }
 

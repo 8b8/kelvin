@@ -11,7 +11,7 @@ use super::spawn::{self, Child, Pipes};
 use super::{Gate, REPLY_LIMIT, Request, Tag, receive, send};
 
 const WATCH: Duration = Duration::from_millis(20);
-const START_LIMIT: Duration = Duration::from_secs(60);
+const START_LIMIT: Duration = Duration::from_secs(120);
 const LONGEST_RUN: u64 = 300;
 const GRACE: Duration = Duration::from_secs(15);
 const MEMORY: u64 = 2 << 30;
@@ -51,6 +51,18 @@ fn beside(program: &Path) -> Option<PathBuf> {
 
 fn broken(what: impl std::fmt::Display) -> Stop {
     Stop::Broken(format!("The simulation worker stopped: {what}"))
+}
+
+struct Ending(Option<Child>);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        if let Some(child) = self.0.take()
+            && let Err(error) = std::thread::Builder::new().name("kelvin-sim-end".into()).spawn(move || drop(child))
+        {
+            eprintln!("kelvin: the simulation worker was ended without its own thread: {error}");
+        }
+    }
 }
 
 fn text(body: &[u8]) -> String {
@@ -99,19 +111,25 @@ impl Worker {
     pub fn run_with(&self, request: &Request, mut gate: Gate, variables: &[(String, String)], limits: Limits, cancelled: &dyn Fn() -> bool) -> Result<Value, Stop> {
         let body = serde_json::to_vec(request).map_err(broken)?;
         let library = Ngspice::locate_with(None).map_err(|error| Stop::Broken(error.0))?;
-        let (child, pipes): (Child, Pipes) = spawn::start(&self.program, library.library(), variables, limits.memory).map_err(broken)?;
         let started = Instant::now();
         let (done, answer) = channel();
         let (locked, ready) = channel::<()>();
+        let (born, begun) = channel::<Child>();
+        let (program, variables) = (self.program.clone(), variables.to_vec());
         std::thread::Builder::new()
             .name("kelvin-sim-worker".into())
             .spawn(move || {
-                let result = exchange(pipes, &body, &mut gate, || drop(locked));
+                let result = spawn::start(&program, library.library(), &variables, limits.memory).map_err(broken).and_then(|(child, pipes)| match born.send(child) {
+                    Ok(()) => exchange(pipes, &body, &mut gate, || drop(locked)),
+                    Err(_) => Err(Stop::Cancelled),
+                });
                 drop(done.send((result, gate.note())));
             })
             .map_err(broken)?;
         let mut running_since = None;
+        let mut child = Ending(None);
         let (result, note) = loop {
+            child.0 = child.0.take().or_else(|| begun.try_recv().ok());
             match answer.recv_timeout(WATCH) {
                 Ok(answered) => break answered,
                 Err(RecvTimeoutError::Disconnected) => return Err(broken("its answer could not be read")),
@@ -123,7 +141,7 @@ impl Worker {
             if cancelled() {
                 return Err(Stop::Cancelled);
             }
-            if child.over(limits.memory) {
+            if child.0.as_ref().is_some_and(|child| child.over(limits.memory)) {
                 return Err(broken(format!("it used more than {} MB of memory", limits.memory >> 20)));
             }
             let (since, most) = running_since.map_or((started, START_LIMIT), |since| (since, limits.wall));
@@ -131,10 +149,13 @@ impl Worker {
                 return Err(broken(format!("it did not finish within {} s", most.as_secs())));
             }
         };
-        child.kill();
-        let result = match result {
-            Err(Stop::Broken(_)) if child.hit_memory(limits.memory) => Err(broken(format!("it used more than {} MB of memory", limits.memory >> 20))),
-            other => other,
+        child.0 = child.0.take().or_else(|| begun.try_recv().ok());
+        let result = match (result, &child.0) {
+            (Err(Stop::Broken(why)), Some(child)) => {
+                child.kill();
+                Err(if child.hit_memory(limits.memory) { broken(format!("it used more than {} MB of memory", limits.memory >> 20)) } else { Stop::Broken(why) })
+            }
+            (other, _) => other,
         };
         match result {
             Err(Stop::Failed(Value::Object(mut fields))) => {
