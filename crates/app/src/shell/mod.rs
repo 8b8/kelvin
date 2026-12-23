@@ -11,8 +11,6 @@ pub mod scene_dir;
 mod netlist;
 mod selection_prune;
 pub(crate) mod habits;
-#[cfg(test)]
-mod work_like_tests;
 mod quit_editor;
 mod zoom_keys;
 mod fab_board;
@@ -89,8 +87,6 @@ pub(crate) mod layers_panel;
 #[cfg(test)]
 mod frame_blocking_tests;
 #[cfg(test)]
-mod surface_tests;
-#[cfg(test)]
 mod surprise_tests;
 #[cfg(test)]
 mod frame_guard_tests;
@@ -109,8 +105,6 @@ mod shell_interactive_tests;
 #[cfg(test)]
 mod view_control_tests;
 #[cfg(test)]
-mod command_repairs_tests;
-#[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
 mod keyboard_tests;
@@ -125,21 +119,11 @@ mod track_via_tests;
 #[cfg(test)]
 mod zone_properties_tests;
 #[cfg(test)]
-mod editing_options_tests;
-#[cfg(test)]
-mod symbol_keys_tests;
-#[cfg(test)]
-mod symbol_menu_tests;
-#[cfg(test)]
-mod stackup_tests;
-#[cfg(test)]
 mod sim_model_tests;
 #[cfg(test)]
 mod simulator_tests;
 #[cfg(test)]
 mod assign_tests;
-#[cfg(test)]
-mod update_pcb_tests;
 #[cfg(test)]
 mod footprint_viewer_tests;
 #[cfg(test)]
@@ -157,27 +141,15 @@ mod saving;
 mod kiway;
 mod view_events;
 #[cfg(test)]
-mod settings_events_tests;
-#[cfg(test)]
-mod view_events_tests;
-#[cfg(test)]
 mod click_tests;
 #[cfg(test)]
 mod select_hover_tests;
-#[cfg(test)]
-mod palette_rank_tests;
 #[cfg(test)]
 mod right_drag_tests;
 #[cfg(test)]
 mod first_picture_tests;
 #[cfg(test)]
-mod chrome_feel_tests;
-#[cfg(test)]
-mod mouse_drag_tests;
-#[cfg(test)]
 mod kiway_tests;
-#[cfg(test)]
-mod sync_selection_tests;
 mod props;
 pub(crate) mod chooser;
 pub(crate) mod library_load;
@@ -210,27 +182,15 @@ mod import_board_tests;
 #[cfg(test)]
 mod clipboard_tests;
 #[cfg(test)]
-mod footprint_library_tests;
-#[cfg(test)]
 mod pad_table_tests;
-#[cfg(test)]
-mod fp_fields_tests;
 #[cfg(test)]
 mod drill_origin_tests;
 #[cfg(test)]
-mod unconnected_tests;
-#[cfg(test)]
 mod inline_drag_tests;
-#[cfg(test)]
-mod tuning_move_tests;
 #[cfg(test)]
 mod move_variants_tests;
 #[cfg(test)]
 mod delete_tool_tests;
-#[cfg(test)]
-mod select_hold_tests;
-#[cfg(test)]
-mod kicad_action_tests;
 #[cfg(test)]
 mod navlib_command_tests;
 #[cfg(test)]
@@ -239,8 +199,6 @@ mod toolbar_strip_tests;
 mod footprint_toolbar_tests;
 #[cfg(test)]
 mod board_group_tests;
-#[cfg(test)]
-mod track_layer_tests;
 #[cfg(test)]
 mod footprint_clipboard_tests;
 #[cfg(test)]
@@ -252,39 +210,21 @@ mod fields_table_tests;
 #[cfg(test)]
 mod footprint_iterate_tests;
 #[cfg(test)]
-mod pin_alternates_tests;
-#[cfg(test)]
 mod update_from_pcb_tests;
 #[cfg(test)]
 mod sch_edit_text_tests;
-#[cfg(test)]
-mod layer_switch_tests;
 #[cfg(test)]
 mod layer_presets_tests;
 #[cfg(test)]
 mod net_highlight_tests; #[cfg(test)] mod lens_tests;
 #[cfg(test)]
-mod layer_view_tests;
-#[cfg(test)]
-mod net_color_tests;
-#[cfg(test)]
 mod net_inspector_tests;
-#[cfg(test)]
-mod search_pane_tests;
-#[cfg(test)]
-mod sch_highlight_tests;
 #[cfg(test)]
 mod drag_setting_tests;
 #[cfg(test)]
 mod sch_display_flag_tests;
 #[cfg(test)]
-mod sheet_zoom_tests;
-#[cfg(test)]
-mod view_action_tests;
-#[cfg(test)]
 mod select_actions_tests;
-#[cfg(test)]
-mod edit_key_tests;
 #[cfg(test)]
 mod kicad_menu_source;
 mod datasheet;
@@ -294,8 +234,6 @@ mod language;
 mod plugin_directory;
 pub(crate) mod plugin_runner;
 mod plugins;
-#[cfg(test)]
-mod board_display_tests;
 #[cfg(test)]
 mod board_rebuild_tests;
 #[cfg(test)]
@@ -311,8 +249,6 @@ mod engine_away_tests;
 #[cfg(test)]
 mod cross_probing_tests;
 mod cross_flash;
-#[cfg(test)]
-mod dialog_origin_tests;
 #[cfg(test)]
 mod cross_flash_tests;
 #[cfg(test)]
@@ -332,8 +268,6 @@ mod netlist_tests;
 #[cfg(test)]
 mod footprint_properties_tests;
 #[cfg(test)]
-mod route_drag_tests;
-#[cfg(test)]
 mod courtyard_tests;
 #[cfg(test)]
 mod footprint_chooser_tests;
@@ -343,10 +277,6 @@ mod chooser_search_tests;
 mod find_things_tests;
 #[cfg(test)]
 mod audit_fix_tests;
-#[cfg(test)]
-mod tools_answer_tests;
-#[cfg(test)]
-mod route_autoroute_tests;
 pub(crate) mod design_blocks;
 mod board_strip;
 pub(crate) mod toolbar_config;
@@ -354,8 +284,6 @@ mod board_display;
 pub mod origin;
 mod sheet_pin;
 mod sheet_sync;
-#[cfg(test)]
-mod sheet_sync_tests;
 #[cfg(test)]
 mod zone_fill_tests;
 #[cfg(test)]

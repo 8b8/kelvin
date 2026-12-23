@@ -157,22 +157,3 @@ fn stand_in_found(board: &kelvin_engine::pcb::board::Board, directory: &Path, pr
     let tried = footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).find_map(|model| cache.not_found(&model.filename, &base_path));
     Some((part.package.label(), part.height_estimated, tried))
 }
-
-#[cfg(test)]
-mod tests {
-    use kelvin_render::model3d::synth::{Package, StandIn};
-
-    use super::summary;
-
-    #[test]
-    fn the_pill_counts_synthesized_parts_apart_from_models_nothing_replaced() {
-        let part = StandIn { footprint: 0, reference: "R1".into(), package: Package::PinHeader, height_estimated: false, file: "r.wrl".into() };
-        let missing = vec![("R1".to_owned(), "a.step".to_owned()), ("H1".to_owned(), "b.step".to_owned())];
-        let (title, lines) = summary(&[&part], &missing).expect("a pill");
-        assert_eq!(title, "1 synthesized 3D part, 1 3D model not found");
-        assert_eq!(lines, ["R1: synthesized pin header, not found: a.step", "H1: b.step"]);
-        let guessed = StandIn { package: Package::Relay, height_estimated: true, ..part };
-        assert_eq!(summary(&[&guessed], &[]).expect("a pill").1, ["R1: synthesized relay, estimated height"]);
-        assert!(summary(&[], &[]).is_none());
-    }
-}

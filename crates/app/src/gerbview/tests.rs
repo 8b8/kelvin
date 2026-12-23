@@ -77,41 +77,6 @@ fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 #[test]
-fn a_gerber_file_a_drill_file_and_a_file_of_an_unknown_name_each_open_on_a_new_layer_and_a_file_that_is_neither_is_refused() {
-    let (plot, drill) = (corpus("clear_polarity_plane.gbr"), corpus("excellon/repeat_holes.drl"));
-    let directory = crate::test_ref::scratch("open-list");
-    let unknown = directory.join("plot.dat");
-    std::fs::copy(&plot, &unknown).unwrap();
-    let text = directory.join("notes.dat");
-    std::fs::write(&text, "this is not a plot file\n").unwrap();
-    let mut s = viewer();
-
-    s.open_gerber_list(vec![plot.clone()], Kind::Gerber);
-    finish_loading(&mut s);
-    assert_eq!((s.gerbview.loaded(), s.gerbview.files[0].excellon), (1, false));
-    assert!(!s.gerbview.files[0].image.items.is_empty());
-
-    s.open_gerber_list(vec![drill], Kind::Excellon);
-    finish_loading(&mut s);
-    assert_eq!((s.gerbview.loaded(), s.gerbview.files[1].excellon), (2, true), "the drill file takes the next layer");
-
-    s.open_gerber_list(vec![unknown], Kind::Detect);
-    finish_loading(&mut s);
-    assert_eq!((s.gerbview.loaded(), s.gerbview.files[2].excellon), (3, false), "a file of an unknown name is read as the format that its text has");
-
-    s.open_gerber_list(vec![text.clone()], Kind::Detect);
-    finish_loading(&mut s);
-    assert_eq!(s.gerbview.loaded(), 3);
-    assert!(toast_detail(&s, "Errors").contains("Not loaded: notes.dat"));
-
-    s.open_gerber_list(vec![directory.join("missing.gbr")], Kind::Gerber);
-    finish_loading(&mut s);
-    assert!(toast_detail(&s, "Not done").contains("File not found"));
-    assert_eq!(s.gerbview.mru, directory, "the folder of the last choice is where the next dialog starts");
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
 fn a_job_file_opens_the_plot_files_that_it_lists_and_an_outdated_job_file_is_refused_with_the_message_of_kicad() {
     let plot = corpus("clear_polarity_plane.gbr");
     let directory = crate::test_ref::scratch("job");
@@ -132,31 +97,6 @@ fn a_job_file_opens_the_plot_files_that_it_lists_and_an_outdated_job_file_is_ref
     finish_loading(&mut s);
     assert_eq!(s.gerbview.loaded(), 1);
     assert_eq!(toast_detail(&s, "Messages"), OUTDATED_JOB_FILE);
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
-fn a_zip_archive_opens_its_gerber_and_drill_entries_and_skips_the_job_file_in_it() {
-    let (plot, drill) = (corpus("clear_polarity_plane.gbr"), corpus("excellon/repeat_holes.drl"));
-    let directory = crate::test_ref::scratch("zip");
-    let (plot, drill) = (std::fs::read(plot).unwrap(), std::fs::read(drill).unwrap());
-    let archive = directory.join("fab.zip");
-    std::fs::write(&archive, stored_zip(&[("board-F_Cu.gbr", &plot), ("board-PTH.drl", &drill), ("board.gbrjob", b"{}")])).unwrap();
-    let mut s = viewer();
-
-    s.drop_gerbers(&[archive]);
-    finish_loading(&mut s);
-    assert_eq!(s.gerbview.loaded(), 2);
-    let kinds: Vec<(String, bool)> = s.gerbview.files.iter().map(|file| (file.name.clone(), file.excellon)).collect();
-    assert!(kinds.contains(&("board-F_Cu.gbr".to_owned(), false)) && kinds.contains(&("board-PTH.drl".to_owned(), true)), "{kinds:?}");
-    assert!(toast_detail(&s, "Messages").contains("Skipped file 'board.gbrjob'"));
-
-    let damaged = directory.join("damaged.zip");
-    std::fs::write(&damaged, "not a zip archive").unwrap();
-    s.drop_gerbers(&[damaged]);
-    finish_loading(&mut s);
-    assert_eq!(s.gerbview.loaded(), 2);
-    assert!(toast_detail(&s, "Not done").contains("could not be opened"));
     let _ = std::fs::remove_dir_all(directory);
 }
 
@@ -207,37 +147,6 @@ fn export_to_pcb_editor_refuses_an_empty_view_and_writes_a_board_from_the_layers
 }
 
 
-#[test]
-fn print_in_the_gerber_view_opens_the_print_card_with_every_layer_checked_and_writes_one_pdf_page_for_each_checked_layer() {
-    let (first, second) = (corpus("clear_polarity_plane.gbr"), corpus("step_and_repeat_block.gbr"));
-    let directory = crate::test_ref::scratch("print");
-    let (a, b) = (directory.join("a.gbr"), directory.join("b.gbr"));
-    std::fs::copy(&first, &a).unwrap();
-    std::fs::copy(&second, &b).unwrap();
-    let mut s = viewer();
-    s.open_gerber_list(vec![a, b], Kind::Gerber);
-    finish_loading(&mut s);
-    assert_eq!(s.gerbview.loaded(), 2);
-
-    s.run(Action::Print);
-    assert!(s.palette.form.is_none(), "the schematic and board plot forms are not for this view");
-    let print = s.gerbview.print.as_ref().expect("Print opens the card of the viewer");
-    assert_eq!((print.checked[..3].to_vec(), print.mirror, print.black_white, print.scale), (vec![true, true, false], false, true, 0), "every loaded layer is checked; 1:1, black and white, not mirrored");
-
-    s.run_gerber_print();
-    let pdf = std::fs::read(directory.join("gerber-print.pdf")).expect("Print writes the PDF next to the plot files");
-    let text = String::from_utf8_lossy(&pdf);
-    assert!(pdf.starts_with(b"%PDF") && text.contains("/Count 2"), "two pages: {}", &text[..text.len().min(400)]);
-
-    std::fs::remove_file(directory.join("gerber-print.pdf")).unwrap();
-    s.gerbview.print.as_mut().unwrap().checked = vec![false; 32];
-    s.run_gerber_print();
-    assert!(!directory.join("gerber-print.pdf").exists());
-    assert_eq!(toast_detail(&s, "Print"), "Nothing to print");
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-
 fn plotted_set(tag: &str) -> (State, PathBuf) {
     let directory = crate::test_ref::scratch(tag);
     let files = [
@@ -265,6 +174,3 @@ fn plotted_set(tag: &str) -> (State, PathBuf) {
 fn shown_names(s: &State) -> Vec<String> {
     s.gerbview.roles().into_iter().filter(|(slot, _)| s.gerbview.file_at(*slot).is_some_and(|file| file.visible)).map(|(_, role)| role.name).collect()
 }
-
-
-

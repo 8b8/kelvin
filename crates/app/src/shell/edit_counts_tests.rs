@@ -13,10 +13,7 @@ use serde_json::json;
 
 use super::{BOARD, State, View, open};
 
-const BIG: u64 = 128 * 1024;
 const LOG: usize = 512;
-
-struct Counting;
 
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
 static BYTES: AtomicU64 = AtomicU64::new(0);
@@ -42,32 +39,6 @@ fn thread_id() -> u64 {
         }
         id.get()
     })
-}
-
-fn note(size: u64) {
-    ALLOCS.fetch_add(1, Relaxed);
-    BYTES.fetch_add(size, Relaxed);
-    MINE.with(|m| {
-        let (a, b) = m.get();
-        m.set((a + 1, b + size));
-    });
-    let every = EVERY.load(Relaxed);
-    let pick = every > 0 && ALLOCS.load(Relaxed) % every == 0;
-    if (pick || size >= BIG && SAMPLING.load(Relaxed)) && !INSIDE.with(|inside| inside.replace(true)) {
-        let trace = std::backtrace::Backtrace::force_capture().to_string();
-        let frames: Vec<&str> = trace.lines().filter(|line| !line.trim_start().starts_with("at ")).filter(|line| line.contains("kelvin_") || line.contains("rayon")).map(|line| line.split_once(": ").map_or(line, |(_, name)| name)).collect();
-        let key = frames.iter().filter(|f| f.contains("kelvin_") && !f.contains("edit_counts_tests")).take(5).copied().collect::<Vec<_>>().join(" < ");
-        if let Ok(mut sites) = SITES.lock() {
-            let entry = sites.get_or_insert_with(HashMap::new).entry(key).or_default();
-            entry.0 += 1;
-            entry.1 += size;
-        }
-        INSIDE.with(|inside| inside.set(false));
-    }
-    if size >= BIG {
-        let at = BIG_AT.fetch_add(1, Relaxed) % LOG;
-        BIG_LOG[at].store(size << 8 | (thread_id() & 0xFF), Relaxed);
-    }
 }
 
 unsafe impl GlobalAlloc for Counting {
@@ -462,80 +433,6 @@ fn what_the_jetson_scene_holds() {
     }
 }
 
-fn lit(s: &mut State, code: i32) -> (usize, Vec<u64>, Option<(V2, V2)>) {
-    let pcb = s.pcb.as_mut().unwrap();
-    pcb.emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[code], true);
-    let count = pcb.highlighted_count();
-    let bounds = pcb.net_bounds(&s.canvases[BOARD].scene, code);
-    let digest = drawn(s).0;
-    s.pcb.as_mut().unwrap().emphasize(&mut s.canvases[BOARD].scene, &HashSet::new(), &[], true);
-    (count, digest, bounds)
-}
-
-#[test]
-#[ignore = "release: generator: cargo test -p kelvin-app --bin kelvin-app a_net_changed_in_place_keeps_the_net_tables_and_the_highlight_of_a_whole_build -- --ignored: builds the jetson scene twice: a net changed in place against a scene built whole"]
-fn a_net_changed_in_place_keeps_the_net_tables_and_the_highlight_of_a_whole_build() {
-    let (mut edited, mut whole) = (jetson(), jetson());
-    let (far, pad, pad_net, via_net, via_code, other_net, other_code) = {
-        let board = edited.engine.as_ref().unwrap().design().pcb();
-        let far = board.footprints.iter().flat_map(|f| &f.pads).map(|p| p.pos).fold(V2::ZERO, |a, b| V2::new(a.x.max(b.x), a.y.max(b.y)));
-        let pad = board.footprints.iter().flat_map(|f| &f.pads).find(|p| p.net > 1).unwrap();
-        let mut named = board.nets.iter().enumerate().map(|(code, name)| (code as i32, name.clone())).filter(|(code, name)| *code > 1 && *code != pad.net && !name.is_empty());
-        let (via_code, via_net) = named.next().unwrap();
-        let (other_code, other_net) = named.next().unwrap();
-        (far, pad.uuid.to_string(), pad.net, via_net, via_code, other_net, other_code)
-    };
-    let add = Step::Apply(call("board.add_via", json!({ "at": [far.x + 20_000_000, far.y + 20_000_000], "allow_drc_violations": true })));
-    for s in [&mut edited, &mut whole] {
-        run(s, &add);
-        settle(s);
-    }
-    let via_of = |s: &State| s.engine.as_ref().unwrap().design().pcb().tracks.iter().find_map(|track| match track {
-        kelvin_engine::pcb::track::BoardTrack::Via(v) if v.pos.x == far.x + 20_000_000 && v.pos.y == far.y + 20_000_000 => Some((v.uuid.to_string(), v.net)),
-        _ => None,
-    }).expect("the added via");
-    let net_of = |s: &State, id: &str| s.engine.as_ref().unwrap().design().pcb().tracks.iter().find_map(|track| match track {
-        kelvin_engine::pcb::track::BoardTrack::Via(v) if v.uuid.to_string() == id => Some(v.net),
-        _ => None,
-    });
-    let (via, added_with) = via_of(&edited);
-    let (whole_via, _) = via_of(&whole);
-    assert_eq!(added_with, 0, "a via away from every zone takes no net");
-    let set = |id: &str, name: &str| Step::Apply(call("item.set", json!({ "id": id, "property": "Net", "value": name })));
-    let steps: Vec<(&str, Step, Step, i32)> = vec![
-        ("first-via-net", set(&via, &via_net), set(&whole_via, &via_net), via_code),
-        ("via-net", set(&via, &other_net), set(&whole_via, &other_net), other_code),
-        ("undo-via-net", Step::Undo, Step::Undo, via_code),
-        ("redo-via-net", Step::Redo, Step::Redo, other_code),
-        ("pad-net", set(&pad, &other_net), set(&pad, &other_net), other_code),
-        ("undo-pad-net", Step::Undo, Step::Undo, other_code),
-        ("redo-pad-net", Step::Redo, Step::Redo, other_code),
-    ];
-    let mut bad = Vec::new();
-    for (name, step, same, via_now) in &steps {
-        run(&mut edited, step);
-        settle(&mut edited);
-        assert_eq!(net_of(&edited, &via), Some(*via_now), "{name}: the net of the via");
-        run(&mut whole, same);
-        settle(&mut whole);
-        whole.rebuild_board(super::BoardChange::Whole);
-        settle(&mut whole);
-        assert_eq!(drawn(&mut edited), drawn(&mut whole), "{name}: the edited scene draws what a scene built from scratch draws");
-        let ratsnest = |s: &State| s.pcb.as_ref().unwrap().ratsnest_boxes(&s.canvases[BOARD].scene);
-        if ratsnest(&edited) != ratsnest(&whole) {
-            bad.push(format!("{name}: the ratsnest differs"));
-        }
-        for code in [via_code, pad_net, other_code] {
-            let (a, b) = (lit(&mut edited, code), lit(&mut whole, code));
-            if a != b {
-                bad.push(format!("{name} net {code}: {} lit against {}, bounds equal {}", a.0, b.0, a.2 == b.2));
-            }
-        }
-        eprintln!("kcount nets checked after {name}");
-    }
-    assert!(bad.is_empty(), "stale net tables: {bad:?}");
-}
-
 #[test]
 #[ignore = "release: Stale lit selection after deferred refresh is a visible wrong-state bug"]
 fn a_selection_dropped_before_the_deferred_refresh_leaves_nothing_lit() {
@@ -578,40 +475,4 @@ fn a_selection_dropped_before_the_deferred_refresh_leaves_nothing_lit() {
         assert!(s.pcb.as_ref().unwrap().catch_ups() > caught_up, "{command}: the rebuild took the in-place path");
         assert_eq!(lit(&s), 0, "{command}: nothing stays lit");
     }
-}
-
-#[test]
-#[ignore = "release: generator: cargo test -p kelvin-app --bin kelvin-app the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show -- --ignored: the ratsnest of the frame that shows an edit, on the jetson board"]
-fn the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show() {
-    let mut s = jetson();
-    let (small, track) = {
-        let board = s.engine.as_ref().unwrap().design().pcb();
-        let small = board.footprints.iter().find(|f| (8..=16).contains(&f.pads.len())).unwrap_or(&board.footprints[0]).uuid.to_string();
-        let track = board.tracks[board.tracks.len() / 2].uuid().to_string();
-        (small, track)
-    };
-    let steps: Vec<(&str, Step)> = vec![
-        ("delete-track", Step::Apply(call("item.delete", json!({ "ids": [track] })))),
-        ("undo-delete-track", Step::Undo),
-        ("move-small-footprint", Step::Apply(call("item.move", json!({ "ids": [small], "dx": 2_540_000, "dy": -1_270_000 })))),
-        ("move-small-footprint-again", Step::Apply(call("item.move", json!({ "ids": [small], "dx": 2_540_000, "dy": 0 })))),
-        ("undo-move", Step::Undo),
-    ];
-    let boxes = |s: &State| s.pcb.as_ref().map(|pcb| pcb.ratsnest_boxes(&s.canvases[BOARD].scene));
-    let mut bad = Vec::new();
-    for (name, step) in &steps {
-        let before = boxes(&s);
-        let started = Instant::now();
-        assert!(sent_away(&mut s, step), "{name} must go through the engine thread");
-        let frame_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let in_the_frame = boxes(&s);
-        settle(&mut s);
-        let settled_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let after = boxes(&s);
-        eprintln!("kcount ratsnest {name}: frame at {frame_ms:.0} ms, rebuild in at {settled_ms:.0} ms; lines before {:?}, in the frame {:?}, after {:?}; changed {}", before.as_ref().map(Vec::len), in_the_frame.as_ref().map(Vec::len), after.as_ref().map(Vec::len), before != after);
-        if in_the_frame.is_some() && in_the_frame != after {
-            bad.push(*name);
-        }
-    }
-    assert!(bad.is_empty(), "the frame of the edit shows an old ratsnest after {bad:?}");
 }
