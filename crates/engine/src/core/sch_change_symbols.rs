@@ -230,7 +230,7 @@ fn ref_des_number(reference: &str) -> i32 {
     reference.find(|c: char| c.is_ascii_digit()).and_then(|first| reference[first..].parse::<i32>().ok()).unwrap_or(-1)
 }
 
-fn set_attributes(field: &mut Field, source: &Field) {
+pub(super) fn set_attributes(field: &mut Field, source: &Field) {
     let text = std::mem::take(&mut field.text.text);
     let hyperlink = std::mem::take(&mut field.text.hyperlink);
     field.text = source.text.clone();

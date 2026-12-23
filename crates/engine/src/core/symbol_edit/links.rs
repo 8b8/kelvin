@@ -24,6 +24,7 @@ use super::super::commit::Commit;
 use super::super::design::{Design, DocId, Item};
 use super::super::queries::QueryDef;
 use super::super::sch_change_symbols::append_lib_symbol;
+use super::super::sch_create::{add_user_field, index_of_field};
 use super::super::{CommandError, Engine};
 use super::export::library_symbol;
 
@@ -148,25 +149,15 @@ fn symbol_library_links(engine: &Engine, _args: &Args) -> Result<Value, CommandE
 fn reset_other_fields(symbol: &mut Symbol, lib: &LibSymbol) {
     let position = symbol.position;
     for lib_field in lib.ordered_fields() {
-        let index = if lib_field.id.is_mandatory() {
-            symbol.fields.iter().position(|field| field.id == lib_field.id)
-        } else {
-            symbol.field_by_name(&lib_field.display_name())
-        };
-        let index = match index {
+        let index = match index_of_field(symbol, lib_field) {
             Some(index) => index,
             None if lib_field.id.is_mandatory() => continue,
             None => {
-                let ordinal = symbol.next_field_ordinal();
-                let mut field = Field::new(FieldId::User, &lib_field.display_name(), ordinal);
-                let (id, name, ordinal) = (field.id, field.name.clone(), field.ordinal);
-                field = lib_field.clone();
-                field.id = id;
-                field.name = name;
-                field.ordinal = ordinal;
+                let index = add_user_field(symbol, lib_field);
+                let field = &mut symbol.fields[index];
+                *field = Field { id: field.id, name: field.name.clone(), ordinal: field.ordinal, ..lib_field.clone() };
                 field.text.pos = position + lib_field.text.pos;
-                symbol.fields.push(field);
-                symbol.fields.len() - 1
+                index
             }
         };
         let field = &mut symbol.fields[index];

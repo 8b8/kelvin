@@ -6,7 +6,7 @@ use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::sch::annotate::{set_ref, symbol_ref};
 use crate::sch::common::{KiidPath, unescape_string};
-use crate::sch::field::{Field, FieldId};
+use crate::sch::field::FieldId;
 use crate::sch::lib_symbol::{LibItem, LibSymbol, SymbolLib};
 use crate::sch::screen::SchItem;
 use crate::sch::symbol::{Symbol, Transform};
@@ -17,8 +17,8 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{DocId, Item};
-use super::sch_change_symbols::append_lib_symbol;
-use super::sch_create::{read_back, sheet_paths};
+use super::sch_change_symbols::{append_lib_symbol, set_attributes};
+use super::sch_create::{add_user_field, index_of_field, read_back, sheet_paths};
 use super::{CommandError, Engine};
 
 pub(super) const SYMBOL_UPDATE_FROM_EDITOR: CommandDef = CommandDef {
@@ -71,23 +71,10 @@ impl Engine {
     }
 }
 
-fn set_attributes(field: &mut Field, source: &Field) {
-    let text = std::mem::take(&mut field.text.text);
-    let hyperlink = std::mem::take(&mut field.text.hyperlink);
-    field.text = source.text.clone();
-    field.text.text = text;
-    field.text.hyperlink = hyperlink;
-}
-
 fn update_fields(symbol: &mut Symbol, lib: &LibSymbol, current: Option<&KiidPath>) {
     let position = symbol.position;
     for lib_field in lib.ordered_fields() {
-        let index = if lib_field.id.is_mandatory() { symbol.fields.iter().position(|field| field.id == lib_field.id) } else { symbol.field_by_name(&lib_field.display_name()) };
-        let index = index.unwrap_or_else(|| {
-            let field = Field::new(FieldId::User, &lib_field.display_name(), symbol.next_field_ordinal());
-            symbol.fields.push(field);
-            symbol.fields.len() - 1
-        });
+        let index = index_of_field(symbol, lib_field).unwrap_or_else(|| add_user_field(symbol, lib_field));
         let field = &mut symbol.fields[index];
         field.private = lib_field.private;
         set_attributes(field, lib_field);

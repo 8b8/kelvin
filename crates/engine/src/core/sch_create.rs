@@ -456,6 +456,15 @@ pub(super) fn orientation(angle: i64, mirror: &str) -> i32 {
         }
 }
 
+pub(super) fn index_of_field(symbol: &Symbol, lib_field: &Field) -> Option<usize> {
+    if lib_field.id.is_mandatory() { symbol.fields.iter().position(|field| field.id == lib_field.id) } else { symbol.field_by_name(&lib_field.display_name()) }
+}
+
+pub(super) fn add_user_field(symbol: &mut Symbol, lib_field: &Field) -> usize {
+    symbol.fields.push(Field::new(FieldId::User, &lib_field.display_name(), symbol.next_field_ordinal()));
+    symbol.fields.len() - 1
+}
+
 pub(super) fn new_symbol(lib: &LibSymbol, lib_id: &LibId, position: V2, unit: i32, body_style: i32) -> Symbol {
     let mut symbol = Symbol::new();
     symbol.lib_id = lib_id.clone();
@@ -466,26 +475,10 @@ pub(super) fn new_symbol(lib: &LibSymbol, lib_id: &LibId, position: V2, unit: i3
         field.text.pos = position;
     }
     for lib_field in lib.ordered_fields() {
-        let index = if lib_field.id.is_mandatory() {
-            symbol.fields.iter().position(|field| field.id == lib_field.id)
-        } else {
-            symbol.field_by_name(&lib_field.display_name())
-        };
-        let index = match index {
-            Some(index) => index,
-            None => {
-                let ordinal = symbol.next_field_ordinal();
-                symbol.fields.push(Field::new(FieldId::User, &lib_field.display_name(), ordinal));
-                symbol.fields.len() - 1
-            }
-        };
+        let index = index_of_field(&symbol, lib_field).unwrap_or_else(|| add_user_field(&mut symbol, lib_field));
         let field = &mut symbol.fields[index];
-        let text = field.text.text.clone();
-        let (id, name, ordinal) = (field.id, field.name.clone(), field.ordinal);
-        *field = lib_field.clone();
-        field.id = id;
-        field.name = name;
-        field.ordinal = ordinal;
+        let text = std::mem::take(&mut field.text.text);
+        *field = Field { id: field.id, name: field.name.clone(), ordinal: field.ordinal, ..lib_field.clone() };
         field.text.text = text;
         field.text.pos = position + lib_field.text.pos;
         field.set_text(&lib_field.text.text);
