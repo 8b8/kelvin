@@ -102,6 +102,10 @@ fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_r
         let said = settle(&mut s, &answer, LONGEST_START).unwrap_err();
         assert!(said.contains("not allowed in a script"), "{name}: {said}");
     }
+    s.ui.view = crate::shell::View::Board3d;
+    let answer = call(&mut s, &agent, "execute", json!({ "code": "return kelvin.sim.run({command: '.op'})" }));
+    let said = settle(&mut s, &answer, LONGEST_START).unwrap_err();
+    assert!(said.contains("open the board or the schematic"), "{said}");
 }
 
 #[test]

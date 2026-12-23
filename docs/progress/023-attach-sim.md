@@ -44,7 +44,7 @@ In 0.2.2 `kelvin.sim.run` in an attached script ran ngspice inside the editor. I
 
 Found on the way: a cancel that came after an answer stopped the next call of the same agent (`forget_cancel`; `contract_an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call`).
 
-## Review 2 (`~/kelvin-build/023/attach-review/review-2.md`, of 8200024be9): what changed
+## Review 2 (points 1 and 2 are replaced by the section "Review 3"; `~/kelvin-build/023/attach-review/review-2.md`, of 8200024be9): what changed
 
 `023-preview-level` (f47aa546ca) is merged in: `policy::Caller::Attached` now selects both the agent's level and the worker, for the main and the preview script. `confine_simulation` is gone.
 
@@ -83,11 +83,47 @@ Two places where the code asks for something else than the brief: an owner that 
 
 What reads it: `agent_call` before it begins, `agent_away`, the script clock, `Runner::going`, the worker's loop. `settle_ended` answers what waits in a tab (queue, proposal, test). It runs at each poll and at once after `retire`.
 
-What goes: `Event::Cancel`, `Agents::{cancelled, running_session, project, denied, stopped_runs, levels}`, `forget_cancel`, `stop_running`, `agent_cancel`, `Token::{turned_away, refusing}`, `practice.rs`, the default level of an unknown session, the greeting in the queue of a busy tab.
+What went: `Event::Cancel`, `Agents::{cancelled, running_session, project, denied, stopped_runs, levels}`, `forget_cancel`, `stop_running`, `agent_cancel`, `Token::{turned_away, refusing}`, `practice.rs`, the default level of an unknown session, the greeting in the queue of a busy tab.
+
+### Built, and where each route reads its owner
+
+"The owner" is the `Owner` that the socket thread made. `reply` is the `Answer` of the call: it carries the owner's `Ending`. Each stop is set by the socket thread or by `retire`, so no row needs a poll of the window to end the work. The window's poll only delivers the answer.
+
+| Route (table of review 3) | Owner that it carries | Where it reads the stop |
+| --- | --- | --- |
+| `sim_run`, `sim_signals`, `sim_trace`, `query` with those names, the remote `do` plan | level: `access_of` from `Owners::get(session)`, refused without an owner; stop: `reply` in `agent_simulates` and `agent_away` | `agent_call` before it begins; the worker's wait loop through the closure `reply.ended()`; once more before the answer is sent |
+| remote `do` code, plan, setup, preview; `execute` | the same level; `Script::stop` = `reply.ending.stopper()` | the script clock (`Clock::stopped`), so the interrupt of the script, each host call and the worker's wait loop, also on the engine's own thread; `plugin_ended` drops a parked change of an ended call |
+| plugin run, preview, approved file call | the same; `Runner::stopped_by` | as above; `settle_proposal` calls `settle_ended` first, so an accepted card of an ended call does nothing |
+| plugin test, main and preview script | `Runner::stopped_by`; `Testing` holds the `Answer` | `Runner::going` before each phase, the script clock in it; a parked tab hands its finished tests over in `workspace::poll` |
+| nested JavaScript plugin | `clock.owner()` of the outer script | its own clock. Source evidence; no test nests one |
+| workbook, lookup, the nine other queries, `kelvin.query`, `observe` | refused before any work; `observe` carries `reply` | `agent_away` between two of its calls |
+| model and tuner edits, bounded exports | `reply` of `propose` or `agent_step`; no simulator | `settle_ended` before a proposal is applied |
+| CLI queue, batch, detached `do` | the owner of the one connection | the bridge closes the connection when its client is gone (stdin ends, stdin or stdout fails), and that is a disconnect |
+| reconnect and resend | a new owner with the same hello, so the same level | `attempt` and `reconnect` send nothing after a cancel or after the client is gone |
+| panel, panel preview, CLI plugins, server without `--attach`, simulator window | none: the user's own | unchanged |
+
+Stop the agent, AI off, the tour and a closed project call `retire_agents` before a session, a process or the listener goes.
+
+- **3D.** `kelvin.sim.run` of an attached script is refused in a view whose steps run on the window's thread (`Session::may_wait`). Refusing is the smaller of the two choices: the engine goes to its own thread only for the board and the schematic. The reply says to open one of them. The three queries work in each view.
+- **Bridge.** `Recover::client_gone` (`crates/cli/src/mcp.rs`, `session/remote.rs`). Piped input without `--attach` is still answered to its end. With `--attach` stdin must stay open until the reply; `xtask/src/bench_agent/app/transport.rs` gave a file as stdin and now holds a pipe.
+- **Deadline.** `docs/ax/mcp.md` promises a time for the worker's answer only.
+- **Found on the way, from this branch.** `drive` has looked at its stop every 100 ms since review 2, and a script that ran out of time could lose the half second in which it says why (`endless_scripts_and_memory_hogs_are_stopped` failed 6 of 7 on Linux). `Clock::over_by` gives the half second back in every mode of polling; 25 of 25 pass.
+- **Seen, not changed.** A script whose call lands in a parked tab makes no step until that tab is shown, as on `main`. It can be stopped there. `sessions` and the cards are still brought up to date by the poll: they are display only.
+
+### Broken by hand, each seen to fail
+
+| Changed line | Failing test |
+| --- | --- |
+| `access_of` and `level_of` ignore the owner's level | `an_agent_that_greets_a_busy_tab_…`, `closing_a_tab_keeps_the_level_…` |
+| AI off does not retire | `stop_ai_off_and_the_tour_…` |
+| the bridge does not close at the end of stdin | `the_app_hears_at_once_…` |
+| the socket thread does not end the call when it leaves | `a_long_simulation_…` (no answer, the worker goes on), `a_plugin_test_ends_with_its_agent_…`, `an_agent_that_greets_a_busy_tab_…` |
+
+`frame` in `simulation_tests.rs` now polls as the desktop does: while `engine_running()` it does not reach `agent_events()`. The long simulation test asserts that state before it stops a script.
 
 ## The tests that this branch adds
 
-Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch added 38 tests: app 8, cli 13, engine 14, plugins 3. It adds 24 now. Read each row as: "without this test, <the fault> reaches a user and nothing else catches it". The names stand without `contract_`.
+Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch added 38 tests: app 8, cli 13, engine 14, plugins 3. It adds 27 now. Read each row as: "without this test, <the fault> reaches a user and nothing else catches it". The names stand without `contract_`.
 
 | Crate | Test | Fault | Holds |
 | --- | --- | --- | --- |
@@ -96,6 +132,9 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | app | `every_route_of_an_attached_agent_simulates_in_the_worker_and_a_plugin_only_at_level_all` | one route (query, tool, script, preview, plugin, plugin preview) runs an agent's circuit in the editor, where it starts programs, or below level all | sandbox, permission; the preview script was open before `023-preview-level` |
 | app | `a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` | the window freezes during a simulation, or the worker of a query, a script or a plugin test goes on after its agent cancelled or left | process stop; review 1 point 2, review 2 Major 1 |
 | app | `a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` | a plugin test without a simulation goes on after its agent left, or the cancel of one agent stops the test of another | owner; review 2 Major 1 |
+| app | `an_agent_that_greets_a_busy_tab_keeps_its_level_in_the_next_tab_and_starts_nothing_after_it_left` | after a tab switch an agent works above the level that its server asked for, or a call of an agent that left begins | permission, owner; review 3, blocker 1 |
+| app | `stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next_call` | Stop, AI off or the tour hides an agent whose script goes on | owner; review 3 |
+| cli | `the_app_hears_at_once_that_the_client_is_gone_while_a_call_runs` | the AI program ends and its simulation goes on, because the bridge waits for the reply | process stop; review 3 |
 | cli | `the_worker_reaches_no_file_no_process_no_network_and_no_variable_of_the_user` | the lock of one system has a hole and a hostile circuit reads files, starts programs, connects, or reads the keys in the environment | sandbox |
 | cli | `no_command_or_model_that_names_a_file_or_a_program_reaches_one` | a command or model of ngspice reaches a file by a route that the probes do not take | sandbox |
 | cli | `the_worker_loads_libraries_only_from_windows_kelvin_and_ngspice` | a DLL that lies in a downloaded project runs inside Kelvin's worker before the lock | sandbox |
@@ -116,7 +155,7 @@ Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch adde
 | engine | `an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken` | an answer that came too late counts as in time | limit; review 2 Major 3 |
 | plugins | `a_plugin_test_that_is_stopped_begins_no_run_of_its_script` | a cancel between two phases of a plugin test lets the next script begin; the app test does not see it, because the script ends at once | owner; review 2 Major 1 |
 
-Per crate: app 5, cli 8, engine 10, plugins 1. Over the lines of `main` b32ebb2641: app 701 of 697 (this branch also deletes one), cli 145 of 137, engine 3628 of 3618, plugins 246 of 245. `test-bar` fails with these four lines and nothing else, until the orchestrator raises them.
+Per crate: app 7, cli 9, engine 10, plugins 1. The branch also deletes two app tests (the second, `a_session_that_slipped_in_during_the_tour_…`, described a case that cannot exist now). Counts against the limits after `023-prs`: app 575 of 570, cli 144 of 135, engine 3299 of 3289, plugins 234 of 233. `test-bar` fails with these four lines and nothing else, until the orchestrator raises them.
 
 Joined, with every assertion kept: hard links and the home folder into the plain-file test; the swapped folder into the Windows names; the include loop into the inliner test; the environment into the probe test; 13 commands into the list of 33; the low-pass into the model file test; the timeout of an analysis into `sim_worker_end`; the late cancel into the queued call test; both scripts of a plugin test and level all into the route test; the end of a plugin test's worker into the long simulation test.
 
@@ -139,8 +178,8 @@ Deleted:
 | Archives (embedded files) | they are unpacked only in the worker, at most 1 GB for one file and inside its memory limit | `contract_an_embedded_archive_unpacks_inside_the_memory_limit_of_the_worker` |
 | Messages of a hostile worker | a length limit before each read, a fixed order, JSON only, the gate for each path | `contract_a_worker_that_breaks_the_protocol_gets_no_file_and_gives_no_answer` |
 | Other simulator commands and models | the lock: no spelling has a file or a program to reach | `contract_no_command_or_model_that_names_a_file_or_a_program_reaches_one` (46 forms) |
-| Route: nested plugins | `Session::attached` and `run_session` confine each plugin that an agent runs or tests | the plugin part of `contract_every_route_of_an_attached_agent_simulates_in_the_worker_and_a_plugin_only_at_level_all` |
-| Route: export and netlist | the SPICE formats are refused for an agent (`crates/ax/src/cli/bounded.rs`, `ExportSchNetlist`); no export runs ngspice | the refused list in `crates/ax/src/cli/bounded_tests.rs` (`--format spice`) |
+| Route: nested plugins | the nested script has the host state and the owner of the outer one | code only: the route test runs a plugin with two scripts, not one that calls another |
+| Route: export and netlist | the SPICE formats are refused for an agent (`crates/ax/src/cli/bounded.rs`, `ExportSchNetlist`); no export that an agent can reach runs ngspice; the ordinary IBIS netlist can | the refused list in `crates/ax/src/cli/bounded_tests.rs` (`--format spice`) |
 | Route: workbook and the nine other `sim.*` queries | `barred_query` refuses each query with the effect `RunsSimulator` that does not run in the worker | `contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route` walks the registry by three routes each |
 | Route: simulator window | no tool of an agent opens or drives it; when the user runs it, ngspice runs in the app as in 0.2.2 | code only: `RunsSimulator` queries are its only calls that an agent could name, and they are refused (row above) |
 
