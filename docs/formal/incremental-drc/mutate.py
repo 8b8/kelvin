@@ -113,7 +113,7 @@ MUTATIONS = {
         (DRC + "mod.rs", "    if ran.reach > base.reach {\n        return Ok(Err(Fallback::ReachGrows));\n    }\n", ""),
     ],
     "mask-dirty-ignored": [
-        (PROVIDERS + "solder_mask.rs", "!carry.dirty.iter().any(|dirty| dirty.intersects(&reach))", "!carry.dirty.iter().any(|_| reach.w < 0)"),
+        (PROVIDERS + "solder_mask.rs", "!carry.dirty.iter().any(|dirty| dirty.intersects(&reach))", "!carry.dirty.iter().any(|_| false)"),
     ],
     "mask-zone-change-ignored": [
         (PROVIDERS + "solder_mask.rs", "self.unchanged(zone.uuid(pcb)) && ", ""),
