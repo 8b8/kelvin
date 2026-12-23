@@ -222,48 +222,22 @@ fn reference_resolver(design: &Design) -> TextResolver<'_> {
     resolver
 }
 
-pub(super) fn convert_refs_to_kiids(design: &Design, source: &str) -> String {
+fn rewrite_references(source: &str, token_end: fn(&[char], usize) -> usize, rewrite: impl Fn(&str) -> Option<String>) -> String {
     let chars: Vec<char> = source.chars().collect();
-    let len = chars.len();
     let mut out = String::new();
     let mut i = 0;
-    while i < len {
+    while i < chars.len() {
         if let Some(end) = escaped_reference_end(&chars, i) {
             out.extend(&chars[i..end]);
             i = end;
             continue;
         }
-        if chars[i] == '$' && i + 1 < len && chars[i + 1] == '{' {
-            let mut token = String::new();
-            let mut is_cross_ref = false;
-            let mut nesting = 0;
-            i += 2;
-            while i < len {
-                if chars[i] == '{' && matches!(chars[i - 1], '_' | '^' | '~') {
-                    nesting += 1;
-                }
-                if chars[i] == '}' {
-                    nesting -= 1;
-                    if nesting < 0 {
-                        break;
-                    }
-                }
-                if chars[i] == ':' {
-                    is_cross_ref = true;
-                }
-                token.push(chars[i]);
-                i += 1;
-            }
-            if is_cross_ref {
-                let (reference, remainder) = token.split_once(':').unwrap_or((token.as_str(), ""));
-                if let Some(path) = symbol_path_of_reference(design, reference) {
-                    token = format!("{}:{remainder}", path.as_string());
-                }
-            }
-            out.push_str("${");
-            out.push_str(&token);
-            out.push('}');
-            i += 1;
+        if chars[i..].starts_with(&['$', '{']) {
+            let end = token_end(&chars, i + 2);
+            let token: String = chars[i + 2..end].iter().collect();
+            let rewritten = token.split_once(':').and_then(|(target, remainder)| Some(format!("{}:{remainder}", rewrite(target)?)));
+            out.push_str(&format!("${{{}}}", rewritten.unwrap_or(token)));
+            i = end + 1;
             continue;
         }
         out.push(chars[i]);
@@ -272,39 +246,25 @@ pub(super) fn convert_refs_to_kiids(design: &Design, source: &str) -> String {
     out
 }
 
+pub(super) fn convert_refs_to_kiids(design: &Design, source: &str) -> String {
+    let nested_end = |chars: &[char], start: usize| {
+        let mut nesting = 0;
+        for i in start..chars.len() {
+            match chars[i] {
+                '{' if matches!(chars[i - 1], '_' | '^' | '~') => nesting += 1,
+                '}' if nesting == 0 => return i,
+                '}' => nesting -= 1,
+                _ => {}
+            }
+        }
+        chars.len()
+    };
+    rewrite_references(source, nested_end, |reference| Some(symbol_path_of_reference(design, reference)?.as_string()))
+}
+
 pub fn convert_kiids_to_refs(design: &Design, source: &str) -> String {
-    let chars: Vec<char> = source.chars().collect();
-    let len = chars.len();
-    let mut out = String::new();
-    let mut i = 0;
-    while i < len {
-        if let Some(end) = escaped_reference_end(&chars, i) {
-            out.extend(&chars[i..end]);
-            i = end;
-            continue;
-        }
-        if chars[i] == '$' && i + 1 < len && chars[i + 1] == '{' {
-            i += 2;
-            let start = i;
-            while i < len && chars[i] != '}' {
-                i += 1;
-            }
-            let mut token: String = chars[start..i].iter().collect();
-            if let Some((path, remainder)) = token.split_once(':') {
-                if let Some(reference) = symbol_reference_of_path(design, path) {
-                    token = format!("{reference}:{remainder}");
-                }
-            }
-            out.push_str("${");
-            out.push_str(&token);
-            out.push('}');
-            i += 1;
-            continue;
-        }
-        out.push(chars[i]);
-        i += 1;
-    }
-    out
+    let first_end = |chars: &[char], start: usize| (start..chars.len()).find(|&i| chars[i] == '}').unwrap_or(chars.len());
+    rewrite_references(source, first_end, |path| symbol_reference_of_path(design, path))
 }
 
 fn symbol_reference_of_path(design: &Design, text: &str) -> Option<String> {
