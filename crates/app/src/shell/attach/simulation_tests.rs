@@ -196,8 +196,7 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
     assert_eq!(settle(&mut s, &answer, Duration::from_secs(3)), Err("cancelled by the client".into()));
     let answered = asked.elapsed();
     let ended = worker.ended_since(asked);
-    println!("cancel: answered after {answered:?}, process gone after {ended:?}");
-    assert!(ended < WORKER_IS_GONE_WITHIN);
+    assert!(ended < WORKER_IS_GONE_WITHIN, "answered after {answered:?}, process gone after {ended:?}");
     assert_eq!(state(&s), edited);
 
     for (tool, args) in [("query", endless), ("execute", json!({ "code": format!("return kelvin.sim.run({{command: '{ENDLESS}', timeout: 100}})") }))] {
@@ -214,8 +213,7 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err(), "{tool} ends when its agent leaves");
         let answered = asked.elapsed();
         let ended = worker.ended_since(asked);
-        println!("{tool}, disconnect: answered after {answered:?}, process gone after {ended:?}");
-        assert!(ended < WORKER_IS_GONE_WITHIN);
+        assert!(ended < WORKER_IS_GONE_WITHIN, "{tool}: answered after {answered:?}, process gone after {ended:?}");
         assert!(s.agents.running.is_none(), "no exchange is left");
         assert_eq!(state(&s), edited);
         send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();

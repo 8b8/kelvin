@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::sim::worker::{Gate, Limits, Request, Stop, Worker};
@@ -12,7 +12,7 @@ pub fn worker() -> Worker {
 }
 
 pub fn limits() -> Limits {
-    Limits::from_now(Duration::from_secs(60), 2048 * MB)
+    Limits::since(Instant::now(), Duration::from_secs(60), 2048 * MB)
 }
 
 pub fn folder(name: &str) -> PathBuf {

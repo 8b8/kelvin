@@ -84,8 +84,27 @@ Logs: `~/kelvin-build/023/attach-sim/`.
 | Live: RC low-pass 1k, 159.155n | half power at 1000.1 Hz (hand: 1000 Hz) | same |
 | Live: `shell echo x > file` in the circuit | no file | same |
 | KiCad's 18 simulation demos, attached and locked against unattached and unlocked, Windows | 15 byte-identical; `ibis` and `royer` byte-identical after a save (part order); `q17` cannot be simulated on both routes, with the same errors in a random order | `parity2.txt` to `parity5.txt` |
-| Linux (WSL): worker tests | 8 of 8, before the pipe and IBIS commits | `linux1.txt` |
-| macOS (Mac mini): the worker's own source files in a small harness with KiCad's ngspice, not the whole Kelvin build (3.5 GB free there) | all probes refused; divider 3.0; low-pass 0.70710665; 14 checks fail without the lock | `mini*.txt` |
+| Windows, worker tests | 12 of 12, and `sim_worker_end` 1 of 1: cancel answered after 13 ms, process gone after 17 ms; a 12 s deadline with 2 s used before the start: answered and gone after 12.03 s | `r7.txt`, `r3-cli.txt` |
+| Windows, app tests | 4 of 4: cancel answered 14 ms, process gone 23 ms; disconnect of a query 2 and 8 ms, of a script 41 and 41 ms; edit, revision, dirty state and file unchanged | `r6-app.txt` |
+| macOS (Mac mini), the real `kelvin` program | worker tests 10 of 10, `sim_worker_end` 1 of 1: cancel answered 5 ms, process gone 43 ms; deadline 12.00 and 12.01 s. Later commits changed tests and Windows code only | `mini-real2.txt` |
+| macOS, the worker's sources in a small harness | 0 failed, with the comment rules against KiCad's ngspice for macOS | `mini6.txt` |
+| Linux (WSL, ngspice 36), the real `kelvin` program | worker tests 9 of 10 (the tenth asked for currents that ngspice 36 does not list; the test now asks for others, and those values are in the reply), `sim_worker_end` 1 of 1: cancel answered 15 ms, process gone 30 ms; deadline 12.02 and 12.03 s | `linux2.txt`, `linux3.txt` |
+
+The macOS and Linux app (the window's side) was not run: no Kelvin app build fits on the mini (2 to 5 GB free), and WSL has none.
+
+### Linux, base against head
+
+Each `sim::` test of the engine in a process of its own, with the same files, `KELVIN_REF` set (`linux-each.txt`):
+
+| | Tests | Pass | Fail |
+| --- | --- | --- | --- |
+| base 6d2bf38883 | 42 | 41 | `an_sp_run_gives_the_scattering_parameters_of_a_series_resistor` |
+| head | 51 | 49 | the same, and the new comment test |
+
+- The 11 failures in `linux1.txt` were none of this branch: that run had no `KELVIN_REF`. All 11 pass on both commits with it.
+- Both present failures are one crash of ngspice 36: `setplot const` after a run that gave no plot (`linux-gdb2.txt`). `Loaded::collect` of `main` sends that command; this branch did not change it. The crash ends the worker of an agent's run. In a run that the user starts it can end Kelvin, on Linux with ngspice 36. Not fixed here.
+- So the comment rules are proven against ngspice on Windows and macOS, not on Linux.
+- With all tests in one process, base and head both end with that crash.
 
 Protections removed, each on a build of its own (`break.py <set>` in the PC checkout):
 
@@ -96,6 +115,23 @@ Protections removed, each on a build of its own (`break.py <set>` in the PC chec
 | `proof` | the lock does nothing and reports success | each run refused: "files stayed open to it" |
 | `gate` | links, home folder, sizes, include depth and size | 3 gate tests, 1 include test |
 | `app` | `confine_simulation`, the `ngspice` refusal, `stop_running`, `.end` of an include | 3 app tests, 1 include test; the circuit wrote its files, which 0.2.2 also lets it do |
+
+Protections of the review fixes removed (`break2.py one` and `two`, `b2-*.txt`):
+
+| Removed | Failed as it must |
+| --- | --- |
+| the count of names; the final path; the refusal of `:` and end dots | the hard link test; the test of the folder that became a link and the 8.3 name; the streams test |
+| the version check of the worker | the protocol test |
+| the end of the process before the answer | `sim_worker_end` and the app's cancel test: the process was still there after 10 s |
+| `inp_stripcomments_line` | the comment test |
+| the argument parser; the order of errors | both tests of `apart.rs` |
+| `RunsSimulator` in `barred_query`; the confinement of an agent's plugin; `forget_cancel` | the route test; the plugin's circuit wrote its file; the late cancel test |
+| the start of the clock at the start of the call | the deadline test: 14.0 s in place of 12 s |
+| the lock | files, programs, named objects and commands: 3 tests; "made", "made.data", "made.plt" were written |
+| the memory limit | the limit test and the archive test |
+| a library loaded from the scratch folder | the test of the loaded libraries |
+
+A first test for the changed folder, which renamed folders during the reads, passed without the protection. It was replaced by a test that calls the open step on a path that became a link.
 
 ## Note for the orchestrator
 

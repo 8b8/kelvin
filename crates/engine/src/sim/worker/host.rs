@@ -27,12 +27,12 @@ pub fn longest_wait(asked: u64) -> u64 {
 }
 
 impl Limits {
-    pub fn from_now(whole_call: Duration, memory: u64) -> Limits {
-        Limits { started: Instant::now(), whole_call, memory }
+    pub fn since(started: Instant, whole_call: Duration, memory: u64) -> Limits {
+        Limits { started, whole_call, memory }
     }
 
     pub fn of(timeout: u64) -> Limits {
-        Limits::from_now(Duration::from_secs((longest_wait(timeout) + START_AND_REPLY).min(LONGEST_CALL)), MEMORY)
+        Limits::since(Instant::now(), Duration::from_secs((longest_wait(timeout) + START_AND_REPLY).min(LONGEST_CALL)), MEMORY)
     }
 }
 

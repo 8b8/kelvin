@@ -202,14 +202,14 @@ fn contract_an_embedded_archive_unpacks_inside_the_memory_limit_of_the_worker() 
     std::fs::write(&sheet, plain.replacen("(symbol (lib_id", &files, 1)).unwrap();
     let engine = Engine::open(&sheet).unwrap();
     assert!(packed.len() < 1 << 20, "{} bytes hold 700 MB", packed.len());
-    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".op" }), Limits::from_now(Duration::from_secs(60), 512 * MB), &|| false);
+    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".op" }), Limits::since(Instant::now(), Duration::from_secs(60), 512 * MB), &|| false);
     assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("more than 512 MB")), "{said:?}");
 }
 
 #[test]
 fn contract_a_worker_that_does_not_end_is_stopped_at_its_limits() {
     let (engine, folder) = project("limits", "sim-divider");
-    let small = Limits::from_now(Duration::from_secs(60), 512 * MB);
+    let small = Limits::since(Instant::now(), Duration::from_secs(60), 512 * MB);
     let said = ask_within(&engine, &folder, "probe.fill", json!({ "mb": 1024, "ms": 3000 }), small, &|| false);
     assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("more than 512 MB")), "{said:?}");
 
