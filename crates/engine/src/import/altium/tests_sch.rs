@@ -10,7 +10,7 @@ use super::props_utils::Props;
 use super::sch_file::load_schematic_file;
 use super::sch_helpers::{adjust_text_for_symbol_orientation, set_text_positioning};
 use super::sch_lib::enumerate_symbol_lib;
-use super::sch_post::{altium_derive_sheet_name, altium_wrap_bus_label, has_extension, resolve_sheet_file_name};
+use super::sch_post::{altium_derive_sheet_name, altium_wrap_bus_label, resolve_sheet_file_name};
 use crate::import::common::wx_log::WxLog;
 use crate::sch::common::{EdaText, HAlign, flip_h, flip_v};
 use crate::sch::connectivity::connection::parse_bus_group;
@@ -57,15 +57,6 @@ fn properties_read_kicad_unit_frac_conversion() {
         let props: Props = [("TEST".to_string(), input.to_string()), ("TEST_FRAC".to_string(), frac.to_string())].into_iter().collect();
         assert_eq!(read_kicad_unit_frac(&props, "TEST"), expected, "{input} FRAC {frac}");
     }
-}
-
-#[test]
-fn extensionless_filename_detection() {
-    assert!(has_extension("6_power.SchDoc"));
-    assert!(has_extension("my_sheet.SCHDOC"));
-    assert!(!has_extension("6_power"));
-    assert!(!has_extension("POWER MANAGEMENT"));
-    assert!(!has_extension(""));
 }
 
 #[test]

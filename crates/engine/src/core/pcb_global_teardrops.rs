@@ -19,8 +19,6 @@ use super::pcb_property::layer_by_name;
 use super::setup::{GlobalTargets, global_targets, pad_defaults, set_global_targets};
 use super::{CommandError, bad};
 
-const EMPTY: &str = "Used by action specified; omit to keep each teardrop value.";
-
 pub(super) const EDIT_TEARDROPS: CommandDef = CommandDef {
     name: "board.edit_teardrops",
     effects: &[],

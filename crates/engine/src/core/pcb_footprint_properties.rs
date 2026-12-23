@@ -14,8 +14,6 @@ use super::pcb_zone_edit::{ZONE_OVERRIDES, zone_connection};
 use super::pcb_item::BoardItem;
 use super::{CommandError, bad};
 
-const EMPTY: &str = "Without it the footprint keeps its value.";
-
 pub(super) const SET_FOOTPRINT_PROPERTIES: CommandDef = CommandDef {
     name: "board.set_footprint_properties",
     effects: &[],

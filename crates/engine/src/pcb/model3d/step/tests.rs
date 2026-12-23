@@ -219,12 +219,6 @@ fn cube_file(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn the_box_of_a_cube_in_inches_is_its_corners_in_millimetres() {
-    let found = load_model(&cube_file("box.step")).expect("the cube loads").bounding_box();
-    assert_eq!(found, Box3 { min: [0.0; 3], max: [254.0; 3] });
-}
-
-#[test]
 fn a_saved_cube_loads_again_with_its_box_scaled_and_moved_and_keeps_its_red_top() {
     let model = load_model(&cube_file("source.step")).expect("the cube loads");
     let saved = cube_file("source.step").with_file_name("saved.step");
@@ -285,4 +279,10 @@ fn the_data_section_parsed_in_chunks_equals_the_whole_file_parse_and_a_comment_b
     assert_eq!(parse_in_chunks(&quoted), ruststep::parser::parse(&quoted).ok());
     let commented = CUBE.replacen("\n#132 =", "\n/* note; */ #132 =", 1);
     assert_eq!(parse_exchange(&commented).ok(), ruststep::parser::parse(&commented).ok());
+}
+
+#[test]
+fn the_box_of_a_cube_in_inches_is_its_corners_in_millimetres() {
+    let found = load_model(&cube_file("box.step")).expect("the cube loads").bounding_box();
+    assert_eq!(found, Box3 { min: [0.0; 3], max: [254.0; 3] });
 }

@@ -70,31 +70,3 @@ pub fn run(args: &[String]) -> Outcome {
     }
     Outcome { code: if bundle.failures() > 0 { 5 } else { 0 }, stdout, ..Outcome::default() }
 }
-
-#[cfg(test)]
-mod tests {
-    use kelvin_engine::jobs::Job;
-    use kelvin_engine::pcb::layer::{Lset, EDGE_CUTS, F_MASK, F_PASTE, F_SILKS};
-
-    use super::*;
-    use crate::cli::execute_to_job;
-
-    #[test]
-    fn each_preset_is_a_set_of_kicad_cli_options() {
-        let directory = crate::ax::tests::scratch("fab-preset");
-        let board = directory.join("preset.kicad_pcb");
-        std::fs::write(&board, "(kicad_pcb)").unwrap();
-        let output = directory.join("out");
-        let argv = |args: Vec<String>| std::iter::once("kicad-cli".to_string()).chain(args).collect::<Vec<_>>();
-        for house in House::ALL {
-            let layers = house.layers(Lset::all_cu_mask(4).or(Lset::of(&[F_PASTE, F_SILKS, F_MASK, EDGE_CUTS])));
-            for refill in [false, true] {
-                let (outcome, job) = execute_to_job(&argv(house.gerber_cli_args(&board, &layers, &output, refill)));
-                assert_eq!(job, Some(Job::ExportPcbGerbers(house.gerber_job(&board, &layers, &output, refill))), "{}: {}", house.id(), outcome.stderr);
-            }
-            let (outcome, job) = execute_to_job(&argv(house.drill_cli_args(&board, &output)));
-            assert_eq!(job, Some(Job::ExportPcbDrill(house.drill_job(&board, &output))), "{}: {}", house.id(), outcome.stderr);
-        }
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-}

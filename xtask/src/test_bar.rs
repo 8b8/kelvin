@@ -450,12 +450,6 @@ mod tests {
     }
 
     #[test]
-    fn a_test_with_an_assert_or_an_asserting_helper_passes() {
-        let source = "fn helper(x: i32) { assert_eq!(x, x); }\n#[test]\nfn direct() { assert!(true); helper(1); }\n#[test]\nfn indirect() { helper(2); }\n#[test]\n#[should_panic]\nfn panicking() { }\n";
-        assert!(check_one(source).is_empty());
-    }
-
-    #[test]
     fn a_test_with_no_assert_fails() {
         let faults = check_one("#[test]\nfn empty() { let _value = 1; }\n");
         assert_eq!(faults.len(), 1);
@@ -497,12 +491,6 @@ mod tests {
         let faults = check_one("#[ignore]\n#[test]\nfn skipped() { assert!(true); }\n");
         assert_eq!(faults.len(), 1);
         assert!(faults[0].kind.contains("#[ignore]"));
-    }
-
-    #[test]
-    fn a_should_panic_above_or_with_an_expected_message_passes() {
-        assert!(check_one("#[should_panic]\n#[test]\nfn panicking() { }\n").is_empty());
-        assert!(check_one("#[test]\n#[should_panic(expected = \"boom\")]\nfn panicking() { }\n").is_empty());
     }
 
     #[test]

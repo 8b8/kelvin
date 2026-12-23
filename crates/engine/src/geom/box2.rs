@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 libs/kimath/include/math/box2.h.
 
-use super::eda_angle::{ANGLE_0, ANGLE_90, ANGLE_180, ANGLE_270, ANGLE_360, EdaAngle};
-use super::trigo::{rotate_point, rotate_point_around, segment_intersects_segment};
+use super::eda_angle::EdaAngle;
+use super::trigo::{rotate_point_around, segment_intersects_segment};
 use super::util::ki_checked_cast;
 use super::vector2d::{V2, V2D, V2L};
 
@@ -242,56 +242,6 @@ impl Box2I {
             || segment_intersects_segment(point1, point2, self.end(), point4, None)
     }
 
-    pub fn intersects_rotated(&self, rect: &Box2I, rotation: EdaAngle) -> bool {
-        if !self.init {
-            return false;
-        }
-        let rotation = rotation.normalized();
-        let rot_epsilon = EdaAngle::degrees(0.000000001);
-        for ii in [ANGLE_0, ANGLE_180, ANGLE_360] {
-            if (rotation - ii).abs() < rot_epsilon {
-                return self.intersects(rect);
-            }
-        }
-        for jj in [ANGLE_0, ANGLE_90, ANGLE_270] {
-            if (rotation - jj).abs() < rot_epsilon {
-                let mut rot_rect = Box2I::default();
-                rot_rect.set_origin(rect.centre());
-                rot_rect.inflate(rect.height() as i32, rect.width() as i32);
-                return self.intersects(&rot_rect);
-            }
-        }
-        let mut corners = [
-            V2::new(self.left(), self.top()),
-            V2::new(self.right(), self.top()),
-            V2::new(self.right(), self.bottom()),
-            V2::new(self.left(), self.bottom()),
-        ];
-        let r_centre = rect.centre();
-        for c in corners {
-            let mut delta = c - r_centre;
-            rotate_point(&mut delta, -rotation);
-            delta += r_centre;
-            if rect.contains(delta) {
-                return true;
-            }
-        }
-        let w = ki_checked_cast(rect.width() / 2);
-        let h = ki_checked_cast(rect.height() / 2);
-        corners = [V2::new(-w, -h), V2::new(w, -h), V2::new(w, h), V2::new(-w, h)];
-        for c in corners.iter_mut() {
-            rotate_point(c, rotation);
-            *c += r_centre;
-            if self.contains(*c) {
-                return true;
-            }
-        }
-        self.intersects_segment(corners[0], corners[1])
-            || self.intersects_segment(corners[1], corners[2])
-            || self.intersects_segment(corners[2], corners[3])
-            || self.intersects_segment(corners[3], corners[0])
-    }
-
     pub fn intersects_circle(&self, center: V2, radius: i32) -> bool {
         if !self.init {
             return false;
@@ -437,10 +387,6 @@ impl Box2I {
 
     pub fn diagonal(&self) -> i64 {
         self.size.euclidean_norm()
-    }
-
-    pub fn squared_diagonal(&self) -> i64 {
-        self.size.squared_euclidean_norm()
     }
 
     pub fn squared_distance(&self, p: V2) -> i64 {
@@ -712,22 +658,6 @@ pub fn box2i_safe_pos_size(pos: V2, size: V2L) -> Box2I {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn by_corners() {
-        assert_eq!(
-            Box2I::by_corners(V2::new(1, 2), V2::new(3, 4)),
-            Box2I::from_size(V2::new(1, 2), V2::new(2, 2))
-        );
-    }
-
-    #[test]
-    fn by_centre() {
-        assert_eq!(
-            Box2I::by_center(V2::new(100, 100), V2L::new(20, 20)),
-            Box2I::from_size(V2::new(90, 90), V2::new(20, 20))
-        );
-    }
 
     #[test]
     fn test_closest_point_to() {

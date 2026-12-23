@@ -187,7 +187,7 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
     assert_eq!(listed["items"][0]["x"].as_i64().unwrap(), footprints["items"][0]["x"].as_i64().unwrap() + 1_000_000);
     client.call("item_move", json!({ "ids": [footprint], "dx": 200_000_000 })).unwrap();
     let held = client.call("save", json!({})).unwrap_err();
-    assert!(held.contains("an error is new"), "{held}");
+    assert!(held.contains("connections are open"), "{held}");
     assert_eq!(std::fs::read(&board).unwrap(), board_original, "a held save writes nothing");
     client.call("undo", json!({})).unwrap();
     client.call("undo", json!({})).unwrap();

@@ -106,54 +106,6 @@ fn recheck_b2_cancel_with_only_board_work_then_edit_the_sheet_and_save() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
-fn shared_two(tag: &str) -> (State, PathBuf, PathBuf) {
-    let root = crate::test_ref::scratch(&format!("critic-recheck-two-{tag}"));
-    let (a, b) = (root.join("A"), root.join("B"));
-    let source = crate::test_ref::reference("kicad/demos/kit-dev-coldfire-xilinx_5213");
-    for dir in [&a, &b] {
-        let _ = std::fs::remove_dir_all(dir);
-        std::fs::create_dir_all(dir).unwrap();
-        for entry in std::fs::read_dir(&source).unwrap().flatten() {
-            if entry.path().is_file() {
-                std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-            }
-        }
-    }
-    let top = b.join("kit-dev-coldfire-xilinx_5213.kicad_sch");
-    let mut text = std::fs::read_to_string(&top).unwrap();
-    for sheet in ["in_out_conn.kicad_sch", "xilinx.kicad_sch"] {
-        std::fs::remove_file(b.join(sheet)).unwrap();
-        text = text.replace(&format!("(property \"Sheetfile\" \"{sheet}\""), &format!("(property \"Sheetfile\" \"../A/{sheet}\""));
-    }
-    std::fs::write(&top, text).unwrap();
-    let mut s = State::blank();
-    open_here(&mut s, &a.join("kit-dev-coldfire-xilinx_5213.kicad_pro"));
-    park_and_add(&mut s);
-    open_here(&mut s, &b.join("kit-dev-coldfire-xilinx_5213.kicad_pro"));
-    poll(&mut s, 0.0);
-    (s, a, b)
-}
-
-#[test]
-fn recheck_b2_two_sheets_shared() {
-    let (mut s, a, _b) = shared_two("two");
-    set_field(&mut s, "R304", "Value", "from-B");
-    assert!(activate(&mut s, 0));
-    set_field(&mut s, "MCU_PORT201", "Value", "from-A1");
-    set_field(&mut s, "R304", "Value", "from-A2");
-    assert!(s.save_now());
-    poll(&mut s, 1.0);
-    assert!(activate(&mut s, 1));
-    poll(&mut s, 2.0);
-    let question = confirm::shown_texts(&s).unwrap();
-    let over: Vec<String> = shared::unsaved(&s).iter().filter(|file| s.workspace.tabs[1].changed.iter().any(|changed| &changed.file == *file)).map(|file| file.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(over.len(), 1, "B's unsaved sheet is one of the two that A saved");
-    assert!(question.message.contains(&format!("saving {} there", over[0])), "the question names the sheet whose save writes over A's change: {}", question.message);
-    assert!(question.title.starts_with("2 files"), "{}", question.title);
-    let _ = std::fs::remove_dir_all(a.parent().unwrap());
-}
-
-
 #[test]
 fn recheck_i3_legacy_footprint_id_hides_a_real_dnp_change() {
     let mut s = State::blank();

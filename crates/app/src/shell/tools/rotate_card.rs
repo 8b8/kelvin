@@ -1,7 +1,7 @@
 use kelvin_engine::core::{Call, Draft, DraftMark};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
-use rune::{Color, Key, KeyEvent, Mods, TextEdit, Tx, edit_access, row, text, text_input};
+use rune::{Color, Key, KeyEvent, TextEdit, Tx, edit_access, row, text, text_input};
 use serde_json::{Value, json};
 
 use super::super::chrome::{self, Cut, surface};
@@ -331,6 +331,7 @@ pub(super) fn type_into(s: &mut State, text: &str) {
 
 #[cfg(test)]
 pub(super) fn press(s: &mut State, key: Key) {
+    use rune::Mods;
     let mut tx = Tx::default();
     answer_key(s, &KeyEvent { key, mods: Mods::default() }, &mut tx);
 }

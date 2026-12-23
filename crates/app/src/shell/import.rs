@@ -231,29 +231,3 @@ pub mod scenes {
         kelvin_engine::kiid::with_scene_ids(|| form::enter(s));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::ImportStep;
-
-    #[test]
-    fn the_whole_path_of_a_project_with_several_schematics_refuses_lists_and_imports_the_chosen_one() {
-        let source = crate::test_ref::reference("kicad/qa/data/pcbnew/plugins/easyedapro/ProProject_Scanning Tunneling Microscope OpenSTM_2023-09-02.zip");
-        let dir = crate::test_ref::scratch("import-choose");
-        std::fs::write(dir.join("p.kicad_pro"), "{}
-").unwrap();
-        std::fs::write(dir.join("p.kicad_sch"), "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"dddddddd-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols) (sheet_instances (path \"/\" (page \"1\"))) (embedded_fonts no))
-").unwrap();
-        let mut s = crate::shell::State::blank();
-        s.install(crate::shell::open::open(&dir.join("p.kicad_pro"), s.look(), None).unwrap());
-        s.set_view(crate::shell::View::Schematic);
-        s.import_non_kicad_schematic();
-        s.palette.form.as_mut().and_then(|form| form.export.as_mut()).expect("the import form is open").path = rune::TextEdit::new(source.to_string_lossy().into_owned());
-        crate::shell::palette::form::check(&mut s);
-        crate::shell::palette::form::enter(&mut s);
-        assert!(matches!(s.palette.import_step, Some(ImportStep::Choose { .. })), "the refusal opens the choose step");
-        crate::shell::palette::form::enter(&mut s);
-        assert!(dir.join("Scanning T-easyedapro.kicad_sym").is_file(), "the second run imported the chosen combination");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}

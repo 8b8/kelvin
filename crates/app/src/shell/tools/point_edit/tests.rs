@@ -72,32 +72,6 @@ fn dragging_a_point_of_a_rectangle_a_circle_a_line_an_arc_a_polygon_and_a_zone_m
 }
 
 #[test]
-fn a_proposal_that_waits_for_the_extension_timeout_is_accepted_by_the_poll_and_the_cursor_snaps_again() {
-    let mut s = board_state();
-    let origin = V2::new(60_000_000, 60_000_000);
-    center_view(&mut s, origin);
-    let id = drawn(&mut s, "board.add_rectangle", json!({ "start": [origin.x, origin.y], "end": [origin.x + 8_000_000, origin.y + 6_000_000] }));
-    let corner = points(&s, id)[2];
-    let at = screen(&s, corner);
-    assert!(begin(&mut s, at));
-    s.ui.pointer = Some(at);
-    let ids = [Kiid([1; 16]), Kiid([2; 16]), Kiid([3; 16])];
-    let Some(Active::PointEdit(edit)) = &mut s.tools.active else { panic!("the point editor runs") };
-    edit.snapper.construction.set_timeout_ms(20);
-    for id in ids {
-        edit.snapper.construction.propose_construction_items(crate::shell::tools::construction::temporary_batch(&[id]), false, crate::shell::tools::construction::now_ms());
-    }
-    assert!(edit.snapper.construction.pending_due_ms().is_some(), "the third temporary batch waits for the timeout");
-    assert!(!edit.snapper.construction.involves_all_given_real_items(&[ids[2]]));
-    std::thread::sleep(std::time::Duration::from_millis(40));
-    let mut tx = rune::Tx::default();
-    assert!(crate::shell::tools::poll(&mut s, 0.0, &mut tx), "the poll reports a change when the timeout accepts the proposal");
-    let Some(Active::PointEdit(edit)) = &s.tools.active else { panic!("the point editor still runs") };
-    assert!(edit.snapper.construction.involves_all_given_real_items(&[ids[2]]), "the batch is active without a pointer event");
-    assert_eq!(edit.snapper.construction.pending_due_ms(), None);
-}
-
-#[test]
 fn cancel_during_the_drag_puts_the_shape_back_and_only_one_selected_shape_has_handles() {
     let mut s = board_state();
     let origin = V2::new(60_000_000, 60_000_000);

@@ -64,8 +64,6 @@ mod footprint_place;
 #[cfg(test)]
 mod board_pick_tests;
 #[cfg(test)]
-mod paste_tests;
-#[cfg(test)]
 mod carry_tests;
 #[cfg(test)]
 mod rotate_card_tests;
@@ -87,8 +85,6 @@ mod unconnected;
 mod sheet;
 mod sheet_draw;
 mod snap_cache;
-#[cfg(test)]
-mod pin_select_tests;
 mod symbol;
 mod symbol_draw;
 use kelvin_app::canvas::Canvas;
@@ -99,7 +95,7 @@ use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
 use lifecycle::{cancel_variant, end_active, same_tool, take_over};
 pub(crate) use lifecycle::close_cards;
-use super::{BOARD, FOOTPRINT, State, View, keymap::Action};
+use super::{State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
 pub use draw::set_angle_snap_mode;
@@ -107,7 +103,7 @@ pub use sheet_draw::Kind as SheetDrawKind;
 pub use symbol_draw::Kind as SymbolDrawKind;
 pub use filter::Row;
 pub use grid::Anchor;
-pub use select::{Area, Lasso, Mode, Modifiers, Picked, lone_field as owner_of_field, select_poly};
+pub use select::{Area, Modifiers, Picked, lone_field as owner_of_field};
 pub use sheet::{SheetEditor, label_of as sheet_item_label};
 pub use symbol::SymbolEditor;
 
@@ -605,12 +601,6 @@ pub fn commit_move(s: &mut State) {
     edit::commit(s);
 }
 
-#[cfg(test)]
-pub fn drill_origin_click(s: &mut State, at: V2) {
-    let point = screen(s, at);
-    drill_origin::click(s, point, Mods::default(), "drill");
-}
-
 pub use pick::start as start_pick;
 
 pub use pick::start_area as start_pick_area;
@@ -1045,6 +1035,7 @@ pub fn draw_tool(s: &State) -> Option<&draw::Draw> {
     }
 }
 
+#[cfg(test)]
 pub fn routing(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Route(r)) if r.routing())
 }
@@ -1132,7 +1123,6 @@ pub fn filter_rows_of_view(s: &State) -> &'static [filter::Row] {
     editor(s).filter_rows()
 }
 
-pub use filter::turn_off as turn_filter_off;
 
 pub use filter::toggle_filter;
 

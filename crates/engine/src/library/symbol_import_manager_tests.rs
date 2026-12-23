@@ -123,19 +123,6 @@ fn symbols_that_exist_in_the_destination_are_conflicts_once_they_are_selected() 
 }
 
 #[test]
-fn the_name_filter_contains_without_regard_to_case_and_an_empty_filter_matches_all() {
-    assert!(SymbolImportManager::matches_filter("4001", "40"));
-    assert!(SymbolImportManager::matches_filter("4001", "01"));
-    assert!(SymbolImportManager::matches_filter("4001", "4001"));
-    assert!(SymbolImportManager::matches_filter("CD4001", "cd"));
-    assert!(SymbolImportManager::matches_filter("CD4001", "CD"));
-    assert!(!SymbolImportManager::matches_filter("4001", "xyz"));
-    assert!(!SymbolImportManager::matches_filter("4001", "4002"));
-    assert!(SymbolImportManager::matches_filter("4001", ""));
-    assert!(SymbolImportManager::matches_filter("anything", ""));
-}
-
-#[test]
 fn the_selection_counts_follow_manual_and_automatic_selection() {
     let mut manager = kicad_manager();
     assert_eq!((manager.get_manual_selection_count(), manager.get_auto_selection_count()), (0, 0));

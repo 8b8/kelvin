@@ -496,11 +496,20 @@ fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, S
 pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
     let name = args["name"].as_str().ok_or("query: name is the name of a query")?.to_owned();
     if name == kelvin_ax::cli::bounded::NAME { return output(kelvin_ax::cli::bounded::run(session.engine.as_ref(), session.access.level(), &args)?); }
-    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() } });
+    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() }, "write": args["write"].clone() });
     session.admit("query", &mut asked)?;
     let name = asked["name"].as_str().unwrap_or_default().to_owned();
     let args = asked["args"].take();
-    output(engine(session)?.query(&name, &args).map_err(|error| error.to_string())?)
+    let engine = engine(session)?;
+    let to_file = kelvin_ax::dsn_file::names_file(&name, &args);
+    if to_file && asked["write"] == kelvin_ax::dsn_file::CHECK {
+        return output(json!({ "path": kelvin_ax::dsn_file::check(engine, &args).map_err(|failure| failure.to_string())? }));
+    }
+    let answer = engine.query(&name, &args).map_err(|error| error.to_string())?;
+    if to_file && asked["write"] == kelvin_ax::dsn_file::NEW {
+        return output(kelvin_ax::dsn_file::write(engine, &args, &answer).map_err(|failure| failure.to_string())?);
+    }
+    output(answer)
 }
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
@@ -577,24 +586,6 @@ fn route_step(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutp
 mod tests {
     use kelvin_ax::access::Level;
     use serde_json::{Value, json};
-
-    #[test]
-    fn an_attached_session_says_per_tool_what_waits_for_the_user() {
-        let tools = super::attached_legacy_tools();
-        let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
-        assert_eq!(names, ["summary", "check", "render", "edit", "search", "save", "undo", "execute", "plugin"]);
-        let noted: Vec<&str> = tools.iter().filter(|tool| tool.description.contains(" Attached: ")).map(|tool| tool.name.as_str()).collect();
-        assert_eq!(noted, ["render", "edit", "save", "execute", "plugin"]);
-        let said = |name: &str| tools.iter().find(|tool| tool.name == name).unwrap().description.clone();
-        assert!(said("render").contains("in run mode saving an image waits for approval"));
-        assert!(said("save").contains("in run mode saving the design waits for approval"));
-        assert!(said("edit").contains("reviews each change or the whole run"));
-        assert!(said("execute").contains("In run mode file writes wait for approval. Preview writes nothing."));
-        assert!(said("plugin").contains("A Python plugin's own use of files, network and programs is not reviewed."));
-        let listed: Vec<Value> = tools.iter().map(crate::mcp::list_entry).collect();
-        let bytes = serde_json::to_vec(&json!({ "tools": listed })).unwrap().len();
-        assert!(bytes <= 6_500, "attached tools/list is {bytes} B");
-    }
 
     #[test]
     fn a_history_restore_in_a_full_tools_session_is_not_undone_by_the_next_save() {

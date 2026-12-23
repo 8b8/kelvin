@@ -38,10 +38,6 @@ impl Symbol {
         variant
     }
 
-    pub fn has_differentials(&self, variant: &Variant) -> bool {
-        Attribute::ALL.into_iter().any(|attribute| variant.get(attribute) != self.base_attribute(attribute)) || !variant.fields.is_empty()
-    }
-
     pub fn get_attribute(&self, attribute: Attribute, path: Option<&KiidPath>, variant: &str) -> bool {
         let Some(path) = path.filter(|_| !variant.is_empty()) else { return self.base_attribute(attribute) };
         match self.instance(path).and_then(|instance| instance.variants.get(variant)) {
@@ -100,26 +96,6 @@ impl Symbol {
             }
         } else if text != default_text {
             instance.variants.insert(variant.to_string(), created);
-        }
-        true
-    }
-
-    pub fn set_value_field_text(&mut self, value: &str, path: Option<&KiidPath>, variant: &str) -> bool {
-        let Some(path) = path.filter(|_| !variant.is_empty()) else {
-            self.field_mut(FieldId::Value).set_text(value);
-            return true;
-        };
-        let name = FieldId::Value.canonical_name();
-        let mut created = self.new_variant(variant);
-        created.fields.insert(name.clone(), value.to_string());
-        let Some(instance) = self.instance_mut(path) else { return false };
-        match instance.variants.get_mut(variant) {
-            Some(existing) => {
-                existing.fields.insert(name, value.to_string());
-            }
-            None => {
-                instance.variants.insert(variant.to_string(), created);
-            }
         }
         true
     }

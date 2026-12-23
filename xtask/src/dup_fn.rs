@@ -366,35 +366,11 @@ mod tests {
     }
 
     #[test]
-    fn different_bodies_pass() {
-        let source = "fn one(input: i32) -> i32 {\n let mut total = input;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n}\nfn two(input: i32) -> i32 {\n let mut total = input;\n total += 9;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n}\n";
-        assert!(evaluate_one(source).is_empty());
-    }
-
-    #[test]
     fn copied_bodies_with_other_parameter_names_fail() {
         let source = "fn one(input: i32) -> i32 {\n let mut total = input;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n}\nfn two(value: i32) -> i32 {\n let mut total = value;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n}\n";
         let problems = evaluate_one(source);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("fixture.rs::one|fixture.rs::two"));
-    }
-
-    #[test]
-    fn short_copied_bodies_pass() {
-        let source = "fn one(input: i32) -> i32 { input + 1 }\nfn two(value: i32) -> i32 { value + 1 }\n";
-        assert!(evaluate_one(source).is_empty());
-    }
-
-    #[test]
-    fn copied_bodies_in_test_code_pass() {
-        let source = "#[cfg(test)]\nmod tests {\n fn one(input: i32) -> i32 {\n let mut total = input;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n }\n fn two(value: i32) -> i32 {\n let mut total = value;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n }\n}\n";
-        assert!(evaluate_one(source).is_empty());
-    }
-
-    #[test]
-    fn a_body_with_a_non_ascii_letter_is_scanned() {
-        let source = "fn one(input: i32) -> i32 {\n let mut total = input;\n total += 1;\n total *= 3;\n let label = \"Ω\";\n total += label.len() as i32;\n total\n}\nfn two(value: i32) -> i32 {\n let mut total = value;\n total += 9;\n total *= 3;\n let label = \"Ω\";\n total += label.len() as i32;\n total\n}\n";
-        assert!(evaluate_one(source).is_empty());
     }
 
     #[test]

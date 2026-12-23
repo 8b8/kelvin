@@ -15,7 +15,7 @@ use super::frame::{Frame, fit_margins};
 use super::model::{Selection, SelectionMember};
 use super::open::Opening;
 use super::probe;
-use super::{BOARD, FOOTPRINT, GERBER, SHEET, SYMBOL, State, View, footprint_editor, gerbview, hierarchy, inspector, layers_panel, props, symbol_editor, tools, viewer3d};
+use super::{BOARD, FOOTPRINT, SHEET, SYMBOL, State, View, footprint_editor, gerbview, props, symbol_editor, tools, viewer3d};
 use crate::theme::{motion, radius, space, text as ty};
 
 const HIT_SLOP_POINTS: f64 = 4.0;

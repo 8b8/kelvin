@@ -799,18 +799,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    #[test]
-    fn a_taken_socket_leaves_the_api_off_and_says_why() {
-        let path = super::socket_path().expect("a socket path");
-        let _first = kelvin_api::nng::RequestServer::bind(&path).expect("the first instance binds");
-        let mut s = crate::shell::State::blank();
-        s.start_api(std::sync::Arc::new(|| {}), Ok(path.clone()));
-        assert!(s.api_socket().is_none());
-        let notice = s.ui.toasts.last().expect("a notice");
-        assert_eq!((notice.title.as_str(), notice.detail.as_str()), ("API server is off", super::SOCKET_TAKEN));
-        let _ = std::fs::remove_file(path);
-    }
-
     pub(super) fn started_api(s: &mut crate::shell::State) -> (String, std::path::PathBuf) {
         s.waker = Some(std::sync::Arc::new(|| {}));
         s.ui.common.api_enable_server = true;

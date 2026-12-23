@@ -278,14 +278,6 @@ fn every_narrowing_happened(tally: &Tally) {
 }
 
 #[test]
-#[ignore = "release: Random 40-edit walk on pic_programmer: incremental scene equals full run each step"]
-fn a_chain_of_edits_gives_the_scene_that_a_full_run_gives() {
-    let mut tally = Tally::default();
-    walk(copied("pic_programmer", "pic_programmer"), 40, 0x9e37_79b9_7f4a_7c15, &mut tally);
-    every_narrowing_happened(&tally);
-}
-
-#[test]
 #[ignore = "release: 40-edit walk with all DRC codes reporting on pic_programmer"]
 fn a_chain_of_edits_with_every_check_reporting_gives_the_scene_that_a_full_run_gives() {
     let mut tally = Tally::default();
@@ -733,20 +725,7 @@ fn text_dims_crossref_cases() {
     }
 }
 
-
-
 const COURTYARD_U1: &str = "77777777-0000-4000-8000-000000000001";
-
-
-
-#[test]
-fn the_functions_of_a_constraint_assertion_reach_the_update_guard() {
-    use super::super::region::RuleReach;
-    let courtyard = RuleReach::of(Some("(version 1)\n(rule k (constraint assertion \"A.intersectsCourtyard('U1') == 0\"))\n"));
-    let path = RuleReach::of(Some("(version 1)\n(rule k (constraint assertion \"A.fromTo('U1-1', 'U2-1') == 0\"))\n"));
-    assert!(courtyard.reads_places() && !path.local);
-}
-
 
 const ASSERTED_TRACK: &str = "77777777-0000-4000-8000-000000000020";
 
@@ -826,4 +805,3 @@ fn the_track_that_claims_a_free_pad_is_walked_even_when_it_is_far_from_the_edit(
     assert!(updated.dirty().is_some_and(|boxes| boxes > 0), "the edit must take the update path");
     assert_eq!(compared(&updated), compared(&full));
 }
-

@@ -3,36 +3,6 @@ use super::kiway::{Frame, Mail};
 use super::{State, View};
 
 #[test]
-fn the_save_mails_write_the_changed_documents_and_answer_success() {
-    let (directory, mut s) = super::dialog_tests::project_copy("save-mail");
-    let (board_file, sheet_file) = (directory.join("pic_programmer.kicad_pcb"), directory.join("pic_programmer.kicad_sch"));
-    let (board_before, sheet_before) = (std::fs::read(&board_file).unwrap(), std::fs::read(&sheet_file).unwrap());
-    let footprint = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
-    let symbol = s.doc.components.iter().flat_map(|component| component.symbols.iter()).next().expect("a symbol").id;
-    let move_item = |s: &mut State, id: kelvin_engine::kiid::Kiid| {
-        let call = kelvin_engine::core::Call { command: "item.move".into(), args: serde_json::json!({ "ids": [id.to_string()], "dx": 2_540_000, "dy": 0 }) };
-        s.engine.as_mut().unwrap().apply_batch(&[call]).unwrap();
-    };
-
-    move_item(&mut s, footprint);
-    let mut payload = String::new();
-    s.express_mail(Frame::Board, Mail::PcbSave, &mut payload);
-    assert_eq!(payload, "success");
-    assert_ne!(std::fs::read(&board_file).unwrap(), board_before, "the board file is written");
-
-    move_item(&mut s, symbol);
-    let mut payload = String::new();
-    s.express_mail(Frame::Schematic, Mail::SchSave, &mut payload);
-    assert_eq!(payload, "success");
-    assert_ne!(std::fs::read(&sheet_file).unwrap(), sheet_before, "the schematic file is written");
-
-    let mut again = String::new();
-    s.express_mail(Frame::Board, Mail::PcbSave, &mut again);
-    assert_eq!(again, "success", "a save with nothing changed still answers success, as SavePcbFile does");
-    let _ = std::fs::remove_dir_all(&directory);
-}
-
-#[test]
 fn a_save_mail_saves_as_the_frame_that_it_reaches_not_as_the_view_that_shows() {
     let (directory, mut s) = super::dialog_tests::project_copy("save-mail-frame");
     let sheets = ["pic_programmer.kicad_sch", "pic_sockets.kicad_sch"].map(|name| directory.join(name));

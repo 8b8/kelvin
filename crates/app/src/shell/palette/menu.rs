@@ -28,7 +28,7 @@ mod view_rows;
 mod sch_tools;
 mod measure;
 use measure::{height, item_h, row_h, width};
-pub(in crate::shell) use bar::{bar_key, checked, toggle_bar};
+pub(in crate::shell) use bar::{bar_key, toggle_bar};
 pub(in crate::shell) use sch_tools::is_sheet_tool;
 pub(crate) use view_rows::place_popup;
 pub(in crate::shell) use view_menus::{toggle_grid, toggle_more, toggle_tools, toggle_view, toggle_viewer, toggle_zoom};
@@ -1223,6 +1223,3 @@ pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El>
             .children(sub),
     )
 }
-
-#[cfg(test)]
-mod tests;

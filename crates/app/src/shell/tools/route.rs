@@ -40,7 +40,9 @@ use tour::off_tour_pad;
 pub use tour::{tour_fix_at, tour_head_at, tour_move_to};
 pub use loan::{give_back_now, keep_warm, run_pending_move, take_moved};
 use loan::{Waiting, cancel_lent, deferred, fix_lent, forget_ended, lent, send_move, start_lent, wait};
-pub use scenes::{pair_dimensions_scene, scene, settings_scene, unrouted_pad};
+pub use scenes::{pair_dimensions_scene, scene, settings_scene};
+#[cfg(test)]
+use scenes::unrouted_pad;
 pub use worker::Worker;
 use crate::shell::palette::form::Creating;
 

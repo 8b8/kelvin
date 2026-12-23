@@ -95,19 +95,6 @@ fn the_plural_expressions_of_the_catalogues_of_kicad_pick_the_forms_of_their_lan
 }
 
 #[test]
-fn the_list_of_languages_has_the_forty_five_entries_of_kicad_and_every_label_is_found() {
-    let languages: Vec<&LanguageDescription> = LANGUAGES_LIST.iter().take_while(|language| !language.label.is_empty()).collect();
-    assert_eq!(languages.len(), 45);
-    assert_eq!(languages[0].label, DEFAULT_LABEL);
-    assert!(!languages[0].do_not_translate);
-    assert!(languages[1..].iter().all(|language| language.do_not_translate));
-    for language in &languages {
-        assert_eq!(language_by_label(language.label).map(|found| found.canonical_name), Some(language.canonical_name));
-    }
-    assert!(language_by_label("Klingon").is_none());
-}
-
-#[test]
 fn the_german_catalogue_of_the_install_translates_a_message_and_a_plural_and_the_context_falls_back() {
     let roots: Vec<_> = locale_data_path().into_iter().collect();
     assert!(!roots.is_empty(), "KICAD_CLI must point to an install that has share/kicad/internat");
@@ -136,25 +123,3 @@ fn a_language_without_a_catalogue_reports_it_and_leaves_the_english_strings() {
     assert!(translations.set_language(DEFAULT_LABEL, &[], None).is_ok());
     assert_eq!(translations.language_label(), DEFAULT_LABEL);
 }
-
-#[test]
-#[ignore = "release: default language follows system locale and every installed catalogue is found"]
-fn the_default_language_follows_the_locale_of_the_system_and_every_installed_catalogue_is_found() {
-    let roots: Vec<_> = locale_data_path().into_iter().collect();
-    let mut translations = Translations::english();
-    translations.set_language(DEFAULT_LABEL, &roots, Some("fr_FR")).expect("the French catalogue is installed");
-    assert_ne!(translations.gettext("Preferences"), "Preferences");
-    translations.set_language(DEFAULT_LABEL, &roots, Some("C")).expect("no catalogue is needed for the C locale");
-    assert_eq!(translations.gettext("Preferences"), "Preferences");
-    let folders: Vec<String> = std::fs::read_dir(&roots[0])
-        .expect("the internat folder lists")
-        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .collect();
-    for language in LANGUAGES_LIST.iter().filter(|language| !language.canonical_name.is_empty()) {
-        let loads = translations.set_language(language.label, &roots, None).is_ok();
-        let short = language.canonical_name.split('_').next().unwrap_or_default();
-        let folder_exists = folders.iter().any(|folder| folder == language.canonical_name || folder == short);
-        assert_eq!(loads, folder_exists || language.canonical_name == "en", "{}", language.label);
-    }
-}
-

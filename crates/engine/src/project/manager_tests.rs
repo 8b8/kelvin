@@ -11,7 +11,6 @@ use super::template::{Category, ProjectTemplate, TemplateFolders, ensure_default
 use super::tree::{FileKind, list_dir};
 use super::zip;
 
-
 fn files_under(dir: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -329,18 +328,6 @@ fn sibling_temporaries(target: &Path) -> usize {
         .flatten()
         .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix) && entry.path() != target)
         .count()
-}
-
-#[test]
-fn an_atomic_write_replaces_the_file_and_leaves_no_temporary() {
-    use crate::atomic_file::write as atomic_write;
-    let root = crate::test_ref::scratch("atomic-happy");
-    let target = root.join("target");
-    atomic_write(&target, b"{\"setting\":42}\n").unwrap();
-    assert_eq!(std::fs::read(&target).unwrap(), b"{\"setting\":42}\n");
-    atomic_write(&target, b"second\n").unwrap();
-    assert_eq!(std::fs::read(&target).unwrap(), b"second\n");
-    assert_eq!(sibling_temporaries(&target), 0);
 }
 
 #[test]

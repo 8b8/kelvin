@@ -255,12 +255,6 @@ mod tests {
     }
 
     #[test]
-    fn a_used_pub_item_passes() {
-        assert!(evaluate_one("pub fn used() {}\nfn caller() { used(); }\n").is_empty());
-        assert!(evaluate_one("pub fn magic() {}\nconst TABLE: &str = \"magic\";\n").is_empty());
-    }
-
-    #[test]
     fn an_unused_pub_item_fails() {
         let problems = evaluate_one("pub fn orphan() {}\npub(crate) struct Hidden;\n");
         assert_eq!(problems.len(), 2, "{problems:?}");

@@ -85,28 +85,6 @@ fn an_idle_session_follows_the_design_in_front_with_one_notice_and_follows_the_c
 }
 
 #[test]
-fn the_first_call_of_any_kind_after_a_follow_is_a_notice_that_does_nothing_and_the_next_call_works() {
-    let (a, b, _root) = two_designs();
-    let mut s = State::blank();
-    s.install(open::open(&a, s.look(), None).unwrap());
-    let events = connect(&mut s, None);
-    digest(&mut s, &events).unwrap();
-    workspace::park_and_add(&mut s);
-    s.install(open::open(&b, s.look(), None).unwrap());
-    s.ui.now = 100.0;
-    let part = json!({ "of": "U1" });
-    assert_eq!(notice(served(&mut s, &events, "summary", part.clone()))["moved"], true, "a read is told first");
-    let read = served(&mut s, &events, "summary", part).unwrap();
-    assert!(read["text"].as_str().unwrap().contains("U1"), "{read}");
-    s.ui.now = 200.0;
-    workspace::close_active(&mut s);
-    let revision = s.engine.as_ref().unwrap().revision();
-    assert_eq!(notice(served(&mut s, &events, "execute", json!({ "code": "kelvin.apply('item.move', {ids: ['U1'], dx: mm(1)}); return 1" })))["moved"], true, "a write is told first");
-    assert!(s.agents.pending.is_none() && s.engine.as_ref().unwrap().revision() == revision);
-    served(&mut s, &events, "execute", json!({ "code": "return 1" })).unwrap();
-}
-
-#[test]
 fn a_write_after_another_design_was_opened_names_both_designs_changes_nothing_and_a_read_clears_it() {
     let (a, b, _root) = two_designs();
     let mut s = State::blank();

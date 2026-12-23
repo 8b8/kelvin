@@ -234,10 +234,6 @@ impl<'a> Commit<'a> {
         self
     }
 
-    pub(super) fn run_job(&self) -> &Job {
-        &self.run_job
-    }
-
     pub(super) fn run_job_arc(&self) -> Arc<Job> {
         self.run_job.clone()
     }

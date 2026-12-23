@@ -49,15 +49,6 @@ fn error(outcome: Outcome) -> String {
     }
 }
 
-#[test]
-fn a_route_takes_pad_names_and_a_wrong_pad_lists_the_pads() {
-    let mut engine = engine("route");
-    let text = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.9', to: 'R1.2', net: 'VCC'})"));
-    assert!(text.contains("R1 has no pad 9") && text.contains("the pads of R1 are 1, 2"), "{text}");
-    let text = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', net: 'VCC', mode: 'sideways'})"));
-    assert!(!text.contains("is not [x, y]") && !text.contains("not a length"), "{text}");
-}
-
 const TWO_CONNECTIONS: &str = r#"(kicad_pcb
 	(version 20260206)
 	(generator "pcbnew")

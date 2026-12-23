@@ -96,11 +96,6 @@ impl SelectModel {
         rows.extend(files.into_iter().map(|(name, path)| TreeRow { path, name, depth, directory: false }));
     }
 
-    pub fn selected_index(&self) -> Option<usize> {
-        let selected = self.selected.as_ref()?;
-        self.rows.iter().position(|row| &row.path == selected)
-    }
-
     pub fn preview_key(&self) -> Option<String> {
         self.selected.as_ref().map(|path| format!("select-model:{}", path.display()))
     }

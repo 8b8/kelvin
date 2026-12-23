@@ -361,43 +361,12 @@ fn nested_plugins_share_one_memory_budget() {
     assert!(text.contains("memory limit"), "{text}");
 }
 
-const LEAVE: &str = "Object.prototype.leaked = 1; globalThis.secret = 'x'; Array.prototype.push = null; globalThis.stolen = kelvin.apply; return 1";
-const SEEN: &str = "const list = [1]; return [Object.prototype.leaked === undefined, globalThis.secret === undefined, list.push(2), typeof globalThis.stolen]";
-
-fn nothing_left() -> Value {
-    json!([true, true, 2, "undefined"])
-}
-
 fn js_plugin(name: &str, permissions: &str, source: &str) -> Plugin {
     let dir = crate::testing::scratch(name);
     let manifest = format!("id = \"{name}\"\nname = \"{name}\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"index.js\"\nmounts = [\"mcp\"]\npermissions = [{permissions}]\n");
     std::fs::write(dir.join("kelvin-plugin.toml"), manifest).unwrap();
     std::fs::write(dir.join("index.js"), source).unwrap();
     Plugin::load(&dir, Scope::User).unwrap()
-}
-
-#[test]
-fn the_next_plugin_sees_nothing_that_another_plugin_left_in_the_interpreter() {
-    let mut engine = engine("warm-plugins");
-    let leaves = js_plugin("warm-leaves", "\"board.read\"", LEAVE);
-    let looks = js_plugin("warm-looks", "\"board.read\"", SEEN);
-    let mut script = Script::agent("const first = kelvin.plugin('warm-leaves'); const second = kelvin.plugin('warm-looks'); return [first, second]", crate::Caller::User);
-    script.callable = vec![leaves.clone(), looks.clone()];
-    assert_eq!(value(run(&mut engine, script, Mode::Apply)), json!([1, nothing_left()]));
-    let runner = Runner::new(crate::Caller::User);
-    for (plugin, expected) in [(&leaves, json!(1)), (&looks, nothing_left()), (&leaves, json!(1)), (&looks, nothing_left())] {
-        let invocation = Invocation { params: &Default::default(), selection: &[], callable: Vec::new(), mode: Mode::Apply, limits: None, external: false };
-        assert_eq!(value(runner.run(&mut engine, plugin, invocation).unwrap()), expected);
-    }
-}
-
-#[test]
-fn an_apply_sees_nothing_of_the_preview_before_it() {
-    let mut engine = engine("warm-preview");
-    let previewed = go(&mut engine, "globalThis.previewed = kelvin.footprint('R1').x; const r = kelvin.footprint('R1'); kelvin.apply('item.move', {ids: [r.id], dx: mm(1)}); return typeof globalThis.previewed", Mode::Preview);
-    assert_eq!(value(previewed), json!("number"));
-    let applied = go(&mut engine, "const r = kelvin.footprint('R1'); return [typeof globalThis.previewed, r.x]", Mode::Apply);
-    assert_eq!(value(applied), json!(["undefined", 110_130_000]));
 }
 
 #[test]

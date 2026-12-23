@@ -9,7 +9,7 @@ use rune::{Cursor, El, Key, KeyEvent, LineCap, ScrollSpec, Shape, TextEdit, Tx, 
 use rune_kit::{SegmentedControl, glyphs};
 use serde_json::{Value, json};
 
-use super::super::chrome::{Cut, self, Weight, panel};
+use super::super::chrome::{self, Weight, panel};
 use super::super::tools::{editor, screen};
 use super::super::{State, View, inspector, parts};
 use crate::theme::{Colors, motion, radius, space, step, text as ty};

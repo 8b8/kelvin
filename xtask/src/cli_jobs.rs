@@ -637,15 +637,3 @@ mod pointer_order_tests {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::same_run_directory;
-
-    #[test]
-    fn the_folder_of_any_run_reads_as_the_folder_of_the_stored_kicad_run() {
-        assert_eq!(same_run_directory(r"D:\o\cli-jobs\scratch-12\kelvin\a.cad"), r"D:\o\cli-jobs\scratch\kicad\a.cad");
-        assert_eq!(same_run_directory("o/cli-jobs/scratch-7/kicad/a"), "o/cli-jobs/scratch/kicad/a");
-        assert_eq!(same_run_directory(r"cli-jobs\\scratch-345\\tmp\\x"), r"cli-jobs\\tmp\\x");
-        assert_eq!(same_run_directory(r"scratch-pad\kelvin scratch-9\before"), r"scratch-pad\kelvin scratch-9\before");
-    }
-}

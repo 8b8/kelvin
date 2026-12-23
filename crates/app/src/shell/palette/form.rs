@@ -1546,11 +1546,6 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors, window: [f
     fields
 }
 
-#[cfg(test)]
-pub(crate) fn engine_form(form: &Form) -> bool {
-    form.dialog.is_none() && form.export.is_none() && form.import.is_none()
-}
-
 pub(crate) fn about_text(form: &Form) -> String {
     if form.name == "board.add_microwave_polygon" {
         return "Choose a shape file. Its X and Y scales set the polygon size.".into();

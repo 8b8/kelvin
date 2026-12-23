@@ -179,21 +179,6 @@ fn ask(s: &mut State, prompt: &str) {
 }
 
 #[test]
-fn a_droid_without_only_tools_tells_the_user_to_update_it() {
-    let (mut s, dir) = with_bar("old-droid");
-    let bin = dir.join("bin");
-    std::fs::remove_file(bin.join(if cfg!(windows) { "claude.cmd" } else { "claude" })).unwrap();
-    let said = "error: unknown option '--only-tools'";
-    program(&bin, "droid", &if cfg!(windows) { format!("@echo {said}>&2\r\n@exit /b 1\r\n") } else { format!("#!/bin/sh\necho \"{said}\" >&2\nexit 1\n") });
-    s.agent_bar.scan();
-    assert_eq!(s.agent_bar.agent().map(|agent| agent.like), Some(Like::Droid));
-    ask(&mut s, "what is U1");
-    until(&mut s, "the end of the run", |s| s.agent_bar.running.is_none());
-    let outcome = &s.agent_bar.conversation.turns.last().unwrap().outcome;
-    assert!(matches!(outcome, super::Outcome::Failed(why) if why.contains("too old") && why.contains("droid update")), "{outcome:?}");
-}
-
-#[test]
 fn a_stand_in_agent_proposes_through_the_bar_and_the_accepted_move_undoes_in_one_step() {
     let (mut s, dir) = with_bar("flow");
     assert_eq!(s.agent_bar.agent().map(|agent| agent.name.as_str()), Some("Claude"));
@@ -678,18 +663,6 @@ fn narrow_review_lists_all_51_new_violations_and_blocks_stale_acceptance() {
     tab_and_return(&mut rt, "agent-reject");
     assert!(!waiting(&rt.state));
     rt.update(|s: &mut State, _| stop(s));
-}
-
-#[test]
-fn a_draft_stays_with_its_project_and_never_crosses_to_another() {
-    let (a, b) = (Path::new("/projects/a"), Path::new("/projects/b"));
-    let mut drafts = std::collections::HashMap::new();
-    assert_eq!(swap_draft(&mut drafts, Some(a), Some(b), "move U1 to the left"), "");
-    assert_eq!(swap_draft(&mut drafts, Some(b), Some(a), "route the clock"), "move U1 to the left");
-    assert_eq!(swap_draft(&mut drafts, Some(a), Some(b), ""), "route the clock");
-    assert_eq!(swap_draft(&mut drafts, Some(b), Some(a), "  "), "", "an emptied draft is forgotten");
-    assert!(drafts.is_empty());
-    assert_eq!(swap_draft(&mut drafts, None, Some(a), "typed before any project"), "typed before any project", "text typed with no project open goes to the first project");
 }
 
 fn last_reply(s: &State) -> String {

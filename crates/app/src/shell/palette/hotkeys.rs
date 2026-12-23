@@ -2,7 +2,7 @@ use crate::shell::chrome::Cut;
 use std::path::PathBuf;
 
 use kelvin_engine::project::user_settings_dir;
-use rune::{Chord, Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyPlatform, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
+use rune::{Chord, Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyPlatform, TextEdit, Tx, col, edit_access, el, row, text, text_input};
 
 use rune_kit::{Menu, MenuItem};
 

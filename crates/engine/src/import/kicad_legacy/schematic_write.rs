@@ -10,7 +10,7 @@ use crate::drawing_sheet::{PageInfo, PageSizeType};
 use crate::geom::eda_angle::EdaAngle;
 use crate::libeval::units::format_g;
 use crate::sch::bounding_box::symbol_body_bbox;
-use crate::sch::common::{HAlign, LineStyle, Stroke, VAlign};
+use crate::sch::common::{HAlign, Stroke, VAlign};
 use crate::sch::field::{Field, FieldId};
 use crate::sch::items::{Bitmap, BusEntry, Junction, Line, LineLayer, NoConnect};
 use crate::sch::label::{Label, LabelKind, LabelShape, SpinStyle, spin_style};

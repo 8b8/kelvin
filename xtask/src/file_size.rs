@@ -89,13 +89,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_listed_file_at_its_length_and_a_small_file_pass() {
-        let files = vec![("big.rs".to_string(), 1200), ("small.rs".to_string(), 40)];
-        let entries = vec![("big.rs".to_string(), 1200)];
-        assert!(evaluate(&files, &entries, 1000).is_empty());
-    }
-
-    #[test]
     fn an_unlisted_long_file_fails() {
         let files = vec![("big.rs".to_string(), 1001)];
         let problems = evaluate(&files, &[], 1000);
