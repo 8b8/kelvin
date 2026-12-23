@@ -216,7 +216,7 @@ Cause: the worker ran at `BELOW_NORMAL_PRIORITY_CLASS`. Windows accepts the kill
 | --- | --- | --- |
 | below normal (before) | gone 2 to 6 ms after the kill | 3 of 3 fail: still there after 10 s (`d6-before.txt`) |
 | below normal, raised to normal just before the kill | the same | gone within 32 ms, but the starved analysis saw its own 5 s timeout only after 60 s; 2 of 3 runs passed 110 s (`d7.txt`) |
-| normal (now) | PROOF | PROOF |
+| normal (now) | not measured apart | 3 of 3 pass in 20 to 21 s, each on its own pair of cores beside its own 6 loops; when the owner is killed the worker is gone after 0.022, 0.025 and 0.040 s (`e2.txt`, tree 4d0a502cc2). Below normal the same kill left the worker running after 30 s, 3 of 3 (`d10.txt`) |
 
 The worker now runs at normal priority. That also covers the one end in which no code of Kelvin runs: when Kelvin exits or crashes, Windows closes the job. All other ends (cancel, disconnect, deadline, memory limit, end of a plugin test, a dropped run) go through one function, `Process::stop` in `spawn.rs`. An analysis can now compete with other programs, as it did in 0.2.2, where it ran inside the app.
 
@@ -226,7 +226,17 @@ No test holds this: a test that fills two cores would slow each round. `starve2.
 
 ## Gates after review 2
 
-GATES
+All on 4d0a502cc2; this file is the only later change.
+
+- Windows (`e1.txt`, `e3.txt`, `e4.txt`): engine `sim::` 53 of 53, cli `sim_worker` 7 of 7, `sim_worker_end` 1 of 1, ax plugin and codemode 3 of 3, app attach and plugins 86 of 86, plugins 243 passed and 1 ignored.
+- Linux whole round on kelvin-5 (`full6.txt`, 234 s): 4,856 tests passed, no test failed an assertion. `kelvin_render` ended in a SIGSEGV before it reported one of its 123 tests. All source checks pass but `test-bar` (the four counts above). The size check is clean.
+- The render crash is not from this branch (no difference in `crates/render`). 30 more runs passed; under gdb it came at run 19 (`x13.txt`): `vkGetDeviceProcAddr` in the Vulkan loader, called by `request_device` in `headless.rs`. 95b8f9f16b on `main` stops only the naming of objects; making a device reads the loader's list in the same way. Left to the owner of that file.
+- Not run: the whole suites on Windows, `cargo check --workspace` on Windows after the merge of b32ebb2641, macOS.
+
+Two faults in tests of this branch, found by the Linux rounds and fixed:
+
+- The lock pair test in `ngspice.rs` cleared `EXITED` after another test had run a circuit with `quit`; the next run used a library that had ended, SIGSEGV 5 of 5. The test now leaves the mark as it found it, 5 of 5 pass (`x10.txt`).
+- `sim_worker_end.rs` runs the unwatched analysis last. In the middle its worker overlapped the next one, and the watcher saw two. The one failure of `d10.txt` at normal priority was on the old order; its message was not kept, so that this was its cause is likely and not proven.
 
 Two app tests ended in a SIGSEGV on Linux before b32ebb2641 was merged (`x3.txt` to `x5.txt`), on `main` as often as here (7 of 64 each): a race in the Vulkan loader, fixed on `main`.
 
