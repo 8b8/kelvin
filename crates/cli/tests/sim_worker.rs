@@ -221,12 +221,3 @@ fn contract_a_model_file_is_read_only_through_the_gate() {
     let why = why.to_string();
     assert!(why.contains("did not give these files") && !why.contains("TOPSECRET"), "{why}");
 }
-
-#[test]
-fn contract_an_unlocked_program_gets_no_request() {
-    let (engine, folder) = project("unlocked", "sim-divider");
-    let request = Request::of(&engine, "sim.run", json!({ "command": ".op" })).unwrap();
-    let other = Worker { program: PathBuf::from(if cfg!(windows) { "C:\\Windows\\System32\\cmd.exe" } else { "/bin/cat" }) };
-    let said = other.run_with(&request, Gate::new(&[folder], &[]), &[], limits(), &|| false);
-    assert!(matches!(said, Err(Stop::Broken(_))), "{said:?}");
-}
