@@ -7,6 +7,7 @@ crates/app/src/autosave/tests.rs::an_edit_is_written_as_an_autosave_file_and_the
 crates/app/src/autosave/tests.rs::an_edit_made_while_a_save_is_still_writing_is_autosaved_again_and_offered_after_a_kill	the test waits on a real timer; seeded 2026-12-09
 crates/app/src/autosave/tests.rs::autosave_outside_change_cases	the test waits on a real timer; merged 2026-12-09
 crates/app/src/autosave/tests.rs::cancel_open_ends_the_open_and_a_directory_without_autosave_files_opens_at_once	the test waits on a real timer; seeded 2026-12-09
+crates/app/src/interactive_bench.rs::interactive_bench_first_presented_frame_on_both_adapters	the test prints what it measures; seeded 2026-12-09
 crates/app/src/navlib/loader.rs::a_library_that_is_not_there_is_an_error_and_not_a_panic	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/app/src/navlib/tests.rs::a_libspnav_that_cannot_be_found_is_an_error_and_the_events_move_the_focused_3d_camera_and_the_2d_canvas	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/app/src/package_window_tests.rs::interactive_the_packaged_app_opens_a_window	the test prints what it measures; seeded 2026-12-09; also: the test waits on a real timer; seeded 2026-12-09
@@ -16,6 +17,7 @@ crates/app/src/preferences/plugin_tests.rs::the_status_line_says_why_external_pl
 crates/app/src/project_manager/control_tests.rs::kicad_control_openproject_and_opendemoproject_ask_with_the_right_start_folder	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/app/src/remote_panel/interactive.rs::interactive_the_web_view_follows_its_region_exchanges_provider_messages_and_follows_the_theme	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/attach/sheet_ghost_tests.rs::kux_whenever_the_sheet_is_shown_its_highlight_is_the_current_one	the test prints what it measures; seeded 2026-12-09
+crates/app/src/shell/chooser_search_tests.rs::list_the_first_rows_of_the_chooser_for_each_ranking_query	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/courtyard_tests.rs::a_move_on_a_cold_courtyard_session_of_jetson_starts_within_a_frame_once_the_board_lookups_are_built	the test prints what it measures; seeded 2026-12-09; also: the test waits on a real timer; seeded 2026-12-09
 crates/app/src/shell/datasheet.rs::a_datasheet_address_expands_project_variables_and_names_the_expanded_file_when_it_is_missing	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/app/src/shell/datasheet.rs::interactive_show_datasheet_opens_a_local_file_in_the_program_of_the_system	the test prints what it measures; seeded 2026-12-09
@@ -23,6 +25,10 @@ crates/app/src/shell/dialog_tests.rs::configure_paths_name_validation_rejects_em
 crates/app/src/shell/edit_counts_tests.rs::a_net_changed_in_place_keeps_the_net_tables_and_the_highlight_of_a_whole_build	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/edit_counts_tests.rs::an_edited_jetson_scene_equals_a_scene_built_from_scratch	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/edit_counts_tests.rs::the_frame_of_an_edit_shows_the_ratsnest_that_the_rebuild_will_show	the test prints what it measures; seeded 2026-12-09
+crates/app/src/shell/edit_counts_tests.rs::what_the_jetson_scene_holds	the test prints what it measures; seeded 2026-12-09
+crates/app/src/shell/edit_counts_tests.rs::what_the_shown_selection_costs_with_everything_selected_on_jetson	the test prints what it measures; seeded 2026-12-09
+crates/app/src/shell/export_frame_tests.rs::the_files_of_each_export_for_a_byte_comparison	the test prints what it measures; seeded 2026-12-09
+crates/app/src/shell/export_frame_tests.rs::what_an_edit_costs_while_the_jetson_board_is_exported	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/export_frame_tests.rs::what_the_frame_waits_for_during_each_export_on_the_jetson_board	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/footprint_to_board_tests.rs::export_dir_priority_cases	the test spells a drive-letter corpus path; merged 2026-12-09
 crates/app/src/shell/frame_blocking_tests.rs::what_the_frame_thread_waits_for_on_the_jetson_board	the test prints what it measures; seeded 2026-12-09
@@ -31,6 +37,7 @@ crates/app/src/shell/kiway_tests.rs::the_schematic_mails_highlight_a_net_select_
 crates/app/src/shell/models_panel_tests.rs::a_model_file_that_the_chooser_returns_is_shortened_with_the_path_variables_as_the_dialog_does	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/app/src/shell/saving.rs::a_second_ctrl_s_during_a_save_returns_at_once_and_saves_again_when_the_first_ends	the test waits on a real timer; seeded 2026-12-09
 crates/app/src/shell/saving.rs::the_message_of_a_failed_save_names_the_file_that_failed_and_the_files_before_it	the test spells a drive-letter corpus path; seeded 2026-12-09
+crates/app/src/shell/tools/snap_drag_tests.rs::the_parts_of_a_drag_frame_on_jetson	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/tools/snap_drag_tests.rs::the_snap_of_a_drag_with_the_part_boxes_equals_the_snap_of_the_start_commit_on_real_boards	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/words.rs::a_save_failure_names_the_file_and_the_cause_and_points_to_save_as	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/app/src/shell/workspace/recheck_tests.rs::recheck_i2_bom_of_two_projects_in_one_folder_placed_value	the test prints what it measures; seeded 2026-12-09

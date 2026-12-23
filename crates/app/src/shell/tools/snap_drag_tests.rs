@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
+use std::time::Instant;
 
 use kelvin_engine::action::grid_helper::GridHelperGrids;
 use kelvin_engine::geom::V2;
@@ -24,6 +25,57 @@ fn dragging(path: &str) -> State {
     s.set_view(View::Board);
     super::super::bench_drag_scene(&mut s);
     s
+}
+
+fn circle(k: usize, n: usize) -> [f32; 2] {
+    let a = k as f32 / n as f32 * std::f32::consts::TAU;
+    [720.0 + 150.0 * a.cos(), 450.0 + 150.0 * a.sin()]
+}
+
+fn pct(mut v: Vec<f64>, q: f64) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v[((q / 100.0) * (v.len() - 1) as f64).round() as usize]
+}
+
+
+fn parts(s: &State, lo: V2, hi: V2, split: &mut [(&str, Vec<f64>)]) {
+    use kelvin_engine::pcb::expr::item::ItemId;
+    use std::collections::BTreeSet;
+    let host = super::board::host(s).unwrap();
+    let (pcb, b) = (host.pcb, host.board);
+    let scene = &s.canvases[host.canvas].scene;
+    let t = Instant::now();
+    let handles = scene.query(lo, hi);
+    split[0].1.push(t.elapsed().as_secs_f64() * 1e3);
+    let t = Instant::now();
+    let mut items: Vec<ItemId> = handles.into_iter().filter_map(|h| pcb.item_of(h).and_then(super::board::engine_item)).collect();
+    items.sort();
+    items.dedup();
+    split[1].1.push(t.elapsed().as_secs_f64() * 1e3);
+    let footprints: BTreeSet<usize> = items.iter().filter_map(|i| i.parent_footprint()).collect();
+    let mut out = Vec::new();
+    let t = Instant::now();
+    let n = footprints.len();
+    let mut worst = (0.0, 0, 0);
+    for f in footprints {
+        let one = Instant::now();
+        super::footprint_anchors(s, &host, f, &mut out);
+        let ms = one.elapsed().as_secs_f64() * 1e3;
+        if ms > worst.0 {
+            worst = (ms, b.footprints[f].pads.len(), b.footprints[f].drawings.len());
+        }
+    }
+    split[2].1.push(t.elapsed().as_secs_f64() * 1e3);
+    if t.elapsed().as_secs_f64() > 1e-3 {
+        eprintln!("footprints {n}, worst {:.3} ms with {} pads {} drawings, box {:?}", worst.0, worst.1, worst.2, (lo, hi));
+    }
+    let t = Instant::now();
+    let magnetic = super::Magnetic::of(s);
+    for &item in &items {
+        super::item_anchors(b, item, magnetic, &mut out);
+    }
+    split[3].1.push(t.elapsed().as_secs_f64() * 1e3);
+    split[4].1.push(out.len() as f64);
 }
 
 fn boards_path() -> [&'static str; 5] {
@@ -99,11 +151,6 @@ fn cached(s: &State) -> bool {
     board::host(s).is_some_and(|host| super::part_boxes(s, &host).is_some())
 }
 
-fn circle(k: usize, n: usize) -> [f32; 2] {
-    let a = k as f32 / n as f32 * std::f32::consts::TAU;
-    [720.0 + 150.0 * a.cos(), 450.0 + 150.0 * a.sin()]
-}
-
 fn positions(n: usize) -> Vec<[f32; 2]> {
     let mut out: Vec<[f32; 2]> = (0..n).map(|k| circle(k, n)).collect();
     let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
@@ -165,4 +212,39 @@ fn the_snap_of_a_drag_with_the_part_boxes_equals_the_snap_of_the_start_commit_on
         }
     }
     assert!(checked > 0, "no corpus project was found");
+}
+
+#[test]
+#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app the_parts_of_a_drag_frame_on_jetson -- --ignored: opens the jetson project; prints the parts of a drag frame"]
+fn the_parts_of_a_drag_frame_on_jetson() {
+    let mut s = dragging(jetson_path());
+    let n = 240;
+    let (mut moved, mut cursor, mut anchors, mut hover) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut split: Vec<(&str, Vec<f64>)> = ["query", "items", "footprints", "item anchors", "count"].map(|name| (name, Vec::new())).to_vec();
+    for k in 0..n {
+        let point = circle(k, n);
+        s.ui.pointer = Some(point);
+        let t = Instant::now();
+        super::super::moved(&mut s, point, &mut Tx::default());
+        moved.push(t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now();
+        let _ = pointer_snapped(&s);
+        cursor.push(t.elapsed().as_secs_f64() * 1e3);
+        let at = world(&s, point);
+        let half = (super::SNAP_SIZE * super::super::per_point(&s) / 2.0) as i32;
+        let t = Instant::now();
+        let _ = super::board_anchors(&s, V2::new(at.x - half, at.y - half), V2::new(at.x + half, at.y + half), &|_| true);
+        anchors.push(t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now();
+        let _ = super::construction::hover_batch(&s, at, &|_| true);
+        hover.push(t.elapsed().as_secs_f64() * 1e3);
+        parts(&s, V2::new(at.x - half, at.y - half), V2::new(at.x + half, at.y + half), &mut split);
+    }
+    for (name, v) in split {
+        eprintln!("{name}: p50 {:.3} p95 {:.3} max {:.3} ms", pct(v.clone(), 50.0), pct(v.clone(), 95.0), pct(v, 100.0));
+    }
+    let _ = Mods::default();
+    for (name, v) in [("moved", moved), ("cursor snap", cursor), ("anchors", anchors), ("hover", hover)] {
+        eprintln!("{name}: p50 {:.3} p95 {:.3} max {:.3} ms", pct(v.clone(), 50.0), pct(v.clone(), 95.0), pct(v, 100.0));
+    }
 }
