@@ -88,7 +88,7 @@ Logs: `~/kelvin-build/023/attach-sim/`.
 | Windows, app tests | 4 of 4: cancel answered 14 ms, process gone 23 ms; disconnect of a query 2 and 8 ms, of a script 41 and 41 ms; edit, revision, dirty state and file unchanged | `r6-app.txt` |
 | macOS (Mac mini), the real `kelvin` program | worker tests 10 of 10, `sim_worker_end` 1 of 1: cancel answered 5 ms, process gone 43 ms; deadline 12.00 and 12.01 s. Later commits changed tests and Windows code only | `mini-real2.txt` |
 | macOS, the worker's sources in a small harness | 0 failed, with the comment rules against KiCad's ngspice for macOS | `mini6.txt` |
-| Linux (WSL, ngspice 36), the real `kelvin` program | worker tests 9 of 10 (the tenth asked for currents that ngspice 36 does not list; the test now asks for others, and those values are in the reply), `sim_worker_end` 1 of 1: cancel answered 15 ms, process gone 30 ms; deadline 12.02 and 12.03 s | `linux2.txt`, `linux3.txt` |
+| Linux (WSL, ngspice 36), the real `kelvin` program, on d31857f015 | worker tests 10 of 10, `sim_worker_end` 1 of 1, gate and protocol tests 6 of 6. On an earlier commit with times: cancel answered 15 ms, process gone 30 ms; deadline 12.02 and 12.03 s | `linux-final.txt`, `linux3.txt` |
 
 The macOS and Linux app (the window's side) was not run: no Kelvin app build fits on the mini (2 to 5 GB free), and WSL has none.
 
@@ -132,6 +132,23 @@ Protections of the review fixes removed (`break2.py one` and `two`, `b2-*.txt`):
 | a library loaded from the scratch folder | the test of the loaded libraries |
 
 A first test for the changed folder, which renamed folders during the reads, passed without the protection. It was replaced by a test that calls the open step on a path that became a link.
+
+## Gates on the merged tree
+
+`main` at eeb03548f0 is merged. Seat `seat-app4`, logs `final1.txt`, `final2.txt`, `r8.txt`, `r9.txt`.
+
+| Gate | Result |
+| --- | --- |
+| `cargo check --workspace --all-targets` | 0 errors |
+| `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size` | 0 problems each |
+| `agent-text` | ok |
+| `021-size-check.py` | 0 over |
+| engine `sim::` with the release tests | 52 of 52 |
+| cli `sim_worker`, `sim_worker_end` | 12 of 12, 1 of 1 |
+| app `simulation_tests` with the release tests | 4 of 4 |
+| on the merge of `main` before it (c42af6074d): engine `netlist` 9, plugins 466, cli `mcp` 14, app `attach` 95 with the release tests, app `shell::plugins` 24, ax `query` 2 and `bounded` 12 | all pass |
+
+One run of `sim_worker` on the last merge failed: `contract_a_cancel_ends_an_endless_analysis_at_once`, in its second half, which had a limit of 30 s with the start of the process. That run took 84 s in place of 17 s, right after a build. The log does not hold the numbers of the failed half, so the slow start is the likely reason and is not proven. The test now asks what matters: the analysis ends by its own timeout and not by the end of the call. With the timeout removed it fails.
 
 ## Note for the orchestrator
 
