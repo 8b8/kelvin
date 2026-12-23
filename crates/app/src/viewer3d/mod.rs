@@ -872,3 +872,6 @@ fn describe_item(board: &Board, net_settings: &NetSettings, item: BoardItemRef) 
         BoardItemRef::Field(_) | BoardItemRef::Other => String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests;
