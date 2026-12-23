@@ -354,11 +354,6 @@ impl Sheets {
         self.highlighted = connection;
     }
 
-    #[cfg(test)]
-    pub fn operating_currents(&self) -> Vec<usize> {
-        self.operating.iter().map(|sheet| sheet.currents.len()).collect()
-    }
-
     pub fn highlighted_items(&self) -> usize {
         self.highlights.get(self.current).map_or(0, |highlight| highlight.items.len())
     }
@@ -620,21 +615,6 @@ impl State {
         }
         sheets.highlight(schematic, connection);
         self.rebuild_sheet();
-    }
-}
-
-#[cfg(test)]
-pub(super) fn show_sheet_with(s: &mut State, wanted: fn(&Screen, &SchItem) -> bool) {
-    s.set_view(View::Schematic);
-    let schematic = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref());
-    let found = schematic.and_then(|schematic| {
-        schematic.hierarchy.iter().position(|path| {
-            let screen = &schematic.screens[path.screen].screen;
-            screen.items.iter().any(|item| wanted(screen, item))
-        })
-    });
-    if let Some(index) = found {
-        s.go_to_sheet(index);
     }
 }
 
