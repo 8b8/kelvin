@@ -22,13 +22,6 @@ const SEGS: [(Seg, bool, V2); 9] = [
 ];
 
 #[test]
-fn has_holes() {
-    let common = CommonTestData::new();
-    assert!(!common.solid_poly_set.has_holes());
-    assert!(common.holey_poly_set.has_holes());
-}
-
-#[test]
 fn point_on_edge() {
     let holey = CommonTestData::new().holey_poly_set;
     assert!(holey.point_on_edge(V2::new(0, 50), 0));

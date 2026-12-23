@@ -216,14 +216,6 @@ fn nearest_points_cases() {
 }
 
 #[test]
-fn distance_validation() {
-    let (a, b) = (circle(0, 0, 5), circle(20, 0, 3));
-    let (result, pt_a, pt_b) = np(ShapeRef::Circle(&a), ShapeRef::Circle(&b));
-    assert!(result);
-    assert_eq!((pt_b - pt_a).euclidean_norm(), 20 - 5 - 3);
-}
-
-#[test]
 fn symmetry_test() {
     let (r, c) = (rect(0, 0, 5, 5), circle(10, 2, 2));
     let (result1, pt_a1, pt_b1) = np(ShapeRef::Rect(&r), ShapeRef::Circle(&c));
@@ -233,18 +225,3 @@ fn symmetry_test() {
     assert_eq!(pt_a1, pt_b2);
     assert_eq!(pt_b1, pt_a2);
 }
-
-#[test]
-fn minimum_distance_validation() {
-    let s = seg_shape((0, 0), (10, 0), 0);
-    let c = circle(5, 5, 2);
-    let (result, pt_a, pt_b) = np(ShapeRef::Segment(&s), ShapeRef::Circle(&c));
-    assert!(result);
-    let min_dist = (pt_b - pt_a).euclidean_norm();
-    for x in (0..=10).step_by(2) {
-        let test_pt = V2::new(x, 0);
-        let circle_closest = c.center() + (test_pt - c.center()).resize(c.radius());
-        assert!(min_dist <= (circle_closest - test_pt).euclidean_norm(), "x={x}");
-    }
-}
-

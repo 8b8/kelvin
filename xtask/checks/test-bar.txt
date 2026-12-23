@@ -130,7 +130,6 @@ crates/engine/src/sch/hierarchy.rs::the_prefetched_sub_sheets_load_the_same_sche
 crates/engine/src/sch/legacy_lib/write_tests.rs::every_corpus_library_reads_again_as_it_was_written	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/settings/tests.rs::clearing_the_file_history_empties_the_open_recent_lists_and_keeps_every_other_value	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/engine/src/settings/tests.rs::resetting_all_settings_writes_the_defaults_and_keeps_the_file_history	the test spells a drive-letter corpus path; seeded 2026-12-09
-crates/engine/src/settings/tests.rs::the_session_values_are_the_process_folder_and_an_interpreter_that_is_kept	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/engine/src/specctra/tests.rs::kicad_dsn_files_round_trip	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/vcs/diff/tests.rs::every_corpus_file_equals_itself	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/vcs/preferences.rs::a_repository_keeps_one_entry_with_its_key	the test spells a drive-letter corpus path; seeded 2026-12-09

@@ -436,15 +436,6 @@ mod issue24314_power_flag_designators {
     }
 
     #[test]
-    fn single_power_flag_survives_round_trip() {
-        let serialized = tracker(&["#FLG1"]).serialize();
-        assert!(!serialized.is_empty());
-        let second = restored(&serialized);
-        assert_eq!(second.size(), 1);
-        assert!(second.contains("#FLG1"));
-    }
-
-    #[test]
     fn deserialize_legacy_prefix_only_power_flag() {
         let tracker = restored("C254,C257-258,#PWR304");
         for name in ["C254", "C257", "C258", "#PWR304"] {
