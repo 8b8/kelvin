@@ -9,7 +9,7 @@ use kelvin_engine::sch::screen::SchItem;
 use serde_json::json;
 
 use super::field_properties::color_text;
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged, on};
+use crate::dialogs::{Button, Control, Dialog, Values, on};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_table::TableDraft;
@@ -40,24 +40,16 @@ fn syntax_help(s: &mut State) {
 }
 
 pub static TABLE_PROPERTIES: Dialog = Dialog {
-    report: "",
-    idle: "",
     title: "Table Properties",
     command: "table.edit",
     controls: &CONTROLS,
     args,
-    renamed: &[],
     shown,
-    changed: unchanged,
-    key: title_key,
-    check: no_check,
     apply: "Save table changes",
     buttons: &BUTTONS,
-    default: None,
-    modeless: false,
     selection: true,
     load,
-    closed: no_close,
+    ..Dialog::PLAIN
 };
 
 fn shown(values: &Values, name: &str) -> bool {

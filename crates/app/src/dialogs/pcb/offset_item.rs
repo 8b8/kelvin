@@ -7,7 +7,7 @@ use kelvin_engine::geom::vector2d::V2D;
 use serde_json::{Value, json};
 
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, title_key};
+use crate::dialogs::{Button, Control, Dialog, Values, on};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -24,24 +24,18 @@ static CONTROLS: [Control; 7] = [
 static BUTTONS: [Button; 1] = [Button { label: "Reset offset", press: reset }];
 
 pub static OFFSET_ITEM: Dialog = Dialog {
-    report: "",
-    idle: "",
     title: "Offset Item",
     command: "board_item.offset",
     controls: &CONTROLS,
     args,
-    renamed: &[],
     shown,
     changed,
-    key: title_key,
-    check: no_check,
     apply: "Move",
     buttons: &BUTTONS,
-    default: None,
-    modeless: false,
     selection: true,
     load,
     closed,
+    ..Dialog::PLAIN
 };
 
 fn number(values: &Values, name: &str) -> f64 {
@@ -49,7 +43,7 @@ fn number(values: &Values, name: &str) -> f64 {
 }
 
 fn polar(values: &Values) -> bool {
-    values.get("polar") == Some(&Value::Bool(true))
+    on(values, "polar")
 }
 
 pub(super) fn offset(values: &Values) -> (i64, i64) {

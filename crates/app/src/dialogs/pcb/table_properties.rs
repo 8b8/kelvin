@@ -9,7 +9,7 @@ use kelvin_engine::pcb::text_cross_refs::convert_kiids_to_cross_references;
 use serde_json::json;
 
 use super::LENGTH;
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, on, subject_line};
+use crate::dialogs::{Button, Control, Dialog, Picker, Values, on, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_table::TableDraft;
@@ -34,24 +34,16 @@ static CONTROLS: [Control; 10] = [
 static BUTTONS: [Button; 1] = [Button { label: "Syntax help", press: syntax_help }];
 
 pub static TABLE_PROPERTIES: Dialog = Dialog {
-    report: "",
-    idle: "",
     title: "Table Properties",
     command: "board.edit_table",
     controls: &CONTROLS,
     args,
-    renamed: &[],
     shown,
-    changed: unchanged,
-    key: title_key,
-    check: no_check,
     apply: "Save table changes",
     buttons: &BUTTONS,
-    default: None,
-    modeless: false,
     selection: true,
     load,
-    closed: no_close,
+    ..Dialog::PLAIN
 };
 
 pub fn syntax_help(s: &mut State) {

@@ -3,11 +3,11 @@
 use kelvin_engine::core::{ArgDef, ArgKind, Call};
 use serde_json::Value;
 
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
+use crate::dialogs::{Button, Control, Dialog, Values};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 use crate::shell::palette::form::{self, Form};
 use crate::shell::palette::form_import::ImportDraft;
-use crate::shell::feedback::Kind;
 
 const MATCHES: [&str; 2] = ["timestamp", "reference"];
 
@@ -33,18 +33,12 @@ pub static IMPORT_NETLIST: Dialog = Dialog {
     command: "board.import_netlist",
     controls: &CONTROLS,
     args,
-    renamed: &[],
     shown: |_, name| name != "recent",
-    changed: unchanged,
-    key: title_key,
-    check: no_check,
     apply: "Update PCB",
     buttons: &BUTTONS,
-    default: None,
     modeless: true,
-    selection: false,
     load,
-    closed: no_close,
+    ..Dialog::PLAIN
 };
 
 fn load(s: &State, form: &mut Form) {

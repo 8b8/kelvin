@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::offset_item::offset;
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Control, Dialog, Values, no_check, no_close};
+use crate::dialogs::{Control, Dialog, Values, given, on};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -26,8 +26,6 @@ static CONTROLS: [Control; 9] = [
 ];
 
 pub static MOVE_EXACT: Dialog = Dialog {
-    report: "",
-    idle: "",
     title: "Move Item",
     command: "board_item.move_exact",
     controls: &CONTROLS,
@@ -36,14 +34,10 @@ pub static MOVE_EXACT: Dialog = Dialog {
     shown,
     changed,
     key,
-    check: no_check,
     apply: "Move",
-    buttons: &[],
-    default: None,
-    modeless: false,
     selection: true,
     load,
-    closed: no_close,
+    ..Dialog::PLAIN
 };
 
 fn number(values: &Values, name: &str) -> f64 {
@@ -51,7 +45,7 @@ fn number(values: &Values, name: &str) -> f64 {
 }
 
 fn polar(values: &Values) -> bool {
-    values.get("polar") == Some(&Value::Bool(true))
+    on(values, "polar")
 }
 
 fn args(values: &Values, form: &Form) -> Values {
@@ -61,11 +55,7 @@ fn args(values: &Values, form: &Form) -> Values {
     args.insert("dx".into(), json!(dx));
     args.insert("dy".into(), json!(dy));
     args.insert("angle".into(), json!(number(values, "rotate")));
-    for name in ["anchor", "anchor_x", "anchor_y"] {
-        if let Some(value) = values.get(name) {
-            args.insert(name.into(), value.clone());
-        }
-    }
+    args.extend(given(values, ["anchor", "anchor_x", "anchor_y"]));
     args
 }
 
