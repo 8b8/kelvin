@@ -719,7 +719,7 @@ fn mm_to_nm(mm: f64) -> i64 {
 #[test]
 fn every_argument_stored_in_millimetres_takes_nanometres() {
     let engine = Engine::open(&whole_project("pic_programmer")).unwrap();
-    let seen = arguments_measured_in(units::Measure::Mm, &engine, |name, kind, resolved| {
+    let seen = arguments_measured_in(units::Measure::Mm, &engine, |name, _, resolved| {
         assert_eq!(resolved(serde_json::json!(mm_to_nm(1.27))).unwrap(), serde_json::json!(1.27), "{name}: mm(1.27)");
         assert_eq!(resolved(serde_json::json!("2.54mm")).unwrap(), serde_json::json!(2.54), "{name}: \"2.54mm\"");
         assert!(resolved(serde_json::json!(1.5)).is_err(), "{name}: a fraction of a nanometre");

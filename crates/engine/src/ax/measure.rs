@@ -99,7 +99,7 @@ enum Tag {
     Item(ItemId),
     Outline(ItemId),
     Courtyard(u32),
-    Point(V2),
+    Point,
 }
 
 struct Entry {
@@ -266,7 +266,7 @@ fn entries(expr: &ExprBoard, target: &Target, layer: PcbLayerId) -> Vec<Entry> {
                 }
             }
         }
-        Target::Point(at) => out.push(Entry { shape: Shape::Segment(ShapeSegment::new(*at, *at, 0)), tag: Tag::Point(*at) }),
+        Target::Point(at) => out.push(Entry { shape: Shape::Segment(ShapeSegment::new(*at, *at, 0)), tag: Tag::Point }),
         Target::Courtyard(fp) => {
             let item = ItemId::Footprint(*fp);
             push(item, Tag::Courtyard(*fp));
@@ -369,7 +369,7 @@ fn tag_item(tag: &Tag) -> Option<ItemId> {
     match tag {
         Tag::Item(item) | Tag::Outline(item) => Some(*item),
         Tag::Courtyard(fp) => Some(ItemId::Footprint(*fp)),
-        Tag::Point(_) => None,
+        Tag::Point => None,
     }
 }
 
@@ -395,7 +395,7 @@ fn named(ax: &Ax, orig: &Board, cloned: &Board, tag: &Tag) -> Named {
                 .unwrap_or_default();
             Named { id: Some(uuid.to_string()), text: format!("{reference}:courtyard") }
         }
-        Tag::Point(_) => Named { id: None, text: "point".to_owned() },
+        Tag::Point => Named { id: None, text: "point".to_owned() },
     }
 }
 
@@ -523,8 +523,8 @@ impl<'e> Ax<'e> {
                 (Tag::Courtyard(fp), _) => (eval(DrcConstraintType::CourtyardClearance, Some(ItemId::Footprint(*fp)), b_item), None),
                 (_, Tag::Courtyard(fp)) => (eval(DrcConstraintType::CourtyardClearance, Some(ItemId::Footprint(*fp)), a_item), None),
                 (Tag::Item(x), Tag::Item(y)) => (eval(DrcConstraintType::Clearance, Some(*x), Some(*y)), None),
-                (Tag::Item(x), Tag::Point(_)) => (eval(DrcConstraintType::Clearance, Some(*x), None), None),
-                (Tag::Point(_), Tag::Item(y)) => (eval(DrcConstraintType::Clearance, Some(*y), None), None),
+                (Tag::Item(x), Tag::Point) => (eval(DrcConstraintType::Clearance, Some(*x), None), None),
+                (Tag::Point, Tag::Item(y)) => (eval(DrcConstraintType::Clearance, Some(*y), None), None),
                 _ => (None, None),
             }
         };

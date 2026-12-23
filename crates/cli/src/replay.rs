@@ -66,14 +66,6 @@ fn a_fabrication_package_is_one_script() {
     assert!(fab.is_dir() && !listing(&fab).is_empty(), "the fab folder holds no files: {answer}");
 }
 
-fn cut_by_the_clock(answer: &str) -> bool {
-    let cut = answer.contains("took longer than 30 s");
-    if cut {
-        eprintln!("not measured: the machine was too slow for the 30 s limit of a script");
-    }
-    cut
-}
-
 fn do_call(replay: &mut Replay, args: Value) -> String {
     surface_call(replay, "do", args)
 }

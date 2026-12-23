@@ -24,34 +24,13 @@ crates/app/src/shell/tools/snap_drag_tests.rs::the_parts_of_a_drag_frame_on_jets
 crates/app/src/shell/tools/snap_drag_tests.rs::the_snap_of_a_drag_with_the_part_boxes_equals_the_snap_of_the_start_commit_on_real_boards	the test prints what it measures; seeded 2026-12-09
 crates/app/src/shell/workspace/recheck_tests.rs::recheck_i2_bom_of_two_projects_in_one_folder_placed_value	the test prints what it measures; seeded 2026-12-09
 crates/app/src/vcs/mod.rs::the_repository_form_loads_an_entry_checks_it_and_keeps_the_form_when_the_list_is_not_saved	the test spells a drive-letter corpus path; seeded 2026-12-09
-crates/cli/src/replay.rs::a_do_preview_changes_nothing	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::a_fabrication_package_is_one_script	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::a_plan_that_fails_at_a_later_step_changes_nothing_and_saves_nothing	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack2_a_baseline_of_another_project_is_not_used	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack2_a_baseline_older_than_the_users_save_does_not_excuse_an_error	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack2_a_clearance_override_on_a_footprint_does_not_hide_a_new_error	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack2_a_held_custom_rules_file_is_not_written_by_save_alone	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack2_missing_3d_does_not_say_whether_a_file_outside_the_project_exists	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack2_open_does_not_drop_an_unsaved_rules_change	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack2_repeat_sheet_with_a_huge_offset_is_an_error_and_keeps_the_design	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack2_rules_lowered_in_one_do_do_not_open_the_save_of_the_next	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_a_drc_rule_change_without_a_board_is_not_saved	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack3_a_fiducial_that_adds_no_error_is_saved	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack3_a_module_with_a_keepout_can_be_moved_and_saved	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack3_a_track_added_on_disk_by_another_program_is_not_overwritten	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack3_an_erc_rule_change_without_a_schematic_is_not_saved	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack3_another_missing_footprint_in_place_of_an_old_one_is_new	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_a_part_whose_name_holds_a_colon_is_still_reached	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_a_refused_change_is_not_written_by_the_next_unrelated_do	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::attack_a_schematic_change_that_adds_an_erc_error_is_not_saved	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_a_schematic_only_project_is_not_saved_unchecked	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_an_error_that_moves_between_unnamed_items_holds_the_save_back	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_an_undo_with_preview_changes_and_saves_nothing	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_lowering_a_rule_in_the_same_plan_does_not_open_the_save	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::attack_open_with_check_keeps_the_unsaved_work	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::gate_a_fill_still_marks_the_footprints_whose_pads_changed	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::gate_do_writes_nothing_outside_the_project_and_no_design_file	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::swapped_pad_nets_are_reported_as_a_parity_fault_and_not_saved	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/ax/tests.rs::an_updated_scene_equals_a_full_one	ignored measurement or listing program, run by name; seeded 2026-12-09
 crates/engine/src/ax/tests/narrow.rs::a_track_that_only_a_via_joins_to_a_deleted_track_is_checked_again	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/ax/tests/narrow/places.rs::walks_with_disallow_rules_on_every_kind_of_item	the test prints what it measures; seeded 2026-12-09
