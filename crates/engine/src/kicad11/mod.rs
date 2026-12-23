@@ -13,7 +13,7 @@ pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261217;
 pub const SEXPR_SCHEMATIC_FILE_VERSION_11: i32 = 20261130;
 pub const SEXPR_SYMBOL_LIB_FILE_VERSION_11: i32 = 20261130;
 
-pub use unseen::{Gap, Output, Unseen, incomplete_check, blocks_fill, blocks_route, notice, refusal, unplaceable};
+pub use unseen::{Gap, Output, Unseen, incomplete_check, incomplete_copper, blocks_fill, blocks_route, notice, refusal, unplaceable};
 pub(crate) use bold::base_width;
 pub(crate) use view::Kind;
 
@@ -25,6 +25,11 @@ pub struct Origin {
     base: String,
     bold: bool,
     unseen: Vec<Unseen>,
+}
+
+// Forced by KiCad: on Windows it writes CRLF, and Kelvin's text writer turns each newline of its own output into CRLF.
+fn lf(source: &str) -> String {
+    source.replace("\r\n", "\n")
 }
 
 pub(crate) struct View {
@@ -42,7 +47,7 @@ impl View {
         if version <= ten || version > eleven {
             return Ok(None);
         }
-        let renamed = view::rename(source, kind)?;
+        let renamed = view::rename(&lf(source), kind)?;
         let mut text = view::hide(&renamed, kind, ten)?;
         let bold = version >= bold::VERSION;
         if bold {
@@ -53,7 +58,7 @@ impl View {
     }
 
     pub(crate) fn origin(self, source: &str, base: String) -> Origin {
-        Origin { kind: self.kind, original: source.to_owned(), renamed: self.renamed, base, bold: self.bold, unseen: self.unseen }
+        Origin { kind: self.kind, original: lf(source), renamed: self.renamed, base, bold: self.bold, unseen: self.unseen }
     }
 }
 

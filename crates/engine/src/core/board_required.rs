@@ -12,6 +12,7 @@ const ROUTING: &[&str] = &[
     "board.route_diff_pair",
     "board.route_selected_anchors",
     "board.stitch_vias",
+    "board.xray_widen",
 ];
 
 fn readable_for_routing(design: &Design) -> Result<(), CommandError> {

@@ -20,8 +20,9 @@ pub fn answer(args: &[String]) -> Option<String> {
         ["ax" | "sim", ..]
         | ["sch", "sim" | "diff", ..]
         | ["fab", "check", ..]
-        | ["pcb", "fab" | "ibom" | "stitch" | "optimize-tracks" | "autoroute" | "models" | "stackup" | "diff", ..] => return None,
+        | ["pcb", "fab" | "ibom" | "stitch" | "optimize-tracks" | "autoroute" | "models" | "stackup" | "diff" | "xray", ..] => return None,
         ["do", ..] => crate::once::USAGE.to_string(),
+        ["check", ..] => kelvin_ax::check::USAGE.to_string(),
         ["mcp", ..] if words.iter().any(|word| *word == "--attach" || word.starts_with("--attach=")) => attach(),
         ["mcp", ..] => MCP.to_string(),
         ["api", ..] => kelvin_ax::cli::api::USAGE.to_string(),

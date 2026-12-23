@@ -223,6 +223,10 @@ mod pcb_multichannel_generate;
 mod pcb_multichannel_sheet;
 mod pcb_cleanup_tracks;
 mod zone_merge;
+mod xray_widen;
+pub use xray_widen::{Widened, XrayWidenInput};
+#[cfg(test)]
+mod xray_widen_tests;
 mod pcb_optimize_tracks;
 mod pcb_associations;
 mod pcb_reannotate;
@@ -743,6 +747,7 @@ pub struct Engine {
     autoroute_reports: pcb_route_contract::Reports,
     drafting: Option<BTreeSet<DocId>>,
     agent_run: Option<u64>,
+    pub(crate) check_reported: std::sync::Mutex<(Option<u64>, std::collections::BTreeSet<u32>)>,
     pending_marks: Vec<String>,
     checkpoints: BTreeMap<String, Checkpoint>,
     poisoned: Option<String>,
@@ -818,6 +823,7 @@ impl Engine {
             autoroute_reports: Default::default(),
             drafting: None,
             agent_run: None,
+            check_reported: Default::default(),
             pending_marks: Vec::new(),
             checkpoints: BTreeMap::new(),
             poisoned: None,

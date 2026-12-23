@@ -11,6 +11,7 @@ pub mod command_line;
 mod clipboard_tests;
 pub mod core;
 pub mod csv;
+pub mod datasheet_check;
 pub(crate) mod ctext;
 pub mod database;
 pub mod design_block;
@@ -61,6 +62,7 @@ pub mod update;
 pub mod update_check;
 pub mod validators;
 pub mod vcs;
+pub mod xray;
 pub mod zint;
 #[cfg(test)]
 mod test_ref;
