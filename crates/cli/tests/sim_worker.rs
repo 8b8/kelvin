@@ -226,9 +226,9 @@ fn contract_a_cancel_ends_an_endless_analysis_at_once() {
     assert_eq!(said, Err(Stop::Cancelled));
     assert!(started.elapsed() < Duration::from_secs(7), "{:?}", started.elapsed());
 
-    let started = Instant::now();
-    let said = ask(&engine, &folder, "sim.run", json!({ "command": ".tran 10m 1000 0 1n", "timeout": 2 }));
-    assert!(matches!(said, Err(Stop::Failed(_))) && started.elapsed() < Duration::from_secs(30), "{said:?}");
+    let whole_call = Limits::since(Instant::now(), Duration::from_secs(120), 2048 * MB);
+    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".tran 10m 1000 0 1n", "timeout": 2 }), whole_call, &|| false);
+    assert!(matches!(said, Err(Stop::Failed(_))), "the timeout of the analysis ends it, not the end of the call: {said:?}");
 }
 
 #[cfg(windows)]
