@@ -187,3 +187,11 @@ Gaps: the widen command has no cancel (design bar asks for one over 100 ms); wid
 
 ### 3D colours (paused for the reader points, no code yet)
 Draw them as an overlay in the 3D composite pass, so one path serves all three renderers: position `(x, -y, layer_top_z_pos) * biu_to_3d_units`, camera `projection * view`, no depth test, layers ordered far to near, clipped to the 3D slot in the shader.
+
+## Six last wording points, merged tree (23 December)
+
+Done in 6fb50412ec, after merging local main 741068484c (solver and KiCad 11); `xray_widen.rs` keeps the Stop version. The wording is closed by the orchestrator: no more reader tests.
+
+Evidence (PC, seat-app5, at 6fb50412ec): build exit 0; app xray tests 7 passed; engine `--lib xray` 21 passed, 1 ignored; `cargo check --workspace --all-targets` exit 0; comments, dead-pub, dup-fn, swallow, test-bar, theme-check 0; size-check 0 over. Snapshots `~/kelvin-build/023/xray-ui/set6/`, judged by eye in light and dark. Click runs exit 0 except `fill-again`: its script clicks `xray-again`, a button that is gone because X-ray now updates by itself after a zone fill.
+
+Next: 3D heat from branch `030-xray-3d-wip` (never built).
