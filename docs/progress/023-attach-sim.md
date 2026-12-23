@@ -121,6 +121,14 @@ Stop the agent, AI off, the tour and a closed project call `retire_agents` befor
 
 `frame` in `simulation_tests.rs` now polls as the desktop does: while `engine_running()` it does not reach `agent_events()`. The long simulation test asserts that state before it stops a script.
 
+## Review 4: a script gives the engine back while it waits (`~/kelvin-build/023/attach-review/review-4.md`, of 09dcf2facd)
+
+Design, written before the code:
+
+1. The step loop already has `check::Aside` for datasheet downloads: a thread does the work, `step` holds the call and returns `Waiting`, a later step answers. `kelvin.sim.run` of an attached script becomes the third kind of that work.
+2. One heavy step takes the snapshot (`Request::of`) and starts the thread; the thread waits for the worker with the clocks of the script as its stop; the light steps only look whether it is done, and the last heavy step hands the result over.
+3. Every session uses that loop (script, preview, plugin test, JavaScript, Python, each view), so `may_wait`, the refusal in 3D, its text and its test case go.
+
 ## The tests that this branch adds
 
 Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch added 38 tests: app 8, cli 13, engine 14, plugins 3. It adds 27 now. Read each row as: "without this test, <the fault> reaches a user and nothing else catches it". The names stand without `contract_`.
