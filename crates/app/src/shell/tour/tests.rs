@@ -346,7 +346,7 @@ fn a_finished_circuit_and_a_second_check_give_a_named_dirty_origin_back_exactly_
     assert!(crate::shell::workspace::activate(&mut s, 2));
     let footprints: Vec<_> = s.engine.as_ref().unwrap().design().pcb().footprints.iter().map(|footprint| footprint.uuid).collect();
     for id in &footprints[..2] {
-        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
+        s.run_command("item.delete", json!({ "ids": [id.to_string()] }));
     }
     s.engine.as_mut().unwrap().undo().expect("one deletion is undone");
     s.set_selection(std::collections::HashSet::from([footprints[2]]));

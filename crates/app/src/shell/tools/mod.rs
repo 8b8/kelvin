@@ -751,7 +751,7 @@ pub use edit::individually_scene;
 
 pub fn reference_scene(s: &mut State) {
     s.set_view(View::Board);
-    let Some(footprint) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, b)| b.footprints.iter().max_by_key(|f| f.pads.len()).map(|f| (f.uuid, f.pos))) else { return };
+    let Some(footprint) = s.board().and_then(|b| b.footprints.iter().max_by_key(|f| f.pads.len()).map(|f| (f.uuid, f.pos))) else { return };
     s.set_selection(std::iter::once(footprint.0).collect());
     s.ui.pointer = Some(screen(s, footprint.1));
     reference::start(s, reference::Then::Move);
@@ -763,7 +763,7 @@ pub fn reference_scene(s: &mut State) {
 pub fn bench_drag_scene(s: &mut State) {
     s.set_view(View::Board);
     let movable = |b: &kelvin_engine::pcb::board::Board, index: usize| !board::locked(b, kelvin_engine::pcb::expr::item::ItemId::Footprint(index as u32));
-    let Some((id, at)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, b)| b.footprints.iter().enumerate().filter(|&(index, _)| movable(b, index)).max_by_key(|(_, f)| f.pads.len()).map(|(_, f)| (f.uuid, f.pos))) else { return };
+    let Some((id, at)) = s.board().and_then(|b| b.footprints.iter().enumerate().filter(|&(index, _)| movable(b, index)).max_by_key(|(_, f)| f.pads.len()).map(|(_, f)| (f.uuid, f.pos))) else { return };
     s.set_selection(std::iter::once(id).collect());
     s.ui.pointer = Some(screen(s, at));
     start_move(s);
@@ -1285,7 +1285,7 @@ pub fn image_properties_scene(s: &mut State) {
     if picture.save(&file).is_err() {
         return;
     }
-    s.engine_call(kelvin_engine::core::Call { command: "board.add_reference_image".into(), args: serde_json::json!({ "layer": "F.SilkS", "file": file.to_string_lossy(), "at": [150_000_000, 100_000_000] }) });
+    s.run_command("board.add_reference_image", serde_json::json!({ "layer": "F.SilkS", "file": file.to_string_lossy(), "at": [150_000_000, 100_000_000] }));
     let image = std::mem::take(&mut s.last_added);
     s.set_selection(image.into_iter().collect());
     s.run(crate::shell::keymap::Action::Properties);

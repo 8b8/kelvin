@@ -17,13 +17,11 @@ pub enum Kind {
     Redo,
     Refusal { near: Option<String> },
     DialogResult,
-    CheckResult,
     Progress,
     Saved,
     SaveFailed,
     LoadFailed,
     Mode,
-    ToolInstruction,
     Info,
     Agent,
 }
@@ -40,7 +38,6 @@ pub enum Surface {
     StatusJob,
     StatusWord,
     StatusFlash,
-    Hint,
 }
 
 pub(crate) fn surface(kind: &Kind) -> Surface {
@@ -51,12 +48,10 @@ pub(crate) fn surface(kind: &Kind) -> Surface {
         Kind::Refusal { near: Some(_) } => Surface::Inline,
         Kind::Refusal { near: None } => Surface::ToastSticky,
         Kind::DialogResult => Surface::DialogReport,
-        Kind::CheckResult => Surface::StatusChip,
         Kind::Progress => Surface::StatusJob,
         Kind::Saved => Surface::StatusWord,
         Kind::SaveFailed | Kind::LoadFailed => Surface::ToastSticky,
         Kind::Mode => Surface::StatusFlash,
-        Kind::ToolInstruction => Surface::Hint,
         Kind::Info => Surface::ToastOnce,
         Kind::Agent => Surface::StatusChip,
     }
@@ -202,7 +197,7 @@ impl State {
             self.ui.feedback.record_problem(failed, class_of(&detail), document, note);
         }
         match surface(&kind) {
-            Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}
+            Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob => {}
             Surface::ToastOnce => {
                 let undo = matches!(kind, Kind::HiddenEdit { undo: true });
                 self.push_toast_kind(title, detail, undo, None, false, None, None);

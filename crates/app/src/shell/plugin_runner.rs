@@ -718,7 +718,7 @@ SelectionProbe().register()
         let position = |s: &State, id| s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints.iter().find(|footprint| footprint.uuid == id).map(|footprint| (footprint.pos.x, footprint.pos.y)).unwrap();
         let [(first, first_reference), (second, second_reference), (unsaved, _)]: [_; 3] = footprints.try_into().expect("the board has three footprints");
         s.set_selection([first, second].into_iter().collect());
-        s.engine_call(kelvin_engine::core::Call { command: "item.move".into(), args: serde_json::json!({ "ids": [unsaved.to_string()], "dx": 1_000_000, "dy": 0 }) });
+        s.run_command("item.move", serde_json::json!({ "ids": [unsaved.to_string()], "dx": 1_000_000, "dy": 0 }));
         let (before, depth) = ([position(&s, first), position(&s, second), position(&s, unsaved)], s.engine.as_ref().unwrap().undo_depth());
         s.run_plugin(index);
         assert!(s.plugins.running.is_some(), "the plugin process runs: {:?}", s.ui.toasts.iter().map(|toast| toast.detail.clone()).collect::<Vec<_>>());

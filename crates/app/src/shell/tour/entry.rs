@@ -399,7 +399,7 @@ mod tests {
                     assert_eq!((&before.project, before.tab, before.revision), (&after.project, after.tab, after.revision), "only the engine tells the two apart");
                     assert!(before != after);
                 }
-                _ => s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string()] }) }),
+                _ => s.run_command("item.delete", serde_json::json!({ "ids": [s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string()] })),
             }
             let here = s.doc.project.clone();
             super::super::tests::await_wakes(&wakes, 2);

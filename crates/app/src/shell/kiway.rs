@@ -178,7 +178,7 @@ Use Manage {title} Libraries to edit the configuration.");
 
     fn navigate_to_sheet_file(&mut self, payload: &mut String) {
         let wanted = std::path::Path::new(payload.as_str()).to_path_buf();
-        let found = self.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()).and_then(|schematic| schematic.hierarchy.iter().position(|path| schematic.screens[path.screen].file == wanted));
+        let found = self.schematic().and_then(|schematic| schematic.hierarchy.iter().position(|path| schematic.screens[path.screen].file == wanted));
         match found {
             Some(index) => {
                 self.go_to_sheet(index);
@@ -227,7 +227,7 @@ Use Manage {title} Libraries to edit the configuration.");
         if !self.ui.pcbnew.base.params.cross_probing_center_on_items {
             return;
         }
-        let Some((_, board)) = self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return };
+        let Some(board) = self.board() else { return };
         let focus = codes.first().copied().unwrap_or(0);
         let mut ids: HashSet<Kiid> = HashSet::new();
         ids.extend(board.zones.iter().filter(|zone| zone.net == focus).map(|zone| zone.uuid));

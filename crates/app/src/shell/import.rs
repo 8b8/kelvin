@@ -8,7 +8,7 @@ use kelvin_engine::import::schematic_format::{SchematicFileType, guess_schematic
 use rune::{Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
-use super::palette::form::{ExportSpec, Form, JobSpec, always, no_preview, Runner};
+use super::palette::form::{ExportSpec, Form, JobSpec, Runner};
 use super::{State, View};
 use crate::shell::feedback::Kind;
 use crate::theme::{radius, space, step, text as ty};
@@ -78,35 +78,20 @@ const ARGS: [ArgDef; 2] = [
 ];
 
 const JOB: JobSpec = JobSpec {
-    title: "Import Non-KiCad Schematic",
-    name: "project.import_schematic",
-    args: &ARGS,
     output: "Schematic to import",
-    output_note: "",
-    default_output: |_| Some(String::new()),
     notice,
-    run: Runner::Now(run),
     opens: true,
     report: "Report",
-    options: |_| Vec::new(),
-    file: true,
     verb: "Import",
     placeholder: "Path of the schematic file",
-    preview: no_preview,
-    suffix: |_| None,
-    asks_before_replacing: None,
-    extras: None,
+    ..JobSpec::to_file("Import Non-KiCad Schematic", "project.import_schematic", &ARGS, |_| Some(String::new()), Runner::Now(run))
 };
 
 const SPEC: ExportSpec = ExportSpec {
-    shown: always,
     job: Some(&JOB),
-    query: "",
-    files: &[],
-    initial: &[],
     about: "Reads an Altium, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, gEDA, LTspice or PADS Logic schematic into the open project. The format comes from the file.",
     labels: &[("show_import_issues", "Show import issues"), ("sch_id", "Schematic id")],
-    choices: &[],
+    ..ExportSpec::EMPTY
 };
 
 fn notice(engine: &Engine) -> Option<String> {
@@ -168,12 +153,7 @@ impl State {
             self.say(Kind::Refusal { near: None }, "Import", "Import works in the schematic editor.");
             return;
         }
-        let Some(form) = Form::of_export(self, &SPEC) else {
-            self.say(Kind::Refusal { near: None }, "Import", "Open a project first.");
-            return;
-        };
-        self.ui.palette_open = true;
-        self.palette.form = Some(form);
+        self.open_export_form(&SPEC, "Import", "Open a project first.");
     }
 }
 
@@ -224,10 +204,9 @@ pub mod scenes {
         if let Some(export) = s.palette.form.as_mut().and_then(|f| f.export.as_mut()) {
             export.path = TextEdit::new(crate::test_ref::corpus("kicad/qa/data/eeschema/plugins/altium/issue22943/1_cover.SchDoc"));
         }
-        if let Some(form) = s.palette.form.as_mut() {
+        s.fill_form(|form| {
             form.toggle("show_import_issues", false);
-        }
-        form::check(s);
+        });
         kelvin_engine::kiid::with_scene_ids(|| form::enter(s));
     }
 }

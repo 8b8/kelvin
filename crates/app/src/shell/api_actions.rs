@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use kelvin_engine::action::{ActionSource, find_action};
-use kelvin_engine::core::Call;
 use serde_json::json;
 
 use super::keymap::{Action, pcb_action_named};
@@ -82,7 +81,7 @@ fn select_under_cursor(s: &mut State) {
 fn increment_texts(s: &mut State, delta: i32, part: &str) {
     let ids: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
     if !ids.is_empty() {
-        s.engine_call(Call { command: "board_text.increment".into(), args: json!({ "ids": ids, "delta": delta, "part": part }) });
+        s.run_command("board_text.increment", json!({ "ids": ids, "delta": delta, "part": part }));
     }
 }
 

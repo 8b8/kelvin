@@ -129,7 +129,7 @@ shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1
 shell/board_outputs.rs	file	3
 shell/bom.rs	whole design	2
-shell/checks/datasheets_scene.rs	file	7
+shell/checks/datasheets_scene.rs	file	5
 shell/checks/edit.rs	wait	2
 shell/checks/edit.rs	whole design	1
 shell/checks/inspect.rs	whole design	1
@@ -137,13 +137,14 @@ shell/checks/run.rs	wait	2
 shell/chooser.rs	whole design	3
 shell/chooser_columns.rs	settings	2
 shell/chooser_online.rs	wait	1
-shell/clipboard.rs	whole design	2
+shell/clipboard.rs	whole design	1
 shell/console.rs	process	1
 shell/datasheet.rs	file	2
 shell/datasheet.rs	process	1
 shell/design_blocks.rs	whole design	2
 shell/engine_away.rs	wait	4
 shell/engine_away.rs	whole design	2
+shell/engine_calls.rs	whole design	3
 shell/export_3d.rs	file	4
 shell/export_3d.rs	whole design	1
 shell/export_studio.rs	file	1
@@ -170,10 +171,9 @@ shell/layers_panel/viewports.rs	whole design	1
 shell/library_load.rs	wait	1
 shell/menu_reach_tests/board_only.rs	file	3
 shell/menu_reach_tests/schematic_only.rs	file	1
-shell/mod.rs	wait	5
-shell/mod.rs	whole design	3
-shell/multichannel_scenes.rs	file	4
+shell/mod.rs	wait	1
 shell/model.rs	whole design	1
+shell/multichannel_scenes.rs	file	4
 shell/net_inspector.rs	whole design	1
 shell/net_navigator.rs	whole design	2
 shell/netlist.rs	file	3
@@ -206,11 +206,12 @@ shell/print_board.rs	file	2
 shell/print_board.rs	process	2
 shell/print_board.rs	settings	1
 shell/project_less_save.rs	whole design	1
+shell/rebuild.rs	wait	4
 shell/repair_board.rs	whole design	2
 shell/repeat.rs	whole design	1
 shell/saving.rs	file	1
 shell/saving.rs	wait	2
-shell/scene_dir.rs	file	3
+shell/scene_dir.rs	file	5
 shell/scene_table.rs	file	1
 shell/scene_table.rs	whole design	1
 shell/scene_table/stage.rs	file	1
@@ -257,7 +258,7 @@ shell/workspace/bom.rs	file	2
 shell/workspace/bom.rs	whole design	1
 shell/workspace/circuit.rs	whole design	2
 shell/workspace/memory.rs	file	1
-shell/workspace/scenes.rs	file	4
+shell/workspace/scenes.rs	file	2
 shell/workspace/sync.rs	wait	1
 shell/xray/answers.rs	file	4
 shell/xray/scenes.rs	wait	2

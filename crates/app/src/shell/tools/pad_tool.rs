@@ -242,7 +242,7 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     }
     if matches!(state_of(s).map(|tool| &tool.mode), Some(Mode::Anchor)) {
         s.tools.active = None;
-        s.engine_call(Call { command: "footprint.set_anchor".into(), args: json!({ "document": document, "at": [at.x, at.y] }) });
+        s.run_command("footprint.set_anchor", json!({ "document": document, "at": [at.x, at.y] }));
         return;
     }
     if d.clicks >= 2 {
@@ -258,7 +258,7 @@ fn finish(s: &mut State) {
     let (ids, prefix, start, step) = (tool.clicks.iter().map(ToString::to_string).collect::<Vec<_>>(), numbering.prefix.clone(), numbering.start, numbering.step);
     s.tools.active = None;
     if !ids.is_empty() {
-        s.engine_call(Call { command: "footprint.renumber_pads".into(), args: json!({ "ids": ids, "start": start, "step": step, "prefix": prefix }) });
+        s.run_command("footprint.renumber_pads", json!({ "ids": ids, "start": start, "step": step, "prefix": prefix }));
     }
 }
 
@@ -371,7 +371,7 @@ pub fn scene(s: &mut State, state: &str) {
         }
         "edit" => {
             let Some(first) = footprint_pads(s).first().map(|pad| pad.uuid) else { return };
-            s.engine_call(Call { command: "footprint.set_pad_properties".into(), args: json!({ "selection": [first.to_string()], "shape": "custom_rectangle" }) });
+            s.run_command("footprint.set_pad_properties", json!({ "selection": [first.to_string()], "shape": "custom_rectangle" }));
             s.set_selection([first].into_iter().collect());
             explode(s);
             s.set_selection(Default::default());

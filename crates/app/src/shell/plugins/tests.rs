@@ -4,7 +4,7 @@ use std::sync::mpsc::channel;
 use kelvin_engine::core::Call;
 use serde_json::{Value, json};
 
-use super::super::{State, open};
+use super::super::State;
 use super::Panel;
 
 const BOARD: &str = r#"(kicad_pcb
@@ -31,8 +31,7 @@ pub(super) fn opened(name: &str, script: &str) -> (State, PathBuf) {
     std::fs::write(&board, BOARD).unwrap();
     let plugin = kelvin_plugins::scaffold(&kelvin_plugins::project_plugins(&dir), "mover", None, "", kelvin_plugins::Runtime::Js).unwrap().dir;
     std::fs::write(plugin.join("index.js"), script).unwrap();
-    let mut s = State::blank();
-    s.install(open::open(&board, s.look(), None).unwrap());
+    let s = crate::shell::test_support::opened(board);
     (s, plugin)
 }
 
@@ -310,8 +309,7 @@ fn cancel_during_a_long_call_ends_the_run_promptly() {
     std::fs::write(&board, BOARD).unwrap();
     let plugin = kelvin_plugins::scaffold(&kelvin_plugins::project_plugins(&dir), "mover", None, "", kelvin_plugins::Runtime::Js).unwrap().dir;
     std::fs::write(plugin.join("index.js"), "kelvin.drc(); return 1").unwrap();
-    let mut s = State::blank();
-    s.install(open::open(&board, s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(board);
     s.set_view(crate::shell::View::Board);
     s.first_frame = true;
     s.waker = Some(std::sync::Arc::new(|| {}));
