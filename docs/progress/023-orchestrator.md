@@ -112,3 +112,11 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - CI: reuses the last build of `main`, chosen by content hash (`.github/unchanged_files.py`); the site has its own workflow; both start only for the paths that they read.
 - Test speed lane done, its two boxes deleted. An engine split (`core` and `ax` out) would cut the core test compile from about 451 to 120 s (estimate): after 0.2.3.
 - 023-speed: fat LTO gives -3.5 % time and a 21 % smaller program for a 17 minute build; hot paths in work.
+
+## 23 December, 21:40
+
+- Agent SPICE is on `main` (023-attach-sim 7cc2b944d3). Security review 5 asked for one fix, which run Stop acts on; its diff was read and accepted by the orchestrator. All eight planned pieces of 0.2.3 are on `main`.
+- Known limits: one member of a JSON-RPC array cannot be cancelled alone; edits stay refused while a script runs; on Windows the bridge ends once the app closes its socket.
+- Gate at 787c776784: Windows full round passed (48 programs, 0 failed, all source checks), macOS check rc 0, site tests 6 of 6, Linux 4,690 of 4,691. The one failure was a test that gave its stand-in lock back only by closing the file.
+- After it, 860f7ec23a: the macOS installer's wait-for-every-copy lock is unlocked when let go of. Updater tests: Windows 89 and launcher 7 passed, macOS check rc 0. Under 40 busy loops on Linux: 1 of 126 rounds failed ("text file busy" when a test starts a program it has just copied); 3 of 32 failed before.
+- Next: 023-speed, then the combined test of `main` with the KiCad comparisons. Release only on the owner's word.
