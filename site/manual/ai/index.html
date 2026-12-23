@@ -86,6 +86,7 @@
 <p>Set your default level in <code>agents.json</code> (for example, <code>&quot;level&quot;: &quot;design&quot;</code>). A project can lower the cap further by including a <code>.kelvin/agent-level</code> file in the project folder containing one word: <code>read</code>, <code>design</code>, <code>project</code>, or <code>all</code>. The lower of the two levels applies, so a project can never raise access.</p>
 <h3 id="conversations">Conversations</h3>
 <p>Follow-up requests continue the same agent session until you start a new one. Open the provider menu in the bar for <strong>Stop the run</strong>, <strong>History</strong>, <strong>New conversation</strong>, <strong>Rescan for agents</strong>, and <strong>Connect agents outside Kelvin...</strong>.</p>
+<p><strong>Stop the agent</strong> (<code>Ctrl+.</code>, or <code>⌘.</code> on a Mac) ends all agent work that is in progress, also that of agents outside Kelvin, and turns those agents away. When no agent works, it ends the idle conversation or turns away the agent that the title bar shows.</p>
 <h2 id="an-outside-agent-over-mcp">An outside agent over MCP</h2>
 <p>Kelvin includes an MCP server that works with any MCP client. Kelvin can configure Claude Code, Codex, Cursor, Droid, Claude Desktop, VS Code, Windsurf, Gemini CLI, and Zed automatically. There is no terminal inside Kelvin for this: you work in your agent&#39;s terminal or editor, while Kelvin acts as the tool server and (with <code>--attach</code>) the window where you review edits.</p>
 <h3 id="connect-an-agent">Connect an agent</h3>

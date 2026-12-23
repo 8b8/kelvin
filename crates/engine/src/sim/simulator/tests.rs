@@ -489,6 +489,12 @@ fn a_run_shows_the_vectors_that_exist_while_it_goes_and_a_stop_ends_it() {
     use super::ngspice::{CANCELLED, Live, Ngspice, Session, SimResults};
 
     let Ok(ngspice) = Ngspice::locate() else { return };
+    if cfg!(target_os = "linux") {
+        let library = unsafe { libloading::Library::new(&ngspice.library) }.unwrap();
+        if unsafe { library.get::<unsafe extern "C" fn() -> i32>(b"ngSpice_LockRealloc\0") }.is_err() {
+            return;
+        }
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let lengths = Arc::new(Mutex::new(Vec::<usize>::new()));
     let live = Live(Some(Arc::new({

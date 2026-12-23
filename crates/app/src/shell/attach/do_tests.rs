@@ -28,14 +28,14 @@ fn driven(test: &str, accept: bool) -> Driven {
     }
     let mut s = State::blank();
     s.install(open::open(&dir.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
-    s.agents.sessions.push((1, "Probe".into(), 0.0));
+    s.agents.seat(1, "Probe");
     Driven { s, accept, cards: Vec::new(), tools: Vec::new(), dir }
 }
 
 fn through(driven: &mut Driven, tool: &str, args: Value) -> Result<Answer, String> {
     driven.tools.push(tool.to_owned());
     let (reply, answer) = channel();
-    driven.s.agent_call(1, tool, &args, reply);
+    driven.s.agent_call(1, tool, &args, reply.into());
     let started = Instant::now();
     loop {
         driven.s.agent_events();

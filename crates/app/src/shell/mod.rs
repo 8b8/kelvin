@@ -29,7 +29,7 @@ mod print_board;
 mod print_sch;
 mod agent;
 mod attach;
-pub(crate) use attach::benchmark::serve as benchmark_host;
+pub(crate) use attach::{benchmark::serve as benchmark_host, owner::End};
 pub(crate) mod checks;
 pub(crate) mod chrome;
 pub(crate) mod home;
@@ -2959,9 +2959,9 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let flashed = s.tick_cross_flash(now) | status_flash::tick(s, now, tx);
     let detailed = s.sync_vertex_pane() | s.repaint_board_detail() | s.repaint_gerber_detail() | s.repaint_sheet_detail();
     let tooled = tools::poll(s, now, tx);
-    let ticked = match (s.doc.agent.session.as_mut(), s.agents.sessions.last()) {
-        (Some(session), Some(last)) => {
-            let elapsed = (now - last.2).max(0.0) as u32;
+    let ticked = match s.doc.agent.session.as_mut().and_then(|session| s.agents.sessions.iter().find(|known| known.0 == session.id).map(|known| (session, known.2))) {
+        Some((session, since)) => {
+            let elapsed = (now - since).max(0.0) as u32;
             std::mem::replace(&mut session.elapsed_s, elapsed) != elapsed
         }
         _ => false,

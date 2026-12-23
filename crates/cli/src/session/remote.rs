@@ -1,5 +1,5 @@
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kelvin_ax::attach::MAX_LINE_BYTES;
@@ -12,6 +12,13 @@ use crate::mcp::{self, ToolOutput};
 struct Line {
     socket: TcpStream,
     cancelled: bool,
+    client_gone: bool,
+}
+
+impl Line {
+    fn withheld(&self) -> bool {
+        self.cancelled || self.client_gone
+    }
 }
 
 fn locked(line: &Mutex<Line>) -> MutexGuard<'_, Line> {
@@ -71,7 +78,7 @@ fn call(tool: &str, args: &Value) -> Value {
 impl Remote {
     pub(crate) fn join(stream: TcpStream, port: u16, hello: Value) -> std::io::Result<Remote> {
         let mut writer = stream.try_clone()?;
-        let line = Arc::new(Mutex::new(Line { socket: stream.try_clone()?, cancelled: false }));
+        let line = Arc::new(Mutex::new(Line { socket: stream.try_clone()?, cancelled: false, client_gone: false }));
         writeln!(writer, "{hello}")?;
         Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), source: String::new() })
     }
@@ -88,6 +95,9 @@ impl Remote {
     }
 
     fn reconnect(&mut self) -> Result<(), String> {
+        if locked(&self.line).client_gone {
+            return Err(withheld());
+        }
         let lost = || format!("Kelvin is not running on port {}; start it and call again", self.port);
         let mut hello = self.hello.clone();
         if let Ok(token) = attach_token(self.port) {
@@ -100,7 +110,13 @@ impl Remote {
         writeln!(socket, "{hello}").map_err(|_| lost())?;
         self.reader = BufReader::new(stream);
         self.writer = writer;
-        locked(&self.line).socket = cancel;
+        let mut line = locked(&self.line);
+        if line.client_gone {
+            let _ = cancel.shutdown(Shutdown::Both);
+            return Err(withheld());
+        }
+        line.socket = cancel;
+        drop(line);
         self.hello = hello;
         Ok(())
     }
@@ -123,6 +139,15 @@ impl mcp::Recover for Remote {
             let mut line = locked(&line);
             line.cancelled = true;
             let _ = writeln!(line.socket, "{}", json!({ "cancel": true }));
+        }))
+    }
+
+    fn client_gone(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        let line = self.line.clone();
+        Some(Arc::new(move || {
+            let mut line = locked(&line);
+            line.client_gone = true;
+            let _ = line.socket.shutdown(Shutdown::Both);
         }))
     }
 
@@ -187,7 +212,7 @@ pub(crate) fn observed(remote: &mut Remote, tool: &str, args: Value) -> Result<T
 
 fn take(remote: &mut Remote, wanted: &Value) -> Result<Option<Result<ToolOutput, String>>, String> {
     let Some(at) = remote.observed.held.iter().position(|(held, _)| held == wanted) else { return Ok(None) };
-    if locked(&remote.line).cancelled {
+    if locked(&remote.line).withheld() {
         return Err(withheld());
     }
     Ok(Some(remote.observed.held.remove(at).1))
@@ -234,7 +259,7 @@ enum Attempt {
 
 fn attempt(remote: &mut Remote, request: &str) -> Attempt {
     let whole_line = locked(&remote.line);
-    if whole_line.cancelled {
+    if whole_line.withheld() {
         return Attempt::Cancelled;
     }
     if writeln!(remote.writer, "{request}").is_err() {

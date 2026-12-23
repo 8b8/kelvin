@@ -1,6 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -374,4 +375,47 @@ fn a_blocked_save_keeps_the_edit_in_memory_and_a_retry_leaves_the_file_alone() {
     assert_eq!(std::fs::read(&board).unwrap(), original);
     drop(client);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn contract_an_attached_bridge_ends_when_one_side_of_its_client_closes_while_a_call_runs() {
+    for closed in ["stdin", "stdout"] {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let mut bridge = Command::new(env!("CARGO_BIN_EXE_kelvin"))
+            .args(["mcp", "--attach", &port])
+            .env(kelvin_ax::attach::TOKEN_VAR, "token")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (mut input, output) = (bridge.stdin.take(), bridge.stdout.take());
+        let (app, _) = listener.accept().unwrap();
+        app.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+        let mut heard = BufReader::new(app).lines();
+        assert!(heard.next().unwrap().unwrap().contains("hello"));
+        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "do", "arguments": { "code": "return 1" } } });
+        writeln!(input.as_mut().unwrap(), "{call}").unwrap();
+        assert!(heard.next().unwrap().unwrap().contains("tool"), "the call reached the app");
+        let kept = if closed == "stdin" {
+            drop(input.take());
+            output
+        } else {
+            drop(output);
+            writeln!(input.as_mut().unwrap(), "{}", json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })).unwrap();
+            None
+        };
+        let left = heard.next().is_none_or(|line| line.is_err_and(|error| error.kind() == std::io::ErrorKind::ConnectionReset));
+        drop(heard);
+        let until = Instant::now() + Duration::from_secs(10);
+        while left && bridge.try_wait().unwrap().is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let ended = bridge.try_wait().unwrap().is_some();
+        drop(bridge.kill());
+        drop(bridge.wait());
+        assert!(left, "{closed} closed: the app still holds the connection");
+        assert!(ended, "{closed} closed: the bridge goes on");
+        drop((input, kept));
+    }
 }

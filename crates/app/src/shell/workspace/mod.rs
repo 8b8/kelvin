@@ -10,6 +10,7 @@ pub(crate) mod sync;
 
 use std::path::{Path, PathBuf};
 
+use super::attach::Event;
 use super::open::Opening;
 use super::keymap::Action;
 use super::leaving::Resolved;
@@ -136,47 +137,35 @@ fn hand_agents_back(from: &mut State, to: &mut State) {
     (from.agents.port, to.agents.port) = (port, port);
     let token = from.agents.token.clone().or_else(|| to.agents.token.clone());
     (from.agents.token, to.agents.token) = (token.clone(), token);
+    to.agents.owners = from.agents.owners.clone();
     to.agents.wake_window = None;
     from.agents.wake_window = to.waker.clone();
 }
 
-pub(crate) fn route_agent_event(s: &mut State, event: super::attach::Event) -> Option<super::attach::Event> {
-    if s.tour.is_some() {
-        match s.tour_origin_agents().filter(|origin| origin.serves(&event)) {
-            Some(origin) => origin.hold_for_return(event),
-            None => s.agents.busy(event),
-        }
-        return None;
-    }
-    if s.agents.unknown(&event) {
-        s.agents.refuse_unknown(event);
-        return None;
-    }
-    if s.agents.denies(&event) {
-        s.agents.turn_away(event);
-        return None;
-    }
-    if let Some(parked) = s.workspace.tabs.iter_mut().filter_map(|tab| tab.parked.as_deref_mut()).find(|parked| parked.agents.denies(&event)) {
-        parked.agents.turn_away(event);
-        return None;
-    }
-    if s.owns_agent_event(&event) {
+pub(crate) fn route_agent_event(s: &mut State, event: Event) -> Option<Event> {
+    if s.tour.is_none() && s.owns_agent_event(&event) {
         return Some(event);
     }
-    let (session, now) = (event.session(), s.ui.now);
-    match s.workspace.tabs.iter_mut().filter_map(|tab| tab.parked.as_deref_mut()).find(|parked| parked.owns_agent_event(&event)) {
-        Some(parked) => {
-            if let Some(departing) = session.and_then(|session| parked.release_session(session, now)) {
-                s.agents.arrive(departing, now);
-                return Some(event);
+    let (session, now, touring) = (event.session(), s.ui.now, s.tour.is_some());
+    let Some(at) = s.workspace.tabs.iter().position(|tab| tab.parked.as_deref().is_some_and(|parked| parked.owns_agent_event(&event))) else {
+        return match s.state_behind_tour() {
+            Some(origin) => {
+                origin.agent_event(event);
+                origin.settle_ended();
+                None
             }
-            parked.agents.queue(event);
-            parked.agents.note_frame(now);
-            parked.agent_events();
-            None
-        }
-        None => Some(event),
+            None => Some(event),
+        };
+    };
+    let parked = s.workspace.tabs[at].parked.as_deref_mut()?;
+    if !touring && let Some(departing) = parked.release_session(session, now) {
+        s.agents.arrive(departing, now);
+        return Some(event);
     }
+    parked.agent_event(event);
+    parked.agents.note_frame(now);
+    parked.agent_events();
+    None
 }
 
 pub fn tabs(s: &State) -> Vec<TabInfo> {
@@ -425,6 +414,7 @@ pub fn close_tab(s: &mut State, index: usize) {
 }
 
 fn remove_active(s: &mut State) {
+    s.agent_arrivals();
     shared::spread(s);
     crate::project_manager::close_current(s);
     s.workspace.ensure_first();
@@ -532,7 +522,7 @@ pub fn poll(s: &mut State, now: f64) -> bool {
     for tab in &mut s.workspace.tabs {
         if let Some(parked) = tab.parked.as_deref_mut() {
             parked.agents.note_frame(now);
-            changed |= parked.autosave_tick(now) | parked.agent_events() | super::agentbar::poll(parked);
+            changed |= parked.autosave_tick(now) | parked.agent_events() | parked.take_plugin_tests() | super::agentbar::poll(parked);
         }
     }
     changed

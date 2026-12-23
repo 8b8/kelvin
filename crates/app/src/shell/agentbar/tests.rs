@@ -252,9 +252,9 @@ fn stop_ends_the_run_and_drops_its_proposal() {
 fn a_ghost_follows_the_users_edit_and_the_stale_proposal_waits_for_a_second_accept() {
     let (mut s, dir) = with_bar("stale");
     let (reply, answer) = std::sync::mpsc::channel();
-    s.agents.sessions.push((1, "Probe".into(), 0.0));
+    s.agents.seat(1, "Probe");
     let asked = vec![kelvin_engine::core::Call { command: "item.move".into(), args: json!({ "ids": ["U1"], "dx": 1 }) }];
-    s.propose(1, vec![kelvin_engine::core::Call { command: "item.move".into(), args: json!({ "ids": [u1_uuid(&s)], "dx": 1_000_000 }) }], Some(asked), None, reply);
+    s.propose(1, vec![kelvin_engine::core::Call { command: "item.move".into(), args: json!({ "ids": [u1_uuid(&s)], "dx": 1_000_000 }) }], Some(asked), None, reply.into());
     assert!(s.agents.proposing.is_some() && s.agents.pending.is_none(), "the proposal's preview runs beside the frame, not in it");
     ghost_caught_up(&mut s);
     let first = s.agents.ghost.as_ref().unwrap().moved[0].1.anchor;
@@ -288,9 +288,9 @@ fn a_proposal_settles_only_on_the_project_it_was_made_on() {
     let (mut s, dir) = with_bar("identity");
     let start = u1_x(&s);
     let (reply, answer) = std::sync::mpsc::channel();
-    s.agents.sessions.push((1, "Probe".into(), 0.0));
+    s.agents.seat(1, "Probe");
     let asked = vec![kelvin_engine::core::Call { command: "item.move".into(), args: json!({ "ids": ["U1"], "dx": 1 }) }];
-    s.propose(1, vec![kelvin_engine::core::Call { command: "item.move".into(), args: json!({ "ids": [u1_uuid(&s)], "dx": 1_000_000 }) }], Some(asked), None, reply);
+    s.propose(1, vec![kelvin_engine::core::Call { command: "item.move".into(), args: json!({ "ids": [u1_uuid(&s)], "dx": 1_000_000 }) }], Some(asked), None, reply.into());
     until(&mut s, "the proposal", |s| s.agents.pending.is_some());
     s.engine_nonce ^= 1;
     assert!(!s.ghost(), "a second tab with a copy of the same project shows no ghost");

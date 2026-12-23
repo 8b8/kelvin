@@ -312,7 +312,7 @@ pub fn attach(port: Option<&str>, level: Option<Level>, source: &str) -> i32 {
     let stdin = std::io::stdin();
     let instructions = if bare_instructions() { String::new() } else if legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(true) };
     let instructions = announce(instructions, level.unwrap_or_default(), source, true);
-    match mcp::serve(&mut remote, &tools, &instructions, BufReader::new(stdin), std::io::stdout().lock()) {
+    match mcp::serve_until_a_side_closes(&mut remote, &tools, &instructions, BufReader::new(stdin), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("{error}");
