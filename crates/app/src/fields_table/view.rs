@@ -330,24 +330,3 @@ pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }
-
-#[cfg(test)]
-#[test]
-fn grouped_headers_never_take_the_scroll_key_of_a_symbol_row_or_group_checkbox() {
-    let mut s = crate::test_ref::installed_pic();
-    super::scenes::grouped(&mut s);
-    let t = s.fields_table.as_ref().unwrap();
-    let shown: Vec<_> = (0..t.grouped_rows.len()).map(|i| grid_key(&s, i)).collect();
-    let expected: Vec<Cow<'_, str>> = (0..t.rows.len()).map(|at| Cow::Owned(row_key(t, at))).collect();
-    assert!(shown.len() > expected.len());
-    assert_eq!(shown.iter().filter(|key| key.starts_with("row-")).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
-    for at in 0..t.columns.len() {
-        assert!(!shown.iter().any(|key| key.as_ref() == format!("fields-group-{at}")));
-    }
-    s.fields_table_group_symbols();
-    let t = s.fields_table.as_ref().unwrap();
-    assert!(t.grouped_rows.is_empty());
-    for at in 0..t.rows.len() {
-        assert_eq!(grid_key(&s, at), row_key(t, at));
-    }
-}

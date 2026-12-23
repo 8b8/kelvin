@@ -166,27 +166,6 @@ fn a_schematic_change_offers_the_board_update_and_applies_it_as_one_undo_step() 
     assert_ne!(value(&s), "4k7");
 }
 
-#[test]
-fn a_symbol_moved_to_another_sheet_is_named_and_the_promise_drops_placement_stays() {
-    let mut s = State::blank();
-    open_here(&mut s, &demo_copy("pic_programmer", "moved"));
-    s.set_view(View::Board);
-    sync::poll(&mut s, 0.0);
-    let design = s.engine.as_ref().unwrap().design();
-    let schematic = design.schematic();
-    let sheet = schematic.screens[schematic.hierarchy[0].screen].screen.items.iter().find_map(|item| match item {
-        kelvin_engine::sch::screen::SchItem::Sheet(sheet) => Some(sheet.uuid),
-        _ => None,
-    });
-    let r1 = s.doc.components.iter().find(|component| component.reference == "R1").unwrap().symbols[0].id;
-    s.engine_call(Call { command: "item.move_to_sheet".into(), args: json!({ "ids": [r1.to_string()], "sheet": sheet.unwrap().to_string(), "dx": 0, "dy": 0 }) });
-    sync::poll(&mut s, 1.0);
-    sync::poll(&mut s, 2.0);
-    let moved = s.sync.changes.iter().find(|change| change.kind == sync::Kind::Danger).expect("the move is listed apart");
-    assert!(moved.shown().starts_with("R1 moved to sheet") && moved.shown().contains("unplaced and unrouted"), "{}", moved.shown());
-    assert!(!sync::promise(&s).contains("Placement and routing stay"), "{}", sync::promise(&s));
-}
-
 fn shared_sheet(tag: &str) -> (State, PathBuf, PathBuf) {
     let root = crate::test_ref::scratch(&format!("workspace-shared-{tag}"));
     let (a, b) = (root.join("A"), root.join("B"));

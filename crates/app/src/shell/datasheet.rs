@@ -240,16 +240,6 @@ impl State {
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_embedded_address_writes_the_file_of_the_stack_to_the_cache_and_a_missing_name_opens_nothing() {
-        let (compressed_encoded_data, data_hash) = kelvin_engine::import::common::embedded_files::compress_and_encode(b"datasheet text");
-        let found = |name: &str| (name == "part.txt").then(|| Embedded { compressed_encoded_data: compressed_encoded_data.clone(), data_hash: data_hash.clone() });
-        let Ok(Document::File(file)) = document("kicad-embed://part.txt", &[], &BTreeMap::new(), "none", &found) else { panic!("the embedded file opens") };
-        assert_eq!(std::fs::read(&file).unwrap(), b"datasheet text");
-        assert!(file.file_name().unwrap().to_string_lossy().starts_with("kicad_embedded_") && file.extension().is_some_and(|extension| extension == "txt"));
-        assert_eq!(document("kicad-embed://other.txt", &[], &BTreeMap::new(), "none", &found).err().as_deref(), Some(""), "a name that no file of the stack holds opens nothing");
-    }
-
     #[cfg(windows)]
     #[test]
     #[ignore = "opens a text file in the program of the system on the desktop of the user and closes the window again: run C:/kelvin-build/run-interactive-tests.cmd one interactive_show_datasheet; do not touch the keyboard for 20 seconds"]

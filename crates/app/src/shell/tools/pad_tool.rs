@@ -384,37 +384,3 @@ pub fn scene(s: &mut State, state: &str) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn footprint_editor_state() -> State {
-        let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-        let mut s = State::blank();
-        s.install(crate::shell::open::open(path, s.look(), None).unwrap());
-        crate::shell::footprint_editor::scene(&mut s, "open");
-        s.footprint_editor.open.as_ref().unwrap();
-        s
-    }
-
-    fn pads(s: &State) -> Vec<(String, Kiid)> {
-        footprint_pads(s).iter().map(|pad| (pad.number.clone(), pad.uuid)).collect()
-    }
-
-    #[test]
-    fn finishing_the_numbering_sets_the_numbers_in_one_undo_step() {
-        let mut s = footprint_editor_state();
-        let first = pads(&s);
-        settled(&mut s, json!({ "prefix": "", "start": 11, "step": 1 }));
-        let tool = state_of(&mut s).unwrap();
-        tool.clicks = vec![first[3].1, first[0].1];
-        finish(&mut s);
-        let after = pads(&s);
-        assert_eq!((after[3].0.as_str(), after[0].0.as_str()), ("11", "12"));
-        assert!(s.tools.active.is_none());
-        s.history_apply(false).unwrap();
-        assert_eq!((pads(&s)[3].0.as_str(), pads(&s)[0].0.as_str()), (first[3].0.as_str(), first[0].0.as_str()));
-    }
-
-}

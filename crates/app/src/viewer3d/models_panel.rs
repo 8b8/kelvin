@@ -115,16 +115,6 @@ fn number(edit: &TextEdit) -> Option<f64> {
 }
 
 impl ModelsPanel {
-    #[cfg(test)]
-    pub(crate) fn set_directory(&mut self, directory: &str) {
-        self.directory = directory.to_owned();
-    }
-
-    #[cfg(test)]
-    pub(crate) fn request_browse(&mut self, browse: Browse) {
-        self.browse = Some(browse);
-    }
-
     pub(super) fn models(&self) -> Option<Vec<Model3d>> {
         self.rows.iter().map(ModelRow::model).collect()
     }

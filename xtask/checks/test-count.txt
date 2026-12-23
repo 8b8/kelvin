@@ -1,5 +1,5 @@
 crates/api	66
-crates/app	697
+crates/app	568
 crates/ax	142
 crates/cli	137
 crates/engine	3618

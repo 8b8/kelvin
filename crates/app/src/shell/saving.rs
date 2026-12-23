@@ -491,14 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn the_message_of_a_failed_save_names_the_file_that_failed_and_the_files_before_it() {
-        let message = failure_message("D:/project/b.kicad_sch: Access is denied. (os error 5)", &[PathBuf::from("D:/project/a.kicad_sch"), PathBuf::from("D:/project/c.kicad_prl")]);
-        assert!(message.starts_with("b.kicad_sch was not saved"), "{message}");
-        assert!(message.ends_with("Saved before it: a.kicad_sch, c.kicad_prl."), "{message}");
-        assert!(!failure_message("D:/project/b.kicad_sch: Access is denied.", &[]).contains("Saved before it"));
-    }
-
-    #[test]
     fn a_save_that_fails_on_the_second_sheet_keeps_only_that_sheet_unsaved() {
         let directory = copied("partial");
         let second = directory.join("pic_sockets.kicad_sch");

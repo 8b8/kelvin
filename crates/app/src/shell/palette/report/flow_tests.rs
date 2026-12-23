@@ -42,10 +42,6 @@ fn install(s: &mut State, project: &Path) {
     s.install(open::open(project, s.look(), None).unwrap());
 }
 
-fn shown(s: &State) -> String {
-    report(s).facts.text(report(s).choice())
-}
-
 #[test]
 fn return_in_the_line_field_never_starts_the_agent_and_only_its_own_button_does() {
     let dir = scratch("report-return");
@@ -165,21 +161,6 @@ fn the_facts_sent_to_the_agent_are_frozen_for_the_whole_run() {
 }
 
 #[test]
-fn a_problem_is_left_out_by_its_own_id_and_the_whole_section_can_be_left_out() {
-    let mut s = State::blank();
-    let mut held = facts(false);
-    let twin = super::facts::ProblemFact { id: 2, ..held.problems[0].clone() };
-    held.problems.push(twin);
-    begin(&mut s, setup(held, None, None, None));
-    assert!(shown(&s).contains("Recent problems (2)"));
-    remove_problem(&mut s, 2);
-    assert_eq!(report(&s).facts.shown_problems(report(&s).choice()).iter().map(|(id, _)| *id).collect::<Vec<_>>(), [1], "the twin with the same words stays");
-    toggle_problems(&mut s);
-    let text = shown(&s);
-    assert!(!text.contains("Recent problems") && !text.contains("permission denied"), "{text}");
-}
-
-#[test]
 fn nothing_asks_gh_until_review_and_file_is_pressed_and_the_account_is_read_again_before_the_issue_is_made() {
     let dir = scratch("report-flow");
     let (program, record) = fake_gh(&dir, "ok");
@@ -256,31 +237,6 @@ fn the_review_step_shows_the_exact_payload_the_browser_gets_and_only_copy_report
     click(&mut rt, "report-copy");
     let copied = memory.text().unwrap();
     assert!(copied.contains("step 899 of the long report") && !copied.contains("cut to fit"), "Copy report copies all of it");
-}
-
-#[test]
-fn with_ai_off_the_surface_opens_as_an_empty_form_with_no_agent_wording_even_when_an_agent_is_installed() {
-    let dir = scratch("report-ai-off");
-    fake_claude(&dir, false);
-    let mut rt = runtime(1440.0, 900.0);
-    reported(&mut rt, |s| {
-        give_claude(s, &dir);
-        s.ui.ai = false;
-        s.run(Action::ReportBug);
-    });
-    let found = report(&rt.state);
-    assert_eq!((found.stage.clone(), found.title.text.as_str(), found.body.text.as_str(), found.offer.clone()), (Stage::Draft, "", "", None));
-    let elements = rt.elements();
-    let [left, top, width, height] = elements.iter().find(|element| element.key.as_deref() == Some("report-dialog")).expect("the dialog is on screen").rect;
-    let inside: Vec<_> = elements.iter().filter(|element| element.rect[0] >= left && element.rect[1] >= top && element.rect[0] + element.rect[2] <= left + width + 0.5 && element.rect[1] + element.rect[3] <= top + height + 0.5).collect();
-    assert!(inside.len() > 5);
-    for element in inside {
-        for words in [element.text.as_deref(), element.label.as_deref()].into_iter().flatten() {
-            let lower = words.to_lowercase();
-            assert!(!lower.contains("agent") && !lower.contains("claude") && !lower.contains("codex") && !lower.contains("draft with"), "{words:?}");
-        }
-    }
-    std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]

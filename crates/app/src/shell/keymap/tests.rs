@@ -33,18 +33,6 @@ fn a_settings_folder_with_user_hotkeys_starts_in_kicad_keys_when_nothing_is_save
     assert_eq!(Keymap::at_start(Some(&dir)).preset, Preset::Kelvin, "a saved choice of Kelvin keys wins over the folder");
 }
 
-fn bound_chord(keymap: &Keymap, id: &str) -> Option<rune::Chord> {
-    keymap.binds.iter().find(|bind| bind.id == id).unwrap().keys.chords_on(KeyPlatform::Windows).first().copied()
-}
-
-#[test]
-fn a_user_key_on_a_shifted_symbol_is_kept() {
-    let dir = crate::test_ref::scratch("user-shifted-symbol");
-    std::fs::write(dir.join("user.hotkeys"), "common.Control.zoomRedraw\t?\t\n").unwrap();
-    let keymap = Keymap::in_settings_dir(Preset::KiCad, Some(&dir));
-    assert_eq!(bound_chord(&keymap, "common.Control.zoomRedraw"), rune::Chord::parse("?").ok());
-}
-
 fn key_event(chord: &str) -> KeyEvent {
     let mut mods = rune::Mods::default();
     let mut key = None;

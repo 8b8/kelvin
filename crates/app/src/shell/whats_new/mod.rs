@@ -2,8 +2,6 @@ mod dial;
 mod view;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod tests_camera;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

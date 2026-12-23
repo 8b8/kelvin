@@ -1223,6 +1223,3 @@ pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El>
             .children(sub),
     )
 }
-
-#[cfg(test)]
-mod tests;

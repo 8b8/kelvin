@@ -96,12 +96,8 @@ mod export_frame_tests;
 mod contrast_tests;
 #[cfg(test)]
 mod dialog_tests;
-#[cfg(test)]
-mod page_settings_tests;
 #[cfg(all(test, windows))]
 pub(crate) mod send_input;
-#[cfg(all(test, windows))]
-mod shell_interactive_tests;
 #[cfg(test)]
 mod view_control_tests;
 #[cfg(test)]
@@ -113,15 +109,7 @@ mod manager_tests;
 #[cfg(test)]
 pub(crate) mod test_keys;
 #[cfg(test)]
-mod track_via_tests;
-#[cfg(test)]
-mod zone_properties_tests;
-#[cfg(test)]
-mod sim_model_tests;
-#[cfg(test)]
 mod simulator_tests;
-#[cfg(test)]
-mod assign_tests;
 #[cfg(test)]
 mod footprint_viewer_tests;
 pub mod model;
@@ -139,11 +127,7 @@ mod view_events;
 #[cfg(test)]
 mod click_tests;
 #[cfg(test)]
-mod select_hover_tests;
-#[cfg(test)]
 mod right_drag_tests;
-#[cfg(test)]
-mod first_picture_tests;
 #[cfg(test)]
 mod kiway_tests;
 mod props;
@@ -176,11 +160,7 @@ mod status_flash;
 #[cfg(test)]
 mod import_board_tests;
 #[cfg(test)]
-mod clipboard_tests;
-#[cfg(test)]
 mod pad_table_tests;
-#[cfg(test)]
-mod drill_origin_tests;
 #[cfg(test)]
 mod inline_drag_tests;
 #[cfg(test)]
@@ -188,33 +168,21 @@ mod move_variants_tests;
 #[cfg(test)]
 mod delete_tool_tests;
 #[cfg(test)]
-mod navlib_command_tests;
-#[cfg(test)]
-mod toolbar_strip_tests;
-#[cfg(test)]
 mod board_group_tests;
 #[cfg(test)]
 mod footprint_clipboard_tests;
 #[cfg(test)]
 mod footprint_draw_tests;
 #[cfg(test)]
-mod models_panel_tests;
-#[cfg(test)]
 mod fields_table_tests;
 #[cfg(test)]
 mod footprint_iterate_tests;
 #[cfg(test)]
-mod update_from_pcb_tests;
-#[cfg(test)]
 mod layer_presets_tests;
-#[cfg(test)]
-mod lens_tests;
 #[cfg(test)]
 mod net_inspector_tests;
 #[cfg(test)]
 mod drag_setting_tests;
-#[cfg(test)]
-mod sch_display_flag_tests;
 #[cfg(test)]
 mod select_actions_tests;
 #[cfg(test)]
@@ -238,13 +206,9 @@ mod shown_board_tests;
 mod edit_tail_tests;
 #[cfg(test)]
 mod engine_away_tests;
-#[cfg(test)]
-mod cross_probing_tests;
 mod cross_flash;
 #[cfg(test)]
 mod cross_flash_tests;
-#[cfg(test)]
-mod footprint_to_board_tests;
 #[cfg(test)]
 mod plot_tests;
 #[cfg(test)]
@@ -253,8 +217,6 @@ pub(crate) mod plot_board_tests;
 mod output_actions_tests;
 #[cfg(test)]
 mod menu_reach_tests;
-#[cfg(test)]
-mod netlist_tests;
 #[cfg(test)]
 mod footprint_properties_tests;
 #[cfg(test)]

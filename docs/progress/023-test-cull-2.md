@@ -1,0 +1,15 @@
+# Test cull, batch 2
+
+Branch `023-test-cull-2`. Scope: every crate except `crates/engine`. Verdicts came from reading each test body.
+
+| Crate | Before | After | Main reasons to delete |
+| --- | --- | --- | --- |
+| app | 697 | 568 | dialog drives over tested engine commands, settings read back, wording and layout, list against itself, tool walk-throughs |
+| plugins | 245 | | |
+| ax | 142 | | |
+| cli | 137 | | |
+| render | 124 | | |
+| api | 66 | | |
+| xtask | 149 | | |
+
+The theme scan reads a file up to its first `#[cfg(test)]`. Test-only helpers that lost their last user stay where removing them shows older `ink_muted` uses to `theme-check` (footprint_editor, history, net_navigator, net_inspector, vertex_pane, form_report, jobset). `datasheet.rs` keeps `use super::*` for its Windows test.

@@ -113,14 +113,3 @@ impl Library {
         self.module.symbol(name)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_library_that_is_not_there_is_an_error_and_not_a_panic() {
-        let error = Library::open("C:/kelvin-build/no-such-folder/TDxNavLib.dll").err().expect("no such file");
-        assert!(error.contains("is not installed"), "{error}");
-    }
-}
