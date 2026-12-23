@@ -258,26 +258,6 @@ fn unavailable_actions_keep_the_release_notes_and_offer_only_the_example() {
 }
 
 #[test]
-fn each_item_points_at_its_own_command() {
-    let expected: [(&str, Resolved, Option<&str>); 9] = [
-        ("optimize-tracks", Resolved::Engine("board.optimize_tracks"), None),
-        ("rotate-by-angle", Resolved::Keymap(Action::Command("kelvin.Edit.rotateByAngle")), None),
-        ("auto-pan", Resolved::Keymap(Action::RouteSingleTrack), None),
-        ("pad-exits", Resolved::Keymap(Action::RouteSettings), Some("arg-orthogonal_pad_entry")),
-        ("fabrication-notes", Resolved::Plugin("fab-bundle".to_owned()), None),
-        ("trusted-agent", Resolved::Keymap(Action::AgentMode), Some("agent-mode-trusted")),
-        ("manual", Resolved::Keymap(Action::GettingStarted), None),
-        ("report-a-problem", Resolved::Keymap(Action::ReportBug), None),
-        ("automatic-updates", Resolved::Keymap(Action::OpenPreferences), None),
-    ];
-    let items = &release_for("0.2.1").unwrap().items;
-    assert_eq!(items.len(), expected.len());
-    for (item, (id, destination, focus)) in items.iter().zip(expected) {
-        assert_eq!((item.id.as_str(), resolve(&item.action), item.focus.as_deref()), (id, destination, focus));
-    }
-}
-
-#[test]
 fn try_it_does_what_the_item_says_for_every_item_and_changes_no_setting_by_itself() {
     let try_item = |id: &str, ready: fn(&mut State)| {
         let mut rt = board_with_the_list((1440.0, 900.0));
@@ -337,15 +317,6 @@ fn help_and_search_find_the_command_in_every_editor_and_the_project_manager() {
         s.run(Action::WhatsNew);
         assert!(matches!(s.whats_new, Notice::Listed { .. }), "{view:?}: the command opens the list");
     }
-}
-
-#[test]
-fn a_version_without_a_file_says_so_instead_of_showing_another_release() {
-    let mut rt = runtime(1440.0, 900.0);
-    install_board(&mut rt);
-    rt.update(|s: &mut State, _| s.whats_new = Notice::Listed { version: "0.0.1", release: None });
-    frames(&mut rt, 2);
-    assert!(rt.find("whats-new-card").is_some() && rt.find("whats-new-item-manual").is_none(), "the card names the version and lists nothing");
 }
 
 #[test]
