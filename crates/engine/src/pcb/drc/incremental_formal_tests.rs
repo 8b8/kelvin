@@ -756,6 +756,9 @@ fn item_local_text_findings_keep_the_order_of_the_geometry_walk_when_a_board_tex
 #[path = "incremental_formal_batch3_tests.rs"]
 mod batch3;
 
+#[path = "incremental_formal_rest_tests.rs"]
+mod rest;
+
 fn two_text_footprint(n: u32, at: (f64, f64)) -> String {
     format!(
         "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n    (fp_text user \"T\" (at 0 3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n  )\n",
