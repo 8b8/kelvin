@@ -1,6 +1,6 @@
 use kelvin_engine::pcb::track::BoardTrack;
 
-use super::super::State;
+use super::super::{Action, State};
 use crate::theme::Appearance;
 
 fn open(s: &mut State) {
@@ -45,6 +45,21 @@ pub fn heat(s: &mut State) {
 pub fn heat_dark(s: &mut State) {
     s.show_appearance_of_app(Appearance::Cold);
     heat(s);
+}
+
+pub fn found_3d(s: &mut State) {
+    open(s);
+    s.run(Action::View3d);
+}
+
+pub fn found_3d_dark(s: &mut State) {
+    s.show_appearance_of_app(Appearance::Cold);
+    found_3d(s);
+}
+
+pub fn heat_3d(s: &mut State) {
+    heat(s);
+    s.run(Action::View3d);
 }
 
 pub fn stale(s: &mut State) {
