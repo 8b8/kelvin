@@ -193,7 +193,7 @@ impl State {
         self.xray.stop.stop();
         self.xray_unpaint();
         let restore = !self.xray.checks_were_open;
-        self.xray = XrayState::default();
+        *self.xray = XrayState::default();
         if self.ui.view == View::Board3d {
             dock::set_viewer_column(self, false);
             if restore {
