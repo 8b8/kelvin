@@ -5,5 +5,5 @@ crates/cli	132
 crates/engine	3618
 crates/launcher	27
 crates/plugins	233
-crates/render	124
+crates/render	118
 xtask	149

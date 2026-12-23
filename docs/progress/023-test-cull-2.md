@@ -8,7 +8,7 @@ Branch `023-test-cull-2`. Scope: every crate except `crates/engine`. Verdicts ca
 | plugins | 245 | 233 | wording, a repeat of another test of the same rule; sandbox, trust, permission and export-safety tests stay |
 | ax | 142 | 131 | layout and wording of pictures and hints; a preset compared with itself; speed only |
 | cli | 137 | 132 | the same scenario twice; wording and tool lists |
-| render | 124 | | |
+| render | 124 | 118 | a table against itself, a subset of another outline case, GPU timing arithmetic |
 | api | 66 | | |
 | xtask | 149 | | |
 
