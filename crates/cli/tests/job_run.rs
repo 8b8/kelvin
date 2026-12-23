@@ -85,17 +85,6 @@ fn contract_a_dsn_plan_step_writes_the_named_file_once_inside_the_project() {
 }
 
 #[test]
-fn contract_a_dsn_plan_step_below_level_project_writes_nothing() {
-    let dir = project("dsn-level");
-    let mut client = Client::start(&dir.join("t.kicad_pro"), "design");
-    let (_, refused) = client.act(dsn("t.dsn"));
-    assert!(refused.contains("needs level project"), "{refused}");
-    assert!(!dir.join("t.dsn").exists());
-    drop(client);
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn contract_a_refused_dsn_step_stops_the_plan_before_its_first_edit() {
     let dir = project("dsn-first");
     for (level, path) in [("design", "t.dsn"), ("project", "../t.dsn"), ("project", "t.kicad_pro")] {
