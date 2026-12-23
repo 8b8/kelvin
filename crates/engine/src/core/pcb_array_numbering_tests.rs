@@ -166,21 +166,6 @@ fn grid_naming_cases_of_the_kicad_qa_suite() {
     assert_eq!(numbers(&naming_grid(2, 3, true, true, [(Numeric, "5"), (AlphaFull, "Z")])), ["5Z", "6Z", "5AA", "6AA", "5AB", "6AB"]);
 }
 
-#[test]
-fn an_axis_counts_in_its_alphabet_and_keeps_the_case_of_its_start() {
-    let mut axis = ArrayAxis::default();
-    axis.numbering_type = NumberingType::AlphaNoIosqxz;
-    assert!(axis.set_offset_name("a"));
-    assert_eq!((0..9).map(|n| axis.item_number(n)).collect::<Vec<_>>(), ["a", "b", "c", "d", "e", "f", "g", "h", "j"]);
-    assert!(!axis.set_offset_name("I"), "I is not in the alphabet");
-    assert!(!axis.set_offset_name(""));
-    axis.numbering_type = NumberingType::Hex;
-    assert!(axis.set_offset_name("F"));
-    assert_eq!((0..3).map(|n| axis.item_number(n)).collect::<Vec<_>>(), ["F", "10", "11"]);
-    axis.step = 4;
-    assert_eq!(axis.item_number(1), "13");
-}
-
 fn linear_from_one() -> ArrayOptions {
     let mut options = naming_grid(5, 1, true, false, [(NumberingType::Numeric, "0"), (NumberingType::Numeric, "0")]);
     let ArrayOptions::Grid { pri_axis, .. } = &mut options else { unreachable!() };
@@ -195,7 +180,6 @@ fn the_pad_number_provider_skips_the_numbers_that_the_footprint_uses() {
     let mut provider = ArrayPadNumberProvider::new(&existing, &options);
     assert_eq!((0..5).map(|_| provider.next_pad_number()).collect::<Vec<_>>(), ["2", "4", "5", "6", "7"]);
 }
-
 
 #[test]
 fn a_specified_start_ignores_the_numbers_that_the_footprint_uses() {

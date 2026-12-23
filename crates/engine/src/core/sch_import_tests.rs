@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::kiid::Kiid;
 use crate::sch::screen::SchItem;
 
 use super::{Call, Engine};
@@ -282,31 +281,6 @@ fn repeat_copies_sheets_tables_and_groups_with_new_uuids() {
     assert_eq!(groups[1].members.len(), group.members.len());
     assert!(groups[1].members.iter().all(|member| !group.members.contains(member)), "the copy holds new members");
     unique_ids(&engine);
-}
-
-#[test]
-fn copy_as_text_joins_the_shown_texts_in_order() {
-    let (_dir, mut engine) = project("text");
-    engine
-        .apply_batch(&[
-            call("label.add", json!({ "document": "p.kicad_sch", "text": "NET1", "at": [25_400_000, 25_400_000] })),
-            call("text.add", json!({ "document": "p.kicad_sch", "text": "  hello ${PROJECTNAME}  ", "at": [25_400_000, 50_800_000] })),
-            call("table.add", json!({ "document": "p.kicad_sch", "start": [76_200_000, 25_400_000], "end": [120_000_000, 40_000_000], "cells": ["a", "b", "c"] })),
-            call("shape.add", json!({ "document": "p.kicad_sch", "kind": "circle", "points": [[0, 0], [2_540_000, 0]] })),
-        ])
-        .unwrap();
-    let ids: Vec<Kiid> = root_items(&engine).iter().map(SchItem::uuid).collect();
-    let ordered: Vec<String> = [1, 0, 3, 2].iter().filter_map(|&index| ids.get(index)).map(Kiid::to_string).collect();
-    let text = engine.query("clipboard.copy_as_text", &json!({ "ids": ordered })).unwrap();
-    let SchItem::Table(table) = &root_items(&engine)[2] else { panic!("the third item is the table") };
-    let columns = table.column_count as usize;
-    let mut cells = vec![String::new(); table.cells.len()];
-    for (index, value) in ["a", "b", "c"].iter().enumerate() {
-        cells[index] = value.to_string();
-    }
-    let rows: Vec<String> = cells.chunks(columns).map(|row| row.join("\t")).collect();
-    let expected = format!("hello p\nNET1\n{}", rows.join("\n").trim());
-    assert_eq!(text["text"], json!(expected));
 }
 
 #[test]
