@@ -129,7 +129,7 @@ shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1
 shell/board_outputs.rs	file	3
 shell/bom.rs	whole design	2
-shell/checks/datasheets_scene.rs	file	7
+shell/checks/datasheets_scene.rs	file	5
 shell/checks/edit.rs	wait	2
 shell/checks/edit.rs	whole design	1
 shell/checks/inspect.rs	whole design	1
@@ -137,7 +137,7 @@ shell/checks/run.rs	wait	2
 shell/chooser.rs	whole design	3
 shell/chooser_columns.rs	settings	2
 shell/chooser_online.rs	wait	1
-shell/clipboard.rs	whole design	2
+shell/clipboard.rs	whole design	1
 shell/console.rs	process	1
 shell/datasheet.rs	file	2
 shell/datasheet.rs	process	1
@@ -210,7 +210,7 @@ shell/repair_board.rs	whole design	2
 shell/repeat.rs	whole design	1
 shell/saving.rs	file	1
 shell/saving.rs	wait	2
-shell/scene_dir.rs	file	3
+shell/scene_dir.rs	file	5
 shell/scene_table.rs	file	1
 shell/scene_table.rs	whole design	1
 shell/scene_table/stage.rs	file	1
@@ -257,7 +257,7 @@ shell/workspace/bom.rs	file	2
 shell/workspace/bom.rs	whole design	1
 shell/workspace/circuit.rs	whole design	2
 shell/workspace/memory.rs	file	1
-shell/workspace/scenes.rs	file	4
+shell/workspace/scenes.rs	file	2
 shell/workspace/sync.rs	wait	1
 shell/xray/answers.rs	file	4
 shell/xray/scenes.rs	wait	2

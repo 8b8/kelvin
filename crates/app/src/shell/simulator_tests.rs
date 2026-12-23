@@ -11,9 +11,7 @@ fn demo_copy(name: &str) -> (PathBuf, State) {
     let source = Path::new(demo_path());
     kelvin_engine::sim::simulator::ngspice::Ngspice::locate().expect("the simulator tests need libngspice: KELVIN_NGSPICE names it");
     let directory = crate::test_ref::scratch(&format!("simulator-test-{name}"));
-    for entry in std::fs::read_dir(source).unwrap().filter_map(Result::ok).filter(|e| e.path().is_file()) {
-        std::fs::copy(entry.path(), directory.join(entry.file_name())).unwrap();
-    }
+    crate::shell::scene_dir::copy_files(source, &directory).unwrap();
     let mut s = State::blank();
     s.install(super::open::open(&directory.join("sallen_key.kicad_pro"), s.look(), None).unwrap());
     s.set_view(View::Schematic);

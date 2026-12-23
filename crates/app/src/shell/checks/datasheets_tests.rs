@@ -11,9 +11,7 @@ fn checked(test: &str) -> (State, PathBuf) {
     let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer");
     let project = dir.join("pic_programmer");
     std::fs::create_dir_all(&project).unwrap();
-    for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
-        std::fs::copy(entry.path(), project.join(entry.file_name())).unwrap();
-    }
+    crate::shell::scene_dir::copy_files(&source, &project).unwrap();
     let mut s = State::blank();
     s.install(crate::shell::open::open(&project.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
     s.agent_bar.home = Some(Home::in_folder(&dir, Vec::new(), None));

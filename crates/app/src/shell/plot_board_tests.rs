@@ -7,9 +7,7 @@ use crate::test_ref::pic_project as pic_path;
 pub(crate) fn board_copy(tag: &str) -> (PathBuf, State) {
     let source = Path::new(pic_path()).parent().unwrap();
     let directory = crate::test_ref::scratch(&format!("plot-board-test-{tag}"));
-    for entry in std::fs::read_dir(source).unwrap().filter_map(Result::ok).filter(|e| e.path().is_file()) {
-        std::fs::copy(entry.path(), directory.join(entry.file_name())).unwrap();
-    }
+    crate::shell::scene_dir::copy_files(source, &directory).unwrap();
     let mut s = State::blank();
     s.install(open::open(&directory.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
     s.set_view(View::Board);

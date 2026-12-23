@@ -438,9 +438,9 @@ fn place(s: &mut State, double: bool, tx: &mut Tx) {
     if draw(s).is_some_and(|draw| matches!(draw.kind, Kind::Text | Kind::Barcode | Kind::ReferenceImage)) {
         place_text(s, tx);
     } else if draw(s).is_some_and(|draw| draw.kind == Kind::TextBox && draw.started() && draw.end != draw.points[0]) {
-        place_text_box(s, tx);
+        place_between(s, tx, "board.add_text_box", active_layer_name(s));
     } else if draw(s).is_some_and(|draw| draw.kind == Kind::DimLeader && draw.started() && draw.end != draw.points[0]) {
-        place_leader(s, tx);
+        place_between(s, tx, "board.add_dimension_leader", s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()));
     } else {
         click(s, double);
     }
@@ -465,26 +465,12 @@ fn place_text(s: &mut State, tx: &mut Tx) {
     tx.focus_when_shown(if kind == Kind::ReferenceImage { "arg-file" } else { "arg-text" }.to_owned(), false);
 }
 
-fn place_text_box(s: &mut State, tx: &mut Tx) {
+fn place_between(s: &mut State, tx: &mut Tx, command: &'static str, layer: Option<String>) {
     let Some(d) = draw(s) else { return };
     let (start, end) = (d.points[0], d.end);
     d.reset();
-    let Some(layer) = active_layer_name(s) else { return };
-    s.open_symbol_form("board.add_text_box", tx);
-    s.fill_form(|form| {
-        form.preset_point("start", [i64::from(start.x), i64::from(start.y)]);
-        form.preset_point("end", [i64::from(end.x), i64::from(end.y)]);
-        form.fill("layer", &layer);
-    });
-    tx.focus_when_shown("arg-text".to_owned(), false);
-}
-
-fn place_leader(s: &mut State, tx: &mut Tx) {
-    let Some(d) = draw(s) else { return };
-    let (start, end) = (d.points[0], d.end);
-    d.reset();
-    let Some(layer) = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()) else { return };
-    s.open_symbol_form("board.add_dimension_leader", tx);
+    let Some(layer) = layer else { return };
+    s.open_symbol_form(command, tx);
     s.fill_form(|form| {
         form.preset_point("start", [i64::from(start.x), i64::from(start.y)]);
         form.preset_point("end", [i64::from(end.x), i64::from(end.y)]);

@@ -432,16 +432,7 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
         let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
         let said = |word: &str, value: i64| format!("{word} {}", tidy(&length_text(value, s.doc.cursor.units)));
         let lines: Vec<String> = std::iter::once(said("Gap", length)).chain(pitch.map(|pitch| said("Pitch", pitch))).collect();
-        let glyphs = lines.iter().map(|line| line.chars().count()).max().unwrap_or(0);
-        let rows = lines.len();
-        let label = col().key(format!("guide-gap-{axis}"))
-            .px(crate::theme::step::S1H).py(crate::theme::step::HALF)
-            .radius(radius::KEYCAP)
-            .fill(s.theme.c.ground)
-            .transition(motion::at_once())
-            .instant_changes()
-            .children(lines.into_iter().enumerate().map(|(k, line)| text(line).font(ty::BODY_STRONG.features("'tnum' 1")).color(if k == 0 { s.theme.c.ink } else { s.theme.c.ink_muted })));
-        labels.push(centred_on(s, middle, axis, glyphs, rows).child(label));
+        labels.push(length_pill(s, format!("guide-gap-{axis}"), middle, axis, lines));
     };
     let mut best: [Option<i32>; 2] = [None; 2];
     let decided = |axis: usize| guided.gaps.iter().any(|gap| gap.axis == axis);
@@ -471,6 +462,22 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
     out.extend(labels);
     out.extend(pills);
     out
+}
+
+fn length_pill(s: &State, key: String, at: [f32; 2], axis: usize, lines: Vec<String>) -> El {
+    let glyphs = lines.iter().map(|line| line.chars().count()).max().unwrap_or(0);
+    let rows = lines.len();
+    let c = &s.theme.c;
+    let pill = col()
+        .key(key)
+        .px(crate::theme::step::S1H)
+        .py(crate::theme::step::HALF)
+        .radius(radius::KEYCAP)
+        .fill(c.ground)
+        .transition(motion::at_once())
+        .instant_changes()
+        .children(lines.into_iter().enumerate().map(|(k, line)| text(line).font(ty::BODY_STRONG.features("'tnum' 1")).color(if k == 0 { c.ink } else { c.ink_muted })));
+    centred_on(s, at, axis, glyphs, rows).child(pill)
 }
 
 fn centred_on(s: &State, [x, y]: [f32; 2], axis: usize, glyphs: usize, rows: usize) -> El {

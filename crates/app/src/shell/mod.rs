@@ -109,6 +109,8 @@ mod manager_tests;
 #[cfg(test)]
 pub(crate) mod test_keys;
 #[cfg(test)]
+mod test_support;
+#[cfg(test)]
 mod simulator_tests;
 #[cfg(test)]
 mod footprint_viewer_tests;
@@ -344,7 +346,6 @@ pub enum List {
     ViaNets,
     SelectionMembers,
     Layers,
-    Checks,
     Sheets,
     Palette,
     Setup,

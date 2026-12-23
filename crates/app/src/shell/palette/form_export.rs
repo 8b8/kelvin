@@ -131,39 +131,12 @@ impl Form {
                 None => Some(field),
             })
             .collect();
+        let export = Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None };
         let mut form = Form {
-            name,
-            title,
-            description: spec.about,
-            fields,
-            units: s.doc.cursor.units,
             outcome: Outcome::Ready(String::new()),
-            subject: String::new(),
-            effect: true,
-            dialog: None,
-            ids: Vec::new(),
-            document: None,
             page: super::form::sheet_of(s).1,
-            messages: Vec::new(),
-            summary: None,
-            pool: Vec::new(),
-            filter: 0,
-            changed: None,
-            import: None,
-            table: None,
-            alternates: None,
-            creating: None,
-            cursor: None,
-            rows: Vec::new(),
-            zone_names: Default::default(),
-            picker: None,
-            details: None,
-            targets: Vec::new(),
-            checker: None,
-            own_steps: Vec::new(),
-            applying: false,
-            help: None,
-            export: Some(Box::new(Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None })),
+            export: Some(Box::new(export)),
+            ..Form::with_fields(name, title, spec.about, fields, s.doc.cursor.units)
         };
         for (name, value) in spec.initial {
             if !form.fill(name, value) {

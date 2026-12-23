@@ -10,16 +10,11 @@ fn demo_copy(name: &str, tag: &str) -> PathBuf {
     let source = crate::test_ref::reference("kicad/demos").join(name);
     assert!(source.is_dir(), "{} is missing: KELVIN_REF must hold the KiCad demos", source.display());
     let copy = crate::test_ref::scratch(&format!("workspace-{tag}-{name}"));
-    for entry in std::fs::read_dir(&source).unwrap() {
-        let entry = entry.unwrap();
-        if entry.path().is_file() {
-            std::fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
-        }
-    }
+    crate::shell::scene_dir::copy_files(&source, &copy).unwrap();
     open::project_file(&copy).unwrap()
 }
 
-fn open_here(s: &mut State, file: &std::path::Path) {
+pub(super) fn open_here(s: &mut State, file: &std::path::Path) {
     s.install(open::open(file, s.look(), None).unwrap());
 }
 
@@ -166,17 +161,13 @@ fn a_schematic_change_offers_the_board_update_and_applies_it_as_one_undo_step() 
     assert_ne!(value(&s), "4k7");
 }
 
-fn shared_sheet(tag: &str) -> (State, PathBuf, PathBuf) {
+pub(super) fn shared_sheet(tag: &str) -> (State, PathBuf, PathBuf) {
     let root = crate::test_ref::scratch(&format!("workspace-shared-{tag}"));
     let (a, b) = (root.join("A"), root.join("B"));
     for dir in [&a, &b] {
         let _ = std::fs::remove_dir_all(dir);
         std::fs::create_dir_all(dir).unwrap();
-        for entry in std::fs::read_dir(crate::test_ref::reference("kicad/demos/complex_hierarchy")).unwrap().flatten() {
-            if entry.path().is_file() {
-                std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-            }
-        }
+        crate::shell::scene_dir::copy_files(crate::test_ref::reference("kicad/demos/complex_hierarchy"), dir).unwrap();
     }
     std::fs::remove_file(b.join("ampli_ht.kicad_sch")).unwrap();
     let top = b.join("complex_hierarchy.kicad_sch");

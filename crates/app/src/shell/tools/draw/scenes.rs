@@ -113,7 +113,7 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
         }
         crate::shell::palette::form::apply(s);
     } else if state == "commit" && kind == Kind::TextBox {
-        place_text_box(s, &mut Tx::default());
+        super::place_between(s, &mut Tx::default(), "board.add_text_box", super::active_layer_name(s));
     } else if state == "commit" {
         if kind.outline() {
             finish_outline(s);

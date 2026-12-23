@@ -1,6 +1,5 @@
-use std::path::Path;
 
-use kelvin_engine::core::{args::schema, ArgDef, Call, CommandDef, CommandError, Diff, Engine, find_command};
+use kelvin_engine::core::{args::schema, ArgDef, Call, CommandDef, CommandError, Diff, find_command};
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use kelvin_engine::settings::footprint_editor_settings::new_footprint_editor_settings;
@@ -13,6 +12,7 @@ use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
 use super::form_export;
+pub use super::form_job::*;
 pub use super::form_report::Details;
 use super::form_report::with_report;
 use super::super::model::{Units, field_angle, field_length};
@@ -67,6 +67,12 @@ pub struct Pick {
     pub value: String,
     pub label: String,
     pub color: Option<Color>,
+}
+
+impl Pick {
+    fn same(word: String) -> Pick {
+        Pick { label: word.clone(), value: word, color: None }
+    }
 }
 
 pub enum Outcome {
@@ -126,133 +132,6 @@ pub struct Checker {
     pub selected: Option<String>,
     pub descriptions: Vec<(String, Vec<String>)>,
     pub removed: Option<crate::dialogs::pcb::footprint_checker::Removed>,
-}
-
-pub struct Export {
-    pub spec: &'static ExportSpec,
-    pub path: TextEdit,
-    pub replace: bool,
-    pub notice: Option<String>,
-    pub log: Option<Vec<String>>,
-    pub running: Option<u64>,
-    pub suffix: Option<&'static str>,
-}
-
-impl Export {
-    pub fn verb(&self) -> &'static str {
-        self.spec.job.map_or("Export", |job| job.verb)
-    }
-}
-
-pub struct JobOption {
-    pub arg: &'static str,
-    pub values: Vec<String>,
-    pub chosen: Option<usize>,
-    pub follows: Vec<(&'static str, Vec<String>)>,
-    pub ticked: Option<Vec<bool>>,
-}
-
-impl JobOption {
-    pub fn new(arg: &'static str, values: Vec<String>, chosen: Option<usize>) -> JobOption {
-        JobOption { arg, values, chosen, follows: Vec::new(), ticked: None }
-    }
-}
-
-pub type Written = (Vec<String>, Vec<String>);
-
-pub type Task = Box<dyn FnOnce() -> Result<Written, String> + Send>;
-
-pub enum Runner {
-    Now(fn(&Engine, &Value, &Path) -> Result<Written, String>),
-    Worker(fn(&Engine, &Value, &Path) -> Result<Task, String>),
-}
-
-pub struct Running {
-    pub id: u64,
-    pub title: &'static str,
-    pub target: std::path::PathBuf,
-    pub has_report: bool,
-    pub drc_notice: bool,
-    pub done: std::sync::mpsc::Receiver<Result<Written, String>>,
-    pub files: Vec<std::path::PathBuf>,
-    pub then: Option<Then>,
-    pub job: std::sync::Arc<kelvin_engine::background_jobs::BackgroundJob>,
-}
-
-pub type Then = Box<dyn FnOnce(&mut State, Result<Written, String>)>;
-
-pub struct JobSpec {
-    pub title: &'static str,
-    pub name: &'static str,
-    pub args: &'static [ArgDef],
-    pub output: &'static str,
-    pub output_note: &'static str,
-    pub default_output: fn(&Engine) -> Option<String>,
-    pub notice: fn(&Engine) -> Option<String>,
-    pub run: Runner,
-    pub opens: bool,
-    pub report: &'static str,
-    pub file: bool,
-    pub options: fn(&Engine) -> Vec<JobOption>,
-    pub verb: &'static str,
-    pub placeholder: &'static str,
-    pub preview: fn(&Engine, &Value) -> Vec<String>,
-    pub suffix: fn(&Value) -> Option<&'static str>,
-    pub asks_before_replacing: Option<&'static str>,
-    pub extras: Option<&'static Extras>,
-}
-
-impl JobSpec {
-    pub const fn to_file(title: &'static str, name: &'static str, args: &'static [ArgDef], default_output: fn(&Engine) -> Option<String>, run: Runner) -> JobSpec {
-        JobSpec {
-            title,
-            name,
-            args,
-            output: "Output file",
-            output_note: "",
-            default_output,
-            notice: |_| None,
-            run,
-            opens: false,
-            report: "",
-            file: true,
-            options: |_| Vec::new(),
-            verb: "Export",
-            placeholder: "Path of the file to write",
-            preview: |_, _| Vec::new(),
-            suffix: |_| None,
-            asks_before_replacing: None,
-            extras: None,
-        }
-    }
-
-    pub const fn to_folder(title: &'static str, name: &'static str, args: &'static [ArgDef], default_output: fn(&Engine) -> Option<String>, run: Runner) -> JobSpec {
-        JobSpec { output: "Output folder", file: false, placeholder: "Path of the output folder", ..JobSpec::to_file(title, name, args, default_output, run) }
-    }
-}
-
-pub struct Extras {
-    pub remember: fn(&Engine, &Value, &Path) -> Option<Call>,
-    pub movable: &'static [&'static str],
-    pub below: fn(&State, &Colors) -> Option<(El, f32)>,
-    pub risk: fn(&State) -> Option<String>,
-}
-
-pub type Shown = fn(&Value, &str) -> bool;
-
-pub struct ExportSpec {
-    pub shown: Shown,
-    pub job: Option<&'static JobSpec>,
-    pub query: &'static str,
-    pub files: &'static [(&'static str, &'static str)],
-    pub initial: &'static [(&'static str, &'static str)],
-    pub about: &'static str,
-    pub labels: &'static [(&'static str, &'static str)],
-    pub choices: &'static [(&'static str, &'static [&'static str])],
-}
-
-impl ExportSpec {
-    pub const EMPTY: ExportSpec = ExportSpec { shown: |_, _| true, job: None, query: "", files: &[], initial: &[], about: "", labels: &[], choices: &[] };
 }
 
 fn friendly_label(name: &str) -> String {
@@ -565,10 +444,14 @@ impl Form {
             }));
         }
         apply_editing_options(s, command.name, &mut fields);
+        Form { import: form_import::ImportDraft::for_command(s, command.name), ..Form::with_fields(command.name, command.title, command.description, fields, units) }
+    }
+
+    pub(super) fn with_fields(name: &'static str, title: &'static str, description: &'static str, fields: Vec<Field>, units: Units) -> Form {
         Form {
-            name: command.name,
-            title: command.title,
-            description: command.description,
+            name,
+            title,
+            description,
             fields,
             units,
             outcome: Outcome::Missing(Vec::new()),
@@ -577,7 +460,7 @@ impl Form {
             document: None,
             page: None,
             export: None,
-            import: form_import::ImportDraft::for_command(s, command.name),
+            import: None,
             table: None,
             alternates: None,
             creating: None,
@@ -679,25 +562,25 @@ impl Form {
                     Picker::NetClass(any) => {
                         field.pick_empty = any;
                         let classes: std::collections::BTreeSet<_> = s.doc.nets.iter().map(|net| net.class.clone()).collect();
-                        field.picks = classes.into_iter().map(|class| Pick { label: class.clone(), value: class, color: None }).collect();
+                        field.picks = classes.into_iter().map(Pick::same).collect();
                     }
                     Picker::Sheets(none) => {
                         field.pick_empty = none;
                         let board = s.board();
                         let names: std::collections::BTreeSet<_> = board.into_iter().flat_map(|board| board.footprints.iter().map(|footprint| footprint.sheetname.clone())).filter(|name| !name.is_empty()).collect();
-                        field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
+                        field.picks = names.into_iter().map(Pick::same).collect();
                     }
                     Picker::ComponentClasses(none) => {
                         field.pick_empty = none;
                         let listed = s.engine.as_ref().and_then(|engine| engine.query("board.rule_area_sources", &serde_json::json!({})).ok());
                         let names: std::collections::BTreeSet<String> = listed.iter().flat_map(|listed| listed["sources"].as_array().into_iter().flatten()).filter(|source| source["kind"] == "component_class").filter_map(|source| source["key"].as_str().map(str::to_owned)).collect();
-                        field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
+                        field.picks = names.into_iter().map(Pick::same).collect();
                     }
                     Picker::Groups(none) => {
                         field.pick_empty = none;
                         let board = s.board();
                         let names: std::collections::BTreeSet<_> = board.into_iter().flat_map(|board| board.groups.iter().map(|group| group.name.clone())).filter(|name| !name.is_empty()).collect();
-                        field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
+                        field.picks = names.into_iter().map(Pick::same).collect();
                     }
                     Picker::Footprints(none) => {
                         field.pick_empty = none;
@@ -719,10 +602,7 @@ impl Form {
                         values.dedup();
                         field.picks = values
                             .into_iter()
-                            .map(|nm| {
-                                let value = field_length(i64::from(nm), units);
-                                Pick { label: value.clone(), value, color: None }
-                            })
+                            .map(|nm| Pick::same(field_length(i64::from(nm), units)))
                             .collect();
                     }
                     Picker::Colors(none) => {
@@ -738,7 +618,7 @@ impl Form {
                         field.browse = true;
                         let mut names: Vec<String> = s.engine.as_ref().and_then(|engine| std::fs::read_dir(&engine.design().dir).ok()).into_iter().flatten().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| name.ends_with(".kicad_wks")).collect();
                         names.sort();
-                        field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
+                        field.picks = names.into_iter().map(Pick::same).collect();
                     }
                     Picker::LibrarySymbols(none) => {
                         field.pick_empty = none;
@@ -746,11 +626,11 @@ impl Form {
                             .symbol_library_target()
                             .and_then(|(library, _)| s.engine.as_ref()?.design().library_view(&library).ok().map(|lib| lib.symbols.iter().map(|symbol| kelvin_engine::font::strings::unescape_string(&symbol.name)).collect()))
                             .unwrap_or_default();
-                        field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
+                        field.picks = names.into_iter().map(Pick::same).collect();
                     }
                     Picker::Font(none) => {
                         field.pick_empty = none;
-                        field.picks = kelvin_engine::font::font_choices(false).into_iter().map(|value| Pick { label: value.clone(), value, color: None }).collect();
+                        field.picks = kelvin_engine::font::font_choices(false).into_iter().map(Pick::same).collect();
                     }
                 }
                 let first = if control.def.default.is_some() { field.placeholder(units) } else { String::new() };
@@ -762,7 +642,7 @@ impl Form {
             .collect();
         let ids = s.shown_selection().iter().map(ToString::to_string).collect();
         let (document, page) = sheet_of(s);
-        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), zone_names: Default::default(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true, help: None })
+        Some(Form { dialog: Some(dialog), ids, document, page, ..Form::with_fields(name, title, description, fields, units) })
     }
 
     pub fn values(&self) -> Values {

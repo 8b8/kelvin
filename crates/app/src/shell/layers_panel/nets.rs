@@ -173,17 +173,18 @@ fn net_row(s: &State, position: usize) -> El {
         .child(net_swatch(s, &name, code))
         .child(weighted(&net.label(), ty::LABEL, ty::LABEL_STRONG, lit, if visible { c.ink } else { c.ink_muted }).min_w(0.0).grow(1.0))
         .child(text(net.pads.to_string()).font(ty::MICRO).color(c.ink))
-        .child(
-            el().key(format!("eye-net-{code}"))
-                .size(24.0, 24.0)
-                .center()
-                .radius(radius::TIP)
-                .cursor(Cursor::Pointer)
-                .hover(c.hover).press(c.pressed)
-                .help(format!("Click to {} ratsnest for {}", if visible { "hide" } else { "show" }, net.label()))
-                .on_press(move |s: &mut State| s.toggle_net_ratsnest(&toggle))
-                .child(swap(&glyphs::EYE, &glyphs::EYE_OFF, !visible, 16.0, if visible { c.ink_muted } else { c.ink_muted.alpha(0.7) })),
-        )
+        .child(eye(format!("eye-net-{code}"), visible, &net.label(), c).on_press(move |s: &mut State| s.toggle_net_ratsnest(&toggle)))
+}
+
+fn eye(key: String, visible: bool, whose: &str, c: &crate::theme::Colors) -> El {
+    el().key(key)
+        .size(24.0, 24.0)
+        .center()
+        .radius(radius::TIP)
+        .cursor(Cursor::Pointer)
+        .hover(c.hover).press(c.pressed)
+        .help(format!("Click to {} ratsnest for {whose}", if visible { "hide" } else { "show" }))
+        .child(swap(&glyphs::EYE, &glyphs::EYE_OFF, !visible, 16.0, if visible { c.ink_muted } else { c.ink_muted.alpha(0.7) }))
 }
 
 fn filter_of(s: &mut State) -> &mut TextEdit {
@@ -231,17 +232,7 @@ fn class_row(s: &State, name: &str, count: usize) -> El {
         .child(swatch)
         .child(weighted(name, ty::LABEL, ty::LABEL_STRONG, false, if visible { c.ink } else { c.ink_muted }).min_w(0.0).grow(1.0))
         .child(text(count.to_string()).font(ty::MICRO).color(c.ink))
-        .child(
-            el().key(format!("eye-netclass-{name}"))
-                .size(24.0, 24.0)
-                .center()
-                .radius(radius::TIP)
-                .cursor(Cursor::Pointer)
-                .hover(c.hover).press(c.pressed)
-                .help(format!("Click to {} ratsnest for nets in {name}", if visible { "hide" } else { "show" }))
-                .on_press(move |s: &mut State| s.toggle_netclass_ratsnest(&toggle))
-                .child(swap(&glyphs::EYE, &glyphs::EYE_OFF, !visible, 16.0, if visible { c.ink_muted } else { c.ink_muted.alpha(0.7) })),
-        )
+        .child(eye(format!("eye-netclass-{name}"), visible, &format!("nets in {name}"), c).on_press(move |s: &mut State| s.toggle_netclass_ratsnest(&toggle)))
 }
 
 pub fn pick_net_colors(s: &mut State, index: usize) {

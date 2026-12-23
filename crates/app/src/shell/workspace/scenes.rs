@@ -11,11 +11,7 @@ fn copy_of(name: &str) -> Option<PathBuf> {
     let copy = std::env::temp_dir().join(format!("kelvin-scene-{name}"));
     let _ = std::fs::remove_dir_all(&copy);
     std::fs::create_dir_all(&copy).ok()?;
-    for entry in std::fs::read_dir(&source).ok()?.flatten() {
-        if entry.path().is_file() {
-            std::fs::copy(entry.path(), copy.join(entry.file_name())).ok()?;
-        }
-    }
+    crate::shell::scene_dir::copy_files(&source, &copy).ok()?;
     open::project_file(&copy).ok()
 }
 

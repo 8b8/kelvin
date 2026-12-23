@@ -79,6 +79,35 @@ fn drawn_footprints(s: &State) -> Vec<Option<(V2, V2)>> {
     (0..s.engine.as_ref().unwrap().design().pcb().footprints.len()).map(|f| pcb.footprint_box(f, true)).collect()
 }
 
+fn keys_wait_beside_a_rebuild(groups: &[&[&'static str]]) {
+    let (mut fast, mut one) = (board(true), board(false));
+    let pcb = one.engine.as_ref().unwrap().design().pcb();
+    let footprint = pcb.footprints.iter().max_by_key(|f| f.pads.len()).unwrap().uuid;
+    for group in groups {
+        for s in [&mut fast, &mut one] {
+            s.set_selection(HashSet::from([footprint]));
+        }
+        for (n, &id) in group.iter().enumerate() {
+            send(&mut fast, Step::Key(id), "");
+            back(&mut fast);
+            fast.finish_edit();
+            assert!(fast.rebuilding.is_some(), "{id} rebuilds the board on a thread");
+            assert_eq!(fast.board_waiting.is_some(), n > 0, "key {n} ({id}) waits beside the running rebuild without blocking");
+            send(&mut one, Step::Key(id), "");
+            settled(&mut one);
+        }
+        settled(&mut fast);
+        let drawn = |s: &mut State| {
+            let scene = &mut s.canvases[super::BOARD].scene;
+            s.pcb.as_mut().unwrap().drawn_digest(scene)
+        };
+        assert_eq!(drawn(&mut fast), drawn(&mut one), "the drawn scene after {group:?}");
+        assert_eq!(board_text(&fast), board_text(&one), "the board after {group:?}");
+        assert_eq!(drawn_footprints(&fast), drawn_footprints(&one), "the drawn footprints after {group:?}");
+        assert_eq!(fast.selected, one.selected, "the selection after {group:?}");
+    }
+}
+
 #[test]
 fn edit_queue_equivalence_cases() {
     let cases: &[(&str, fn())] = &[
@@ -133,83 +162,20 @@ fn edit_queue_equivalence_cases() {
     }
 }),
         ("an_edit_key_sent_while_a_rebuild_runs_waits_beside_it_and_ends_on_the_scene_of_edits_run_one_at_a_time", || {
-    let (mut fast, mut one) = (board(true), board(false));
-    let pcb = one.engine.as_ref().unwrap().design().pcb();
-    let footprint = pcb.footprints.iter().max_by_key(|f| f.pads.len()).unwrap().uuid;
-    let groups = [
-        ["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw"],
-        ["common.Interactive.delete", "common.Interactive.undo"],
-        ["pcbnew.InteractiveEdit.flip", "common.Interactive.undo"],
-        ["pcbnew.EditorControl.toggleLock", "pcbnew.EditorControl.toggleLock"],
-    ];
-    for group in groups {
-        for s in [&mut fast, &mut one] {
-            s.set_selection(HashSet::from([footprint]));
-        }
-        for (n, id) in group.into_iter().enumerate() {
-            send(&mut fast, Step::Key(id), "");
-            back(&mut fast);
-            fast.finish_edit();
-            assert!(fast.rebuilding.is_some(), "{id} rebuilds the board on a thread");
-            assert_eq!(fast.board_waiting.is_some(), n > 0, "{id} waits beside the running rebuild without blocking");
-            send(&mut one, Step::Key(id), "");
-            settled(&mut one);
-        }
-        settled(&mut fast);
-        let drawn = |s: &mut State| {
-            let scene = &mut s.canvases[super::BOARD].scene;
-            s.pcb.as_mut().unwrap().drawn_digest(scene)
-        };
-        assert_eq!(drawn(&mut fast), drawn(&mut one), "the drawn scene after {group:?}");
-        assert_eq!(board_text(&fast), board_text(&one), "the board after {group:?}");
-        assert_eq!(drawn_footprints(&fast), drawn_footprints(&one), "the drawn footprints after {group:?}");
-        assert_eq!(fast.selected, one.selected, "the selection after {group:?}");
-    }
-}),
+            keys_wait_beside_a_rebuild(&[
+                &["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw"],
+                &["common.Interactive.delete", "common.Interactive.undo"],
+                &["pcbnew.InteractiveEdit.flip", "common.Interactive.undo"],
+                &["pcbnew.EditorControl.toggleLock", "pcbnew.EditorControl.toggleLock"],
+            ]);
+        }),
         ("a_third_edit_key_on_one_selected_item_waits_beside_the_rebuild_and_ends_on_the_scene_of_edits_run_one_at_a_time", || {
-    let (mut fast, mut one) = (board(true), board(false));
-    let pcb = one.engine.as_ref().unwrap().design().pcb();
-    let footprint = pcb.footprints.iter().max_by_key(|f| f.pads.len()).unwrap().uuid;
-    let groups = [
-        ["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw"],
-        ["pcbnew.EditorControl.toggleLock", "pcbnew.EditorControl.toggleLock", "pcbnew.InteractiveEdit.rotateCcw"],
-        ["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw", "common.Interactive.delete"],
+            keys_wait_beside_a_rebuild(&[
+                &["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw"],
+                &["pcbnew.EditorControl.toggleLock", "pcbnew.EditorControl.toggleLock", "pcbnew.InteractiveEdit.rotateCcw"],
+                &["pcbnew.InteractiveEdit.rotateCcw", "pcbnew.InteractiveEdit.rotateCcw", "common.Interactive.delete"],
+            ]);
+        }),
     ];
-    for group in groups {
-        for s in [&mut fast, &mut one] {
-            s.set_selection(HashSet::from([footprint]));
-        }
-        for (n, id) in group.into_iter().enumerate() {
-            send(&mut fast, Step::Key(id), "");
-            back(&mut fast);
-            fast.finish_edit();
-            assert!(fast.rebuilding.is_some(), "{id} rebuilds the board on a thread");
-            assert_eq!(fast.board_waiting.is_some(), n > 0, "key {n} ({id}) waits beside the running rebuild without blocking");
-            send(&mut one, Step::Key(id), "");
-            settled(&mut one);
-        }
-        settled(&mut fast);
-        let drawn = |s: &mut State| {
-            let scene = &mut s.canvases[super::BOARD].scene;
-            s.pcb.as_mut().unwrap().drawn_digest(scene)
-        };
-        assert_eq!(drawn(&mut fast), drawn(&mut one), "the drawn scene after {group:?}");
-        assert_eq!(board_text(&fast), board_text(&one), "the board after {group:?}");
-        assert_eq!(drawn_footprints(&fast), drawn_footprints(&one), "the drawn footprints after {group:?}");
-        assert_eq!(fast.selected, one.selected, "the selection after {group:?}");
-    }
-}),
-    ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(*case)) {
-            let message = if let Some(text) = payload.downcast_ref::<String>() {
-                text.clone()
-            } else if let Some(text) = payload.downcast_ref::<&str>() {
-                (*text).to_owned()
-            } else {
-                String::new()
-            };
-            panic!("{label}: {message}");
-        }
-    }
+    crate::shell::test_support::run_cases(cases);
 }

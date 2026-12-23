@@ -1224,9 +1224,7 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
     let Some((cursor, anchored)) = draw.cursor else { return Vec::new() };
     let c = &s.theme.c;
     let p = screen(s, cursor);
-    let arm = 9.0;
-    let cross = Shape::new().line([p[0] - arm, p[1]], [p[0] + arm, p[1]], 1.0, LineCap::Butt, c.accent).line([p[0], p[1] - arm], [p[0], p[1] + arm], 1.0, LineCap::Butt, c.accent);
-    let mut out = vec![canvas(preview(s, draw, cursor)).key("draw-preview").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)), canvas(cross).key("draw-cursor").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    let mut out = draw_marks::preview_and_cross(s, preview(s, draw, cursor), p);
     out.extend(cues(s, draw, cursor));
     if draw.kind == Kind::TextBox
         && let [first] = draw.corners.as_slice()

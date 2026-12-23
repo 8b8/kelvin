@@ -85,18 +85,7 @@ fn group_selection_cases() {
     assert_eq!(f.s.entered_group(), None, "the second Escape leaves the group");
 }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(*case)) {
-            let message = if let Some(text) = payload.downcast_ref::<String>() {
-                text.clone()
-            } else if let Some(text) = payload.downcast_ref::<&str>() {
-                (*text).to_owned()
-            } else {
-                String::new()
-            };
-            panic!("{label}: {message}");
-        }
-    }
+    crate::shell::test_support::run_cases(cases);
 }
 
 

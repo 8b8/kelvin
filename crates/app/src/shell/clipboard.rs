@@ -78,10 +78,14 @@ impl State {
         if let Some(at) = reference {
             args["reference"] = json!([at.x, at.y]);
         }
-        match self.engine.as_ref()?.query("clipboard.copy", &args) {
+        self.clipboard_text("clipboard.copy", &args)
+    }
+
+    fn clipboard_text(&mut self, command: &str, args: &serde_json::Value) -> Option<String> {
+        match self.engine.as_ref()?.query(command, args) {
             Ok(result) => Some(result["text"].as_str().unwrap_or_default().to_owned()),
             Err(error) => {
-                let words = self.command_error_words("clipboard.copy", &error);
+                let words = self.command_error_words(command, &error);
                 self.say(Kind::Refusal { near: None }, "Not done", words);
                 None
             }
@@ -103,14 +107,7 @@ impl State {
             return None;
         }
         args["ids"] = json!(ids);
-        match self.engine.as_ref()?.query("clipboard.copy_as_text", &args) {
-            Ok(result) => Some(result["text"].as_str().unwrap_or_default().to_owned()),
-            Err(error) => {
-                let words = self.command_error_words("clipboard.copy_as_text", &error);
-                self.say(Kind::Refusal { near: None }, "Not done", words);
-                None
-            }
-        }
+        self.clipboard_text("clipboard.copy_as_text", &args)
     }
 
     pub(super) fn paste_text(&mut self, text: &str) {

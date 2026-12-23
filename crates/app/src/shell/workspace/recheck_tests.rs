@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use kelvin_engine::core::Call;
 use serde_json::json;
 
+use super::tests::{open_here, shared_sheet};
 use super::*;
 use crate::shell::confirm::{self, Reply};
 use crate::shell::open;
@@ -10,16 +11,8 @@ use crate::shell::open;
 fn copy_demo(name: &str, tag: &str) -> PathBuf {
     let source = crate::test_ref::reference("kicad/demos").join(name);
     let copy = crate::test_ref::scratch(&format!("critic-recheck-{tag}-{name}"));
-    for entry in std::fs::read_dir(&source).unwrap().flatten() {
-        if entry.path().is_file() {
-            std::fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
-        }
-    }
+    crate::shell::scene_dir::copy_files(&source, &copy).unwrap();
     open::project_file(&copy).unwrap()
-}
-
-fn open_here(s: &mut State, file: &std::path::Path) {
-    s.install(open::open(file, s.look(), None).unwrap());
 }
 
 fn answer(s: &mut State, index: usize) {
@@ -39,33 +32,9 @@ fn fp_dnp(s: &State, reference: &str) -> bool {
     s.engine.as_ref().unwrap().design().pcb().footprints.iter().find(|fp| fp.reference() == reference).unwrap().is_dnp()
 }
 
-fn shared_pair(tag: &str) -> (State, PathBuf, PathBuf) {
-    let root = crate::test_ref::scratch(&format!("critic-recheck-shared-{tag}"));
-    let (a, b) = (root.join("A"), root.join("B"));
-    for dir in [&a, &b] {
-        let _ = std::fs::remove_dir_all(dir);
-        std::fs::create_dir_all(dir).unwrap();
-        for entry in std::fs::read_dir(crate::test_ref::reference("kicad/demos/complex_hierarchy")).unwrap().flatten() {
-            if entry.path().is_file() {
-                std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-            }
-        }
-    }
-    std::fs::remove_file(b.join("ampli_ht.kicad_sch")).unwrap();
-    let top = b.join("complex_hierarchy.kicad_sch");
-    let text = std::fs::read_to_string(&top).unwrap().replace("(property \"Sheetfile\" \"ampli_ht.kicad_sch\"", "(property \"Sheetfile\" \"../A/ampli_ht.kicad_sch\"");
-    std::fs::write(&top, text).unwrap();
-    let mut s = State::blank();
-    open_here(&mut s, &a.join("complex_hierarchy.kicad_pro"));
-    park_and_add(&mut s);
-    open_here(&mut s, &b.join("complex_hierarchy.kicad_pro"));
-    poll(&mut s, 0.0);
-    (s, a, b)
-}
-
 #[test]
 fn recheck_b2_cancel_in_save_changes_then_save_does_not_overwrite_silently() {
-    let (mut s, a, _b) = shared_pair("cancel");
+    let (mut s, _, a) = shared_sheet("recheck-cancel");
     set_field(&mut s, "C201", "Value", "from-B");
     assert!(activate(&mut s, 0));
     set_field(&mut s, "C201", "Value", "from-A");
@@ -87,7 +56,7 @@ fn recheck_b2_cancel_in_save_changes_then_save_does_not_overwrite_silently() {
 
 #[test]
 fn recheck_b2_cancel_with_only_board_work_then_edit_the_sheet_and_save() {
-    let (mut s, a, _b) = shared_pair("cancel2");
+    let (mut s, _, a) = shared_sheet("recheck-cancel2");
     let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
     s.run_command("item.delete", json!({ "ids": [id.to_string()] }));
     assert!(activate(&mut s, 0));
