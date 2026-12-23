@@ -82,3 +82,12 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - One full round (`~/kelvin-build/full-round`) runs on cull batch 1, test speed and drc-rest merged together in `~/Honey/kelvin-wt/023-gate`. The three lanes run no whole suite.
 - drc-rest: diff read, sound. It waits for its last check on `seat-eng3`.
 - Drive C fell to 3.7 GB at about 15:00 and recovered by itself; cause unknown, nothing deleted.
+
+### 17:15, 23 December
+
+- Cloud boxes (instabox) carry the Linux work since about 16:00: `~/kelvin-build/box/README.md`. `~/kelvin-build/box-full <worktree>` runs the whole round on three of them in 190 s on warm builds; on the PC it took 1,142 s this time and 1,597 s before. Windows results still come from the PC.
+- Merged in `023-gate`: test speed round 1, drc-rest, test cull batch 1 (6,721 to 5,205 tests).
+- The first Linux rounds crashed the app, plugin, render and ax test programs with signal 11. Cause: debug builds name GPU objects, and the Vulkan loader of Linux reads its instance list for that without a lock while another test makes an instance. Headless devices on Linux no longer name objects. Release builds never did.
+- PC round on 06745af513: one failure, an xtask test with a 600 ms limit for starting a process; only its hanging case keeps that limit now.
+- drc-rest: `far-net-not-refilled` and `courtyard-rules-local` are caught (the script never ran their scenarios); 44 scenarios pass, corpus comparison and sweep 0 mismatches. On Linux a third scenario fails under both breaks as well, on the PC it does not; reason unknown.
+- Running: cull batch 2 (engine; the rest), test speed round 2, attached SPICE (one app test timed out twice, cause unknown), Rust release settings and hot paths.
