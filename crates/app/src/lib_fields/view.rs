@@ -6,12 +6,12 @@ use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
-use crate::shell::chrome::{Cut, group_label};
-use crate::cells::{self, ROW_H};
+use crate::shell::chrome::group_label;
+use crate::cells::{self, AddField, ROW_H};
 use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
-use crate::theme::{Colors, motion, radius, size, space, text as ty};
+use crate::theme::{Colors, radius, size, space, text as ty};
 
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 700.0;
@@ -238,21 +238,7 @@ fn field_row(t: &LibFields, at: usize, column: &Column, c: &Colors) -> El {
     let k = &t.kit;
     let selected = t.selected == Some(at);
     let show = Checkbox::new(column.show).on_toggle(move |s: &mut State| s.lib_fields_show(at)).build(k).key(format!("libfields-show-{at}")).label(format!("Show {}", column.label));
-    let name = row()
-        .key(format!("libfields-field-{at}"))
-        .grow(1.0)
-        .min_w(0.0)
-        .h(ROW_H - 4.0)
-        .px(4.0)
-        .items_center()
-        .radius(radius::TIP)
-        .hover(c.hover).press(c.pressed)
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("button")
-        .label(format!("Edit field {}", column.label))
-        .motion(motion::FAST)
-        .child(Cut::Tail.text(column.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
+    let name = cells::field_name(format!("libfields-field-{at}"), &column.label, c)
         .on_press(move |s: &mut State| s.lib_fields_select(at));
     let group = Checkbox::new(column.group).on_toggle(move |s: &mut State| s.lib_fields_group_by(at)).build(k).key(format!("libfields-group-{at}")).label(format!("Group by {}", column.label));
     let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(show).child(group).child(name);
@@ -291,29 +277,17 @@ fn detail(t: &LibFields, column: &Column, c: &Colors) -> El {
 }
 
 fn add_field(t: &LibFields, c: &Colors) -> El {
-    let k = &t.kit;
-    let input = TextInput::new(&t.new_field)
-        .width(None)
-        .label("New field name")
-        .placeholder("New field name")
-        .text_style(ty::LABEL)
-        .height(ROW_H)
-        .invalid(t.new_error.is_some())
-        .on_edit(|s: &mut State| &mut table(s).new_field)
-        .on_change(|s: &mut State, _| table(s).new_error = None)
-        .on_submit(|s: &mut State, tx| s.lib_fields_add(tx))
-        .build(k)
-        .key("libfields-new");
-    let button = Button::new("Add field")
-        .control_size(ControlSize::Regular)
-        .icon(&icons::ADD)
-        .disabled(t.new_field.text.trim().is_empty())
-        .help("Every symbol of the scope gets the field.")
-        .on_press_tx(|s: &mut State, tx| s.lib_fields_add(tx))
-        .build(k)
-        .key("libfields-add");
-    let error = t.new_error.as_ref().map(|message| text(message.clone()).font(ty::LABEL).color(c.error).wrap().w_full());
-    col().px(space::ROW_PAD).py(8.0).gap(6.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(row().gap(6.0).items_center().child(input.grow(1.0).min_w(0.0)).child(button)).children(error)
+    let add = AddField {
+        key: "libfields",
+        edit: &t.new_field,
+        error: t.new_error.as_deref(),
+        disabled: t.new_field.text.trim().is_empty(),
+        help: "Every symbol of the scope gets the field.",
+        field: |s| &mut table(s).new_field,
+        changed: |s| table(s).new_error = None,
+        add: |s, tx| s.lib_fields_add(tx),
+    };
+    cells::add_field(&t.kit, add, c)
 }
 
 fn side(t: &LibFields, c: &Colors) -> El {

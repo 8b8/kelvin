@@ -11,7 +11,7 @@ use super::export_view::{self, tabs};
 use super::variants;
 use super::panel::{SIDE_W, controls};
 use super::{Column, FieldsTable, Scope, Step, TITLE, cell_key, row_key, table};
-use crate::cells;
+use crate::cells::{self, ROW_H};
 use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
@@ -20,7 +20,6 @@ use crate::theme::{Colors, space, text as ty};
 const WIDTH: f32 = 1120.0;
 const HEIGHT: f32 = 700.0;
 const TOOLBAR_H: f32 = 52.0;
-const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
 const EDIT: &str = "fields-cell-edit";
 

@@ -1,5 +1,8 @@
-use rune::{El, TextEdit, col, row, text, text_input};
+use rune::{Cursor, El, TextEdit, Tx, col, row, text, text_input};
+use rune_kit::{Button, ControlSize, Kit, TextInput};
 
+use crate::shell::chrome::Cut;
+use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub(crate) const ROW_H: f32 = 28.0;
@@ -86,4 +89,59 @@ pub(crate) fn outcome(status: Option<&(String, bool)>, changed: bool) -> (Option
         Some((text, error)) => (Some(text.clone()), *error),
         None => (changed.then(|| "OK writes the changes as one step.".to_owned()), false),
     }
+}
+
+pub(crate) fn field_name(key: String, label: &str, c: &Colors) -> El {
+    row().key(key)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(ROW_H - 4.0)
+        .px(4.0)
+        .items_center()
+        .radius(radius::TIP)
+        .hover(c.hover)
+        .press(c.pressed)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .role("button")
+        .label(format!("Edit field {label}"))
+        .motion(motion::FAST)
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
+}
+
+pub(crate) struct AddField<'a> {
+    pub key: &'static str,
+    pub edit: &'a TextEdit,
+    pub error: Option<&'a str>,
+    pub disabled: bool,
+    pub help: &'static str,
+    pub field: fn(&mut State) -> &mut TextEdit,
+    pub changed: fn(&mut State),
+    pub add: fn(&mut State, &mut Tx),
+}
+
+pub(crate) fn add_field(k: &Kit, of: AddField, c: &Colors) -> El {
+    let AddField { changed, add, .. } = of;
+    let input = TextInput::new(of.edit)
+        .width(None)
+        .label("New field name")
+        .placeholder("New field name")
+        .text_style(ty::LABEL)
+        .height(ROW_H)
+        .invalid(of.error.is_some())
+        .on_edit(of.field)
+        .on_change(move |s: &mut State, _| changed(s))
+        .on_submit(add)
+        .build(k)
+        .key(format!("{}-new", of.key));
+    let button = Button::new("Add field")
+        .control_size(ControlSize::Regular)
+        .icon(&icons::ADD)
+        .disabled(of.disabled)
+        .help(of.help)
+        .on_press_tx(add)
+        .build(k)
+        .key(format!("{}-add", of.key));
+    let error = of.error.map(|message| text(message.to_owned()).font(ty::LABEL).color(c.error).wrap().w_full());
+    col().px(space::ROW_PAD).py(8.0).gap(6.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(row().gap(6.0).items_center().child(input.grow(1.0).min_w(0.0)).child(button)).children(error)
 }
