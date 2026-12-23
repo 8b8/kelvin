@@ -1,5 +1,5 @@
-use std::sync::PoisonError;
 use std::sync::mpsc::Sender;
+use std::sync::{MutexGuard, PoisonError};
 
 use kelvin_ax::attach::tool_name;
 use kelvin_ax::ax::{Out, Syntax};
@@ -118,9 +118,13 @@ pub(super) fn unchanged_reply(revision: u64, description: String, named: Option<
 }
 
 impl Agents {
+    fn cancelled(&self) -> MutexGuard<'_, Vec<u64>> {
+        self.cancelled.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(super) fn forget_cancel(&mut self) {
         let ended = self.running_session.take();
-        self.cancelled.lock().unwrap_or_else(PoisonError::into_inner).retain(|session| Some(*session) != ended);
+        self.cancelled().retain(|session| Some(*session) != ended);
     }
 
     pub(crate) fn queue(&mut self, event: Event) {
@@ -139,7 +143,7 @@ impl Agents {
 
     pub(super) fn stop_running(&self, session: u64) {
         if self.running_session == Some(session) {
-            let mut cancelled = self.cancelled.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut cancelled = self.cancelled();
             if !cancelled.contains(&session) {
                 cancelled.push(session);
             }

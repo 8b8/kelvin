@@ -114,9 +114,10 @@ shell/agentbar/run.rs	process	1
 shell/agentbar/run.rs	wait	9
 shell/agentbar/store.rs	file	6
 shell/append_board.rs	whole design	1
-shell/attach.rs	wait	8
+shell/attach.rs	wait	7
 shell/attach.rs	whole design	1
 shell/attach/benchmark.rs	file	1
+shell/attach/outside.rs	wait	1
 shell/attach/review.rs	wait	1
 shell/attach/sheet_ghost.rs	wait	1
 shell/attach/show_scenes.rs	wait	1
