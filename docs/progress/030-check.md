@@ -351,3 +351,13 @@ In scratch projects only. Address and SHA-256, from the `index.json` of the runs
 | https://yageogroup.com/download/specsheet/RC0603FR-07330RL | `452abc6462a82c5d0dd7196880fb36359173e0135893e0ef41352035aa6bbb13` |
 | https://yageogroup.com/download/specsheet/RC0603FR-0733RL | `5a4d5e33e9464f79fe5f8cd22730dec1d79e4ea6dc12b290130da56b579bd29c` |
 | https://yageogroup.com/download/specsheet/RC0603FR-0743KL | `c60e9c6556ea7b0592dee11fea1bf5cdda29a5a5bd661ea33b0c3fb814b5b529` |
+
+### Last full round (head 4545fce501, main merged at 79fc226da4, `~/kelvin-build/023/check/round.log`)
+
+- Check, `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`, `theme-check`, `agent-text`, size check, site test 6 of 6: clean.
+- engine `te` 3396 passed, 174 ignored; `ti` 102 passed; app 1528 passed, 2 failed, 94 ignored; `kelvin-ax` 298, `kelvin-cli` 144 and its integration tests passed; `kelvin-plugins` 463 passed, 1 failed.
+- The 3 failures ran while 11 blind boards ran on the PC. Each passed alone (`three.log`): attach `practice_tests`, `layouts` missing board file, plugins `a_batch_longer_than_the_script_limit`.
+
+### Blind run on the 11 boards no reader had seen
+
+Same code path, Claude Sonnet 5.6 medium, one reading each, 100 to 441 s. A separate agent scored against the key (`blind11/SCORE.md`): 7 found, 1 partly, 3 missed (B28, B31, B45); 66 findings, the other warnings not checked. All 11 had been set aside earlier as hard to score (B28, B44, B45 design choice; B30, B31 not visible in the schematic; the rest converted netlist differs or no board). Do not add this to the 58 % or the 69 %; the app keeps "about 6 in 10".
