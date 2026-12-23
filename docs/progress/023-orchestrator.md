@@ -37,3 +37,6 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - 2026-12-23 02:40: merged 023-autoroute-limit. The command line now saves what was routed when the time runs out (exit 2). Left: 25 nets are still slow and not profiled; the app's zone refill after a run is outside the limit.
 - 2026-12-23 02:45: X-ray reader test 2: passes with currents, not without; 11 points sent to the lane (current beside the verdict, filters on purpose, words without currents).
 - 2026-12-23 03:04: merged 023-recovery (four faults, each seen failing before its fix). Open: update tests fail at random on Linux with parallel threads (busy lock), on main as well; the two app tests of the left-over lock never ran on Unix.
+- 2026-12-23 03:45: the site test failed on GitHub for a9275caa52: the autoroute change edited docs/manual/command-line.md without `pnpm manual`. Page rebuilt, 6 of 6 pass. Every merge gate now runs `pnpm test` in site/ as well.
+- 2026-12-23 03:45: X-ray reader test 3: passes with currents (confidence 8), right next step without them (6); 9 points sent to the lane.
+- 2026-12-23 03:45: drive C under its floor again; caches of the free seats cleared (28 GB free), pc-sh clears idle caches after 10 minutes (was 60) when the drive is under the floor.
