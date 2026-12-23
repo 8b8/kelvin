@@ -30,7 +30,6 @@ crates/engine/src/clipboard.rs::get_utf8	unwired KiCad port: symbol_editor.cpp:1
 crates/engine/src/clipboard.rs::save_tabular_data	unwired KiCad port: eeschema/dialogs/dialog_lib_edit_pin_table.cpp:935 (SaveTabularDataToClipboard)
 crates/engine/src/core/engine_route.rs::route_courtyard_conflicts	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/core/footprint_edit.rs::CHILD_KINDS	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/core/pcb_array_numbering.rs::set_offset_name	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::get_default_symbol_fields	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::in_progress_loads_clear	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::in_progress_loads_insert	no caller outside test code today; kept (the checks lane removes no code)
