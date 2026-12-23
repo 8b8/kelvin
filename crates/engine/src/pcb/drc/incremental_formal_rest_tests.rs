@@ -121,3 +121,50 @@ fn silk_findings_follow_a_pad_that_a_new_track_flashes() {
     let found = silk_findings(&steps);
     assert!(found[0] == found[1] + 1, "{found:?}");
 }
+
+fn codes(steps: &[Step], code: &str) -> Vec<Vec<Vec<u32>>> {
+    steps.iter().map(|step| coded(&step.order, code)).collect()
+}
+
+#[test]
+#[ignore = "release: the pad findings of an edited footprint are computed again while another footprint keeps its own, also after a footprint is deleted"]
+fn footprint_pad_findings_follow_the_footprint_that_changes() {
+    let pad = |n: u32, margin: &str| format!("(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") {margin} (uuid \"{}\"))", item_id(n));
+    let items = format!("{OUTLINE}{}{}{}", edge_pad_footprint(401, (100.0, 100.0), &pad(403, "(solder_mask_margin -2)")), edge_pad_footprint(411, (120.0, 100.0), &pad(413, "(solder_mask_margin -2)")), plain_track(421, (100.0, 120.0), (110.0, 120.0), 1));
+    let path = synthetic_on("footprint-pads", &silk_head(), &items);
+    let edits = [deletes(&item_id(401)), moves(&item_id(421), "0mm", "1mm"), sets(&item_id(411), "Reference", json!("J9")), moves(&item_id(411), "1mm", "0mm")];
+    let steps = agree("footprint pads", &path, &edits);
+    all_updated("footprint pads", &steps);
+    let found = codes(&steps, "Padstack");
+    assert_eq!(found[0].len(), 1, "{found:?}");
+    assert_eq!(found[1], found[3], "{found:?}");
+}
+
+#[test]
+#[ignore = "release: the library findings of a footprint follow its own edit, its delete and its undo"]
+fn library_findings_follow_the_footprint_that_changes() {
+    let items = format!("{OUTLINE}{}{}{}", sized_text_footprint(431, (100.0, 100.0)), sized_text_footprint(441, (120.0, 100.0)), sized_text_footprint(451, (140.0, 100.0))).replace("(footprint \"X\"", "(footprint \"Nowhere:X\"");
+    let path = synthetic_on("footprint-library", &silk_head(), &items);
+    let edits = [deletes(&item_id(441)), moves(&item_id(431), "0mm", "1mm"), moves(&item_id(451), "1mm", "0mm")];
+    let steps = agree("footprint library", &path, &edits);
+    let found = codes(&steps, "LibFootprintIssues");
+    assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2, 2], "{found:?}");
+}
+
+#[test]
+#[ignore = "release: a footprint that stops matching its library copy gains a mismatch finding while another footprint keeps its result"]
+fn library_mismatch_findings_follow_the_footprint_that_changes() {
+    let pad = |n: u32| format!("(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (uuid \"{}\"))", item_id(n));
+    let footprint = |n: u32, x: f64| edge_pad_footprint(n, (x, 100.0), &pad(n + 2)).replace("(footprint \"X\"", "(footprint \"Local:X\"");
+    let items = format!("{OUTLINE}{}{}", footprint(461, 100.0), footprint(471, 120.0));
+    let path = synthetic_on("footprint-mismatch", &silk_head(), &items);
+    let dir = path.parent().unwrap();
+    std::fs::create_dir_all(dir.join("local.pretty")).unwrap();
+    std::fs::write(dir.join("fp-lib-table"), "(fp_lib_table (version 7) (lib (name \"Local\") (type \"KiCad\") (uri \"${KIPRJMOD}/local.pretty\") (options \"\") (descr \"\")))").unwrap();
+    std::fs::write(dir.join("local.pretty/X.kicad_mod"), "(footprint \"X\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\") (property \"Reference\" \"REF**\" (at 0 -3 0) (layer \"F.SilkS\") (effects (font (size 1 1) (thickness 0.15)))) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")))").unwrap();
+    let width = |n: u32, nm: i64| sets(&item_id(n), "Size X", json!(nm));
+    let edits = [width(463, 2_000_000), width(473, 2_000_000), width(463, 1_000_000)];
+    let steps = agree("footprint mismatch", &path, &edits);
+    all_updated("footprint mismatch", &steps);
+    assert_eq!(codes(&steps, "LibFootprintMismatch"), [vec![vec![461]], vec![vec![461], vec![471]], vec![vec![471]]]);
+}

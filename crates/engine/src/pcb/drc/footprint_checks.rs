@@ -320,12 +320,13 @@ pub fn run(run: &mut DrcRun) -> bool {
             }
         }
         if !run.is_error_limit_exceeded(DrcCode::PadThWithNoHole) || !run.is_error_limit_exceeded(DrcCode::Padstack) {
-            for index in 0..fp.pads.len() as u32 {
-                let item = ItemId::Pad { footprint, pad: index };
-                for (code, msg) in check_pad(run, footprint, index) {
-                    if !run.is_error_limit_exceeded(code) {
-                        report(run, item, code, &msg, fp.pads[index as usize].pos, item.layer(board));
-                    }
+            let errors = run.engine.footprints().pad_errors(fp.uuid, || {
+                (0..fp.pads.len() as u32).flat_map(|index| check_pad(run, footprint, index).into_iter().map(move |(code, msg)| (index, code, msg))).collect()
+            });
+            for (index, code, msg) in errors.iter() {
+                let item = ItemId::Pad { footprint, pad: *index };
+                if !run.is_error_limit_exceeded(*code) {
+                    report(run, item, *code, msg, fp.pads[*index as usize].pos, item.layer(board));
                 }
             }
         }

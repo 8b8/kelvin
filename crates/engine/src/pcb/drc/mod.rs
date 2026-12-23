@@ -20,6 +20,7 @@ pub mod eval;
 mod eval_report;
 pub mod footprint_checks;
 pub mod footprint_diff;
+pub mod footprint_memo;
 pub mod footprint_needs_update;
 pub mod geometry;
 pub mod hole_size;

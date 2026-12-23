@@ -30,6 +30,7 @@ use super::super::zone_fill::{FillReport, fill_board_zones_with_progress, set_co
 use super::cache::{RunCaches, max_clearances};
 use super::code::DrcCode;
 use super::engine::DrcEngine;
+use super::footprint_memo::FootprintMemo;
 use super::item_props::clearance_overrides;
 use super::phase::phase;
 use super::job::{DrcBoard, board_drawing_sheet};
@@ -103,6 +104,7 @@ pub struct Checked {
     duplicated: HashSet<Kiid>,
     mask: Option<Arc<MaskMemo>>,
     silk: Option<Arc<SilkHits>>,
+    footprints: Arc<FootprintMemo>,
     outside: blake3::Hash,
     connectivity: std::sync::Mutex<Option<ConnectivityData>>,
 }
@@ -126,7 +128,7 @@ impl Checked {
         let connectivity = self.connectivity.lock().expect("no thread panics while it holds the carried connectivity").as_ref().map_or(0, ConnectivityData::heap_bytes);
         let mask = self.mask.as_ref().map_or(0, |mask| mask.heap_bytes());
         let silk = self.silk.as_ref().map_or(0, |silk| silk.heap_bytes());
-        fills + violations + mask + silk + self.renetted.len() * std::mem::size_of::<Renet>() + self.caches.held_bytes() + triangulated(&self.checked.zone_triangulations) + triangulated(&self.live_triangulations) + connectivity
+        fills + violations + mask + silk + self.footprints.heap_bytes() + self.renetted.len() * std::mem::size_of::<Renet>() + self.caches.held_bytes() + triangulated(&self.checked.zone_triangulations) + triangulated(&self.live_triangulations) + connectivity
     }
 }
 
@@ -175,6 +177,7 @@ struct Ran<T> {
     connectivity: Option<ConnectivityData>,
     mask: Option<Arc<MaskMemo>>,
     silk: Option<Arc<SilkHits>>,
+    footprints: Arc<FootprintMemo>,
 }
 
 type UseRun<'a, T> = Box<dyn FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T + 'a>;
@@ -226,7 +229,7 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, (key, outside): (K
     checked.zone_triangulations = ran.triangulations;
     let cancelled = progress.is_some_and(ProgressReporter::is_cancelled);
     let duplicated = duplicated_uuids(&live);
-    let checked = (!cancelled).then(|| Checked { key, live, checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid, caches, live_triangulations, duplicated, outside, mask: ran.mask, silk: ran.silk, connectivity: std::sync::Mutex::new(ran.connectivity) });
+    let checked = (!cancelled).then(|| Checked { key, live, checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid, caches, live_triangulations, duplicated, outside, mask: ran.mask, silk: ran.silk, footprints: ran.footprints, connectivity: std::sync::Mutex::new(ran.connectivity) });
     Ok(Outcome { result, checked, taken: Taken::Full(fallback), filled })
 }
 
@@ -332,7 +335,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         return Ok(Err(Fallback::ReachGrows));
     }
     checked.zone_triangulations = ran.triangulations;
-    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: base.duplicated.clone(), mask: ran.mask, silk: ran.silk, outside: base.outside, connectivity: std::sync::Mutex::new(ran.connectivity) };
+    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: base.duplicated.clone(), mask: ran.mask, silk: ran.silk, footprints: ran.footprints, outside: base.outside, connectivity: std::sync::Mutex::new(ran.connectivity) };
     Ok(Ok(Outcome { result, checked: Some(checked), taken: Taken::Updated { refilled, examined: ran.examined }, filled: None }))
 }
 
@@ -417,7 +420,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     let net_reach = 2 * checker.query_distinct_constraints(DrcConstraintType::ConnectionWidth).last().copied().unwrap_or(0);
     let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, (reach, net_reach), &expr));
     match &plan {
-        Some(plan) => plan.apply(&mut checker, narrowing.and_then(|(_, base)| base.mask.clone()), narrowing.and_then(|(_, base)| base.silk.clone()), &expr),
+        Some(plan) => plan.apply(&mut checker, narrowing.and_then(|(_, base)| base.mask.clone()), narrowing.and_then(|(_, base)| base.silk.clone()), &expr, narrowing.map(|(_, base)| base.footprints.clone())),
         None => {
             checker.keep_mask_memo(None);
             checker.keep_silk_hits(None);
@@ -428,6 +431,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     drop(testing);
     let mask = checker.take_mask_memo().map(Arc::new);
     let silk = checker.take_silk_hits();
+    let footprints = Arc::new(checker.footprints().take());
     if narrowing.is_some() && progress.is_some_and(ProgressReporter::is_cancelled) {
         return Err(Refused::Cancelled);
     }
@@ -441,7 +445,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
             match plan.merge(&base.noted, fresh, &expr) {
                 Some(merged) if merge::within_limits(&merged, &capped, &drc.design, base) => merged,
                 _ => {
-                    return Ok(Ran { result: None, noted: Vec::new(), capped, renetted, reach, examined, triangulations, connectivity: None, mask: None, silk: None });
+                    return Ok(Ran { result: None, noted: Vec::new(), capped, renetted, reach, examined, triangulations, connectivity: None, mask: None, silk: None, footprints: Arc::default() });
                 }
             }
         }
@@ -460,5 +464,5 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     connectivity.shrink_to_fit();
     drop(shrinking);
     let connectivity = Some(connectivity);
-    Ok(Ran { result: Some(result), noted, capped, renetted, reach, examined, triangulations, connectivity, mask, silk })
+    Ok(Ran { result: Some(result), noted, capped, renetted, reach, examined, triangulations, connectivity, mask, silk, footprints })
 }
