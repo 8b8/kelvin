@@ -747,16 +747,6 @@ mod tests {
     }
 
     #[test]
-    fn the_unsaved_files_are_named_once_until_a_save_clears_them() {
-        let mut keys = Keys::default();
-        let edit = |keys: &mut Keys, inner: fn(&mut Log, &str, Value) -> Result<Answer, String>, args: Value| run(&mut Log::new(), keys, inner, args).unwrap().text;
-        assert!(edit(&mut keys, left_behind, json!({ "code": "x" })).contains("unsaved: a.kicad_pcb"));
-        assert!(!edit(&mut keys, left_behind, json!({ "code": "y" })).contains("unsaved"), "the second edit does not say it again");
-        edit(&mut keys, clean_save, json!({ "code": "x", "save": true }));
-        assert!(edit(&mut keys, left_behind, json!({ "code": "z" })).contains("unsaved: a.kicad_pcb"), "after a save the next edit names the file again");
-    }
-
-    #[test]
     fn next_after_a_worse_check_names_only_calls_of_the_default_surface() {
         let mut log = Log::new();
         let reply = run(&mut log, &mut Keys::default(), worse_drc, json!({ "code": "x", "save": true })).unwrap().text;

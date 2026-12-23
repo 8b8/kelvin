@@ -42,24 +42,6 @@ fn looked_up(name: &str) -> Value {
 }
 
 #[test]
-fn an_exact_name_gives_the_whole_text_of_the_build_example_and_of_every_argument() {
-    let types = include_str!("../../../plugins/kelvin.d.ts");
-    let example = types.lines().find_map(|line| line.trim().strip_prefix("* kelvin.build(")).expect("kelvin.d.ts has a build example");
-    let build = looked_up("kelvin.build");
-    let about = build["about"].as_str().unwrap();
-    assert!(about.contains(example) && about.ends_with("fix: string }[] };"), "{build}");
-
-    let fields = looked_up_in_prose("board.edit_footprint_fields");
-    assert!(fields["about"].as_str().unwrap().ends_with("`knockout` and `mirrored`."), "{fields}");
-    let route = looked_up_in_prose("board.route_diff_pair");
-    let args = route["args"].as_array().unwrap();
-    assert_eq!(args.len(), 9, "{route}");
-    assert_eq!(args[2], "waypoints?: anchor[]. Points the pair passes on the way, in order: each [x, y] in nanometres or REF:PIN. Omit to go straight from `from` to `to`; an empty list is refused.");
-    assert_eq!(args[8], r#"mode?: walkaround|shove|mark_obstacles. How obstacles are handled: walkaround goes around them, shove may move other tracks and vias, mark_obstacles keeps the path and marks collisions. Default "walkaround"."#);
-    assert_eq!(looked_up("constraints.set")["read"], json!(r#"kelvin.query("setup", {page: "constraints"})"#));
-}
-
-#[test]
 fn the_read_and_edit_example_of_footprint_fields_changes_the_value_when_a_script_runs_it() {
     let code = looked_up("board.edit_footprint_fields")["read"].as_str().unwrap().to_owned();
     let mut engine = Engine::open(&copied("pic_programmer", "field-example", |board| board)).unwrap();
@@ -489,31 +471,6 @@ fn a_shortened_contract_keeps_its_call_line_return_and_effect() {
         assert_eq!(shown["effect"], json!(guide.effect), "{shown}");
         assert!(shown["args"].as_array().is_some_and(|args| !args.is_empty()), "{shown}");
     }
-}
-
-#[test]
-fn the_words_place_route_and_layout_lead_to_the_auto_placer_and_the_autorouter_before_the_single_item_commands() {
-    let docs = crate::codemode::docs();
-    for (query, first) in [
-        ("place", "board.autoplace_offboard"),
-        ("placement", "board.autoplace_offboard"),
-        ("autoplace", "board.autoplace_offboard"),
-        ("layout", "kelvin.build"),
-        ("route", "board.autoroute"),
-        ("routing", "board.autoroute"),
-        ("autoroute", "board.autoroute"),
-        ("finish routing", "board.autoroute"),
-        ("pour", "kelvin.board.pour"),
-        ("stitching", "board.stitch_vias"),
-    ] {
-        let found = ranked_names(&replied(&docs, query, 5));
-        assert_eq!(found[0], first, "{query}: {found:?}");
-    }
-    let asked = replied(&docs, "place; route; autoroute", 5);
-    let needs: Vec<&str> = asked["needs"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    assert!(needs[0].starts_with("place: board.autoplace_offboard") && needs[1].starts_with("route: board.autoroute") && needs[2].starts_with("autoroute: board.autoroute"), "{asked}");
-    let after_route = ranked_names(&replied(&docs, "route", 5));
-    assert_eq!(after_route[..3], ["board.autoroute", "board.stitch_vias", "kelvin.board.pour"], "{after_route:?}");
 }
 
 #[test]

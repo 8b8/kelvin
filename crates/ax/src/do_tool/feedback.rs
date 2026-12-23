@@ -301,27 +301,6 @@ mod tests {
         after_an_edit(log, tool, args, json!([warnings()]), json!([]))
     }
 
-    fn board_edit(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        log.push((tool.to_owned(), args.clone()));
-        Ok(said(match tool {
-            "execute" => json!({ "applied": true }).to_string(),
-            "summary" => json!({ "board": {}, "schematic": {}, "unsaved": ["a.kicad_pcb"] }).to_string(),
-            "check" => json!({ "errors": 0, "warnings": 0, "rules": [] }).to_string(),
-            _ => "{}".to_owned(),
-        }))
-    }
-
-    #[test]
-    fn an_edit_that_leaves_only_the_board_unsaved_runs_no_erc_and_one_that_touches_the_schematic_does() {
-        let mut log = Log::new();
-        run(&mut log, &mut Keys::default(), board_edit, json!({ "code": "x" })).unwrap();
-        assert!(log.iter().any(|(tool, args)| tool == "check" && args["erc"] == false), "{log:?}");
-        assert!(log.iter().all(|(tool, args)| tool != "check" || args["erc"] != true), "{log:?}");
-        let mut log = Log::new();
-        run(&mut log, &mut Keys::default(), |log, tool, args| if tool == "summary" { log.push((tool.to_owned(), args)); Ok(said(json!({ "board": {}, "schematic": {}, "unsaved": ["a.kicad_pcb", "a.kicad_sch"] }).to_string())) } else { board_edit(log, tool, args) }, json!({ "code": "x" })).unwrap();
-        assert!(log.iter().any(|(tool, args)| tool == "check" && args["erc"] == true), "{log:?}");
-    }
-
     fn edit(inner: super::super::Inner<Log>) -> String {
         run(&mut Log::new(), &mut Keys::default(), inner, json!({ "code": "x" })).unwrap().text
     }

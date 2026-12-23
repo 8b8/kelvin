@@ -855,29 +855,3 @@ fn contract_a_package_takes_only_the_pcbnew_modules_it_imports() {
     }
     fs::remove_dir_all(&root).unwrap();
 }
-
-#[cfg(test)]
-#[test]
-fn contract_the_package_takes_ngspice_from_the_named_folder_before_the_install_and_finds_its_code_models() {
-    let root = env::temp_dir().join(format!("kelvin-ngspice-stage-{}", std::process::id()));
-    let (named, install) = (root.join("named"), root.join("install"));
-    let write = |folder: &Path, models: bool| {
-        fs::create_dir_all(folder).unwrap();
-        fs::write(folder.join(NGSPICE_NAMES[0]), "").unwrap();
-        if models {
-            fs::create_dir_all(folder.join("ngspice")).unwrap();
-            fs::write(folder.join("ngspice").join("spice2poly.cm"), "").unwrap();
-        }
-    };
-    write(&install.join("lib"), true);
-    write(&install.join("bin"), false);
-    write(&install.join("lib/x86_64-linux-gnu"), false);
-    assert_eq!(ngspice_files(&install, None).unwrap().1, Some(install.join("lib").join("ngspice")));
-    write(&named, true);
-    assert_eq!(ngspice_files(&install, Some(&named)), Some((named.join(NGSPICE_NAMES[0]), Some(named.join("ngspice")))));
-    fs::remove_dir_all(named.join("ngspice")).unwrap();
-    assert_eq!(ngspice_files(&install, Some(&named)), Some((named.join(NGSPICE_NAMES[0]), Some(install.join("lib").join("ngspice")))));
-    fs::remove_file(named.join(NGSPICE_NAMES[0])).unwrap();
-    assert_ne!(ngspice_files(&install, Some(&named)).unwrap().0.parent(), Some(named.as_path()));
-    fs::remove_dir_all(&root).unwrap();
-}

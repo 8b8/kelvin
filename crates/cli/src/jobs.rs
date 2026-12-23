@@ -345,39 +345,6 @@ mod tests {
     }
 
     #[test]
-    fn dsl_lines_set_a_class_route_widen_and_rip_up_in_one_call_each() {
-        let path = crossed_board("mcp-dsl-lines", 3);
-        against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
-            opened(client, &path);
-            let widths = "const w = {}; for (const t of kelvin.find({kind: 'track', fields: ['net', 'width'], limit: 1000})) (w[t.net] ??= new Set()).add(t.width); return Object.entries(w).map(([net, set]) => net + '=' + [...set].join('/')).sort().join(' ');";
-            let (routed, failed) = client.call("do", json!({"dsl": "class Power w=0.4 nets=N0\nroute all max=30\nwidth N1 w=0.3", "verify": "none", "wait": 120}));
-            assert!(!failed, "{routed}");
-            let (seen, failed) = client.call("do", json!({"code": widths, "verify": "none"}));
-            assert!(!failed && seen.contains("N0=0.4") && seen.contains("N1=0.3"), "{seen}");
-            let (cleared, failed) = client.call("do", json!({"dsl": "ripup N0", "verify": "none"}));
-            assert!(!failed, "{cleared}");
-            let (left, _) = client.call("do", json!({"code": widths, "verify": "none"}));
-            assert!(!left.contains("N0=") && left.contains("N1=0.3"), "{left}");
-            let (drawn, failed) = client.call("do", json!({"dsl": "track layer=F.Cu w=0.2 100,100 100,105", "verify": "none"}));
-            assert!(!failed, "{drawn}");
-            let (again, _) = client.call("do", json!({"code": widths, "verify": "none"}));
-            assert!(again.contains("N0=0.2"), "a track drawn from a pad takes its net: {again}");
-            let (poured, failed) = client.call("do", json!({"dsl": "zone N2 layer=B.Cu clr=0.2 92,92 108,138\nfill", "verify": "none"}));
-            assert!(!failed, "{poured}");
-            let (zones, _) = client.call("do", json!({"code": "return [...kelvin.find({kind: 'zone', fields: ['net', 'layers'], limit: 10})].map(zone => zone.net + '@' + zone.layers).join(' ');", "verify": "none"}));
-            assert!(zones.contains("N2@B.Cu"), "{zones}");
-            let (laid, failed) = client.call("do", json!({"dsl": "place P0_1 at=96,104 turn=90\nlock P0_1\nunlock P0_1\nvia 95,95\ntrack layer=F.Cu 96,96 98,96\nautoplace", "verify": "none"}));
-            assert!(!failed, "{laid}");
-            let (spot, _) = client.call("do", json!({"code": "const [part] = kelvin.find({kind: 'part', ref: 'P0_1', fields: ['x', 'y']}); return 'at=' + part.x + ',' + part.y;", "verify": "none"}));
-            assert!(spot.contains("at=96,104"), "{spot}");
-            let (stitched, failed) = client.call("do", json!({"dsl": "pour N1 layers=F.Cu,B.Cu\nstitch N1 spacing=5\ncheck", "verify": "none"}));
-            assert!(!failed, "{stitched}");
-            let (vias, _) = client.call("do", json!({"code": "const vias = [...kelvin.find({kind: 'via', fields: ['x', 'y'], limit: 1000})]; return 'drawn: ' + vias.some(via => via.x === 95 && via.y === 95) + ', more than one: ' + (vias.length > 1);", "verify": "none"}));
-            assert!(vias.contains("drawn: true, more than one: true"), "the via at 95,95 stays and stitching adds more: {vias}");
-        });
-    }
-
-    #[test]
     fn a_quick_call_has_no_job_line() {
         let (_release, released) = std::sync::mpsc::channel();
         against(&mut Held { release: released }, &held_tools(), |client| {

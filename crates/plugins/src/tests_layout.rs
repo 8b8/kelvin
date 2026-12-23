@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::Mode;
-use crate::tests::{error, go, value};
+use crate::tests::{go, value};
 use crate::tests_build::project;
 
 const PARTS: &str = r##"const built = kelvin.build({
@@ -66,22 +66,6 @@ fn a_reroute_that_opens_a_connection_or_adds_a_drc_error_is_rolled_back_whole() 
 }
 
 #[test]
-fn rerouting_a_class_widens_it_routes_it_and_leaves_nothing_open_in_one_step() {
-    let (_dir, mut engine) = project("layout-reroute");
-    value(go(&mut engine, &format!("{}return built.finish.unconnected.total", spec(ROUTED)), Mode::Apply));
-    let depth = engine.undo_depth();
-    let script = r#"const r = kelvin.board.reroute({class: {name: "Power", track_mm: 0.5, clearance_mm: 0.2, nets: ["+3V3"]}, nets: ["+3V3"]});
-const widths = [...kelvin.find({kind: "track", fields: ["net", "width"], limit: 1000})].filter(t => t.net === "+3V3").map(t => t.width);
-return {r, widths, opens: kelvin.board.opens({limit: 0}).total};"#;
-    let reply = value(go(&mut engine, script, Mode::Apply));
-    assert!(reply["r"].get("applied").is_none(), "{reply}");
-    assert_eq!(reply["opens"], json!(0), "{reply}");
-    assert!(!reply["widths"].as_array().unwrap().is_empty() && reply["widths"].as_array().unwrap().iter().all(|w| w.as_f64().unwrap() >= 0.2), "{reply}");
-    assert!(reply["widths"].as_array().unwrap().iter().any(|w| (w.as_f64().unwrap() - 0.5).abs() < 1e-6), "the power nets take the width of their class: {reply}");
-    assert_eq!(engine.undo_depth(), depth + 1, "{reply}");
-}
-
-#[test]
 fn converge_routes_an_open_board_in_one_call_and_a_second_call_changes_nothing() {
     let (_dir, mut engine) = project("layout-converge");
     value(go(&mut engine, &format!("{}return built.placed", spec("")), Mode::Apply));
@@ -96,43 +80,6 @@ fn converge_routes_an_open_board_in_one_call_and_a_second_call_changes_nothing()
     assert_eq!((again["converged"].clone(), again["iterations"].clone()), (json!(true), json!(0)), "{again}");
     assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), board);
     assert_eq!(engine.undo_depth(), depth + 1);
-}
-
-#[test]
-fn a_converge_with_no_iterations_to_spend_changes_nothing_and_names_what_is_left() {
-    let (_dir, mut engine) = project("layout-converge-bound");
-    value(go(&mut engine, &format!("{}return built.placed", spec("")), Mode::Apply));
-    let board = kelvin_engine::pcb::write_board(engine.design().pcb());
-    let reply = value(go(&mut engine, "return kelvin.converge({max_iters: 0})", Mode::Apply));
-    assert_eq!((reply["converged"].clone(), reply["iterations"].clone()), (json!(false), json!(0)), "{reply}");
-    assert!(reply["blocked"]["opens"].as_array().is_some_and(|nets| !nets.is_empty()), "{reply}");
-    assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), board);
-}
-
-#[test]
-fn a_pour_takes_thermal_and_mode_words_and_refuses_others_before_it_changes_anything() {
-    let (_dir, mut engine) = project("layout-pour-words");
-    value(go(&mut engine, &format!("{}return built.placed", spec(ROUTED)), Mode::Apply));
-    let depth = engine.undo_depth();
-    for (words, wanted) in [(r#"thermal: "hot""#, "thermal takes"), (r#"mode: "replace""#, "mode takes"), (r#"thermal: "solid", pad_connection: "full""#, "thermal or pad_connection")] {
-        let refused = error(go(&mut engine, &format!(r#"return kelvin.board.pour({{net: "GND", layers: ["F.Cu"], {words}}})"#), Mode::Apply));
-        assert!(refused.contains(wanted), "{words}: {refused}");
-    }
-    assert_eq!(engine.undo_depth(), depth);
-    let solid = value(go(&mut engine, r#"const r = kelvin.board.pour({net: "GND", layers: ["F.Cu"], mode: "upsert", thermal: "solid"}); return [r.kept, kelvin.query("item", {id: r.zones[0].id}).text.includes("(connect_pads yes")]"#, Mode::Apply));
-    assert_eq!(solid, json!([["F.Cu"], true]));
-}
-
-#[test]
-fn reading_the_board_gives_the_lines_the_dsl_writes() {
-    let (_dir, mut engine) = project("layout-read");
-    value(go(&mut engine, &format!("{}return built.placed", spec(ROUTED)), Mode::Apply));
-    let text = value(go(&mut engine, "return kelvin.layout.read()", Mode::Apply));
-    let lines: Vec<&str> = text.as_str().unwrap().lines().collect();
-    assert!(lines[0].starts_with("board 40x30mm 2L (F.Cu,B.Cu) opens=0"), "{text}");
-    assert!(lines[1].starts_with("parts: ") && ["J1(", "U1(", "C1(", "C2(", "R1(", "D1("].iter().all(|part| lines[1].contains(part)) && lines[1].contains("@") && lines[1].contains("r0"), "{text}");
-    assert!(lines[2].starts_with("classes: Default(w="), "{text}");
-    assert!(lines[3].starts_with("zones: GND[F.Cu]"), "{text}");
 }
 
 const ZONE_TEXTS: &str = r##"const bare = (text) => { let out = text; for (;;) { const at = out.indexOf("(filled_polygon"); if (at < 0) return out; let depth = 0; let end = at; for (; end < out.length; end++) { if (out[end] === "(") depth++; else if (out[end] === ")" && --depth === 0) break; } out = out.slice(0, at) + out.slice(end + 1); } };

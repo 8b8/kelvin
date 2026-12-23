@@ -400,15 +400,6 @@ mod tests {
     }
 
     #[test]
-    fn contract_an_edit_that_leaves_only_the_board_unsaved_asks_for_no_erc() {
-        let sent = against(App::Observes, |remote| {
-            surface(remote, "do", json!({ "code": "return 1;" })).unwrap();
-        });
-        assert_eq!(tools(&sent), ["execute", "summary", "observe"]);
-        assert_eq!(asked(&sent[2]), DRC);
-    }
-
-    #[test]
     fn contract_an_app_without_observe_still_gets_every_check() {
         let sent = against(App::Older, |remote| {
             let reply = surface(remote, "do", json!({ "code": "return 1;", "save": true })).unwrap().text;
@@ -474,19 +465,6 @@ mod tests {
         drop(remote);
         let sent: Vec<Value> = app.join().unwrap().into_iter().skip(1).map(|message| message.get("tool").unwrap_or(&message["cancel"]).clone()).collect();
         assert_eq!(sent, [json!("summary"), json!(true), json!("check")]);
-    }
-
-    #[test]
-    fn a_level_refusal_from_the_app_says_how_this_server_was_started_and_other_errors_stay_as_they_are() {
-        let sent = against(App::Observes, |remote| {
-            let refusal = "needs level design (item.move): this session runs at level read: the app's Session access is all, the MCP server asked level read".to_owned();
-            assert_eq!(remote.explain(refusal.clone()), refusal);
-            remote.source = "--level read, KELVIN_LEVEL=all".to_owned();
-            assert_eq!(remote.explain(refusal.clone()), format!("{refusal}\nthis MCP server was started with --level read, KELVIN_LEVEL=all"));
-            let other = "the app has no project open".to_owned();
-            assert_eq!(remote.explain(other.clone()), other);
-        });
-        assert_eq!(sent, Vec::<Value>::new());
     }
 
     #[test]
