@@ -111,9 +111,7 @@ impl UpdateCheck {
         let mut args = args.clone();
         args["dry_run"] = Value::Bool(true);
         let args = Args::parse(UPDATE_FROM_SCHEMATIC.args, &args)?;
-        if self.design.board.is_none() {
-            return Err(CommandError::Refused("the project has no board".to_string()));
-        }
+        self.design.loaded_board()?;
         let netlist = schematic_netlist(&self.design, self.project.as_ref())?;
         let options = update_options(&args);
         let by_reference = !options.lookup_by_timestamp;

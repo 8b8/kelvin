@@ -234,9 +234,7 @@ fn texts(pane: &Pane) -> (Vec<&'static str>, Vec<Json>) {
 
 fn search(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     let design = engine.design();
-    if design.board.is_none() {
-        return Err(CommandError::Refused("the design has no board".to_string()));
-    }
+    design.open_board()?;
     let query = args.opt_text("query").unwrap_or_default();
     let units = match args.opt_text("units").unwrap_or("mm") {
         "mil" => EdaUnits::Mils,

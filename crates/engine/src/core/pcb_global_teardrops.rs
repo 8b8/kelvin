@@ -10,6 +10,7 @@ use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::padstack::{PadShape, Teardrop};
 use crate::pcb::track::BoardTrack;
 
+use crate::core::pcb_edit::set_given;
 use super::args::{ArgDef, ArgKind, Args};
 use super::checks::rules_error_text;
 use super::commands::{CommandDef, merge_filled};
@@ -100,27 +101,13 @@ impl Specified {
         if let Some(value) = self.prefer_zone_connection {
             params.on_pads_in_zones = !value;
         }
-        if let Some(value) = self.allow_two_tracks {
-            params.allow_two_tracks = value;
-        }
-        if let Some(value) = self.filter_ratio {
-            params.filter_ratio = value;
-        }
-        if let Some(value) = self.length_ratio {
-            params.best_length_ratio = value;
-        }
-        if let Some(value) = self.max_len {
-            params.max_len = value;
-        }
-        if let Some(value) = self.width_ratio {
-            params.best_width_ratio = value;
-        }
-        if let Some(value) = self.max_width {
-            params.max_width = value;
-        }
-        if let Some(value) = self.curved_edges {
-            params.curved_edges = value;
-        }
+        set_given(&mut params.allow_two_tracks, self.allow_two_tracks);
+        set_given(&mut params.filter_ratio, self.filter_ratio);
+        set_given(&mut params.best_length_ratio, self.length_ratio);
+        set_given(&mut params.max_len, self.max_len);
+        set_given(&mut params.best_width_ratio, self.width_ratio);
+        set_given(&mut params.max_width, self.max_width);
+        set_given(&mut params.curved_edges, self.curved_edges);
     }
 }
 
