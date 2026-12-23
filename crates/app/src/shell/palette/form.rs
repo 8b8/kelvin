@@ -1,6 +1,7 @@
 
 use kelvin_engine::core::{args::schema, ArgDef, Call, CommandDef, CommandError, Diff, find_command};
 use kelvin_engine::properties::CoordType;
+use kelvin_engine::sch::connectivity::connection::escape_net_name;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use kelvin_engine::settings::footprint_editor_settings::new_footprint_editor_settings;
 use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, row, text, text_input};
@@ -756,19 +757,20 @@ impl Form {
     }
 
     pub fn call(&self) -> Call {
-        let args: Map<String, Value> = match self.dialog {
+        let mut args: Map<String, Value> = match self.dialog {
             Some(dialog) => (dialog.args)(&self.values(), self),
             None => self.fields.iter().filter_map(|f| Some((f.def.name.to_owned(), f.value(self.units)?))).collect(),
         };
+        if self.name == "label.add" && args.get("kind").and_then(Value::as_str) != Some("netclass_flag") && let Some(Value::String(text)) = args.get_mut("text") {
+            *text = escape_net_name(text);
+        }
         if self.name == "board.add_microwave_polygon" {
-            let mut args = args;
             let at = ["x", "y"].map(|name| args.remove(name).unwrap_or(Value::from(0)));
             args.insert("at".into(), json!(at));
             return Call { command: self.name.into(), args: Value::Object(args) };
         }
         match &self.creating {
             Some(creating) => {
-                let mut args = args;
                 args.remove("selection");
                 let mut call = creating.base.clone();
                 if creating.flat {
