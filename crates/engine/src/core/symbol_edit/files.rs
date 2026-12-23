@@ -145,7 +145,7 @@ pub(super) fn read_file(path: &Path) -> Result<String, CommandError> {
 }
 
 fn empty_library() -> SymbolLib {
-    SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new() }
+    SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new(), kicad11: None }
 }
 
 fn merged_file(path: &Path, symbols: Vec<LibSymbol>) -> Result<String, CommandError> {

@@ -200,6 +200,7 @@ pub fn run(job: &Job, out: &mut Outcome) -> Result<i32, CliError> {
                     out.out("Done.");
                     if errors.is_empty() { Ok(EXIT_OK) } else { Err(CliError::Failed(common::ERR_UNKNOWN, errors.join("\n"))) }
                 }
+                Err(SchPlotError::Unread(message)) => Err(CliError::Failed(common::ERR_UNKNOWN, message)),
                 Err(SchPlotError::Load(error)) => Err(CliError::Failed(common::ERR_INVALID_INPUT_FILE, format!("The schematic could not be loaded: {error}."))),
                 Err(error) => Err(CliError::Failed(common::ERR_UNKNOWN, error.to_string())),
             }

@@ -184,7 +184,7 @@ pub fn save_remote_symbol_to_library(library_file: &Path, symbol: LibSymbol) -> 
         let text = std::fs::read_to_string(library_file).map_err(|_| "Unable to save the downloaded symbol.".to_owned())?;
         parse_symbol_lib(&text).map_err(|_| "Unable to save the downloaded symbol.".to_owned())?
     } else {
-        SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_owned(), symbols: Vec::new() }
+        SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_owned(), symbols: Vec::new(), kicad11: None }
     };
     match library.symbols.iter_mut().find(|existing| existing.name == symbol.name) {
         Some(existing) => *existing = symbol,

@@ -120,6 +120,7 @@ pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, 
         saved.insert(symbol.name.clone(), symbol.clone());
     }
     let text = write_symbol_lib(&SymbolLib {
+        kicad11: None,
         version: crate::sch::SEXPR_SYMBOL_LIB_FILE_VERSION,
         generator_version: crate::sch::GENERATOR_VERSION.to_string(),
         symbols: saved.into_values().collect(),
