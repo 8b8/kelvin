@@ -1,4 +1,4 @@
-use rune::{Cursor, El, TextEdit, Tx, col, row, text, text_input};
+use rune::{Cursor, El, Key, KeyEvent, TextEdit, Tx, col, row, text, text_input};
 use rune_kit::{Button, ControlSize, Kit, TextInput};
 
 use crate::shell::chrome::Cut;
@@ -41,6 +41,25 @@ pub(crate) fn editor(edit: &TextEdit, key: &'static str, label: &str, invalid: b
         .fill(c.well)
         .border(1.0, if invalid { c.error } else { c.accent })
         .caret(c.accent, c.accent_wash)
+}
+
+pub(crate) fn sized(e: El, width: Option<f32>, least: f32) -> El {
+    match width {
+        Some(w) => e.w(w).shrink(),
+        None => e.grow(1.0).min_w(least),
+    }
+}
+
+pub(crate) fn commit_keys(commit: fn(&mut State, isize, isize, &mut Tx), cancel: fn(&mut State, &mut Tx)) -> impl Fn(&mut State, &KeyEvent, &mut Tx) -> bool {
+    move |s, ev, tx| {
+        match ev.key {
+            Key::Enter => commit(s, 1, 0, tx),
+            Key::Tab => commit(s, 0, if ev.mods.shift { -1 } else { 1 }, tx),
+            Key::Escape => cancel(s, tx),
+            _ => return false,
+        }
+        true
+    }
 }
 
 pub(crate) fn frame(key: String, active: bool, c: &Colors) -> El {

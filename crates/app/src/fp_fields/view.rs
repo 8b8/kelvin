@@ -33,10 +33,7 @@ const WIDTHS: [Option<f32>; 14] = [
 ];
 
 fn sized(e: El, column: usize) -> El {
-    match WIDTHS[column] {
-        Some(w) => e.w(w).shrink(),
-        None => e.grow(1.0).min_w(160.0),
-    }
+    cells::sized(e, WIDTHS[column], 160.0)
 }
 
 fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

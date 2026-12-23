@@ -6,6 +6,7 @@ use crate::shell::feedback::Kind;
 pub mod page_settings;
 pub mod pcb;
 pub mod sch;
+mod table_borders;
 
 use std::collections::HashMap;
 use std::path::Path;

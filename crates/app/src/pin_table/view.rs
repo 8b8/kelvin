@@ -40,10 +40,7 @@ fn total_width(t: &PinTable) -> f32 {
 }
 
 fn sized(e: El, column: usize) -> El {
-    match WIDTHS[column] {
-        Some(w) => e.w(w).shrink(),
-        None => e.grow(1.0).min_w(120.0),
-    }
+    cells::sized(e, WIDTHS[column], 120.0)
 }
 
 fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -83,15 +80,7 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
         let mut input = cells::editor(&t.edit, EDIT, spec.label, invalid, c)
             .invalid(invalid)
             .on_edit(|s: &mut State| &mut table(s).edit)
-            .on_input_key(|s: &mut State, ev, tx| {
-                match ev.key {
-                    Key::Enter => s.pin_table_commit(1, 0, tx),
-                    Key::Tab => s.pin_table_commit(0, if ev.mods.shift { -1 } else { 1 }, tx),
-                    Key::Escape => s.pin_table_cancel(tx),
-                    _ => return false,
-                }
-                true
-            });
+            .on_input_key(cells::commit_keys(State::pin_table_commit, State::pin_table_cancel));
         if let Some((message, true)) = t.status.as_ref().filter(|_| invalid) {
             let hint = if matches!(spec.kind, Kind::Length) { format!(" Type a number in {}, or add mm, mil or in.", t.length_unit()) } else { String::new() };
             input = input.description(format!("{message}{hint}"));
