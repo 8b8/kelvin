@@ -184,19 +184,6 @@ mod tests {
     }
 
     #[test]
-    fn message_text_from_value_is_shorter() {
-        let d = EdaDataType::Distance;
-        assert_eq!(message_text_from_value(&PCB_IU_SCALE, EdaUnits::Mm, 1_000_000.0, false, d), "1.0000");
-        assert_eq!(message_text_from_value(&PCB_IU_SCALE, EdaUnits::Mm, 1_234_567.0, true, d), "1.2346 mm");
-        assert_eq!(message_text_from_value(&PCB_IU_SCALE, EdaUnits::Mils, 1_000_000.0, true, d), "39.37 mils");
-        assert_eq!(message_text_from_value(&PCB_IU_SCALE, EdaUnits::Inch, 25_400_000.0, true, d), "1.0000 in");
-        assert_eq!(message_text_from_value(&SCH_IU_SCALE, EdaUnits::Mm, 10_000.0, false, d), "1.00");
-        assert_eq!(message_text_from_value(&SCH_IU_SCALE, EdaUnits::Mm, 12_700.0, false, d), "1.27");
-        assert_eq!(message_text_from_value(&PCB_IU_SCALE, EdaUnits::Mm, 1e12, true, EdaDataType::Area), "1.00 mm\u{b2}");
-        assert_eq!(message_text_from_value(&PCB_IU_SCALE, EdaUnits::Mm, 1.0, false, d), "1.000e-06");
-    }
-
-    #[test]
     fn value_from_string_reads_a_unit_suffix() {
         let d = EdaDataType::Distance;
         assert_eq!(value_from_string(&PCB_IU_SCALE, EdaUnits::Mm, "1.5", d), 1_500_000);

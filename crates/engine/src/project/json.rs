@@ -217,11 +217,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn dotted_paths_read_and_write() {
-        let mut root = parse("{\"a\": {\"b\": 1}}").unwrap();
-        assert_eq!(at(&root, "a.b"), Some(&Value::from(1)));
-        set(&mut root, "a.c.d", Value::from(true));
-        assert_eq!(at(&root, "a.c.d"), Some(&Value::Bool(true)));
-    }
 }

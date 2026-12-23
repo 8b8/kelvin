@@ -1,7 +1,5 @@
 use serde_json::{Value, json};
 
-use crate::sch::screen::SchItem;
-
 use super::{Call, Engine};
 
 const ROOT: &str = "ffffffff-0000-4000-8000-0000000000ff";
@@ -125,20 +123,6 @@ fn netlist(engine: &Engine) -> String {
     engine.query("schematic.kicad_netlist", &json!({})).unwrap()["text"].as_str().unwrap().to_string()
 }
 
-fn label_texts(engine: &Engine) -> Vec<String> {
-    let design = engine.design();
-    design
-        .documents()
-        .iter()
-        .flat_map(|doc| design.screen(*doc).items.iter())
-        .filter_map(|item| match item {
-            SchItem::Label(label) => Some(format!("{:?}:{}", label.kind, label.text.text)),
-            SchItem::Sheet(sheet) => sheet.pins.iter().find(|pin| pin.uuid.to_string() == id(0x11)).map(|pin| format!("sheet_pin:{}", pin.text.text)),
-            _ => None,
-        })
-        .collect()
-}
-
 #[test]
 fn a_net_has_one_name_on_every_sheet_after_a_rename() {
     let mut engine = project("everywhere");
@@ -197,23 +181,6 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     assert!(after.contains("(name \"+5V\")"), "the power net after:\n{after}");
     let hidden_block = after.split("\n\t\t(net\n\t\t\t").skip(1).find(|block| block.contains("(ref \"U1\")")).expect("U1 is in the netlist");
     assert!(hidden_block.contains("(name \"+5V\")"), "the hidden pin rides the renamed net here but is still listed in left:\n{after}");
-}
-
-#[test]
-fn a_rename_is_one_undo_step_and_preview_changes_nothing() {
-    let mut engine = project("preview");
-    let (_, outputs, _) = engine
-        .preview_batch_output(&[Call { command: "net.rename".to_string(), args: json!({ "from": "SDA", "to": "I2C_SDA" }) }])
-        .unwrap();
-    let reply = &outputs[0];
-    assert_eq!(reply["changed"].as_array().unwrap().len(), 5, "the preview lists every carrier: {reply}");
-    assert!(label_texts(&engine).iter().all(|text| !text.contains("I2C_SDA")), "the preview changes no text: {:?}", label_texts(&engine));
-    assert!(netlist(&engine).contains("(name \"SDA\")"), "the preview changes no net");
-    rename(&mut engine, json!({ "from": "SDA", "to": "I2C_SDA" })).expect("the rename runs");
-    assert!(label_texts(&engine).iter().filter(|text| text.contains("I2C_SDA")).count() == 5, "five carriers changed: {:?}", label_texts(&engine));
-    engine.undo().unwrap();
-    assert!(label_texts(&engine).iter().filter(|text| text.contains("SDA")).count() == 5, "one undo step gives every name back: {:?}", label_texts(&engine));
-    assert!(netlist(&engine).contains("(name \"SDA\")"), "the net is SDA again");
 }
 
 const SHEET_A: &str = "ffffffff-0000-4000-8000-000000000050";

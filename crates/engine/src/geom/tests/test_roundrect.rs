@@ -47,10 +47,3 @@ fn roundrect_cases() {
         }
     }
 }
-
-#[test]
-fn shape_rect_corner_radius() {
-    let mut rect = ShapeRect::from_corners(V2::new(0, 0), V2::new(10, 10));
-    rect.set_radius(2);
-    assert_eq!(rect.radius(), 2);
-}

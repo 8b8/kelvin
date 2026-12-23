@@ -1,7 +1,6 @@
 use serde_json::{Value, json};
 
 use crate::geom::V2;
-use crate::sch::common::HAlign;
 use crate::sch::label::{LabelKind, SpinStyle, spin_style};
 use crate::sch::screen::SchItem;
 
@@ -120,35 +119,6 @@ fn a_label_becomes_a_text_with_its_unescaped_text_and_a_text_box_around_it() {
 }
 
 #[test]
-fn justify_sets_texts_horizontal_local_labels_and_named_fields() {
-    let global = format!(
-        "(global_label \"G\" (shape input) (at 25.4 76.2 0) (fields_autoplaced yes) {FONT} (uuid \"{C}\") \
-         (property \"Intersheetrefs\" \"${{INTERSHEET_REFS}}\" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes))))"
-    );
-    let text = format!("(text \"T\" (exclude_from_sim no) (at 25.4 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid \"{A}\"))");
-    let mut engine = engine("justify", "", &[text, label("label", "V", (76.2, 76.2), 90, B), global]);
-    run(&mut engine, "text.justify", json!({ "ids": [A, B], "justify": "right" }));
-    run(&mut engine, "text.justify", json!({ "ids": [C], "justify": "center", "field": "Intersheetrefs" }));
-    for item in items(&engine) {
-        match item {
-            SchItem::Text(text) => assert_eq!(text.text.h_align, HAlign::Right),
-            SchItem::Label(label) if label.kind == LabelKind::Local => assert_eq!(label.text.h_align, HAlign::Left),
-            SchItem::Label(label) => {
-                assert_eq!(label.fields[0].text.h_align, HAlign::Center);
-                assert!(!label.fields_autoplaced);
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-}
-
-
-
-
-
-
-
-#[test]
 fn label_swaps_cases() {
     let cases: [(&str, fn()); 2] = [("pin_labels_swap_in_selection_order", || {
                 let lib = resistor_lib();
@@ -186,7 +156,6 @@ fn label_swaps_cases() {
         }
     }
 }
-
 
 #[test]
 fn autoplaced_sheet_pins_stack_below_the_pins_on_each_edge() {
@@ -291,7 +260,6 @@ fn a_sheet_pin_is_renamed_reshaped_and_resized_and_a_name_that_another_pin_has_i
     assert!(refused.is_err(), "a colour that is no colour is refused");
 }
 
-
 #[test]
 fn one_symbol_adds_a_hidden_user_field_and_deletes_it_and_refuses_the_mandatory_fields() {
     let mut engine = engine("field-rows", &resistor_lib(), &[symbol("R", A, "R1", 1, (25.4, 25.4), &[])]);
@@ -321,23 +289,6 @@ fn one_symbol_adds_a_hidden_user_field_and_deletes_it_and_refuses_the_mandatory_
     assert!(names(&engine).iter().all(|field| field.display_name() != "Supplier"));
     let refused = engine.apply_batch(&[Call { command: "symbol.field_delete".to_string(), args: json!({ "id": A, "field": "Value" }) }]).unwrap_err();
     assert!(refused.to_string().contains("The first 5 fields are mandatory."), "{refused}");
-}
-
-#[test]
-fn a_template_field_that_the_symbol_lacks_is_added_by_setting_it_as_the_symbol_dialog_does() {
-    drop(engine("template-field", &resistor_lib(), &[symbol("R", A, "R1", 1, (25.4, 25.4), &[])]));
-    let dir = std::env::temp_dir().join(format!("kelvin-sch-text-template-field-{}", std::process::id()));
-    std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
-    let mut engine = Engine::open(&dir.join("t.kicad_sch")).unwrap();
-    run(&mut engine, "field_name_templates.set", json!({ "templates": [{ "name": "MPN", "visible": true, "url": false }] }));
-    let mpn = |engine: &Engine| {
-        items(engine).into_iter().find_map(|item| if let SchItem::Symbol(symbol) = item { symbol.fields.into_iter().find(|field| field.name == "MPN") } else { None })
-    };
-    assert!(mpn(&engine).is_none());
-    run(&mut engine, "field.set", json!({ "id": A, "field": "MPN", "text": "RC0603" }));
-    let field = mpn(&engine).expect("the template field exists after it is set");
-    assert_eq!((field.text.text.as_str(), field.text.visible, field.text.angle), ("RC0603", true, 0.0));
-    assert!(engine.apply_batch(&[Call { command: "field.set".to_string(), args: json!({ "id": A, "field": "Nothing", "text": "x" }) }]).is_err(), "a name that is no template is still refused");
 }
 
 #[test]

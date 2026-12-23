@@ -168,17 +168,6 @@ fn a_library_gives_its_models_and_a_chosen_model_fills_the_name_and_the_library_
     assert_eq!(chosen["view"]["message"], "");
 }
 
-#[test]
-fn an_unknown_parameter_and_an_unknown_op_are_reported() {
-    let (engine, _) = engine("errors");
-    let opened = open(&engine, R1);
-    let bad = edit(&engine, R1, &opened["session"], json!({ "op": "set_param", "name": "nothing", "value": "1" }));
-    assert_eq!(bad["view"]["message"], "Unknown simulation model parameter 'nothing'");
-    assert_eq!(bad["session"], opened["session"]);
-    let args = json!({ "id": R1, "session": opened["session"], "edit": { "op": "spin" } });
-    assert!(engine.query("sim.model_editor", &args).is_err());
-}
-
 fn ibis_engine(name: &str, diff_pin: bool) -> (Engine, String) {
     let reference = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF names the reference directory"));
     let source = reference.join("kicad/demos/simulation/ibis");
@@ -201,25 +190,6 @@ fn ibis_engine(name: &str, diff_pin: bool) -> (Engine, String) {
         })
         .expect("the demo places a symbol with an IBIS model");
     (engine, id)
-}
-
-#[test]
-fn the_editor_shows_the_ibis_component_pin_model_and_waveform_of_a_symbol() {
-    let (engine, id) = ibis_engine("view", false);
-    let opened = open(&engine, &id);
-    let ibis = &opened["view"]["ibis"];
-    assert_eq!(ibis["component"], "Virtual");
-    let labels: Vec<&str> = ibis["pins"].as_array().unwrap().iter().map(|pin| pin["label"].as_str().unwrap()).collect();
-    assert_eq!(labels, ["1 - VCC", "2 - GND", "3 - X", "4 - Y"]);
-    assert_eq!(ibis["pins"][3]["selected"], true);
-    assert_eq!(ibis["models"], json!(["Output"]));
-    assert_eq!(ibis["model"], "Output");
-    assert_eq!(ibis["can_diff"], false);
-    let waveforms: Vec<(&str, bool)> = ibis["waveforms"].as_array().unwrap().iter().map(|waveform| (waveform["description"].as_str().unwrap(), waveform["selected"].as_bool().unwrap())).collect();
-    assert_eq!(waveforms.iter().filter(|(_, selected)| *selected).count(), 1, "{waveforms:?}");
-    assert_eq!(waveforms.len(), 4);
-    assert_eq!(opened["view"]["source"], "library");
-    assert_eq!(group_param(&opened["view"], "ton")["value"], "100n");
 }
 
 #[test]

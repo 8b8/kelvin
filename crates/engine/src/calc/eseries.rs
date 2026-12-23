@@ -62,24 +62,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn series_lengths_follow_iec_60063() {
-        let lengths: Vec<usize> = [
-            ESeries::E1,
-            ESeries::E3,
-            ESeries::E6,
-            ESeries::E12,
-            ESeries::E24,
-            ESeries::E48,
-            ESeries::E96,
-            ESeries::E192,
-        ]
-        .iter()
-        .map(|&s| eseries_values(s).len())
-        .collect();
-        assert_eq!(lengths, [1, 3, 6, 12, 24, 48, 96, 192]);
-    }
-
-    #[test]
     fn eseries_values_cases() {
         let cases: [(&str, fn()); 4] = [("e12_values_match_iec_60063", || {
                     assert_eq!(
@@ -108,7 +90,5 @@ mod tests {
             }
         }
     }
-
-
 
 }

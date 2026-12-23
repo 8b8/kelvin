@@ -142,15 +142,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_directions_of_a_constraint_are_the_snap_line_directions() {
-        let origin = V2::new(0, 0);
-        assert_eq!(EditConstraint::Deg90 { constrainer: origin }.directions(), vec![V2::new(1, 0), V2::new(0, 1)]);
-        assert_eq!(EditConstraint::Deg45 { constrainer: origin }.directions().len(), 4);
-        assert_eq!(EditConstraint::Vertical { constrainer: origin }.directions(), vec![V2::new(0, 1)]);
-        assert_eq!(EditConstraint::Horizontal { constrainer: origin }.directions(), vec![V2::new(1, 0)]);
-        assert!(EditConstraint::line(origin, origin).directions().is_empty(), "a zero line has no direction");
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

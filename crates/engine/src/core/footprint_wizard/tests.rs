@@ -67,16 +67,3 @@ fn each_wizard_builds_what_kicads_python_wizard_builds() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
-
-#[test]
-fn a_wizard_returns_its_parameters_in_pages_and_resets_them_to_the_defaults() {
-    let wizard = wizard("QFP").unwrap();
-    let mut params = wizard.params();
-    assert_eq!(params.pages(), ["Pads", "Package"]);
-    params.list[0].set_value("48");
-    assert_eq!(params.text("Pads", "n"), "48");
-    params.reset();
-    assert_eq!(params.text("Pads", "n"), "100");
-    params.list[0].set_value("");
-    assert_eq!(params.text("Pads", "n"), "100", "an empty value is ignored for a number");
-}

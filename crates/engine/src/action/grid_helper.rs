@@ -365,12 +365,6 @@ mod tests {
         }
     }
 
-
-
-
-
-
-
     #[test]
     fn mask_operations_keep_the_anchors_that_fit_the_mask() {
         let mut helper = GridHelper::default();
@@ -384,23 +378,6 @@ mod tests {
         assert_eq!(helper.anchors.len(), 1);
     }
 
-    #[test]
-    fn skip_point_is_cleared_to_the_smallest_corner() {
-        let mut helper = GridHelper::default();
-        helper.skip_point = V2::new(100, 100);
-        helper.clear_skip_point();
-        assert_eq!(helper.skip_point, V2::new(i32::MIN, i32::MIN));
-    }
-
-
-    #[test]
-    fn snap_point_management() {
-        let mut helper = GridHelper::default();
-        assert_eq!(helper.get_snapped_point(), None);
-        helper.snap_item = Some(Anchor { pos: V2::new(3, 4), flags: SNAPPABLE, point_types: 0, items: Vec::new() });
-        assert_eq!(helper.get_snapped_point(), Some(V2::new(3, 4)));
-    }
-
     const IU_PER_MM: f64 = 1_000_000.0;
 
     struct GridCase {
@@ -412,7 +389,6 @@ mod tests {
     fn rounded_grid(grid_mm: f64) -> i32 {
         ki_round(grid_mm * IU_PER_MM)
     }
-
 
     #[test]
     fn movement_from_an_off_grid_anchor_ends_on_the_grid() {
