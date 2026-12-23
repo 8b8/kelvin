@@ -205,7 +205,7 @@ mod system {
     };
     use windows_sys::Win32::System::Pipes::CreatePipe;
     use windows_sys::Win32::System::Threading::{
-        BELOW_NORMAL_PRIORITY_CLASS, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
+        CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
         InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES,
         STARTUPINFOEXW, SetThreadToken, UpdateProcThreadAttribute, WaitForSingleObject,
     };
@@ -366,7 +366,7 @@ mod system {
         let mut line = words.into_iter().map(quoted).collect::<io::Result<Vec<_>>>()?.join(&u16::from(b' '));
         line.push(0);
         let mut started: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-        let flags = CREATE_SUSPENDED | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | BELOW_NORMAL_PRIORITY_CLASS;
+        let flags = CREATE_SUSPENDED | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
         let (application, block, place) = (wide(program.as_os_str()), block(environment), wide(folder.as_os_str()));
         checked(unsafe {
             CreateProcessAsUserW(tokens.locked.as_raw_handle(), application.as_ptr(), line.as_mut_ptr(), null(), null(), 1, flags, block.as_ptr().cast::<c_void>(), place.as_ptr(), &info.StartupInfo, &mut started)
