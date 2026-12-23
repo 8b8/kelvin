@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::chrome::{Cut, Weight, button, face, panel};
 use crate::theme::Colors;
 use super::State;
+use super::search_pane::chip;
 use crate::theme::{motion, radius, space, text as ty};
 
 const ROW_H: f32 = space::ROW_H;
@@ -335,23 +336,6 @@ fn line_key(s: &State, position: usize) -> Cow<'_, str> {
     Cow::Owned(format!("net-inspector-row-{position}-{}", s.net_inspector.as_ref().map_or(0, |inspector| inspector.rows.len())))
 }
 
-fn chip(key: &'static str, label: &'static str, on: bool, c: &Colors) -> El {
-    row().key(key)
-        .h(24.0)
-        .px(8.0)
-        .items_center()
-        .radius(radius::ROW)
-        .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
-        .hover(c.hover).press(c.pressed)
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("checkbox")
-        .checked(on)
-        .label(label)
-        .motion(motion::FAST)
-        .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }))
-}
-
 fn options(s: &State, inspector: &NetInspector) -> El {
     let c = &s.theme.c;
     let input = text_input(&inspector.filter, ty::BODY).color(c.ink)
@@ -380,10 +364,10 @@ fn options(s: &State, inspector: &NetInspector) -> El {
         .items_center()
         .flex_wrap()
         .child(field)
-        .child(chip("net-inspector-groups", "By net class", inspector.group_by_class, c).on_press(|s: &mut State| change(s, |i| i.group_by_class = !i.group_by_class)))
-        .child(chip("net-inspector-zero", "No pads", inspector.zero_pad_nets, c).on_press(|s: &mut State| change(s, |i| i.zero_pad_nets = !i.zero_pad_nets)))
-        .child(chip("net-inspector-unconnected", "Unconnected", inspector.unconnected_nets, c).on_press(|s: &mut State| change(s, |i| i.unconnected_nets = !i.unconnected_nets)))
-        .child(chip("net-inspector-delay", "Delay", inspector.delay, c).on_press(|s: &mut State| change(s, |i| i.delay = !i.delay)))
+        .child(chip("net-inspector-groups".into(), "By net class", inspector.group_by_class, c).on_press(|s: &mut State| change(s, |i| i.group_by_class = !i.group_by_class)))
+        .child(chip("net-inspector-zero".into(), "No pads", inspector.zero_pad_nets, c).on_press(|s: &mut State| change(s, |i| i.zero_pad_nets = !i.zero_pad_nets)))
+        .child(chip("net-inspector-unconnected".into(), "Unconnected", inspector.unconnected_nets, c).on_press(|s: &mut State| change(s, |i| i.unconnected_nets = !i.unconnected_nets)))
+        .child(chip("net-inspector-delay".into(), "Delay", inspector.delay, c).on_press(|s: &mut State| change(s, |i| i.delay = !i.delay)))
 }
 
 fn columns(s: &State, inspector: &NetInspector) -> El {
