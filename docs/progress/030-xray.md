@@ -59,7 +59,7 @@ The outside check is the published result page only; KiPI's code was not opened 
 ## Left
 
 - Step 3: live update targets missed (above), Glasgow heat.
-- Step 7: the 39 boards here are KiCad's demos and 20 qa boards, not every board of `qa/data`.
+- The fix finder has been run on the test boards only, not on a real board, and not called through the agent tool surface.
 - Narrowest place inside a zone: not done.
 
 ## Done
@@ -105,6 +105,7 @@ Added for 0.2.3:
 - `supply_volts`, `limit_amps` and `copper_limit_amps` are `None` when nothing in the design states the supply's voltage (`Kelvin` then solves with 3.3 V and says so). The voltage is asked for in `questions`.
 - `report.questions: Vec<Question{net, text, candidates}>` (also in `setup.questions`): voltages that nothing states, then nets whose supply pin is unknown. The answer to both is `guess_setup_with(board, schematic, &["J1=19".parse()?])`.
 - `report.nothing: Option<String>`: why there is no path to show.
+- `report.incomplete: Option<String>` (also `xray.incomplete()`): set when the board is a KiCad 11 file with copper or edge items Kelvin does not read. Show it with any result. `board.xray_widen` refuses such a board, like the routing commands.
 - `xray.rebuild(&Board, &Setup, &Stop) -> Result<Xray>`: a new `Xray` after an edit, reusing every mesh whose copper polygons and pad points are identical and every factorisation whose matrix is identical, so it answers exactly as `Xray::build` does. The join, the assembly and the solves are redone in full.
 - `Piece.tracks: Vec<Kiid>` (strings in JSON): the tracks a track piece runs along.
 - Heat: `ThermalOptions.part_heat` (default true) adds the power a chip or regulator takes in minus what it gives out, at its pads, when every current that decides it is stated (not guessed). Connectors are left out, their power leaves the board. `ThermalResult.part_watts`, `Report.part_watts`.
@@ -120,9 +121,13 @@ Added for 0.2.3:
 
 ## Gates
 
-- `cargo te xray::`: 9 passed, 0 failed, 1 ignored (the IPC-2152 test, a release test because it takes about 80 s in debug; run with `--ignored`: passed).
+Run at `639b4ee0b9` (main with KiCad 11 merged), debug build, seat `seat-eng`:
+
+- `cargo check --workspace --all-targets`: finished. comments, dead-pub, dup-fn, swallow, test-bar, file-size, agent-text: exit 0. `021-size-check.py`: 0 over.
+- `cargo te xray`: 20 passed, 1 ignored. The ignored IPC-2152 test run with `--ignored`: passed. `kicad11::` 18 passed. `core::board_only_tests::` 3, `core::tests::registry` 1, `command_names` 1 passed.
 - `cargo test -p kelvin-ax --lib ax::`: 105 passed. `cargo test -p kelvin-cli --test help`: 6 passed.
-- `cargo check --workspace --all-targets`: finished. comments, dead-pub, dup-fn, swallow, test-bar, file-size: 0. agent-text: ok, hash unchanged. `021-size-check.py`: 0 over.
+- Glasgow against HyperLynx, at `f175dbd80f`: 76/76 within 0.3 mV, worst 0.189 mV.
+- Every `.kicad_pcb` under `demos` and `qa/data`, copied (307), `pcb xray --no-heat --json`, 600 s limit each: 306 exit 0; one (`plugins/fakeboard.kicad_pcb`) is not a board and exits 2 with a parse error. No crash, no timeout. Slowest: vme-wren 98 s and jetson 48 s in debug.
 - Each new test was seen failing with the behaviour broken.
 
 ## Results against the brief
