@@ -288,6 +288,16 @@ Linux does not have the fault: 3 of 3 pass on two cores beside 6 busy loops (`x6
 
 No test holds this: a test that fills two cores would slow each round. `starve2.py` repeats the measurement.
 
+## Gates after review 3
+
+`023-prs` (1cdd9f9732) is merged. The code of this round is complete at 28780d3b81; only this file changes after it.
+
+- Windows, 52a6257a25 (`w1.txt`), release tests of attach, plugins and `sim::` included: engine `sim::` 50, cli `sim_worker` 7, `sim_worker_end` 1, `kelvin` 89 (1 ignored), `ax_gate` 4, `mcp` 7, ax plugin and codemode 3, app attach and plugins 82, app workspace, tour, agentbar and AI switch 70 (4 ignored), plugins 231 (1 ignored). None failed. At 28780d3b81 (`w2.txt`): the four simulation tests, with the 3D case.
+- Linux on kelvin-5 (`h6.txt` to `h8.txt`): app 508 passed, 1 failed (below), 49 ignored; the whole cli crate; plugins 233; ax 130 and 3; the ignored xtask test of the attached bench client; `cargo check --workspace --all-targets`. The four simulation tests with the release tests pass too.
+- Source checks: `theme-check`, `comments`, `dead-pub`, `dup-fn`, `swallow`, `file-size`, `agent-text` pass. `test-bar` fails with the four counts above.
+- The failure is not from this branch: `flow_tests::a_real_failure_with_project_data_…` fails on Linux at 1cdd9f9732 alone too. It expects a `/Users/…` path in a form that Linux hides.
+- Not run: macOS, the whole suites of engine, render and xtask, whole suites on Windows, the two-core stress proof (the worker's code did not change), and a session by hand in a real window.
+
 ## Gates after review 2
 
 All on 4d0a502cc2; this file is the only later change.
