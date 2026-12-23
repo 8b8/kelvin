@@ -440,7 +440,7 @@ fn place(s: &mut State, double: bool, tx: &mut Tx) {
     } else if draw(s).is_some_and(|draw| draw.kind == Kind::TextBox && draw.started() && draw.end != draw.points[0]) {
         place_between(s, tx, "board.add_text_box", active_layer_name(s));
     } else if draw(s).is_some_and(|draw| draw.kind == Kind::DimLeader && draw.started() && draw.end != draw.points[0]) {
-        place_between(s, tx, "board.add_dimension_leader", s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()));
+        place_between(s, tx, "board.add_dimension_leader", active_layer_name(s));
     } else {
         click(s, double);
     }
