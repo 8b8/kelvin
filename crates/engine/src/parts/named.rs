@@ -178,7 +178,7 @@ fn existing_symbols(file: &Path) -> Result<SymbolLib, PartError> {
     if file.symlink_metadata().is_ok() {
         return Err(bad(format!("{} is not a file", file.display())));
     }
-    Ok(SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new() })
+    Ok(SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new(), kicad11: None })
 }
 
 pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, PartError> {

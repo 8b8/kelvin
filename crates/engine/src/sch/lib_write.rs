@@ -16,6 +16,14 @@ use super::write::{format_bool, iu, write_effects, write_fill, write_shape, writ
 use super::{GENERATOR_VERSION, SEXPR_SYMBOL_LIB_FILE_VERSION};
 
 pub fn write_symbol_lib(lib: &SymbolLib) -> String {
+    let written = lib_text(lib);
+    match &lib.kicad11 {
+        Some(origin) => origin.save(written, FormatMode::Normal),
+        None => written,
+    }
+}
+
+fn lib_text(lib: &SymbolLib) -> String {
     let mut w = Writer::new();
     w.open("kicad_symbol_lib");
     w.open("version").sym(&SEXPR_SYMBOL_LIB_FILE_VERSION.to_string()).close();

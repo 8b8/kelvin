@@ -66,7 +66,7 @@ impl Engine {
             })
             .collect();
         let name = edited.name.clone();
-        let lib = SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: vec![edited] };
+        let lib = SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: vec![edited], kicad11: None };
         let index = self.design.set_schematic_copy(id, lib);
         self.modified.remove(&DocId::SymbolLib(index));
         Ok(name)
