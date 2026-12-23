@@ -809,31 +809,7 @@ impl Out<'_> {
             }
             self.print(")");
         }
-        for (name, drill) in [("backdrill", &ps.secondary_drill), ("tertiary_drill", &ps.tertiary_drill)] {
-            if drill.size.x > 0 {
-                self.print(&format!(
-                    "({name} (size {}) (layers {} {}))",
-                    iu(drill.size.x),
-                    quote(&drill.start.name()),
-                    quote(&drill.end.name())
-                ));
-            }
-        }
-        for (name, props) in [("front_post_machining", &ps.front_post_machining), ("back_post_machining", &ps.back_post_machining)] {
-            let Some(mode) = props.mode else { continue };
-            let mode = if mode == PostMachiningMode::Counterbore { "counterbore" } else { "countersink" };
-            self.print(&format!("({name} {mode}"));
-            if props.size > 0 {
-                self.print(&format!(" (size {})", iu(props.size)));
-            }
-            if props.depth > 0 {
-                self.print(&format!(" (depth {})", iu(props.depth)));
-            }
-            if props.angle > 0 {
-                self.print(&format!(" (angle {})", format_double2str(props.angle as f64 / 10.0)));
-            }
-            self.print(")");
-        }
+        self.format_extra_drilling(ps);
         if let Some(property) = property {
             self.print(&format!("(property {property})"));
         }

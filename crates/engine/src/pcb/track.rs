@@ -561,34 +561,7 @@ impl Out<'_> {
             (stored, _) => stored,
         };
         self.print(&format!("(drill {})", iu(drill)));
-        for (key, drill) in [("backdrill", &ps.secondary_drill), ("tertiary_drill", &ps.tertiary_drill)] {
-            if drill.size.x > 0 {
-                self.print(&format!(
-                    "({key} (size {}) (layers {} {}))",
-                    iu(drill.size.x),
-                    quote(&drill.start.name()),
-                    quote(&drill.end.name())
-                ));
-            }
-        }
-        for (key, props) in [("front_post_machining", &ps.front_post_machining), ("back_post_machining", &ps.back_post_machining)] {
-            let Some(mode) = props.mode else { continue };
-            let mode = match mode {
-                super::padstack::PostMachiningMode::Counterbore => "counterbore",
-                super::padstack::PostMachiningMode::Countersink => "countersink",
-            };
-            self.print(&format!("({key} {mode}"));
-            if props.size > 0 {
-                self.print(&format!(" (size {})", iu(props.size)));
-            }
-            if props.depth > 0 {
-                self.print(&format!(" (depth {})", iu(props.depth)));
-            }
-            if props.angle > 0 {
-                self.print(&format!(" (angle {})", format_double2str(props.angle as f64 / 10.0)));
-            }
-            self.print(")");
-        }
+        self.format_extra_drilling(ps);
         let (top, bottom) = via.layer_pair();
         self.print(&format!("(layers {} {})", quote(&top.name()), quote(&bottom.name())));
         match ps.unconnected_layer_mode {
