@@ -128,14 +128,13 @@ mod ratsnest;
 mod probe;
 mod sync_selection;
 mod saving;
-mod kiway;
 mod view_events;
 #[cfg(test)]
 mod click_tests;
 #[cfg(test)]
 mod right_drag_tests;
 #[cfg(test)]
-mod kiway_tests;
+mod save_editor_tests;
 mod props;
 pub(crate) mod chooser;
 pub(crate) mod library_load;

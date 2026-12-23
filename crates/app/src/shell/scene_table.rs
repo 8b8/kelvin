@@ -1821,7 +1821,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("simulator-fixed-scale", crate::simulator::scenes::fixed_scale),
     ("simulator-wheel", crate::simulator::scenes::wheel),
     ("simulator-zoom", crate::simulator::scenes::zoom),
-    ("kiway-lib-edit", kiway::lib_edit_scene),
+    ("kiway-lib-edit", super::palette::scenes::symbol_library),
     ("simulator-signal-menu", crate::simulator::scenes::signal_menu),
     ("simulator-format", crate::simulator::scenes::format),
     ("simulator-user-signal", crate::simulator::scenes::user_signal),
