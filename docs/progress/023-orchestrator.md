@@ -101,3 +101,14 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - The Linux loader crash has a second entry: `vkGetDeviceProcAddr` while a device is made. Branch `023-loader` keeps one instance per setting for the life of the process and makes devices one at a time on Linux.
 - PRs 71 and 72 are merged and tested on Linux in `023-prs`; the owner decides on them, on a reply to 74 and on 73 (AppImage).
 - Attached SPICE is at eae4c8db01 and in security review 3 (GPT-6.3 Astra). The cleanup lane (`023-cleanup`) surveys, the Rust speed lane compares four release builds, the test speed lane looks for two flakes.
+
+## 23 December, 20:45
+
+- Pushed at 19:55 (5c146b4543): pull requests 71, 72 and 75, the cleanup, the Linux graphics loader fix. GitHub CI green.
+- Security review 3 of 023-attach-sim: do not merge; answered with one owner for each connection. Review 4 (09dcf2facd): do not merge. Level, cancel and disconnect hold on every route. Left: window input is held while a script waits for a simulation, Stop can take the wrong one of two external agents, `kelvin mcp --attach` hangs when its stdout fails while stdin stays open. With the lane.
+- Locks that were given back only by closing the file: version claim and download slot of the updater (4fd123c705), `kelvin.json` on a refused edit. A child in mid-spawn kept them held.
+- Agent chat: a message sent right after a reply could count as idle, and the agent's input closed during its turn.
+- Gate of the three fixes: Linux 4,669 tests in two shards, 0 failed; the two faults failed in about a third of joint runs before, 0 of 40 after; updater models 13 of 13 as expected, crash tests 6, side 21, launcher 27; macOS check rc 0; Windows app 512 passed, 0 failed, source checks rc 0.
+- CI: reuses the last build of `main`, chosen by content hash (`.github/unchanged_files.py`); the site has its own workflow; both start only for the paths that they read.
+- Test speed lane done, its two boxes deleted. An engine split (`core` and `ax` out) would cut the core test compile from about 451 to 120 s (estimate): after 0.2.3.
+- 023-speed: fat LTO gives -3.5 % time and a 21 % smaller program for a 17 minute build; hot paths in work.
