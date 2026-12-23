@@ -20,7 +20,7 @@ pub(super) fn verdict(k: &Kit, c: &Colors, base: &Base) -> El {
     let mut body = col().key("xray-verdict").gap(step::S1).label(said.clone()).child(text(said).font(ty::BODY_STRONG).color(c.ink).wrap()).child(line("In a 25 \u{b0}C room, in still air.".to_string(), c));
     if let Some(hot) = warmest {
         let area = hot.bounds;
-        body = body.child(row().child(plain_button(k, "xray-show-hot", "Show me", move |s| s.xray_show_area(area))));
+        body = body.child(row().child(plain_button(k, "xray-show-hot", &format!("Show {}", hot.part), move |s| s.xray_show_area(area))));
     }
     body
 }

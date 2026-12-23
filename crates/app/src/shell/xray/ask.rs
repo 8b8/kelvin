@@ -3,7 +3,7 @@ use rune_kit::Kit;
 
 use super::super::State;
 use super::super::chrome::{Cut, cut};
-use super::panel::{line, plain_button, question, short_net};
+use super::panel::{line, net_said, plain_button, question};
 use crate::theme::{Colors, radius, space, step, text as ty};
 
 pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
@@ -21,7 +21,7 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
     let mut rows = col().key("xray-sources").px(step::S2).role("listbox").label("Where power comes in");
     for (index, candidate) in asking.candidates.iter().enumerate() {
         let picked = asking.chosen == Some(index);
-        let net = short_net(&candidate.net);
+        let net = net_said(s, &candidate.net);
         let shown = net.clone();
         let pins = candidate.pins.iter().map(|pin| pin.pad.as_str()).collect::<Vec<_>>().join(", ");
         rows = rows.child(
@@ -53,7 +53,7 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
         );
         if picked {
             let asked = format!("How many volts come in at {} on {net}?", candidate.part);
-            let mut form = col().gap(step::S2).px(space::ROW_PAD).pb(step::S3).child(question(s, k, c, asked, format!("volts-{index}"), format!("volts-source-{index}"), "V", |s| s.answer_supply()));
+            let mut form = col().gap(step::S2).px(space::ROW_PAD).pb(step::S3).child(question(s, k, c, asked, format!("volts-{index}"), format!("volts-source-{index}"), "", "V", |s| s.answer_supply()));
             if let Some(refused) = &s.xray.refused {
                 form = form.child(text(refused.clone()).font(ty::LABEL).color(c.error).wrap().role("alert"));
             }

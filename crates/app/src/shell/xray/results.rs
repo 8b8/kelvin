@@ -7,16 +7,17 @@ use super::super::chrome::{Cut, cut};
 use super::super::datasheet::Document;
 use super::answers::{amps_of, current_given};
 use super::heat;
-use super::numbers::{LIMIT, percent_of, too_little};
+use super::numbers::{HOT_END_C, LIMIT, percent_of, too_little};
 use super::paint::ramp_at;
-use super::panel::{current, hollow, layer_said, line, message, notices, plain_button, question, short_net, solid, state_line, unsure_supplies};
-use super::picture::{Unit, rounded};
-use super::solve::{Base, Piece, drop_of, pieces_of};
+use super::panel::{current, hollow, layer_said, line, message, net_said, notices, plain_button, question, short_net, state_line, unsure_supplies};
+use super::picture::{BARELY, Unit, rounded};
+use super::solve::{Base, Piece, basis_amps, drop_of, pieces_of, through_a_resistor_on_purpose};
 use super::supply::CHOSEN;
 use crate::theme::{Colors, radius, space, step, text as ty};
 
 const LEGEND_STEPS: usize = 32;
 const LEGEND_H: f32 = 8.0;
+const TIE: f64 = 0.9;
 
 fn allowed(route: &Route) -> String {
     match (route.supply_volts, route.limit_amps) {
@@ -49,20 +50,55 @@ pub(super) fn piece_place(s: &State, piece: &Piece) -> String {
     }
 }
 
+fn ohms_said(ohms: f64) -> String {
+    if ohms >= 1.0 { format!("{} \u{3a9}", rounded(ohms, 1)) } else { format!("{} m\u{3a9}", rounded(ohms * 1e3, 0)) }
+}
+
+fn kind_of(base: &Base, part: &str) -> String {
+    let ohms = base.setup.links.iter().find(|link| link.part == part).map_or_else(String::new, |link| format!("{} ", ohms_said(link.ohms)));
+    match part.trim_end_matches(|c: char| c.is_ascii_digit()) {
+        "R" => format!("a {ohms}resistor"),
+        "FB" => "a ferrite bead".to_string(),
+        "L" => "a coil".to_string(),
+        "F" => "a fuse".to_string(),
+        "D" => "a diode".to_string(),
+        "Q" => "a transistor".to_string(),
+        "U" | "IC" => "a chip the power goes through".to_string(),
+        _ => "a part the power goes through".to_string(),
+    }
+}
+
+pub(super) fn filter_of<'a>(route: &Route, piece: &'a Piece) -> Option<&'a str> {
+    let part = piece.part.as_deref()?;
+    (through_a_resistor_on_purpose(route) && route.through.first().is_some_and(|first| first.part == part)).then_some(part)
+}
+
+fn named(s: &State, base: &Base, piece: &Piece) -> String {
+    match &piece.part {
+        Some(part) => format!("{part}, {}", kind_of(base, part)),
+        None => piece_place(s, piece),
+    }
+}
+
 fn biggest_said(s: &State, base: &Base, index: usize) -> String {
     let Some(route) = base.report.paths.get(index) else { return String::new() };
-    let Some(piece) = pieces_of(base, index).into_iter().next() else { return String::new() };
-    let place = piece_place(s, &piece);
-    if base.report.measured {
-        let total = drop_of(&base.report, route) * 1e3;
-        let said = Unit::Millivolts.say(total);
-        if piece.amount >= total * 0.95 {
-            format!("Nearly all of the {said} lost is in {place}.")
-        } else {
-            format!("{} of the {said} lost is in {place}.", piece_amount(base, route, &piece))
-        }
-    } else {
-        format!("{} of the loss is in {place}.", piece_amount(base, route, &piece))
+    let pieces = pieces_of(base, index);
+    let Some(piece) = pieces.first() else { return String::new() };
+    let amount = |piece: &Piece| piece_amount(base, route, piece);
+    let total = Unit::Millivolts.say(drop_of(&base.report, route) * 1e3);
+    let of = match base.report.measured {
+        true if amount(piece) == total => format!("Nearly all of the {total} lost is in"),
+        true => format!("{} of the {total} lost is in", amount(piece)),
+        false => format!("{} of the loss is in", amount(piece)),
+    };
+    if filter_of(route, piece).is_some() {
+        let check = if base.report.measured && too_little(drop_of(&base.report, route), base.volts_of(&route.net)) { format!(" Check the current you gave for {} before you change it.", route.part) } else { String::new() };
+        return format!("{of} {}, probably a filter.{check}", named(s, base, piece));
+    }
+    let tie = pieces.get(1).filter(|next| next.kind != PieceKind::Other && next.amount >= piece.amount * TIE);
+    match tie {
+        Some(next) => format!("{of} {}, and {} in {}.", named(s, base, piece), amount(next), named(s, base, next)),
+        None => format!("{of} {}.", named(s, base, piece)),
     }
 }
 
@@ -70,25 +106,36 @@ fn verdict(s: &State, base: &Base, first: usize) -> Option<(String, String)> {
     let route = base.report.paths.get(first)?;
     let volts = base.volts_of(&route.net);
     if !base.report.measured {
-        let said = match route.supply_volts {
-            Some(volts) => format!("{} is the weakest: it may draw {} from {} before it loses {} % of {} V.", route.part, allowed(route), short_net(&route.net), LIMIT * 100.0, rounded(volts, 2)),
-            None => format!("{} is the weakest. Give the voltage on {} to see how much it may draw.", route.part, short_net(&route.net)),
+        let room = match (route.supply_volts, route.limit_amps) {
+            (Some(volts), Some(most)) => format!("{} has the least room: above {} from {} it gets under {} % of its {} V. Give its current to know for sure.", route.part, current(most), short_net(&route.net), 100.0 - LIMIT * 100.0, rounded(volts, 2)),
+            _ => format!("Give the voltage on {} to see how much {} may draw.", net_said(s, &route.net), route.part),
         };
-        return Some((said, biggest_said(s, base, first)));
+        return Some(("Nothing is known to be wrong yet.".to_string(), format!("{room} {}", biggest_said(s, base, first))));
     }
     let lost = drop_of(&base.report, route);
     let percent = rounded(lost_percent(base, route), 1);
+    let drawing = current(amps_of(&base.setup, route));
     let gets = format!("{} gets {} V of {} V", route.part, rounded(volts - lost, 2), rounded(volts, 2));
     let mut short: Vec<&str> = base.report.paths.iter().filter(|path| too_little(drop_of(&base.report, path), base.volts_of(&path.net))).map(|path| path.part.as_str()).collect();
     short.sort_unstable();
     short.dedup();
     let limit = format!("Most parts accept {} % less.", LIMIT * 100.0);
+    let less = format!("{}, drawing {drawing}, gets {} V of {} V, {percent} % less.", route.part, rounded(volts - lost, 2), rounded(volts, 2));
     let (said, rest) = match short.len() {
-        0 => (format!("Every part gets enough voltage. The lowest is {}, {percent} % under {} V.", route.part, rounded(volts, 2)), format!("{gets}. {limit}")),
-        1 => (format!("{gets}, {percent} % less."), limit),
-        count => (format!("{gets}, {percent} % less."), format!("{limit} {count} parts get less than that.")),
+        0 => (format!("Every part gets enough voltage. The lowest is {}, drawing {drawing}: {percent} % under {} V.", route.part, rounded(volts, 2)), format!("{gets}. {limit}")),
+        1 => (less, limit),
+        count => (less, format!("{limit} {count} parts get less than that.")),
     };
     Some((said, format!("{rest} {}", biggest_said(s, base, first))))
+}
+
+fn show_label(base: &Base, first: usize) -> String {
+    match pieces_of(base, first).first() {
+        Some(Piece { part: Some(part), .. }) => format!("Show {part}"),
+        Some(Piece { kind: PieceKind::Track, .. }) => "Show that track".to_string(),
+        Some(Piece { kind: PieceKind::Zone, .. }) => "Show that fill".to_string(),
+        _ => "Show the path".to_string(),
+    }
 }
 
 fn show_biggest(s: &mut State, index: usize) {
@@ -154,7 +201,8 @@ fn details(s: &State, k: &Kit, c: &Colors, base: &Base, index: usize, route: &Ro
         body = body.child(line(format!("You gave {}: it loses about {percent} % on the way to it.", current(amps)), c));
     }
     let asked = if given { format!("Change the current of {}", route.part) } else { format!("How much current does {} draw from {}?", route.part, short_net(&route.net)) };
-    body = body.child(question(s, k, c, asked, format!("amps-{index}"), format!("amps-source-{index}"), "mA", move |s| s.answer_current(index)));
+    let now = if given { format!("{} now", rounded(amps_of(&base.setup, route) * 1e3, 2)) } else { String::new() };
+    body = body.child(question(s, k, c, asked, format!("amps-{index}"), format!("amps-source-{index}"), &now, "mA", move |s| s.answer_current(index)));
     if let Some(url) = datasheet_of(s, &route.part) {
         body = body.child(row().child(plain_button(k, "xray-datasheet", "Open datasheet", move |s| open_web(s, url.clone()))));
     }
@@ -162,7 +210,8 @@ fn details(s: &State, k: &Kit, c: &Colors, base: &Base, index: usize, route: &Ro
         let part = through.part.clone();
         let asked = format!("What is the resistance of {part}?");
         let (key, source) = (format!("ohms-{part}"), format!("ohms-source-{part}"));
-        body = body.child(question(s, k, c, asked, key, source, "m\u{3a9}", move |s| s.answer_resistance(&part)));
+        let now = format!("{} assumed", rounded(base.setup.links.iter().find(|link| link.part == part).map_or(0.0, |link| link.ohms) * 1e3, 1));
+        body = body.child(question(s, k, c, asked, key, source, &now, "m\u{3a9}", move |s| s.answer_resistance(&part)));
     }
     if let Some(refused) = &s.xray.refused {
         body = body.child(text(refused.clone()).font(ty::LABEL).color(c.error).wrap().role("alert"));
@@ -201,26 +250,29 @@ fn part_row(s: &State, c: &Colors, base: &Base, index: usize, route: &Route) -> 
 
 pub(super) fn legend(s: &State, c: &Colors) -> Option<El> {
     let picture = s.xray.shown()?;
+    if picture.blank() {
+        let under = match picture.unit {
+            Unit::Celsius => format!("nothing is {} \u{b0}C or warmer", rounded(picture.floor + (HOT_END_C - picture.floor) * BARELY, 1)),
+            Unit::Millivolts => format!("every loss is under {} % of its supply", rounded(LIMIT * 100.0 * BARELY, 1)),
+        };
+        return Some(col().key("xray-legend").child(line(format!("Nothing is coloured on the board: {under}."), c)));
+    }
     let ramp = c.appearance.ramp();
-    let part = s.xray.route().map_or_else(String::new, |route| route.part.clone());
     let (caption, low, middle, high) = match picture.unit {
-        Unit::Celsius => ("Temperature of the board, in still air".to_string(), "25 \u{b0}C", "", "60 \u{b0}C or more"),
+        Unit::Celsius => ("Temperature of the board".to_string(), "25 \u{b0}C", "", "60 \u{b0}C or more"),
         Unit::Millivolts if s.xray.measured() => ("Voltage lost on the way, as a share of the supply".to_string(), "0", "2.5 %", "5 % or more"),
-        Unit::Millivolts => (format!("Voltage lost on the way to {part} at 100 mA, as a share of the supply"), "0", "2.5 %", "5 % or more"),
+        Unit::Millivolts => {
+            let route = s.xray.route()?;
+            match route.supply_volts {
+                Some(_) => (format!("Voltage lost on the way to {} when it draws {}, as a share of the supply", route.part, current(basis_amps(route))), "0", "2.5 %", "5 % or more"),
+                None => (format!("The path to {}. Its voltage is not known, so the colour says nothing about loss.", route.part), "", "", ""),
+            }
+        }
     };
     let bar = row().h(LEGEND_H).radius(radius::MARK).clip_rounded(radius::MARK).children((0..LEGEND_STEPS).map(|at| el().grow(1.0).h(LEGEND_H).fill(ramp_at(&ramp, at as f64 / (LEGEND_STEPS - 1) as f64))));
     let number = |value: &str| text(value.to_string()).font(ty::FIGURE).color(c.ink);
-    let blank = picture.blank().then(|| line("Nothing is coloured on the board: every loss is under 0.5 % of its supply.".to_string(), c));
-    Some(
-        col()
-            .key("xray-legend")
-            .gap(step::S1)
-            .label(format!("{caption}: from {low} to {high}"))
-            .child(text(caption).font(ty::LABEL).color(c.ink).wrap())
-            .child(bar)
-            .child(row().child(number(low)).child(el().grow(1.0)).child(number(middle)).child(el().grow(1.0)).child(number(high)))
-            .children(blank),
-    )
+    let body = col().key("xray-legend").gap(step::S1).label(format!("{caption}: from {low} to {high}")).child(text(caption).font(ty::LABEL).color(c.ink).wrap());
+    Some(if high.is_empty() { body } else { body.child(bar).child(row().child(number(low)).child(el().grow(1.0)).child(number(middle)).child(el().grow(1.0)).child(number(high))) })
 }
 
 fn numbers_given(c: &Colors, base: &Base) -> El {
@@ -241,19 +293,28 @@ fn numbers_given(c: &Colors, base: &Base) -> El {
     body
 }
 
+fn currents_used(base: &Base, report: &Report) -> String {
+    let count = report.paths.iter().filter(|route| current_given(&base.setup, route)).count();
+    let mut sources: Vec<&str> = base.setup.loads.iter().map(|load| load.source.as_str()).filter(|source| !source.is_empty()).collect();
+    sources.sort_unstable();
+    sources.dedup();
+    let from = match sources.as_slice() {
+        [] => "with no source noted".to_string(),
+        [one] => format!("from {one}"),
+        [one, rest @ ..] => format!("from {one} and {} more", rest.len()),
+    };
+    format!("Uses your currents for {count} parts, {from}")
+}
+
 fn basis(s: &State, k: &Kit, c: &Colors, base: &Base, report: &Report) -> El {
     if !report.measured {
         let given = report.paths.iter().filter(|route| current_given(&base.setup, route)).count();
-        let said = if given == 0 { "No currents given yet".to_string() } else { format!("{given} of {} currents given", report.paths.len()) };
-        return col()
-            .gap(step::S1)
-            .child(state_line(c, hollow(c), &said))
-            .child(line("Give every current to see the real voltage drop and temperatures over the whole board.".to_string(), c));
+        return if given == 0 { col() } else { col().child(state_line(c, hollow(c), &format!("{given} of {} currents given", report.paths.len()))) };
     }
     let label = if s.xray.show_numbers { "Hide the numbers" } else { "Show the numbers" };
     let mut body = col()
         .gap(step::S2)
-        .child(state_line(c, solid(c), "Uses the numbers you gave"))
+        .child(text(currents_used(base, report)).font(ty::LABEL_STRONG).color(c.ink).wrap())
         .child(row().child(plain_button(k, "xray-numbers-toggle", label, |s| s.xray_toggle_numbers())));
     if s.xray.show_numbers {
         body = body.child(numbers_given(c, base));
@@ -271,15 +332,20 @@ fn supplies(k: &Kit, c: &Colors, base: &Base) -> El {
         }
         seen.push((&pin.reference, supply.volts));
         let unknown = base.report.pins.iter().any(|found| found.role == PinRole::Supply && &found.pin == pin && base.report.paths.iter().any(|path| path.net == found.net && path.supply_volts.is_none()));
-        let (mark, how) = if supply.guessed.is_some() {
-            (hollow(c), "assumed")
+        let how = if supply.guessed.is_some() {
+            "assumed"
         } else if supply.source == CHOSEN {
-            (solid(c), "given by you")
+            "given by you"
         } else {
-            (solid(c), "from the design")
+            "from the design"
         };
-        let said = if unknown { format!("{}, voltage not known", pin.reference) } else { format!("{} at {} V, {how}", pin.reference, rounded(supply.volts, 2)) };
-        body = body.child(row().gap(step::S2).items_center().label(said.clone()).child(mark).child(text(said).font(ty::LABEL).color(c.ink)));
+        let made_from = base.report.paths.iter().find(|path| path.part == pin.reference).and_then(|path| path.supply_volts).filter(|from| (from - supply.volts).abs() > 0.05);
+        let said = match made_from {
+            _ if unknown => format!("{}, voltage not known", pin.reference),
+            Some(from) => format!("{} makes {} V from {} V, {how}", pin.reference, rounded(supply.volts, 2), rounded(from, 2)),
+            None => format!("{} at {} V, {how}", pin.reference, rounded(supply.volts, 2)),
+        };
+        body = body.child(text(said).font(ty::LABEL).color(c.ink).wrap());
     }
     body.child(row().child(plain_button(k, "xray-add-supply", "Power comes in somewhere else", |s| s.ask_supply())))
 }
@@ -303,10 +369,10 @@ pub(super) fn results(s: &State, k: &Kit, c: &Colors) -> El {
                 .label(format!("{said} {reason}"))
                 .child(text(said).font(ty::BODY_STRONG).color(c.ink).wrap())
                 .child(line(reason, c))
-                .child(row().child(plain_button(k, "xray-show-worst", "Show me", move |s| show_biggest(s, first)))),
+                .child(row().child(plain_button(k, "xray-show-worst", &show_label(base, first), move |s| show_biggest(s, first)))),
         );
     }
-    head = head.children(unsure_supplies(s, k, c)).child(basis(s, k, c, base, report)).child(supplies(k, c, base));
+    head = head.children(unsure_supplies(s, k, c)).child(basis(s, k, c, base, report));
     if report.measured {
         head = head.child(
             SegmentedControl::new(&["Voltage", "Heat"], Some(usize::from(s.xray.heat)))
@@ -319,7 +385,7 @@ pub(super) fn results(s: &State, k: &Kit, c: &Colors) -> El {
     }
     head = head.children(legend(s, c));
     if heat_shown {
-        return col().child(head).child(heat::rows(c, base));
+        return col().child(head).child(heat::rows(c, base)).child(supplies(k, c, base).px(step::S4).py(step::S3));
     }
     if s.xray.chip_job.is_some() {
         head = head.child(state_line(c, hollow(c), "Working out this path\u{2026}"));
@@ -345,5 +411,5 @@ pub(super) fn results(s: &State, k: &Kit, c: &Colors) -> El {
         }
     }
     let foot = line("Counts the copper from each supply to each part, not the way back through ground.".to_string(), c).px(step::S4).py(step::S3);
-    col().child(head).child(title).child(rows).child(foot)
+    col().child(head).child(title).child(rows).child(supplies(k, c, base).px(step::S4).pt(step::S3)).child(foot)
 }

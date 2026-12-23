@@ -148,3 +148,22 @@ Snapshot set, each judged by eye, light and dark: `~/kelvin-build/023/xray-ui/se
 - 3D colours, heat first, after the reader's verdict.
 - Choosing copper on the canvas selects the row but does not move the camera.
 - Click scripts aim at screen points: a change of framing moves their targets (scripts in `C:/kelvin-build/tmp-v02-seat-app5/x/scripts`).
+
+## Reader test, round 2 (23 December)
+Verdict: with currents it passes on "where" and "does it matter"; without currents it did not ("cannot tell", 4 of 10). The eleven points that followed are done:
+1. The current is in the headline, the current box shows the present value ("1 now"), and the basis line says for how many parts and from what source.
+2. A resistor on purpose is named with its value ("probably a filter"), with "check the current you gave" when the part is short.
+3. Without currents: "Nothing is known to be wrong yet", the room of the weakest part, and what to do. The path colours, legend and hover use that part's limit current, not 100 mA.
+4. A tie names both pieces and says what each is. 5. The buttons say "Show FB1", "Show R32", "Show that track".
+6. With currents, the chosen path is drawn to its supply even where nothing is lost. The see-through bins were erasing it, so they are no longer inserted. A second short part of the path list is labelled.
+7. "100 mV of the 101 mV". 8. "U31 makes 3.3 V from 5 V"; no dot or diamond on supply rows; a `Net-(...)` name is said by its parts.
+9. Heat says why nothing is coloured; no test points, connectors, holes or netless footprints in the warm list.
+10. A board where all is fine marks no filter and shows no colour scale when nothing is coloured. "Power comes from" is below the results.
+11. "Give the voltage" or "Pick the source".
+
+Also: clicking copper moves the camera to the row's path (not while a gesture is running).
+
+Snapshots: `~/kelvin-build/023/xray-ui/set3/`; click runs, with `showworst` and `showhot`, in `p7/`. The `design-slop` skill was not run.
+
+### 3D colours (paused for the reader points, no code yet)
+Draw them as an overlay in the 3D composite pass, so one path serves all three renderers: position `(x, -y, layer_top_z_pos) * biu_to_3d_units`, camera `projection * view`, no depth test, layers ordered far to near, clipped to the 3D slot in the shader.

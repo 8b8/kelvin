@@ -126,7 +126,7 @@ impl Picture {
     }
 
     pub(super) fn blank(&self) -> bool {
-        self.veiled && self.patches.iter().all(|patch| patch.triangles.iter().all(|triangle| self.share(patch, triangle.iter().map(|&at| patch.values[at as usize]).sum::<f64>() / 3.0) < BARELY))
+        (self.veiled || self.unit == Unit::Celsius) && self.patches.iter().all(|patch| patch.triangles.iter().all(|triangle| self.share(patch, triangle.iter().map(|&at| patch.values[at as usize]).sum::<f64>() / 3.0) < BARELY))
     }
 
     pub(super) fn bounds(&self) -> Option<[i32; 4]> {

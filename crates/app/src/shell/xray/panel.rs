@@ -1,3 +1,4 @@
+use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ControlSize, Kit, Progress, TextInput};
@@ -29,7 +30,21 @@ pub(super) fn layer_said(s: &State, canonical: &str) -> String {
 }
 
 pub(super) fn current(amps: f64) -> String {
-    if amps >= 1.0 { format!("{} A", rounded(amps, 2)) } else { format!("{} mA", rounded(amps * 1e3, 0)) }
+    if amps >= 1.0 { format!("{} A", rounded(amps, 2)) } else { format!("{} mA", rounded(amps * 1e3, if amps >= 0.01 { 0 } else { 2 })) }
+}
+
+pub(super) fn net_said(s: &State, net: &str) -> String {
+    s.pcb.as_ref().map_or_else(|| short_net(net), |pcb| net_named(pcb.board(), net))
+}
+
+pub(super) fn net_named(board: &Board, net: &str) -> String {
+    let joined = || {
+        let code = board.nets.iter().position(|name| name == net)?;
+        let parts: Vec<&str> = board.footprints.iter().filter(|footprint| footprint.pads.iter().any(|pad| usize::try_from(pad.net) == Ok(code))).map(|footprint| footprint.reference()).take(3).collect();
+        let (last, rest) = parts.split_last()?;
+        Some(if rest.is_empty() { format!("the net at {last}") } else { format!("the net joining {} and {last}", rest.join(", ")) })
+    };
+    net.contains("Net-(").then(joined).flatten().unwrap_or_else(|| short_net(net))
 }
 
 pub(super) fn line(said: String, c: &Colors) -> El {
@@ -59,7 +74,7 @@ pub(super) fn input(s: &State, key: String, label: String, placeholder: &str, wi
         .key(format!("xray-{key}"))
 }
 
-pub(super) fn question(s: &State, k: &Kit, c: &Colors, asked: String, key: String, source_key: String, unit: &str, enter: impl Fn(&mut State) + Clone + 'static) -> El {
+pub(super) fn question(s: &State, k: &Kit, c: &Colors, asked: String, key: String, source_key: String, now: &str, unit: &str, enter: impl Fn(&mut State) + Clone + 'static) -> El {
     let press = enter.clone();
     col()
         .gap(step::S1)
@@ -68,7 +83,7 @@ pub(super) fn question(s: &State, k: &Kit, c: &Colors, asked: String, key: Strin
             row()
                 .gap(step::S1H)
                 .items_center()
-                .child(input(s, key.clone(), asked, "", Some(AMOUNT_W), enter.clone(), c))
+                .child(input(s, key.clone(), asked, now, Some(AMOUNT_W), enter.clone(), c))
                 .child(text(unit.to_string()).font(ty::LABEL).color(c.ink))
                 .child(el().grow(1.0))
                 .child(plain_button(k, &format!("xray-use-{key}"), "Use", press)),
@@ -82,10 +97,6 @@ pub(super) fn state_line(c: &Colors, mark: El, said: &str) -> El {
 
 pub(super) fn hollow(c: &Colors) -> El {
     el().size(8.0, 8.0).border(1.25, c.ink_muted).rotate(std::f32::consts::FRAC_PI_4)
-}
-
-pub(super) fn solid(c: &Colors) -> El {
-    el().size(8.0, 8.0).radius(radius::FULL).fill(c.ink)
 }
 
 pub(super) fn warning(c: &Colors) -> El {
@@ -104,9 +115,10 @@ pub(super) fn unsure_supplies(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
     let mut out = Vec::new();
     for unsure in s.xray.base.iter().flat_map(|base| &base.setup.questions).filter(|question| !question.net.is_empty()).take(2) {
         let stated = s.pcb.as_ref().zip(s.xray.base.as_ref()).is_some_and(|(pcb, base)| has_supply(pcb.board(), &base.setup, &unsure.net));
-        let said = if stated { format!("X-ray does not know the voltage on {}.", short_net(&unsure.net)) } else { format!("X-ray does not know where the power on {} comes from.", short_net(&unsure.net)) };
+        let said = if stated { format!("X-ray does not know the voltage on {}.", net_said(s, &unsure.net)) } else { format!("X-ray does not know where the power on {} comes from.", net_said(s, &unsure.net)) };
+        let answer = if stated { "Give the voltage" } else { "Pick the source" };
         let key = format!("xray-unsure-{}", unsure.net);
-        out.push(col().key(key.clone()).gap(step::S2).child(state_line(c, hollow(c), &said)).child(row().child(plain_button(k, &format!("{key}-answer"), "Answer", |s| s.ask_supply()))));
+        out.push(col().key(key.clone()).gap(step::S2).child(state_line(c, hollow(c), &said)).child(row().child(plain_button(k, &format!("{key}-answer"), answer, |s| s.ask_supply()))));
     }
     out
 }

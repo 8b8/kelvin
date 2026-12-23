@@ -4,8 +4,9 @@ use rune::{Cursor, El, col, el, row, text};
 use super::super::{BOARD, State, View};
 use super::paint::ramp_at;
 use super::picture::{Unit, rounded};
-use super::results::piece_place;
-use super::solve::{Base, drop_of, pieces_of};
+use super::numbers::{percent_of, too_little};
+use super::results::{filter_of, piece_place};
+use super::solve::{Base, basis_amps, drop_of, pieces_of};
 use super::supply::Candidate;
 use crate::theme::{radius, space, step, text as ty};
 
@@ -15,6 +16,8 @@ const READ_LIFT: f32 = 34.0;
 const MOST_TAGS: usize = 6;
 const NEARLY_ALL: f64 = 0.95;
 const MARKS_APART_IU: f64 = 4e6;
+const OTHERS_APART_IU: f64 = 2e6;
+const MOST_OTHERS: usize = 2;
 
 fn apart(a: [i32; 2], b: [i32; 2]) -> f64 {
     (f64::from(a[0]) - f64::from(b[0])).hypot(f64::from(a[1]) - f64::from(b[1]))
@@ -53,7 +56,7 @@ fn mark(s: &State, key: &str, label: String, at: [i32; 2], below: bool) -> Vec<E
 }
 
 fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Vec<El> {
-    let label = format!("{} \u{b7} {}", candidate.part, super::panel::short_net(&candidate.net));
+    let label = format!("{} \u{b7} {}", candidate.part, super::panel::net_said(s, &candidate.net));
     let mut out = mark(s, &format!("xray-source-{index}"), label, candidate.at, !chosen && index % 2 == 1);
     if let Some(tag) = out.pop() {
         out.push(tag.cursor(Cursor::Pointer).on_press(move |s: &mut State| s.choose_supply(index)));
@@ -73,7 +76,7 @@ fn readout(s: &State) -> Option<El> {
     let said = match (picture.unit, s.xray.measured()) {
         (Unit::Celsius, _) => format!("{} on {layer}", picture.unit.say(value)),
         (_, true) => format!("{} lost, {net} on {layer}", picture.unit.say(value)),
-        (_, false) => format!("{} lost per 100 mA, {net} on {layer}", picture.unit.say(value)),
+        (_, false) => format!("{} lost at {}, {net} on {layer}", picture.unit.say(value), super::panel::current(basis_amps(s.xray.route()?))),
     };
     let swatch = ramp_at(&s.theme.c.appearance.ramp(), picture.share(patch, value));
     let body = row()
@@ -117,7 +120,25 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
         if let Some(at) = s.chip_place() {
             out.extend(mark(s, "xray-chip", route.part.clone(), at, false));
         }
-        if let Some(piece) = pieces_of(base, s.xray.selected).into_iter().next() {
+        let short = |at: &usize| base.report.measured && too_little(drop_of(&base.report, &base.report.paths[*at]), base.volts_of(&base.report.paths[*at].net));
+        let mut named: Vec<&str> = Vec::new();
+        let others: Vec<usize> = (0..base.report.paths.len()).filter(|at| *at != s.xray.selected).filter(short).filter(|&at| {
+            let part = base.report.paths[at].part.as_str();
+            let new = !named.contains(&part);
+            named.push(part);
+            new
+        }).take(MOST_OTHERS).collect();
+        for at in others {
+            let other = &base.report.paths[at];
+            let Some(place) = base.report.pins.iter().find(|pin| other.pins.contains(&pin.pin)).map(|pin| pin.at) else { continue };
+            if s.chip_place().is_none_or(|chip| apart(chip, place) > OTHERS_APART_IU) {
+                let percent = rounded(percent_of(drop_of(&base.report, other), base.volts_of(&other.net)), 1);
+                let too = if other.part == route.part { " too" } else { "" };
+                out.extend(mark(s, &format!("xray-other-{at}"), format!("{}{too}: {percent} % less", other.part), place, true));
+            }
+        }
+        let fine = base.report.measured && !(0..base.report.paths.len()).any(|at| short(&at));
+        if let Some(piece) = pieces_of(base, s.xray.selected).into_iter().next().filter(|piece| !(fine && filter_of(route, piece).is_some())) {
             let at = match (&piece.part, piece.ends) {
                 (Some(part), _) if *part != route.part => s.part_bounds(part).map(|[left, top, right, bottom]| [(left + right) / 2, (top + bottom) / 2]),
                 (None, Some([from, _])) if piece.amount < total_of(base, s.xray.selected) * NEARLY_ALL && [s.supply_place(), s.chip_place()].into_iter().flatten().all(|end| apart(end, from) > MARKS_APART_IU) => Some(from),
@@ -125,8 +146,11 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
             };
             if let Some(at) = at {
                 let lost = if base.report.measured { Unit::Millivolts.say(piece.amount) } else { format!("{} %", rounded(piece.amount / route.ohms * 100.0, 0)) };
-                let place = if piece.part.is_some() { piece_place(s, &piece) } else { "Most".to_string() };
-                let said = if piece.part.is_some() { format!("{place}: {lost} lost here") } else { format!("{lost} lost from here") };
+                let said = match &piece.part {
+                    Some(part) if filter_of(route, &piece).is_some() => format!("{part}, a filter: {lost} lost here"),
+                    Some(_) => format!("{}: {lost} lost here", piece_place(s, &piece)),
+                    None => format!("{lost} lost from here"),
+                };
                 out.extend(mark(s, "xray-piece", said, at, true));
             }
         }

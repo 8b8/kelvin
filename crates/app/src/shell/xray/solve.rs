@@ -86,11 +86,16 @@ fn ranked(report: &Report, supply_volts: &HashMap<String, f64>) -> (Vec<usize>, 
     (order, by_design)
 }
 
+fn only_a_contact(reference: &str) -> bool {
+    supply::names_a_connector(reference) || matches!(reference.trim_end_matches(|c: char| c.is_ascii_digit()), "TP" | "H")
+}
+
 fn hot_parts(board: &Board, thermal: &ThermalResult) -> Vec<Hot> {
     let columns = thermal.x_edges.len().saturating_sub(1);
     let mut found: Vec<Hot> = board
         .footprints
         .iter()
+        .filter(|footprint| !only_a_contact(footprint.reference()) && footprint.pads.iter().any(|pad| pad.net > 0))
         .filter_map(|footprint| {
             let area = footprint_bbox(board, footprint, false)?;
             let bounds = [area.left(), area.top(), area.right(), area.bottom()];
@@ -137,8 +142,12 @@ pub(super) fn base(board: &Board, schematic: &Schematic, stored: Option<&str>, s
     Ok(Base { xray, setup, report, volts, heat, first, supply_volts, hot, order, by_design, rejected })
 }
 
+pub(super) fn basis_amps(route: &Route) -> f64 {
+    route.limit_amps.filter(|amps| *amps > 0.0).unwrap_or(TEST_AMPS)
+}
+
 pub(super) fn chip(xray: &Xray, path: &Route, supply_volts: f64) -> Result<Arc<Picture>, Failure> {
-    let layers = xray.field(path, TEST_AMPS).map_err(Failure::from)?;
+    let layers = xray.field(path, basis_amps(path)).map_err(Failure::from)?;
     let picture = chip_picture(&DcResult { layers, ..DcResult::default() }, supply_volts);
     if picture.patches.is_empty() {
         return Err(Failure::Other(format!("No current can reach {} on {}: nothing joins it to a supply.", path.part, path.net)));

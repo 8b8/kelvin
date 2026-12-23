@@ -91,6 +91,7 @@ pub struct XrayState {
 struct Painted {
     scene: u64,
     picture: usize,
+    trail: usize,
     on_top: PcbLayerId,
     appearance: Appearance,
 }
@@ -400,7 +401,7 @@ impl State {
             .or_else(|| routes.iter().position(|route| nets.contains(&route.net.as_str())));
         match found {
             Some(index) if index != self.xray.selected => {
-                self.xray_select(index);
+                self.xray_pick(index);
                 true
             }
             _ => false,
@@ -490,16 +491,17 @@ impl State {
             self.xray_unpaint();
             return had;
         };
+        let trail = self.xray.path_picture().filter(|_| self.xray.measured() && !self.xray.heat && !picture.blank());
         let scene = &mut self.canvases[BOARD].scene;
         scene.dim_normal = true;
         scene.dim_override = Some(DIM_TO);
-        let wanted = Painted { scene: scene.id(), picture: Arc::as_ptr(&picture) as usize, on_top: PcbLayerId(self.doc.active_layer.0.into()), appearance: self.theme.c.appearance };
+        let wanted = Painted { scene: scene.id(), picture: Arc::as_ptr(&picture) as usize, trail: trail.as_ref().map_or(0, |trail| Arc::as_ptr(trail) as usize), on_top: PcbLayerId(self.doc.active_layer.0.into()), appearance: self.theme.c.appearance };
         if self.xray.painted_as == Some(wanted) {
             return false;
         }
         self.xray_unpaint();
         let ramp = wanted.appearance.ramp();
-        self.xray.painted = paint::paint(&mut self.canvases[BOARD].scene, &picture, &ramp, wanted.on_top);
+        self.xray.painted = paint::paint(&mut self.canvases[BOARD].scene, &picture, trail.as_deref(), &ramp, wanted.on_top);
         self.xray.painted_as = Some(wanted);
         true
     }
@@ -536,6 +538,9 @@ impl State {
             return false;
         };
         self.xray.frame = None;
+        if super::tools::gesture_active(self) {
+            return false;
+        }
         let (share, keep) = match want {
             Want::Path => (PATH_SHARE, PATH_KEEP),
             Want::Area(_) => (super::stage::GO_TO_SHARE, super::stage::GO_TO_KEEP),

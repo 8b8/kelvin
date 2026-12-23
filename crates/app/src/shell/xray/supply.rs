@@ -4,7 +4,7 @@ use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::xray::{Load, PinRef, Question, Schematic, Setup, Supply, guess_setup_with};
 
-use super::panel::short_net;
+use super::panel::{net_named, short_net};
 
 pub(super) const CHOSEN: &str = "chosen in X-ray";
 const GUESSED_AMPS: f64 = 0.01;
@@ -126,9 +126,9 @@ pub(super) fn has_supply(board: &Board, setup: &Setup, net: &str) -> bool {
 
 fn asked_about(board: &Board, question: &Question, voltage_only: bool) -> Vec<Candidate> {
     let why = if voltage_only {
-        format!("it feeds {}, and nothing states the voltage", short_net(&question.net))
+        format!("it feeds {}, and nothing states the voltage", net_named(board, &question.net))
     } else {
-        format!("it is on {}, and X-ray does not know what feeds that", short_net(&question.net))
+        format!("it is on {}, and X-ray does not know what feeds that", net_named(board, &question.net))
     };
     question
         .candidates
