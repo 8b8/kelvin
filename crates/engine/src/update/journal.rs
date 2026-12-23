@@ -157,11 +157,19 @@ pub(super) fn lock_within(work: &Work, limit: Duration) -> Result<Option<Guard>,
     }
 }
 
-pub(super) fn download_slot(work: &Work) -> Result<Option<File>, String> {
+pub(super) struct Held(pub File);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+pub(super) fn download_slot(work: &Work) -> Result<Option<Held>, String> {
     let path = work.0.join("download.lock");
     let file = open(&path).map_err(|error| named(&path, error))?;
     match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
+        Ok(()) => Ok(Some(Held(file))),
         Err(TryLockError::WouldBlock) => Ok(None),
         Err(TryLockError::Error(error)) => Err(named(&path, error)),
     }
