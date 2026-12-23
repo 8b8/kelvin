@@ -1744,3 +1744,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `contract_a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks`.
 - Outputs: the finished run has the same numbers. Only the plot during the run is missing with such a library; the library that KiCad 10 brings has both functions.
 - Decided: the orchestrator, 2026-12-23.
+
+## Lane 023-setplot (0.2.3)
+
+### A tuned value in a circuit that ngspice does not parse
+
+- Lane: 023-setplot
+- Reason class: crashes
+- KiCad source: `eeschema/sim/simulator_frame_ui.cpp` (`SIMULATOR_FRAME_UI::applyTuners`), with the commands of `sim_model_ideal.cpp:51`, `sim_model_source.cpp:180` and `sim_model_r_pot.cpp:52`
+- KiCad does: sends `alter @<device>=<value>` or `altermod @<device>[position]=<value>` for each tuner after the netlist is loaded, also when ngspice did not parse the circuit (an unknown model or an unknown analysis). ngspice 36 then ends the program with SIGSEGV. Measured with the library alone, with KiCad's commands; KiCad itself was not run with ngspice 36. ngspice 46, which KiCad 10.0.8 ships, prints `Error: no such device or model name <device>`.
+- Kelvin does: `Loaded::tune` (`crates/engine/src/sim/simulator/ngspice.rs`) asks ngspice for its state with `showmod` and `state`. When the circuit was not parsed, it writes that line to the log and does not send the command.
+- Why: on Linux Kelvin uses the ngspice of the distribution, and the crash loses unsaved work.
+- Test: `a_tuned_value_in_a_circuit_that_ngspice_does_not_parse_is_an_error_line_and_changes_a_parsed_circuit` (`crates/engine/src/sim/simulator/tests.rs`).
+- Outputs: the log has the line of ngspice 46 with every version. No value, file or order differs.
+- Decided: the orchestrator, 2026-12-23.

@@ -165,7 +165,19 @@ The first form of the owner test passed without the stop: its design had no boar
 
 ## Gates after review 2
 
-Seat `seat-app4`, logs `c10-gates.txt` and `c11-tests.txt`. GATES
+Seat `seat-app4`, logs `c10-gates.txt` and `c11-tests.txt`, before the last merge of `main`:
+
+| Gate | Result |
+| --- | --- |
+| `cargo check --workspace --all-targets` | 0 errors |
+| `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`; `agent-text`; `021-size-check.py` | 0 problems each; ok; 0 over |
+| engine `sim::` with the release tests | 55 of 55 |
+| cli `sim_worker`, `sim_worker_end` | 12 of 12, 1 of 1 |
+| kelvin-plugins, whole | 468 passed, 1 ignored |
+| ax `plugin` and `codemode` | 9 of 9 |
+| app `shell::attach` and `shell::plugins` with the release tests | 115 of 115 |
+
+MERGED
 
 ## Gates on the merged tree
 
