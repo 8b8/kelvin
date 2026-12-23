@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 pub const WORKER_IS_GONE_WITHIN: Duration = Duration::from_secs(10);
 
-pub struct WorkerWatch(Receiver<Instant>);
+pub struct WorkerWatch(pub Receiver<Instant>);
 
 fn watcher() -> Command {
     let own = std::process::id();
@@ -32,15 +32,11 @@ impl WorkerWatch {
         let (say, ended) = channel();
         std::thread::spawn(move || {
             if lines.next().and_then(Result::ok).as_deref() == Some("ended") {
-                drop(say.send(Instant::now()));
+                let _ = say.send(Instant::now());
             }
             drop(child.wait());
         });
         WorkerWatch(ended)
-    }
-
-    pub fn still_runs(&self) -> bool {
-        self.0.try_recv() == Err(std::sync::mpsc::TryRecvError::Empty)
     }
 
     pub fn ended_since(&self, asked: Instant) -> Duration {

@@ -378,8 +378,9 @@ fn a_chain_of_rebuilds_over_random_edits_answers_bit_for_bit_as_a_fresh_build_do
             _ => {}
         }
         let board = text(&nets);
-        chain = chain.rebuild(&board, &setup, &stop).unwrap();
-        reused += chain.factored.reused;
+        let next = chain.rebuild(&board, &setup, &stop).unwrap();
+        reused += next.factored.factors_shared_with(&chain.factored);
+        chain = next;
         carried += chain.unchanged_paths();
         assert!(answers(&chain) == answers(&Xray::build(&board, &setup, &stop).unwrap()), "step {step} differs from a fresh build");
     }

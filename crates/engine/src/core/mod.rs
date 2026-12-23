@@ -727,7 +727,7 @@ const EMPTY_DRAWING_SHEET_FILE: &str = "empty.kicad_wks";
 #[derive(Debug)]
 pub struct Engine {
     design: Design,
-    fill_memo_owner: Option<crate::pcb::zone_fill::FillMemoOwner>,
+    _fill_memo_owner: Option<crate::pcb::zone_fill::FillMemoOwner>,
     pub project: Option<Project>,
     route: route_steps::RouteSession,
     undo: Vec<Entry>,
@@ -851,7 +851,7 @@ impl Engine {
             ax_cache: Default::default(),
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
-            fill_memo_owner: None,
+            _fill_memo_owner: None,
             interrupt: None,
         }
     }

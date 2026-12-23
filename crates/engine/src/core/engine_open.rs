@@ -220,7 +220,7 @@ impl Engine {
             local_settings_moved,
             board_project_pending,
             load_errors,
-            fill_memo_owner,
+            _fill_memo_owner: fill_memo_owner,
             ..Engine::around(design)
         };
         engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));

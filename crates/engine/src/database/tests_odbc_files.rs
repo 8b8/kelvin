@@ -45,6 +45,7 @@ const ACCESS: FileDriver = FileDriver {
     close_quote: "`",
 };
 
+#[cfg(windows)]
 const EXCEL: FileDriver = FileDriver {
     name: "excel",
     driver: "Microsoft Excel Driver (*.xls, *.xlsx, *.xlsm, *.xlsb)",
