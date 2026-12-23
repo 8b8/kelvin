@@ -4,9 +4,7 @@
 
 use crate::geom::V2;
 use crate::geom::shape::FlipDirection;
-use crate::geom::util::ki_round;
 use crate::kiid::Kiid;
-use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::{LibItem, LibSymbol};
 use crate::sch::symbol_editor::pins::{self, PushedProperty};
 
@@ -14,6 +12,7 @@ use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::sch_create::point_iu;
+use super::super::sch_edit::nearest_half_grid;
 use super::super::CommandError;
 use super::{Edit, LIBRARY, SYMBOL, item_index, items};
 
@@ -156,17 +155,6 @@ fn selection(symbol: &LibSymbol, args: &Args) -> Result<(Vec<usize>, Vec<usize>)
         return Err(CommandError::argument("ids", "name at least one draw item or field".to_string()));
     }
     Ok((items, fields))
-}
-
-fn grid() -> i32 {
-    mils_to_iu(50.0)
-}
-
-fn nearest_half_grid(point: V2) -> V2 {
-    let size = f64::from(grid()) / 2.0;
-    let x = ki_round(f64::from(point.x) / size);
-    let y = ki_round(f64::from(point.y) / size);
-    V2::new(ki_round(f64::from(x) * size), ki_round(f64::from(y) * size))
 }
 
 fn lib_item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {

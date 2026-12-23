@@ -370,8 +370,17 @@ fn transfer_pin(args: &Args, pin: &mut Pin, unit_count: i32, body_style_count: i
     Ok(())
 }
 
+fn store_new_pin(commit: &mut Commit, mut edit: Edit, pin: Pin, synchronized: bool) {
+    if synchronized {
+        let images = pins::image_pins(&edit.symbol, &pin);
+        edit.symbol.items.extend(images.into_iter().map(LibItem::Pin));
+    }
+    edit.symbol.items.push(LibItem::Pin(pin));
+    edit.store(commit);
+}
+
 fn lib_pin_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let mut edit = Edit::open_drawing(commit, args)?;
+    let edit = Edit::open_drawing(commit, args)?;
     let synchronized = args.opt_bool("synchronized").unwrap_or_else(|| pins::synchronized_by_default(&edit.symbol));
     let mut pin = Pin::new();
     pin.uuid = new_id(args);
@@ -381,12 +390,7 @@ fn lib_pin_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if edit.symbol.items.iter().any(|item| item.uuid() == pin.uuid) {
         return Err(CommandError::DuplicateItem(pin.uuid));
     }
-    if synchronized {
-        let images = pins::image_pins(&edit.symbol, &pin);
-        edit.symbol.items.extend(images.into_iter().map(LibItem::Pin));
-    }
-    edit.symbol.items.push(LibItem::Pin(pin));
-    edit.store(commit);
+    store_new_pin(commit, edit, pin, synchronized);
     Ok(())
 }
 
@@ -410,7 +414,7 @@ fn lib_pin_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn lib_pin_repeat(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let mut edit = Edit::open_drawing(commit, args)?;
+    let edit = Edit::open_drawing(commit, args)?;
     let id = args.id("id");
     let index = item_index(&edit.symbol, id, "id")?;
     let LibItem::Pin(source) = &edit.symbol.items[index] else {
@@ -431,12 +435,7 @@ fn lib_pin_repeat(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     if let Some(number) = super::super::sch_repeat::increment_string(&pin.number, increment) {
         pin.set_number(&number);
     }
-    if synchronized {
-        let images = pins::image_pins(&edit.symbol, &pin);
-        edit.symbol.items.extend(images.into_iter().map(LibItem::Pin));
-    }
-    edit.symbol.items.push(LibItem::Pin(pin));
-    edit.store(commit);
+    store_new_pin(commit, edit, pin, synchronized);
     Ok(())
 }
 
