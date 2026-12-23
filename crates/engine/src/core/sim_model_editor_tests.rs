@@ -2,14 +2,14 @@ use serde_json::{Value, json};
 
 use crate::sch::screen::SchItem;
 
+use super::sheet_fixture_tests::{FONT, open_sheet};
 use super::{Call, Engine};
 
-const ROOT: &str = "dddddddd-0000-4000-8000-0000000000ff";
-const R1: &str = "dddddddd-0000-4000-8000-000000000001";
+pub(super) const ROOT: &str = "dddddddd-0000-4000-8000-0000000000ff";
+pub(super) const R1: &str = "dddddddd-0000-4000-8000-000000000001";
 const Q1: &str = "dddddddd-0000-4000-8000-000000000002";
-const FONT: &str = "(effects (font (size 1.27 1.27)))";
 
-fn lib_symbol(name: &str, prefix: &str, pins: usize) -> String {
+pub(super) fn lib_symbol(name: &str, prefix: &str, pins: usize) -> String {
     let pins: String = [(0.0, 3.81, 270), (0.0, -3.81, 90), (2.54, 0.0, 180)][..pins]
         .iter()
         .enumerate()
@@ -22,7 +22,7 @@ fn lib_symbol(name: &str, prefix: &str, pins: usize) -> String {
     )
 }
 
-fn symbol(lib: &str, id: &str, reference: &str, value: &str, x: f64, sim: &[(&str, &str)]) -> String {
+pub(super) fn symbol(lib: &str, id: &str, reference: &str, value: &str, x: f64, sim: &[(&str, &str)]) -> String {
     let sim: String = sim.iter().map(|(name, text)| format!("(property \"{name}\" \"{text}\" (at {x} 25.4 0) (hide yes) {FONT})")).collect();
     format!(
         "(symbol (lib_id \"Lib:{lib}\") (at {x} 25.4 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) \
@@ -38,20 +38,9 @@ fn engine(name: &str) -> (Engine, std::path::PathBuf) {
 
 fn engine_with_value(name: &str, r_value: &str) -> (Engine, std::path::PathBuf) {
     let dir = crate::test_ref::scratch(&format!("sim-model-editor-{name}"));
-    let file = dir.join("t.kicad_sch");
     let items = [symbol("R", R1, "R1", r_value, 25.4, &[]), symbol("Q", Q1, "Q1", "Q", 50.8, &[])];
-    std::fs::write(
-        &file,
-        format!(
-            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{ROOT}\") \
-             (paper \"A4\") (lib_symbols {} {}) {} (embedded_fonts no))\n",
-            lib_symbol("R", "R", 2),
-            lib_symbol("Q", "Q", 3),
-            items.join(" ")
-        ),
-    )
-    .unwrap();
-    (Engine::open(&file).unwrap(), dir)
+    let libs = [lib_symbol("R", "R", 2), lib_symbol("Q", "Q", 3)];
+    (open_sheet(&dir.join("t.kicad_sch"), ROOT, &libs.join(" "), &items.join(" ")), dir)
 }
 
 fn edit(engine: &Engine, id: &str, session: &Value, edit: Value) -> Value {
@@ -67,7 +56,7 @@ fn field(session: &Value, name: &str) -> Option<String> {
     session["fields"].as_array().unwrap().iter().find(|field| field["name"] == name).map(|field| field["text"].as_str().unwrap().to_string())
 }
 
-fn symbol_fields(engine: &Engine, id: &str) -> Vec<(String, String, bool)> {
+pub(super) fn symbol_fields(engine: &Engine, id: &str) -> Vec<(String, String, bool)> {
     let design = engine.design();
     let doc = design.documents()[0];
     design

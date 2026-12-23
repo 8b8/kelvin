@@ -4,7 +4,7 @@ use crate::sch::common::{Color, LineStyle, Stroke};
 use crate::sch::items::Table;
 use crate::sch::screen::SchItem;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, set_if_given};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::Item;
@@ -64,9 +64,7 @@ fn stroke_of(on: bool, width: Option<i64>, style: Option<&str>, color: Option<Co
         -1
     };
     stroke.style = style_of(style, current.style);
-    if let Some(color) = color {
-        stroke.color = color;
-    }
+    set_if_given(&mut stroke.color, color);
     Ok(stroke)
 }
 
