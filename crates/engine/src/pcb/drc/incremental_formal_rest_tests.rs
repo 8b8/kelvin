@@ -175,3 +175,23 @@ fn library_mismatch_findings_follow_the_footprint_that_changes() {
     all_updated("footprint mismatch", &steps);
     assert_eq!(codes(&steps, "LibFootprintMismatch"), [vec![vec![461]], vec![vec![461], vec![471]], vec![vec![471]]]);
 }
+
+#[test]
+#[ignore = "release: without a refill, the track named in a missing connection on one net does not depend on the tracks of another net that were there at the last check"]
+fn pins_a_bug_the_order_of_tied_clusters_follows_edits_of_another_net() {
+    let segment = |n: u32, from: (f64, f64), to: (f64, f64), layer: &str, net: u32| plain_track(n, from, to, net).replace("F.Cu", layer);
+    let items: String = (0..40)
+        .map(|n| {
+            let x = 95.0 + 2.0 * f64::from(n);
+            let filler = segment(600 + n, (x, 120.0), (x, 125.0), "F.Cu", 2);
+            if n % 4 != 0 {
+                return filler;
+            }
+            format!("{filler}{}{}", segment(500 + n, (x, 95.0), (x, 100.0), "F.Cu", 1), segment(540 + n, (x, 100.0), (x, 105.0), "B.Cu", 1))
+        })
+        .collect();
+    let path = synthetic("tied-clusters", &format!("{OUTLINE}{items}"));
+    let edits: Vec<Value> = (0..40).filter(|n| n % 4 != 0).map(|n| deletes(&item_id(600 + n))).collect();
+    let steps = agree_with("tied clusters", &path, &edits, Wanted { refill: false, ..wanted() });
+    all_updated("tied clusters", &steps);
+}
