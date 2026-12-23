@@ -43,6 +43,34 @@ fn names(paths: &[PathBuf]) -> String {
     }
 }
 
+impl State {
+    pub(in crate::shell) fn export_form(&mut self, spec: &'static ExportSpec, title: &'static str, missing: &'static str) -> Option<Form> {
+        let form = Form::of_export(self, spec);
+        if form.is_none() {
+            self.say(Kind::Refusal { near: None }, title, missing);
+        }
+        form
+    }
+
+    pub(in crate::shell) fn show_form(&mut self, form: Form) {
+        self.ui.palette_open = true;
+        self.palette.form = Some(form);
+    }
+
+    pub(in crate::shell) fn fill_form(&mut self, fill: impl FnOnce(&mut Form)) {
+        if let Some(form) = self.palette.form.as_mut() {
+            fill(form);
+        }
+        super::form::check(self);
+    }
+
+    pub(in crate::shell) fn open_export_form(&mut self, spec: &'static ExportSpec, title: &'static str, missing: &'static str) {
+        if let Some(form) = self.export_form(spec, title, missing) {
+            self.show_form(form);
+        }
+    }
+}
+
 impl Form {
     pub fn of_export(s: &State, spec: &'static ExportSpec) -> Option<Form> {
         let engine = s.engine.as_ref()?;
@@ -773,12 +801,11 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
         .caret(c.accent, c.accent_wash)
         .on_edit(edit_access(export_path))
         .on_input_change(|s: &mut State, _| {
-            if let Some(form) = s.palette.form.as_mut() {
+            s.fill_form(|form| {
                 if let Some(export) = form.export.as_mut() {
                     export.replace = false;
                 }
-            }
-            super::form::check(s);
+            });
         })
         .on_input_key(|s: &mut State, ev, tx| match ev.key {
             Key::Enter => {

@@ -152,6 +152,12 @@ pub struct JobOption {
     pub ticked: Option<Vec<bool>>,
 }
 
+impl JobOption {
+    pub fn new(arg: &'static str, values: Vec<String>, chosen: Option<usize>) -> JobOption {
+        JobOption { arg, values, chosen, follows: Vec::new(), ticked: None }
+    }
+}
+
 pub type Written = (Vec<String>, Vec<String>);
 
 pub type Task = Box<dyn FnOnce() -> Result<Written, String> + Send>;
@@ -196,6 +202,35 @@ pub struct JobSpec {
     pub extras: Option<&'static Extras>,
 }
 
+impl JobSpec {
+    pub const fn to_file(title: &'static str, name: &'static str, args: &'static [ArgDef], default_output: fn(&Engine) -> Option<String>, run: Runner) -> JobSpec {
+        JobSpec {
+            title,
+            name,
+            args,
+            output: "Output file",
+            output_note: "",
+            default_output,
+            notice: |_| None,
+            run,
+            opens: false,
+            report: "",
+            file: true,
+            options: |_| Vec::new(),
+            verb: "Export",
+            placeholder: "Path of the file to write",
+            preview: |_, _| Vec::new(),
+            suffix: |_| None,
+            asks_before_replacing: None,
+            extras: None,
+        }
+    }
+
+    pub const fn to_folder(title: &'static str, name: &'static str, args: &'static [ArgDef], default_output: fn(&Engine) -> Option<String>, run: Runner) -> JobSpec {
+        JobSpec { output: "Output folder", file: false, placeholder: "Path of the output folder", ..JobSpec::to_file(title, name, args, default_output, run) }
+    }
+}
+
 pub struct Extras {
     pub remember: fn(&Engine, &Value, &Path) -> Option<Call>,
     pub movable: &'static [&'static str],
@@ -203,15 +238,7 @@ pub struct Extras {
     pub risk: fn(&State) -> Option<String>,
 }
 
-pub fn no_preview(_: &Engine, _: &Value) -> Vec<String> {
-    Vec::new()
-}
-
 pub type Shown = fn(&Value, &str) -> bool;
-
-pub fn always(_: &Value, _: &str) -> bool {
-    true
-}
 
 pub struct ExportSpec {
     pub shown: Shown,
@@ -222,6 +249,10 @@ pub struct ExportSpec {
     pub about: &'static str,
     pub labels: &'static [(&'static str, &'static str)],
     pub choices: &'static [(&'static str, &'static [&'static str])],
+}
+
+impl ExportSpec {
+    pub const EMPTY: ExportSpec = ExportSpec { shown: |_, _| true, job: None, query: "", files: &[], initial: &[], about: "", labels: &[], choices: &[] };
 }
 
 fn friendly_label(name: &str) -> String {
@@ -652,7 +683,7 @@ impl Form {
                     }
                     Picker::Sheets(none) => {
                         field.pick_empty = none;
-                        let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref().map(|(_, board)| &**board));
+                        let board = s.board();
                         let names: std::collections::BTreeSet<_> = board.into_iter().flat_map(|board| board.footprints.iter().map(|footprint| footprint.sheetname.clone())).filter(|name| !name.is_empty()).collect();
                         field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
                     }
@@ -664,20 +695,20 @@ impl Form {
                     }
                     Picker::Groups(none) => {
                         field.pick_empty = none;
-                        let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref().map(|(_, board)| &**board));
+                        let board = s.board();
                         let names: std::collections::BTreeSet<_> = board.into_iter().flat_map(|board| board.groups.iter().map(|group| group.name.clone())).filter(|name| !name.is_empty()).collect();
                         field.picks = names.into_iter().map(|name| Pick { label: name.clone(), value: name, color: None }).collect();
                     }
                     Picker::Footprints(none) => {
                         field.pick_empty = none;
                         field.by_label = true;
-                        let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref().map(|(_, board)| &**board));
+                        let board = s.board();
                         let mut footprints: Vec<_> = board.into_iter().flat_map(|board| board.footprints.iter()).collect();
                         footprints.sort_by(|left, right| left.reference().cmp(right.reference()));
                         field.picks = footprints.into_iter().map(|footprint| Pick { label: format!("{}  {}", footprint.reference(), footprint.value()), value: footprint.uuid.to_string(), color: None }).collect();
                     }
                     Picker::References => {
-                        let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref().map(|(_, board)| &**board));
+                        let board = s.board();
                         let mut footprints: Vec<_> = board.into_iter().flat_map(|board| board.footprints.iter()).collect();
                         footprints.sort_by(|left, right| left.reference().cmp(right.reference()));
                         field.picks = footprints.into_iter().map(|footprint| Pick { label: format!("{}  {}", footprint.reference(), footprint.value()), value: footprint.reference().to_owned(), color: None }).collect();
