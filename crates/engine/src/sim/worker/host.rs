@@ -153,6 +153,9 @@ impl Worker {
     pub fn run_with(&self, request: &Request, mut gate: Gate, variables: &[(String, String)], limits: Limits, cancelled: &dyn Fn() -> bool) -> Result<Value, Stop> {
         let body = serde_json::to_vec(request).map_err(broken)?;
         let library = Ngspice::locate_with(None).map_err(|error| Stop::Broken(error.0))?;
+        if cancelled() {
+            return Err(Stop::Cancelled);
+        }
         let (done, answer) = channel();
         let (born, begun) = channel::<Child>();
         let (program, variables, name) = (self.program.clone(), variables.to_vec(), request.name.clone());

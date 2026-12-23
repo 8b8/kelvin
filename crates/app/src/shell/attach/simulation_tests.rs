@@ -246,9 +246,10 @@ fn the_stop_key_ends_a_waiting_script(script: &str) {
     rt.update(|s: &mut State, _| {
         let (door, _) = open_in(s, "stop-key", "sim-lowpass");
         s.manager.shown = false;
-        agent = Some(door(1, None));
+        agent = Some((door(1, None), door(2, None)));
     });
-    let answer = agent.as_ref().unwrap().call("execute", json!({ "code": script })).unwrap();
+    let (agent, other) = agent.unwrap();
+    let answer = agent.call("execute", json!({ "code": script })).unwrap();
     let until = Instant::now() + Duration::from_secs(3);
     while Instant::now() < until {
         rt.frame(1.0 / 60.0);
@@ -256,6 +257,9 @@ fn the_stop_key_ends_a_waiting_script(script: &str) {
     }
     let worker = WorkerWatch::of_the_running_worker();
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "the script waits for its simulation");
+    let refused = other.call("query", json!({ "name": "sim.run", "args": { "command": ".op" } })).unwrap();
+    rt.frame(1.0 / 60.0);
+    assert!(refused.try_recv().unwrap().unwrap_err().contains("unfinished edits"), "another agent's simulation does not see the draft of the script");
     let stop = crate::shell::edit_tail_tests::key_of(&rt.state, "kelvin.Agent.stop");
     let asked = Instant::now();
     rt.key(stop);

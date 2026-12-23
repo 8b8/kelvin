@@ -264,7 +264,8 @@ impl Session {
                         return Progress::Waiting;
                     }
                     if !self.prepared && (heavy || self.aside.is_some() || !self.state.simulates_apart(&op)) {
-                        if self.aside.is_none() {
+                        let spent = self.state.calls >= self.state.limits.calls || script.must_interrupt() || self.clock.must_interrupt();
+                        if self.aside.is_none() && !spent {
                             self.aside = check::aside(engine, &self.state, [script, self.clock.clone()], &op, &args);
                         }
                         if let Some(aside) = &self.aside {

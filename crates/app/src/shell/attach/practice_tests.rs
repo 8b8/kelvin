@@ -105,10 +105,14 @@ fn contract_stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next
         assert!(running.try_recv().is_err() && s.runs_plugin_for(1), "{why:?}: the test runs");
         match why {
             End::Stopped => {
-                let idle = door(2, None);
-                s.agent_events();
+                let done = door(2, None);
+                let summary = done.call("summary", json!({})).unwrap();
+                pumped(&mut s, |_| summary.try_recv().is_ok());
+                assert_eq!(s.shown_agent(), Some(2), "the finished call is the one shown");
+                crate::shell::agentbar::rest_an_idle_chat(&mut s);
                 s.stop_agent();
-                assert!(idle.call("summary", json!({})).is_ok(), "Stop ends the agent that is shown at work, not the one that came last");
+                assert!(s.agent_bar.warm.is_some(), "an idle chat is not what Stop ends while an agent works");
+                assert!(done.call("summary", json!({})).is_ok(), "an agent without a call in progress stays");
             }
             End::AiOff => assert!(crate::ai_switch::apply(&mut s, false)),
             _ => s.begin_tour().expect("the practice board opens"),

@@ -115,6 +115,10 @@ pub(super) fn unchanged_reply(revision: u64, description: String, named: Option<
 
 impl State {
     pub(super) fn agent_simulates(&mut self, session: u64, tool: &str, args: Value, reply: Answer) {
+        if self.native.running() {
+            let _ = reply.send(Err("a script is at work on the design, so this simulation would see its unfinished edits; try again when the script is done".to_owned()));
+            return;
+        }
         let aside = self.engine.as_ref().expect("admission needs the open project").aside();
         let name = query_of(tool, &args).filter(|_| tool != "query").map(|(name, _)| name.to_owned());
         self.agent_away(session, reply, move |_, stopped| match name {

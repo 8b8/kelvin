@@ -111,9 +111,8 @@ mod system {
     impl Process {
         fn stopped(&self) -> MutexGuard<'_, std::process::Child> {
             let mut child = self.child.lock().unwrap_or_else(PoisonError::into_inner);
-            match child.try_wait() {
-                Ok(Some(status)) => self.signal.store(status.signal().unwrap_or(0), Ordering::Relaxed),
-                _ => drop(unsafe { libc::kill(self.id as libc::pid_t, libc::SIGKILL) }),
+            if !matches!(child.try_wait(), Ok(Some(_))) {
+                unsafe { libc::kill(self.id as libc::pid_t, libc::SIGKILL) };
             }
             child
         }
@@ -123,8 +122,9 @@ mod system {
         }
 
         pub fn kill(&self) {
-            if let Err(error) = self.stopped().wait() {
-                eprintln!("kelvin: the simulation worker was not collected: {error}");
+            match self.stopped().wait() {
+                Ok(status) => self.signal.store(status.signal().unwrap_or(0), Ordering::Relaxed),
+                Err(error) => eprintln!("kelvin: the simulation worker was not collected: {error}"),
             }
         }
 

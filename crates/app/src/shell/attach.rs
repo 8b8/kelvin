@@ -340,13 +340,29 @@ impl State {
         self.answer_ended_tests() | proposing | dropped | (waited != self.agents.queued.len())
     }
 
+    pub(super) fn agents_at_work(&self) -> Option<Vec<u64>> {
+        let working = self.agents.owners.working();
+        (!working.is_empty() || self.agent_bar.running.is_some() || self.workspace.parked().any(|tab| tab.agent_bar.running.is_some())).then_some(working)
+    }
+
     pub(super) fn stop_agent(&mut self) {
-        if self.agent_bar.running.is_some() || self.agent_bar.warm.is_some() {
+        if let Some(working) = self.agents_at_work() {
+            self.retire_agents(|owner| working.contains(&owner.session), End::Stopped);
+            self.dismiss_agents(&working);
+            self.workspace.parked_mut().for_each(|tab| tab.dismiss_agents(&working));
+        } else if self.agent_bar.warm.is_some() {
             super::agentbar::stop(self);
-        } else if let Some(session) = self.agents.running.as_ref().map(|running| running.session).filter(|session| self.agents.serves(*session)).or_else(|| self.shown_agent()).or_else(|| self.agents.sessions.last().map(|last| last.0)) {
+        } else if let Some(session) = self.shown_agent().or_else(|| self.agents.sessions.last().map(|last| last.0)) {
             self.retire_agents(|owner| owner.session == session, End::Stopped);
             self.agent_left(session);
         }
+    }
+
+    fn dismiss_agents(&mut self, sessions: &[u64]) {
+        if self.agent_bar.running.is_some() || sessions.iter().any(|session| super::agentbar::serves_run(self, *session)) {
+            super::agentbar::stop(self);
+        }
+        sessions.iter().for_each(|session| self.agent_left(*session));
     }
 
     fn agent_left(&mut self, session: u64) {

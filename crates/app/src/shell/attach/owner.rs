@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SendError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -39,6 +40,7 @@ impl End {
 pub(crate) struct Ending {
     stop: Stopper,
     why: OnceLock<End>,
+    asked: AtomicBool,
 }
 
 impl Ending {
@@ -68,6 +70,7 @@ impl Answer {
     }
 
     pub(crate) fn send(&self, said: Said) -> Result<(), SendError<Said>> {
+        self.ending.asked.store(false, Ordering::Release);
         self.to.send(said)
     }
 
@@ -112,7 +115,7 @@ impl Owner {
         if let Some(refusal) = held.refusal {
             return Err(refusal);
         }
-        held.call = Arc::default();
+        held.call = Arc::new(Ending { asked: true.into(), ..Ending::default() });
         Ok(held.call.clone())
     }
 
@@ -122,6 +125,11 @@ impl Owner {
             held.refusal = Some(held.refusal.filter(|was| *was != End::Practice).unwrap_or(why));
         }
         held.call.end(why);
+    }
+
+    fn works(&self) -> bool {
+        let call = &locked(&self.held).call;
+        call.asked.load(Ordering::Acquire) && call.why().is_none() && Arc::strong_count(call) > 1
     }
 
     pub(super) fn dismissed(&self) -> bool {
@@ -158,6 +166,10 @@ impl Owners {
 
     pub(super) fn get(&self, session: u64) -> Option<Arc<Owner>> {
         locked(&self.0).owners.iter().find(|owner| owner.session == session).cloned()
+    }
+
+    pub(super) fn working(&self) -> Vec<u64> {
+        locked(&self.0).owners.iter().filter(|owner| owner.works()).map(|owner| owner.session).collect()
     }
 
     pub(crate) fn retire(&self, whom: impl Fn(&Owner) -> bool, why: End) {

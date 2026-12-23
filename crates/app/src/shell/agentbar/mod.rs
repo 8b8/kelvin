@@ -561,6 +561,13 @@ fn end_warm(s: &mut State) {
     }
 }
 
+#[cfg(test)]
+pub(super) fn rest_an_idle_chat(s: &mut State) {
+    let launch = agents::Launch { program: std::env::current_exe().unwrap(), args: vec!["--list".into()], env: std::env::vars().collect(), stdin: String::new(), files: Vec::new(), keep: None };
+    let process = Process::start(&launch, &std::env::temp_dir(), None).unwrap();
+    s.agent_bar.warm = Some(Warm { process, run: "idle".into(), sessions: Vec::new(), key: String::new(), project: PathBuf::new() });
+}
+
 pub fn stop(s: &mut State) {
     end_warm(s);
     let Some(mut running) = s.agent_bar.running.take() else { return };
