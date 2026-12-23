@@ -943,10 +943,6 @@ fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct NoArgs {}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct UndoArgs {
     #[serde(default)]
     redo: bool,

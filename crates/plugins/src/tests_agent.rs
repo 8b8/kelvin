@@ -32,6 +32,13 @@ pub(crate) fn go(engine: &mut Engine, source: &str) -> Outcome {
     run(engine, Script::agent(source, crate::Caller::User), Mode::Apply)
 }
 
+pub(crate) fn returned(outcome: &Outcome) -> Value {
+    match &outcome.result {
+        Ok(value) => value.clone().unwrap_or(Value::Null),
+        Err(failure) => panic!("{failure}"),
+    }
+}
+
 const TWO_CONNECTIONS: &str = r#"(kicad_pcb
 	(version 20260206)
 	(generator "pcbnew")
