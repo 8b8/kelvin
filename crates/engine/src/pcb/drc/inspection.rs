@@ -111,6 +111,15 @@ impl Inspector<'_> {
         constraint
     }
 
+    pub(super) fn report_rule(&self, lines: &mut Vec<String>, header: &str, ty: DrcConstraintType, shown: [ItemId; 2], items: [ItemId; 2], layer: Option<PcbLayerId>) -> Constraint {
+        self.report_header(lines, header, &shown, layer);
+        let constraint = self.eval(ty, Some(items[0]), Some(items[1]), layer.unwrap_or(UNDEFINED_LAYER), lines);
+        if self.compile_error {
+            self.report_compile_error(lines);
+        }
+        constraint
+    }
+
     fn error_page(&self, title: &str, header: &str, items: &[ItemId], layer: Option<PcbLayerId>) -> ReportPage {
         let mut page = ReportPage::new(title);
         self.report_header(&mut page.lines, header, items, layer);
@@ -120,7 +129,7 @@ impl Inspector<'_> {
         page
     }
 
-    fn report_min_clearance(&self, lines: &mut Vec<String>, constraint: &Constraint) {
+    pub(super) fn report_min_clearance(&self, lines: &mut Vec<String>, constraint: &Constraint) {
         lines.push(String::new());
         lines.push(format!("Resolved min clearance: {}.", self.string_from_value(constraint.value.min())));
     }
