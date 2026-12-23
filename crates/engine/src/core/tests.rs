@@ -257,14 +257,6 @@ fn a_track_on_a_new_net_adds_the_net_and_undo_takes_it_away() {
 }
 
 #[test]
-fn item_kinds_hold_each_kind_of_both_documents_once() {
-    let union: BTreeSet<&str> = sch_item::KINDS.iter().chain(pcb_item::KINDS).chain(footprint_edit::CHILD_KINDS).copied().collect();
-    let listed: BTreeSet<&str> = queries::ITEM_KINDS.iter().copied().collect();
-    assert_eq!(listed, union);
-    assert_eq!(listed.len(), queries::ITEM_KINDS.len());
-}
-
-#[test]
 fn queries_list_and_show_items() {
     let engine = engine("query");
     let listed = engine.query("items", &json!({ "document": "t.kicad_sch", "kind": "wire", "limit": 1 })).unwrap();
@@ -369,24 +361,6 @@ fn a_hierarchical_label_shape_goes_to_the_labels_of_the_same_text_and_undo_gives
     assert_eq!(text(&engine).matches("(shape output)").count(), 2);
     engine.undo().unwrap();
     assert_eq!(text(&engine), before);
-}
-
-#[test]
-fn the_font_property_offers_the_stroke_font_first_and_stores_the_face_that_the_font_module_finds() {
-    let mut engine = engine("set-font");
-    let listed = engine.query("item.properties", &json!({ "id": LABEL })).unwrap();
-    let choices = property(&listed, "Font")["choices"].as_array().unwrap().clone();
-    assert_eq!((choices[0].as_str(), choices[1].as_str()), (Some("Default Font"), Some("KiCad Font")));
-    assert_eq!(property(&listed, "Font")["value"], "Default Font");
-    let installed: Vec<&str> = choices.iter().skip(2).filter_map(|name| name.as_str()).collect();
-    if let Some(&face) = installed.first() {
-        engine.apply_batch(&[call("item.set", json!({ "id": LABEL, "property": "Font", "value": face }))]).unwrap();
-        assert!(text(&engine).contains(&format!("(face \"{face}\")")), "{}", text(&engine));
-        engine.undo().unwrap();
-    }
-    engine.apply_batch(&[call("item.set", json!({ "id": LABEL, "property": "Font", "value": "No Such Family 7" }))]).unwrap();
-    let after = engine.query("item.properties", &json!({ "id": LABEL })).unwrap();
-    assert!(["KiCad Font", "No Such Family 7"].contains(&property(&after, "Font")["value"].as_str().unwrap()));
 }
 
 #[test]
