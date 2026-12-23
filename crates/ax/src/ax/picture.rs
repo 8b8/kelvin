@@ -10,6 +10,7 @@ mod views;
 mod window;
 
 pub(super) use look::Look;
+pub use sheet::sheet_scene;
 use sheet::{SheetFrame, render_sheet, sheet_frame};
 use views::{Side, render_3d, render_library};
 use window::{Target, framed_sheet, mark_inside, not_attached, violation_mark};
@@ -469,7 +470,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         shown,
         side: args.side,
         numbers: args.focus.is_some() || finding_said.is_some(),
-        inputs: (!fresh).then(|| inputs_of(engine, board)),
+        inputs: (!fresh).then(|| kelvin_plugins::board_inputs(engine, board)),
         frame,
         size,
         lit,
@@ -634,17 +635,6 @@ fn scene_item(item: kelvin_engine::pcb::expr::item::ItemId) -> Option<ItemId> {
         Engine::FpDrawing { footprint, drawing } => ItemId::FpDrawing(footprint as usize, drawing as usize),
         _ => return None,
     })
-}
-
-fn inputs_of(engine: &Engine, board: &Board) -> Inputs {
-    match engine.design().connectivity() {
-        Some(connectivity) => Inputs::from_connectivity(board, connectivity),
-        None => {
-            let mut connected = board.clone();
-            let connectivity = ConnectivityData::build(&mut connected);
-            Inputs::from_connectivity(&connected, &connectivity)
-        }
-    }
 }
 
 fn view_options() -> ViewOptions {

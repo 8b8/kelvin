@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::{Preview, connect, disconnect, preview};
-pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views};
+pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views, sheet_scene};
 use picture::Look;
 use reply::trimmed;
 pub use query::simulation;
