@@ -5,11 +5,8 @@ crates/api/src/server.rs::request_bytes	no caller outside test code today; kept 
 crates/api/src/server.rs::response_message	no caller outside test code today; kept (the checks lane removes no code)
 crates/api/src/server.rs::response_status_code	no caller outside test code today; kept (the checks lane removes no code)
 crates/app/src/shell/plugins/watch.rs::allow_dead_code	1	the attribute covers scans(), kept for the plugin watch diagnostics
-crates/app/src/shell/send_input.rs::close_explorer_windows	desktop-session test driver helper, used by the ignored interactive tests
 crates/app/src/shell/send_input.rs::close_windows_titled_containing	desktop-session test driver helper, used by the ignored interactive tests
 crates/app/src/shell/send_input.rs::key_press	desktop-session test driver helper, used by the ignored interactive tests
-crates/app/src/shell/send_input.rs::wait_for_explorer_window	desktop-session test driver helper, used by the ignored interactive tests
-crates/app/src/shell/send_input.rs::wait_for_process_window_title	desktop-session test driver helper, used by the ignored interactive tests
 crates/app/src/shell/send_input.rs::wait_for_title_containing	desktop-session test driver helper, used by the ignored interactive tests
 crates/app/src/shell/send_input.rs::wait_for_window	desktop-session test driver helper, used by the ignored interactive tests
 crates/app/src/shell/test_keys.rs::event_of	no caller outside test code today; kept (the checks lane removes no code)
