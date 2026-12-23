@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::loopback::{LoopbackServer, parse_authorization_response};
 use super::pkce::{create_code_challenge, generate_code_verifier, generate_state};
 use super::session::OauthSession;
-use super::token_store::{MemorySecretBackend, OauthTokenSet, PlatformSecretBackend, SecretBackend, SecureTokenStore};
+use super::token_store::{MemorySecretBackend, OauthTokenSet, SecretBackend, SecureTokenStore};
 
 #[test]
 fn the_code_challenge_of_rfc_7636_matches() {

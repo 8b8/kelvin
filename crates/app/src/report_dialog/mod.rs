@@ -4,7 +4,7 @@ use rune::{Cursor, El, col, el, row, text};
 
 use crate::shell::State;
 use crate::shell::checks::inspect::{Block, blocks};
-use crate::shell::checks::{follow, report_block};
+use crate::shell::checks::report_block;
 use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{kit, radius, text as ty};
 

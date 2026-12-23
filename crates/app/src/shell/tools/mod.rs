@@ -95,7 +95,7 @@ use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
 use lifecycle::{cancel_variant, end_active, same_tool, take_over};
 pub(crate) use lifecycle::close_cards;
-use super::{BOARD, FOOTPRINT, State, View, keymap::Action};
+use super::{State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
 pub use draw::set_angle_snap_mode;
@@ -103,7 +103,7 @@ pub use sheet_draw::Kind as SheetDrawKind;
 pub use symbol_draw::Kind as SymbolDrawKind;
 pub use filter::Row;
 pub use grid::Anchor;
-pub use select::{Area, Lasso, Mode, Modifiers, Picked, lone_field as owner_of_field, select_poly};
+pub use select::{Area, Modifiers, Picked, lone_field as owner_of_field};
 pub use sheet::{SheetEditor, label_of as sheet_item_label};
 pub use symbol::SymbolEditor;
 
@@ -1122,7 +1122,6 @@ pub fn filter_rows_of_view(s: &State) -> &'static [filter::Row] {
     editor(s).filter_rows()
 }
 
-pub use filter::turn_off as turn_filter_off;
 
 pub use filter::toggle_filter;
 

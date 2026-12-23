@@ -1,7 +1,7 @@
 use kelvin_engine::core::{Call, Draft, DraftMark};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
-use rune::{Color, Key, KeyEvent, Mods, TextEdit, Tx, edit_access, row, text, text_input};
+use rune::{Color, Key, KeyEvent, TextEdit, Tx, edit_access, row, text, text_input};
 use serde_json::{Value, json};
 
 use super::super::chrome::{self, Cut, surface};

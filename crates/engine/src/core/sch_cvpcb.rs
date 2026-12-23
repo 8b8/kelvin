@@ -15,7 +15,7 @@ use crate::kiid::Kiid;
 use crate::library::LibraryKind;
 use crate::library::manager::LibraryManager;
 use crate::project::Project;
-use crate::sch::annotate::{Reference, SymbolFilter, sheet_symbols};
+use crate::sch::annotate::Reference;
 use crate::sch::cvpcb::associate::{Assignments, AutoMatch, Association, FilterOptions};
 use crate::sch::cvpcb::equ::build_equivalence_list;
 use crate::sch::cvpcb::footprints::{FootprintInfo, FootprintList, Guess};

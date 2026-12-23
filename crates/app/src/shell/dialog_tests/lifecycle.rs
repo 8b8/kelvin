@@ -1,7 +1,5 @@
 use serde_json::Value;
 
-use crate::test_ref::installed_pic as board;
-use crate::shell::View;
 
 fn stamp_companion(form: &mut crate::shell::palette::form::Form, name: &str) {
     if name != "footprint" {

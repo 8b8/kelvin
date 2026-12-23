@@ -238,7 +238,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[cfg(windows)]
     #[test]

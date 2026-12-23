@@ -89,7 +89,7 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
         let source_stem = source_project.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
         let original_project = fs::read_to_string(&source_project).ok().and_then(|text| kelvin_engine::project::project_file::ProjectFile::parse(&text).ok());
         let verdict = match (project, original_project) {
-            (Some(mut copied), Some(mut source)) => {
+            (Some(copied), Some(mut source)) => {
                 source.migrate();
                 source.complete_for_save(&source_stem);
                 source.set("meta.filename", serde_json::json!(format!("{source_stem}.kicad_pro")));

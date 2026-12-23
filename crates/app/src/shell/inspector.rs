@@ -19,7 +19,7 @@ use kelvin_engine::properties::Display;
 use kelvin_engine::properties::units::{get_text, message_text_from_value};
 use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, spacer, text, text_input};
 
-pub use edit::{Draft, Popup};
+pub use edit::Draft;
 pub use held::Held;
 pub use navigator::{navigator, navigator_room};
 pub(super) use members::breadcrumb;

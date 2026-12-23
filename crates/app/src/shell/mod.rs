@@ -262,15 +262,15 @@ use std::{collections::HashSet, path::PathBuf, sync::{OnceLock, mpsc::{Receiver,
 use kelvin_app::canvas::Canvas;
 use kelvin_engine::{core::{Call, Diff, DocId, Engine}, geom::V2, kiid::Kiid, threads::drop_later};
 use kelvin_engine::settings::{app_settings::default_grid_size_list, color4d::Color4d};
-use kelvin_engine::settings::common_settings::{CommonSettings, new_common_settings};
-use kelvin_engine::settings::eeschema_settings::{EeschemaSettings, new_eeschema_settings};
-use kelvin_engine::settings::footprint_editor_settings::{FootprintEditorSettings, new_footprint_editor_settings};
-use kelvin_engine::settings::pl_editor_settings::{PlEditorSettings, new_pl_editor_settings};
+use kelvin_engine::settings::common_settings::CommonSettings;
+use kelvin_engine::settings::eeschema_settings::EeschemaSettings;
+use kelvin_engine::settings::footprint_editor_settings::FootprintEditorSettings;
+use kelvin_engine::settings::pl_editor_settings::PlEditorSettings;
 use kelvin_engine::settings::gerbview_settings::new_gerbview_settings;
-use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settings};
+use kelvin_engine::settings::pcbnew_settings::PcbnewSettings;
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
 use kelvin_render::{Scene, pcb::{ViewOptions, Visibility}};
-use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker, col, color, el, icon, row, text};
+use rune::{Color, Cx, El, KeyEvent, LiveText, TextEdit, Tx, Waker, col, color, el, row};
 use serde_json::json;
 
 pub use model::LayerId;
@@ -287,7 +287,7 @@ use sheets::Sheets;
 use toasts::Toast;
 
 use crate::setup::setup_page;
-use crate::theme::{LayerPalette, Theme, motion, radius, schematic::sheet_colors, space, text as ty};
+use crate::theme::{LayerPalette, Theme, schematic::sheet_colors, space};
 
 pub const BOARD: usize = 0;
 pub const SHEET: usize = 1;

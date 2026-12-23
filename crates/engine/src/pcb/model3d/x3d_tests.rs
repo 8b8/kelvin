@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use super::PluginManager;
 use super::sg::Scene;
 use super::x3d::load_x3d;
 
