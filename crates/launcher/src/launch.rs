@@ -494,7 +494,7 @@ mod tests {
         assert!(layout::in_use(&layout::presence(&state, "0.2.1")), "the version is in use while its command runs");
         std::fs::write(&release, b"").unwrap();
         assert_eq!(runner.join().unwrap().unwrap(), 0);
-        assert!(!layout::in_use(&layout::presence(&state, "0.2.1")), "and is free when the command ends");
+        assert!(layout::tests::comes_free(&layout::presence(&state, "0.2.1")), "and is free when the command ends");
         let _ = std::fs::remove_dir_all(&setup.root);
     }
 
