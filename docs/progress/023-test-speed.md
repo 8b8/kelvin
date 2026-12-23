@@ -40,9 +40,36 @@ Cold, engine crate only, seat-ax, load 68 % falling to 41 %: `rustc` 451 s, of i
 
 - `xtask kicad-cli-check` fails on `tools/ax/attach-small/harness.py:23`; `xtask words` reports 4 problems (`rescue.rs:100`, `first_run/scenes.rs:200`, `attach/show_scenes.rs:42`, `viewer3d/look_bar.rs:17`). Both on this branch base (main `8eac33951e`).
 
-## Left (round 2)
+## Round 2 (cloud boxes)
 
-A. `affected`: run only what a change can break. B. Build time (jobs, warm round, fewer test programs). C. Engine crate split study. D. Slowest surviving tests.
+`affected` (`~/kelvin-build/affected.py`, outside the repo) picks the tests a change can break. On 8 past fix commits it picked the guarding test 8 of 8 times after two rules were added for the first 2 misses, and 5 of 5 on a holdout. It runs on the PC; it does not run on a box yet.
+
+### A. Full round in less wall time
+
+Scripts in `~/kelvin-build/box/next/`: `full-round.py --shard K/N` runs the tests whose name hashes to K in every program, `--prove` fails unless the shards together ran each listed test exactly once, `box-full <worktree> [box ...]` runs one shard per box. Source checks run on shard 0.
+
+| Round | Boxes | Wall |
+| --- | --- | --- |
+| Present `box-full` (orchestrator, warm) | 3 | 190 s |
+| One box | 1 | 583 s, 212 s of it tests |
+| New `box-full`, warm | 2 | 154 s, proof: 5193 tests ran exactly once |
+
+Per box in the 154 s run: build 17 s, tests 105 and 88 s. Programs inside a shard are bounded by the engine (82 s on 10 threads) and the app main program (65 s on 12), which run side by side. 3 boxes were not tried: only kelvin-lane-1 and -3 were mine.
+
+One box builds, others copy: not worth it. The 46 programs and `kelvin`, `xtask` are 9.9 GB, 1.8 GB packed; packing took 11 s and writing to the shared volume 18 s, against a 17 s warm build. It would win only against a cold build (218 to 347 s).
+
+The app main program takes 107 and 152 s alone on a box on this branch against 185 and 213 s on `8eac33951e`, with the same four tests failing on both (merged since).
+
+### B. Build after a one-line engine edit (16-core box)
+
+| Edit | `cargo test -p kelvin-engine --lib --no-run` |
+| --- | --- |
+| Line changed in place | 31 to 33 s |
+| Line added near the top of a file | 58 s |
+| Function added at the end | 32 s |
+| Line added, no debuginfo | 59 s |
+
+The 26 s extra of an added line is not debuginfo. Likely cause, not measured: every panic and `assert!` stores its line number, so each codegen unit with code below the line is built again. With `-Ztime-passes` on that case: 66 s, of which codegen 35 s. `cargo build --workspace --bins --tests` after an added line: 70 s; the app programs start only when the engine library's codegen ends at 42 s. The engine split (C) is the fix that would change these numbers.
 
 ## C. Splitting the engine crate (study, no code)
 
