@@ -63,3 +63,13 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - 2026-12-23 12:20: merged locally, not pushed yet: 023-preview-level (plugin preview scripts keep the caller's access level; in 0.2.2 the hole needs a plugin that the user trusted), the KiCad 11 edit proof with the CRLF fix, X-ray round 3 (Stop during the search for wider tracks), 023-setplot (ngspice 36 on Linux ended Kelvin on a circuit that it does not parse; also in 0.2.2).
 - 2026-12-23 12:20: gates. KiCad 11: engine suite 3385 passed, 0 failed, roundtrip 767/351 legacy/0 failed. Combined e3f662106f: check, eight source checks rc 0, ax and cli 513 passed, network-check 0 attempts, plugins 464 passed and 1 failed. App suite on 240b5970ec: 1526 passed, 2 failed.
 - 2026-12-23 12:20: the failures under load. Four autoroute tests passed their 120 s limit once; the group passes 15 of 15 in 18 s. `apply_then_review...` could not delete its scratch folder (Windows sharing violation), cleanup is no longer asserted. `restore_brings_back...` got the 30 s busy reply, second time seen, 7 of 7 repeats pass in about 2 s; reading the code shows no lost request, the cause is not proven. Plugin test `a_command_running_when_the_wall_passes...`: 300 ms limit under load, repeats running.
+
+## 23 December, 14:30
+
+- 8eac33951e pushed about 12:58 (engine 3388/0, GitHub checks passed).
+- Two lanes from 13:20 on Sonnet 5.6 medium: `023-test-speed` (seat-app5 and the MacBook) and `023-test-cull` (seat-eng). Briefs and measurements in `~/kelvin-build/023/tests/`.
+- Test speed: the app suite costs about 2,500 CPU-seconds with 12 or with 32 threads (383 s and 290 s wall on a loaded PC). On the MacBook with opt-level 1: 132 s wall, 11.5 minutes to build.
+- The full round of 030-check took 53 minutes (13:30 to 14:23); its test programs ran for about 16 of them. One engine test build of the cull lane took 10 min 24 s. So the speed lane now makes `~/kelvin-build/full-round` first (one build, programs side by side, same tests and counts) and measures the engine build.
+- Test cull: 33 removed in three commits, not merged. Sent back: the ignored speed measuring tools return, and the lane reads the tests added since v0.2.0 group by group, then the 200 slowest app tests.
+- `pc-sh` clears a seat's incremental cache only when its drive has under 16 GB free and the cache is over 5 GB.
+- 030-check: full round passed on ff9cc81f5f, which already contains main: engine 3409/0, app 1536/0, plugins 467/0, ax and cli 0 failed, network 0 attempts, source checks 0. Two resolve tests hit their 120 s limit when run alone first, then passed (79 s for both). To merge after its report.
