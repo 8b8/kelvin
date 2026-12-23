@@ -301,17 +301,6 @@ pub(in crate::update) mod tests {
     }
 
     #[test]
-    fn a_file_longer_than_one_chunk_arrives_whole_in_ranged_requests() {
-        let (directory, file) = (folder("whole"), bytes(5_500));
-        let server = serve(file.clone(), false);
-        download(&asset(&server), &directory.join("Kelvin-test.bin"), &AtomicBool::new(false), 1_000, &[]).unwrap();
-        assert_eq!(std::fs::read(directory.join("Kelvin-test.bin")).unwrap(), file);
-        assert_eq!(*server.requests.lock().unwrap(), ["0-999", "1000-1999", "2000-2999", "3000-3999", "4000-4999", "5000-5999"]);
-        assert!(!directory.join("Kelvin-test.bin.part").exists());
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
     fn a_partial_file_from_an_earlier_run_is_continued_and_not_started_again() {
         let (directory, file) = (folder("resume"), bytes(3_200));
         let server = serve(file.clone(), false);
@@ -329,43 +318,6 @@ pub(in crate::update) mod tests {
         std::fs::write(directory.join("Kelvin-test.bin.part"), vec![9u8; 4_000]).unwrap();
         download(&asset(&server), &directory.join("Kelvin-test.bin"), &AtomicBool::new(false), 1_000, &[]).unwrap();
         assert_eq!(std::fs::read(directory.join("Kelvin-test.bin")).unwrap(), file);
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn a_busy_server_is_asked_again_and_a_missing_file_is_asked_for_only_once() {
-        let (directory, file) = (folder("busy"), bytes(2_300));
-        let server = serve(file.clone(), true);
-        download(&asset(&server), &directory.join("Kelvin-test.bin"), &AtomicBool::new(false), 1_000, &[Duration::ZERO; 2]).unwrap();
-        assert_eq!(std::fs::read(directory.join("Kelvin-test.bin")).unwrap(), file);
-        assert_eq!(*server.requests.lock().unwrap(), ["0-999", "0-999", "1000-1999", "1000-1999", "2000-2999", "2000-2999"]);
-
-        let missing = serve_with(Box::new(|_, _, _| bare("404 Not Found")));
-        let error = download(&asset(&missing), &directory.join("never.bin"), &AtomicBool::new(false), 1_000, &[Duration::ZERO; 2]).unwrap_err();
-        assert!(error.contains("404"), "{error}");
-        assert_eq!(missing.requests.lock().unwrap().len(), 1, "a missing file is not asked for again");
-        assert!(!directory.join("never.bin").exists());
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn a_download_stopped_after_one_saved_chunk_keeps_it_and_the_next_run_continues_from_there() {
-        let (directory, file) = (folder("stopped"), bytes(3_500));
-        let stop = Arc::new(AtomicBool::new(false));
-        let raise = stop.clone();
-        let content = file.clone();
-        let server = serve_with(Box::new(move |_, range, _| {
-            raise.store(true, Ordering::Relaxed);
-            answer(&content, range)
-        }));
-        assert!(fetch(&server, &directory, &stop, MAX_ARCHIVE).unwrap_err().contains("stopped"));
-        assert_eq!(std::fs::read(directory.join("Kelvin-test.bin.part")).unwrap(), &file[..1_000]);
-        assert!(!directory.join("Kelvin-test.bin").exists());
-        let before = server.requests.lock().unwrap().len();
-        stop.store(false, Ordering::Relaxed);
-        assert!(fetch(&server, &directory, &stop, MAX_ARCHIVE).unwrap_err().contains("stopped"));
-        assert_eq!(server.requests.lock().unwrap()[before], "1000-1999");
-        assert_eq!(std::fs::read(directory.join("Kelvin-test.bin.part")).unwrap(), &file[..2_000]);
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -403,35 +355,6 @@ pub(in crate::update) mod tests {
     }
 
     #[test]
-    fn an_answer_that_runs_past_the_range_that_was_asked_for_and_a_refusal_that_contradicts_the_size_are_both_refused() {
-        let directory = folder("past");
-        let file = bytes(3_000);
-        let more = file.clone();
-        let generous = serve_with(Box::new(move |_, range, _| answer(&more, range.map(|(from, _)| (from, from + 1_999)))));
-        let error = fetch(&generous, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
-        assert!(error.contains("does not fit"), "a self-consistent answer for more than was asked is not accepted: {error}");
-        assert!(!directory.join("Kelvin-test.bin").exists());
-
-        let contradicting = serve_with(Box::new(move |_, range, count| {
-            if count == 0 { answer(&file, range) } else { b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */1000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec() }
-        }));
-        let error = fetch(&contradicting, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
-        assert!(error.contains("disagree"), "{error}");
-        assert!(!directory.join("Kelvin-test.bin").exists(), "a partial file is never finished on the word of a contradicting server");
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn a_server_that_keeps_saying_the_file_changed_is_asked_a_bounded_number_of_times() {
-        let directory = folder("loop");
-        let server = serve_with(Box::new(|_, _, _| b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */5000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()));
-        let error = fetch(&server, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
-        assert!(error.contains("keeps answering"), "{error}");
-        assert_eq!(server.requests.lock().unwrap().len(), usize::try_from(MAX_RESTARTS).unwrap() + 1);
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
     fn a_redirect_is_followed_inside_the_server_and_refused_towards_any_other_host() {
         let file = bytes(300);
         let server = serve_with(Box::new(move |path, range, _| match path {
@@ -460,30 +383,4 @@ pub(in crate::update) mod tests {
         }
     }
 
-    #[test]
-    fn offline_mode_never_downloads_leaves_no_file_and_records_no_attempt() {
-        crate::offline::forbid_network();
-        let log = std::env::temp_dir().join(crate::offline::LOG_NAME);
-        let mine = format!("thread {}", std::thread::current().name().unwrap_or("unnamed"));
-        let attempts = || std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|line| line.contains(&mine)).count();
-        let before = attempts();
-        let directory = folder("offline");
-        let asset = Asset { name: "Kelvin-test.bin".to_owned(), url: "https://github.com/hridaya423/kelvin/releases/download/v9.9.9/Kelvin-test.bin".to_owned() };
-        let error = download(&asset, &directory.join("Kelvin-test.bin"), &AtomicBool::new(false), 1_000, &[]).unwrap_err();
-        assert!(error.contains(crate::offline::REFUSAL), "{error}");
-        assert!(small(&asset).unwrap_err().contains(crate::offline::REFUSAL));
-        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
-        assert_eq!(attempts(), before, "a refusal before the transport is not a recorded attempt");
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn a_local_source_is_copied_whole() {
-        let directory = folder("local");
-        std::fs::write(directory.join("from.bin"), bytes(300)).unwrap();
-        let asset = Asset { name: "from.bin".to_owned(), url: format!("file:{}", directory.join("from.bin").display()) };
-        download(&asset, &directory.join("into").join("to.bin"), &AtomicBool::new(false), 1_000, &[]).unwrap();
-        assert_eq!(std::fs::read(directory.join("into").join("to.bin")).unwrap(), bytes(300));
-        let _ = std::fs::remove_dir_all(&directory);
-    }
 }

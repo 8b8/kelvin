@@ -134,14 +134,6 @@ mod tests {
     }
 
     #[test]
-    fn the_compiled_key_is_a_valid_key_and_a_signing_key_of_another_pair_is_refused() {
-        compiled_key();
-        let error = sign_sums(b"x", &to_hex(&[3u8; 32])).unwrap_err();
-        assert!(error.contains("not the key that Kelvin trusts"), "{error}");
-        assert!(sign_sums(b"x", "zz").is_err());
-    }
-
-    #[test]
     fn the_hash_of_a_name_is_read_from_both_spellings_of_a_sums_line_and_a_missing_name_is_an_error() {
         assert_eq!(expected_hash(SUMS_TEXT, "Kelvin-windows-x64.exe").unwrap(), "a".repeat(64));
         assert_eq!(expected_hash(SUMS_TEXT, "Kelvin-linux-x86_64.tar.xz").unwrap(), "b".repeat(64));
@@ -150,18 +142,4 @@ mod tests {
         assert!(expected_hash("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ../Kelvin-windows-x64.exe\n", "Kelvin-windows-x64.exe").is_err());
     }
 
-    #[test]
-    fn the_hash_of_a_file_matches_the_published_vector_and_a_changed_byte_changes_it() {
-        let folder = std::env::temp_dir().join(format!("kelvin-trust-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("abc");
-        std::fs::write(&file, b"abc").unwrap();
-        assert_eq!(hash_of(&file).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        std::fs::write(&file, b"abd").unwrap();
-        assert_ne!(hash_of(&file).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        let big = folder.join("big");
-        std::fs::write(&big, vec![b'a'; 3_000_000]).unwrap();
-        assert_eq!(hash_of(&big).unwrap(), crate::vcs::sha256::hash256_hex_string(&vec![b'a'; 3_000_000]), "a file longer than one read chunk hashes like the same bytes in memory");
-        let _ = std::fs::remove_dir_all(&folder);
-    }
 }

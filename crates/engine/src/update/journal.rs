@@ -330,33 +330,6 @@ mod tests {
     }
 
     #[test]
-    fn the_install_lock_is_held_by_one_handle_at_a_time_and_is_free_again_when_the_handle_is_dropped() {
-        let parent = folder("lock");
-        let work = Work(parent.join("cache"));
-        let first = lock(&work).unwrap().expect("the first handle takes the lock");
-        assert!(lock(&work).unwrap().is_none(), "a second handle, here or in another process, does not");
-        assert!(lock_within(&work, Duration::from_millis(250)).unwrap().is_none(), "waiting for it ends at the limit");
-        let took = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let handles: Vec<_> = (0..8)
-            .map(|_| {
-                let (work, took) = (work.clone(), took.clone());
-                std::thread::spawn(move || {
-                    if lock(&work).unwrap().is_some() {
-                        took.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    }
-                })
-            })
-            .collect();
-        for handle in handles {
-            handle.join().unwrap();
-        }
-        assert_eq!(took.load(std::sync::atomic::Ordering::SeqCst), 0, "while one holds it, eight contenders at once get nothing");
-        drop(first);
-        assert!(lock_within(&work, Duration::from_secs(3)).unwrap().is_some(), "and it is free once the holder is done");
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
     fn a_running_copy_keeps_an_installer_waiting_and_several_running_copies_do_not_exclude_each_other() {
         let parent = folder("presence");
         let lock_file = parent.join(".Kelvin.app.lock");

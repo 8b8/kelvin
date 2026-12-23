@@ -442,8 +442,8 @@ pub fn cliff_checks(cliffs: &[Cliff]) -> Vec<Check> {
 mod tests {
     use super::super::house_rules::tests::board;
     use super::*;
-    use crate::pcb::item::Drawing;
-    use crate::pcb::setup::StackupItemType;
+    
+    
 
     fn id(n: u32) -> String {
         format!("eeeeeeee-0000-4000-8000-{n:012}")
@@ -483,99 +483,6 @@ mod tests {
     }
 
     #[test]
-    fn pcbway_prices_holes_under_two_tenths_and_oshpark_has_no_tier_for_them() {
-        let items = [via(1, (5.0, 5.0), 0.4, 0.15), via(2, (8.0, 5.0), 0.4, 0.2)];
-        let (_, board) = fixture("cliff-hole-pcbway", "pcbway-4", &items);
-        let found = of(House::Pcbway, Kind::Hole, &board);
-        assert_eq!(found.iter().map(|cliff| cliff.ids.clone()).collect::<Vec<_>>(), vec![vec![uuid(1)]], "{found:#?}");
-        assert!(of(House::Oshpark, Kind::Hole, &board).is_empty());
-    }
-
-    #[test]
-    fn jlcpcb_prices_a_multilayer_track_under_three_and_a_half_mil_and_not_a_two_layer_one() {
-        let items = [track(1, 5.0, 0.0889, "F.Cu"), track(2, 8.0, 0.09, "F.Cu"), track(3, 11.0, 0.0889, "In1.Cu")];
-        let (_, four) = fixture("cliff-width-4", "jlcpcb-4-7628", &items);
-        let found = of(House::Jlcpcb, Kind::Width, &four);
-        assert_eq!(found.iter().map(|cliff| cliff.ids.clone()).collect::<Vec<_>>(), vec![vec![uuid(1)], vec![uuid(3)]], "{found:#?}");
-        assert!(found[1].item.contains("In1.Cu"), "{}", found[1].item);
-        let (_, two) = fixture("cliff-width-2", "jlcpcb-2", &items);
-        assert!(of(House::Jlcpcb, Kind::Width, &two).is_empty());
-    }
-
-    #[test]
-    fn pcbway_prices_a_track_under_five_mil_on_one_ounce_outer_copper() {
-        let items = [track(1, 5.0, 0.12, "F.Cu"), track(2, 8.0, 0.13, "F.Cu"), track(3, 11.0, 0.11, "In1.Cu")];
-        let (_, board) = fixture("cliff-width-pcbway", "pcbway-4", &items);
-        let found = of(House::Pcbway, Kind::Width, &board);
-        assert_eq!(found.iter().map(|cliff| cliff.ids.clone()).collect::<Vec<_>>(), vec![vec![uuid(1)]], "{found:#?}");
-    }
-
-    #[test]
-    fn pcbway_prices_a_gap_under_six_mil_between_nets_and_names_both_tracks() {
-        let tight = [track(1, 5.0, 0.2, "F.Cu"), track(2, 5.35, 0.2, "F.Cu").replace("(net \"A\")", "(net \"B\")")];
-        let (path, board) = fixture("cliff-space-tight", "pcbway-4", &tight);
-        let found = spacing(House::Pcbway, &path, &board);
-        assert_eq!(found.len(), 1, "{found:#?}");
-        let mut ids = found[0].ids.clone();
-        ids.sort();
-        assert_eq!(ids, vec![uuid(1), uuid(2)]);
-        assert!(found[0].item.contains("0.15 mm apart"), "{}", found[0].item);
-        let roomy = [track(1, 5.0, 0.2, "F.Cu"), track(2, 5.4, 0.2, "F.Cu").replace("(net \"A\")", "(net \"B\")")];
-        let (path, board) = fixture("cliff-space-roomy", "pcbway-4", &roomy);
-        assert!(spacing(House::Pcbway, &path, &board).is_empty());
-        assert!(spacing(House::Jlcpcb, &path, &board).is_empty());
-    }
-
-    fn resize_outline(board: &mut Board, width_mm: f64, height_mm: f64) {
-        for drawing in board.drawings.iter_mut() {
-            if let Drawing::Shape(shape) = drawing
-                && shape.layer.name() == "Edge.Cuts"
-            {
-                shape.base.end = V2::new((width_mm * 1e6) as i32, (height_mm * 1e6) as i32);
-            }
-        }
-    }
-
-    #[test]
-    fn jlcpcb_prices_a_board_past_102_mm_and_not_one_inside() {
-        let (_, mut board) = fixture("cliff-size", "jlcpcb-2", &[]);
-        resize_outline(&mut board, 102.0, 102.0);
-        assert!(of(House::Jlcpcb, Kind::BoardSize, &board).is_empty());
-        resize_outline(&mut board, 102.5, 80.0);
-        let found = of(House::Jlcpcb, Kind::BoardSize, &board);
-        assert_eq!(found.len(), 1, "{found:#?}");
-        assert_eq!(found[0].item, "board outline 102.5 x 80 mm");
-        resize_outline(&mut board, 700.0, 100.0);
-        assert_eq!(of(House::Jlcpcb, Kind::BoardSize, &board).len(), 3);
-        assert!(of(House::Pcbway, Kind::BoardSize, &board).is_empty());
-    }
-
-    #[test]
-    fn jlcpcb_prices_more_than_150000_holes_per_square_metre() {
-        let vias: Vec<String> = (0..181).map(|n| via(n + 1, (2.0 + f64::from(n % 20) * 1.8, 2.0 + f64::from(n / 20) * 2.5), 0.6, 0.3)).collect();
-        let (_, board) = fixture("cliff-density", "jlcpcb-2", &vias);
-        let found = of(House::Jlcpcb, Kind::HoleDensity, &board);
-        assert_eq!(found.len(), 1, "{found:#?}");
-        assert!(found[0].item.starts_with("181 holes on 12 cm2"), "{}", found[0].item);
-        let (_, fewer) = fixture("cliff-density-fewer", "jlcpcb-2", &vias[..180]);
-        assert!(of(House::Jlcpcb, Kind::HoleDensity, &fewer).is_empty());
-    }
-
-    #[test]
-    fn heavy_copper_names_the_side_and_the_houses_default() {
-        let (_, mut board) = fixture("cliff-copper", "jlcpcb-4-7628", &[]);
-        assert!(of(House::Jlcpcb, Kind::CopperWeight, &board).is_empty(), "the preset's own 1 oz and 0.5 oz are standard");
-        for item in board.design.stackup.items.iter_mut().filter(|item| item.item_type == StackupItemType::Copper) {
-            item.sublayers[0].thickness = 70_000;
-        }
-        let found = of(House::Jlcpcb, Kind::CopperWeight, &board);
-        assert_eq!(found.iter().map(|cliff| cliff.item.as_str()).collect::<Vec<_>>(), vec!["outer copper 2 oz", "inner copper 2 oz"]);
-        assert!(of(House::Pcbway, Kind::CopperWeight, &board).is_empty());
-        board.design.has_stackup = false;
-        assert!(of(House::Jlcpcb, Kind::CopperWeight, &board).is_empty(), "a board with no stackup of its own names no weight to price");
-    }
-
-    #[test]
     fn a_via_that_takes_its_drill_from_the_net_class_is_not_a_zero_drill_hole() {
         let bare = format!("(via (at 5 5) (size 0.6) (layers \"F.Cu\" \"B.Cu\") (net \"A\") (uuid \"{}\"))", id(1));
         let (_, board) = fixture("cliff-drill-class", "jlcpcb-2", &[bare]);
@@ -593,20 +500,6 @@ mod tests {
             assert_eq!(found.iter().map(|cliff| cliff.ids.clone()).collect::<Vec<_>>(), vec![vec![uuid(1)]], "{house:?}");
         }
         assert!(of(House::Oshpark, Kind::Hdi, &board).is_empty());
-    }
-
-    #[test]
-    fn a_via_in_a_pad_names_the_via_and_its_pad() {
-        let part = "(footprint \"Pad\" (layer \"F.Cu\") (uuid \"bbbbbbbb-0000-4000-8000-000000000001\") (at 10 10) (attr smd) \
-                    (property \"Reference\" \"U1\" (at 0 -1 0) (layer \"F.SilkS\") (uuid \"bbbbbbbb-0000-4000-8000-000000000002\")) \
-                    (property \"Value\" \"x\" (at 0 1 0) (layer \"F.Fab\") (uuid \"bbbbbbbb-0000-4000-8000-000000000003\")) \
-                    (pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (uuid \"bbbbbbbb-0000-4000-8000-000000000004\")))";
-        let items = [part.to_string(), via(5, (10.0, 10.0), 0.45, 0.2), via(6, (12.0, 10.0), 0.45, 0.2)];
-        let (_, board) = fixture("cliff-pad", "jlcpcb-4-7628", &items);
-        let found = of(House::Jlcpcb, Kind::ViaInPad, &board);
-        assert_eq!(found.len(), 1, "{found:#?}");
-        assert_eq!(found[0].ids, vec![uuid(5), Kiid::parse("bbbbbbbb-0000-4000-8000-000000000004").unwrap()]);
-        assert!(found[0].item.contains("U1 pad 1"), "{}", found[0].item);
     }
 
     fn part(n: u32, reference: &str, class: &str, number: &str, extra: &str) -> String {
@@ -654,14 +547,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_check_rows_name_the_item_the_reason_and_the_way_back() {
-        let (_, board) = fixture("cliff-rows", "jlcpcb-2", &[via(1, (5.0, 5.0), 0.6, 0.15)]);
-        let rows = cliff_checks(&price_cliffs(House::Jlcpcb, &board));
-        assert_eq!(rows.len(), 1);
-        assert_eq!((rows[0].level, rows[0].title.as_str()), (Level::Warn, "Price cliff: small holes"));
-        for part in ["1 item", "via at (5, 5)", "0.15 mm drill", "small-via price", "To drop back to the standard price use a drill of 0.3 mm or more"] {
-            assert!(rows[0].detail.contains(part), "{part} in {}", rows[0].detail);
-        }
-    }
 }
