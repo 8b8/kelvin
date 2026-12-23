@@ -224,6 +224,7 @@ mod pcb_multichannel_sheet;
 mod pcb_cleanup_tracks;
 mod zone_merge;
 mod xray_widen;
+pub use xray_widen::{Widened, XrayWidenInput};
 #[cfg(test)]
 mod xray_widen_tests;
 mod pcb_optimize_tracks;

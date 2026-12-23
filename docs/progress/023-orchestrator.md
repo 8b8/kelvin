@@ -29,6 +29,13 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - Proof: the full suite, the source checks, roundtrip, drc-compare and the other KiCad comparisons give the same result before and after. Report lines, tests, build time and binary size before and after.
 - The orchestrator decides what goes and reviews it, without a separate reviewer lane.
 
+## After the cleanup: speed of the Rust code (owner, 2026-12-23: "top 99th percentile level rust engineering. use every single trick in the book")
+
+- Found on 2026-12-23: the release profile has the default settings (16 codegen units, no cross-crate LTO, no PGO); no explicit SIMD; std hash maps at about 1,080 places against 40 with FxHash; no inline small vectors. mimalloc was measured before: -27 % CPU in the parallel phase, +200 to 650 MB peak, not adopted (`docs/progress/perf-pf-open.md`).
+- Step 1, when the PC is quiet and before the 0.2.3 build is frozen: compare builds with fat LTO, 1 codegen unit, then PGO. Measure time, peak memory, program size and build time on the scoreboard boards. Outputs must be byte-identical.
+- Step 2, on branch `023-speed` from the cleaned main: profile the slowest user actions, then fix by measured share: allocation, hashing, data layout, then SIMD with a run-time CPU check.
+- A change stays only when it is measured faster, or lower in memory, on a quiet machine, with no output or behaviour difference and no memory growth. No blanket rewrite.
+
 ## Log
 
 - 2026-12-22 22:50: four 030 lanes were first resumed as children of the roadmap thread; stopped, committed, and restarted here.
@@ -53,3 +60,6 @@ The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc i
 - 2026-12-23 10:40: security review 2 of 023-attach-sim (GPT-6.3 Astra xhigh, 8200024be9): DO NOT MERGE. The preview script of a plugin test ignores the caller's access level and the worker (the level part is in 0.2.2 as well); a plugin test outlives its agent; a queued call can start after its agent left; the documents promise more than the limits give. Report: ~/kelvin-build/023/attach-review/review-2.md. Fixes: 023-preview-level first and alone, then 023-setplot (ngspice 36 on Linux ends Kelvin after a run without a plot, in 0.2.2 as well), then the rest on 023-attach-sim, then review 3.
 - 2026-12-23 10:40: 023-drc-rest measured in release, edits alternating: only the solder mask reuse helps (Jetson silk edit 0.83 to 0.65 s); silk, footprint and parity reuse are removed; the ratsnest fix stays.
 - 2026-12-23 10:40: MacBook disk was at 2.3 GB free; old temp folders of three other projects deleted with the owner's yes, 23 GB free.
+- 2026-12-23 12:20: merged locally, not pushed yet: 023-preview-level (plugin preview scripts keep the caller's access level; in 0.2.2 the hole needs a plugin that the user trusted), the KiCad 11 edit proof with the CRLF fix, X-ray round 3 (Stop during the search for wider tracks), 023-setplot (ngspice 36 on Linux ended Kelvin on a circuit that it does not parse; also in 0.2.2).
+- 2026-12-23 12:20: gates. KiCad 11: engine suite 3385 passed, 0 failed, roundtrip 767/351 legacy/0 failed. Combined e3f662106f: check, eight source checks rc 0, ax and cli 513 passed, network-check 0 attempts, plugins 464 passed and 1 failed. App suite on 240b5970ec: 1526 passed, 2 failed.
+- 2026-12-23 12:20: the failures under load. Four autoroute tests passed their 120 s limit once; the group passes 15 of 15 in 18 s. `apply_then_review...` could not delete its scratch folder (Windows sharing violation), cleanup is no longer asserted. `restore_brings_back...` got the 30 s busy reply, second time seen, 7 of 7 repeats pass in about 2 s; reading the code shows no lost request, the cause is not proven. Plugin test `a_command_running_when_the_wall_passes...`: 300 ms limit under load, repeats running.
