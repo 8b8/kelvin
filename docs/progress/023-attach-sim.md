@@ -60,6 +60,31 @@ Not separable: `child.stop()` in `Running::drop`. The thread after it drops the 
 
 A test copies the design folder (at most 200 MB) in one step; a stop in that step takes effect after it.
 
+## Review 3: one owner for each connection (design, 2026-12-23)
+
+Review: `~/kelvin-build/023/attach-review/review-3.md` (of eae4c8db01). Cause: the level and the stop of a call lived in the state of a tab, which only the window's poll brings up to date.
+
+Types, in `crates/app/src/shell/attach/owner.rs`:
+
+- `Owners`: one list for each listener, shared (`Arc`) by its socket threads and every tab. The socket thread enters its `Owner` before it posts the greeting and takes it out itself at the disconnect.
+- `Owner`: the session, the level from the hello, the run id, why it takes no more calls (`refusal`), and the current call. The protocol allows one call at a time for each connection, so one place holds "the stop handle of each call".
+- `Ending`: the stop handle of one call: a `Stopper` (which the script clock, the plugin runner and the worker's wait loop read) and the reason. The first reason stays.
+- `Answer`: the reply channel of a call together with its `Ending`. Each function that got the reply gets both, so no path can lose the stop.
+
+Who sets what:
+
+| Event | Set by | Effect |
+| --- | --- | --- |
+| cancel | socket thread | ends the current call, queued or running |
+| disconnect | socket thread | ends the call, takes the owner out; its level is gone and a late call is refused |
+| Stop, AI off, tour, project forgotten | `Owners::retire`, one function | ends the call; the first three also refuse the next calls |
+
+Two places where the code asks for something else than the brief: an owner that is retired by the tour takes calls again after it (else each agent would have to connect again), and a project that is closed ends the calls but keeps the connection, as the sentence "run it again" in its answer says.
+
+What reads it: `agent_call` before it begins, `agent_away`, the script clock, `Runner::going`, the worker's loop. `settle_ended` answers what waits in a tab (queue, proposal, test). It runs at each poll and at once after `retire`.
+
+What goes: `Event::Cancel`, `Agents::{cancelled, running_session, project, denied, stopped_runs, levels}`, `forget_cancel`, `stop_running`, `agent_cancel`, `Token::{turned_away, refusing}`, `practice.rs`, the default level of an unknown session, the greeting in the queue of a busy tab.
+
 ## The tests that this branch adds
 
 Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch added 38 tests: app 8, cli 13, engine 14, plugins 3. It adds 24 now. Read each row as: "without this test, <the fault> reaches a user and nothing else catches it". The names stand without `contract_`.
