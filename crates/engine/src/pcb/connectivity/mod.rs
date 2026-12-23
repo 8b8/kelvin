@@ -504,8 +504,7 @@ impl ConnectivityData {
 
     pub fn connected_items_clean(&self, board: &Board, item: ItemRef, ignore_nets: bool, exclude_zones: bool) -> Vec<ItemRef> {
         let (mode, net) = connected_items_search(board, item, ignore_nets);
-        let clusters = self.algo.search_clean_clusters(board, mode, exclude_zones, net);
-        self.items_of_clusters_holding(&clusters, item)
+        self.algo.clean_cluster_parents(item, mode, exclude_zones, net)
     }
 
     fn items_of_clusters_holding(&self, clusters: &[CnCluster], item: ItemRef) -> Vec<ItemRef> {
