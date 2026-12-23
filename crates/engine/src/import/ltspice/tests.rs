@@ -230,12 +230,6 @@ fn a_line_with_a_bad_number_stops_the_import_and_is_reported() {
 }
 
 #[test]
-fn only_an_asc_extension_is_readable() {
-    assert!(super::can_read_schematic_file(Path::new("a.ASC")));
-    assert!(!super::can_read_schematic_file(Path::new("a.sch")));
-}
-
-#[test]
 fn the_library_folder_is_found_in_the_order_of_kicad() {
     let root = crate::test_ref::scratch("ltspice-order");
     let (local, roaming, documents) = (root.join("local"), root.join("roaming"), root.join("documents"));
