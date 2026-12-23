@@ -185,7 +185,7 @@ impl State {
         self.xray.stop.stop();
         self.xray_unpaint();
         let restore = !self.xray.checks_were_open;
-        self.xray = XrayState::default();
+        *self.xray = XrayState::default();
         if restore && dock::checks_open(self) {
             dock::toggle_checks(self);
         }
