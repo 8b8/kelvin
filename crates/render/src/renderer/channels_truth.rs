@@ -36,14 +36,7 @@ impl Side {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kelvin channels") });
         self.renderer.render_layers(device, queue, &mut encoder, scene, camera, size);
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("kelvin channels"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+            let mut pass = color_pass(&mut encoder, "kelvin channels", &view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), None);
             let target = CompositeTarget { format: wgpu::TextureFormat::Rgba8Unorm, linear: false, size: [size.0, size.1] };
             self.renderer.composite(device, queue, &mut pass, target, [0.0, 0.0, size.0 as f32, size.1 as f32]);
         }

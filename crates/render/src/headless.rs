@@ -1,5 +1,5 @@
 use crate::camera::Camera;
-use crate::renderer::{CompositeTarget, Renderer};
+use crate::renderer::{CompositeTarget, Renderer, color_pass};
 use crate::scene::Scene;
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -138,19 +138,7 @@ fn draw_frames(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Render
         }
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kelvin png") });
         renderer.render_layers(device, queue, &mut encoder, scene, camera, size);
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("kelvin png"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut pass = color_pass(&mut encoder, "kelvin png", &view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), None);
         let placed = CompositeTarget { format: TARGET_FORMAT, linear: false, size: [size.0, size.1] };
         renderer.composite(device, queue, &mut pass, placed, [0.0, 0.0, size.0 as f32, size.1 as f32]);
         drop(pass);
@@ -231,19 +219,7 @@ pub fn render_timings(scene: &mut Scene, frames: &[(Camera, (u32, u32))], split:
                 encoder.write_timestamp(&queries, 2);
             }
             {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("kelvin timing"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
+                let mut pass = color_pass(&mut encoder, "kelvin timing", &view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), None);
                 let target = CompositeTarget { format: TARGET_FORMAT, linear: false, size: [size.0, size.1] };
                 renderer.composite(&device, &queue, &mut pass, target, [0.0, 0.0, size.0 as f32, size.1 as f32]);
             }
