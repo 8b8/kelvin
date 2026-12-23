@@ -36,8 +36,12 @@ const ZONES: &str = r#"(kicad_pcb
 "#;
 
 pub(crate) fn engine(name: &str) -> Engine {
+    opened(name, BOARD)
+}
+
+pub(crate) fn opened(name: &str, board: &str) -> Engine {
     let file = crate::testing::scratch(name).join("t.kicad_pcb");
-    std::fs::write(&file, BOARD).unwrap();
+    std::fs::write(&file, board).unwrap();
     Engine::open(&file).unwrap()
 }
 

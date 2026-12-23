@@ -1,8 +1,8 @@
-use std::path::PathBuf;
 
 use kelvin_engine::core::Engine;
 use serde_json::{Value, json};
 
+use crate::tests::{error, value};
 use crate::{Mode, Outcome, Script, run};
 
 pub(crate) const BOARD: &str = r#"(kicad_pcb
@@ -25,28 +25,11 @@ pub(crate) const BOARD: &str = r#"(kicad_pcb
 "#;
 
 pub(crate) fn engine(name: &str) -> Engine {
-    let dir = crate::testing::scratch(name);
-    let file: PathBuf = dir.join("t.kicad_pcb");
-    std::fs::write(&file, BOARD).unwrap();
-    Engine::open(&file).unwrap()
+    crate::tests::opened(name, BOARD)
 }
 
 pub(crate) fn go(engine: &mut Engine, source: &str) -> Outcome {
     run(engine, Script::agent(source, crate::Caller::User), Mode::Apply)
-}
-
-fn value(outcome: Outcome) -> Value {
-    match outcome.result {
-        Ok(value) => value.unwrap_or(Value::Null),
-        Err(failure) => panic!("{failure}"),
-    }
-}
-
-fn error(outcome: Outcome) -> String {
-    match outcome.result {
-        Ok(value) => panic!("the script succeeded with {value:?}"),
-        Err(failure) => failure.to_string(),
-    }
 }
 
 const TWO_CONNECTIONS: &str = r#"(kicad_pcb

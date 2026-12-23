@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 use super::*;
+use super::scene::Scene;
+use crate::sch::hierarchy::SheetPath;
 
 mod agent;
 mod identities;
@@ -139,16 +141,22 @@ fn a_reference_edit_on_a_shared_sheet_acts_on_the_named_instance() {
     assert!(refused.cause.contains("page number"), "{refused:?}");
 }
 
-#[test]
-fn a_reference_edit_on_shared_sheets_with_one_page_number_acts_on_the_named_instance() {
+fn path_of(engine: &Engine, reference: &str) -> SheetPath {
+    let sheet = engine.ax().names().symbols(reference).unwrap()[0].sheet;
+    engine.design().schematic.as_ref().unwrap().hierarchy[sheet].clone()
+}
+
+fn two_sheets_on_one_page() -> (Engine, SheetPath, SheetPath) {
     let mut engine = Engine::open(&whole_project("complex_hierarchy")).unwrap();
-    let path_of = |engine: &Engine, reference: &str| {
-        let sheet = engine.ax().names().symbols(reference).unwrap()[0].sheet;
-        engine.design().schematic.as_ref().unwrap().hierarchy[sheet].clone()
-    };
     let (first, second) = (path_of(&engine, "R201"), path_of(&engine, "R301"));
     let sheet_symbol = second.path.0.last().unwrap().to_string();
     engine.apply_batch(&[Call { command: "sheet.set_page_number".into(), args: serde_json::json!({ "id": sheet_symbol, "page": first.page_number }) }]).unwrap();
+    (engine, first, second)
+}
+
+#[test]
+fn a_reference_edit_on_shared_sheets_with_one_page_number_acts_on_the_named_instance() {
+    let (mut engine, first, second) = two_sheets_on_one_page();
     assert_eq!(path_of(&engine, "R301").page_number, first.page_number, "both instances are on one page number");
     let reply = renamed(&mut engine, serde_json::json!({ "id": "R301", "field": "Reference", "text": "R399" })).unwrap();
     let listed: Vec<&str> = reply.items.iter().map(|changed| changed.item.as_str()).collect();
@@ -165,14 +173,7 @@ fn a_reference_edit_on_shared_sheets_with_one_page_number_acts_on_the_named_inst
 
 #[test]
 fn every_schematic_command_with_a_page_refuses_a_page_number_two_sheets_share() {
-    let mut engine = Engine::open(&whole_project("complex_hierarchy")).unwrap();
-    let path_of = |engine: &Engine, reference: &str| {
-        let sheet = engine.ax().names().symbols(reference).unwrap()[0].sheet;
-        engine.design().schematic.as_ref().unwrap().hierarchy[sheet].clone()
-    };
-    let (first, second) = (path_of(&engine, "R201"), path_of(&engine, "R301"));
-    let sheet_symbol = second.path.0.last().unwrap().to_string();
-    engine.apply_batch(&[Call { command: "sheet.set_page_number".into(), args: serde_json::json!({ "id": sheet_symbol, "page": first.page_number }) }]).unwrap();
+    let (mut engine, first, second) = two_sheets_on_one_page();
     let clear = |page: String| Call { command: "annotation.clear".into(), args: serde_json::json!({ "scope": "sheet", "document": "ampli_ht.kicad_sch", "page": page, "recursive": false }) };
     let refused = format!("{:?}", engine.apply_batch(&[clear(first.page_number.clone())]).unwrap_err());
     assert!(refused.contains(&first.path.as_string()) && refused.contains(&second.path.as_string()), "{refused}");
@@ -193,7 +194,7 @@ fn every_schematic_command_with_a_page_refuses_a_page_number_two_sheets_share() 
 
 type Marker = (&'static str, i32, i32, Vec<crate::kiid::Kiid>, String);
 
-fn markers(scene: &super::scene::Scene) -> Vec<Marker> {
+fn markers(scene: &Scene) -> Vec<Marker> {
     let mut markers: Vec<Marker> = scene.global.iter().chain(&scene.local).map(|found| (found.code, found.position.x, found.position.y, found.uuids.clone(), found.detail.clone())).collect();
     markers.sort();
     markers
@@ -238,8 +239,7 @@ fn any_via(engine: &Engine) -> Option<String> {
     Some(format!("id:{}", via.uuid()))
 }
 
-fn step_equals_full(engine: &mut Engine, base: &super::scene::Scene, about: &str, calls: Option<serde_json::Value>) -> super::scene::Scene {
-    use super::scene::Scene;
+fn step_equals_full(engine: &mut Engine, base: &Scene, about: &str, calls: Option<serde_json::Value>) -> Scene {
     match calls {
         Some(calls) => edited(engine, calls),
         None => {
@@ -257,7 +257,6 @@ fn step_equals_full(engine: &mut Engine, base: &super::scene::Scene, about: &str
 }
 
 fn updated_equals_full(project: &str, stem: &str, parts: [&str; 2]) {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied(project, stem)).unwrap();
     let mut base = Scene::of(engine.ax().scene_input().unwrap(), None);
     let track = near_track(&engine, parts[0], 0);
@@ -280,7 +279,7 @@ fn nm(mm: f64) -> i32 {
     (mm * 1e6).round() as i32
 }
 
-fn marks(scene: &super::scene::Scene, code: &str, at: [f64; 2]) -> bool {
+fn marks(scene: &Scene, code: &str, at: [f64; 2]) -> bool {
     markers(scene).iter().any(|marker| marker.0 == code && (marker.1, marker.2) == (nm(at[0]), nm(at[1])))
 }
 
@@ -297,7 +296,6 @@ const P102: [f64; 2] = [158.75, 135.89];
 #[test]
 #[ignore = "release: Updated scene keeps hole_to_hole marker on the unmoved hole after via add and delete"]
 fn an_updated_scene_follows_a_hole_error_marked_on_the_hole_that_did_not_move() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let base = Scene::of(engine.ax().scene_input().unwrap(), None);
     let at = [P102[0] + 2.5, P102[1]];
@@ -312,7 +310,6 @@ fn an_updated_scene_follows_a_hole_error_marked_on_the_hole_that_did_not_move() 
 
 #[test]
 fn an_updated_scene_follows_a_courtyard_error_marked_on_the_hole_it_covers() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let base = Scene::of(engine.ax().scene_input().unwrap(), None);
     let moved = serde_json::json!([{ "command": "item.move", "args": { "ids": ["P101"], "dx": 87.88, "dy": 0.0 } }]);
@@ -325,7 +322,6 @@ fn an_updated_scene_follows_a_courtyard_error_marked_on_the_hole_it_covers() {
 
 #[test]
 fn an_updated_scene_follows_a_net_that_reaches_along_a_netless_chain() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let (start, bend, end) = ([123.19, 131.88], [123.19, 126.0], [123.19, 120.93]);
     let chain = serde_json::json!([
@@ -365,7 +361,6 @@ fn misnetted(engine: &Engine, track: crate::kiid::Kiid, net: i32) -> super::scen
 
 #[test]
 fn a_reused_and_an_updated_scene_follow_a_track_that_connectivity_renets() {
-    use super::scene::Scene;
     use crate::pcb::track::BoardTrack;
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let start = Scene::of(engine.ax().scene_input().unwrap(), None);
@@ -391,7 +386,6 @@ fn a_reused_and_an_updated_scene_follow_a_track_that_connectivity_renets() {
 #[test]
 #[ignore = "release: Moving U1 sharing pad uuids with U2 keeps U2 clearance error"]
 fn a_scene_after_a_move_keeps_the_errors_of_a_part_that_shares_its_uuids() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied_from("qa/data/pcbnew/issue8629", "issue8629", "qa-issue8629")).unwrap();
     let at = [153.2, 97.0];
     edited(&mut engine, serde_json::json!([{ "command": "board.add_via", "args": { "at": at, "allow_drc_violations": true, "diameter": 0.6, "drill": 0.3 } }]));
@@ -428,7 +422,6 @@ fn a_check_names_the_part_whose_pad_shares_a_uuid_where_the_error_is_and_edits_b
 #[test]
 #[ignore = "release: Keepout error marked at far zone anchor survives an unrelated move in the updated scene"]
 fn an_updated_scene_keeps_a_keepout_error_marked_at_the_zone_far_from_the_keepout() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("royalblue54L_feather", "RoyalBlue54L-Feather")).unwrap();
     let anchor = [118.06, 91.53];
     edited(&mut engine, serde_json::json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": -1.239, "dy": -1.032 } }]));
@@ -441,7 +434,6 @@ fn an_updated_scene_keeps_a_keepout_error_marked_at_the_zone_far_from_the_keepou
 
 #[test]
 fn a_scene_after_the_last_zone_is_deleted_drops_the_zone_from_its_caches() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let base = Scene::of(engine.ax().scene_input().unwrap(), None);
     let last = format!("id:{}", engine.ax().board().unwrap().zones.last().expect("pic_programmer has zones").uuid);
@@ -453,7 +445,6 @@ fn a_scene_after_the_last_zone_is_deleted_drops_the_zone_from_its_caches() {
 
 #[test]
 fn a_board_without_an_outline_is_named_by_one_id_in_every_scene_of_a_session() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&qa("component_classes")).unwrap();
     let outline = |scene: &Scene| -> Vec<(i32, i32, Vec<crate::kiid::Kiid>)> { scene.global.iter().chain(&scene.local).filter(|found| found.code == "invalid_outline").map(|found| (found.position.x, found.position.y, found.uuids.clone())).collect() };
     let spots = |scene: &Scene| -> Vec<(i32, i32)> { outline(scene).into_iter().map(|(x, y, _)| (x, y)).collect() };
@@ -473,7 +464,7 @@ fn a_board_without_an_outline_is_named_by_one_id_in_every_scene_of_a_session() {
 
 #[test]
 fn a_scene_built_in_the_background_does_not_replace_one_that_a_check_stored_meanwhile() {
-    use super::scene::{Scene, State};
+    use super::scene::State;
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let scene = std::sync::Arc::new(Scene::of(engine.ax().scene_input().unwrap(), None));
     let slots = std::sync::Arc::default();
@@ -489,7 +480,7 @@ fn a_scene_built_in_the_background_does_not_replace_one_that_a_check_stored_mean
 
 #[test]
 fn a_preview_that_takes_the_revision_back_replaces_the_newer_built_scene() {
-    use super::scene::{Scene, State};
+    use super::scene::State;
     let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let scene = std::sync::Arc::new(Scene::of(engine.ax().scene_input().unwrap(), None));
     let slots = std::sync::Arc::default();
@@ -502,7 +493,6 @@ fn a_preview_that_takes_the_revision_back_replaces_the_newer_built_scene() {
 #[test]
 #[ignore = "release: Silk pairs and layer trees carried over many moves on a corpus board; long incremental walk"]
 fn an_updated_scene_carries_the_silk_pairs_and_layer_trees_of_unchanged_items_and_equals_a_full_one() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("complex_hierarchy", "complex_hierarchy")).unwrap();
     let is_silk = |found: &&super::check::Found| found.code == "silk_overlap" || found.code == "silk_over_copper";
     let mut base = Scene::of(engine.ax().scene_input().unwrap(), None);
@@ -541,7 +531,6 @@ fn an_updated_scene_equals_a_full_one() {
 
 #[test]
 fn an_updated_scene_checks_again_the_items_that_its_own_net_update_moved_to_another_net() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied_from("qa/data/pcbnew/issue23550", "issue23550", "qa-issue23550")).unwrap();
     let steps = serde_json::json!([
         [{ "command": "item.move", "args": { "ids": ["id:bcb0a3ef-105a-4bff-817d-e550b26f9f58"], "dx": -0.571, "dy": 0.855 } }],
@@ -590,7 +579,6 @@ fn an_edit_warns_of_a_via_that_a_zone_gave_another_net_though_no_call_named_it()
 #[test]
 #[ignore = "release: Pad pairing reaches across the whole board in updated scenes on three qa boards"]
 fn an_updated_scene_pairs_pads_as_far_as_the_whole_board_reaches() {
-    use super::scene::Scene;
     let without_outline = |scene: &Scene| {
         let mut found = markers(scene);
         found.retain(|marker| marker.0 != "invalid_outline");
@@ -820,7 +808,6 @@ fn a_check_inside_a_draft_that_is_applied_stays_the_report_of_the_applied_design
 
 #[test]
 fn a_scene_built_inside_a_draft_is_not_served_for_the_committed_design() {
-    use super::scene::Scene;
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let area = || CheckArgs { parts: vec!["U1".to_owned(), "U2".to_owned()], per_rule: Some(usize::MAX), ..CheckArgs::default() };
     let before = checked(&engine, area());
