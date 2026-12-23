@@ -32,7 +32,7 @@ fn toasts(s: &State) -> Vec<String> {
 }
 
 fn set_field(s: &mut State, reference: &str, field: &str, value: &str) {
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": [{ "reference": reference, "field": field, "value": value }] }) });
+    s.run_command("symbol.set_fields", json!({ "edits": [{ "reference": reference, "field": field, "value": value }] }));
 }
 
 fn fp_dnp(s: &State, reference: &str) -> bool {
@@ -89,7 +89,7 @@ fn recheck_b2_cancel_in_save_changes_then_save_does_not_overwrite_silently() {
 fn recheck_b2_cancel_with_only_board_work_then_edit_the_sheet_and_save() {
     let (mut s, a, _b) = shared_pair("cancel2");
     let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
-    s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
+    s.run_command("item.delete", json!({ "ids": [id.to_string()] }));
     assert!(activate(&mut s, 0));
     set_field(&mut s, "C201", "Value", "from-A");
     assert!(s.save_now());
@@ -111,17 +111,17 @@ fn recheck_i3_legacy_footprint_id_hides_a_real_dnp_change() {
     let mut s = State::blank();
     open_here(&mut s, &copy_demo("pic_programmer", "legacy"));
     let r1 = s.doc.components.iter().find(|component| component.reference == "R1").unwrap().symbols[0].id;
-    s.engine_call(Call { command: "item.set_attribute".into(), args: json!({ "ids": [r1.to_string()], "attribute": "dnp", "value": true }) });
-    s.engine_call(Call { command: sync::COMMAND.into(), args: json!({}) });
+    s.run_command("item.set_attribute", json!({ "ids": [r1.to_string()], "attribute": "dnp", "value": true }));
+    s.run_command(sync::COMMAND, json!({}));
     assert!(fp_dnp(&s, "R1"), "the board's R1 took Do not place from its symbol");
     let item = s.engine.as_ref().unwrap().design().pcb().footprints.iter().find(|fp| fp.reference() == "R1").unwrap().fpid.item.clone();
     set_field(&mut s, "R1", "Footprint", &item);
-    s.engine_call(Call { command: "item.set_attribute".into(), args: json!({ "ids": [r1.to_string()], "attribute": "dnp", "value": false }) });
+    s.run_command("item.set_attribute", json!({ "ids": [r1.to_string()], "attribute": "dnp", "value": false }));
     let options = json!({ "replace_footprints": false });
     let answer = s.engine.as_ref().unwrap().update_check().run(&options).unwrap();
     let checked = sync::changes_of(&answer);
     let before = fp_dnp(&s, "R1");
-    s.engine_call(Call { command: sync::COMMAND.into(), args: options.clone() });
+    s.run_command(sync::COMMAND, options.clone());
     let after = fp_dnp(&s, "R1");
     let shown_rows: usize = checked.changes.iter().filter(|c| !matches!(c.kind, sync::Kind::Refused | sync::Kind::Warning)).map(sync::Change::count).sum();
     assert!(before == after || shown_rows > 0, "the badge hid a real Do-not-place change: the update removes R1's DNP, yet the check shows nothing pending");
@@ -143,7 +143,7 @@ fn recheck_i3_locked_footprint_under_default_options_settles_and_paste_goes_thro
         sync::poll(&mut s, t);
     }
     let _before = fp_dnp(&s, "P1");
-    s.engine_call(Call { command: sync::COMMAND.into(), args: json!({}) });
+    s.run_command(sync::COMMAND, json!({}));
     s.ui.view = View::Schematic;
     s.workspace.circuit = None;
     let page = s.engine.as_ref().unwrap().design().schematic().screens[0].file.to_string_lossy().into_owned();

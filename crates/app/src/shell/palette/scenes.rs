@@ -2,7 +2,6 @@ use rune::TextEdit;
 
 use super::super::keymap::Action;
 use super::super::{State, select_first_component};
-use super::form;
 use super::{Target, open_form};
 
 pub fn kicad_word(s: &mut State) {
@@ -25,10 +24,9 @@ pub(in crate::shell) fn query(s: &mut State, text: &str) {
 }
 
 fn fill(s: &mut State, name: &str, text: &str) {
-    if let Some(form) = s.palette.form.as_mut() {
+    s.fill_form(|form| {
         form.fill(name, text);
-    }
-    form::check(s);
+    });
 }
 
 fn form_for(s: &mut State, command: &str, selected: bool) {
@@ -108,8 +106,7 @@ pub fn context_footprint(s: &mut State) {
 }
 
 fn footprint_editor_pad(s: &mut State) {
-    s.show_footprint_editor();
-    s.open_library_footprint("footprints:TO-92".into(), true);
+    crate::shell::scene_table::open_footprint(s, "footprints:TO-92");
     let Some(document) = s.footprint_editor.open.clone() else { return };
     let pad = s.engine.as_ref().and_then(|engine| {
         let doc = engine.design().document(&document).ok()?;
@@ -144,7 +141,7 @@ pub fn context_zone(s: &mut State) {
 
 pub fn context_symbol(s: &mut State) {
     s.set_view(super::super::View::Schematic);
-    let symbol = s.sheets.as_ref().zip(s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref())).and_then(|(sheets, schematic)| {
+    let symbol = s.sheets.as_ref().zip(s.schematic()).and_then(|(sheets, schematic)| {
         let screen = sheets.screen(schematic);
         screen.items.iter().find_map(|item| match item {
             kelvin_engine::sch::screen::SchItem::Symbol(symbol) if screen.lib_symbols.get(&symbol.sch_symbol_library_name()).is_some_and(|lib| lib.power == kelvin_engine::sch::lib_symbol::PowerKind::Normal) => Some(symbol.uuid),
@@ -162,10 +159,10 @@ pub fn context_symbol(s: &mut State) {
 
 pub fn context_symbol_units(s: &mut State) {
     s.set_view(super::super::View::Schematic);
-    let count = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()).map_or(0, |schematic| schematic.hierarchy.len());
+    let count = s.schematic().map_or(0, |schematic| schematic.hierarchy.len());
     for index in 0..count {
         s.go_to_sheet(index);
-        let symbol = s.sheets.as_ref().zip(s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref())).and_then(|(sheets, schematic)| {
+        let symbol = s.sheets.as_ref().zip(s.schematic()).and_then(|(sheets, schematic)| {
             let screen = sheets.screen(schematic);
             screen.items.iter().find_map(|item| match item {
                 kelvin_engine::sch::screen::SchItem::Symbol(symbol) if screen.lib_symbols.get(&symbol.sch_symbol_library_name()).is_some_and(|lib| lib.unit_count >= 2) => Some(symbol.uuid),
@@ -190,11 +187,8 @@ pub fn context_table_cell(s: &mut State) {
         schematic.screens[schematic.hierarchy[0].screen].file.file_name().unwrap_or_default().to_string_lossy().into_owned()
     });
     let Some(document) = document else { return };
-    s.engine_call(kelvin_engine::core::Call {
-        command: "table.add".into(),
-        args: serde_json::json!({ "document": document, "start": [20_000_000, 20_000_000], "end": [140_000_000, 60_000_000], "cells": (0..40).map(|k| format!("c{k}")).collect::<Vec<_>>() }),
-    });
-    let table = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()).and_then(|schematic| {
+    s.run_command("table.add", serde_json::json!({ "document": document, "start": [20_000_000, 20_000_000], "end": [140_000_000, 60_000_000], "cells": (0..40).map(|k| format!("c{k}")).collect::<Vec<_>>() }));
+    let table = s.schematic().and_then(|schematic| {
         s.sheets.as_ref()?.screen(schematic).items.iter().find_map(|item| match item {
             kelvin_engine::sch::screen::SchItem::Table(table) => Some((table.column_count as usize, table.cells.iter().map(|cell| cell.uuid).collect::<Vec<_>>())),
             _ => None,
@@ -209,7 +203,7 @@ pub fn context_table_cell(s: &mut State) {
 
 pub fn edit_symbol_copy(s: &mut State) {
     s.set_view(super::super::View::Schematic);
-    let id = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()).and_then(|schematic| {
+    let id = s.schematic().and_then(|schematic| {
         schematic.screens.iter().flat_map(|loaded| &loaded.screen.items).find_map(|item| match item {
             kelvin_engine::sch::screen::SchItem::Symbol(symbol) if symbol.lib_id.is_valid() && !symbol.lib_id.lib_nickname.is_empty() => Some(symbol.uuid),
             _ => None,
@@ -234,10 +228,10 @@ pub fn probe_pin(s: &mut State) {
 pub fn context_pins(s: &mut State) {
     s.set_view(super::super::View::Schematic);
     s.ui.eeschema.input_allow_unconstrained_pin_swaps = true;
-    let count = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()).map_or(0, |schematic| schematic.hierarchy.len());
+    let count = s.schematic().map_or(0, |schematic| schematic.hierarchy.len());
     for index in 0..count {
         s.go_to_sheet(index);
-        let pins = s.sheets.as_ref().zip(s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref())).and_then(|(sheets, schematic)| {
+        let pins = s.sheets.as_ref().zip(s.schematic()).and_then(|(sheets, schematic)| {
             let screen = sheets.screen(schematic);
             screen.items.iter().find_map(|item| match item {
                 kelvin_engine::sch::screen::SchItem::Symbol(symbol) if symbol.pins.len() >= 2 && screen.lib_symbols.get(&symbol.sch_symbol_library_name()).is_some_and(|lib| lib.power == kelvin_engine::sch::lib_symbol::PowerKind::Normal) => {
@@ -264,8 +258,7 @@ pub fn wire_tool_menu(s: &mut State) {
 }
 
 pub fn symbol_context_menu(s: &mut State) {
-    s.show_symbol_editor();
-    s.open_library_symbol("Device:R".into(), true);
+    crate::shell::scene_table::open_symbol(s, "Device:R");
     let pin = s.symbol_editor.parts.iter().find(|p| p.label.starts_with("Pin 1")).map(|p| p.id);
     s.set_selection(pin.into_iter().collect());
     super::menu::open(s, [720.0, 420.0]);

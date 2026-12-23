@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use kelvin_engine::core::{Call, DocId};
+use kelvin_engine::core::DocId;
 use kelvin_engine::geom::V2;
 use rune::{KeyEvent, KeyPlatform, Tx};
 use serde_json::json;
@@ -47,7 +47,7 @@ fn back(s: &mut State) {
 fn send(s: &mut State, step: Step, footprint: &str) {
     back(s);
     match step {
-        Step::Move => s.engine_call(Call { command: "item.move".into(), args: json!({ "ids": [footprint], "dx": 1_270_000, "dy": -635_000 }) }),
+        Step::Move => s.run_command("item.move", json!({ "ids": [footprint], "dx": 1_270_000, "dy": -635_000 })),
         Step::Select => {
             s.finish_edit();
             s.set_selection(HashSet::from([kelvin_engine::kiid::Kiid::parse(footprint).unwrap()]));

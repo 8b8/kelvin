@@ -422,15 +422,9 @@ pub fn scene(s: &mut State) {
     }) else {
         return;
     };
-    s.engine_call(Call {
-        command: "sheet.add".into(),
-        args: json!({ "document": document, "name": "Power", "file": "power.kicad_sch", "at": [12_700_000, 12_700_000], "size": [25_400_000, 25_400_000] }),
-    });
+    s.run_command("sheet.add", json!({ "document": document, "name": "Power", "file": "power.kicad_sch", "at": [12_700_000, 12_700_000], "size": [25_400_000, 25_400_000] }));
     for (index, (name, shape)) in [("VIN", "input"), ("VOUT", "output"), ("ENABLE", "input"), ("PGOOD", "output")].into_iter().enumerate() {
-        s.engine_call(Call {
-            command: "label.add".into(),
-            args: json!({ "document": "power.kicad_sch", "kind": "hierarchical_label", "text": name, "at": [2_540_000, 2_540_000 * (index as i64 + 1)], "shape": shape }),
-        });
+        s.run_command("label.add", json!({ "document": "power.kicad_sch", "kind": "hierarchical_label", "text": name, "at": [2_540_000, 2_540_000 * (index as i64 + 1)], "shape": shape }));
     }
     let Some(sheet) = s.engine.as_ref().and_then(|engine| {
         engine.design().schematic().screens.iter().flat_map(|loaded| loaded.screen.items.iter()).find_map(|item| match item {
@@ -441,7 +435,7 @@ pub fn scene(s: &mut State) {
         return;
     };
     for (name, shape) in [("VIN", "input"), ("VOUT", "output"), ("TEMP", "bidirectional"), ("FAULT", "output")] {
-        s.engine_call(Call { command: "sheet_pin.add".into(), args: json!({ "sheet": sheet.to_string(), "name": name, "side": "left", "shape": shape }) });
+        s.run_command("sheet_pin.add", json!({ "sheet": sheet.to_string(), "name": name, "side": "left", "shape": shape }));
     }
     open(s, &[sheet]);
     toggle_label(s, 0);

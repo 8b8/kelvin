@@ -13,7 +13,7 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
         d.net = super::super::zone_settings::start_net(s);
     }
     if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
-        d.source = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.zones.first().map(|zone| zone.uuid));
+        d.source = s.board().and_then(|board| board.zones.first().map(|zone| zone.uuid));
         s.set_selection(d.source.into_iter().collect());
     }
     let centre = s.canvases[s.ui.view.canvas()].center;

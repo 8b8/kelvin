@@ -56,7 +56,7 @@ fn units(s: &State) -> Units {
 }
 
 pub fn label_of(s: &State, id: Kiid) -> Option<String> {
-    let schematic = s.engine.as_ref()?.design().schematic.as_ref()?;
+    let schematic = s.schematic()?;
     let item = s.sheets.as_ref()?.screen(schematic).items.iter().find(|item| item.uuid() == id)?;
     Some(description(s, item))
 }
@@ -148,7 +148,7 @@ fn center((lo, hi): (V2, V2)) -> V2 {
 }
 
 pub fn point(s: &State, at: V2, pixel_threshold: f64, mods: Modifiers) -> Picked {
-    let (Some(sheets), Some(schematic)) = (&s.sheets, s.engine.as_ref().and_then(|e| e.design().schematic.as_ref())) else { return Picked::default() };
+    let (Some(sheets), Some(schematic)) = (&s.sheets, s.schematic()) else { return Picked::default() };
     let screen = sheets.screen(schematic);
     let scene = &s.canvases[SHEET].scene;
     let grid = s.grid() as f64 / SheetEditor.nm_per_iu();
@@ -347,7 +347,7 @@ fn guess(items: &[SchItem], hits: &mut Vec<Hit>, at: V2, line_reach: f64, thresh
 }
 
 pub fn area(s: &State, area: &Area) -> Vec<Kiid> {
-    let (Some(sheets), Some(schematic)) = (&s.sheets, s.engine.as_ref().and_then(|e| e.design().schematic.as_ref())) else { return Vec::new() };
+    let (Some(sheets), Some(schematic)) = (&s.sheets, s.schematic()) else { return Vec::new() };
     let screen = sheets.screen(schematic);
     let scene: &Scene = &s.canvases[SHEET].scene;
     let groups = &sheets.groups;

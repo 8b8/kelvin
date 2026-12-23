@@ -1,4 +1,3 @@
-use kelvin_engine::core::Call;
 use kelvin_engine::pcb::footprint::Footprint;
 use rune::Key;
 use serde_json::json;
@@ -74,7 +73,7 @@ fn any_other_engine_command_ends_the_preview_instead_of_failing_busy() {
     let start = footprint(&s, "U1");
     open_on_u1(&mut s);
     type_into(&mut s, "45");
-    s.engine_call(Call { command: "board_item.flip".into(), args: json!({ "ids": [start.uuid.to_string()], "direction": "top_bottom" }) });
+    s.run_command("board_item.flip", json!({ "ids": [start.uuid.to_string()], "direction": "top_bottom" }));
     assert!(s.tools.rotate.is_none());
     assert!(!s.engine.as_ref().unwrap().drafting());
     assert_eq!(turned_by(&s, "U1", &start), 0.0, "the abandoned preview left no turn behind");

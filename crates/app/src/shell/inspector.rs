@@ -420,7 +420,7 @@ fn selected_group(s: &State) -> Option<(usize, kelvin_engine::geom::V2)> {
         }
         View::Footprint => s.footprint_editor.board.as_ref().and_then(|board| board.groups.iter().find(|group| group.uuid == id)).map(|group| group.members.len())?,
         View::Board => {
-            let board = &s.engine.as_ref()?.design().board.as_ref()?.1;
+            let board = s.board()?;
             board.groups.iter().find(|group| group.uuid == id).map(|group| group.members.len())?
         }
         _ => return None,

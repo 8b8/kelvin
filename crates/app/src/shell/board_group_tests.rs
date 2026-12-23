@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use kelvin_engine::core::Call;
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use serde_json::json;
@@ -22,7 +21,7 @@ struct Fixture {
 }
 
 fn track(s: &mut State, y: i64) -> Kiid {
-    s.engine_call(Call { command: "board.add_track".into(), args: json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": 250_000 }) });
+    s.run_command("board.add_track", json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": 250_000 }));
     std::mem::take(&mut s.last_added).into_iter().next().expect("the track is added")
 }
 
@@ -31,7 +30,7 @@ fn fixture() -> Fixture {
     s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
     s.set_view(View::Board);
     let (first, second, outside) = (track(&mut s, 90_000_000), track(&mut s, 93_000_000), track(&mut s, 110_000_000));
-    s.engine_call(Call { command: "board_item.group".into(), args: json!({ "ids": [first.to_string(), second.to_string()] }) });
+    s.run_command("board_item.group", json!({ "ids": [first.to_string(), second.to_string()] }));
     let group = s.engine.as_ref().unwrap().design().pcb().groups.last().expect("the group exists").uuid;
     Fixture { s, first, second, outside, group }
 }

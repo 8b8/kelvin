@@ -165,7 +165,7 @@ impl State {
         {
             args["layer"] = json!(if footprint { PcbLayerId(i32::from(row.id.0)).name() } else { row.name.clone() });
         }
-        let cells = self.ui.view == View::Board && !self.selected.is_empty() && self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).is_some_and(|(_, board)| self.selected.iter().all(|id| tools::cell_of(board, *id).is_some()));
+        let cells = self.ui.view == View::Board && !self.selected.is_empty() && self.board().is_some_and(|board| self.selected.iter().all(|id| tools::cell_of(board, *id).is_some()));
         if cells {
             args["ids"] = json!(self.selected.iter().map(ToString::to_string).collect::<Vec<_>>());
         }

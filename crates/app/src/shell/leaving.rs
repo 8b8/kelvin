@@ -434,7 +434,7 @@ mod tests {
 
     fn delete_first_footprint(s: &mut State) {
         let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
-        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [id.to_string()] }) });
+        s.run_command("item.delete", serde_json::json!({ "ids": [id.to_string()] }));
     }
 
     #[test]

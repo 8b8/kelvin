@@ -11,8 +11,7 @@ fn editor() -> State {
     let path = Path::new(pic_path());
     let mut s = State::blank();
     s.install(open::open(path, s.look(), None).unwrap());
-    s.show_footprint_editor();
-    s.open_library_footprint("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm".into(), true);
+    crate::shell::scene_table::open_footprint(&mut s, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm");
     s.run(Action::FootprintProperties);
     s
 }

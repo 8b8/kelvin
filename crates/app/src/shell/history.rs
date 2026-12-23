@@ -4,7 +4,7 @@ use std::rc::Rc;
 use rune::{Cursor, Drag, El, Tx, col, el, row, text};
 use serde_json::json;
 
-use kelvin_engine::core::{Applied, Author, Call, Engine, Stamp};
+use kelvin_engine::core::{Applied, Author, Engine, Stamp};
 
 use super::engine_away::{Preview, Returned};
 use super::frame::Frame;
@@ -275,9 +275,9 @@ pub fn close(s: &mut State) {
 pub(crate) fn scene_open(s: &mut State) {
     s.set_view(View::Board);
     if last_action(s).is_none() {
-        let id = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.first()).map(|footprint| footprint.uuid.to_string());
+        let id = s.board().and_then(|board| board.footprints.first()).map(|footprint| footprint.uuid.to_string());
         if let Some(id) = id {
-            s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id] }) });
+            s.run_command("item.delete", json!({ "ids": [id] }));
         }
     }
     s.ui.feedback.history_open = true;

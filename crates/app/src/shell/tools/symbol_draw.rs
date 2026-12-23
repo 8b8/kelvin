@@ -349,8 +349,7 @@ fn preview(s: &State, draw: &Draw, cursor: V2) -> Shape {
 }
 
 pub fn scene_text_follows(s: &mut State) {
-    s.show_symbol_editor();
-    s.open_library_symbol("Device:R".into(), true);
+    crate::shell::scene_table::open_symbol(s, "Device:R");
     start(s, Kind::Text);
     s.tools.active = Some(Active::SymbolDraw(Draw::rigged(Kind::Text, vec![V2::new(5_080, 5_080)], V2::new(5_080, 5_080))));
     finish(s, &mut Tx::default());

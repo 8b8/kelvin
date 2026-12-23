@@ -111,7 +111,7 @@ fn schematic(s: &State) -> bool {
 
 fn preload(s: &State) -> Option<String> {
     let [id] = s.selected.iter().copied().collect::<Vec<_>>()[..] else { return None };
-    let (_, board) = s.engine.as_ref()?.design().board.as_ref()?;
+    let board = s.board()?;
     let first_line = |text: &str| kelvin_engine::font::strings::unescape_string(text.lines().next().unwrap_or_default());
     if let Some(footprint) = board.footprints.iter().find(|footprint| footprint.uuid == id) {
         return Some(kelvin_engine::font::strings::unescape_string(footprint.value()));

@@ -941,6 +941,14 @@ impl State {
         self.install(open::open(path, self.look(), None).unwrap());
     }
 
+    pub(crate) fn board(&self) -> Option<&kelvin_engine::pcb::board::Board> {
+        self.engine.as_ref()?.design().board.as_ref().map(|(_, board)| &**board)
+    }
+
+    pub(crate) fn schematic(&self) -> Option<&kelvin_engine::sch::Schematic> {
+        self.engine.as_ref()?.design().schematic.as_ref()
+    }
+
     pub(crate) fn waits_for_loads(&self) -> bool {
         self.loads_wait
     }
@@ -1732,7 +1740,7 @@ impl State {
 
     pub(crate) fn place_updated_footprints(&mut self) {
         let new = std::mem::take(&mut self.updated_footprints);
-        let Some((_, board)) = self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return };
+        let Some(board) = self.board() else { return };
         let added: std::collections::HashSet<_> = board.footprints.iter().map(|footprint| footprint.uuid).filter(|id| new.contains(id)).collect();
         if added.is_empty() {
             return;
@@ -1742,6 +1750,10 @@ impl State {
         let [width, height] = self.canvases[BOARD].viewport();
         self.ui.pointer.get_or_insert([width as f32 / 2.0, height as f32 / 2.0]);
         self.start_move_at_origin();
+    }
+
+    pub(crate) fn run_command(&mut self, command: &str, args: serde_json::Value) {
+        self.engine_call(Call { command: command.into(), args });
     }
 
     pub(crate) fn engine_call(&mut self, call: Call) {
@@ -2002,7 +2014,7 @@ impl State {
             Action::Swap => {
                 let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
                 if ids.len() > 1 {
-                    self.engine_call(Call { command: "item.swap".into(), args: json!({ "ids": ids }) });
+                    self.run_command("item.swap", json!({ "ids": ids }));
                 }
             }
             Action::SymbolPreviousUnit => self.step_symbol_unit(-1),
@@ -2161,7 +2173,7 @@ impl State {
                     if !tools::turn(self, command, extra.clone()) {
                         let mut args = extra;
                         args["ids"] = json!(ids);
-                        self.engine_call(Call { command: command.into(), args });
+                        self.run_command(command, args);
                     }
                 }
             }
@@ -2224,7 +2236,7 @@ impl State {
                 if !ids.is_empty() {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                     let command = if self.ui.view == View::Footprint { "footprint_item.delete" } else { "item.delete" };
-                    self.engine_call(Call { command: command.into(), args: json!({ "ids": ids }) });
+                    self.run_command(command, json!({ "ids": ids }));
                 }
             }
             Action::Undo if tools::moving(self) => tools::cancel(self),
@@ -3139,7 +3151,7 @@ fn sheet_tool(s: &mut State, kind: tools::SheetDrawKind, points: &[(i32, i32)], 
 
 fn select_footprints(s: &mut State, references: &[&str]) {
     s.set_view(View::Board);
-    let Some((_, board)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()) else { return };
+    let Some(board) = s.board() else { return };
     s.selected = std::sync::Arc::new(board.footprints.iter().filter(|f| references.contains(&f.reference())).map(|f| f.uuid).collect());
 }
 
@@ -3165,7 +3177,7 @@ fn sheet_tools_flyout_scene(s: &mut State) {
 }
 
 fn filter_selection_scene(s: &mut State) {
-    let ids: std::collections::HashSet<_> = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).map(|(_, board)| {
+    let ids: std::collections::HashSet<_> = s.board().map(|board| {
         let track = board.tracks.iter().find_map(|item| match item {
             kelvin_engine::pcb::track::BoardTrack::Track(track) => Some(track.uuid),
             _ => None,
@@ -3197,7 +3209,7 @@ fn convert_zone_scene(s: &mut State) {
 
 fn overlapping_zones(s: &mut State) {
     s.set_view(View::Board);
-    let Some((at, nets)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, board)| {
+    let Some((at, nets)) = s.board().and_then(|board| {
         let nets: Vec<String> = board.nets.iter().filter(|net| !net.is_empty()).take(2).cloned().collect();
         board.footprints.first().map(|f| (f.pos, nets))
     }) else {
@@ -3208,24 +3220,24 @@ fn overlapping_zones(s: &mut State) {
     let zones = [("Top supply", "F.Cu", first, 0, 0), ("Bottom supply", "B.Cu", second, 5, 4), ("Top return", "F.Cu", second, 9, -3), ("Bottom return", "B.Cu", first, -4, 7)];
     for (name, layer, net, dx, dy) in zones {
         let points = json!([corner(dx - 8, dy - 8), corner(dx + 8, dy - 8), corner(dx + 8, dy + 8), corner(dx - 8, dy + 8)]);
-        s.engine_call(Call { command: "board.add_zone".into(), args: json!({ "layer": layer, "points": points, "net": net, "name": name }) });
+        s.run_command("board.add_zone", json!({ "layer": layer, "points": points, "net": net, "name": name }));
     }
-    let all: std::collections::HashSet<_> = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).map(|(_, board)| board.zones.iter().map(|zone| zone.uuid).collect()).unwrap_or_default();
+    let all: std::collections::HashSet<_> = s.board().map(|board| board.zones.iter().map(|zone| zone.uuid).collect()).unwrap_or_default();
     s.set_selection(all);
     s.zoom_to_selection(false);
 }
 
 pub(crate) fn rule_area_scene(s: &mut State, placement: bool) {
     s.set_view(View::Board);
-    let Some(at) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, board)| board.footprints.first().map(|f| f.pos)) else { return };
+    let Some(at) = s.board().and_then(|board| board.footprints.first().map(|f| f.pos)) else { return };
     let corner = |dx: i32, dy: i32| json!([at.x + dx, at.y + dy]);
     let points = json!([corner(-6_000_000, -6_000_000), corner(6_000_000, -6_000_000), corner(6_000_000, 6_000_000), corner(-6_000_000, 6_000_000)]);
-    s.engine_call(Call { command: "board.add_rule_area".into(), args: json!({ "layer": "F.Cu", "points": points, "name": "Keepout" }) });
+    s.run_command("board.add_rule_area", json!({ "layer": "F.Cu", "points": points, "name": "Keepout" }));
     if placement {
         let assignment = json!({ "component_class": "Power", "conditions": [{ "type": "REFERENCE", "primary": "U1" }] });
-        s.engine_call(Call { command: "component_classes.set".into(), args: json!({ "assignments": [assignment] }) });
+        s.run_command("component_classes.set", json!({ "assignments": [assignment] }));
     }
-    let Some(area) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, board)| board.zones.iter().rev().find(|zone| zone.is_rule_area).map(|zone| zone.uuid)) else { return };
+    let Some(area) = s.board().and_then(|board| board.zones.iter().rev().find(|zone| zone.is_rule_area).map(|zone| zone.uuid)) else { return };
     s.set_selection(std::iter::once(area).collect());
     s.zoom_to_selection(false);
     s.item_action(model::ItemAction::RuleAreaProperties);
@@ -3246,7 +3258,7 @@ fn sch_dialog_scene(s: &mut State, action: Action, typed: &[(&str, &str)], switc
 fn pick_scene(s: &mut State, done: bool) {
     s.set_view(View::Board);
     dialog_scene(s, Action::CreateArray, &[], &["kind", "full_circle"]);
-    let Some(at) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().find(|f| f.reference() == "U1").map(|f| f.pos)) else { return };
+    let Some(at) = s.board().and_then(|board| board.footprints.iter().find(|f| f.reference() == "U1").map(|f| f.pos)) else { return };
     (crate::dialogs::pcb::CREATE_ARRAY.buttons[0].press)(s);
     tools::pick_hover(s, at);
     if done {

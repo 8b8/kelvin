@@ -22,7 +22,7 @@ fn revert_never_discards_without_the_dialog_answer() {
     s.run(Action::Revert);
     assert_eq!(s.ui.toasts.last().map(|t| t.title.as_str()), Some("Nothing to revert"));
     assert!(!s.confirm.is_open(), "nothing to revert asks nothing");
-    s.engine_call(kelvin_engine::core::Call { command: "board.set_origin".into(), args: serde_json::json!({ "type": "grid", "point": [4_000_000, 0] }) });
+    s.run_command("board.set_origin", serde_json::json!({ "type": "grid", "point": [4_000_000, 0] }));
     assert_eq!(origin(&s), 4_000_000);
     s.run(Action::Revert);
     assert!(s.confirm.is_open(), "revert asks in a dialog");

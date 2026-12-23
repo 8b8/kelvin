@@ -309,7 +309,7 @@ pub fn view(s: &State) -> Option<rune::El> {
 
 pub fn scene(s: &mut State, reference: &str, angle: &str) {
     s.set_view(View::Board);
-    let found = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().find(|footprint| footprint.reference() == reference).map(|footprint| footprint.uuid));
+    let found = s.board().and_then(|board| board.footprints.iter().find(|footprint| footprint.reference() == reference).map(|footprint| footprint.uuid));
     let Some(id) = found else { return };
     s.set_selection(std::iter::once(id).collect());
     s.zoom_to_selection(false);

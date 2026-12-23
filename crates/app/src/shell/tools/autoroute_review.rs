@@ -244,7 +244,7 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
 }
 
 fn pad_at(s: &State, name: &str) -> Option<V2> {
-    let board = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| &**board)?;
+    let board = s.board()?;
     for footprint in &board.footprints {
         for (index, pad) in footprint.pads.iter().enumerate() {
             let label = if pad.number.is_empty() {

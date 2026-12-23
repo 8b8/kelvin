@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use kelvin_engine::core::Call;
 use serde_json::json;
 
 use super::super::{State, View, dock, net_navigator, open};
@@ -40,9 +39,9 @@ fn add_tab(s: &mut State, name: &str) -> bool {
 
 pub fn tabs(s: &mut State) {
     s.set_view(View::Board);
-    let id = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.first().map(|footprint| footprint.uuid));
+    let id = s.board().and_then(|board| board.footprints.first().map(|footprint| footprint.uuid));
     if let Some(id) = id {
-        s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
+        s.run_command("item.delete", json!({ "ids": [id.to_string()] }));
     }
     if add_tab(s, "ecc83") {
         add_tab(s, "cm5_minima");
@@ -160,7 +159,7 @@ fn change_schematic(s: &mut State) {
     s.set_view(View::Board);
     sync::poll(s, 0.0);
     let edits = json!([{ "reference": "R1", "field": "Value", "value": "4k7" }, { "reference": "C2", "field": "Footprint", "value": "Capacitor_SMD:C_0805_2012Metric" }]);
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": edits }) });
+    s.run_command("symbol.set_fields", json!({ "edits": edits }));
     sync::poll(s, 1.0);
     sync::poll(s, 2.0);
 }
@@ -168,7 +167,7 @@ fn change_schematic(s: &mut State) {
 pub fn board_edits(s: &mut State) {
     s.set_view(View::Board);
     sync::poll(s, 0.0);
-    let id = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().find(|footprint| footprint.reference().starts_with('R')).map(|footprint| footprint.uuid));
+    let id = s.board().and_then(|board| board.footprints.iter().find(|footprint| footprint.reference().starts_with('R')).map(|footprint| footprint.uuid));
     s.set_selection(id.into_iter().collect());
 }
 
@@ -206,7 +205,7 @@ pub fn circuit_pasted(s: &mut State) {
     circuit::copy(s);
     if add_tab(s, "ecc83") {
         s.set_view(View::Board);
-        s.engine_call(Call { command: sync::COMMAND.into(), args: json!({}) });
+        s.run_command(sync::COMMAND, json!({}));
         s.set_view(View::Schematic);
         circuit::paste(s);
         s.set_view(View::Board);

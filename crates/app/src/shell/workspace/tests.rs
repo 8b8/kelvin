@@ -38,7 +38,7 @@ fn footprint_count(s: &State) -> usize {
 
 fn delete_first_footprint(s: &mut State) {
     let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
-    s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
+    s.run_command("item.delete", json!({ "ids": [id.to_string()] }));
 }
 
 fn recovery_copies(dir: &std::path::Path) -> Vec<String> {
@@ -146,7 +146,7 @@ fn a_schematic_change_offers_the_board_update_and_applies_it_as_one_undo_step() 
     s.ui.view = View::Board;
     sync::poll(&mut s, 0.0);
     assert_eq!(sync::pending(&s), 0, "opening shows no badge: {:?}", s.sync.changes);
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": [{ "reference": "R1", "field": "Value", "value": "4k7" }] }) });
+    s.run_command("symbol.set_fields", json!({ "edits": [{ "reference": "R1", "field": "Value", "value": "4k7" }] }));
     let depth = s.engine.as_ref().unwrap().undo_depth();
     assert!(sync::poll(&mut s, 1.0), "the first look after an edit waits for the edits to settle");
     assert_eq!(sync::pending(&s), 0);
@@ -195,12 +195,12 @@ fn a_save_of_a_sheet_that_another_tab_holds_asks_that_tab_before_it_writes() {
     let (mut s, root, a) = shared_sheet("save");
     assert!(s.ui.toasts.iter().any(|toast| toast.title == "Shared with another tab"), "opening says that the sheet is shared");
     assert!(activate(&mut s, 0));
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": [{ "reference": "C201", "field": "Value", "value": "from-A" }] }) });
+    s.run_command("symbol.set_fields", json!({ "edits": [{ "reference": "C201", "field": "Value", "value": "from-A" }] }));
     assert!(s.save_now());
     let sheet = a.join("ampli_ht.kicad_sch");
     assert!(std::fs::read_to_string(&sheet).unwrap().contains("from-A"));
     assert!(activate(&mut s, 1));
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": [{ "reference": "R203", "field": "Value", "value": "from-B" }] }) });
+    s.run_command("symbol.set_fields", json!({ "edits": [{ "reference": "R203", "field": "Value", "value": "from-B" }] }));
     assert!(!s.save_now(), "B's save waits for an answer");
     assert!(s.confirm.is_open(), "B is told that A saved the sheet");
     assert!(!std::fs::read_to_string(&sheet).unwrap().contains("from-B"), "nothing was written over A's change");
@@ -225,7 +225,7 @@ fn an_open_dialog_stays_with_its_tab_and_applies_to_its_own_project() {
     let (mut s, _, _) = two_projects("dialog");
     assert!(activate(&mut s, 0));
     s.set_view(View::Board);
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": [{ "reference": "R1", "field": "Value", "value": "4k7" }] }) });
+    s.run_command("symbol.set_fields", json!({ "edits": [{ "reference": "R1", "field": "Value", "value": "4k7" }] }));
     crate::dialogs::open(&mut s, &crate::dialogs::pcb::UPDATE_PCB);
     assert!(s.palette.form.is_some());
     let pic_depth = s.engine.as_ref().unwrap().undo_depth();
@@ -287,7 +287,7 @@ fn reload_after_a_shared_save_asks_before_it_drops_the_tabs_other_unsaved_work()
     let before = footprint_count(&s);
     delete_first_footprint(&mut s);
     assert!(activate(&mut s, 0));
-    s.engine_call(Call { command: "symbol.set_fields".into(), args: json!({ "edits": [{ "reference": "C201", "field": "Value", "value": "from-A" }] }) });
+    s.run_command("symbol.set_fields", json!({ "edits": [{ "reference": "C201", "field": "Value", "value": "from-A" }] }));
     assert!(s.save_now());
     poll(&mut s, 1.0);
     assert!(activate(&mut s, 1));
@@ -314,7 +314,7 @@ fn retitle_board_from_outside(project: &std::path::Path) {
 }
 
 fn retitle_board(s: &mut State, title: &str) {
-    s.engine_call(Call { command: "board.set_page_settings".into(), args: json!({ "title": title }) });
+    s.run_command("board.set_page_settings", json!({ "title": title }));
 }
 
 #[test]
