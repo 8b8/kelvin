@@ -6,6 +6,7 @@ pub(super) fn look<S>(state: &mut S, inner: super::Inner<S>, look: &Value, schem
     let mut request = match look {
         Value::String(focus) => json!({"size": 640, "focus": focus}),
         Value::Bool(true) => json!({"size": 640}),
+        Value::Number(size) => json!({"size": size}),
         _ => return,
     };
     if schematic && !look.as_str().is_some_and(|name| name.starts_with("pcb:")) {
@@ -19,6 +20,10 @@ pub(super) fn look<S>(state: &mut S, inner: super::Inner<S>, look: &Value, schem
         Ok(view) => reply["look_failed"] = Value::String(view.text),
         Err(message) => reply["look_failed"] = Value::String(message),
     }
+}
+
+pub(super) fn laid_out(reply: &Value) -> bool {
+    reply["result"]["board"]["placed"] == "auto" && reply["applied"] == true
 }
 
 fn part_ref(items: &str) -> Option<String> {

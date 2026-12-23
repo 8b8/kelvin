@@ -3,6 +3,8 @@ use std::fmt::{self, Write};
 use serde::Serialize;
 use serde::ser::{self, Impossible};
 
+const FOLDED_ROWS: usize = 5;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Null,
@@ -78,25 +80,40 @@ fn write_array(out: &mut String, key: Option<&str>, items: &[Node], depth: usize
         return;
     }
     if let Some(columns) = table_columns(items) {
+        let rows: Vec<Vec<&Node>> = items
+            .iter()
+            .map(|item| {
+                let Node::Map(fields) = item else { unreachable!("a table holds objects") };
+                let cell = |column: &&str| fields.iter().find(|(key, _)| key == column).map(|(_, value)| value).expect("every row has every column");
+                columns.iter().map(cell).collect()
+            })
+            .collect();
+        let mut constant: Vec<bool> = (0..columns.len()).map(|at| rows.len() >= FOLDED_ROWS && rows.iter().all(|row| row[at] == rows[0][at])).collect();
+        if constant.iter().all(|same| *same) {
+            constant[0] = false;
+        }
         out.push('{');
         for (index, column) in columns.iter().enumerate() {
             if index > 0 {
                 out.push(',');
             }
             write_key(out, column);
+            if constant[index] {
+                out.push('=');
+                write_primitive(out, rows[0][index]);
+            }
         }
         out.push_str("}:");
+        for row in &rows {
+            write_row(out, row.iter().zip(&constant).filter(|(_, same)| !**same).map(|(cell, _)| *cell), depth);
+        }
+        return;
+    }
+    if let Some(width) = row_width(items) {
+        write!(out, "[{width}]:").expect("writing to a String");
         for item in items {
-            let Node::Map(fields) = item else { unreachable!("a table holds objects") };
-            out.push('\n');
-            indent(out, depth + 1);
-            for (index, column) in columns.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                let cell = fields.iter().find(|(key, _)| key == column).map(|(_, value)| value).expect("every row has every column");
-                write_primitive(out, cell);
-            }
+            let Node::List(cells) = item else { unreachable!("rows are lists") };
+            write_row(out, cells.iter(), depth);
         }
         return;
     }
@@ -106,6 +123,23 @@ fn write_array(out: &mut String, key: Option<&str>, items: &[Node], depth: usize
         indent(out, depth + 1);
         write_list_item(out, item, depth + 1);
     }
+}
+
+fn write_row<'a>(out: &mut String, cells: impl Iterator<Item = &'a Node>, depth: usize) {
+    out.push('\n');
+    indent(out, depth + 1);
+    for (index, cell) in cells.enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        write_primitive(out, cell);
+    }
+}
+
+fn row_width(items: &[Node]) -> Option<usize> {
+    let Node::List(first) = &items[0] else { return None };
+    let even = |item: &Node| matches!(item, Node::List(cells) if cells.len() == first.len() && cells.iter().all(Node::is_primitive));
+    (items.len() > 1 && first.len() > 1 && items.iter().all(even)).then_some(first.len())
 }
 
 fn table_columns(items: &[Node]) -> Option<Vec<&str>> {

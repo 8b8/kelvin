@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::ax::{Format, Out, Syntax};
 use crate::do_keys::{Keys, take_kept};
 
+mod brief;
 mod dsl;
 mod feedback;
 mod long;
@@ -19,7 +20,7 @@ mod setup;
 mod text;
 mod unsaved;
 use feedback::{compact, next_hints, rank};
-pub use dsl::LAYOUT_EXAMPLE;
+pub use dsl::{LAYOUT_EXAMPLE, declared_classes};
 pub use text::SCRIPT;
 pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, settle, validate_create};
 use parse::{Request, Verify, parse};
@@ -567,8 +568,10 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     } else if plan_stopped.is_none() {
         let schematic = summary.is_some_and(|facts| facts.schematic && (!facts.board ||
             facts.unsaved.iter().any(|file| file.ends_with(".kicad_sch")) && !facts.unsaved.iter().any(|file| file.ends_with(".kicad_pcb"))));
-        feedback::look(state, inner, &args["look"], schematic, &mut reply, &mut png_base64);
+        let look = if args["look"].is_null() && can_read_pages && save_ok && feedback::laid_out(&reply) { json!(960) } else { args["look"].clone() };
+        feedback::look(state, inner, &look, schematic && !args["look"].is_null(), &mut reply, &mut png_base64);
     }
+    brief::shorten(&mut reply);
     let mut answer = Answer { text: encode(&reply), png_base64 };
     if !preview && let Some(key) = key && (applied || save_ok || reply["effects"]["files"] == "may_have_changed" || matches!(action, Some(Action::Undo { .. }))) {
         let (observed, project) = summary.map(|facts| facts.stamp.clone()).unwrap_or_default();

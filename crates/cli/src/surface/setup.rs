@@ -18,6 +18,9 @@ pub(super) fn literal_code(args: &Value) -> Option<String> {
     if args["save"] != true || args["preview"] == true || !args["expected_rules"].is_null() || !args["accept"].is_null() {
         return None;
     }
+    if let Some(lines) = args["dsl"].as_str().filter(|_| args["code"].is_null()) {
+        return kelvin_ax::do_tool::declared_classes(lines);
+    }
     let code = args["code"].as_str()?;
     declarable(&literal_patch(code)?).then(|| code.to_owned())
 }

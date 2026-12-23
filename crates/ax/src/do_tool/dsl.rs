@@ -9,7 +9,7 @@ pub const VERBS: &str = "class, width, ripup, route, pour, place, autoplace, sti
 const HEADER: &str = r##"const out = [];
 const pick = (globs) => { const tests = globs.map(g => new RegExp("^" + g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$")); return name => tests.some(t => t.test(name)); };
 const copper = (kinds, nets) => { const ok = nets === "all" ? () => true : pick(nets); return kinds.flatMap(kind => [...kelvin.find({kind, fields: ["id", "net"], limit: 1000000})]).filter(row => ok(row.net)).map(row => row.id); };
-const parts = (refs) => refs.map(ref => { const part = [...kelvin.find({kind: "part", ref, fields: ["id", "x", "y"]})][0]; if (!part) throw new Error("no part " + ref); return part; });
+const parts = (refs) => refs.map(ref => { const part = [...kelvin.find({kind: "part", ref, fields: ["id", "x", "y", "angle"]})][0]; if (!part) throw new Error("no part " + ref); return part; });
 "##;
 
 const CLASS: &str = r##"kelvin.setup({net_classes: @CLASS@});
@@ -37,7 +37,7 @@ const STITCH: &str = r##"{ const done = kelvin.apply("board.stitch_vias", @ARGS@
 const CHECK: &str = r##"out.push(kelvin.inspect({refill: true, layout: true}));
 "##;
 
-const PLACE: &str = r##"{ const [part] = parts([@REF@]); kelvin.apply("board_item.move_exact", {ids: [part.id], dx: mm(@X@ - part.x), dy: mm(@Y@ - part.y), angle: @TURN@, anchor: "item"}); out.push("place " + @REF@); }
+const PLACE: &str = r##"{ const [part] = parts([@REF@]); kelvin.patch({[@REF@]: {pos: [@X@, @Y@], angle: @ROT@ ?? part.angle + @TURN@}}, {reroute: @REROUTE@}); out.push("place " + @REF@); }
 "##;
 
 const TRACK: &str = r##"{ const pts = @POINTS@; for (let i = 1; i < pts.length; i++) kelvin.apply("board.add_track", {layer: @LAYER@, start: [mm(pts[i - 1][0]), mm(pts[i - 1][1])], end: [mm(pts[i][0]), mm(pts[i][1])], width: @WIDTH@ > 0 ? mm(@WIDTH@) : undefined}); out.push("track " + (pts.length - 1) + " segments"); }
@@ -78,7 +78,7 @@ fn usage(verb: &str) -> &'static str {
         "ripup" => "ripup NETS|all",
         "route" => "route [NETS|all] [max=seconds]",
         "pour" => "pour NET layers=F.Cu,B.Cu [clr=mm] [thermal=auto|relief|solid|none]",
-        "place" => "place REFS at=X,Y|edge=N|S|E|W|near=REF[.N|.S|.E|.W] [gap=mm] [align=start|center|end] [turn=deg]",
+        "place" => "place REFS at=X,Y|edge=N|S|E|W|near=REF[.N|.S|.E|.W] [gap=mm] [align=start|center|end] [turn=deg|rot=deg]",
         "decouple" => "decouple IC caps=C1,C2 [max=mm] [vias]",
         "reroute" => "reroute NETS|all|class:NAME|box:X1,Y1,X2,Y2 [max=seconds]",
         "converge" => "converge [max=iterations] [budget=seconds] [lock=REFS]",
@@ -99,6 +99,7 @@ struct Statement<'a> {
     verb: &'a str,
     words: Vec<&'a str>,
     keys: BTreeMap<&'a str, &'a str>,
+    routed_later: bool,
 }
 
 impl Statement<'_> {
@@ -233,20 +234,21 @@ fn emit(statement: &Statement) -> Result<String, String> {
             Ok(fill(POUR, &[("SPEC", spec)]))
         }
         "place" => {
-            statement.only(&["at", "turn", "edge", "near", "gap", "align"])?;
+            statement.only(&["at", "turn", "rot", "edge", "near", "gap", "align"])?;
             let refs = statement.refs()?;
             if ["at", "edge", "near"].iter().filter(|key| statement.keys.contains_key(*key)).count() != 1 {
                 return Err(statement.fail("give one of at=, edge= and near="));
             }
-            let turn = match statement.keys.get("turn") {
-                None => None,
-                Some(turn) => Some(turn.parse::<f64>().ok().filter(|turn| turn.is_finite()).ok_or_else(|| statement.fail("turn= is degrees"))?),
-            };
+            let degrees = |key: &str| statement.keys.get(key).map(|text| text.parse::<f64>().ok().filter(|angle| angle.is_finite()).ok_or_else(|| statement.fail(format!("{key}= is degrees")))).transpose();
+            let (turn, rot) = (degrees("turn")?, degrees("rot")?);
+            if rot.is_some() && (turn.is_some() || refs.len() > 1 || !statement.keys.contains_key("at")) {
+                return Err(statement.fail("rot= is the final angle of one part with at=; turn= rotates"));
+            }
             let mut args = json!({"parts": refs});
             if let Some(at) = statement.keys.get("at") {
                 let Some([x, y]) = point(at) else { return Err(statement.fail("give at=X,Y in mm")) };
                 if let [reference] = refs.as_slice() {
-                    return Ok(fill(PLACE, &[("REF", json!(reference)), ("X", json!(x)), ("Y", json!(y)), ("TURN", json!(turn.unwrap_or(0.0)))]));
+                    return Ok(fill(PLACE, &[("REF", json!(reference)), ("X", json!(x)), ("Y", json!(y)), ("TURN", json!(turn.unwrap_or(0.0))), ("ROT", json!(rot)), ("REROUTE", json!(!statement.routed_later))]));
                 }
                 args["at"] = json!([x, y]);
             }
@@ -419,11 +421,36 @@ fn emit(statement: &Statement) -> Result<String, String> {
     }
 }
 
+fn meant<'a>(verb: &str, key: &'a str) -> &'a str {
+    match (verb, key) {
+        ("class" | "width" | "track", "track" | "width" | "track_mm") => "w",
+        ("class" | "pour" | "zone", "clearance" | "clearance_mm") => "clr",
+        ("place", "angle" | "rotation" | "orientation") => "rot",
+        ("place", "rotate") => "turn",
+        ("pour", "layer") => "layers",
+        ("route" | "reroute" | "converge", "seconds" | "max_seconds" | "limit") => "max",
+        _ => key,
+    }
+}
+
+pub fn declared_classes(text: &str) -> Option<String> {
+    let declares = text.lines().flat_map(|line| line.split(';')).any(|piece| piece.split_whitespace().next() == Some("class"));
+    declares.then(|| compile(text).ok()).flatten()
+}
+
+fn routes(piece: &str) -> bool {
+    matches!(piece.split_whitespace().next(), Some("ripup" | "route" | "reroute" | "converge"))
+}
+
 pub fn compile(text: &str) -> Result<String, String> {
     let mut body = String::from(HEADER);
     let mut statements = 0;
+    let last_route = text.lines().flat_map(|line| line.split(';')).enumerate().filter(|(_, piece)| routes(piece)).map(|(at, _)| at).last();
+    let mut at = 0;
     for (index, line) in text.lines().enumerate() {
         for piece in line.split(';') {
+            let routed_later = last_route.is_some_and(|last| last > at);
+            at += 1;
             let piece = piece.trim();
             if piece.is_empty() || piece.starts_with('#') {
                 continue;
@@ -434,13 +461,13 @@ pub fn compile(text: &str) -> Result<String, String> {
             let verb = tokens.next().unwrap_or_default();
             for token in tokens {
                 match token.split_once('=') {
-                    Some((key, value)) if keys.insert(key, value).is_none() => {}
+                    Some((key, value)) if keys.insert(meant(verb, key), value).is_none() => {}
                     Some((key, _)) => return Err(format!("do: dsl line {}: {key}= is given twice", index + 1)),
                     None => words.push(token),
                 }
             }
             let verb = VERBS.split(", ").find(|known| *known == verb).ok_or_else(|| format!("do: dsl line {}: {verb:?} is not a verb; the verbs are {VERBS}", index + 1))?;
-            body.push_str(&emit(&Statement { number: index + 1, verb, words, keys })?);
+            body.push_str(&emit(&Statement { number: index + 1, verb, words, keys, routed_later })?);
             statements += 1;
         }
     }

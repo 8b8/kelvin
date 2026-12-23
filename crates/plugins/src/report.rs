@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
+use kelvin_engine::ax::toon;
 use kelvin_engine::core::{Diff, ItemChange, autoroute_digest};
 use serde_json::{Map, Value, json};
 
@@ -56,7 +57,8 @@ fn measure(value: &Value, keep: usize) -> (usize, Vec<u8>) {
 }
 
 fn fits(value: &Value, limit: usize) -> bool {
-    serde_json::to_writer(Measured { head: Vec::new(), keep: 0, bytes: 0, limit }, value).is_ok()
+    let room = 4 * limit;
+    serde_json::to_writer(Measured { head: Vec::new(), keep: 0, bytes: 0, limit: room }, value).is_ok() && toon::to_string(value).len() <= limit
 }
 
 enum Step {
@@ -200,7 +202,7 @@ fn compacted(value: &Value, routes: &[&Value], outcome: &Outcome, out: &mut Map<
     let (bytes, _) = measure(value, 0);
     let mut slim = value.clone();
     let nested = fold_briefs(&mut slim);
-    if !nested && bytes <= REPLY_RESULT_BYTES {
+    if !nested && fits(&slim, REPLY_RESULT_BYTES) {
         out.insert("result".into(), slim);
         return;
     }
