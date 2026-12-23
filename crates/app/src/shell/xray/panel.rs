@@ -120,8 +120,11 @@ pub(super) fn notices(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
                 .child(row().child(plain_button(k, "xray-again", "Run again", |s| s.run_xray()))),
         );
     }
-    if s.xray.unfilled > 0 {
-        let said = format!("{} copper zones are not filled, so their copper is missing from this picture.", s.xray.unfilled);
+    if s.xray.unfilled > 0 && !s.xray.stale {
+        let said = match s.xray.unfilled {
+            1 => "1 copper zone is not filled, so its copper is missing from this picture.".to_string(),
+            many => format!("{many} copper zones are not filled, so their copper is missing from this picture."),
+        };
         out.push(col().key("xray-unfilled").gap(step::S2).child(state_line(c, warning(c), &said)).child(row().child(plain_button(k, "xray-fill", "Fill zones", |s| {
             s.fill_all_zones();
         }))));
