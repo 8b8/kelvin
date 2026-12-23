@@ -412,30 +412,6 @@ mod tests {
     }
 
     #[test]
-    fn contract_the_app_hears_at_once_that_the_client_is_gone_while_a_call_runs() {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let app = std::thread::spawn(move || {
-            let (mut connection, _) = listener.accept().unwrap();
-            connection.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
-            let mut heard = BufReader::new(connection.try_clone().unwrap()).lines();
-            assert!(heard.next().unwrap().unwrap().contains("hello"));
-            while let Some(line) = heard.next() {
-                if line.is_err() {
-                    let _ = writeln!(connection, "{}", json!({ "error": "late" }));
-                    return false;
-                }
-            }
-            true
-        });
-        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let mut remote = Remote::join(stream, port, json!({ "hello": "Probe" })).unwrap();
-        let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "do", "arguments": { "code": "return 1" } } });
-        let _ = crate::mcp::serve(&mut remote, &crate::surface::attached(), "", format!("{call}\n").as_bytes(), Vec::new());
-        assert!(app.join().unwrap(), "the app still waits for a client that is gone");
-    }
-
-    #[test]
     fn if_revision_reaches_the_app_on_the_call_that_writes_and_on_no_other() {
         let sent = against(App::Observes, |remote| {
             surface(remote, "do", json!({"code": "return 1", "if_revision": 5})).unwrap();

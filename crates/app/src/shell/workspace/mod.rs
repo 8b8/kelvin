@@ -414,6 +414,7 @@ pub fn close_tab(s: &mut State, index: usize) {
 }
 
 fn remove_active(s: &mut State) {
+    s.agent_arrivals();
     shared::spread(s);
     crate::project_manager::close_current(s);
     s.workspace.ensure_first();

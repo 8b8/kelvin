@@ -59,7 +59,7 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
-    pub(crate) may_wait: bool,
+    pub(crate) simulated: Option<Result<Value, Failure>>,
     pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
     clean: DraftMark,
@@ -94,7 +94,7 @@ impl HostState {
             mode,
             by_user: false,
             attached: matches!(script.caller, Caller::Attached(_)),
-            may_wait: true,
+            simulated: None,
             app: script.app.clone(),
             doubtful: false,
             clean,
@@ -109,6 +109,10 @@ impl HostState {
             return None;
         }
         writes_or_starts(op)
+    }
+
+    pub(crate) fn simulates_apart(&self, op: &str) -> bool {
+        self.attached && op == "sim_run"
     }
 
     pub(crate) fn for_agent(&self) -> bool {
@@ -590,7 +594,7 @@ impl Host<'_> {
             "sim_run" => {
                 permissions.require(Permission::SchematicRead, "kelvin.sim.run")?;
                 permissions.require(Permission::ProgramsOpen, "kelvin.sim.run")?;
-                self.simulate(parse(op, args.clone())?, args)
+                self.simulate(parse(op, args)?)
             }
             "blender_open" => {
                 permissions.require(Permission::ProgramsOpen, "kelvin.blender.open")?;

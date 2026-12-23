@@ -239,14 +239,7 @@ impl State {
             self.retiring_listener = None;
             self.start_agent_listener();
         }
-        let mut changed = self.agent_joined(false);
-        let fresh: Vec<Event> = self.agents.events.as_ref().map(|events| events.try_iter().collect()).unwrap_or_default();
-        changed |= !fresh.is_empty();
-        for event in fresh {
-            if let Some(event) = super::workspace::route_agent_event(self, event) {
-                self.agent_event(event);
-            }
-        }
+        let mut changed = self.agent_joined(false) | self.agent_arrivals();
         changed |= self.settle_ended() | self.stop_ended_script();
         while self.agents.running.is_none() {
             let Some(Asked { session, tool, args, reply }) = self.agents.queued.pop_front() else { break };
@@ -264,14 +257,26 @@ impl State {
             self.agent_call(session, &tool, &args, reply);
         }
         changed |= self.review_tick() | self.proposal_tick() | self.ghost_tick() | self.sheet_ghost_tick();
-        if let Some(last) = self.agents.sessions.last() {
-            if self.doc.agent.session.is_none() {
-                self.doc.agent.session = Some(AgentSession { name: last.1.clone(), activity: "Attached".into(), elapsed_s: 0 });
-            }
-        } else {
-            self.doc.agent.session = None;
+        if self.shown_agent().is_none() {
+            self.doc.agent.session = self.agents.sessions.last().map(|last| AgentSession { id: last.0, name: last.1.clone(), activity: "Attached".into(), elapsed_s: 0 });
         }
         changed
+    }
+
+    pub(super) fn agent_arrivals(&mut self) -> bool {
+        let fresh: Vec<Event> = self.agents.events.as_ref().map(|events| events.try_iter().collect()).unwrap_or_default();
+        let any = !fresh.is_empty();
+        for event in fresh {
+            if let Some(event) = super::workspace::route_agent_event(self, event) {
+                self.agent_event(event);
+            }
+        }
+        any
+    }
+
+    fn shown_agent(&self) -> Option<u64> {
+        let shown = self.doc.agent.session.as_ref()?.id;
+        self.agents.sessions.iter().any(|known| known.0 == shown).then_some(shown)
     }
 
     fn agent_joined(&mut self, wait: bool) -> bool {
@@ -338,7 +343,7 @@ impl State {
     pub(super) fn stop_agent(&mut self) {
         if self.agent_bar.running.is_some() || self.agent_bar.warm.is_some() {
             super::agentbar::stop(self);
-        } else if let Some(&(session, _, _)) = self.agents.sessions.last() {
+        } else if let Some(session) = self.agents.running.as_ref().map(|running| running.session).filter(|session| self.agents.serves(*session)).or_else(|| self.shown_agent()).or_else(|| self.agents.sessions.last().map(|last| last.0)) {
             self.retire_agents(|owner| owner.session == session, End::Stopped);
             self.agent_left(session);
         }
@@ -351,6 +356,9 @@ impl State {
     }
 
     pub(crate) fn agents_forget_project(&mut self) {
+        if self.engine.is_some() {
+            self.agent_arrivals();
+        }
         self.agents.run_card = None;
         super::agentbar::stop(self);
         if let Some(running) = self.agents.running.take() {
@@ -381,7 +389,7 @@ impl State {
     pub fn agent_status(&mut self, activity: String) {
         if let Some(last) = self.agents.sessions.last() {
             let elapsed_s = (self.ui.now - last.2).max(0.0) as u32;
-            self.doc.agent.session = Some(AgentSession { name: last.1.clone(), activity, elapsed_s });
+            self.doc.agent.session = Some(AgentSession { id: last.0, name: last.1.clone(), activity, elapsed_s });
         }
     }
 

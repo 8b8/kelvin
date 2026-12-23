@@ -243,10 +243,6 @@ impl Session {
         self.state.datasheets.fetch = fetch;
     }
 
-    pub fn may_wait(&mut self, may: bool) {
-        self.state.may_wait = may;
-    }
-
     pub fn stop_handle(&self) -> Arc<Clock> {
         self.clock.clone()
     }
@@ -266,9 +262,9 @@ impl Session {
                         self.held = Some((op, args, sent));
                         return Progress::Waiting;
                     }
-                    if !self.prepared {
+                    if !self.prepared && (heavy || self.aside.is_some() || !self.state.simulates_apart(&op)) {
                         if self.aside.is_none() {
-                            self.aside = check::aside(engine, &self.state, &op, &args);
+                            self.aside = check::aside(engine, &self.state, [frame.clock.clone(), self.clock.clone()], &op, &args);
                         }
                         if let Some(aside) = &self.aside {
                             if self.clock.stopped() {
@@ -285,6 +281,7 @@ impl Session {
                             self.prepared = true;
                             match done {
                                 Ok(Some(check::Prepared::Fetched(fetched))) => self.state.datasheets.fetched = Some(fetched),
+                                Ok(Some(check::Prepared::Simulated(simulated))) => self.state.simulated = Some(simulated),
                                 Ok(Some(check::Prepared::Read(path, Some(pages)))) => {
                                     self.state.datasheets.pages.insert(path, pages);
                                 }

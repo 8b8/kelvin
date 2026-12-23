@@ -98,12 +98,18 @@ fn contract_stop_ai_off_and_the_tour_each_end_a_running_test_and_refuse_the_next
         s.install(open::open(&project, s.look(), None).unwrap());
         super::level::allow_every_level(&mut s);
         super::simulation_tests::two_scripts(project.parent().unwrap(), "while (true) {}", "return {shapes: [], facts: [], problems: []}");
-        let agent = s.agents.door()(1, None);
+        let door = s.agents.door();
+        let agent = door(1, None);
         let running = agent.call("plugin", json!({ "action": "test", "id": "two" })).unwrap();
         s.agent_events();
         assert!(running.try_recv().is_err() && s.runs_plugin_for(1), "{why:?}: the test runs");
         match why {
-            End::Stopped => s.stop_agent(),
+            End::Stopped => {
+                let idle = door(2, None);
+                s.agent_events();
+                s.stop_agent();
+                assert!(idle.call("summary", json!({})).is_ok(), "Stop ends the agent that is shown at work, not the one that came last");
+            }
             End::AiOff => assert!(crate::ai_switch::apply(&mut s, false)),
             _ => s.begin_tour().expect("the practice board opens"),
         }

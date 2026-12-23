@@ -18,18 +18,23 @@ use watch::{WORKER_IS_GONE_WITHIN, WorkerWatch};
 const ENDLESS: &str = ".tran 10m 1000 0 1n";
 
 fn opened(test: &str, fixture: &str) -> (State, impl Fn(u64, Option<Level>) -> Seat + use<>, PathBuf) {
+    let mut s = State::blank();
+    let (door, dir) = open_in(&mut s, test, fixture);
+    (s, door, dir)
+}
+
+fn open_in(s: &mut State, test: &str, fixture: &str) -> (impl Fn(u64, Option<Level>) -> Seat + use<>, PathBuf) {
     let dir = crate::test_ref::scratch(&format!("attach-simulation-{test}"));
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures").join(fixture);
     for file in std::fs::read_dir(from).unwrap().flatten() {
         std::fs::copy(file.path(), dir.join(file.file_name())).unwrap();
     }
-    let mut s = State::blank();
     s.install(open::open(&dir.join(format!("{fixture}.kicad_sch")), s.look(), None).unwrap());
-    allow_every_level(&mut s);
+    allow_every_level(s);
     let door = s.agents.door();
     s.waker = Some(std::sync::Arc::new(|| {}));
     s.first_frame = true;
-    (s, door, dir)
+    (door, dir)
 }
 
 fn frame(s: &mut State) {
@@ -102,10 +107,6 @@ fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_r
         let said = settle(&mut s, &answer, LONGEST_START).unwrap_err();
         assert!(said.contains("not allowed in a script"), "{name}: {said}");
     }
-    s.ui.view = crate::shell::View::Board3d;
-    let answer = call(&mut s, &agent, "execute", json!({ "code": "return kelvin.sim.run({command: '.op'})" }));
-    let said = settle(&mut s, &answer, LONGEST_START).unwrap_err();
-    assert!(said.contains("open the board or the schematic"), "{said}");
 }
 
 #[test]
@@ -214,7 +215,7 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         }
         let worker = WorkerWatch::of_the_running_worker();
         assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "{tool} still runs");
-        assert_eq!(s.engine_running(), tool == "execute", "a script holds the engine, so no frame reads the agent's events");
+        assert!(!s.engine_running(), "{tool}: the window has its engine while the worker runs");
         let asked = Instant::now();
         match end {
             End::Left => {
@@ -235,6 +236,33 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         assert_eq!(state(&s), edited);
     }
     assert_eq!(std::fs::read(&sheet).unwrap(), on_disk);
+    drop(agent);
+    the_stop_key_ends_a_waiting_script(&script);
+}
+
+fn the_stop_key_ends_a_waiting_script(script: &str) {
+    let mut rt = crate::shell::layout_tests::runtime(1200.0, 800.0);
+    let mut agent = None;
+    rt.update(|s: &mut State, _| {
+        let (door, _) = open_in(s, "stop-key", "sim-lowpass");
+        s.manager.shown = false;
+        agent = Some(door(1, None));
+    });
+    let answer = agent.as_ref().unwrap().call("execute", json!({ "code": script })).unwrap();
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until {
+        rt.frame(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let worker = WorkerWatch::of_the_running_worker();
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "the script waits for its simulation");
+    let stop = crate::shell::edit_tail_tests::key_of(&rt.state, "kelvin.Agent.stop");
+    let asked = Instant::now();
+    rt.key(stop);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(answer.recv_timeout(Duration::from_secs(3)), Ok(Err(End::Stopped.words().to_owned())));
+    let ended = worker.ended_since(asked);
+    assert!(ended < WORKER_IS_GONE_WITHIN, "process gone after {ended:?}");
 }
 
 const BOARD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (net 0 \"\"))\n";

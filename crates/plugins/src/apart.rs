@@ -39,11 +39,6 @@ fn timed(args: &mut Value, asked: u64) -> Limits {
     Limits::of(timeout)
 }
 
-fn started(engine: &Engine, name: &str, args: Value, limits: Limits, stop: &dyn Fn() -> bool) -> Result<Value, Stop> {
-    let request = Request::of(engine, name, args).map_err(|error| Stop::Broken(error.to_string()))?;
-    Worker::installed().map_err(Stop::Broken)?.run(&request, &engine.design().dir, limits, stop)
-}
-
 fn asked_timeout(name: &str, args: &Value) -> Result<u64, CommandError> {
     let def = find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_owned()))?;
     Ok(Args::parse(def.args, args)?.int("timeout").max(1).unsigned_abs())
@@ -59,7 +54,9 @@ pub fn query(engine: &Engine, name: &str, args: &Value, stop: &dyn Fn() -> bool)
     }
     let asked = asked_timeout(name, &args)?;
     let limits = timed(&mut args, asked);
-    started(engine, name, args, limits, stop).map_err(|stopped| match stopped {
+    let request = Request::of(engine, name, args)?;
+    let worker = Worker::installed().map_err(CommandError::Refused)?;
+    worker.run(&request, &engine.design().dir, limits, stop).map_err(|stopped| match stopped {
         Stop::Cancelled => CommandError::Refused("the simulation was stopped".to_owned()),
         Stop::Broken(why) => CommandError::Refused(why),
         Stop::Failed(found) => match (found["argument"].as_str(), found["reason"].as_str()) {
@@ -70,32 +67,31 @@ pub fn query(engine: &Engine, name: &str, args: &Value, stop: &dyn Fn() -> bool)
 }
 
 impl Host<'_> {
-    pub(crate) fn simulate(&self, args: SimRun, given: Value) -> Result<Value, Failure> {
-        let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
-        let stop = move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt();
-        if self.state.attached && !self.state.may_wait {
-            return Err(window_would_wait());
+    pub(crate) fn simulate(&mut self, args: SimRun) -> Result<Value, Failure> {
+        if self.state.attached {
+            return self.state.simulated.take().unwrap_or_else(|| Err(sim::failure("the simulation did not start".to_owned())));
         }
-        if self.state.attached { script(self.engine, args, given, &stop) } else { sim::run(self.engine, args, stop) }
+        let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
+        sim::run(self.engine, args, move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt())
     }
 }
 
-fn window_would_wait() -> Failure {
-    Failure::new("not while this view is open", TARGET, "the simulation would hold the Kelvin window", "ask the person to open the board or the schematic, then run it again; the query sim.run works in every view")
-}
-
-fn script(engine: &Engine, args: SimRun, given: Value, stop: &dyn Fn() -> bool) -> Result<Value, Failure> {
+pub(crate) fn script(engine: &Engine, args: SimRun, given: Value) -> Result<impl FnOnce(&dyn Fn() -> bool) -> Result<Value, Failure> + Send + use<>, Failure> {
     if args.ngspice.is_some() {
         return Err(Failure::new("not allowed for an attached agent", TARGET, OWN_SIMULATOR, "leave ngspice out"));
     }
     let mut given = if given.is_null() { Value::Object(Map::new()) } else { given };
     let limits = timed(&mut given, args.timeout.unwrap_or(sim::DEFAULT_TIMEOUT));
-    started(engine, TARGET, given, limits, stop).or_else(|stopped| match stopped {
-        Stop::Cancelled => Ok(sim::cancelled(args.command.as_deref(), &["cancelled".to_owned()])),
-        Stop::Broken(why) => Err(sim::failure(why)),
-        Stop::Failed(found) => {
-            let text = |key: &str| found[key].as_str().unwrap_or_default();
-            Err(Failure::new(text("error"), text("target"), text("cause"), text("hint")))
-        }
+    let request = Request::of(engine, TARGET, given).map_err(|error| sim::failure(error.to_string()))?;
+    let project = engine.design().dir.clone();
+    Ok(move |stop: &dyn Fn() -> bool| {
+        Worker::installed().map_err(Stop::Broken).and_then(|worker| worker.run(&request, &project, limits, stop)).or_else(|stopped| match stopped {
+            Stop::Cancelled => Ok(sim::cancelled(args.command.as_deref(), &["cancelled".to_owned()])),
+            Stop::Broken(why) => Err(sim::failure(why)),
+            Stop::Failed(found) => {
+                let text = |key: &str| found[key].as_str().unwrap_or_default();
+                Err(Failure::new(text("error"), text("target"), text("cause"), text("hint")))
+            }
+        })
     })
 }

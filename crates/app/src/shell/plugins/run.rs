@@ -139,7 +139,6 @@ impl State {
     fn step_plugin_away(&mut self) {
         let away = self.may_go_away();
         let Some(mut session) = self.native.run.as_mut().and_then(|run| run.session.take()) else { return };
-        session.may_wait(away);
         if away {
             self.send_away(Preview::None, None, move |engine| {
                 let progress = session.step(engine, AWAY, true);
