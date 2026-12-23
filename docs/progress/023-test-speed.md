@@ -71,6 +71,21 @@ The app main program takes 107 and 152 s alone on a box on this branch against 1
 
 The 26 s extra of an added line is not debuginfo. Likely cause, not measured: every panic and `assert!` stores its line number, so each codegen unit with code below the line is built again. With `-Ztime-passes` on that case: 66 s, of which codegen 35 s. `cargo build --workspace --bins --tests` after an added line: 70 s; the app programs start only when the engine library's codegen ends at 42 s. The engine split (C) is the fix that would change these numbers.
 
+### D. Slowest tests that survive the cull (box, after the merge of 023-gate)
+
+4927 tests ran, 1577 s summed at 4 threads; the 30 slowest hold 516 s. Top by CPU, each alone:
+
+| CPU s | Wall s | Test |
+| --- | --- | --- |
+| 124.5 | 32.5 | `board_only_tests::no_query_or_command_panics_on_a_project_without_a_board_issue_17` |
+| 82.3 | 38.6 | the same for a project without a schematic, issue 9 |
+| 63.2 | 22.4 | `pcb_route_verify::window::tests::a_window_check_equals_the_full_check_inside_the_window` |
+| 52.1 | 43.2 | `pcb_route_field::tests::a_cached_tile_equals_a_fresh_tile_after_any_sequence_of_commits_rips_and_resets` |
+| 44.7 | 39.6 | `pcb_teardrops_property_tests::the_t_junction_fillets_after_random_edit_sequences_are_the_bytes_of_a_full_rebuild` |
+| 41.4 | 25.5 | `menu_reach_tests::board_only::no_view_split_search_or_action_panics_on_a_project_without_a_schematic_issue_9` |
+
+The two panic sweeps call every query and command with three argument sets. Their time is in a few commands: without a board, `symbol.convert_legacy_footprints` 8.4 s, `symbol.auto_assign_footprints` 5.7 s, `footprint.assignments` 4.2 s of 28.7 s (all read the stock libraries); without a schematic, `board.xray_widen` 7.0 s, `library.search` 4.8 s, `board.export_vrml` 4.5 s of 27.1 s. The next four are sequence or property tests whose cost is the number of cases. None was shrunk: fewer commands or fewer cases would catch less.
+
 ## C. Splitting the engine crate (study, no code)
 
 Counted from `crate::` references in non-test files. 502,000 of 553,000 code lines are one cycle of 34 folders: `core` 112k, `pcb` 103k, `import` 74k, `sch` 35k, `router` 27k, `sim` 21k, `ax` 15k and 27 smaller ones. So there is no large leaf to lift out today.
