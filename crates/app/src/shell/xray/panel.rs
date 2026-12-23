@@ -125,7 +125,7 @@ pub(super) fn unsure_supplies(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
 
 pub(super) fn notices(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
     let mut out = Vec::new();
-    if s.xray.stale {
+    if s.xray.stale && s.xray.job.is_none() {
         out.push(
             col()
                 .key("xray-stale")
@@ -133,6 +133,12 @@ pub(super) fn notices(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
                 .child(state_line(c, warning(c), "Out of date: the copper changed since this was worked out"))
                 .child(row().child(plain_button(k, "xray-again", "Run again", |s| s.run_xray()))),
         );
+    }
+    if let Some(widening) = &s.xray.widening {
+        out.push(col().key("xray-widening").gap(step::S1).child(state_line(c, hollow(c), &format!("Making the tracks to {} wider\u{2026}", widening.part))).child(line("It checks the design rules first, so it can take a while.".to_string(), c)));
+    }
+    if let Some(said) = &s.xray.widened {
+        out.push(col().key("xray-widened").child(line(said.clone(), c)));
     }
     if s.xray.unfilled > 0 && !s.xray.stale {
         let said = match s.xray.unfilled {

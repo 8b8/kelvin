@@ -2,7 +2,6 @@ use kelvin_engine::pcb::layer::{B_CU, F_CU};
 use kelvin_engine::xray::{DcResult, LayerField, Link, Path as Route, PinRef, PinResult, PinRole, Setup, Supply, Through};
 
 use super::answers;
-use super::numbers::too_little;
 use super::picture::{Unit, board_picture};
 use super::solve::through_a_resistor_on_purpose;
 

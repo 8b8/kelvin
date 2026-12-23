@@ -1,3 +1,4 @@
+use kelvin_engine::xray::ThermalOptions;
 use rune::{Cursor, El, col, el, row, text};
 use rune_kit::Kit;
 
@@ -10,10 +11,10 @@ use crate::theme::{Colors, radius, space, step, text as ty};
 
 pub(super) fn verdict(k: &Kit, c: &Colors, base: &Base) -> El {
     let Some(spot) = base.report.hottest.as_ref() else { return col() };
-    let warmest = base.hot.first();
+    let warmest = base.hot.first().filter(|_| spot.celsius >= WARM_C);
     let degrees = rounded(spot.celsius, 0);
     let said = match warmest {
-        _ if spot.celsius < WARM_C => format!("Nothing on this board gets warm: {degrees} \u{b0}C at most."),
+        _ if spot.celsius < WARM_C => format!("Nothing gets warm: everything stays within {} \u{b0}C of the room.", (spot.celsius - ThermalOptions::default().ambient_c).ceil().max(1.0)),
         Some(hot) => format!("{} gets warm: {degrees} \u{b0}C.", hot.part),
         None => format!("The board gets warm: {degrees} \u{b0}C."),
     };

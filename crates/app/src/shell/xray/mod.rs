@@ -11,6 +11,7 @@ mod results;
 pub(super) mod scenes;
 mod solve;
 mod supply;
+mod widen;
 #[cfg(test)]
 mod tests;
 
@@ -57,6 +58,7 @@ enum Want {
 struct Asking {
     candidates: Vec<supply::Candidate>,
     chosen: Option<usize>,
+    elsewhere: bool,
 }
 
 #[derive(Default)]
@@ -82,6 +84,8 @@ pub struct XrayState {
     unfilled: usize,
     seen: Option<Stamp>,
     pub(in crate::shell) stale: bool,
+    widening: Option<widen::Widening>,
+    widened: Option<String>,
     picked: Vec<Kiid>,
     painted: Vec<Handle>,
     painted_as: Option<Painted>,
@@ -214,7 +218,6 @@ impl State {
         self.xray.copper = copper::fingerprint(&board);
         self.xray.unfilled = copper::unfilled_zones(&board);
         self.xray.seen = self.engine.as_ref().map(|engine| engine.stamp());
-        self.xray.stale = false;
         self.xray.stopped = false;
         self.xray.failure = None;
         self.xray.chip_job = None;
@@ -223,11 +226,12 @@ impl State {
         self.xray.stop.stop();
         self.xray.stop = Stop::default();
         let stop = self.xray.stop.clone();
+        let earlier = self.xray.base.as_ref().map(|base| base.xray.clone());
         let (send, receive) = channel();
         let waker = self.waker.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-xray", move || {
             let schematic = board_file.map_or_else(Schematic::default, |path| Schematic::beside(&path).0);
-            let solved = answers::stored(project.as_deref(), &board, &schematic, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, &schematic, stored.as_deref(), &stop));
+            let solved = answers::stored(project.as_deref(), &board, &schematic, answer).map_err(Failure::Other).and_then(|stored| solve::base(&board, &schematic, stored.as_deref(), earlier.as_deref(), &stop));
             let _ = send.send(solved);
             if let Some(waker) = waker {
                 waker();
@@ -283,6 +287,10 @@ impl State {
     fn take_base(&mut self, found: Result<Base, Failure>) {
         match found {
             Ok(mut base) => {
+                self.xray.stale = false;
+                if let Some(widening) = self.xray.widening.take_if(|widening| widening.done) {
+                    self.xray.widened = widen::said(&widening, &base.report.paths);
+                }
                 let opening = self.xray.base.is_none();
                 let before = self.xray.route().map(|route| (route.part.clone(), route.net.clone()));
                 let first = base.order.first().copied().unwrap_or(0);
@@ -377,8 +385,15 @@ impl State {
         }
         let Some(board) = self.xray_board() else { return false };
         self.xray.seen = stamp;
-        let stale = copper::fingerprint(&board) != self.xray.copper;
-        std::mem::replace(&mut self.xray.stale, stale) != stale
+        if copper::fingerprint(&board) == self.xray.copper {
+            return false;
+        }
+        self.xray.stale = true;
+        self.xray.widened = None;
+        if !self.xray.stopped && self.xray.asking.is_none() {
+            self.run_xray();
+        }
+        true
     }
 
     fn follow_selection(&mut self) -> bool {
@@ -411,8 +426,14 @@ impl State {
     pub(super) fn ask_supply(&mut self) {
         let Some(board) = self.xray_board() else { return };
         let questions = self.xray.base.as_ref().map(|base| base.setup.questions.clone()).unwrap_or_default();
-        self.xray.asking = Some(Asking { candidates: supply::candidates(&board, &questions, self.xray.base.as_ref().map(|base| &base.setup)), chosen: None });
+        self.xray.asking = Some(Asking { candidates: supply::candidates(&board, &questions, self.xray.base.as_ref().map(|base| &base.setup)), chosen: None, elsewhere: false });
         self.emphasize();
+    }
+
+    fn xray_elsewhere(&mut self) {
+        if let Some(asking) = &mut self.xray.asking {
+            asking.elsewhere = true;
+        }
     }
 
     fn pick_supply_from_selection(&mut self) -> bool {

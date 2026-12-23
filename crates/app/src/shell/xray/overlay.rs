@@ -4,8 +4,8 @@ use rune::{Cursor, El, col, el, row, text};
 use super::super::{BOARD, State, View};
 use super::paint::ramp_at;
 use super::picture::{Unit, rounded};
-use super::numbers::{percent_of, too_little};
-use super::results::{filter_of, piece_place};
+use super::numbers::{WARM_C, percent_of, too_little};
+use super::results::{TIE, filter_of, piece_place, share_of_loss};
 use super::solve::{Base, basis_amps, drop_of, pieces_of};
 use super::supply::Candidate;
 use crate::theme::{radius, space, step, text as ty};
@@ -109,16 +109,13 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
     }
     let Some(base) = s.xray.base.as_ref() else { return out };
     if s.xray.heat {
-        if let Some(hot) = base.hot.first() {
+        if let Some(hot) = base.hot.first().filter(|hot| hot.celsius >= WARM_C) {
             let at = [(hot.bounds[0] + hot.bounds[2]) / 2, (hot.bounds[1] + hot.bounds[3]) / 2];
             out.extend(mark(s, "xray-warmest", format!("{}: {} \u{b0}C", hot.part, rounded(hot.celsius, 0)), at, false));
         }
     } else if let Some(route) = s.xray.route() {
         if let Some(at) = s.supply_place() {
             out.extend(mark(s, "xray-supply", "Supply".to_string(), at, false));
-        }
-        if let Some(at) = s.chip_place() {
-            out.extend(mark(s, "xray-chip", route.part.clone(), at, false));
         }
         let short = |at: &usize| base.report.measured && too_little(drop_of(&base.report, &base.report.paths[*at]), base.volts_of(&base.report.paths[*at].net));
         let mut named: Vec<&str> = Vec::new();
@@ -128,30 +125,37 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
             named.push(part);
             new
         }).take(MOST_OTHERS).collect();
+        let on_net = |part: &str, net: &str| format!("{part} {}", super::panel::short_net(net));
+        if let Some(at) = s.chip_place() {
+            let twice = others.iter().any(|&other| base.report.paths[other].part == route.part);
+            out.extend(mark(s, "xray-chip", if twice { on_net(&route.part, &route.net) } else { route.part.clone() }, at, false));
+        }
         for at in others {
             let other = &base.report.paths[at];
             let Some(place) = base.report.pins.iter().find(|pin| other.pins.contains(&pin.pin)).map(|pin| pin.at) else { continue };
             if s.chip_place().is_none_or(|chip| apart(chip, place) > OTHERS_APART_IU) {
                 let percent = rounded(percent_of(drop_of(&base.report, other), base.volts_of(&other.net)), 1);
-                let too = if other.part == route.part { " too" } else { "" };
-                out.extend(mark(s, &format!("xray-other-{at}"), format!("{}{too}: {percent} % less", other.part), place, true));
+                let who = if other.part == route.part { on_net(&other.part, &other.net) } else { other.part.clone() };
+                out.extend(mark(s, &format!("xray-other-{at}"), format!("{who}: {percent} % less"), place, true));
             }
         }
         let fine = base.report.measured && !(0..base.report.paths.len()).any(|at| short(&at));
-        if let Some(piece) = pieces_of(base, s.xray.selected).into_iter().next().filter(|piece| !(fine && filter_of(route, piece).is_some())) {
+        let pieces = pieces_of(base, s.xray.selected);
+        let tied = pieces.get(1).zip(pieces.first()).filter(|(next, piece)| next.part.is_some() && next.amount >= piece.amount * TIE).map(|(next, _)| next);
+        for (key, piece) in pieces.first().filter(|piece| !(fine && filter_of(route, piece).is_some())).map(|piece| ("xray-piece", piece)).into_iter().chain(tied.map(|piece| ("xray-tied", piece))) {
             let at = match (&piece.part, piece.ends) {
                 (Some(part), _) if *part != route.part => s.part_bounds(part).map(|[left, top, right, bottom]| [(left + right) / 2, (top + bottom) / 2]),
                 (None, Some([from, _])) if piece.amount < total_of(base, s.xray.selected) * NEARLY_ALL && [s.supply_place(), s.chip_place()].into_iter().flatten().all(|end| apart(end, from) > MARKS_APART_IU) => Some(from),
                 _ => None,
             };
             if let Some(at) = at {
-                let lost = if base.report.measured { Unit::Millivolts.say(piece.amount) } else { format!("{} %", rounded(piece.amount / route.ohms * 100.0, 0)) };
+                let lost = if base.report.measured { format!("{} lost", Unit::Millivolts.say(piece.amount)) } else { share_of_loss(route, piece) };
                 let said = match &piece.part {
-                    Some(part) if filter_of(route, &piece).is_some() => format!("{part}, a filter: {lost} lost here"),
-                    Some(_) => format!("{}: {lost} lost here", piece_place(s, &piece)),
-                    None => format!("{lost} lost from here"),
+                    Some(part) if filter_of(route, piece).is_some() => format!("{part}, a filter: {lost} {}", if base.report.measured { "here" } else { "is here" }),
+                    Some(_) => format!("{}: {lost} {}", piece_place(s, piece), if base.report.measured { "here" } else { "is here" }),
+                    None => format!("{lost} {}", if base.report.measured { "from here" } else { "starts here" }),
                 };
-                out.extend(mark(s, "xray-piece", said, at, true));
+                out.extend(mark(s, key, said, at, key == "xray-piece"));
             }
         }
     }

@@ -117,7 +117,7 @@ fn hot_parts(board: &Board, thermal: &ThermalResult) -> Vec<Hot> {
     found
 }
 
-pub(super) fn base(board: &Board, schematic: &Schematic, stored: Option<&str>, stop: &Stop) -> Result<Base, Failure> {
+pub(super) fn base(board: &Board, schematic: &Schematic, stored: Option<&str>, earlier: Option<&Xray>, stop: &Stop) -> Result<Base, Failure> {
     let guessed = || guess_setup_with(board, schematic, &[]).map_err(Failure::Other);
     let (mut setup, rejected) = match stored.map(|text| from_file(text, board, schematic)) {
         Some(Ok(setup)) => (setup, None),
@@ -130,7 +130,11 @@ pub(super) fn base(board: &Board, schematic: &Schematic, stored: Option<&str>, s
     }
     let known = measured(&setup);
     let options = ThermalOptions::default();
-    let xray = Arc::new(Xray::build(board, &setup, stop).map_err(Failure::from)?);
+    let built = match earlier {
+        Some(earlier) => earlier.rebuild(board, &setup, stop),
+        None => Xray::build(board, &setup, stop),
+    };
+    let xray = Arc::new(built.map_err(Failure::from)?);
     let report = xray.report(known.then_some(&options)).map_err(Failure::from)?;
     let supply_volts = source_volts(&report.dc, &setup);
     let volts = known.then(|| Arc::new(board_picture(&report.dc, &setup)));

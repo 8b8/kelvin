@@ -19,10 +19,17 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
         head = head.child(line("No place where power could come in was found. Click the part on the board that power arrives at.".to_string(), c));
     }
     let mut rows = col().key("xray-sources").px(step::S2).role("listbox").label("Where power comes in");
-    for (index, candidate) in asking.candidates.iter().enumerate() {
+    let likely = asking.candidates.iter().any(|candidate| !candidate.socket);
+    let shown = |index: usize, socket: bool| !socket || !likely || asking.elsewhere || asking.chosen == Some(index);
+    let mut leaving = false;
+    for (index, candidate) in asking.candidates.iter().enumerate().filter(|(index, candidate)| shown(*index, candidate.socket)) {
+        if candidate.socket && likely && !leaving {
+            leaving = true;
+            rows = rows.child(col().px(space::ROW_PAD).pt(step::S3).pb(step::S1).child(line("Power usually leaves through these".to_string(), c)));
+        }
         let picked = asking.chosen == Some(index);
         let net = net_said(s, &candidate.net);
-        let shown = net.clone();
+        let shown_net = net.clone();
         let pins = candidate.pins.iter().map(|pin| pin.pad.as_str()).collect::<Vec<_>>().join(", ");
         rows = rows.child(
             col()
@@ -45,7 +52,7 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
                         .gap(step::S2)
                         .items_center()
                         .child(text(candidate.part.clone()).font(ty::LABEL_STRONG).color(c.ink))
-                        .child(cut(text(shown.clone()).font(ty::LABEL).color(c.ink).shrink().min_w(0.0), shown, Cut::Tail))
+                        .child(cut(text(shown_net.clone()).font(ty::LABEL).color(c.ink).shrink().min_w(0.0), shown_net, Cut::Tail))
                         .child(el().grow(1.0))
                         .child(cut(text(format!("pin {pins}")).font(ty::LABEL).color(c.ink).shrink().min_w(0.0), format!("pin {pins}"), Cut::Tail)),
                 )
@@ -60,9 +67,12 @@ pub(super) fn supply_question(s: &State, k: &Kit, c: &Colors) -> El {
             rows = rows.child(form);
         }
     }
-    let mut out = col().child(head).child(rows);
-    if s.xray.base.as_ref().is_some_and(|base| !base.report.paths.is_empty()) {
-        out = out.child(row().px(step::S4).py(step::S2).child(plain_button(k, "xray-back", "Back", |s| s.xray_stop_asking())));
+    let mut buttons = row().px(step::S4).py(step::S2).gap(step::S2);
+    if asking.candidates.iter().enumerate().any(|(index, candidate)| !shown(index, candidate.socket)) {
+        buttons = buttons.child(plain_button(k, "xray-elsewhere", "Power comes in somewhere else", |s| s.xray_elsewhere()));
     }
-    out
+    if s.xray.base.as_ref().is_some_and(|base| !base.report.paths.is_empty()) {
+        buttons = buttons.child(plain_button(k, "xray-back", "Back", |s| s.xray_stop_asking()));
+    }
+    col().child(head).child(rows).child(buttons)
 }
