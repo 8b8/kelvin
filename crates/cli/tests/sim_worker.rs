@@ -172,6 +172,35 @@ fn contract_a_cancel_ends_an_endless_analysis_at_once() {
     assert!(matches!(said, Err(Stop::Failed(_))) && started.elapsed() < Duration::from_secs(30), "{said:?}");
 }
 
+#[cfg(windows)]
+#[test]
+fn contract_a_cancel_ends_though_another_program_holds_the_pipes() {
+    let (engine, folder) = project("held", "sim-divider");
+    let requests: Vec<Request> = (0..6).map(|_| Request::of(&engine, "probe.hang", json!({})).unwrap()).collect();
+    let started = Instant::now();
+    let slowest = std::thread::scope(|scope| {
+        let runs: Vec<_> = requests
+            .iter()
+            .map(|request| {
+                scope.spawn(|| {
+                    let gate = Gate::new(std::slice::from_ref(&folder), &[]);
+                    let said = worker().run_with(request, gate, &[], limits(), &|| started.elapsed() > Duration::from_secs(4));
+                    assert_eq!(said, Err(Stop::Cancelled));
+                    started.elapsed()
+                })
+            })
+            .collect();
+        let mut others: Vec<_> = (0..40).map(|_| std::process::Command::new("C:\\Windows\\System32\\PING.EXE").args(["-n", "15", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap()).collect();
+        let slowest = runs.into_iter().map(|run| run.join().unwrap()).max().unwrap();
+        for other in &mut others {
+            other.kill().unwrap();
+            other.wait().unwrap();
+        }
+        slowest
+    });
+    assert!(slowest < Duration::from_secs(8), "a run asked to end at 4 s ended at {slowest:?}");
+}
+
 #[test]
 fn contract_a_model_file_is_read_only_through_the_gate() {
     let (_, folder) = project("models", "sim-divider");

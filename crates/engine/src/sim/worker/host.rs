@@ -1,6 +1,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::mpsc::{RecvTimeoutError, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -57,7 +57,7 @@ fn text(body: &[u8]) -> String {
     String::from_utf8_lossy(body).into_owned()
 }
 
-fn exchange(pipes: Pipes, request: &Request, gate: &mut Gate, ready: impl FnOnce()) -> Result<Value, Stop> {
+fn exchange(pipes: Pipes, request: &[u8], gate: &mut Gate, ready: impl FnOnce()) -> Result<Value, Stop> {
     let Pipes { mut to, mut from } = pipes;
     let ended = |error: io::Error| match error.kind() {
         io::ErrorKind::InvalidData => broken("it sent an answer that Kelvin does not accept"),
@@ -69,8 +69,7 @@ fn exchange(pipes: Pipes, request: &Request, gate: &mut Gate, ready: impl FnOnce
         (Tag::Broken, why) => return Err(Stop::Broken(text(&why))),
         _ => return Err(broken("it did not lock itself")),
     }
-    let body = serde_json::to_vec(request).map_err(broken)?;
-    send(&mut to, Tag::Request, &body).map_err(ended)?;
+    send(&mut to, Tag::Request, request).map_err(ended)?;
     loop {
         let (tag, body) = receive(&mut from, REPLY_LIMIT).map_err(ended)?;
         match tag {
@@ -98,47 +97,41 @@ impl Worker {
     }
 
     pub fn run_with(&self, request: &Request, mut gate: Gate, variables: &[(String, String)], limits: Limits, cancelled: &dyn Fn() -> bool) -> Result<Value, Stop> {
+        let body = serde_json::to_vec(request).map_err(broken)?;
         let library = Ngspice::locate_with(None).map_err(|error| Stop::Broken(error.0))?;
         let (child, pipes): (Child, Pipes) = spawn::start(&self.program, library.library(), variables, limits.memory).map_err(broken)?;
         let started = Instant::now();
         let (done, answer) = channel();
         let (locked, ready) = channel::<()>();
-        let result = std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let result = exchange(pipes, request, &mut gate, || drop(locked));
-                drop(done.send(result));
-            });
-            let mut running_since = None;
-            loop {
-                match answer.recv_timeout(WATCH) {
-                    Ok(result) => {
-                        child.kill();
-                        return result;
-                    }
-                    Err(RecvTimeoutError::Disconnected) => {
-                        child.kill();
-                        return Err(broken("its answer could not be read"));
-                    }
-                    Err(RecvTimeoutError::Timeout) => {}
-                }
-                if running_since.is_none() && ready.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
-                    running_since = Some(Instant::now());
-                }
-                let stop = if cancelled() {
-                    Some(Stop::Cancelled)
-                } else if child.over(limits.memory) {
-                    Some(broken(format!("it used more than {} MB of memory", limits.memory >> 20)))
-                } else if running_since.is_some_and(|since| since.elapsed() > limits.wall) || (running_since.is_none() && started.elapsed() > START_LIMIT) {
-                    Some(broken(format!("it did not finish within {} s", if running_since.is_some() { limits.wall.as_secs() } else { START_LIMIT.as_secs() })))
-                } else {
-                    None
-                };
-                if let Some(stop) = stop {
-                    child.kill();
-                    return Err(stop);
-                }
+        std::thread::Builder::new()
+            .name("kelvin-sim-worker".into())
+            .spawn(move || {
+                let result = exchange(pipes, &body, &mut gate, || drop(locked));
+                drop(done.send((result, gate.note())));
+            })
+            .map_err(broken)?;
+        let mut running_since = None;
+        let (result, note) = loop {
+            match answer.recv_timeout(WATCH) {
+                Ok(answered) => break answered,
+                Err(RecvTimeoutError::Disconnected) => return Err(broken("its answer could not be read")),
+                Err(RecvTimeoutError::Timeout) => {}
             }
-        });
+            if running_since.is_none() && ready.try_recv() == Err(TryRecvError::Disconnected) {
+                running_since = Some(Instant::now());
+            }
+            if cancelled() {
+                return Err(Stop::Cancelled);
+            }
+            if child.over(limits.memory) {
+                return Err(broken(format!("it used more than {} MB of memory", limits.memory >> 20)));
+            }
+            let (since, most) = running_since.map_or((started, START_LIMIT), |since| (since, limits.wall));
+            if since.elapsed() > most {
+                return Err(broken(format!("it did not finish within {} s", most.as_secs())));
+            }
+        };
+        child.kill();
         let result = match result {
             Err(Stop::Broken(_)) if child.hit_memory(limits.memory) => Err(broken(format!("it used more than {} MB of memory", limits.memory >> 20))),
             other => other,
@@ -147,7 +140,7 @@ impl Worker {
             Err(Stop::Failed(Value::Object(mut fields))) => {
                 for key in ["refused", "cause"] {
                     if let Some(Value::String(said)) = fields.get_mut(key) {
-                        said.push_str(&gate.note());
+                        said.push_str(&note);
                     }
                 }
                 Err(Stop::Failed(Value::Object(fields)))

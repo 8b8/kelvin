@@ -31,7 +31,9 @@ fn opened(test: &str, fixture: &str) -> (State, Sender<Event>, PathBuf) {
 fn frame(s: &mut State) {
     let started = Instant::now();
     s.agent_events();
-    if !s.engine_running() {
+    if s.engine_running() {
+        s.hand_shown_board_over();
+    } else {
         s.take_engine_back();
         s.plugins_poll();
     }
@@ -59,6 +61,11 @@ fn settle(s: &mut State, answer: &Receiver<Result<Value, String>>, most: Duratio
     }
 }
 
+fn divided(said: &str) -> bool {
+    let plain: String = said.chars().filter(|c| !c.is_whitespace()).collect();
+    ["3", "3.0"].iter().any(|value| plain.contains(&format!("\"value\":{value}}}")) || plain.contains(&format!("\"value\":{value},")))
+}
+
 const MINUTE: Duration = Duration::from_secs(60);
 
 #[test]
@@ -76,7 +83,7 @@ fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_r
         let said = settle(&mut s, &answer, MINUTE).unwrap_err();
         assert!(said.contains("only the simulator that Kelvin found"), "{tool}: {said}");
     }
-    for (tool, args) in [("query", json!({ "name": "sim.workbook", "args": { "run": true } })), ("sim_ngspice", json!({ "path": library })), ("sim_netlist", json!({}))] {
+    for (tool, args) in [("query", json!({ "name": "sim.workbook", "args": { "run": true } })), ("sim_workbook", json!({ "run": true }))] {
         let answer = call(&mut s, &send, tool, args);
         let said = settle(&mut s, &answer, MINUTE).unwrap_err();
         assert!(said.contains("the simulator runs commands and loads libraries"), "{tool}: {said}");
@@ -96,7 +103,7 @@ fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program
     ] {
         let answer = call(&mut s, &send, tool, args);
         let said = settle(&mut s, &answer, MINUTE).unwrap();
-        assert!(said.contains("V(/out)") && (said.contains("\"value\":3.0") || said.contains("\"value\": 3.0")), "{tool}: {said}");
+        assert!(said.contains("V(/out)") && divided(&said), "{tool}: {said}");
     }
     let attack = |name: &str| format!(".op\n.control\nshell echo ran > {}\n.endc", made(name));
     for (tool, args) in [
