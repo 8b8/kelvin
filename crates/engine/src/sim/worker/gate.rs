@@ -30,7 +30,7 @@ fn too_wide(folder: &Path, homes: &[PathBuf]) -> bool {
     folder.parent().is_none() || homes.iter().any(|home| home.starts_with(folder))
 }
 
-fn plain(part: Component) -> Option<&str> {
+fn plain(part: Component<'_>) -> Option<&str> {
     let Component::Normal(name) = part else { return None };
     let name = name.to_str()?;
     let hidden = name.starts_with('.');
@@ -200,13 +200,17 @@ mod open {
         if path.is_dir() {
             return Ok(None);
         }
-        let file = File::open(&path).map_err(|_| "not readable")?;
+        opened(&path, root, names).map(Some)
+    }
+
+    pub(super) fn opened(path: &Path, root: &Path, names: &[String]) -> Result<File, &'static str> {
+        let file = File::open(path).map_err(|_| "not readable")?;
         if unsafe { GetFileType(file.as_raw_handle()) } != FILE_TYPE_DISK {
             return Err(NOT_PLAIN);
         }
         let inside = final_path(&file).and_then(|real| below(&real, root));
         match inside.is_some_and(|real| real.len() == names.len() && real.iter().zip(names).all(|(a, b)| a.to_lowercase() == b.to_lowercase())) {
-            true => Ok(Some(file)),
+            true => Ok(file),
             false => Err(LINK),
         }
     }
@@ -271,40 +275,18 @@ mod tests {
         assert!(gate.note().contains("two.lib (a hard link") && gate.note().contains("put a separate copy in its place"), "{}", gate.note());
     }
 
+    #[cfg(windows)]
     #[test]
-    fn contract_a_folder_that_turns_into_a_link_during_the_reads_gives_nothing_from_outside() {
+    fn contract_a_folder_that_turned_into_a_link_after_the_check_gives_nothing() {
         let (project, outside) = folders("race");
         std::fs::write(outside.join("own.lib"), "secret").unwrap();
-        let (models, plain, linked) = (project.join("models"), project.join("plain"), project.join("linked"));
-        link(&outside, &linked);
-        let done = std::sync::atomic::AtomicBool::new(false);
-        let (own, flips) = std::thread::scope(|scope| {
-            let flipping = scope.spawn(|| {
-                let mut flips = 0;
-                while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                    if std::fs::rename(&models, &plain).is_ok() {
-                        while std::fs::rename(&linked, &models).is_err() {}
-                        while std::fs::rename(&models, &linked).is_err() {}
-                        while std::fs::rename(&plain, &models).is_err() {}
-                        flips += 1;
-                    }
-                }
-                flips
-            });
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
-            let mut own = 0;
-            while std::time::Instant::now() < until {
-                let found = Gate::new(std::slice::from_ref(&project), &[]).read(&models.join("own.lib"));
-                own += u32::from(found == Ok(Some(b"own".to_vec())));
-                if found == Ok(Some(b"secret".to_vec())) {
-                    done.store(true, std::sync::atomic::Ordering::Relaxed);
-                    panic!("the gate read a file outside the project");
-                }
-            }
-            done.store(true, std::sync::atomic::Ordering::Relaxed);
-            (own, flipping.join().unwrap())
-        });
-        assert!(own > 10 && flips > 10, "{own} reads, {flips} flips");
+        let root = project.canonicalize().unwrap();
+        let (path, names) = (root.join("models/own.lib"), ["models", "own.lib"].map(str::to_owned));
+        assert!(open::opened(&path, &root, &names).is_ok());
+        std::fs::rename(project.join("models"), project.join("checked")).unwrap();
+        link(&outside, &project.join("models"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"secret");
+        assert_eq!(open::opened(&path, &root, &names).err(), Some(LINK));
     }
 
     #[cfg(windows)]

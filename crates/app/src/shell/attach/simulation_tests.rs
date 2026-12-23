@@ -151,12 +151,14 @@ fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program
         "id = \"made-by-plugin\"\nname = \"Made\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"index.js\"\nmounts = [\"mcp\"]\npermissions = [\"schematic.read\", \"programs.open\"]\n",
     )
     .unwrap();
-    std::fs::write(plugin.join("index.js"), format!("return kelvin.sim.run({{command: {:?}}}).operating_points", attack("made-plugin"))).unwrap();
+    std::fs::write(plugin.join("index.js"), format!("kelvin.sim.run({{command: {:?}}});\nreturn kelvin.sim.run({{command: '.op', signals: ['V(/out)']}}).operating_points", attack("made-plugin"))).unwrap();
     kelvin_plugins::trust(&plugin).unwrap();
+    let board = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (net 0 \"\"))\n";
+    std::fs::write(dir.join("sim-divider.kicad_pcb"), board).unwrap();
     for action in ["run", "test"] {
         let answer = call(&mut s, &send, "plugin", json!({ "action": action, "id": "made-by-plugin", "format": "json" }));
         let said = settle(&mut s, &answer, LONGEST_START);
-        assert!(format!("{said:?}").contains("V(/out)"), "{action}: {said:?}");
+        assert!(said.as_ref().is_ok_and(|said| said.contains("V(/out)") && divided(said)), "{action}: {said:?}");
     }
     let made: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|file| file.file_name()).filter(|name| name.to_string_lossy().starts_with("made")).collect();
     assert!(made.is_empty(), "{made:?}");

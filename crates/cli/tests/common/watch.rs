@@ -17,7 +17,7 @@ fn watcher() -> Command {
         command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
         command
     } else {
-        let script = format!("until w=$(pgrep -P {own} -f sim-worker); do sleep 0.05; done; [ $(echo \"$w\" | wc -l) -eq 1 ] || exit 1; echo held; while [ -n \"$(ps -o pid= -p $w)\" ]; do sleep 0.02; done; echo ended");
+        let script = format!("until w=$(pgrep -P {own} -f [s]im-worker); do sleep 0.05; done; [ $(echo \"$w\" | wc -l) -eq 1 ] || exit 1; echo held; while [ -n \"$(ps -o pid= -p $w)\" ]; do sleep 0.02; done; echo ended");
         let mut command = Command::new("/bin/sh");
         command.args(["-c", &script]);
         command
