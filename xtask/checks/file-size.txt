@@ -8,7 +8,7 @@ crates/app/src/shell/tools/draw.rs	1046
 crates/app/src/shell/tools/mod.rs	1296
 crates/app/src/shell/tools/sheet_draw.rs	1340
 crates/engine/src/core/pcb_select_point.rs	1050
-crates/engine/src/core/pcb_tests.rs	2022
+crates/engine/src/core/pcb_tests.rs	2014
 crates/engine/src/core/sch_create.rs	1093
 crates/engine/src/geom/shape_line_chain/mod.rs	1045
 crates/engine/src/import/eagle/pcb_io_eagle.rs	1031

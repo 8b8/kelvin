@@ -433,23 +433,15 @@ fn project_with_library() -> Engine {
 
 pub(super) fn project_with_library_and(extra: &str) -> Engine {
     let dir = crate::test_ref::scratch("pcb-place");
-    std::fs::create_dir_all(dir.join("test.pretty")).unwrap();
-    std::fs::write(dir.join("p.kicad_pro"), "{}").unwrap();
-    std::fs::write(
-        dir.join("fp-lib-table"),
-        "(fp_lib_table (version 7) (lib (name \"Test\") (type \"KiCad\") (uri \"${KIPRJMOD}/test.pretty\") (options \"\") (descr \"\")))",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("test.pretty").join("R.kicad_mod"),
+    super::footprint_edit::tests::write_library_project(
+        &dir,
         "(footprint \"R\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\") \
          (property \"Reference\" \"REF**\" (at 0 -2 0) (layer \"F.SilkS\") (uuid \"dddddddd-0000-4000-8000-000000000001\") \
          (effects (font (size 1 1) (thickness 0.15)))) \
          (property \"Value\" \"R\" (at 0 2 0) (layer \"F.Fab\") (uuid \"dddddddd-0000-4000-8000-000000000002\") \
          (effects (font (size 1 1) (thickness 0.15)))) \
          (pad \"1\" smd rect (at -1 0) (size 1 1) (layers \"F.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000003\")))",
-    )
-    .unwrap();
+    );
     let file = dir.join("p.kicad_pcb");
     let text = crate::pcb::write_board(&crate::pcb::board::Board::default());
     let end = text.trim_end().len() - 1;
