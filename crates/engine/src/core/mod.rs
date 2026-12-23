@@ -789,11 +789,15 @@ pub struct Early<'a> {
 
 impl Engine {
     pub fn aside(&self) -> Engine {
-        Engine { project: self.project.clone(), revision: self.revision, newest_revision: self.newest_revision, ..Engine::around(self.design.snapshot()) }
+        self.beside(self.design.snapshot())
     }
 
     pub fn board_aside(&self) -> Engine {
-        Engine { project: self.project.clone(), revision: self.revision, newest_revision: self.newest_revision, ..Engine::around(self.design.board_only()) }
+        self.beside(self.design.board_only())
+    }
+
+    fn beside(&self, design: Design) -> Engine {
+        Engine { project: self.project.clone(), revision: self.revision, newest_revision: self.newest_revision, ..Engine::around(design) }
     }
 
     pub fn empty() -> Engine {
