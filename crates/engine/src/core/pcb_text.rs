@@ -23,6 +23,7 @@ use crate::settings::params::{ParamScaled, Spec};
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
+use super::pcb_style::style_text;
 use super::pcb_draw::{DOCUMENT, add_drawing, drawing_layer, line_thickness, point, target_board};
 use super::CommandError;
 
@@ -177,6 +178,13 @@ fn text_options(base: &mut EdaText, args: &Args) -> Result<(), CommandError> {
     Ok(())
 }
 
+fn new_text(base: &mut EdaText, layer: PcbLayerId, board: &Board, project: Option<&Project>) {
+    style_text(base, layer, board, project);
+    let min_size = base.size.x.min(base.size.y);
+    base.bold = (base.stroke_width - pen_size_for_bold(min_size)).abs() < (base.stroke_width - pen_size_for_normal(min_size)).abs();
+    base.h_align = HAlign::Left;
+}
+
 fn add_text(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let layer = drawing_layer(commit, args)?;
     let at = point(args, "at")?;
@@ -185,18 +193,10 @@ fn add_text(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::argument("text", "a text with no printable character is not placed".to_string()));
     }
     let board = &*target_board(commit.design(), args)?;
-    let defaults = text_defaults(commit.project(), layer);
     let mut text = Text::new_on_board();
     text.layer = layer;
     let base = &mut text.base;
-    base.size = defaults.size;
-    base.stroke_width = defaults.thickness;
-    let min_size = defaults.size.x.min(defaults.size.y);
-    base.bold = (defaults.thickness - pen_size_for_bold(min_size)).abs() < (defaults.thickness - pen_size_for_normal(min_size)).abs();
-    base.italic = defaults.italic;
-    base.keep_upright = defaults.upright;
-    base.mirrored = is_back_layer(board, layer);
-    base.h_align = HAlign::Left;
+    new_text(base, layer, board, commit.project());
     base.v_align = VAlign::Bottom;
     base.pos = at;
     base.text = escape_string(&convert_cross_references_to_kiids(board, &input), EscapeContext::QuotedStr);
@@ -212,20 +212,12 @@ fn add_text_box(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::argument("end", "a text box with equal corners is not drawn".to_string()));
     }
     let board = &*target_board(commit.design(), args)?;
-    let defaults = text_defaults(commit.project(), layer);
     let mut text_box = TextBox::default();
     text_box.layer = layer;
     text_box.shape.stroke.width = line_thickness(commit.project(), layer);
     (text_box.shape.start, text_box.shape.end) = (V2::new(start.x.min(end.x), start.y.min(end.y)), V2::new(start.x.max(end.x), start.y.max(end.y)));
     let base = &mut text_box.text;
-    base.size = defaults.size;
-    base.stroke_width = defaults.thickness;
-    let min_size = defaults.size.x.min(defaults.size.y);
-    base.bold = (defaults.thickness - pen_size_for_bold(min_size)).abs() < (defaults.thickness - pen_size_for_normal(min_size)).abs();
-    base.italic = defaults.italic;
-    base.keep_upright = defaults.upright;
-    base.mirrored = is_back_layer(board, layer);
-    base.h_align = HAlign::Left;
+    new_text(base, layer, board, commit.project());
     base.v_align = VAlign::Top;
     let input = args.text("text").replace(char::from(13), "");
     base.text = escape_string(&convert_cross_references_to_kiids(board, &input), EscapeContext::QuotedStr);
