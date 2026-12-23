@@ -1,46 +1,66 @@
 # Lane 030-xray: voltage loss and heat solver
 
-State on 2026-12-22. Branch `030-xray`, seat `seat-eng2`. Nothing merged or pushed.
+State on 2026-12-23 (0.2.3 run, brief `~/kelvin-build/briefs/023-xray.md`). Branch `030-xray`, seat `seat-eng`. Nothing merged into `main` or pushed. Commits the screen lane can use are listed in `~/kelvin-build/023/xray-solver-ready.txt`.
 
-## Handover on 2026-12-22 evening (0.2.3): this work moves to a new lane
+## Setup without help, on KiCad's 19 demo boards
 
-- `main` is merged into `030-xray` (`7ea9ea5aa3`). The only conflict was `Cargo.lock` (kept both new packages). The merged tree has **not** been compiled or tested: the run was stopped for the handover.
-- `crates/engine/src/xray/tests.rs` has a new hand-computed test for 4a and 4b (two track widths and a series resistor), replacing the one-track test. It has **never been compiled or run**. Break-check it after it passes.
-- Next, after the pause notes below: run the xray tests, then steps 1 to 4 of "Exact next step", report the 4a/4b commit (the UI lane replaces its stand-ins in `numbers.rs` with it). The 0.2.3 briefs are `~/kelvin-build/briefs/023-common.md` and `023-xray.md` (seat `seat-eng`).
-- Learned: `pc-sh` puts its release and debug builds in `C:/kelvin-build/target-v02-<seat>`, not `target-<lane>`. A release `kelvin.exe` may still be in `target-v02-seat-eng2/release` (2.6 GB); delete it when no timing is needed. A stopped local pc-sh call can leave its remote run alive: check `lock-<seat>/winpid` and `taskkill //T //F //PID` it.
-- Heat leaves out what regulators and loads give off (brief item 5), and there is no fix finder or live re-solve yet (items 3 and 4).
+"Useful" means the board gives at least one path from a supply to a chip with no setup file and no `--power`. 13 of 19 do (8 at the start). A path needs no guessed current; where nothing states a voltage, it gives the resistance, no current limit, and asks. Run at `f175dbd80f`, debug build; raw output in `~/kelvin-build/023/xray/sum39.txt` (`run39.sh` and `sum39.py` beside it).
 
-## State on 2026-12-22: paused by the orchestrator, waiting for a message before any more work
+| Demo board | Paths | What it still asks, or why there is nothing |
+| --- | --- | --- |
+| cm5_minima | 8 | nothing |
+| complex_hierarchy | 3 | where +12V comes in; one LDO voltage |
+| interf_u | 6 | the voltage on the ISA bus connector (`VCC` names none) |
+| jetson-agx-thor-baseboard | 59 | VCC_IN voltage and 7 rails with no source on the board |
+| kit-dev-coldfire | 8 | nothing |
+| multichannel_mixer | 5 | nothing (J5 taken at 12 V, guessed) |
+| openair-max | 12 | where the two battery rails come in |
+| pic_programmer | 2 | VCC_PIC, switched by transistors |
+| royalblue54L_feather | 3 | 2 voltages, 2 rails behind jumpers |
+| stickhub | 3 | VIN |
+| tiny_tapeout | 7 | one regulator voltage |
+| video | 21 | nothing (bus connector) |
+| vme-wren | 135 | 8 rails fed by parts whose pins the file does not mark |
+| ecc83-pp | 0 | a valve amplifier: no chip on a named supply. Asks which pad power enters at |
+| ecc83-pp_v2 | 0 | the same |
+| microwave | 0 | nothing is routed |
+| multichannel_mixer-unrouted | 0 | not routed: supply and chips found, no copper joins them |
+| nfc_antenna | 0 | an antenna: no chip |
+| sonde xilinx | 0 | power comes in at P1 or J2 and nothing says which. Asks |
 
-### Done and committed
-- Step 2, supply finding (`bd67ee2be2`): schematic beside the board (pin types, pin names, symbol fields, power symbols, PWR_FLAG), regulator pins by name, questions with candidates, `--power PART[.PAD][=VOLTS]` in `pcb xray` and `ax xray`, `Report.nothing` says why a result is empty. At that commit: xray tests 11 passed 1 ignored, ax 105, cli help 6, `cargo check --workspace --all-targets` clean, comments, dead-pub, dup-fn, swallow, test-bar, file-size, agent-text, size-check all 0.
-- Step 3, speed (`374ef4725d`): mesh outlines straightened within 0.02 mm (`mesh.rs`), nets and layers meshed in parallel, only driven nets solved in the probe, thermal solve refined by conjugate gradients on the first factorisation, min angle 20.
-  - Release, no heat: Glasgow 0.4 s (target 1 s), jetson 4 s (target 5 s), vme-wren 12 to 13 s (was 67 s).
-  - Release, Glasgow with heat: 5.2 s. **Target 3 s missed**: the first thermal factorisation is about 2.4 s and three refinements about 0.5 s each. 20,000 thermal cells would give 3.7 s but moves the peak by 0.3 K, so 30,000 stays.
-  - Accuracy after the change: Glasgow HyperLynx 76/76 (worst 0.189 mV), KiPI 75/76 (worst 0.303 mV).
-  - Gates (comments and the rest) have **not** been rerun since `bd67ee2be2`.
+The 20 qa boards: 9 give paths, the rest are unrouted, have no chip on a supply, or ask where power enters. All 39 exit 0.
 
-### Supply table (39 boards, run at `374ef4725d`)
-Raw output: `~/kelvin-build/030/xray/sum39.txt` and `sup/`; rerun with `~/kelvin-build/030/xray/run39.sh` (copy it to the PC, run through pc-sh after a release build). The written table with a judgement per board is **not written yet**. Known judgements:
-- Right: video and interf_u (bus connector), multichannel (J5), coldfire and issue3812 (VR201 and charge pumps), CM5 (J101 USB-C), tinytapeout and stonehenge (USB), StickHub (load switch and hub regulator), microwave and NFC antenna (nothing to solve), ecc83 (asks for the pad).
-- jetson: programming headers (J4, J20) and an expansion connector (J18) were wrongly taken as supplies before `bd67ee2be2`; now asked. `VCC_IN` on J2 is the real input and is still asked (the fix for it is in the WIP commit, unchecked on the board).
-- pic_programmer: U3 is a 7805. `374ef4725d` reads it as 3.3 V (guessed). The WIP commit reads 5 V from the part number (unit test only, board not rerun).
-- Harmless noise: regulator bypass pins (BYP, VCAP, VDDCORE) and motor driver outputs (issue22475) are listed as supplies with no loads.
+Fixed in this run, each from what the files already say: pin names with KiCad markup (`V_{IN}`), shunt values written `R_0R001_0805`, 0 ohm jumpers, unfitted (dnp) parts left out, the sense pin of a switching regulator no longer taken as an output, and pins that nothing draws from and nothing names (BYP, VCAP, charge pumps) no longer listed or asked about.
 
-### WIP commit (4a, 4b and the two small items), tests only
-- 4a: `network/pieces.rs` walks from the chip's worst pin up the voltage to the supply and gives each path `pieces` (track with layer, width, length, ends; zone; pads; vias; part), each with ohms, millivolts at the chip's current, and share.
-- 4b: `Setup.limit_percent` (default 5); each path has `supply_volts`, `limit_amps`, `copper_ohms`, `copper_limit_amps`; paths rank by the copper's allowed current, lowest first; text says it.
-- Loads are guessed for any chip on a supply the user named; a fixed regulator's voltage comes from its value (78xx, or a "-3.3" suffix); a power connector with two or more supply pins and two or more ground pins is taken even next to a chip that could make the net.
-- xray tests 13 passed 1 ignored; both new tests were seen failing with their code broken.
+## Speed, release build (2026-12-23, `f175dbd80f`, one `cargo build --release --bin kelvin`, PC shared with other lanes)
 
-### Exact next step
-1. Glasgow release run with `--no-heat --json`: check every path's pieces add up to `ohms` within 1 %, and check one track piece by hand from length, width and 35 um.
-2. Rerun `run39.sh`: confirm pic_programmer U3 at 5 V, jetson `VCC_IN` on J2, and read the new text on several boards.
-3. Gates: ax `ax::` tests, cli help, `cargo check --workspace --all-targets`, comments, dead-pub, dup-fn, swallow, test-bar, file-size, agent-text, `python3 ~/kelvin-build/021-size-check.py`.
-4. Commit 4a and 4b as one commit for the UI lane (replacing the WIP), update "Calling it from the app" with `pieces`, the limit fields, `questions` and `nothing`, write the supply table, and name the commit in the report.
-5. Then step 5 (narrowest place inside zones, tested on a pour with a known neck), report, and delete `C:/kelvin-build/target-v02-seat-eng2/release`.
+| Board | Whole command, no heat | Target | Paths | After a track edit (rebuild + paths) | Target |
+| --- | --- | --- | --- | --- | --- |
+| Glasgow, published currents | 0.78 to 0.81 s (first run 1.14 s) | 1 s, met | 21 | 0.19 s | 0.1 s, **missed** |
+| Glasgow, guessed setup | 0.67 to 0.74 s | 1 s, met | 53 | 0.19 s | 0.1 s, **missed** |
+| Jetson, guessed setup | 7.7 to 8.8 s | 10 s, met | 59 | 2.2 s | 1 s, **missed** |
+| vme-wren, guessed setup | 15 to 20 s | ends | 135 | 3.6 s | none |
 
-PC drive C: 24 GB free at the pause (floor 10 GB). The release folder stays until step 5 is done.
+The live timings come from a temporary, uncommitted hook that widens one track of the first path by 1 um. The paths call alone takes 0.01 to 0.29 s of it. The rest is `Xray::rebuild`, which reuses unchanged meshes and factorisations but still redoes the copper join, the matrix assembly of every net, and the factorisation of the edited net. Next step for the target: keep the assembly per net.
+
+Glasgow with heat: 5.7 s of heat solve without chip heat and 8.1 to 11.7 s with it (the higher temperatures take more rounds). The 3 s heat target of the earlier run is **missed**.
+
+## Heat from chips, and the Glasgow comparison
+
+With the published currents every load is stated, so chips now heat by the power they take in (1.0 W in all) and the peak is 44.5 C. HyperLynx (28.5 C) and KiPI (31.7 C) are copper and series-part figures as far as their page shows. With chip heat left out (every load marked guessed) Kelvin gives 28.16 C. A chip that passes power on to something off its supply pins is overstated.
+
+## Against KiPI's published page, differences over 2 %
+
+The outside check is the published result page only; KiPI's code was not opened or run. Of the pins with a drop of 0.1 mV or more from their regulator pin:
+
+- KiPI: 42 of 65 differ by more than 2 %, the largest 3.3 % and 0.033 mV, on the +1V2 and +3V3 planes, Kelvin lower. The cause is not established (the page does not give its mesh or pad model).
+- HyperLynx: 34 of 57 differ by more than 2 %, all within 0.049 mV. The page gives HyperLynx's volts to 0.1 mV, so two rounded values can differ by that much.
+
+## Left
+
+- Step 3: live update targets missed (above), Glasgow heat.
+- Step 7: the 39 boards here are KiCad's demos and 20 qa boards, not every board of `qa/data`.
+- Narrowest place inside a zone: not done.
 
 ## Done
 
@@ -147,25 +167,10 @@ Glasgow peak with published currents: 28.0 C on FB1 (range printed to 28.2), Hyp
 
 `spade` 2.15 (MIT/Apache, already in the lock file) for constrained Delaunay with refinement; `faer` 0.24 (MIT), sparse Cholesky only, sequential, so results do not depend on the thread count. Measured on Glasgow, debug build: meshing about 7 s, pad and barrel joining 0.5 s, faer solve 7.6 s, 340,894 triangles, 146,361 unknowns. The mesh is built once. Debug build, whole command: about 36 s without heat, 92 s with heat.
 
-## Speed, release build
+## Limits
 
-One `cargo build --release --bin kelvin` on the PC, Glasgow revC3, three runs each, whole command (read, solve, write JSON):
-
-| Setup | Heat | Wall | Mesh | Join | Voltage solve | Heat solve |
-| --- | --- | --- | --- | --- | --- | --- |
-| published currents | yes | 12.9 to 14.6 s | 0.68 to 0.80 s | 0.06 to 0.09 s | 1.18 to 1.36 s | 10.9 to 12.2 s |
-| published currents | no | 1.81 to 2.02 s | 0.61 to 0.76 s | 0.06 to 0.07 s | 1.02 to 1.08 s | 0 |
-| blanks (guessed) | yes | 10.1 to 10.2 s | 0.68 to 0.72 s | 0.07 s | 1.16 to 1.22 s | 8.0 to 8.3 s |
-| blanks (guessed) | no | 1.95 to 2.01 s | 0.63 to 0.69 s | 0.07 s | 1.13 to 1.20 s | 0 |
-
-The PC was shared with other lanes, so these are indicative. 340,894 triangles, 146,361 unknowns. Over 1 s because: meshing is about 0.7 s on one thread; the voltage solve is about 1.1 s (the loaded solve, then one factorisation with a right-hand side per chip for the copper resistances); heat is 8 to 12 s, a 3D grid of up to 30,000 cells by 7 planes factorised again in each of its temperature rounds, with a voltage solve per round. No optimisation was started.
-
-## Limits and what is left
-
-- Speed target (medium board under 1 s): **missed.** See below.
 - With no setup file, a filter supply (Glasgow VCCPLL1, through 100 ohm) heads the copper list at 10 V per 100 mA. That is true of the copper and resistor, and the chip draws far less.
-- Guessed load currents come from pad counts, not datasheets. Fields are read from footprints only, not from the `.kicad_sch`.
-- Heat leaves out what regulators and loads dissipate.
+- Guessed load currents come from pad counts, not datasheets.
 - Copper graphic shapes with nets and unflashed pad layers are not handled.
 
 ## Downloads (all under `~/kelvin-build/030/xray/`)

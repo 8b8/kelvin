@@ -149,6 +149,9 @@ pub(super) fn notices(s: &State, k: &Kit, c: &Colors) -> Vec<El> {
             s.fill_all_zones();
         }))));
     }
+    if let Some(incomplete) = s.xray.base.as_ref().and_then(|base| base.report.incomplete.as_deref()) {
+        out.push(state_line(c, warning(c), incomplete));
+    }
     if let Some(reason) = s.xray.base.as_ref().and_then(|base| base.rejected.as_ref()) {
         out.push(state_line(c, warning(c), &format!("Your saved numbers no longer fit this board and are not used: {reason}")));
     }

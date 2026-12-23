@@ -54,6 +54,10 @@ pub(in crate::xray) struct Line {
 }
 
 impl Line {
+    pub(super) fn id(&self) -> Kiid {
+        self.id
+    }
+
     fn along(&self, point: (f64, f64)) -> f64 {
         let (dx, dy) = (self.b.0 - self.a.0, self.b.1 - self.a.1);
         let length = dx * dx + dy * dy;

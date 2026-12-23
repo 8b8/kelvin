@@ -1,16 +1,20 @@
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::kicad11::incomplete_copper;
 use crate::pcb::board::Board;
 
 use super::XrayError;
 use super::network::{DcResult, Factored, LayerField, Network};
-use super::report::{Path, Report, chips, one_amp_into, paths_from, report_on};
+use super::report::{Chip, Path, Report, chips, one_amp_into, path_of, ranked, report_on};
 use super::setup::{Load, Setup};
 use super::thermal::{ThermalOptions, ThermalResult, heat_on};
 
 const CARRYING: f64 = 1e-6;
+
+type Probed = HashMap<(String, String, u64), Option<Path>>;
 
 #[derive(Debug, Clone, Default)]
 pub struct Stop(Arc<AtomicBool>);
@@ -31,6 +35,7 @@ pub struct Xray {
     pub(super) factored: Factored,
     pub(super) factor_seconds: f64,
     stop: Stop,
+    probed: Mutex<Probed>,
 }
 
 impl Xray {
@@ -47,7 +52,12 @@ impl Xray {
         let started = Instant::now();
         let celsius = setup.copper.temperature_c;
         let factored = network.factor(&|_, _, _| celsius, stop, earlier.map(|xray| &xray.factored))?;
-        Ok(Xray { board: board.clone(), network, factored, factor_seconds: started.elapsed().as_secs_f64(), stop: stop.clone() })
+        let probed = earlier.filter(|xray| xray.network.setup == *setup).map(|xray| xray.probed().clone()).unwrap_or_default();
+        Ok(Xray { board: board.clone(), network, factored, factor_seconds: started.elapsed().as_secs_f64(), stop: stop.clone(), probed: Mutex::new(probed) })
+    }
+
+    pub fn incomplete(&self) -> Option<String> {
+        incomplete_copper(&self.board.unread())
     }
 
     pub fn setup(&self) -> &Setup {
@@ -55,7 +65,29 @@ impl Xray {
     }
 
     pub fn set_loads(&mut self, loads: Vec<Load>) -> Result<(), XrayError> {
+        self.probed().clear();
         self.network.set_loads(loads)
+    }
+
+    fn probed(&self) -> MutexGuard<'_, Probed> {
+        self.probed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn keyed(&self) -> Vec<((String, String, u64), Chip)> {
+        let marks = self.network.marks(&self.factored);
+        chips(&self.network, &self.network.setup)
+            .into_iter()
+            .map(|chip| {
+                let mark = marks.get(&self.network.component_of(&self.factored, chip.terminals[0])).copied().unwrap_or_default();
+                ((chip.part.clone(), chip.net.clone(), mark), chip)
+            })
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn unchanged_paths(&self) -> usize {
+        let probed = self.probed();
+        self.keyed().iter().filter(|(key, _)| probed.contains_key(key)).count()
     }
 
     pub fn solve(&self) -> Result<DcResult, XrayError> {
@@ -65,9 +97,15 @@ impl Xray {
 
     pub fn paths(&self) -> Vec<Path> {
         let celsius = self.network.setup.copper.temperature_c;
-        let found = chips(&self.network, &self.network.setup);
-        let injections: Vec<Vec<(usize, f64)>> = found.iter().map(one_amp_into).collect();
-        paths_from(&found, &self.network.probe(&self.factored, &|_, _, _| celsius, &injections), &self.network.setup)
+        let found = self.keyed();
+        let mut probed = self.probed();
+        let missing: Vec<&((String, String, u64), Chip)> = found.iter().filter(|(key, _)| !probed.contains_key(key)).collect();
+        let injections: Vec<Vec<(usize, f64)>> = missing.iter().map(|(_, chip)| one_amp_into(chip)).collect();
+        for ((key, chip), probe) in missing.iter().zip(self.network.probe(&self.factored, &|_, _, _| celsius, &injections)) {
+            probed.insert(key.clone(), path_of(chip, &probe, &self.network.setup));
+        }
+        *probed = found.iter().filter_map(|(key, _)| probed.remove_entry(key)).collect();
+        ranked(found.iter().filter_map(|(key, _)| probed.get(key).cloned().flatten()).collect())
     }
 
     pub fn field(&self, path: &Path, amps: f64) -> Result<Vec<LayerField>, XrayError> {
@@ -104,6 +142,7 @@ pub fn analyze(board: &Board, setup: &Setup, heat: Option<&ThermalOptions>) -> R
         report.nothing = Some(why_nothing(board, setup));
     }
     report.questions = setup.questions.clone();
+    report.incomplete = incomplete_copper(&board.unread());
     Ok(report)
 }
 

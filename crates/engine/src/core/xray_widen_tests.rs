@@ -6,6 +6,10 @@ use crate::pcb::track::BoardTrack;
 const SUPPLY: &str = "aaaaaaaa-0000-4000-8000-000000000001";
 
 fn project(name: &str, neighbour_y: f64) -> Engine {
+    project_of(name, neighbour_y, 20241229, "")
+}
+
+fn project_of(name: &str, neighbour_y: f64, version: u32, extra: &str) -> Engine {
     let pad = |reference: &str, x: f64, uuid: u8| {
         format!(
             "(footprint \"t:p\" (layer \"F.Cu\") (uuid \"bbbbbbbb-0000-4000-8000-0000000000{uuid:02}\") (at {x} 100)
@@ -15,9 +19,9 @@ fn project(name: &str, neighbour_y: f64) -> Engine {
         )
     };
     let board = format!(
-        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+        "(kicad_pcb (version {version}) (generator \"pcbnew\") (general (thickness 1.6))
          (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))
-         (net 0 \"\") (net 1 \"VCC\") (net 2 \"GND\") (net 3 \"N\")
+         (net 0 \"\") (net 1 \"VCC\") (net 2 \"GND\") (net 3 \"N\") {extra}
          {} {}
          (segment (start 100 100) (end 130 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"{SUPPLY}\"))
          (segment (start 100 102) (end 130 102) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"aaaaaaaa-0000-4000-8000-000000000002\"))
@@ -74,4 +78,15 @@ fn a_stopped_widening_leaves_the_board_as_it_was() {
     assert!(!widen(&mut engine));
     assert_eq!(width(&engine), 250_000);
     assert_eq!(engine.undo_depth(), 0);
+}
+
+#[test]
+fn a_kicad_11_board_with_copper_kelvin_cannot_read_is_reported_incomplete_and_not_widened() {
+    let ellipse = "(gr_ellipse (center 115 110) (radius_x 1) (radius_y 1) (rotation_angle 0) (stroke (width 0.1) (type solid)) (fill no) (layer \"F.Cu\") (uuid \"77777777-7777-7777-7777-777777777777\"))";
+    let mut engine = project_of("xray-widen-unread", 105.0, 20261031, ellipse);
+    let board = engine.design().pcb();
+    let report = crate::xray::analyze(board, &crate::xray::guess_setup(board), None).unwrap();
+    assert!(report.text().starts_with("This result is incomplete"), "{}", report.text());
+    assert!(!widen(&mut engine));
+    assert_eq!(width(&engine), 250_000);
 }

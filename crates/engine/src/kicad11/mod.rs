@@ -13,7 +13,7 @@ pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261217;
 pub const SEXPR_SCHEMATIC_FILE_VERSION_11: i32 = 20261130;
 pub const SEXPR_SYMBOL_LIB_FILE_VERSION_11: i32 = 20261130;
 
-pub use unseen::{Gap, Output, Unseen, incomplete_check, blocks_fill, blocks_route, notice, refusal, unplaceable};
+pub use unseen::{Gap, Output, Unseen, incomplete_check, incomplete_copper, blocks_fill, blocks_route, notice, refusal, unplaceable};
 pub(crate) use bold::base_width;
 pub(crate) use view::Kind;
 

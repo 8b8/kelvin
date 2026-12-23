@@ -362,7 +362,7 @@ fn a_switching_regulator_is_known_by_marked_up_pin_names_and_a_bypass_pin_is_no_
         "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
          (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
          (net 0 \"\") (net 1 \"GND\") (net 2 \"+5V\") (net 3 \"SW_NODE\") (net 4 \"+1V8\") (net 5 \"BYP\") {} {} {} {})",
-        part("U2", &[("1", 2, "V_{IN}", "power_in"), ("2", 3, "SW", "passive"), ("3", 1, "GND", "power_in")]),
+        part("U2", &[("1", 2, "V_{IN}", "power_in"), ("2", 3, "SW", "passive"), ("3", 1, "GND", "power_in"), ("4", 4, "V_{OUT}", "passive")]),
         part("L1", &[("1", 3, "1", "passive"), ("2", 4, "2", "passive")]),
         part("U1", &[("1", 4, "VDD", "power_in"), ("2", 1, "GND", "power_in")]),
         part("U3", &[("1", 2, "IN", "power_in"), ("2", 5, "BYP", "power_out"), ("3", 1, "GND", "power_in")]),
@@ -370,8 +370,34 @@ fn a_switching_regulator_is_known_by_marked_up_pin_names_and_a_bypass_pin_is_no_
     let setup = guess_setup(&parse_board(&text).expect("test board parses"));
     let output = setup.supplies.iter().find(|supply| supply.pins[0] == PinRef::new("U2", "2")).expect("the switching output is a supply");
     assert_eq!(output.volts, 1.8);
+    assert!(setup.supplies.iter().all(|supply| !supply.pins.contains(&PinRef::new("U2", "4"))), "the sense pin of a switching regulator feeds nothing");
     assert!(setup.supplies.iter().all(|supply| supply.pins[0] != PinRef::new("U3", "2")));
     assert!(setup.questions.iter().all(|question| question.net != "BYP"));
+}
+
+#[test]
+fn a_shunt_and_a_jumper_named_like_their_footprints_carry_a_supply_and_an_unfitted_one_does_not() {
+    let nets = ["", "GND", "OUT", "+3V3", "+1V8", "+2V5"];
+    let part = |reference: &str, value: &str, attributes: &str, pads: &[(usize, &str)]| {
+        let pads: String = pads.iter().enumerate().map(|(at, (net, kind))| format!("(pad \"{}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net} \"{}\") (pintype \"{kind}\"))", at + 1, nets[*net])).collect();
+        format!("(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\")) {attributes} {pads})")
+    };
+    let chip = |reference: &str, net: usize| part(reference, "chip", "", &[(net, "power_in"), (1, "power_in")]);
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"OUT\") (net 3 \"+3V3\") (net 4 \"+1V8\") (net 5 \"+2V5\") {} {} {} {} {} {} {})",
+        part("U9", "LDO", "", &[(2, "power_out"), (1, "power_in")]),
+        part("R1", "R_0R001_0805", "", &[(2, "passive"), (3, "passive")]),
+        part("R2", "R_0R_0402", "", &[(3, "passive"), (4, "passive")]),
+        part("R3", "0R", "(attr smd dnp)", &[(3, "passive"), (5, "passive")]),
+        chip("U1", 3),
+        chip("U2", 4),
+        chip("U3", 5),
+    );
+    let setup = guess_setup(&parse_board(&text).expect("test board parses"));
+    let links: Vec<(&str, f64)> = setup.links.iter().map(|link| (link.part.as_str(), link.ohms)).collect();
+    assert_eq!(links, [("R1", 0.001), ("R2", 0.01)]);
 }
 
 #[test]
@@ -438,8 +464,8 @@ fn a_rebuild_redoes_only_the_changed_net_and_answers_as_a_fresh_build_does() {
         let pads = |reference: &str, x: f64, y: f64, net: &str| pad(reference, x, y, &format!("(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net {net}))"));
         let items = [
             "(net 2 \"B\")".to_string(),
-            "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1))".to_string(),
-            format!("(segment (start 0 5) (end 10 5) (width {width}) (layer \"F.Cu\") (net 2))"),
+            "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1) (uuid \"00000000-0000-0000-0000-000000000001\"))".to_string(),
+            format!("(segment (start 0 5) (end 10 5) (width {width}) (layer \"F.Cu\") (net 2) (uuid \"00000000-0000-0000-0000-000000000002\"))"),
             pads("IN", 0.0, 0.0, "1 \"A\""),
             pads("OUT", 10.0, 0.0, "1 \"A\""),
             pads("IN2", 0.0, 5.0, "2 \"B\""),
@@ -454,8 +480,10 @@ fn a_rebuild_redoes_only_the_changed_net_and_answers_as_a_fresh_build_does() {
     let stop = Stop::default();
 
     let before = Xray::build(&two_nets(1.0), &setup, &stop).unwrap();
+    before.paths();
     let after = before.rebuild(&two_nets(0.5), &setup, &stop).unwrap();
     assert_eq!((after.network.reused_meshes, after.factored.reused), (1, 1));
+    assert_eq!(after.unchanged_paths(), 1);
     assert_eq!(ohms(&after), ohms(&Xray::build(&two_nets(0.5), &setup, &stop).unwrap()));
     assert_ne!(ohms(&after), ohms(&before));
 }

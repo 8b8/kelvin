@@ -62,6 +62,8 @@ pub struct Seconds {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Report {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incomplete: Option<String>,
     pub nothing: Option<String>,
     pub limit_percent: f64,
     pub questions: Vec<Question>,
@@ -149,7 +151,7 @@ fn link_amps(solved: &[(String, f64)], part: &str) -> f64 {
     solved.iter().find(|(name, _)| name == part).map_or(0.0, |(_, amps)| *amps)
 }
 
-fn path_of(chip: &Chip, probe: &Probe, setup: &Setup) -> Option<Path> {
+pub(super) fn path_of(chip: &Chip, probe: &Probe, setup: &Setup) -> Option<Path> {
     let ohms = chip.terminals.iter().filter_map(|&terminal| probe.drop[terminal]).reduce(f64::max)?;
     let amps: f64 = setup.loads.iter().filter(|load| chip.pins.contains(&load.pin) && load.amps > 0.0).map(|load| load.amps).sum();
     let mut pieces = probe.pieces.clone();
@@ -252,7 +254,7 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
     let injections: Vec<Vec<(usize, f64)>> = found.iter().map(one_amp_into).collect();
     let probes = network.probe(factored, &|_, _, _| celsius, &injections);
     let solve = xray.factor_seconds + started.elapsed().as_secs_f64();
-    let paths = paths_from(&found, &probes, setup);
+    let paths = ranked(found.iter().zip(&probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect());
 
     let started = Instant::now();
     let mut thermal = match heat {
@@ -278,6 +280,7 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
     });
     let measured = setup.loads.iter().all(|load| load.guessed.is_none()) && setup.links.iter().all(|link| link.guessed.is_none());
     Ok(Report {
+        incomplete: xray.incomplete(),
         nothing: None,
         limit_percent: setup.limit_percent.0,
         questions: Vec::new(),
@@ -305,8 +308,7 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
     })
 }
 
-pub(super) fn paths_from(found: &[Chip], probes: &[Probe], setup: &Setup) -> Vec<Path> {
-    let mut paths: Vec<Path> = found.iter().zip(probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect();
+pub(super) fn ranked(mut paths: Vec<Path>) -> Vec<Path> {
     let rank = |path: &Path| path.copper_limit_amps.unwrap_or(f64::INFINITY);
     paths.sort_by(|a, b| rank(a).total_cmp(&rank(b)).then_with(|| b.copper_ohms.total_cmp(&a.copper_ohms)).then_with(|| a.part.cmp(&b.part)).then_with(|| a.net.cmp(&b.net)));
     paths
@@ -324,6 +326,9 @@ fn lost(ohms: f64) -> String {
 impl Report {
     pub fn text(&self) -> String {
         let mut out = String::new();
+        if let Some(incomplete) = &self.incomplete {
+            let _ = writeln!(out, "{incomplete}\n");
+        }
         if let Some(why) = &self.nothing {
             let _ = writeln!(out, "{why}");
             for question in self.missing.iter().take(SHOWN) {

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::pcb::board::Board;
-use crate::pcb::footprint::Footprint;
+use crate::pcb::footprint::{FP_DNP, Footprint};
 
 use super::schematic::Schematic;
 use super::setup::{Link, Load, PinRef, Question, Setup, Supply, VOLTS_UNSTATED, is_connector};
@@ -12,6 +12,7 @@ const PASSIVE_OHMS: f64 = 0.1;
 const SWITCH_OHMS: f64 = 0.1;
 const UNKNOWN_VOLTS: f64 = 3.3;
 const OWN_DRAW_PADS: usize = 32;
+const JUMPER_OHMS: f64 = 0.01;
 const FILTER_OHMS: f64 = 5.0;
 const FILTER_DROP_VOLTS: f64 = 0.1;
 const CURRENT_FIELDS: [&str; 4] = ["Current", "Icc", "Supply Current", "Imax"];
@@ -93,7 +94,7 @@ pub(crate) fn volts_in_name(name: &str) -> Option<f64> {
 }
 
 pub(crate) fn ohms_in_value(value: &str) -> Option<f64> {
-    let first = value.split([' ', '/', ',', '_']).next()?.trim_end_matches(['Ω']).trim_end_matches("ohm");
+    let first = value.split([' ', '/', ',', '_']).find(|&word| word != "R")?.trim_end_matches(['Ω']).trim_end_matches("ohm");
     let scale = |letter: char| match letter {
         'R' | 'r' => Some(1.0),
         'm' => Some(1e-3),
@@ -130,7 +131,7 @@ pub(super) struct Bridge {
 
 fn bridges(parts: &[Part], names: &[String], ground: &BTreeSet<i32>) -> Vec<Bridge> {
     let mut found = Vec::new();
-    for (index, part) in parts.iter().enumerate() {
+    for (index, part) in parts.iter().enumerate().filter(|(_, part)| part.footprint.attributes & FP_DNP == 0) {
         let letters = part.letters();
         let nets: BTreeSet<i32> = part.pins.iter().map(|pin| pin.net).filter(|net| *net > 0 && !ground.contains(net)).collect();
         let nets: Vec<i32> = nets.into_iter().collect();
@@ -139,10 +140,10 @@ fn bridges(parts: &[Part], names: &[String], ground: &BTreeSet<i32>) -> Vec<Brid
             match letters.as_str() {
                 "R" => {
                     if let Some(ohms) = ohms_in_value(part.footprint.value())
-                        && ohms > 0.0
                         && ohms <= MOST_SERIES_OHMS
                     {
-                        found.push(Bridge { part: index, nets: pair, ohms, switch: false, guessed: None });
+                        let (ohms, guessed) = if ohms > 0.0 { (ohms, None) } else { (JUMPER_OHMS, Some("a 0 ohm jumper is taken as 0.01 ohm".to_string())) };
+                        found.push(Bridge { part: index, nets: pair, ohms, switch: false, guessed });
                     }
                 }
                 "FB" | "L" | "F" => {
@@ -211,8 +212,10 @@ fn type_regulator_pins(parts: &mut [Part], names: &[String], ground: &BTreeSet<i
         if !part.pins.iter().any(out) || !part.pins.iter().any(feeds) {
             continue;
         }
+        let switching = |pin: &Pin| out(pin) && numbered(&pin.name, &["SW", "LX"]);
+        let switched = part.pins.iter().any(switching);
         for pin in &mut part.pins {
-            if out(pin) {
+            if if switched { switching(pin) } else { out(pin) } {
                 pin.kind = "power_out".to_string();
             } else if feeds(pin) {
                 pin.kind = "power_in".to_string();

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -44,6 +44,31 @@ fn matrix_key(size: usize, entries: &[Triplet<usize, usize, f64>]) -> u64 {
 }
 
 impl Network {
+    pub(in crate::xray) fn marks(&self, factored: &Factored) -> HashMap<u32, u64> {
+        let mut marks: HashMap<u32, DefaultHasher> = HashMap::new();
+        for part in &factored.parts {
+            let mark = marks.entry(part.root).or_default();
+            part.factor.as_ref().map(|(key, _)| *key).hash(mark);
+            for &number in &part.supplies {
+                self.supplies[number].supply.volts.to_bits().hash(mark);
+            }
+        }
+        for (index, patch) in self.patches.iter().enumerate() {
+            let nodes = patch.first as usize..patch.first as usize + patch.mesh.points.len();
+            let touched: BTreeSet<u32> = self.dof_of[nodes].iter().map(|&dof| factored.component[dof as usize]).collect();
+            for root in touched {
+                let mark = marks.entry(root).or_default();
+                (patch.key, self.zoned[index]).hash(mark);
+                self.lines[index].iter().for_each(|line| line.id().hash(mark));
+            }
+        }
+        marks.into_iter().map(|(root, mark)| (root, mark.finish())).collect()
+    }
+
+    pub(in crate::xray) fn component_of(&self, factored: &Factored, terminal: usize) -> u32 {
+        factored.component[self.pin_dof(terminal) as usize]
+    }
+
     fn assemble(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64) -> (Vec<Stamp>, Vec<Segment>, Vec<(String, u32, u32, f64)>, usize) {
         let Network { setup, links, patches, dof_of, barrels, .. } = self;
         let dof = |node: u32| dof_of[node as usize];
