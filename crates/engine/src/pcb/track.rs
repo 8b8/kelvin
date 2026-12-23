@@ -13,7 +13,7 @@ use super::pad::{ZoneLayerOverride, ZoneLayerOverrides};
 use super::padstack::{PadShape, Padstack, PadstackMode, Teardrop, UnconnectedLayerMode, INNER_LAYERS};
 use super::parser::Parser;
 use super::shared::Shared;
-use super::units::{format_double2str, mm_to_iu};
+use super::units::mm_to_iu;
 
 pub const UNDEFINED_DRILL_DIAMETER: i32 = -1;
 pub const DEFAULT_VIA_DRILL: i32 = 300_000;
