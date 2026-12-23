@@ -194,4 +194,5 @@ fn pins_a_bug_the_order_of_tied_clusters_follows_edits_of_another_net() {
     let edits: Vec<Value> = (0..40).filter(|n| n % 4 != 0).map(|n| deletes(&item_id(600 + n))).collect();
     let steps = agree_with("tied clusters", &path, &edits, Wanted { refill: false, ..wanted() });
     all_updated("tied clusters", &steps);
+    assert!(steps.iter().all(|step| step.markers > 0), "the tied clusters stay unconnected");
 }
