@@ -98,6 +98,17 @@ fn a_finding_filed_again_with_a_quote_that_checks_replaces_the_unproven_one() {
 }
 
 #[test]
+fn the_check_names_what_it_could_not_read_of_a_kicad_11_board() {
+    let dir = crate::test_ref::scratch("check-kicad11");
+    let ellipse = "(gr_ellipse (center 10 10) (radius_x 2) (radius_y 1) (rotation_angle 0) (stroke (width 0.1) (type solid)) (fill no) (layer \"F.Cu\") (uuid \"22222222-2222-2222-2222-222222222222\")))";
+    let newer = board("10k").replace("(version 20260206)", "(version 20261031)");
+    std::fs::write(dir.join("t.kicad_pcb"), format!("{}{ellipse}", newer.trim_end().strip_suffix(')').unwrap())).unwrap();
+    let engine = open(&dir);
+    let missed = design_page(&engine, 0).unwrap().incomplete.expect("the ellipse is not read");
+    assert!(missed.contains("This check is incomplete") && missed.contains("ellipses"), "{missed}");
+}
+
+#[test]
 fn the_parts_list_is_read_in_pages_that_join_to_the_whole() {
     let dir = crate::test_ref::scratch("check-design");
     let many: String = (100..500).map(|number| format!("(footprint \"L:R\" (layer \"F.Cu\") (at {number} 40) (property \"Reference\" \"R{number}\" (at 0 0) (layer \"F.SilkS\")) (property \"Value\" \"10k\" (at 0 0) (layer \"F.Fab\")) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"BIG\") (pinfunction \"GROUND\") (pintype \"passive\")))\n")).collect();

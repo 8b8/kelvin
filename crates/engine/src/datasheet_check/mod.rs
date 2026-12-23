@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{Engine, VcsProject};
 use crate::geom::V2;
+use crate::kicad11::incomplete_check;
 use crate::kiid::Kiid;
 use crate::sch::screen::SchItem;
 use crate::vcs::review::{NewPin, Pin, Review, ReviewError};
@@ -82,6 +83,17 @@ pub struct DesignPage {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_from: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incomplete: Option<String>,
+}
+
+pub fn incomplete(engine: &Engine) -> Option<String> {
+    let design = engine.design();
+    let mut unseen = design.schematic.as_ref().map(|schematic| schematic.kicad11_unseen()).unwrap_or_default();
+    if let Some((_, board)) = design.board.as_ref() {
+        unseen.extend(board.unread().iter().cloned());
+    }
+    incomplete_check(&unseen)
 }
 
 fn wrapped(line: &str) -> Vec<String> {
@@ -112,7 +124,7 @@ pub fn design_page(engine: &Engine, from: usize) -> Result<DesignPage, CheckErro
         page.push('\n');
         next += 1;
     }
-    Ok(DesignPage { text: page, next_from: (next < lines.len()).then_some(next) })
+    Ok(DesignPage { text: page, next_from: (next < lines.len()).then_some(next), incomplete: incomplete(engine) })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

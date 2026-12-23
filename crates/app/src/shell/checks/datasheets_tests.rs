@@ -60,11 +60,17 @@ fn with_no_findings_the_unchecked_parts_stop_the_panel_from_reading_as_all_clear
     let items = serde_json::from_value(json!([{ "parts": ["U1", "U3"], "why": "No order number" }])).unwrap();
     datasheet_check::set_unchecked(s.engine.as_ref().unwrap(), items).unwrap();
     open(&mut s);
-    let words = super::nothing_found(s.checks.datasheets.unchecked.as_deref());
+    let words = super::nothing_found(s.checks.datasheets.unchecked.as_deref(), false);
     assert!(words.contains("2 parts were not checked"), "{words}");
     super::select_unchecked(&mut s, 0);
     assert_eq!(s.selected.len(), 4, "choosing the row selects both its parts, on the board and on the sheet");
     start(&mut s);
     assert!(s.checks.datasheets.unchecked.is_some(), "a run that does not start keeps the last list");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_kicad_11_board_that_was_not_read_whole_never_reads_as_clean() {
+    let words = super::nothing_found(Some(&[]), true);
+    assert!(words.contains("not an all-clear"), "{words}");
 }

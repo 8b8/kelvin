@@ -299,7 +299,7 @@ interface KelvinCheck {
    * Pass next_from as from for the rest.
    * Example: return kelvin.check.design()
    */
-  design(options?: { from?: number }): { text: string; next_from?: number };
+  design(options?: { from?: number }): { text: string; next_from?: number; incomplete?: string };
   /**
    * Report one mistake, as soon as it is found. Refused when a part or pin (reference.number) is not in the design.
    * claim is one plain sentence. datasheet is a file from datasheets() and quote the exact words on its page: a finding
@@ -312,7 +312,7 @@ interface KelvinCheck {
    * The findings already kept, with the reason of each dismissed one.
    * Example: return kelvin.check.findings()
    */
-  findings(options?: { from?: number }): { findings: { id: number; parts: string[]; pins: string[]; claim: string; dismissed?: string; out_of_date?: boolean; not_proven_because?: string }[]; total: number; next_from?: number };
+  findings(options?: { from?: number }): { findings: { id: number; parts: string[]; pins: string[]; claim: string; dismissed?: string; out_of_date?: boolean; not_proven_because?: string }[]; total: number; next_from?: number; incomplete?: string };
   /**
    * Without urls, the stored datasheets and whether the user allows downloads. With urls (at most 8 PDF addresses), downloads
    * them into .kelvin/datasheets; refused until the user has allowed downloads for this project.

@@ -27,6 +27,7 @@ pub struct Datasheets {
     dismissing: Option<TextEdit>,
     seen: Option<u64>,
     problem: Option<String>,
+    incomplete: Option<String>,
     board_marks: Vec<(kelvin_engine::geom::V2, Severity)>,
     sheet_marks: Vec<ScreenMarker>,
 }
@@ -100,7 +101,8 @@ pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
         }
     }
     let page = &mut s.checks.datasheets;
-    if page.seen == Some(now) && page.listed == listed && page.unchecked == unchecked && page.problem == problem {
+    let incomplete = datasheet_check::incomplete(engine);
+    if page.seen == Some(now) && page.listed == listed && page.unchecked == unchecked && page.problem == problem && page.incomplete == incomplete {
         return false;
     }
     page.seen = Some(now);
@@ -110,6 +112,7 @@ pub(in crate::shell) fn poll(s: &mut State, stale: bool) -> bool {
         page.unchecked_selected = None;
     }
     page.problem = problem;
+    page.incomplete = incomplete;
     page.board_marks = board_marks;
     page.sheet_marks = sheet_marks;
     if page.selected.is_some_and(|id| !page.listed.iter().any(|entry| entry.id == id)) {
@@ -370,7 +373,10 @@ fn parts_unchecked(items: &[Unchecked]) -> usize {
     items.iter().flat_map(|item| &item.parts).collect::<std::collections::BTreeSet<_>>().len()
 }
 
-fn nothing_found(unchecked: Option<&[Unchecked]>) -> String {
+fn nothing_found(unchecked: Option<&[Unchecked]>, unread: bool) -> String {
+    if unread {
+        return "No mistakes were found in what Kelvin could read, so this is not an all-clear.".to_owned();
+    }
     match unchecked.map(parts_unchecked) {
         None => "The agent reported no problems. That does not mean the board is correct.".to_owned(),
         Some(0) => "No mistakes were found, and no part was listed as not checked. The check can still miss problems.".to_owned(),
@@ -387,7 +393,7 @@ fn run_state(s: &State, c: &Colors) -> Option<El> {
         Outcome::Running => format!("Checking\u{2026} {count} {} so far.", if count == 1 { "finding" } else { "findings" }),
         Outcome::Stopped => "Stopped. The check is not complete.".to_owned(),
         Outcome::Failed(why) => format!("The check failed: {why}"),
-        Outcome::Answered if count == 0 => nothing_found(unchecked),
+        Outcome::Answered if count == 0 => nothing_found(unchecked, s.checks.datasheets.incomplete.is_some()),
         Outcome::Answered => "The check finished. It can miss problems.".to_owned(),
     };
     Some(col().key("datasheet-run-state").px(step::S4).py(step::S2).role("status").live_region(LiveRegion::Polite).child(line(c, "datasheet-run-words", words, false)))
@@ -482,6 +488,7 @@ pub(super) fn page(s: &State, c: &Colors, segments: Option<El>) -> El {
         .child(col().px(step::S3).pt(step::S3).pb(step::S2).children(segments))
         .children(page.problem.clone().map(|why| line(c, "datasheet-problem", why, false).px(step::S4).py(step::S1).role("alert")))
         .children(run_state(s, c))
+        .children(page.incomplete.clone().map(|why| line(c, "datasheet-incomplete", why, false).px(step::S4).py(step::S1).role("alert")))
         .child(scrolled(list.shrink().min_h(0.0).grow(1.0)))
         .child(footer(s, &k, c))
 }

@@ -53,6 +53,9 @@ fn done(command: &str, rest: &[String]) -> Result<String, String> {
             for item in check::unchecked(&engine).map_err(|error| error.to_string())?.unwrap_or_default() {
                 text.push_str(&format!("not checked: {}: {}\n", item.parts.join(" "), item.why));
             }
+            if let Some(message) = check::incomplete(&engine) {
+                text.push_str(&format!("{message}\n"));
+            }
             text
         }
         ("allow", []) => {

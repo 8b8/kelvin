@@ -79,6 +79,9 @@ fn findings(engine: &Engine, permissions: &Permissions, args: Paging) -> Result<
     }
     let end = from + rows.len();
     let mut reply = json!({ "findings": rows, "total": held.len() });
+    if let Some(message) = check::incomplete(engine) {
+        reply["incomplete"] = json!(message);
+    }
     if end < held.len() {
         reply["next_from"] = json!(end);
     }
