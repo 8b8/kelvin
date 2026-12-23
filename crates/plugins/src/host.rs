@@ -21,7 +21,7 @@ use crate::logs::LogSink;
 use crate::outputs::{Outputs, Reach};
 use crate::outside;
 use crate::panel;
-use crate::policy::{self, Level, Permission, Permissions};
+use crate::policy::{self, Caller, Level, Permission, Permissions};
 use crate::parts;
 use crate::reads::{self, Check, PartKind};
 use crate::reference;
@@ -62,7 +62,6 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
-    pub(crate) confined: bool,
     pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
     clean: DraftMark,
@@ -96,8 +95,7 @@ impl HostState {
             interrupt: None,
             mode,
             by_user: false,
-            attached: false,
-            confined: false,
+            attached: matches!(script.caller, Caller::Attached(_)),
             app: script.app.clone(),
             doubtful: false,
             clean,

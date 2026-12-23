@@ -73,7 +73,7 @@ impl Host<'_> {
     pub(crate) fn simulate(&self, args: SimRun, given: Value) -> Result<Value, Failure> {
         let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
         let stop = move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt();
-        if self.state.confined { script(self.engine, args, given, &stop) } else { sim::run(self.engine, args, stop) }
+        if self.state.attached { script(self.engine, args, given, &stop) } else { sim::run(self.engine, args, stop) }
     }
 }
 

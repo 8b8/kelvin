@@ -419,7 +419,7 @@ mod tests {
         for method in ["kelvin.datasheet", "kelvin.parts.specFromDatasheet"] {
             for file in [path.to_str().unwrap(), ".kelvin/sheet.pdf"] {
                 let source = format!("return {method}({{file: {}}})", serde_json::to_string(file).unwrap());
-                let said = crate::tests::error(run(&mut engine, Script::agent(&source, Level::Project.permissions()), Mode::Apply));
+                let said = crate::tests::error(run(&mut engine, Script::agent(&source, crate::Caller::Server(crate::Level::Project)), Mode::Apply));
                 assert!(said.contains("version control or history folder, or .kelvin"), "{said}");
             }
         }
@@ -432,20 +432,20 @@ mod tests {
         let outside = outside_dir.join("sheet.pdf");
         std::fs::write(&outside, sheet_pdf(&sample_pages(), false)).unwrap();
         let source = format!("return kelvin.datasheet({{file: {}}})", serde_json::to_string(&outside.display().to_string()).unwrap());
-        let said = crate::tests::error(run(&mut engine, Script::agent(source.as_str(), Level::Project.permissions()), Mode::Apply));
+        let said = crate::tests::error(run(&mut engine, Script::agent(source.as_str(), crate::Caller::Server(crate::Level::Project)), Mode::Apply));
         assert!(said.contains("needs level all"), "{said}");
         let plugin = denied(&mut engine, &source);
         assert!(plugin.contains("does not stay inside the project folder"), "a plugin reads no file outside the project: {plugin}");
-        let allowed = crate::tests::value(run(&mut engine, Script::agent(source.as_str(), Level::All.permissions()), Mode::Apply));
+        let allowed = crate::tests::value(run(&mut engine, Script::agent(source.as_str(), crate::Caller::Server(crate::Level::All)), Mode::Apply));
         assert_eq!(allowed["pages"], json!(2), "{allowed}");
-        let inside = crate::tests::value(run(&mut engine, Script::agent("return kelvin.datasheet({file: 'sheet.pdf'})", Level::Project.permissions()), Mode::Apply));
+        let inside = crate::tests::value(run(&mut engine, Script::agent("return kelvin.datasheet({file: 'sheet.pdf'})", crate::Caller::Server(crate::Level::Project)), Mode::Apply));
         assert_eq!(inside["pages"], json!(2), "{inside}");
         let spec = source.replace("kelvin.datasheet", "kelvin.parts.specFromDatasheet");
-        let said = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), Level::Project.permissions()), Mode::Apply));
+        let said = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), crate::Caller::Server(crate::Level::Project)), Mode::Apply));
         assert!(said.contains("needs level all"), "{said}");
         let plugin = denied(&mut engine, &spec);
         assert!(plugin.contains("does not stay inside the project folder"), "a plugin reads no file outside the project: {plugin}");
-        let past = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), Level::All.permissions()), Mode::Apply));
+        let past = crate::tests::error(run(&mut engine, Script::agent(spec.as_str(), crate::Caller::Server(crate::Level::All)), Mode::Apply));
         assert!(past.contains("cannot read a part from the datasheet"), "{past}");
     }
 }

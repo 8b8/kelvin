@@ -5,7 +5,7 @@ use std::time::Duration;
 use kelvin_ax::ax::Out;
 use kelvin_ax::codemode;
 use kelvin_engine::core::Author;
-use kelvin_plugins::{Failure, Invocation, Level, Mode, Outcome, Progress, Session};
+use kelvin_plugins::{Caller, Failure, Invocation, Mode, Outcome, Progress, Runner, Session};
 use serde_json::Value;
 
 use super::super::engine_away::{Preview, Returned};
@@ -62,8 +62,8 @@ impl State {
         self.settle_tools();
         let external = self.opens_programs();
         let Some(engine) = self.engine.as_mut() else { return };
-        let invocation = Invocation { params: &params, selection: &selection, callable, mode: Mode::Park, limits: None, external, level: Level::All };
-        match self.native.runner.start(engine, &plugin, invocation) {
+        let invocation = Invocation { params: &params, selection: &selection, callable, mode: Mode::Park, limits: None, external };
+        match Runner::new(Caller::User).start(engine, &plugin, invocation) {
             Ok(mut session) => {
                 if let Some(panel) = self.native.panel.as_mut() {
                     panel.started = true;
@@ -90,9 +90,6 @@ impl State {
         }
         if matches!(origin, Origin::Agent { .. }) && self.doc.agent.mode.applies_at_once() && !self.doc.agent.mode.saves_unasked() {
             session.review_file_writes();
-        }
-        if matches!(origin, Origin::Agent { .. }) {
-            session.confine_simulation();
         }
         let stop = session.stop_handle();
         self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false, stop });
