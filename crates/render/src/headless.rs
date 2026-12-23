@@ -110,13 +110,6 @@ fn draw_frames(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Render
         view_formats: &[],
     });
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let row = (size.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("kelvin png readback"),
-        size: u64::from(row) * u64::from(size.1),
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
     let mut frame = 0;
     let mut extra = 0;
     while frame < cameras.len() {
@@ -146,26 +139,32 @@ fn draw_frames(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Render
             extra += 1;
             cameras.push(*camera);
         }
-        if frame + 1 == cameras.len() {
-            encoder.copy_texture_to_buffer(
-                wgpu::TexelCopyTextureInfo { texture: &target, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
-                wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-            );
-        }
         queue.submit([encoder.finish()]);
         frame += 1;
     }
+    texture_rgba(device, queue, &target, size)
+}
+
+pub(crate) fn texture_rgba(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture, (width, height): (u32, u32)) -> Vec<u8> {
+    let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("kelvin readback"),
+        size: u64::from(row) * u64::from(height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kelvin readback") });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo { texture: texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+    );
+    queue.submit([encoder.finish()]);
     let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |result| result.expect("map the PNG readback"));
-    device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("GPU finishes the PNG frame");
-    let mapped = slice.get_mapped_range().expect("read the mapped PNG readback");
-    let mut rgba = Vec::with_capacity((size.0 * size.1 * 4) as usize);
-    for y in 0..size.1 as usize {
-        let start = y * row as usize;
-        rgba.extend_from_slice(&mapped[start..start + size.0 as usize * 4]);
-    }
-    rgba
+    slice.map_async(wgpu::MapMode::Read, |result| result.expect("map the readback"));
+    device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("GPU copies the picture");
+    let mapped = slice.get_mapped_range().expect("read the mapped readback");
+    (0..height as usize).flat_map(|y| &mapped[y * row as usize..y * row as usize + width as usize * 4]).copied().collect()
 }
 
 #[derive(Clone, Copy, Debug)]
