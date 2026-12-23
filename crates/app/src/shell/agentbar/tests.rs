@@ -133,8 +133,7 @@ fn with_bar(test: &str) -> (State, PathBuf) {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     stand_in(&bin);
-    let mut s = State::blank();
-    s.install(open::open(&pic_programmer(&dir), s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(pic_programmer(&dir));
     s.agents.listening(crate::shell::attach::listen(0, None, std::sync::Arc::new(|| {})).unwrap());
     s.agent_bar.home = Some(Home::in_folder(&dir, vec![bin], Some(dir.join("no-kelvin-here"))));
     agentbar_toggle(&mut s);

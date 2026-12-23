@@ -7,8 +7,7 @@ use crate::test_ref::pic_project as pic_path;
 
 fn board() -> State {
     let path = Path::new(pic_path());
-    let mut s = State::blank();
-    s.install(crate::shell::open::open(path, s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(path);
     s.ui.view = crate::shell::View::Board;
     s
 }

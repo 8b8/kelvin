@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::path::Path;
 use std::sync::Arc;
 
 use kelvin_engine::core::DocId;
@@ -8,13 +7,11 @@ use rune::{KeyEvent, KeyPlatform, Tx};
 use serde_json::json;
 
 use super::keymap::{Action, Keymap, Preset, Scope};
-use super::{State, View, open};
+use super::{State, View};
 
-use crate::test_ref::pic_project as pic_path;
 
 fn board(deferring: bool) -> State {
-    let mut s = State::blank();
-    s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
+    let mut s = crate::test_ref::installed_pic();
     s.keymap = Keymap::new(Preset::KiCad);
     s.set_view(View::Board);
     s.waker = deferring.then(|| Arc::new(|| {}) as super::Waker);
@@ -64,10 +61,7 @@ fn settled(s: &mut State) {
     back(s);
     s.finish_edit();
     s.finish_board_rebuild();
-    while s.connecting.is_some() {
-        s.take_connected();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    s.await_connected();
 }
 
 fn board_text(s: &State) -> String {

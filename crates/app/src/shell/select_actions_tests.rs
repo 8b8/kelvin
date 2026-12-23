@@ -7,8 +7,7 @@ use crate::test_ref::pic_project as pic_path;
 
 fn board_state() -> State {
     let path = Path::new(pic_path());
-    let mut s = State::blank();
-    s.install(super::open::open(path, s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(path);
     s.set_view(View::Board);
     s
 }
@@ -60,8 +59,7 @@ fn revert_reopens_a_board_that_has_no_project() {
     std::fs::create_dir_all(&alone).unwrap();
     let board = alone.join("pic_programmer.kicad_pcb");
     std::fs::copy(directory.join("pic_programmer.kicad_pcb"), &board).unwrap();
-    let mut s = State::blank();
-    s.install(super::open::open(&board, s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(&board);
     s.reopen();
     assert!(matches!(s.opening, super::open::Opening::Ready), "the reopen failed");
     assert_eq!(s.engine.as_ref().unwrap().design().board.as_ref().unwrap().0, board);

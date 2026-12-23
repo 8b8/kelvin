@@ -3,14 +3,13 @@ use std::path::Path;
 use rune::Tx;
 
 use super::keymap::Action;
-use super::{State, open};
+use super::State;
 
 use crate::test_ref::pic_project as pic_path;
 
 fn footprint_editor() -> State {
     let path = Path::new(pic_path());
-    let mut s = State::blank();
-    s.install(open::open(path, s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(path);
     crate::shell::scene_table::open_footprint(&mut s, "footprints:TO-92");
     s
 }

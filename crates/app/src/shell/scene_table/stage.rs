@@ -320,10 +320,7 @@ pub fn nets_scene(s: &mut State) {
 pub fn move_ratsnest_scene(s: &mut State) {
     s.ui.view = View::Board;
     s.run_command("board.delete_items", json!({ "tracks": true, "zones": true }));
-    while s.connecting.is_some() {
-        s.take_connected();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    s.await_connected();
     s.ui.toasts.clear();
     tools::courtyard_scene(s);
 }
@@ -420,10 +417,7 @@ pub fn pcm_repositories(s: &mut State) {
 
 pub fn move_track_ratsnest_scene(s: &mut State) {
     s.ui.view = View::Board;
-    while s.connecting.is_some() {
-        s.take_connected();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    s.await_connected();
     let Some(board) = s.engine.as_ref().map(|e| e.design().pcb()) else { return };
     let Some((track, from)) = board.tracks.iter().find_map(|track| if let kelvin_engine::pcb::track::BoardTrack::Track(t) = track { (t.net > 0 && t.mid.is_none() && (t.end - t.start).x.abs() > 2_000_000).then_some((t.uuid, t.start)) } else { None }) else { return };
     let away = from + V2::new(-14_000_000, 10_000_000);

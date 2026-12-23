@@ -4,7 +4,7 @@ use kelvin_engine::import::schematic_format::{SchematicFileType, guess_schematic
 use serde_json::Value;
 
 use super::palette::form::{self, Outcome};
-use super::{State, View, open};
+use super::{State, View};
 use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
@@ -37,8 +37,7 @@ pub(super) fn project_copy(tag: &str) -> (PathBuf, State) {
     let source = Path::new(pic_path()).parent().unwrap();
     let directory = crate::test_ref::scratch(&format!("import-form-test-{tag}"));
     crate::shell::scene_dir::copy_files(source, &directory).unwrap();
-    let mut s = State::blank();
-    s.install(open::open(&directory.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(directory.join("pic_programmer.kicad_pro"));
     s.set_view(View::Schematic);
     (directory, s)
 }

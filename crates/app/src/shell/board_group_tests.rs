@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::path::Path;
 
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
@@ -8,9 +7,8 @@ use serde_json::json;
 use super::keymap::Action;
 use super::palette::{Target, disabled};
 use super::tools::{Area, Modifiers, click_at_cursor, editor, per_point, screen};
-use super::{State, View, open};
+use super::State;
 
-use crate::test_ref::pic_project as pic_path;
 
 struct Fixture {
     s: State,
@@ -26,9 +24,7 @@ fn track(s: &mut State, y: i64) -> Kiid {
 }
 
 fn fixture() -> Fixture {
-    let mut s = State::blank();
-    s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
-    s.set_view(View::Board);
+    let mut s = crate::test_ref::pic_board();
     let (first, second, outside) = (track(&mut s, 90_000_000), track(&mut s, 93_000_000), track(&mut s, 110_000_000));
     s.run_command("board_item.group", json!({ "ids": [first.to_string(), second.to_string()] }));
     let group = s.engine.as_ref().unwrap().design().pcb().groups.last().expect("the group exists").uuid;

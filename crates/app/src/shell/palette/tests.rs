@@ -50,8 +50,7 @@ fn every_typed_letter_on_the_largest_bench_board_finds_its_rows_well_inside_a_fr
     for entry in std::fs::read_dir(source).unwrap().flatten().filter(|entry| entry.path().is_file() && !entry.file_name().to_string_lossy().starts_with('~')) {
         std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
     }
-    let mut s = State::blank();
-    s.install(crate::shell::open::open(&dir.join("jetson-agx-thor-baseboard.kicad_pro"), s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(dir.join("jetson-agx-thor-baseboard.kicad_pro"));
     s.set_view(View::Board);
     s.ui.palette_open = true;
     let mut slow = Vec::new();

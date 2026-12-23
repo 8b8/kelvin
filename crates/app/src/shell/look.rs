@@ -1,5 +1,9 @@
 use super::*;
 
+pub(super) fn shown_color(c: &Color4d) -> Color {
+    Color { r: color::srgb_decode(c.r as f32), g: color::srgb_decode(c.g as f32), b: color::srgb_decode(c.b as f32), a: c.a as f32 }
+}
+
 impl State {
     pub(crate) fn look(&self) -> Look {
         let viewport = self.canvases[BOARD].viewport();
@@ -93,13 +97,13 @@ impl State {
 
     pub fn layer_color(&self, id: LayerId) -> Color {
         let c = self.pcb.as_ref().map_or(Color4d::new(0.5, 0.5, 0.5, 1.0), |p| p.layer_color(i32::from(id.0)));
-        Color { r: color::srgb_decode(c.r as f32), g: color::srgb_decode(c.g as f32), b: color::srgb_decode(c.b as f32), a: c.a as f32 }
+        shown_color(&c)
     }
 
     pub fn element_color(&self, layer: i32) -> Option<Color> {
         let pcb = self.pcb.as_ref().filter(|pcb| pcb.element_visible(layer))?;
         let c = pcb.layer_color(layer);
-        Some(Color { r: color::srgb_decode(c.r as f32), g: color::srgb_decode(c.g as f32), b: color::srgb_decode(c.b as f32), a: c.a as f32 })
+        Some(shown_color(&c))
     }
 
     pub(super) fn repaint_board_detail(&mut self) -> bool {

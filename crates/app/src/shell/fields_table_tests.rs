@@ -1,14 +1,10 @@
-use std::path::Path;
 
-use super::{State, View, open};
+use super::State;
 use crate::fields_table::table;
 
-use crate::test_ref::pic_project as pic_path;
 
 fn opened_pic() -> State {
-    let mut s = State::blank();
-    s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
-    s.set_view(View::Schematic);
+    let mut s = crate::test_ref::pic_schematic();
     s.open_fields_table();
     s
 }

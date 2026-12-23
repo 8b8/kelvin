@@ -3,15 +3,14 @@ use rune::Key;
 use serde_json::json;
 
 use super::super::keymap::Action;
-use super::super::{State, View, open, select_footprints};
+use super::super::{State, View, select_footprints};
 use super::rotate_card::{press, type_into};
 
 const ROTATE_BY_ANGLE: Action = Action::Command("kelvin.Edit.rotateByAngle");
 
 fn board() -> State {
     let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-    let mut s = State::blank();
-    s.install(open::open(path, s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(path);
     s.ui.view = View::Board;
     s
 }

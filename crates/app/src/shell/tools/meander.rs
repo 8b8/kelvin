@@ -729,8 +729,7 @@ mod tests {
     #[test]
     fn two_clicks_place_a_tuning_pattern_in_one_step_and_escape_goes_back_one_stage() {
         let path = std::path::Path::new(crate::test_ref::corpus("kicad/qa/data/pcbnew/tuning_generators_load_save.kicad_pcb"));
-        let mut s = State::blank();
-        s.install(crate::shell::open::open(path, s.look(), None).unwrap());
+        let mut s = crate::shell::test_support::opened(path);
         s.ui.view = crate::shell::View::Board;
         let generators = |s: &State| s.engine.as_ref().unwrap().design().pcb().generators.len();
         let before = generators(&s);

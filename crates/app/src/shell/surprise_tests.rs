@@ -1,12 +1,9 @@
 use serde_json::json;
 
-use super::{State, View};
 
 #[test]
 fn a_footprint_edited_in_the_library_counts_as_unsaved_work() {
-    let mut s = State::blank();
-    s.install(super::open::open(std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro")), s.look(), None).unwrap());
-    s.set_view(View::Schematic);
+    let mut s = crate::test_ref::pic_schematic();
     crate::shell::scene_table::open_footprint(&mut s, "footprints:TO-92");
     assert!(!s.unsaved_work(), "nothing is edited yet");
     let pad = s.footprint_editor.board.as_ref().unwrap().footprints[0].pads[1].uuid;

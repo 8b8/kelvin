@@ -12,8 +12,7 @@ fn checked(test: &str) -> (State, PathBuf) {
     let project = dir.join("pic_programmer");
     std::fs::create_dir_all(&project).unwrap();
     crate::shell::scene_dir::copy_files(&source, &project).unwrap();
-    let mut s = State::blank();
-    s.install(crate::shell::open::open(&project.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(project.join("pic_programmer.kicad_pro"));
     s.agent_bar.home = Some(Home::in_folder(&dir, Vec::new(), None));
     (s, dir)
 }

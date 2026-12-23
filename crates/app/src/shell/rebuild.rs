@@ -22,6 +22,13 @@ impl State {
         true
     }
 
+    pub(super) fn await_connected(&mut self) {
+        while self.connecting.is_some() {
+            self.take_connected();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     pub(super) fn ratsnest_rules(&self) -> ratsnest::Rules {
         ratsnest::Rules { global: self.ui.pcbnew.pcb_display_ratsnest_global, mode: self.appearance.ratsnest_mode, curved: self.ui.pcbnew.pcb_display_ratsnest_curved }
     }

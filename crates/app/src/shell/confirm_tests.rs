@@ -43,8 +43,7 @@ fn close_leaves_the_editor_for_the_project_manager_and_asks_about_unsaved_change
     use crate::test_ref::pic_project as pic_path;
     let path = std::path::Path::new(pic_path());
     let open = || {
-        let mut s = State::blank();
-        s.install(crate::shell::open::open(path, s.look(), None).unwrap());
+        let mut s = crate::shell::test_support::opened(path);
         s.set_view(View::Board);
         s.manager.shown = false;
         s

@@ -335,10 +335,7 @@ impl State {
 
     pub fn drag_ratsnest_scene(&mut self) {
         self.ratsnest_scene(false);
-        while self.connecting.is_some() {
-            self.take_connected();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        self.await_connected();
         self.ui.pcbnew.pcb_display_ratsnest_curved = false;
         let Some(footprint) = self.board().and_then(|board| board.footprints.iter().max_by_key(|footprint| footprint.pads.len()).map(|footprint| (footprint.uuid, footprint.pos))) else { return };
         self.set_selection(std::iter::once(footprint.0).collect());

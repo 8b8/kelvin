@@ -13,7 +13,6 @@ use super::super::checks::panel_kit;
 use super::super::chrome::{group_label, rows_height, swap, weighted};
 use super::super::inspector::color::{Host, Picker};
 use super::super::palette::menu::{Menu, Pick, Row};
-use rune::color::srgb_decode;
 use super::{WIDTH, choice, disclosure};
 use crate::shell::ratsnest::{Mode, NetColorMode};
 use crate::theme::{radius, space, text as ty};
@@ -101,7 +100,7 @@ fn assigned_color(s: &State, name: &str) -> Option<Color4d> {
 fn swatch(s: &State, key: String, color: Option<Color4d>, help: &'static str) -> El {
     let c = &s.theme.c;
     let face = match color {
-        Some(_) => el().size(14.0, 14.0).radius(radius::INSET).border(0.5, c.edge).fill(swatch_fill(color)),
+        Some(_) => el().size(14.0, 14.0).radius(radius::INSET).border(0.5, c.edge).fill(color.map_or(Color::TRANSPARENT, |color| crate::shell::look::shown_color(&color))),
         None => el().size(4.0, 4.0).radius(radius::FULL).fill(c.ink_muted.alpha(0.45)),
     };
     el().key(key).size(14.0, 14.0).center().cursor(Cursor::Pointer).help(help).child(face)
@@ -201,10 +200,6 @@ fn class_color(s: &State, name: &str) -> Option<Color4d> {
     let css = classes.iter().find(|class| class.name == name)?.pcb_color.clone()?;
     let color = Color4d::from_string(&css);
     (color != Color4d::UNSPECIFIED && color.a > 0.0).then_some(color)
-}
-
-fn swatch_fill(color: Option<Color4d>) -> Color {
-    color.map_or(Color::TRANSPARENT, |k| Color { r: srgb_decode(k.r as f32), g: srgb_decode(k.g as f32), b: srgb_decode(k.b as f32), a: k.a as f32 })
 }
 
 fn classes(s: &State) -> Vec<(String, usize)> {
