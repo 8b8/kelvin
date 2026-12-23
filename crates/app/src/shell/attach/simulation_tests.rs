@@ -259,8 +259,14 @@ fn the_stop_key_ends_a_waiting_script(script: &str) {
     let stop = crate::shell::edit_tail_tests::key_of(&rt.state, "kelvin.Agent.stop");
     let asked = Instant::now();
     rt.key(stop);
-    rt.frame(1.0 / 60.0);
-    assert_eq!(answer.recv_timeout(Duration::from_secs(3)), Ok(Err(End::Stopped.words().to_owned())));
+    let answered = loop {
+        rt.frame(1.0 / 60.0);
+        match answer.recv_timeout(Duration::from_millis(5)) {
+            Err(_) if asked.elapsed() < Duration::from_secs(3) => {}
+            answered => break answered,
+        }
+    };
+    assert_eq!(answered, Ok(Err(End::Stopped.words().to_owned())));
     let ended = worker.ended_since(asked);
     assert!(ended < WORKER_IS_GONE_WITHIN, "process gone after {ended:?}");
 }

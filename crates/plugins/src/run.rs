@@ -258,13 +258,14 @@ impl Session {
             };
             match event {
                 Event::Call { op, args, sent } => {
+                    let script = frame.clock.clone();
                     if self.needs_review(&op).is_some() {
                         self.held = Some((op, args, sent));
                         return Progress::Waiting;
                     }
                     if !self.prepared && (heavy || self.aside.is_some() || !self.state.simulates_apart(&op)) {
                         if self.aside.is_none() {
-                            self.aside = check::aside(engine, &self.state, [frame.clock.clone(), self.clock.clone()], &op, &args);
+                            self.aside = check::aside(engine, &self.state, [script, self.clock.clone()], &op, &args);
                         }
                         if let Some(aside) = &self.aside {
                             if self.clock.stopped() {
