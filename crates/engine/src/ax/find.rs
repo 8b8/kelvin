@@ -578,19 +578,25 @@ pub fn near(engine: &Engine, names: &Names, place: &Place, radius_mm: f64, limit
     Ok(Around { near: place.clone(), radius_mm, found, next })
 }
 
+impl Query {
+    pub(super) fn reach(&self) -> Result<Option<(&Place, f64)>, AxError> {
+        let Some(place) = &self.near else {
+            return match self.radius {
+                Some(_) => Err(AxError::argument("radius", "radius needs near", "pass near: \"U1\" or near: [x, y] with it")),
+                None => Ok(None),
+            };
+        };
+        let radius = self.radius.unwrap_or(DEFAULT_RADIUS_MM);
+        if !(radius >= 0.0) {
+            return Err(AxError::argument("radius", "the radius is a distance in mm, 0 or more", "pass radius: 5 for 5 mm"));
+        }
+        Ok(Some((place, radius)))
+    }
+}
+
 fn filter<'a>(engine: &Engine, board: &Board, names: &Names, query: &'a Query, kind: Kind) -> Result<Filter<'a>, AxError> {
     let area = query.area.map(|[x1, y1, x2, y2]| Box2I::by_corners(V2::new(nm(x1.min(x2)), nm(y1.min(y2))), V2::new(nm(x1.max(x2)), nm(y1.max(y2)))));
-    let near = match &query.near {
-        Some(place) => {
-            let radius = query.radius.unwrap_or(DEFAULT_RADIUS_MM);
-            if !(radius >= 0.0) {
-                return Err(AxError::argument("radius", "the radius is a distance in mm, 0 or more", "pass radius: 5 for 5 mm"));
-            }
-            Some((target(engine, board, names, place)?, i64::from(nm(radius))))
-        }
-        None if query.radius.is_some() => return Err(AxError::argument("radius", "radius needs near", "pass near: \"U1\" or near: [x, y] with it")),
-        None => None,
-    };
+    let near = query.reach()?.map(|(place, radius)| Ok((target(engine, board, names, place)?, i64::from(nm(radius))))).transpose()?;
     let layer = query.layer.as_deref().map(|name| layer(board, name)).transpose()?;
     if kind == Kind::Part && layer.is_some_and(|layer| layer != F_CU && layer != B_CU) {
         return Err(AxError::argument("layer", "a part sits on F.Cu or B.Cu", "pass layer: F.Cu or layer: B.Cu"));
@@ -664,7 +670,7 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
         }
         for (index, pad) in footprint.pads.iter().enumerate() {
             let name = pad_label(footprint, index);
-            let referenced = filter.reference.as_ref().is_none_or(|glob| if glob.0.contains('.') { glob.matches(&name) } else { glob.matches(footprint.reference()) });
+            let referenced = filter.reference.as_ref().is_none_or(|glob| glob.names_pad(footprint, &name));
             let net = board.net_name(pad.net);
             if !referenced || filter.net.as_ref().is_some_and(|glob| !net_matches(glob, net)) || filter.layer.is_some_and(|layer| !pad.is_on_layer(layer)) {
                 continue;
@@ -889,6 +895,10 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
 pub struct Glob<'a>(pub &'a str);
 
 impl Glob<'_> {
+    pub(super) fn names_pad(&self, footprint: &Footprint, pad: &str) -> bool {
+        self.matches(if self.0.contains('.') { pad } else { footprint.reference() })
+    }
+
     pub fn matches(&self, text: &str) -> bool {
         let pattern: Vec<char> = self.0.to_lowercase().chars().collect();
         let text: Vec<char> = text.to_lowercase().chars().collect();
