@@ -223,7 +223,7 @@
     }
 
     #[test]
-    fn contract_a_queued_call_of_an_agent_that_left_never_begins() {
+    fn contract_an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call() {
         let project = pic_programmer("left");
         let mut s = State::blank();
         s.install(open::open(&project, s.look(), None).unwrap());
@@ -246,14 +246,29 @@
             assert_eq!(call.try_recv().unwrap(), Err("the agent disconnected before this call began".to_owned()));
         }
         assert!(first.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("check: drc"));
-        let started = std::time::Instant::now();
-        while s.agents.running.is_some() || !s.agents.queued.is_empty() {
-            assert!(started.elapsed() < std::time::Duration::from_secs(60));
-            std::thread::yield_now();
-            s.agent_events();
-        }
+        let settled = |s: &mut State| {
+            let started = std::time::Instant::now();
+            while s.agents.running.is_some() || !s.agents.queued.is_empty() {
+                assert!(started.elapsed() < std::time::Duration::from_secs(60));
+                std::thread::yield_now();
+                s.agent_events();
+            }
+        };
+        settled(&mut s);
         assert!(after.recv().unwrap().is_ok());
         assert_eq!(s.agents.sessions.iter().map(|session| session.0).collect::<Vec<_>>(), [1]);
+
+        let answered = ask(1, "check");
+        s.agent_events();
+        assert!(answered.recv().unwrap().is_ok());
+        while !s.agents.running.as_ref().unwrap().is_finished() {
+            std::thread::yield_now();
+        }
+        s.agents.stop_running(1);
+        let next = ask(1, "check");
+        settled(&mut s);
+        let said = next.recv().unwrap();
+        assert!(said.is_ok(), "{said:?}");
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 

@@ -260,39 +260,26 @@ mod tests {
         ] {
             assert!(gate.read(&asked).is_err(), "{}", asked.display());
         }
-    }
 
-    #[test]
-    fn contract_the_gate_gives_a_file_with_one_name_and_refuses_one_with_two() {
-        let (project, outside) = folders("names");
         let (one, two) = (project.join("one.lib"), project.join("two.lib"));
         std::fs::write(&one, "same").unwrap();
         std::fs::write(outside.join("same.lib"), "same").unwrap();
         std::fs::hard_link(outside.join("same.lib"), &two).unwrap();
-        let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
         assert_eq!(gate.read(&one), Ok(Some(b"same".to_vec())));
         assert_eq!(gate.answer(two.to_str().unwrap().as_bytes()), None);
         assert!(gate.note().contains("two.lib (a hard link") && gate.note().contains("put a separate copy in its place"), "{}", gate.note());
+
+        let home = project.parent().unwrap().to_path_buf();
+        for wide in [home.clone(), home.parent().unwrap().to_path_buf(), PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" })] {
+            assert!(Gate::new(std::slice::from_ref(&wide), std::slice::from_ref(&home)).read(&outside.join("secret.lib")).is_err(), "{}", wide.display());
+        }
+        assert!(Gate::new(std::slice::from_ref(&project), &[home]).read(&project.join("models/own.lib")).is_ok());
     }
 
     #[cfg(windows)]
     #[test]
-    fn contract_a_folder_that_turned_into_a_link_after_the_check_gives_nothing() {
-        let (project, outside) = folders("race");
-        std::fs::write(outside.join("own.lib"), "secret").unwrap();
-        let root = project.canonicalize().unwrap();
-        let (path, names) = (root.join("models/own.lib"), ["models", "own.lib"].map(str::to_owned));
-        assert!(open::opened(&path, &root, &names).is_ok());
-        std::fs::rename(project.join("models"), project.join("checked")).unwrap();
-        link(&outside, &project.join("models"));
-        assert_eq!(std::fs::read(&path).unwrap(), b"secret");
-        assert_eq!(open::opened(&path, &root, &names).err(), Some(LINK));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn contract_the_gate_refuses_streams_devices_and_short_names() {
-        let (project, _) = folders("aliases");
+    fn contract_the_gate_refuses_streams_devices_short_names_and_a_folder_that_became_a_link() {
+        let (project, outside) = folders("aliases");
         let own = project.join("models/own.lib");
         std::fs::write(format!("{}:hidden", own.display()), "stream").unwrap();
         std::fs::write(project.join("a long model name.lib"), "long").unwrap();
@@ -308,6 +295,15 @@ mod tests {
         }
         assert!(project.join("ALONGM~1.LIB").is_file(), "this disk makes short names");
         assert_eq!(gate.read(&project.join("ALONGM~1.LIB")), Err(LINK));
+
+        std::fs::write(outside.join("own.lib"), "secret").unwrap();
+        let root = project.canonicalize().unwrap();
+        let (path, names) = (root.join("models/own.lib"), ["models", "own.lib"].map(str::to_owned));
+        assert!(open::opened(&path, &root, &names).is_ok());
+        std::fs::rename(project.join("models"), project.join("checked")).unwrap();
+        link(&outside, &project.join("models"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"secret");
+        assert_eq!(open::opened(&path, &root, &names).err(), Some(LINK));
     }
 
     #[cfg(unix)]
@@ -320,16 +316,6 @@ mod tests {
         let mut gate = Gate::new(std::slice::from_ref(&project), &[]);
         assert_eq!(gate.read(&project.join("link.lib")), Err(LINK));
         assert_eq!(gate.read(&project.join("pipe.lib")), Err(NOT_PLAIN));
-    }
-
-    #[test]
-    fn contract_the_gate_gives_no_folder_that_holds_the_users_home() {
-        let (project, outside) = folders("wide");
-        let home = project.parent().unwrap().to_path_buf();
-        for wide in [home.clone(), home.parent().unwrap().to_path_buf(), PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" })] {
-            assert!(Gate::new(std::slice::from_ref(&wide), std::slice::from_ref(&home)).read(&outside.join("secret.lib")).is_err(), "{}", wide.display());
-        }
-        assert!(Gate::new(std::slice::from_ref(&project), &[home]).read(&project.join("models/own.lib")).is_ok());
     }
 
     #[test]

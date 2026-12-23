@@ -75,15 +75,6 @@ pub fn run(name: &str, args: &Value) -> Option<Value> {
         "hang" => loop {
             std::thread::sleep(Duration::from_secs(1));
         },
-        "fill" => {
-            let mut held: Vec<Vec<u8>> = Vec::new();
-            for _ in 0..args["mb"].as_u64()? {
-                held.push(vec![1; 1 << 20]);
-            }
-            std::thread::sleep(Duration::from_millis(args["ms"].as_u64()?));
-            json!({ "held": held.len() })
-        }
-        "flood" => json!("x".repeat(args["mb"].as_u64()? as usize * (1 << 20))),
         _ => return None,
     })
 }

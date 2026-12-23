@@ -33,16 +33,16 @@ In 0.2.2 `kelvin.sim.run` in an attached script ran ngspice inside the editor. I
 
 ## Review 1 (`~/kelvin-build/023/attach-review/review-1.md`, of aee1e4109d): what changed
 
-1. **Hard links.** The exception is gone. The gate counts the names of the opened file and refuses every count but 1, and a count that it cannot read. The reply names the file and says to put a separate copy in its place. `contract_the_gate_gives_a_file_with_one_name_and_refuses_one_with_two`.
+1. **Hard links.** The exception is gone. The gate counts the names of the opened file and refuses every count but 1, and a count that it cannot read. The reply names the file and says to put a separate copy in its place. `contract_the_gate_gives_plain_files_of_the_project_and_nothing_else`.
 2. **Cancel and disconnect.** The app ends the worker process before it answers (`Running::drop` and `Child::stop` in `host.rs`, `spawn.rs`); only the wait and the removal of the folder go to a thread. A separate process holds the worker's handle and reports its end: `sim_worker_end.rs` for cancel and deadline, `contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` for cancel and disconnect with an unsaved edit (revision, dirty state, sheet text and the file on disk stay the same). The bound in the tests is 10 s.
 3. **Limits.** One deadline counts from the start of the call, with the start of the process and the reply: `timeout` + 120 s, at most 300 s. `docs/ax/mcp.md` says the same, and says that macOS memory is read about 50 times a second and is not a hard limit.
-4. **Timeout argument.** `apart.rs` reads the arguments with the parser of the ordinary query. `a_wrong_argument_gets_the_words_of_the_ordinary_query_and_a_timeout_stays_in_its_bounds` has missing, null, -1, 0, 1, 301, 1.5, "soon" and a list for all three queries.
+4. **Timeout argument.** `apart.rs` reads the arguments with the parser of the ordinary query. Its test (missing, null, -1, 0, 1, 301, 1.5, "soon" and a list) passed and was deleted under the test rule, see "The tests that this branch adds".
 5. **Comments.** `inp_stripcomments_line` of ngspice is ported into `includes.rs`. `contract_comments_on_include_and_lib_lines_read_as_ngspice_reads_them` runs each form in ngspice itself and in the inliner and compares. The reviewer's three-line file does not work in ngspice either: ngspice does not strip the comments of the first line of a file. From the second line on, both select the section.
-6. **Order of errors.** The request is built and checked before the schematic is taken. `a_malformed_tuner_is_named_before_a_missing_schematic`.
+6. **Order of errors.** The request is built and checked before the schematic is taken. Its test was deleted under the test rule.
 7. **ngspice lock.** `ngSpice_LockRealloc` and `ngSpice_UnlockRealloc` are one pair (`realloc_locks`). Without the pair there is no live read.
 8. **Linux.** See "Linux, base against head".
 
-Found on the way: a cancel that came after an answer stopped the next call of the same agent (`forget_cancel`; `a_cancel_that_comes_after_the_answer_does_not_stop_the_next_call`).
+Found on the way: a cancel that came after an answer stopped the next call of the same agent (`forget_cancel`; `contract_an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call`).
 
 ## Review 2 (`~/kelvin-build/023/attach-review/review-2.md`, of 8200024be9): what changed
 
@@ -60,18 +60,61 @@ Not separable: `child.stop()` in `Running::drop`. The thread after it drops the 
 
 A test copies the design folder (at most 200 MB) in one step; a stop in that step takes effect after it.
 
+## The tests that this branch adds
+
+Rule of `main` (AGENTS.md, "Decide before you write"). Before it the branch added 38 tests: app 8, cli 13, engine 14, plugins 3. It adds 24 now. Read each row as: "without this test, <the fault> reaches a user and nothing else catches it". The names stand without `contract_`.
+
+| Crate | Test | Fault | Holds |
+| --- | --- | --- | --- |
+| app | `an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call` | a call of an agent that left still runs, or a healthy call is answered "cancelled by the client" | review 2, Major 2; the second half is a bug found on the way |
+| app | `an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route` | an agent loads its own library as the simulator, or a new `sim.*` query runs ngspice unlocked in the editor | permission |
+| app | `every_route_of_an_attached_agent_simulates_in_the_worker_and_a_plugin_only_at_level_all` | one route (query, tool, script, preview, plugin, plugin preview) runs an agent's circuit in the editor, where it starts programs, or below level all | sandbox, permission; the preview script was open before `023-preview-level` |
+| app | `a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` | the window freezes during a simulation, or the worker of a query, a script or a plugin test goes on after its agent cancelled or left | process stop; review 1 point 2, review 2 Major 1 |
+| app | `a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` | a plugin test without a simulation goes on after its agent left, or the cancel of one agent stops the test of another | owner; review 2 Major 1 |
+| cli | `the_worker_reaches_no_file_no_process_no_network_and_no_variable_of_the_user` | the lock of one system has a hole and a hostile circuit reads files, starts programs, connects, or reads the keys in the environment | sandbox |
+| cli | `no_command_or_model_that_names_a_file_or_a_program_reaches_one` | a command or model of ngspice reaches a file by a route that the probes do not take | sandbox |
+| cli | `the_worker_loads_libraries_only_from_windows_kelvin_and_ngspice` | a DLL that lies in a downloaded project runs inside Kelvin's worker before the lock | sandbox |
+| cli | `an_embedded_archive_unpacks_inside_the_memory_limit_of_the_worker` | a small design file fills the memory of the machine | limit |
+| cli | `a_cancel_ends_though_another_program_holds_the_pipes` | a cancel waits for an unrelated program that inherited the pipe (seen: 14 s for 4 s) | process stop |
+| cli | `the_worker_gives_hand_calculated_values_and_reads_a_model_only_through_the_gate` | the locked worker gives wrong numbers, or a schematic includes a file from outside the project | sandbox; the only values of the locked run that do not come from Kelvin |
+| cli | `an_ibis_part_gives_the_locked_worker_the_values_of_a_run_without_a_lock` | each schematic with an IBIS part fails for an agent, because its model files are generated and the lock hides them | no other test has generated models |
+| cli | `the_worker_process_is_gone_after_a_cancel_a_timeout_and_the_deadline` | an answered call leaves a process that uses a processor, or the timeout of an analysis is ignored | process stop; review 1 points 2 and 3 |
+| engine | `inlining_gives_the_circuit_that_ngspice_would_read_and_ends_on_a_loop` | a model library that includes others gives another circuit without an error, or a file that includes itself hangs the worker | silent wrong result |
+| engine | `comments_on_include_and_lib_lines_read_as_ngspice_reads_them` | a library line with a comment selects no section or another one than in KiCad | review 1 point 5; compared with ngspice itself |
+| engine | `a_plot_is_read_while_the_run_goes_only_between_both_realloc_locks` | the live plot reads memory that ngspice frees, and Kelvin crashes with the user's work open | review 1 and 2, point 7 |
+| engine | `the_gate_gives_plain_files_of_the_project_and_nothing_else` | a circuit reads a file outside the project by `..`, a link, a hard link, or a project folder that is the home folder | sandbox; review 1 point 1 |
+| engine | `the_gate_refuses_streams_devices_short_names_and_a_folder_that_became_a_link` | the same by a Windows name (stream, device, 8.3), or by a folder that is swapped between check and read | sandbox |
+| engine | `the_gate_does_not_follow_a_file_link_or_wait_on_a_pipe` | the same on macOS and Linux, or a pipe in the project blocks the app for ever | sandbox |
+| engine | `the_gate_stops_at_its_byte_and_question_limits` | a hostile worker makes the app read without end | limit |
+| engine | `a_worker_that_breaks_the_protocol_gets_no_file_and_gives_no_answer` | a worker that was taken over crashes the app or gets a file before the lock is proven | sandbox |
+| engine | `an_incomplete_result_does_not_count_as_a_simulation` | an agent takes half a result for a finished simulation | review 2 Minor 2 |
+| engine | `an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken` | an answer that came too late counts as in time | limit; review 2 Major 3 |
+| plugins | `a_plugin_test_that_is_stopped_begins_no_run_of_its_script` | a cancel between two phases of a plugin test lets the next script begin; the app test does not see it, because the script ends at once | owner; review 2 Major 1 |
+
+Per crate: app 5, cli 8, engine 10, plugins 1. COUNTS
+
+Joined, with every assertion kept: hard links and the home folder into the plain-file test; the swapped folder into the Windows names; the include loop into the inliner test; the environment into the probe test; 13 commands into the list of 33; the low-pass into the model file test; the timeout of an analysis into `sim_worker_end`; the late cancel into the queued call test; both scripts of a plugin test and level all into the route test; the end of a plugin test's worker into the long simulation test.
+
+Deleted:
+
+- `a_wrong_argument_gets_the_words_of_the_ordinary_query_and_a_timeout_stays_in_its_bounds` (review 1 point 4): it holds the words of an error. The time limit does not hang on it: the whole call ends at 300 s, and `sim_worker_end` holds the deadline.
+- `a_malformed_tuner_is_named_before_a_missing_schematic` (review 1 point 6): which of two errors comes first harms nobody.
+- the first half of `contract_a_cancel_ends_an_endless_analysis_at_once`: `sim_worker_end` and the app test cancel a running worker and also see the process end.
+- `contract_a_worker_that_does_not_end_is_stopped_at_its_limits`, with its two probes: the archive test holds the memory limit, the protocol test holds the length of an answer.
+- the divider in `contract_the_locked_worker_gives_the_hand_calculated_divider_and_low_pass`: the model file test has a divider.
+
 ## The areas that review 1 did not examine
 
 | Area | What protects it | Shown by |
 | --- | --- | --- |
 | DLL resolution | `kelvin` starts by its full path in a new empty folder, without `PATH`; ngspice loads by its full path with its own folder as the search place | `contract_the_worker_loads_libraries_only_from_windows_kelvin_and_ngspice`, `contract_a_relative_path_entry_loads_no_library_from_the_working_folder` |
-| Named objects | the token and the integrity level (Windows), `(deny default)` (macOS), the list of calls (Linux) | probe `share` in `contract_the_worker_reaches_no_file_no_process_and_no_network`: event, memory, pipe; POSIX and System V memory and semaphore |
-| Path changed between check and read | the checks are on the opened handle: type, number of names, final path (Windows); each folder is opened below the last one without following links (Unix) | `contract_a_folder_that_turned_into_a_link_after_the_check_gives_nothing`, `contract_the_gate_does_not_follow_a_file_link_or_wait_on_a_pipe` |
-| 8.3 names, device names, alternate streams | the final path must have the names that were asked for; `:` and an end in `.` or space are refused; only disk files | `contract_the_gate_refuses_streams_devices_and_short_names` |
+| Named objects | the token and the integrity level (Windows), `(deny default)` (macOS), the list of calls (Linux) | probe `share` in `contract_the_worker_reaches_no_file_no_process_no_network_and_no_variable_of_the_user`: event, memory, pipe; POSIX and System V memory and semaphore |
+| Path changed between check and read | the checks are on the opened handle: type, number of names, final path (Windows); each folder is opened below the last one without following links (Unix) | `contract_the_gate_refuses_streams_devices_short_names_and_a_folder_that_became_a_link`, `contract_the_gate_does_not_follow_a_file_link_or_wait_on_a_pipe` |
+| 8.3 names, device names, alternate streams | the final path must have the names that were asked for; `:` and an end in `.` or space are refused; only disk files | `contract_the_gate_refuses_streams_devices_short_names_and_a_folder_that_became_a_link` |
 | Archives (embedded files) | they are unpacked only in the worker, at most 1 GB for one file and inside its memory limit | `contract_an_embedded_archive_unpacks_inside_the_memory_limit_of_the_worker` |
 | Messages of a hostile worker | a length limit before each read, a fixed order, JSON only, the gate for each path | `contract_a_worker_that_breaks_the_protocol_gets_no_file_and_gives_no_answer` |
-| Other simulator commands and models | the lock: no spelling has a file or a program to reach | `contract_no_command_or_model_that_names_a_file_or_a_program_reaches_one` (33 forms), `contract_a_circuit_starts_no_program_and_touches_no_file` |
-| Route: nested plugins | `Session::attached` and `run_session` confine each plugin that an agent runs or tests | the `made-by-plugin` part of `contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program` |
+| Other simulator commands and models | the lock: no spelling has a file or a program to reach | `contract_no_command_or_model_that_names_a_file_or_a_program_reaches_one` (46 forms) |
+| Route: nested plugins | `Session::attached` and `run_session` confine each plugin that an agent runs or tests | the plugin part of `contract_every_route_of_an_attached_agent_simulates_in_the_worker_and_a_plugin_only_at_level_all` |
 | Route: export and netlist | the SPICE formats are refused for an agent (`crates/ax/src/cli/bounded.rs`, `ExportSchNetlist`); no export runs ngspice | the refused list in `crates/ax/src/cli/bounded_tests.rs` (`--format spice`) |
 | Route: workbook and the nine other `sim.*` queries | `barred_query` refuses each query with the effect `RunsSimulator` that does not run in the worker | `contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_route` walks the registry by three routes each |
 | Route: simulator window | no tool of an agent opens or drives it; when the user runs it, ngspice runs in the app as in 0.2.2 | code only: `RunsSimulator` queries are its only calls that an agent could name, and they are refused (row above) |
@@ -156,8 +199,8 @@ Protections of the review 2 fixes removed (`break3.py one` to `four`, `m3.sh`; `
 | the check of the deadline and the cancel before a ready answer | `contract_an_answer_that_waits_after_the_deadline_or_a_cancel_is_not_taken` |
 | the check of a result's shape | `contract_an_incomplete_result_does_not_count_as_a_simulation` |
 | the need of both lock functions; the hold of the lock during the copy | the lock pair test, once each |
-| the removal of queued calls at a disconnect | `contract_a_queued_call_of_an_agent_that_left_never_begins` |
-| the stop of a plugin test | `contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` and `contract_a_plugin_test_that_simulates_ends_its_worker_with_its_agent` (the worker was still there after 10 s) |
+| the removal of queued calls at a disconnect | `contract_an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call` |
+| the stop of a plugin test | `contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase` and `contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent` (the worker was still there after 10 s) |
 | `Runner::going` | `contract_a_plugin_test_that_is_stopped_begins_no_run_of_its_script` |
 | the end of a test while another agent's call runs; the hold of a session whose plugin is tested | the owner test, once each |
 

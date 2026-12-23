@@ -71,20 +71,6 @@ fn divided(said: &str) -> bool {
     ["3", "3.0"].iter().any(|value| plain.contains(&format!("\"value\":{value}}}")) || plain.contains(&format!("\"value\":{value},")))
 }
 
-#[test]
-fn a_cancel_that_comes_after_the_answer_does_not_stop_the_next_call() {
-    let (mut s, send, _) = opened("late-cancel", "sim-divider");
-    let check = json!({ "calls": [{ "command": "item.delete", "args": { "ids": [] } }] });
-    let first = call(&mut s, &send, "preview_batch", check.clone());
-    drop(first.recv_timeout(LONGEST_START).unwrap());
-    while !s.agents.running.as_ref().unwrap().is_finished() {
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    s.agents.stop_running(1);
-    let next = call(&mut s, &send, "preview_batch", check);
-    assert_ne!(settle(&mut s, &next, LONGEST_START), Err("cancelled by the client".into()));
-}
-
 const LONGEST_START: Duration = Duration::from_secs(150);
 
 static ONE_WORKER: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -121,7 +107,7 @@ fn contract_an_attached_agent_names_no_simulator_and_opens_no_other_simulation_r
 
 #[test]
 #[ignore = "release: needs the built kelvin program and the ngspice shared library"]
-fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program() {
+fn contract_every_route_of_an_attached_agent_simulates_in_the_worker_and_a_plugin_only_at_level_all() {
     let _alone = ONE_WORKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (mut s, send, dir) = opened("numbers", "sim-divider");
     let made = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
@@ -145,23 +131,27 @@ fn contract_an_attached_agent_simulates_the_open_schematic_and_starts_no_program
         let answer = call(&mut s, &send, tool, args);
         drop(settle(&mut s, &answer, LONGEST_START));
     }
-    let plugin = kelvin_plugins::scaffold(&kelvin_plugins::project_plugins(&dir), "made-by-plugin", None, "", kelvin_plugins::Runtime::Js).unwrap().dir;
-    std::fs::write(
-        plugin.join("kelvin-plugin.toml"),
-        "id = \"made-by-plugin\"\nname = \"Made\"\nversion = \"0.1.0\"\ndescription = \"\"\nentry = \"index.js\"\nmounts = [\"mcp\"]\npermissions = [\"schematic.read\", \"programs.open\"]\n",
-    )
-    .unwrap();
-    std::fs::write(plugin.join("index.js"), format!("kelvin.sim.run({{command: {:?}}});\nreturn kelvin.sim.run({{command: '.op', signals: ['V(/out)']}}).operating_points", attack("made-plugin"))).unwrap();
-    kelvin_plugins::trust(&plugin).unwrap();
-    let board = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (net 0 \"\"))\n";
-    std::fs::write(dir.join("sim-divider.kicad_pcb"), board).unwrap();
-    for action in ["run", "test"] {
-        let answer = call(&mut s, &send, "plugin", json!({ "action": action, "id": "made-by-plugin", "format": "json" }));
-        let said = settle(&mut s, &answer, LONGEST_START);
-        assert!(said.as_ref().is_ok_and(|said| said.contains("V(/out)") && divided(said)), "{action}: {said:?}");
+    std::fs::write(dir.join("sim-divider.kicad_pcb"), BOARD).unwrap();
+    let simulates = |name: &str| format!("try {{ kelvin.sim.run({{command: {:?}}}) }} catch (e) {{}}\nconst v = kelvin.sim.run({{command: '.op', signals: ['V(/out)']}}).operating_points.find(p => p.name === 'V(/out)').value;", attack(name));
+    let shows = "return {shapes: [], facts: [`preview ${v}`], problems: []}";
+    let test = json!({ "action": "test", "id": "two", "format": "json" });
+    two_scripts(&dir, &format!("{} return `main ${{v}}`", simulates("made-main")), &format!("{} {shows}", simulates("made-preview")));
+    for (action, shown) in [("run", &["main 3"][..]), ("test", &["main 3", "preview 3"])] {
+        let answer = call(&mut s, &send, "plugin", json!({ "action": action, "id": "two", "format": "json" }));
+        let said = settle(&mut s, &answer, LONGEST_START).unwrap();
+        assert!(shown.iter().all(|shown| said.contains(shown)), "{action}: {said}");
     }
     let made: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|file| file.file_name()).filter(|name| name.to_string_lossy().starts_with("made")).collect();
     assert!(made.is_empty(), "{made:?}");
+
+    send.send(Event::Disconnected { session: 1 }).unwrap();
+    send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: Some(kelvin_plugins::Level::Project) }).unwrap();
+    for (main, preview) in [(simulates("made-main"), "return {shapes: [], facts: [], problems: []}".to_owned()), ("return 1".to_owned(), format!("{} {shows}", simulates("made-preview")))] {
+        two_scripts(&dir, &main, &preview);
+        let answer = call(&mut s, &send, "plugin", test.clone());
+        let said = settle(&mut s, &answer, LONGEST_START).unwrap_or_else(|refused| refused);
+        assert!(said.contains("needs level all"), "{said}");
+    }
 }
 
 #[test]
@@ -199,7 +189,17 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
     assert!(ended < WORKER_IS_GONE_WITHIN, "answered after {answered:?}, process gone after {ended:?}");
     assert_eq!(state(&s), edited);
 
-    for (tool, args) in [("query", endless), ("execute", json!({ "code": format!("return kelvin.sim.run({{command: '{ENDLESS}', timeout: 100}})") }))] {
+    std::fs::write(dir.join("sim-lowpass.kicad_pcb"), BOARD).unwrap();
+    let script = format!("return kelvin.sim.run({{command: '{ENDLESS}', timeout: 100}})");
+    let test = json!({ "action": "test", "id": "two" });
+    for (tool, args, main, end) in [
+        ("query", endless, "", Event::Disconnected { session: 1 }),
+        ("execute", json!({ "code": script }), "", Event::Disconnected { session: 1 }),
+        ("plugin", test.clone(), &script, Event::Disconnected { session: 1 }),
+        ("plugin", test.clone(), &script, Event::Cancel { session: 1 }),
+        ("plugin", test, "return 1", Event::Cancel { session: 1 }),
+    ] {
+        two_scripts(&dir, main, &script);
         let answer = call(&mut s, &send, tool, args);
         let until = Instant::now() + Duration::from_secs(3);
         while Instant::now() < until {
@@ -209,19 +209,22 @@ fn contract_a_long_simulation_leaves_the_window_free_and_ends_with_its_agent() {
         let worker = WorkerWatch::of_the_running_worker();
         assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "{tool} still runs");
         let asked = Instant::now();
-        send.send(Event::Disconnected { session: 1 }).unwrap();
-        assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err(), "{tool} ends when its agent leaves");
+        let leaves = matches!(end, Event::Disconnected { .. });
+        send.send(end).unwrap();
+        assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err(), "{tool} ends with its agent");
         let answered = asked.elapsed();
         let ended = worker.ended_since(asked);
         assert!(ended < WORKER_IS_GONE_WITHIN, "{tool}: answered after {answered:?}, process gone after {ended:?}");
-        while s.agents.running.is_some() {
-            assert!(asked.elapsed() < WORKER_IS_GONE_WITHIN, "an exchange is left");
+        while s.agents.running.is_some() || s.runs_plugin_for(1) {
+            assert!(asked.elapsed() < WORKER_IS_GONE_WITHIN, "{tool}: an exchange is left or a next phase began");
             frame(&mut s);
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(state(&s), edited);
-        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
-        s.agent_events();
+        if leaves {
+            send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
+            s.agent_events();
+        }
     }
     assert_eq!(std::fs::read(&sheet).unwrap(), on_disk);
 }
@@ -236,58 +239,6 @@ fn two_scripts(dir: &Path, main: &str, preview: &str) {
     std::fs::write(plugin.join("index.js"), main).unwrap();
     std::fs::write(plugin.join("preview.js"), preview).unwrap();
     kelvin_plugins::trust(&plugin).unwrap();
-}
-
-#[test]
-#[ignore = "release: needs the built kelvin program and the ngspice shared library"]
-fn contract_both_scripts_of_a_plugin_test_simulate_in_the_worker_and_only_at_level_all() {
-    let _alone = ONE_WORKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (mut s, send, dir) = opened("two-scripts", "sim-divider");
-    std::fs::write(dir.join("sim-divider.kicad_pcb"), BOARD).unwrap();
-    let made = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
-    let simulates = |name: &str| format!("try {{ kelvin.sim.run({{command: {:?}}}) }} catch (e) {{}}\nconst v = kelvin.sim.run({{command: '.op', signals: ['V(/out)']}}).operating_points.find(p => p.name === 'V(/out)').value;", format!(".op\n.control\nshell echo ran > {}\n.endc", made(name)));
-    let shows = "return {shapes: [], facts: [`preview ${v}`], problems: []}";
-    let test = json!({ "action": "test", "id": "two", "format": "json" });
-    two_scripts(&dir, &format!("{} return `main ${{v}}`", simulates("made-main")), &format!("{} {shows}", simulates("made-preview")));
-    let answer = call(&mut s, &send, "plugin", test.clone());
-    let said = settle(&mut s, &answer, LONGEST_START).unwrap();
-    assert!(said.contains("main 3") && said.contains("preview 3"), "{said}");
-    assert!(!dir.join("made-main").exists() && !dir.join("made-preview").exists());
-
-    send.send(Event::Disconnected { session: 1 }).unwrap();
-    send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: Some(kelvin_plugins::Level::Project) }).unwrap();
-    for (main, preview) in [(simulates("made-main"), "return {shapes: [], facts: [], problems: []}".to_owned()), ("return 1".to_owned(), format!("{} {shows}", simulates("made-preview")))] {
-        two_scripts(&dir, &main, &preview);
-        let answer = call(&mut s, &send, "plugin", test.clone());
-        let said = settle(&mut s, &answer, LONGEST_START).unwrap_or_else(|refused| refused);
-        assert!(said.contains("needs level all"), "{said}");
-    }
-}
-
-#[test]
-#[ignore = "release: needs the built kelvin program and the ngspice shared library"]
-fn contract_a_plugin_test_that_simulates_ends_its_worker_with_its_agent() {
-    let _alone = ONE_WORKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (mut s, send, dir) = opened("test-worker", "sim-lowpass");
-    std::fs::write(dir.join("sim-lowpass.kicad_pcb"), BOARD).unwrap();
-    let endless = format!("kelvin.sim.run({{command: '{ENDLESS}', timeout: 100}}); return {{shapes: [], facts: [], problems: []}}");
-    let quick = "return 1".to_owned();
-    for (main, end) in [(&endless, Event::Cancel { session: 1 }), (&quick, Event::Cancel { session: 1 }), (&endless, Event::Disconnected { session: 1 })] {
-        two_scripts(&dir, main, &endless);
-        let answer = call(&mut s, &send, "plugin", json!({ "action": "test", "id": "two" }));
-        let worker = WorkerWatch::of_the_running_worker();
-        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
-        let asked = Instant::now();
-        send.send(end).unwrap();
-        assert!(settle(&mut s, &answer, Duration::from_secs(3)).is_err());
-        let ended = worker.ended_since(asked);
-        assert!(ended < WORKER_IS_GONE_WITHIN, "process gone after {ended:?}");
-        while s.runs_plugin_for(1) {
-            assert!(asked.elapsed() < WORKER_IS_GONE_WITHIN, "a next phase began");
-            frame(&mut s);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
 }
 
 #[test]

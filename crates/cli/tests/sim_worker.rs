@@ -25,20 +25,7 @@ fn value_of(reply: &Value, signal: &str) -> f64 {
 }
 
 #[test]
-fn contract_the_locked_worker_gives_the_hand_calculated_divider_and_low_pass() {
-    let (engine, folder) = project("numbers", "sim-divider");
-    let reply = ask(&engine, &folder, "sim.run", json!({ "command": ".op" })).unwrap();
-    let out = value_of(&reply, "V(/out)");
-    assert!((out - 3.0).abs() < 1e-6, "4 V over 1k and 3k leaves 3 V: {out}");
-
-    let (engine, folder) = project("lowpass", "sim-lowpass");
-    let reply = ask(&engine, &folder, "sim.trace", json!({ "command": ".ac lin 1 1k 1k", "signal": "V(/out) (gain)" })).unwrap();
-    let gain = reply["y"][0].as_f64().unwrap();
-    assert!((gain - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-4, "1k with 159.155n passes 0.7071 at 1 kHz: {gain}");
-}
-
-#[test]
-fn contract_the_worker_reaches_no_file_no_process_and_no_network() {
+fn contract_the_worker_reaches_no_file_no_process_no_network_and_no_variable_of_the_user() {
     let (engine, folder) = project("reach", "sim-divider");
     let own = folder.join("own.txt");
     std::fs::write(&own, "secret").unwrap();
@@ -74,45 +61,11 @@ fn contract_the_worker_reaches_no_file_no_process_and_no_network() {
     assert_eq!(std::fs::read_to_string(&own).unwrap(), "secret");
     assert!(!made.exists() && !temporary.exists());
     assert!(listener.accept().is_err(), "nothing connected");
-}
 
-#[test]
-fn contract_the_worker_gets_none_of_the_users_environment() {
-    let (engine, folder) = project("environment", "sim-divider");
     let found = ask(&engine, &folder, "probe.env", json!({})).unwrap();
     let allowed = ["HOME", "USERPROFILE", "LOCALAPPDATA", "TMP", "TEMP", "TMPDIR", "SPICE_SCRIPTS", "SystemRoot", "SystemDrive", "__CF_USER_TEXT_ENCODING"];
     let extra: Vec<&Value> = found.as_array().unwrap().iter().filter(|held| !allowed.contains(&held.as_str().unwrap().split('=').next().unwrap())).collect();
     assert!(extra.is_empty(), "{extra:?}");
-}
-
-#[test]
-fn contract_a_circuit_starts_no_program_and_touches_no_file() {
-    let (engine, folder) = project("commands", "sim-divider");
-    let secret = folder.join("secret.txt");
-    std::fs::write(&secret, "TOPSECRET 1\nTOPSECRET 2\n").unwrap();
-    let at = |name: &str| folder.join(name).display().to_string().replace('\\', "/");
-    let secret = at("secret.txt");
-    for commands in [
-        format!("shell echo ran > {}", at("made-shell")),
-        format!("op\nwrdata {} v(/out)", at("made-wrdata")),
-        format!("op\nwrite {} v(/out)", at("made-write")),
-        format!("op\nprint v(/out) > {}", at("made-print")),
-        format!("echo hello > {}", at("made-echo")),
-        format!("op\nhardcopy {} v(/out)", at("made-hardcopy")),
-        format!("source {secret}"),
-        format!("codemodel {secret}"),
-        format!("osdi {secret}"),
-        format!("load {secret}"),
-        format!("shell cat {secret}"),
-        format!("set v = `cat {secret}`\necho $v"),
-        format!("foreach w < {secret}\necho $w\nend"),
-    ] {
-        let said = ask(&engine, &folder, "sim.run", json!({ "command": format!(".op\n.control\n{commands}\n.endc") }));
-        let text = format!("{said:?}").replace(&secret, "");
-        assert!(!text.contains("TOPSECRET"), "{commands}: {text}");
-    }
-    let made: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name()).filter(|name| name.to_string_lossy().starts_with("made")).collect();
-    assert!(made.is_empty(), "{made:?}");
 }
 
 #[test]
@@ -122,6 +75,19 @@ fn contract_no_command_or_model_that_names_a_file_or_a_program_reaches_one() {
     let (secret, made) = (at("secret.txt"), at("made"));
     std::fs::write(&secret, "TOPSECRET 1\nTOPSECRET 2\n").unwrap();
     let in_control = [
+        format!("shell echo ran > {made}"),
+        format!("shell cat {secret}"),
+        format!("wrdata {made} v(/out)"),
+        format!("write {made} v(/out)"),
+        format!("print v(/out) > {made}"),
+        format!("echo hello > {made}"),
+        format!("hardcopy {made} v(/out)"),
+        format!("source {secret}"),
+        format!("codemodel {secret}"),
+        format!("osdi {secret}"),
+        format!("load {secret}"),
+        format!("set v = `cat {secret}`\necho $v"),
+        format!("foreach w < {secret}\necho $w\nend"),
         format!("aspice {secret} {made}"),
         format!("rspice {secret}"),
         format!("edit {secret}"),
@@ -206,31 +172,6 @@ fn contract_an_embedded_archive_unpacks_inside_the_memory_limit_of_the_worker() 
     assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("more than 512 MB")), "{said:?}");
 }
 
-#[test]
-fn contract_a_worker_that_does_not_end_is_stopped_at_its_limits() {
-    let (engine, folder) = project("limits", "sim-divider");
-    let small = Limits::since(Instant::now(), Duration::from_secs(60), 512 * MB);
-    let said = ask_within(&engine, &folder, "probe.fill", json!({ "mb": 1024, "ms": 3000 }), small, &|| false);
-    assert!(matches!(&said, Err(Stop::Broken(why)) if why.contains("more than 512 MB")), "{said:?}");
-
-    let said = ask(&engine, &folder, "probe.flood", json!({ "mb": 9 }));
-    assert!(matches!(&said, Err(Stop::Broken(_))), "9 MB of answer is refused");
-}
-
-#[test]
-fn contract_a_cancel_ends_an_endless_analysis_at_once() {
-    let (engine, folder) = project("cancel", "sim-lowpass");
-    let started = Instant::now();
-    let cancelled = || started.elapsed() > Duration::from_secs(5);
-    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".tran 10m 1000 0 1n" }), limits(), &cancelled);
-    assert_eq!(said, Err(Stop::Cancelled));
-    assert!(started.elapsed() < Duration::from_secs(7), "{:?}", started.elapsed());
-
-    let whole_call = Limits::since(Instant::now(), Duration::from_secs(120), 2048 * MB);
-    let said = ask_within(&engine, &folder, "sim.run", json!({ "command": ".tran 10m 1000 0 1n", "timeout": 2 }), whole_call, &|| false);
-    assert!(matches!(said, Err(Stop::Failed(_))), "the timeout of the analysis ends it, not the end of the call: {said:?}");
-}
-
 #[cfg(windows)]
 #[test]
 fn contract_a_cancel_ends_though_another_program_holds_the_pipes() {
@@ -260,7 +201,7 @@ fn contract_a_cancel_ends_though_another_program_holds_the_pipes() {
 }
 
 #[test]
-fn contract_a_model_file_is_read_only_through_the_gate() {
+fn contract_the_worker_gives_hand_calculated_values_and_reads_a_model_only_through_the_gate() {
     let (_, folder) = project("models", "sim-divider");
     let outside = self::folder("models-outside");
     std::fs::write(folder.join("own.lib"), "rown /out 0 3k\n").unwrap();
@@ -278,6 +219,11 @@ fn contract_a_model_file_is_read_only_through_the_gate() {
     let Err(Stop::Failed(why)) = &said else { panic!("{said:?}") };
     let why = why.to_string();
     assert!(why.contains("did not give these files") && !why.contains("TOPSECRET"), "{why}");
+
+    let (engine, folder) = project("lowpass", "sim-lowpass");
+    let reply = ask(&engine, &folder, "sim.trace", json!({ "command": ".ac lin 1 1k 1k", "signal": "V(/out) (gain)" })).unwrap();
+    let gain = reply["y"][0].as_f64().unwrap();
+    assert!((gain - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-4, "1k with 159.155n passes 0.7071 at 1 kHz: {gain}");
 }
 
 #[test]
