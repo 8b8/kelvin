@@ -13,7 +13,6 @@ use crate::geom::shape_poly_set::ShapePolySet;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::drc::geometry::zone_outline_poly_set;
-use crate::pcb::layer::{Lset, PcbLayerId};
 use crate::pcb::units::mm_to_iu;
 use crate::pcb::zone::Zone;
 
@@ -23,7 +22,7 @@ use super::commit::Commit;
 use super::pcb_edit::modify_zone;
 use super::design::{DocId, Item};
 use super::pcb_item::{self, BoardItem};
-use super::pcb_property::layer_by_name;
+use super::pcb_zone_edit::{layers_argument, net_argument};
 use super::pcb_zone_derived::{contour, unique_zone_name};
 use super::CommandError;
 
@@ -206,27 +205,8 @@ fn duplicate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         .map(|at| &board.zones[at])
         .filter(|zone| !zone.is_teardrop_area())
         .ok_or_else(|| CommandError::argument("zone", format!("{id} is not a zone of the board")))?;
-    let layers = match args.opt_texts("layers") {
-        None => source.layers,
-        Some(names) => {
-            let mut set = Lset::EMPTY;
-            for name in names {
-                let layer: PcbLayerId = layer_by_name(board, name)
-                    .filter(|&layer| board.enabled_layers.contains(layer))
-                    .ok_or_else(|| CommandError::argument("layers", format!("{name:?} is not an enabled layer of the board")))?;
-                set = set.or(Lset::of(&[layer]));
-            }
-            if !set.any() {
-                return Err(CommandError::argument("layers", "No layer selected.".to_string()));
-            }
-            set
-        }
-    };
-    let net = match args.opt_text("net") {
-        None => None,
-        Some("") => Some(0),
-        Some(name) => Some(board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?),
-    };
+    let layers = layers_argument(board, args)?.unwrap_or(source.layers);
+    let net = net_argument(board, args)?;
     let mut zone = crate::pcb::zone::Zone::clone(source);
     zone.uuid = Kiid::random();
     zone.un_fill();
