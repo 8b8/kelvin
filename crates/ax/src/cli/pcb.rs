@@ -268,14 +268,8 @@ fn dxf() -> Command {
         "Generate a DXF from a list of layers",
         Action::Job(|args| {
             let mut job = ExportPcbDxf::default();
-            job.plot.filename = args.input.clone();
-            job.base.set_configured_output_path(&args.output);
-            job.plot.drawing_sheet = args.drawing_sheet.clone();
+            read_plot_input(args, &mut job.base, &mut job.plot);
             read_fab_layer_flags(args, &mut job.plot);
-            job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.plot.variant = variant.clone();
-            }
             require_board_file(args)?;
             job.plot.plot_footprint_values = args.flag("--exclude-value");
             job.plot.plot_ref_des = !args.flag("--exclude-refdes");
@@ -357,14 +351,8 @@ fn gerbers() -> Command {
         "Plot multiple Gerbers for a PCB, including the ability to use stored board plot settings",
         Action::Job(|args| {
             let mut job = ExportPcbGerbers::default();
-            job.plot.filename = args.input.clone();
-            job.base.set_configured_output_path(&args.output);
-            job.plot.drawing_sheet = args.drawing_sheet.clone();
+            read_plot_input(args, &mut job.base, &mut job.plot);
             read_fab_layer_flags(args, &mut job.plot);
-            job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.plot.variant = variant.clone();
-            }
             job.plot.plot_footprint_values = !args.flag("--exclude-value");
             job.plot.plot_ref_des = !args.flag("--exclude-refdes");
             job.plot.plot_drawing_sheet = args.flag("--include-border-title");
@@ -431,9 +419,7 @@ fn ipc2581() -> Command {
             job.base.set_configured_output_path(&args.output);
             job.drawing_sheet = args.drawing_sheet.clone();
             job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.variant = variant.clone();
-            }
+            job.variant = args.variant();
             require_board_file(args)?;
             job.compress = args.flag("--compress");
             job.precision = args.int("--precision") as i32;
@@ -496,9 +482,7 @@ fn odb() -> Command {
             job.base.set_configured_output_path(&args.output);
             job.drawing_sheet = args.drawing_sheet.clone();
             job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.variant = variant.clone();
-            }
+            job.variant = args.variant();
             require_board_file(args)?;
             job.precision = args.int("--precision") as i32;
             job.check_zones_before_export = args.flag("--check-zones");
@@ -549,13 +533,7 @@ fn pdf() -> Command {
         "Generate PDF from a list of layers",
         Action::Job(|args| {
             let mut job = ExportPcbPdf::default();
-            job.plot.filename = args.input.clone();
-            job.base.set_configured_output_path(&args.output);
-            job.plot.drawing_sheet = args.drawing_sheet.clone();
-            job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.plot.variant = variant.clone();
-            }
+            read_plot_input(args, &mut job.base, &mut job.plot);
             require_board_file(args)?;
             job.plot.plot_footprint_values = !args.flag("--exclude-value");
             job.plot.plot_ref_des = !args.flag("--exclude-refdes");
@@ -629,9 +607,7 @@ fn pos() -> Command {
             job.use_drill_place_file_origin = args.flag("--use-drill-file-origin");
             job.exclude_dnp = args.flag("--exclude-dnp");
             job.gerber_board_edge = args.flag("--gerber-board-edge");
-            if let Some(variant) = args.variants.first() {
-                job.variant = variant.clone();
-            }
+            job.variant = args.variant();
             job.format = match args.string("--format").as_str() {
                 "ascii" => PosFormat::Ascii,
                 "csv" => PosFormat::Csv,
@@ -691,13 +667,7 @@ fn ps() -> Command {
         "Generate Postscript from a list of layers",
         Action::Job(|args| {
             let mut job = ExportPcbPs::default();
-            job.plot.filename = args.input.clone();
-            job.base.set_configured_output_path(&args.output);
-            job.plot.drawing_sheet = args.drawing_sheet.clone();
-            job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.plot.variant = variant.clone();
-            }
+            read_plot_input(args, &mut job.base, &mut job.plot);
             require_board_file(args)?;
             job.plot.plot_footprint_values = !args.flag("--exclude-value");
             job.plot.plot_ref_des = !args.flag("--exclude-refdes");
@@ -791,12 +761,12 @@ fn svg() -> Command {
         "Generate SVG outputs of a given layer list",
         Action::Job(|args| {
             let mut job = ExportPcbSvg::default();
+            read_plot_input(args, &mut job.base, &mut job.plot);
             job.plot.mirror = args.flag("--mirror");
             job.plot.black_and_white = args.flag("--black-and-white");
             job.plot.negative = args.flag("--negative");
             read_fab_layer_flags(args, &mut job.plot);
             job.plot.drill_shape_option = drill_marks(args.int("--drill-shape-opt"));
-            job.plot.drawing_sheet = args.drawing_sheet.clone();
             job.plot.subtract_solder_mask_from_silk = args.flag("--subtract-soldermask");
             job.scale = args.float("--scale");
             job.plot.check_zones_before_plot = args.flag("--check-zones");
@@ -810,14 +780,8 @@ fn svg() -> Command {
                 }
                 _ => {}
             }
-            job.plot.filename = args.input.clone();
-            job.base.set_configured_output_path(&args.output);
             job.color_theme = args.string("--theme");
             job.plot.plot_drawing_sheet = !args.flag("--exclude-drawing-sheet");
-            job.base.var_overrides = args.define_vars.clone();
-            if let Some(variant) = args.variants.first() {
-                job.plot.variant = variant.clone();
-            }
             read_plot_layers(args, &mut job.plot);
             require_board_file(args)?;
             if args.flag("--mode-multi") {
