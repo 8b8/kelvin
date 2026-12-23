@@ -17,3 +17,17 @@ Branch `023-drc-rest`, `main` at 6d2bf38883 merged in. PC seats `seat-eng3` and 
 - `vme-wren`: every edit is a full check (`RulesReadPlaces`), so no reuse runs there.
 - The ratsnest fix is inside the noise (jetson -2 to +3 %, others at most 2 %).
 - A jetson track update of 1.09 s: tests 0.39, zone refill 0.18, load 0.18, net propagation 0.11, carried connectivity 0.10.
+
+## Checks
+
+On the code before the last merge of `main` (dcc0f82a7b): corpus differential 0 mismatches and 0 misordered in all three settings (default, every track error, refill off), sweep 0 mismatches in three settings, `drc-compare` boards 301 equal, 0 different (6 without oracle), TLA protocol model 7 of 7. Memory held: jetson 36.4 MB (34.1 on `main`), `pic_programmer` 1.21 MB (1.15).
+
+After the merge (b8009fead4): `cargo check --workspace --all-targets` finishes; scenarios 42 passed; `cargo te pcb::drc::` 84 passed, 46 ignored; `cargo te connectivity` 36 passed, 7 ignored; the breaks `mask-zone-change-ignored`, `mask-changed-record-kept` and `pairs-one-key` are caught. The differential and the sweep were not repeated on the merged tree.
+
+The `main` video run with `KELVIN_REFILL=0` (a9275caa52, `main-video-norefill.log`) and the branch run without the fix (`branch-video-norefill.log`) show the same 6 mismatches, at edits 114, 115, 116, 124, 125 and 145: the fault is `main`'s.
+
+`cargo xtask test-bar`: `crates/engine` 3682 tests, 3680 allowed. The orchestrator raises the line at the merge.
+
+## Open
+
+- The breaks `far-net-not-refilled` and `courtyard-rules-local` are listed as caught in `expected-mutations.txt` and are not, on this branch and on unchanged `main` 6d2bf38883, also with the sweep.
