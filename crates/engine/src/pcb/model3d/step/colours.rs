@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 plugins/3d/oce/loadmodel.cpp (the colours that STEPCAFControl_Reader reads for processFace and
 // processSolidOrShell), read from the STYLED_ITEM entities of the file because truck-stepio reads no colour.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use truck_stepio::r#in::ruststep::ast::{EntityInstance, Name, Parameter, Record};
 
@@ -49,7 +49,7 @@ impl Colours {
     pub fn read(entities: &[EntityInstance]) -> Colours {
         let records = simple_records(entities);
         let mut solid_shells = HashSet::new();
-        let mut targets: HashMap<u64, Rgb> = HashMap::new();
+        let mut targets: BTreeMap<u64, Rgb> = BTreeMap::new();
         let mut ids: Vec<&u64> = records.keys().collect();
         ids.sort();
         for id in ids {
