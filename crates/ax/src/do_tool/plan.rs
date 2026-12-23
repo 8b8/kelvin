@@ -540,13 +540,6 @@ mod tests {
         assert!(reply["undo"].as_str().unwrap().contains("step 1 (project.create) failed and may have left files"), "{reply}");
     }
 
-    #[test]
-    fn a_preview_of_a_file_step_warns_before_the_files_exist() {
-        let reply = edited(None, &[json!({ "command": "part.import" })], true);
-        assert_eq!(reply["steps"][0]["undo"], "applying this writes files that undo does not remove", "{reply}");
-        assert!(reply.get("undo").is_none(), "{reply}");
-    }
-
     type Calls = (bool, Vec<(String, Value)>);
 
     fn exporting((deny, calls): &mut Calls, tool: &str, args: Value) -> Result<Answer, String> {

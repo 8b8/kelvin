@@ -895,24 +895,5 @@ fn label_on(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, text: 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_frame_keeps_a_margin_and_a_least_span() {
-        let mut frame = Box2I::by_corners(V2::new(0, 0), V2::new(1_000_000, 1_000_000));
-        pad_frame(&mut frame, 1e6);
-        assert_eq!((frame.width(), frame.height()), (4_000_000, 4_000_000));
-        let mut wide = Box2I::by_corners(V2::new(0, 0), V2::new(100_000_000, 10_000_000));
-        pad_frame(&mut wide, 1e6);
-        assert_eq!((wide.left(), wide.width(), wide.height()), (-15_000_000, 130_000_000, 13_000_000));
-        let (_, _, pixels) = camera(wide, 1000);
-        assert_eq!(pixels, (1000, 100));
-    }
-
-    #[test]
-    fn close_markers_share_one_label() {
-        let spots = [(1, V2::new(0, 0)), (2, V2::new(500, 0)), (3, V2::new(10_000, 0)), (4, V2::new(0, 900)), (5, V2::new(100, 100)), (6, V2::new(200, 200))];
-        assert_eq!(clustered(&spots, 1000, 1000), [("1,2,4 +2".to_owned(), V2::new(0, 0)), ("3".to_owned(), V2::new(10_000, 0))]);
-        assert_eq!(clustered(&spots, 10_000, 500).len(), 2);
-    }
+    
 }

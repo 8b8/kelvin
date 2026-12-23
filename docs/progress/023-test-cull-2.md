@@ -6,7 +6,7 @@ Branch `023-test-cull-2`. Scope: every crate except `crates/engine`. Verdicts ca
 | --- | --- | --- | --- |
 | app | 697 | 568 | dialog drives over tested engine commands, settings read back, wording and layout, list against itself, tool walk-throughs |
 | plugins | 245 | 233 | wording, a repeat of another test of the same rule; sandbox, trust, permission and export-safety tests stay |
-| ax | 142 | | |
+| ax | 142 | 131 | layout and wording of pictures and hints; a preset compared with itself; speed only |
 | cli | 137 | | |
 | render | 124 | | |
 | api | 66 | | |
