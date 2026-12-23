@@ -120,19 +120,6 @@ pub(super) fn kelvin_reach() -> BTreeMap<(&'static str, &'static str), BTreeSet<
     reach
 }
 
-#[test]
-#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app write_the_reach_of_kelvin_to_a_file -- --ignored"]
-fn write_the_reach_of_kelvin_to_a_file() {
-    let mut json = String::from("{\n");
-    let reach = kelvin_reach();
-    for (index, ((editor, way), ids)) in reach.iter().enumerate() {
-        let list = ids.iter().map(|id| format!("\"{id}\"")).collect::<Vec<_>>().join(", ");
-        json.push_str(&format!("  \"{editor}|{way}\": [{list}]{}\n", if index + 1 == reach.len() { "" } else { "," }));
-    }
-    json.push('}');
-    std::fs::write(std::env::temp_dir().join("kelvin-reach.json"), json).expect("write the reach file");
-}
-
 const RATCHET_WAYS: [&str; 2] = ["menu bar", "hotkey"];
 
 fn baseline_path() -> PathBuf {

@@ -9,7 +9,6 @@ name = "kelvin-app"
 path = "src/main.rs"
 
 [features]
-count-allocs = []
 mem-probe = ["kelvin-engine/mem-probe"]
 
 [dependencies]

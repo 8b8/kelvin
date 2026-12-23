@@ -249,43 +249,6 @@ fn the_archive_of_a_project_is_written_beside_the_frame_with_the_bytes_of_the_co
     let _ = std::fs::remove_dir_all(&out);
 }
 
-#[test]
-#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app the_files_of_each_export_for_a_byte_comparison -- --ignored: writes the files of each export for a byte comparison: run it by name with KELVIN_EXPORT_OUT"]
-fn the_files_of_each_export_for_a_byte_comparison() {
-    let out = PathBuf::from(std::env::var("KELVIN_EXPORT_OUT").expect("KELVIN_EXPORT_OUT names the output folder"));
-    let _ = std::fs::remove_dir_all(&out);
-    let boards = std::env::var("KELVIN_EXPORT_BOARDS").unwrap_or_else(|_| "pic_programmer,video,jetson-agx-thor-baseboard".into());
-    for (index, board) in boards.split(',').enumerate() {
-        let project = crate::test_ref::demo(&format!("{board}/{board}.kicad_pro"));
-        let work = out.join("work").join(board);
-        crate::test_ref::copy_dir(Path::new(project).parent().unwrap(), &work);
-        let cases: &[Case] = if index == 0 { &CASES } else { std::slice::from_ref(&VRML) };
-        for edited in [false, true] {
-            if edited && index != 0 {
-                continue;
-            }
-            let mut s = State::blank();
-            s.open_for_test(&work.join(format!("{board}.kicad_pro")));
-            s.waker = Some(Arc::new(|| {}));
-            if edited {
-                move_something(&mut s);
-            }
-            for case in cases {
-                let directory = out.join(board).join(if edited { "edited" } else { "saved" }).join(case.name);
-                std::fs::create_dir_all(&directory).unwrap();
-                let started = Instant::now();
-                open_case(&mut s, case, &directory);
-                s.ui.toasts.clear();
-                form::apply(&mut s);
-                drain(&mut s);
-                let written = std::fs::read_dir(&directory).map_or(0, |entries| entries.count());
-                eprintln!("EXPORT {board} {} edited={edited}: {written} files in {:.2} s: {}", case.name, started.elapsed().as_secs_f64(), outcome(&s));
-                assert!(written > 0, "{board} {}: nothing was written: {}", case.name, outcome(&s));
-            }
-        }
-    }
-}
-
 struct Run {
     press: Took,
     running: Vec<Took>,
@@ -419,17 +382,5 @@ fn what_the_frame_waits_for_during_each_export_on_the_jetson_board() {
         slow.extend(fields_table_press(&mut rt.state, &directory.join("fields.csv")));
     }
     assert!(slow.is_empty(), "the interface thread was held:\n{}", slow.join("\n"));
-    let _ = std::fs::remove_dir_all(&directory);
-}
-
-#[test]
-#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app what_an_edit_costs_while_the_jetson_board_is_exported -- --ignored: opens the jetson board: run it by name"]
-fn what_an_edit_costs_while_the_jetson_board_is_exported() {
-    let directory = crate::test_ref::scratch("jetson-edit");
-    let mut rt = open_in_runtime(crate::test_ref::demo("jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pro"));
-    let alone = Instant::now();
-    move_something(&mut rt.state);
-    eprintln!("FRAME-BLOCK an edit of the board and the schematic with no export: {:.2} ms", alone.elapsed().as_secs_f64() * 1000.0);
-    frames_of(&mut rt, &VRML, &directory, true);
     let _ = std::fs::remove_dir_all(&directory);
 }

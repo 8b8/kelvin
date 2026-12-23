@@ -1,84 +1,6 @@
-use std::time::Instant;
-
 use rune::{Key, KeyEvent, Mods};
 
-use super::right_drag_tests::board;
 use super::{State, View};
-
-fn key(text: &str) -> KeyEvent {
-    KeyEvent { key: Key::Text(text.to_owned()), mods: Mods::default() }
-}
-
-fn ms(since: Instant) -> f64 {
-    since.elapsed().as_secs_f64() * 1000.0
-}
-
-fn open_and_type(rt: &mut rune::Runtime<State>, word: &str) -> (f64, Vec<f64>) {
-    let at = Instant::now();
-    rt.key(key("a"));
-    rt.frame(1.0 / 60.0);
-    let open = ms(at);
-    assert!(rt.state.chooser.is_some(), "A opens the chooser");
-    let mut typed = Vec::new();
-    for letter in word.chars() {
-        let at = Instant::now();
-        rt.key(key(&letter.to_string()));
-        rt.frame(1.0 / 60.0);
-        typed.push(ms(at));
-    }
-    assert_eq!(rt.state.chooser.as_ref().unwrap().filter.text.trim(), word.trim());
-    let rows_typed = rt.state.chooser.as_ref().unwrap().hits.len();
-    let waiting = Instant::now();
-    while super::chooser::loading(&rt.state) && waiting.elapsed().as_secs() < 60 {
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        rt.frame(1.0 / 60.0);
-    }
-    println!("TIMING list of {word:?}: {rows_typed} rows after the last key, {} rows {:.1} ms later when the libraries were loaded", rt.state.chooser.as_ref().unwrap().hits.len(), ms(waiting));
-    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
-    for _ in 0..3 {
-        rt.frame(1.0 / 60.0);
-    }
-    (open, typed)
-}
-
-fn report(name: &str, rounds: Vec<(f64, Vec<f64>)>) {
-    for (round, (open, typed)) in rounds.into_iter().enumerate() {
-        let worst = typed.iter().copied().fold(0.0, f64::max);
-        let rest = if typed.len() > 1 { typed[1..].iter().copied().fold(0.0, f64::max) } else { 0.0 };
-        println!("TIMING {name} round {round}: open {open:.1} ms; keys {typed:.1?} ms; first key {:.1} ms; worst later key {rest:.1} ms; worst {worst:.1} ms", typed.first().copied().unwrap_or(0.0));
-    }
-}
-
-#[test]
-#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app the_time_from_the_key_to_the_open_chooser_and_from_each_letter_to_the_list -- --ignored: a measurement: run with --ignored --nocapture"]
-fn the_time_from_the_key_to_the_open_chooser_and_from_each_letter_to_the_list() {
-    let (mut rt, at) = board();
-    rt.pointer_move(at.0, at.1);
-    rt.update(|s: &mut State, _| s.set_view(View::Schematic));
-    for _ in 0..30 {
-        rt.frame(1.0 / 60.0);
-    }
-    rt.pointer_move(at.0, at.1);
-    rt.frame(1.0 / 60.0);
-    let symbols = vec![open_and_type(&mut rt, "resistor"), open_and_type(&mut rt, "resistor"), open_and_type(&mut rt, "lm358")];
-    report("symbols", symbols);
-    rt.update(|s: &mut State, _| s.set_view(View::Board));
-    for _ in 0..30 {
-        rt.frame(1.0 / 60.0);
-    }
-    rt.pointer_move(at.0, at.1);
-    rt.frame(1.0 / 60.0);
-    let footprints = vec![open_and_type(&mut rt, "0603"), open_and_type(&mut rt, "0603"), open_and_type(&mut rt, "sot-23")];
-    report("footprints", footprints);
-}
-
-pub(super) const SYMBOL_QUERIES: [&str; 24] = [
-    "r", "resistor", "res", "c", "cap", "capacitor", "led", "l", "inductor", "d", "diode", "zener", "lm358", "ne555", "opamp", "crystal", "fuse", "npn", "mosfet", "gnd", "battery", "potentiometer", "usb c", "1.25",
-];
-
-pub(super) const FOOTPRINT_QUERIES: [&str; 16] = [
-    "0603", "0805", "1206", "r 0603", "c 0805", "led 0603", "sot-23", "soic-8", "qfn-32", "to-220", "dip-8", "tqfp-44", "1.25", "pinheader 2.54", "usb c", "crystal",
-];
 
 pub(super) fn top(s: &mut State, footprints: bool, query: &str, count: usize) -> Vec<String> {
     if footprints {
@@ -100,17 +22,6 @@ pub(super) fn state() -> State {
     let mut s = State::blank();
     s.install(super::open::open(path, s.look(), None).unwrap());
     s
-}
-
-#[test]
-#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app list_the_first_rows_of_the_chooser_for_each_ranking_query -- --ignored: a listing: run with --ignored --nocapture"]
-fn list_the_first_rows_of_the_chooser_for_each_ranking_query() {
-    let mut s = state();
-    for (footprints, queries) in [(false, &SYMBOL_QUERIES[..]), (true, &FOOTPRINT_QUERIES[..])] {
-        for query in queries {
-            println!("RANK {} {query:?}: {:?}", if footprints { "footprint" } else { "symbol" }, top(&mut s, footprints, query, 6));
-        }
-    }
 }
 
 fn name_of(lib_id: &str) -> &str {
