@@ -135,11 +135,7 @@ impl Parser<'_> {
 
     pub fn parse_title_block(&mut self) -> Result<TitleBlock> {
         let mut block = TitleBlock::default();
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             let slot = if self.is("title") {
                 &mut block.title
             } else if self.is("date") {

@@ -343,31 +343,13 @@ impl Parser<'_> {
                 "enabled" => td.enabled = self.parse_maybe_absent_bool(true)?,
                 "allow_two_segments" => td.allow_two_tracks = self.parse_maybe_absent_bool(true)?,
                 "prefer_zone_connections" => td.on_pads_in_zones = !self.parse_maybe_absent_bool(false)?,
-                "best_length_ratio" => {
-                    td.best_length_ratio = self.parse_double("teardrop best length ratio")?;
-                    self.need_right()?;
-                }
-                "max_length" => {
-                    td.max_len = self.parse_board_units("teardrop max length")?;
-                    self.need_right()?;
-                }
-                "best_width_ratio" => {
-                    td.best_width_ratio = self.parse_double("teardrop best width ratio")?;
-                    self.need_right()?;
-                }
-                "max_width" => {
-                    td.max_width = self.parse_board_units("teardrop max width")?;
-                    self.need_right()?;
-                }
-                "curve_points" => {
-                    td.curved_edges = self.parse_int("teardrop curve points count")? > 0;
-                    self.need_right()?;
-                }
+                "best_length_ratio" => td.best_length_ratio = self.closing(|p| p.parse_double("teardrop best length ratio"))?,
+                "max_length" => td.max_len = self.closing(|p| p.parse_board_units("teardrop max length"))?,
+                "best_width_ratio" => td.best_width_ratio = self.closing(|p| p.parse_double("teardrop best width ratio"))?,
+                "max_width" => td.max_width = self.closing(|p| p.parse_board_units("teardrop max width"))?,
+                "curve_points" => td.curved_edges = self.closing(|p| p.parse_int("teardrop curve points count"))? > 0,
                 "curved_edges" => td.curved_edges = self.parse_maybe_absent_bool(true)?,
-                "filter_ratio" => {
-                    td.filter_ratio = self.parse_double("teardrop filter ratio")?;
-                    self.need_right()?;
-                }
+                "filter_ratio" => td.filter_ratio = self.closing(|p| p.parse_double("teardrop filter ratio"))?,
                 _ => return Err(self.lx.expecting("enabled, allow_two_segments, prefer_zone_connections, best_length_ratio, max_length, best_width_ratio, max_width, curve_points or filter_ratio")),
             }
         }
@@ -412,11 +394,7 @@ impl Parser<'_> {
     }
 
     pub(super) fn parse_drill_layers(&mut self, drill: &mut DrillProps, what: &str) -> Result<()> {
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             if self.is("size") {
                 let size = self.parse_board_units(what)?;
                 drill.size = V2 { x: size, y: size };
@@ -441,11 +419,7 @@ impl Parser<'_> {
         } else {
             return Err(self.lx.expecting("counterbore or countersink"));
         });
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             if self.is("size") {
                 props.size = self.parse_board_units("post machining size")?;
             } else if self.is("depth") {

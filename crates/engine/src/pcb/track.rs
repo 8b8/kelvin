@@ -321,14 +321,8 @@ impl Parser<'_> {
                     track.mid = Some(V2 { x: self.parse_board_units("mid x")?, y: self.parse_board_units("mid y")? });
                     self.need_right()?;
                 }
-                "width" => {
-                    track.width = self.parse_board_units("width")?;
-                    self.need_right()?;
-                }
-                "layer" => {
-                    track.layer = self.parse_board_item_layer()?;
-                    self.need_right()?;
-                }
+                "width" => track.width = self.closing(|p| p.parse_board_units("width"))?,
+                "layer" => track.layer = self.closing(Self::parse_board_item_layer)?,
                 "layers" => {
                     let mask = self.parse_layers_for_cu_item_with_soldermask()?;
                     for layer in mask.seq() {
@@ -339,10 +333,7 @@ impl Parser<'_> {
                         }
                     }
                 }
-                "solder_mask_margin" => {
-                    track.local_solder_mask_margin = Some(self.parse_board_units("local solder mask margin value")?);
-                    self.need_right()?;
-                }
+                "solder_mask_margin" => track.local_solder_mask_margin = Some(self.closing(|p| p.parse_board_units("local solder mask margin value"))?),
                 "net" => track.net = self.parse_net(track.layer.is_copper())?.unwrap_or(-1),
                 "tstamp" | "uuid" => track.uuid = self.parse_uuid()?,
                 "status" => {
@@ -473,11 +464,7 @@ impl Parser<'_> {
     }
 
     fn parse_viastack(&mut self, padstack: &mut Padstack) -> Result<()> {
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             if self.is("mode") {
                 self.next()?;
                 padstack.mode = if self.is("front_inner_back") {
@@ -501,11 +488,7 @@ impl Parser<'_> {
                 if !layer.is_copper() {
                     return Err(self.lx.error(format!("Invalid padstack layer '{}'", self.lx.text())));
                 }
-                while self.next()? != Tok::Right {
-                    if self.lx.cur_tok() != Tok::Left {
-                        return Err(self.lx.expecting("("));
-                    }
-                    self.next()?;
+                while self.next_list()? {
                     if !self.is("size") {
                         return Err(self.lx.expecting("size"));
                     }
