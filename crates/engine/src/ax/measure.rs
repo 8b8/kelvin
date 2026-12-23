@@ -190,16 +190,8 @@ fn resolve(ax: &Ax, place: &Place) -> Result<Target, AxError> {
 fn side_layers(board: &Board, target: &Target) -> Option<Vec<PcbLayerId>> {
     let mut set = Lset::EMPTY;
     match target {
-        Target::Items(items) => {
-            for item in items {
-                set = set.or(item.layer_set(board));
-            }
-        }
-        Target::Net(code) => {
-            for item in net_items(board, *code) {
-                set = set.or(item.layer_set(board));
-            }
-        }
+        Target::Items(items) => items.iter().for_each(|item| set = set.or(item.layer_set(board))),
+        Target::Net(code) => net_items(board, *code).iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Outline | Target::Point(_) | Target::Courtyard(_) => return None,
     }
     Some(set.copper_only().seq())
@@ -253,33 +245,19 @@ fn entries(expr: &ExprBoard, target: &Target, layer: PcbLayerId) -> Vec<Entry> {
     let board = expr.board;
     let mut out = Vec::new();
     let mut push = |item: ItemId, tag: Tag| {
-        let shape = if let Tag::Courtyard(fp) = tag {
-            let side = if board.footprints[fp as usize].layer.is_back() {
-                B_CRTYD
-            } else {
-                F_CRTYD
-            };
-            expr.effective_shape(item, side)
-        } else if matches!(tag, Tag::Outline(_)) {
-            expr.effective_shape(item, EDGE_CUTS)
-        } else {
-            expr.effective_shape(item, layer)
-        };
+        let shape = expr.effective_shape(item, match tag {
+            Tag::Courtyard(fp) if board.footprints[fp as usize].layer.is_back() => B_CRTYD,
+            Tag::Courtyard(_) => F_CRTYD,
+            Tag::Outline(_) => EDGE_CUTS,
+            _ => layer,
+        });
         if usable(&shape) {
             out.push(Entry { shape, tag });
         }
     };
     match target {
-        Target::Items(items) => {
-            for &item in items {
-                push(item, Tag::Item(item));
-            }
-        }
-        Target::Net(code) => {
-            for item in net_items(board, *code) {
-                push(item, Tag::Item(item));
-            }
-        }
+        Target::Items(items) => items.iter().for_each(|&item| push(item, Tag::Item(item))),
+        Target::Net(code) => net_items(board, *code).into_iter().for_each(|item| push(item, Tag::Item(item))),
         Target::Outline => {
             for (index, drawing) in board.drawings.iter().enumerate() {
                 if drawing.layer() == EDGE_CUTS {
@@ -325,20 +303,10 @@ fn vertices(set: &ShapePolySet) -> Vec<V2> {
 
 fn penetration(a: &Shape, b: &Shape) -> i64 {
     let (pa, pb) = (polys(a), polys(b));
-    let inside = |set: &ShapePolySet, at: V2| set.point_inside(at, 0, false) && (set.squared_distance(at, true) as f64).sqrt() as i64 > 0;
-    let depth = |set: &ShapePolySet, at: V2| (set.squared_distance(at, true) as f64).sqrt() as i64;
-    let mut best = i64::MAX;
-    for at in vertices(&pa) {
-        if inside(&pb, at) {
-            best = best.min(depth(&pb, at));
-        }
-    }
-    for at in vertices(&pb) {
-        if inside(&pa, at) {
-            best = best.min(depth(&pa, at));
-        }
-    }
-    if best == i64::MAX { 0 } else { best }
+    let depth = |set: &ShapePolySet, at: V2| set.point_inside(at, 0, false).then(|| (set.squared_distance(at, true) as f64).sqrt() as i64).filter(|depth| *depth > 0);
+    let into_b = vertices(&pa).into_iter().filter_map(|at| depth(&pb, at));
+    let into_a = vertices(&pb).into_iter().filter_map(|at| depth(&pa, at));
+    into_b.chain(into_a).min().unwrap_or(0)
 }
 
 fn point_seg(at: V2, seg: &Seg) -> f64 {
@@ -476,18 +444,21 @@ fn offer(best: &mut Option<(i64, V2, PcbLayerId, Kiid)>, width: i64, at: V2, lay
 }
 
 impl<'e> Ax<'e> {
+    fn drc_board(&self, path: &std::path::Path, orig: &Board) -> DrcBoard {
+        let mut board = orig.clone();
+        crate::pcb::text_vars::set_project(&mut board, path);
+        board.synchronize_properties();
+        DrcBoard::new(path, board, self.engine.project.as_ref().map(|project| project.file.clone()))
+    }
+
     pub fn measure(&self, a: &Place, b: &Place, layer: Option<&str>) -> Result<Gap, AxError> {
         let (path, orig) = self.engine.design().board.clone().ok_or_else(AxError::no_board)?;
         let only = layer.map(|name| super::names::layer(&orig, name)).transpose()?;
         let ta = resolve(self, a)?;
         let tb = resolve(self, b)?;
-        let mut board = std::sync::Arc::unwrap_or_clone(orig.clone());
-        crate::pcb::text_vars::set_project(&mut board, &path);
-        board.synchronize_properties();
         let rules = self.engine.design().drc_rules.clone();
         let rules_file = self.engine.design().drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
-        let project = self.engine.project.as_ref().map(|project| project.file.clone());
-        let drc = DrcBoard::new(&path, board, project);
+        let drc = self.drc_board(&path, &orig);
         let expr = drc.expr_board();
         let checker = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file).0;
         let cloned = expr.board;
@@ -656,11 +627,7 @@ impl<'e> Ax<'e> {
                 ..Coverage::default()
             });
         }
-        let mut board = std::sync::Arc::unwrap_or_clone(orig.clone());
-        crate::pcb::text_vars::set_project(&mut board, &path);
-        board.synchronize_properties();
-        let project = self.engine.project.as_ref().map(|project| project.file.clone());
-        let drc = DrcBoard::new(&path, board, project);
+        let drc = self.drc_board(&path, &orig);
         let expr = drc.expr_board();
         let region = match (area, zone_item) {
             (Some(box_mm), None) => rect_set(box_mm),
