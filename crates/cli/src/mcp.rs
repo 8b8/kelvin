@@ -499,10 +499,7 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
             };
             let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             begun(session, tool, &arguments);
-            match called(session, tool, arguments) {
-                Ok(out) => tool_result(out),
-                Err(message) => json!({ "content": [{ "type": "text", "text": message }], "isError": true }),
-            }
+            return Some(call_response(&id, called(session, tool, arguments)));
         }
         _ => return Some(error_response(id, -32601, &format!("method not found: {method:.80}. Use initialize, ping, tools/list or tools/call"))),
     };
@@ -515,21 +512,15 @@ pub(crate) fn list_entry<S>(tool: &Tool<S>) -> Value {
         entry["title"] = json!(tool.title);
     }
     let hints = tool.hints;
-    let mut annotations = json!({});
-    if hints.read_only {
-        annotations["readOnlyHint"] = json!(true);
-    }
-    if !hints.destructive {
-        annotations["destructiveHint"] = json!(false);
-    }
-    if hints.idempotent {
-        annotations["idempotentHint"] = json!(true);
-    }
-    if !hints.open_world {
-        annotations["openWorldHint"] = json!(false);
-    }
-    if !annotations.as_object().is_none_or(|fields| fields.is_empty()) {
-        entry["annotations"] = annotations;
+    let said = [
+        ("readOnlyHint", hints.read_only, true),
+        ("destructiveHint", !hints.destructive, false),
+        ("idempotentHint", hints.idempotent, true),
+        ("openWorldHint", !hints.open_world, false),
+    ];
+    let annotations: serde_json::Map<String, Value> = said.into_iter().filter(|(_, unusual, _)| *unusual).map(|(name, _, value)| (name.to_owned(), json!(value))).collect();
+    if !annotations.is_empty() {
+        entry["annotations"] = Value::Object(annotations);
     }
     entry
 }
