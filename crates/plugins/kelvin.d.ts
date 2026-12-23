@@ -3,7 +3,7 @@
  *
  * A script is the body of a function. `return` a value to see it (a lone expression or
  * arrow function also works). All calls are synchronous and return plain data, not promises:
- * await is accepted and not needed, and there is no .then or .catch. There are no imports, files, network
+ * await is accepted and not needed, and there is no .then or .catch. There are no imports, network
  * or timers. Check units at the call boundary. mm(1.5) gives 1500000 nm. toMm converts nm to mm.
  * The y axis points down. A run is one undo step. A throw rolls back design edits.
  * The facade calls (summary, find, near, measure, drc.local) take names and millimetres, as the MCP tools do,
@@ -171,7 +171,17 @@ interface LabelLayout {
 }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
-  value?: string | number; fields?: Record<string, string | number>; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean;
+  value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean;
+}
+/**
+ * One part with its schematic and board halves together. value, footprint, fields, dnp, in_bom, on_board, x, y, rot, side and locked can be assigned;
+ * the change goes to the sheet and the board. Set a field to "" to empty it and delete it to remove it. x to y2 are in mm and absent until the part is on the board.
+ * A printed row leaves out what is ordinary: positions, sheet, symbol, units and flags at their usual value.
+ */
+interface KelvinPart {
+  readonly ref: string; value: string; footprint: string; fields: Record<string, string>; dnp: boolean; in_bom?: boolean; on_board?: boolean;
+  readonly symbol?: string; readonly sheet?: string; readonly units?: number; readonly placed: boolean;
+  x?: number; y?: number; rot?: number; side?: string; locked?: boolean; readonly x1?: number; readonly y1?: number; readonly x2?: number; readonly y2?: number; readonly id?: string;
 }
 interface Polygon { outline: [number, number][]; holes: [number, number][][] }
 
@@ -652,12 +662,48 @@ declare namespace kelvin {
   function apply<K extends string>(calls: KelvinDynamicCall<K> | KelvinDynamicCall<K>[], options?: { preview?: boolean }): Applied;
 
   /**
-   * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, fields {Name: text}, pos [x, y] in mm, angle, layer, net, width in mm, locked.
+   * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
    * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
-   * A ref sets the symbol and the footprint that carry it. A symbol takes value, fields, pos, angle; a footprint also layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle.
+   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol; name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle.
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
+   * Example: return kelvin.patch("R1,R2", {fields: {MPN: "RC0603FR-0710KL"}, dnp: true})
    */
   function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean }): { patched: number; names: string[]; preview?: Applied };
+  function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean }): { patched: number; names: string[]; preview?: Applied };
+
+  /**
+   * Every part of the design as a plain array, sheet and board together, in reference order. Give a reference pattern or an object of row values to narrow it.
+   * Assign to a row to change the part everywhere: p.value = "10k", p.fields.MPN = "...", p.dnp = true, p.x = 20.
+   * Example: for (const p of kelvin.parts({value: "10k"})) p.fields.MPN = "RC0603FR-0710KL"
+   * Example: return kelvin.parts("U*").map(p => [p.ref, p.x, p.y])
+   */
+  function parts(filter?: string | string[] | Partial<Record<string, string | string[] | boolean | number>>): KelvinPart[];
+
+  /**
+   * The bill of materials: one row per part type, without parts that are not fitted or not in the BOM. Columns are Reference, Value, Footprint, Quantity and Symbol, or any field name. With path the rows are also written there.
+   * Defaults: columns Reference, Value, Footprint, Quantity; group_by value and footprint; dnp false.
+   * Example: return kelvin.bom({columns: ["Reference", "Value", "Quantity", "MPN"], path: "bom.csv"})
+   */
+  function bom(options?: string[] | { columns?: string[]; group_by?: string[]; dnp?: boolean; path?: string }): Record<string, string | number>[] | { file: string; lines: number; rows: Record<string, string | number>[] };
+
+  /**
+   * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. Design files are refused.
+   * Example: return kelvin.write("answer.json", {tracks: kelvin.find("track").length})
+   * Example: return kelvin.write("out/nets.csv", kelvin.find("net"))
+   */
+  function write(path: string, data: unknown): { file: string; lines: number; replaced?: true };
+
+  /**
+   * Read a text file of the project folder, up to 4 MB.
+   * Example: return JSON.parse(kelvin.read("limits.json"))
+   */
+  function read(path: string): string;
+
+  /**
+   * The files of the project folder, or of one folder in it, up to 200. Hidden files are left out.
+   * Example: return kelvin.files()
+   */
+  function files(path?: string): string[];
 
   /**
    * Try 1–8 copper alternatives in order. Keep the first that passes refill, connectivity and DRC checks. Each takes 1–64 calls to board.add_track, board.add_via or item.delete on unlocked copper. preview keeps nothing. accepted is a zero-based index or null.
@@ -780,7 +826,7 @@ declare namespace kelvin {
      * Defaults: keep_cutouts and allow_cut false. radius takes only 0; rounded corners are not supported yet.
      * Example: return kelvin.board.setOutline({rect: [100, 100, 130, 145]})
      */
-    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: 0; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string };
+    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number };
 
     /**
      * For each point, the filled copper zones that cover it, one entry per net and layer. Points are [x, y] or {x, y} in whole nanometres.
@@ -926,7 +972,7 @@ declare namespace kelvin {
    * kelvin.build({parts: [{ref: "J1", symbol: "Connector:USB_C_Receptacle_PowerOnly_6P", footprint: "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"}, {ref: "SW1", pick: "button", footprint: "Button_Switch_SMD:SW_SPST_B3U-1000P"}, {ref: "R1", pick: "res 330 0603"}, {ref: "R2", pick: "res 10k 0603"}, {ref: "D1", pick: "led 0603"}, {ref: "C1", pick: "cap 100nF 0603"}], nets: {"+5V": ["J1.A9", "J1.B9", "C1.1", "R1.1", "R2.1"], "GND": ["J1.A12", "J1.B12", "C1.2", "SW1.2"], "LED_A": ["R1.2", "D1.A"], "LED_K": ["D1.K", "SW1.1", "R2.2"]}, board: {place: "auto", size_mm: [30, 45], holes: 4}})
    * With board.place "auto", finish:true also routes and tidies new labels. Pass finish:{pour:{net:"GND",layers:["F.Cu"]}} for copper. On an empty board, finish.repositioned counts parts moved to shorten connections after a checked trial. Anchored and preferred parts stay put. If routing blocks or a thermal is starved, a checked trial may use a lower cost for vias. The chosen route reports that cost in via_cost_mm. Inspect finish.unconnected before saving.
    */
-  function build(spec: { parts: { ref: string; symbol?: string; pick?: string; footprint?: string; value?: string | number }[]; nets?: Record<string, string[]>; rails?: string[]; unused?: "no_connect" | "leave"; ignore?: string[]; dry_run?: boolean; finish?: boolean | {max_seconds?: number; pour?: {bridge?: boolean; net: string; layers: string[]; clearance_mm?: number; min_width_mm?: number; thermal_gap_mm?: number; spoke_width_mm?: number; pad_connection?: "full" | "solid" | "thermal" | "tht_thermal" | "none"}}; board?: { place?: "auto"; size_mm?: [number, number]; holes?: number; keepouts?: {name: string; box_mm: [number, number, number, number]; layers: string[]; forbids: ("tracks" | "vias" | "pads" | "copperpour" | "footprints")[]}[]; anchors_mm?: Record<string, [number, number] | [number, number, number]>; preferred_mm?: Record<string, [number, number] | [number, number, number]>; preferred_max_shift_mm?: number } }): { parts: number; placed: number; kept: number; labels: number; power_symbols: number; no_connects: number; nets: number; rails: string[]; unresolved: string[]; board_net_names: Record<string, string>; finish?: {applied: boolean; repositioned?: number; blocked?: string[]; route?: {routed: number; of: number; vias: number; shove: boolean; via_cost_mm?: number; stopped?: string; next?: object} | {nets: number; run: false}; pour?: {net: string; added: string[]; kept: string[]; replaced?: {tracks: number; vias: number}; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]}; silk?: {moved: number; turned?: number; left: {reference: string; why: string}[]; left_more?: number}; unconnected?: {total: number; nets: string[]}}; board?: { holes?: {symbols: string[]}; preferred?: {placed: number; exact: number; shifted?: {ref: string; wanted_mm: [number, number]; at_mm: [number, number]; shift_mm: number}[]; shifted_more?: number; kept?: string[]}; keepouts?: {added: string[]; kept: string[]}; footprints: number; outline_mm: [number, number, number, number] | null; placed: string; outside_outline: string[]; unplaced?: {ref:string; size_mm:[number,number]; centre_from_anchor_mm:[number,number]}[]; courtyard_overlaps?: number | null; conflicts?: {rule:string; parts:string[]; at_mm:[number,number]}[] }; next: string[] } | { error: "spec"; problems: { part?: string; net?: string; missing_pad?: string; field?: string; current?: string; requested?: string; why: string; fix: string }[] };
+  function build(spec: { parts: Record<string, string | { symbol?: string; pick?: string; footprint?: string; value?: string | number }> | { ref: string; symbol?: string; pick?: string; footprint?: string; value?: string | number }[]; nets?: Record<string, string[]>; rails?: string[]; unused?: "no_connect" | "leave"; ignore?: string[]; dry_run?: boolean; finish?: boolean | {max_seconds?: number; pour?: {bridge?: boolean; net: string; layers: string[]; clearance_mm?: number; min_width_mm?: number; thermal_gap_mm?: number; spoke_width_mm?: number; pad_connection?: "full" | "solid" | "thermal" | "tht_thermal" | "none"}}; board?: { place?: "auto"; size_mm?: [number, number]; radius_mm?: number; holes?: number | {count?: number; size?: string; inset_mm?: number; at_mm?: [number, number][]}; labels?: {text: string; near: string; size_mm?: number}[]; keepouts?: {name: string; box_mm: [number, number, number, number]; layers: string[]; forbids: ("tracks" | "vias" | "pads" | "copperpour" | "footprints")[]}[]; anchors_mm?: Record<string, [number, number] | [number, number, number]>; preferred_mm?: Record<string, [number, number] | [number, number, number]>; preferred_max_shift_mm?: number } }): { parts: number; placed: number; kept: number; labels: number; power_symbols: number; no_connects: number; nets: number; rails: string[]; unresolved: string[]; assumed_footprints?: string[]; board_net_names: Record<string, string>; finish?: {applied: boolean; repositioned?: number; blocked?: string[]; route?: {routed: number; of: number; vias: number; shove: boolean; via_cost_mm?: number; stopped?: string; next?: object} | {nets: number; run: false}; pour?: {net: string; added: string[]; kept: string[]; replaced?: {tracks: number; vias: number}; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]}; labels?: {placed: number; left?: {text: string; why: string}[]}; silk?: {moved: number; turned?: number; left: {reference: string; why: string}[]; left_more?: number}; unconnected?: {total: number; nets: string[]}}; board?: { holes?: {symbols: string[]}; preferred?: {placed: number; exact: number; shifted?: {ref: string; wanted_mm: [number, number]; at_mm: [number, number]; shift_mm: number}[]; shifted_more?: number; kept?: string[]}; keepouts?: {added: string[]; kept: string[]}; footprints: number; outline_mm: [number, number, number, number] | null; placed: string; outside_outline: string[]; unplaced?: {ref:string; size_mm:[number,number]; centre_from_anchor_mm:[number,number]}[]; courtyard_overlaps?: number | null; conflicts?: {rule:string; parts:string[]; at_mm:[number,number]}[] }; next: string[] } | { error: "spec"; problems: { part?: string; net?: string; missing_pad?: string; field?: string; current?: string; requested?: string; why: string; fix: string }[] };
 
   /**
    * Adds a line to the run's log, values shown as JSON. A line is cut at 2000 characters.

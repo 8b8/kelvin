@@ -17,7 +17,7 @@ mod updater_nets;
 mod updater_parameters;
 mod updater_variants;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::{Value, json};
 
@@ -78,6 +78,7 @@ pub(super) const UPDATE_FROM_SCHEMATIC: CommandDef = CommandDef {
         ArgDef::new("apply_design_block_layouts", ArgKind::Bool, "Apply the layouts of design blocks; not ported, so true is refused.")
             .default("false"),
         ArgDef::new("dry_run", ArgKind::Bool, "Report what the update would do and change nothing.").default("false"),
+        ArgDef::new("references", ArgKind::Texts, "Update only the footprints of these symbols, e.g. [\"R1\",\"C4\"]; every other footprint, net and group stays. Omitted: the whole board."),
     ],
     kicad_actions: &["common.Control.updatePcbFromSchematic"],
     run: update_from_schematic,
@@ -321,7 +322,12 @@ fn update_from_schematic(commit: &mut Commit, args: &Args) -> Result<(), Command
         return Err(CommandError::Refused("the project has no board".to_string()));
     }
     let netlist = schematic_netlist(commit.design(), commit.project())?;
-    update_board(commit, args, update_options(args), &netlist, Vec::new())
+    let named = args.texts("references");
+    if let Some(unknown) = named.iter().find(|name| netlist.component_by_reference(name).is_none()) {
+        return Err(CommandError::argument("references", format!("no symbol of the schematic is {unknown}")));
+    }
+    let only = (!named.is_empty()).then(|| named.iter().cloned().collect());
+    update_board(commit, args, update_options(args), &netlist, Vec::new(), only)
 }
 
 fn update_options(args: &Args) -> UpdateOptions {
@@ -366,14 +372,15 @@ fn import_netlist(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         json!({ "severity": "info", "kind": "head", "message": format!("Reading netlist file '{}'.", file.display()) }),
         json!({ "severity": "info", "kind": "head", "message": how }),
     ];
-    update_board(commit, args, options(args, by_timestamp), &netlist, head)
+    update_board(commit, args, options(args, by_timestamp), &netlist, head, None)
 }
 
-fn update_board(commit: &mut Commit, args: &Args, options: UpdateOptions, netlist: &Netlist, head: Vec<Value>) -> Result<(), CommandError> {
+fn update_board(commit: &mut Commit, args: &Args, options: UpdateOptions, netlist: &Netlist, head: Vec<Value>, only: Option<BTreeSet<String>>) -> Result<(), CommandError> {
     let project = commit.project();
     let dry_run = args.bool("dry_run");
     let text_style = |layer| text_defaults(project, layer);
     let mut updater = Updater::new(commit.design(), options, dry_run, &text_style);
+    updater.only = only;
     let added = updater.update_netlist(netlist);
     updater.finish();
     let rows = std::mem::take(&mut updater.rows);

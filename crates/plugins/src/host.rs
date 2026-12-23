@@ -240,6 +240,7 @@ pub(crate) fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Re
 
 fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
+        "file_write" => "kelvin.write",
         "export_fab" => "kelvin.export.fab",
         "fab_check" => "kelvin.fab.check",
         "export_ibom" => "kelvin.export.ibom",
@@ -509,6 +510,18 @@ impl Host<'_> {
                 permissions.require(Permission::BoardRead, "kelvin.board.pours")?;
                 let net = args["net"].as_str().unwrap_or_default().to_string();
                 stitch::pours(self.engine, &net)
+            }
+            "file_write" => {
+                permissions.require(Permission::FilesWrite, "kelvin.write")?;
+                crate::files::write(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?)
+            }
+            "file_read" => {
+                permissions.require(Permission::FilesRead, "kelvin.read")?;
+                crate::files::read(self.engine, parse(op, args)?)
+            }
+            "file_list" => {
+                permissions.require(Permission::FilesRead, "kelvin.files")?;
+                crate::files::list(self.engine, parse(op, args)?)
             }
             "export_fab" => {
                 permissions.require(Permission::BoardRead, "kelvin.export.fab")?;

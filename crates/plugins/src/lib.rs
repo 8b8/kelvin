@@ -9,6 +9,7 @@ mod digest;
 mod error;
 mod export;
 mod facade;
+mod files;
 mod guest;
 mod heap;
 mod host;

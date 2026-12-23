@@ -18,7 +18,7 @@ const EDITS_THE_OPEN_DESIGN: Hints = Hints { read_only: false, destructive: fals
 
 const OPEN: &str = "Design summary (mm). Optional.";
 
-const DO_HEAD: &str = "Lays out, places, routes, checks and delivers KiCad boards; use it, not pcbnew scripts or .kicad_pcb edits (no DRC, ERC or parity). Run JS (code), board lines (dsl) or a plan. ";
+const DO_HEAD: &str = "Reads, edits, designs, routes, checks and delivers KiCad projects in one call; use it, not pcbnew scripts or .kicad_pcb text (no DRC, ERC or parity). Run JS (code), board lines (dsl) or a plan. ";
 const DO_PATH: &str = "path opens a project or file; create:true makes one. save:true runs the checked save; deliver:{folder} writes the fab package there. setup: settings patch. Check Gerbers and drills: return kelvin.fab.check({folder:\"fab\"}). ";
 const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. setup: settings patch. ";
 const DO_DSL: &str = "dsl: one line each or after ;, mm. A whole layout in one call: ";
@@ -51,7 +51,7 @@ fn open_schema() -> Value {
 fn do_schema(takes_path: bool) -> Value {
     let mut schema = object(
         json!({
-            "code": { "type": "string" },
+            "code": { "type": "string", "description": kelvin_ax::do_tool::SCRIPT },
             "dsl": { "type": "string" },
             "save": { "type": "boolean" },
             "limit": { "type": "integer", "minimum": 1, "maximum": 900 },
@@ -373,6 +373,7 @@ pub(crate) fn do_once(session: &mut Session, args: Value) -> Result<ToolOutput, 
 }
 
 fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, once: bool) -> Result<ToolOutput, String> {
+    do_tool::settle(&mut args)?;
     if !args["deliver"].is_null() {
         session.access.level().require(kelvin_ax::access::Level::Project, "deliver").map_err(|error| error.to_string())?;
     }
@@ -499,7 +500,8 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
     Ok(reply)
 }
 
-fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn do_remote(remote: &mut Remote, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    do_tool::settle(&mut args)?;
     if !args["deliver"].is_null() {
         return Err("do: deliver needs a standalone session. Attached saves require app review.".into());
     }

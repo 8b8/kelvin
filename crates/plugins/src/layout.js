@@ -309,7 +309,7 @@
         if (now.errors.starved_thermal && Date.now() < deadline) keep("thermal", () => solidify(deps).length > 0);
         if (now.total && Date.now() < deadline) {
           keep("silk", () => {
-            const tidy = k.apply("board.tidy_silkscreen", {}).output[0];
+            const tidy = k.apply("board.tidy_silkscreen", { apply: true, rotate: true }).output[0];
             return tidy.moves?.length ? true : false;
           });
         }

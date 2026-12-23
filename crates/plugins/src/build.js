@@ -289,15 +289,18 @@
     });
   };
 
+  const KIND_OF = { R: "resistor", C: "capacitor", L: "inductor", D: "diode", LED: "led", F: "fuse", FB: "ferrite", Y: "crystal", X: "crystal", RV: "potentiometer", TP: "test point", H: "mounting", SW: "switch", TH: "thermistor" };
   const HOLE_SYMBOL = "Mechanical:MountingHole";
-  const BOARD_KEYS = ["place", "size_mm", "holes", "anchors_mm", "preferred_mm", "preferred_max_shift_mm", "keepouts"];
+  const BOARD_KEYS = ["place", "size_mm", "radius_mm", "holes", "labels", "anchors_mm", "preferred_mm", "preferred_max_shift_mm", "keepouts"];
   const BOARD_ADVICE = [
     [/width|height|^size|dimension/i, "write size_mm: [width, height]"],
+    [/radius|round|corner/i, "write radius_mm: 3 for rounded corners"],
+    [/label|silk|text|legend/i, 'write labels: [{text: "5V", near: "J1.1"}]'],
     [/outline|shape|polygon/i, "draw it with kelvin.board.setOutline before build"],
     [/keep.?out|rule.?area|antenna/i, "write keepouts: [{name, box_mm, layers, forbids}]"],
     [/prefer|near|approx|close/i, "write preferred_mm: {U1: [x, y]} for a soft point, or anchors_mm for an exact one"],
     [/anchor|position|fixed/i, "write anchors_mm: {J1: [x, y]}"],
-    [/hole/i, "write holes: 4"],
+    [/hole/i, 'write holes: 4, or holes: {count: 4, size: "M2.5", inset_mm: 3.5}'],
     [/place/i, 'write place: "auto"'],
     [/pour|zone|ground/i, "use the top-level finish: {pour: {net, layers}}"],
     [/route|finish/i, "use the top-level finish: true"],
@@ -548,15 +551,19 @@
     };
     const parts = [];
     const partsByRef = new Map();
-    if (!Array.isArray(spec.parts) || spec.parts.length === 0) {
-      problem({ part: "spec", why: "parts is missing or empty", fix: 'give parts: [{ref: "U1", symbol: "Device:R"}] or {ref: "R1", pick: "res 10k 0603"}' });
+    const wantedParts = isObject(spec.parts)
+      ? Object.entries(spec.parts).map(([ref, given]) => (typeof given === "string" ? { ref, pick: given } : isObject(given) ? { ref, ...given } : given))
+      : Array.isArray(spec.parts) ? spec.parts : [];
+    const assumed = [];
+    if (!wantedParts.length) {
+      problem({ part: "spec", why: "parts is missing or empty", fix: 'give parts: {R1: "10k 0805", U1: "NE555 DIP-8", J1: "screw terminal 2"} or [{ref: "U1", symbol: "Timer:NE555P"}]' });
     }
     const existingByRef = new Map();
     for (const row of k.find({ kind: "symbol", fields: ["ref", "lib", "value", "footprint"], limit: 1000000 })) {
       if (!existingByRef.has(row.ref)) existingByRef.set(row.ref, []);
       existingByRef.get(row.ref).push(row);
     }
-    for (const [index, raw] of (Array.isArray(spec.parts) ? spec.parts : []).entries()) {
+    for (const [index, raw] of wantedParts.entries()) {
       const at = `parts[${index}]`;
       if (!isObject(raw)) {
         problem({ part: at, why: `expected an object with ref and symbol or pick, found ${shown(raw)}`, fix: '{ref: "R1", pick: "res 10k 0603"}' });
@@ -590,7 +597,10 @@
           continue;
         }
         try {
-          picked = k.lib.pick(raw.pick);
+          const kind = KIND_OF[ref.match(/^[A-Za-z]+/)[0].toUpperCase()];
+          const lib = /^[^\s:]+:[^\s:]+$/.test(raw.pick);
+          picked = lib ? { symbol: raw.pick } : k.lib.pick(kind ? `${raw.pick} ${kind}` : raw.pick);
+          if (picked.assumed && raw.footprint == null) assumed.push(`${ref} ${picked.footprint}`);
         } catch (error) {
           problem({ part: ref, why: `pick ${shown(raw.pick)}: ${causeOf(error)}`, fix: `${Array.isArray(error?.candidates) && error.candidates.length ? `closest: ${error.candidates.slice(0, 5).join(", ")}; ` : ""}give symbol for ${ref} instead, such as {ref: "${ref}", symbol: "Device:R"}` });
           part.blocked = true;
@@ -789,9 +799,16 @@
     if (boardSpec !== null && !isObject(boardSpec)) {
       problem({ part: "board", why: `board is ${shown(boardSpec)}`, fix: 'write board: {place: "auto", size_mm: [30, 45], holes: 4}' });
     }
-    const boardPlace = isObject(boardSpec) ? boardSpec.place : undefined;
+    const boardPlace = !isObject(boardSpec) ? undefined
+      : boardSpec.place === undefined && ["size_mm", "holes", "anchors_mm", "preferred_mm", "keepouts", "radius_mm"].some((key) => boardSpec[key] != null) ? "auto" : boardSpec.place;
     const boardSize = isObject(boardSpec) ? boardSpec.size_mm : undefined;
-    const boardHoles = isObject(boardSpec) && boardSpec.holes !== undefined && boardSpec.holes !== null ? boardSpec.holes : 0;
+    const holeSpec = isObject(boardSpec) && isObject(boardSpec.holes) ? boardSpec.holes : {};
+    const holePoints = Array.isArray(holeSpec.at_mm) ? holeSpec.at_mm : null;
+    const holeNeed = `hole ${typeof holeSpec.size === "number" ? `M${holeSpec.size}` : holeSpec.size ?? "M2"}`;
+    const holeInset = holeSpec.inset_mm ?? 3.5;
+    const boardHoles = !isObject(boardSpec) ? 0 : isObject(boardSpec.holes) ? holePoints?.length ?? holeSpec.count ?? 4 : boardSpec.holes ?? 0;
+    const boardRadius = isObject(boardSpec) ? boardSpec.radius_mm ?? 0 : 0;
+    const boardLabels = isObject(boardSpec) ? boardSpec.labels ?? [] : [];
     const anchors = new Map();
     const preferred = new Map();
     let preferredLimit = Infinity;
@@ -838,14 +855,26 @@
       }
       if (!Number.isInteger(boardHoles) || boardHoles < 0 || boardHoles > 8) {
         problem({ part: "board", why: `board.holes is ${shown(boardSpec.holes)}`, fix: "give holes as a count from 0 to 8, such as holes: 4" });
+      } else if (Object.keys(holeSpec).some((key) => !["count", "size", "inset_mm", "at_mm"].includes(key)) || typeof holeInset !== "number" || !(holeInset > 0)
+          || (holeSpec.at_mm !== undefined && !(holePoints ?? [null]).every((at) => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite)))) {
+        problem({ part: "board", why: `board.holes is ${shown(boardSpec.holes)}`, fix: 'write holes: {count: 4, size: "M2.5", inset_mm: 3.5}, or {size: "M3", at_mm: [[105, 105], [135, 105]]}' });
       } else if (boardHoles > 0) {
         try {
-          k.lib.pick("hole M2");
+          k.lib.pick(holeNeed);
           const missing = cardOf(HOLE_SYMBOL).failed;
           if (missing) throw new Error(missing);
         } catch (error) {
           problem({ part: "board", why: `holes: ${causeOf(error)}`, fix: "remove holes, or place mounting holes with board.place_footprint" });
         }
+      }
+      if (typeof boardRadius !== "number" || !(boardRadius >= 0) || (Array.isArray(boardSize) && boardRadius * 2 > Math.min(...boardSize))) {
+        problem({ part: "board", why: `board.radius_mm is ${shown(boardRadius)}`, fix: "give the corner radius in millimetres, at most half of the shorter side, such as 3" });
+      } else if (boardRadius && polygons.length) {
+        problem({ part: "board", why: "board.radius_mm does nothing: the board already has an outline", fix: "leave radius_mm out, or draw the outline with kelvin.board.setOutline({rect, radius})" });
+      }
+      const pinNamed = (near) => typeof near === "string" && near.includes(".") && partsByRef.get(near.slice(0, near.indexOf(".")))?.footprint;
+      if (!Array.isArray(boardLabels) || !boardLabels.every((label) => isObject(label) && typeof label.text === "string" && label.text && pinNamed(label.near) && Object.keys(label).every((key) => ["text", "near", "size_mm"].includes(key)))) {
+        problem({ part: "board", why: `board.labels is ${shown(boardLabels)}`, fix: 'write labels: [{text: "5V", near: "J1.1"}, {text: "GND", near: "J1.2"}]; near is a part of this spec and its pad number' });
       }
       if (polygons.length) {
         const limits = [Infinity, Infinity, -Infinity, -Infinity];
@@ -965,7 +994,7 @@
     let holeFootprint = null;
     const holeSymbols = new Set();
     if (boardHoles > 0) {
-      holeFootprint = k.lib.pick("hole M2").footprint || "MountingHole:MountingHole_2.2mm_M2";
+      holeFootprint = k.lib.pick(holeNeed).footprint;
       const onBoardNow = partRefs();
       for (let i = 1; i <= boardHoles; i += 1) {
         const ref = `H${i}`;
@@ -1166,7 +1195,7 @@
       const refuse = (part, why, fix) => refused.push({ part, why, fix });
       let boardReport = null;
       if (boardSpec) {
-        if (boardPlace === "auto" && !polygons.length) k.board.setOutline({ rect: outlineMm });
+        if (boardPlace === "auto" && !polygons.length) k.board.setOutline({ rect: outlineMm, radius: boardRadius });
         const boardBefore = partRefs();
         before = { refs: boardBefore, overlaps: finishing && boardBefore.size ? courtyardOverlaps() : {count: 0, conflicts: []} };
         k.apply("board.update_from_schematic", {});
@@ -1294,19 +1323,13 @@
           if (boardHoles > 0) {
             const holeCard = k.lib.footprint(holeFootprint);
             const holeSize = holeCard && holeCard.size_mm[0] > 0 ? holeCard.size_mm : [5, 5];
-            const centers = [
-              [ox1 + 3.5, oy1 + 3.5],
-              [ox2 - 3.5, oy1 + 3.5],
-              [ox1 + 3.5, oy2 - 3.5],
-              [ox2 - 3.5, oy2 - 3.5],
-              [ox1 + 3.5, (oy1 + oy2) / 2],
-              [ox2 - 3.5, (oy1 + oy2) / 2],
-              [(ox1 + ox2) / 2, oy1 + 3.5],
-              [(ox1 + ox2) / 2, oy2 - 3.5],
-            ];
+            const given = isObject(boardSpec.holes);
+            const [hx1, hy1, hx2, hy2] = [ox1 + holeInset, oy1 + holeInset, ox2 - holeInset, oy2 - holeInset];
+            const [mx, my] = [(ox1 + ox2) / 2, (oy1 + oy2) / 2];
+            const centers = holePoints ?? [[hx1, hy1], [hx2, hy1], [hx1, hy2], [hx2, hy2], [hx1, my], [hx2, my], [mx, hy1], [mx, hy2]];
             const free = (ref, [x, y]) => !clash(ref, rectAt(holeSize[0], holeSize[1], x, y), x, y, 0, true);
             for (let i = 0; i < boardHoles; i += 1) through.add(`H${i + 1}`);
-            const spare = centers.slice(boardHoles).filter((center) => free("H1", center));
+            const spare = given ? [] : centers.slice(boardHoles).filter((center) => free("H1", center));
             for (let i = 0; i < boardHoles; i += 1) {
               const href = `H${i + 1}`;
               if (holeSymbols.has(href) ? !boardByRef.has(href) : boardByRef.has(href)) continue;
@@ -1547,12 +1570,42 @@
         board_net_names: boardNetNames,
         next: ignored,
       };
+      if (assumed.length) report.assumed_footprints = assumed;
       if (boardReport) report.board = boardReport;
       if (unresolved.length) report.next.push("Check the footprint assignments of the unresolved references before routing.");
       if (boardReport?.outside_outline.length) {
         report.next.unshift('Some parts did not fit. Check courtyard and keepouts. In a dry run set board.anchors_mm by reference. For placed parts use board.set_footprint_properties with selection, x and y in nm.');
       }
       return report;
+    };
+
+    const placeLabels = () => {
+      const open = boardLabels.filter((label) => !k.find({ kind: "text", fields: ["text", "layer"], limit: 1000000 }).some((row) => row.text === label.text && row.layer === "F.SilkS"));
+      const left = [];
+      for (const { text, near, size_mm: size = 1 } of open) {
+        const [ref, number] = [near.slice(0, near.indexOf(".")), near.slice(near.indexOf(".") + 1)];
+        const pad = k.pads([ref]).find((one) => String(one.number) === number);
+        const [part] = k.find({ kind: "part", ref, fields: ["ref", "x1", "y1", "x2", "y2", "courtyard"], limit: 1000000 });
+        if (!pad || !part) {
+          left.push({ text, why: `no pad ${near} on the board` });
+          continue;
+        }
+        const [x1, y1, x2, y2] = part.courtyard ? part.courtyard.split(",").map(Number) : [part.x1, part.y1, part.x2, part.y2];
+        const [px, py] = [pad.x / 1e6, pad.y / 1e6];
+        const [w, h] = [text.length * size * 0.95, size * 1.2];
+        const spots = [0.2, 0.6, 1.1, 1.8].flatMap((gap) => [
+          [px, y1 - gap - h / 2], [px, y2 + gap + h / 2], [x1 - gap - w / 2, py], [x2 + gap + w / 2, py],
+        ]).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+        const away = ([x, y]) => Math.hypot(x - px, y - py);
+        spots.sort((a, b) => away(a) - away(b));
+        let done = false;
+        for (let from = 0; from < spots.length && !done; from += 8) {
+          const tried = k.tryLabels({ labels: [{ text, layer: "F.SilkS", size: [k.mm(size), k.mm(size)], positions_mm: spots.slice(from, from + 8) }] });
+          done = tried.accepted != null;
+        }
+        if (!done) left.push({ text, why: `no free silkscreen within reach of ${near}` });
+      }
+      return left;
     };
 
     const noCopper = () => ["track", "via"].every(kind => !k.find({ kind, fields: ["id"], limit: 1 }).matches);
@@ -1679,7 +1732,13 @@
         }
       }
       if (added.length) {
-        const tidy = k.apply("board.tidy_silkscreen", { refs: added, rotate: true, apply: true }).output[0];
+        const tidyUp = () => k.apply("board.tidy_silkscreen", { refs: added, rotate: true, apply: true }).output[0];
+        let tidy = tidyUp();
+        if (boardLabels.length) {
+          const left = placeLabels();
+          done.labels = { placed: boardLabels.length - left.length, ...(left.length ? { left } : {}) };
+          tidy = tidyUp();
+        }
         done.silk = { moved: tidy.moves.length, left: tidy.stays.slice(0, 8) };
         if (tidy.stays.length > done.silk.left.length) done.silk.left_more = tidy.stays.length - done.silk.left.length;
         const turned = tidy.moves.filter(m => m.turn_degrees).length;

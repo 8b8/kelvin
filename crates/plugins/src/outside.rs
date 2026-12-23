@@ -159,7 +159,7 @@ pub fn admit(engine: &Engine, calls: &mut [Call]) -> Result<(), Failure> {
     }
 }
 
-fn in_project(engine: &Engine, op: &str, named: &str) -> Result<String, Failure> {
+pub(crate) fn in_project(engine: &Engine, op: &str, named: &str) -> Result<String, Failure> {
     let root = outputs::project_dir(engine, op)?;
     let path = Path::new(named);
     if !path.is_absolute() {

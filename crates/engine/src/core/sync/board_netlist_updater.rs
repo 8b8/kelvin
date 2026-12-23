@@ -119,6 +119,7 @@ pub(super) struct Updater<'a> {
     pub(super) rows: Vec<ReportRow>,
     pub(super) warning_count: i32,
     pub(super) error_count: i32,
+    pub(super) only: Option<BTreeSet<String>>,
     text_style: &'a dyn Fn(crate::pcb::layer::PcbLayerId) -> crate::core::pcb_text::TextDefaults,
 }
 
@@ -164,6 +165,7 @@ impl<'a> Updater<'a> {
             rows: Vec::new(),
             warning_count: 0,
             error_count: 0,
+            only: None,
             text_style,
         }
     }
@@ -459,7 +461,7 @@ impl<'a> Updater<'a> {
             self.schematic_net_names.extend(component.nets.iter().map(|net| net.net_name.clone()));
         }
         for (index, component) in netlist.components.iter().enumerate() {
-            if component.properties.contains_key("exclude_from_board") {
+            if component.properties.contains_key("exclude_from_board") || self.only.as_ref().is_some_and(|only| !only.contains(&component.reference)) {
                 continue;
             }
             let message = format!("Processing symbol '{}:{}'.", component.reference, component.fpid.format());
@@ -558,6 +560,9 @@ impl<'a> Updater<'a> {
             }
         }
 
+        if self.only.is_some() {
+            return if self.dry_run { Vec::new() } else { self.push() };
+        }
         self.update_copper_zone_nets(netlist);
         self.update_groups(netlist);
 

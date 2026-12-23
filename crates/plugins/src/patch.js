@@ -1,10 +1,11 @@
 "use strict";
 (() => {
   const k = globalThis.kelvin;
-  const KEYS = ["ref", "id", "value", "fields", "pos", "angle", "layer", "net", "width", "locked"];
+  const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false] };
+  const KEYS = ["ref", "id", "value", "footprint", "fields", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked"];
   const TAKES = {
-    symbol: ["fields", "pos", "angle"],
-    part: ["fields", "pos", "angle", "layer", "locked"],
+    symbol: ["fields", "flags", "pos", "angle"],
+    part: ["fields", "flags", "pos", "angle", "layer", "locked"],
     track: ["width", "layer", "net", "locked"],
     via: ["width", "net", "locked", "pos"],
     zone: ["net", "layer", "locked"],
@@ -45,18 +46,27 @@
       if (t === undefined) note("value is text or a number");
       else fields.Value = t;
     }
+    if (entry.footprint !== undefined) {
+      if (typeof entry.footprint !== "string") note('footprint is a library name such as "Resistor_SMD:R_0603_1608Metric"');
+      else fields.Footprint = entry.footprint;
+    }
     if (entry.fields !== undefined) {
       if (!entry.fields || typeof entry.fields !== "object" || Array.isArray(entry.fields)) note('fields is an object such as {MPN: "RC0603"}');
       else {
         for (const [name, v] of Object.entries(entry.fields)) {
-          const t = text(v);
-          if (t === undefined) note(`fields.${name} is text or a number`);
+          const t = v === null ? null : text(v);
+          if (t === undefined) note(`fields.${name} is text, a number, or null to remove it`);
           else if (own(fields, name) && fields[name] !== t) note(`${name} is set twice`);
           else fields[name] = t;
         }
       }
     }
     if (Object.keys(fields).length) set.fields = fields;
+    for (const [key, [attribute, sense]] of Object.entries(FLAGS)) {
+      if (entry[key] === undefined) continue;
+      if (typeof entry[key] !== "boolean") note(`${key} is true or false`);
+      else (set.flags ??= {})[attribute] = entry[key] === sense;
+    }
     if (entry.pos !== undefined) {
       if (!Array.isArray(entry.pos) || entry.pos.length !== 2 || !entry.pos.every(finite)) note("pos is [x, y] in mm");
       else set.pos = entry.pos.map(k.mm);
@@ -146,7 +156,12 @@
 
   const sides = { f: "front", front: "front", b: "back", back: "back" };
 
-  const patch = (edits, options) => {
+  const patch = (first, second, third) => {
+    const named = (typeof first === "string" || (Array.isArray(first) && first.length > 0 && first.every((one) => typeof one === "string"))) && second && typeof second === "object";
+    const isMap = first && typeof first === "object" && !Array.isArray(first) && Object.keys(first).length > 0
+      && Object.entries(first).every(([key, change]) => !KEYS.includes(key) && change && typeof change === "object" && !Array.isArray(change));
+    const [edits, options] = named ? [{ ref: first, ...second }, third]
+      : [isMap ? Object.entries(first).map(([ref, change]) => ({ ref, ...change })) : first, second];
     const list = Array.isArray(edits) ? edits : edits && typeof edits === "object" ? [edits] : undefined;
     if (!list || !list.length) throw refuse([{ at: "edits", why: "give one patch or a list of patches: {ref | id, value, fields, pos, angle, layer, net, width, locked}" }]);
     const problems = [];
@@ -158,21 +173,22 @@
         return;
       }
       const set = wanted(entry, at, problems);
-      if (!Object.keys(set).length && !problems.some((p) => p.at === at)) problems.push({ at, why: "nothing to change; add value, fields, pos, angle, layer, net, width or locked" });
+      if (!Object.keys(set).length && !problems.some((p) => p.at === at)) problems.push({ at, why: `nothing to change; add ${KEYS.slice(2).join(", ")}` });
       const hit = targets(entry, at, problems);
       const used = new Set();
+      const seated = new Set(hit.filter((target) => target.kind === "part").map((target) => target.name));
       for (const target of hit) {
         const takes = TAKES[target.kind];
         let row = plan.get(target.id);
         if (!row) plan.set(target.id, row = { ...target, set: {}, at });
         for (const [key, value] of Object.entries(set)) {
-          if (!takes.includes(key)) continue;
+          if (!takes.includes(key) || (target.kind === "symbol" && (key === "pos" || key === "angle") && seated.has(target.name))) continue;
           used.add(key);
-          if (key === "fields") {
-            row.set.fields ??= {};
+          if (key === "fields" || key === "flags") {
+            const held = row.set[key] ??= {};
             for (const [name, text] of Object.entries(value)) {
-              if (own(row.set.fields, name) && row.set.fields[name] !== text) problems.push({ at, why: `${target.name} ${name} is set to "${row.set.fields[name]}" by ${row.at} and "${text}" here` });
-              row.set.fields[name] = text;
+              if (own(held, name) && held[name] !== text) problems.push({ at, why: `${target.name} ${name} is set to "${held[name]}" by ${row.at} and "${text}" here` });
+              held[name] = text;
             }
           } else {
             if (own(row.set, key) && JSON.stringify(row.set[key]) !== JSON.stringify(value)) problems.push({ at, why: `${target.name} ${key} is set twice with different values` });
@@ -191,6 +207,11 @@
     });
 
     const singles = [];
+    const symbols = [...plan.values()].filter((row) => row.kind === "symbol");
+    const drawn = new Set(symbols.map((row) => row.name));
+    const known = symbols.some((row) => row.set.fields) ? new Map(k.query("symbol.fields").rows.map((row) => [row.id, row.fields])) : new Map();
+    const follow = new Set();
+    let swap = false;
     const groups = new Map();
     const group = (command, args, id) => {
       const key = command + JSON.stringify(args);
@@ -198,9 +219,16 @@
       groups.get(key).ids.push(id);
     };
     for (const row of plan.values()) {
-      const { fields, pos, angle, layer, net, width, locked } = row.set;
+      const { fields, flags, pos, angle, layer, net, width, locked } = row.set;
       if (row.kind === "symbol") {
-        for (const [name, t] of Object.entries(fields ?? {})) singles.push({ command: "field.set", args: { id: row.id, field: name, text: t } });
+        const held = known.get(row.id);
+        for (const [name, t] of Object.entries(fields ?? {})) {
+          if (t === null) {
+            if (held && own(held, name)) singles.push({ command: "symbol.field_delete", args: { id: row.id, field: name } });
+          } else if (held && !own(held, name)) group("symbol.set_fields", {}, { reference: row.name, field: name, value: t });
+          else singles.push({ command: "field.set", args: { id: row.id, field: name, text: t } });
+        }
+        for (const [attribute, value] of Object.entries(flags ?? {})) group("item.set_attribute", { attribute, value }, row.id);
         if (pos) {
           singles.push({ command: "item.set", args: { id: row.id, property: "Position X", value: pos[0] } });
           singles.push({ command: "item.set", args: { id: row.id, property: "Position Y", value: pos[1] } });
@@ -219,15 +247,29 @@
             problems.push({ at: row.at, why: `${row.name}: ${error.cause}` });
           }
           if (table) {
+            let changed = false;
             for (const [name, t] of Object.entries(fields)) {
               const field = table.find((one) => one.name === name);
-              if (!field) problems.push({ at: row.at, why: `${row.name} has no field ${name}; it has ${table.map((one) => one.name).join(", ")}` });
-              else field.text = t;
+              if (name === "Footprint") {
+                if (!drawn.has(row.name)) problems.push({ at: row.at, why: `${row.name} is on the board only; change its footprint with board.change_footprints` });
+                else [swap] = [true, follow.add(row.name)];
+              } else if (t === null) {
+                if (field) table.splice(table.indexOf(field), 1), changed = true;
+              } else if (field) {
+                changed ||= field.text !== t;
+                field.text = t;
+              } else if (drawn.has(row.name)) follow.add(row.name);
+              else {
+                const { id, ...shape } = table.find((one) => one.name === "Datasheet") ?? table.at(-1);
+                table.push({ ...shape, name, text: t, shown: false });
+                changed = true;
+              }
             }
-            singles.push({ command: "board.edit_footprint_fields", args: { footprint: row.id, rows: table } });
+            if (changed) singles.push({ command: "board.edit_footprint_fields", args: { footprint: row.id, rows: table } });
           }
         }
         const args = {};
+        for (const [attribute, value] of Object.entries(flags ?? {})) if (attribute !== "exclude_from_board") args[attribute] = value;
         if (pos) [args.x, args.y] = pos;
         if (angle !== undefined) args.orientation = angle;
         if (layer !== undefined) {
@@ -261,9 +303,12 @@
     }
     if (problems.length) throw refuse(problems);
     const calls = [...singles];
-    for (const { command, args, ids } of groups.values()) calls.push({ command, args: { selection: ids, ...args } });
+    const listed = { "symbol.set_fields": "edits", "item.set_attribute": "ids" };
+    for (const { command, args, ids } of groups.values()) calls.push({ command, args: { [listed[command] ?? "selection"]: ids, ...args } });
+    if (follow.size) calls.push({ command: "board.update_from_schematic", args: { references: [...follow], replace_footprints: swap } });
+    if (!calls.length) return { patched: 0, names: [] };
     const reply = k.apply(calls, options);
-    const names = [...plan.values()].map((row) => row.name);
+    const names = [...new Set([...plan.values()].map((row) => row.name))];
     return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(options?.preview ? { preview: reply } : {}) };
   };
 

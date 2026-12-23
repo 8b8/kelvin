@@ -38,6 +38,33 @@ fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     }
 }
 
+pub fn settle(args: &mut Value) -> Result<(), String> {
+    let Some(given) = args.as_object_mut() else { return Ok(()) };
+    for name in ["plan", "setup", "deliver", "plugin", "accept"] {
+        let parsed = given.get(name).and_then(Value::as_str).map(str::trim).filter(|text| text.starts_with(['{', '['])).and_then(|text| serde_json::from_str(text).ok());
+        if let Some(value) = parsed {
+            given.insert(name.to_owned(), value);
+        }
+    }
+    let folder = match given.get("deliver") {
+        Some(Value::Bool(true)) => Some("fab".to_owned()),
+        Some(Value::String(folder)) if !folder.trim().is_empty() => Some(folder.trim().to_owned()),
+        _ => None,
+    };
+    if let Some(folder) = folder {
+        given.insert("deliver".to_owned(), serde_json::json!({ "folder": folder }));
+    }
+    if given.get("deliver") == Some(&Value::Bool(false)) {
+        given.remove("deliver");
+    }
+    if let (Some(code), Some(lines)) = (given.get("code").and_then(Value::as_str), given.get("dsl").and_then(Value::as_str)) {
+        let both = format!("const script = (() => {{{code}\n}})(); const layout = (() => {{{}\n}})(); return {{ script, layout }};", super::dsl::compile(lines)?);
+        given.insert("code".to_owned(), both.into());
+        given.remove("dsl");
+    }
+    Ok(())
+}
+
 pub fn renamed_flag(args: &Value, name: &str, old: &str) -> Result<(bool, Option<String>), String> {
     let Some(given) = args.as_object() else { return Ok((false, None)) };
     let present = |key: &str| given.get(key).is_some_and(|value| !value.is_null());

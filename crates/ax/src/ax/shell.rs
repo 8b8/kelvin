@@ -496,7 +496,8 @@ pub(crate) fn find_project(dir: &Path) -> Result<PathBuf, AxError> {
     Err(AxError::new(Fault::NoDesign, None, "this folder holds no .kicad_pro, .kicad_pcb or .kicad_sch file", "run in a project folder, or pass --project PATH"))
 }
 
-pub const EARLIER_SKILL_OPENINGS: [&str; 8] = [
+pub const EARLIER_SKILL_OPENINGS: [&str; 9] = [
+    "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nUse the exact names in the client.",
     "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nUse the tool names your client lists, including any prefix such as `mcp__kelvin__search`.",
     "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nIn a single-project folder use `do {path:\".\",code}`.",
     "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nStart with one MCP `do` call.",
@@ -509,7 +510,7 @@ pub const EARLIER_SKILL_OPENINGS: [&str; 8] = [
 
 const START: &str = r##"---
 name: kelvin
-description: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.
+description: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs from a shell, with no kelvin MCP tools connected. When the kelvin tool do is connected, call it directly instead. It documents itself.
 ---
 
 # Kelvin

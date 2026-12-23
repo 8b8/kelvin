@@ -10,6 +10,7 @@ mod geometry;
 mod grid;
 mod handles;
 mod library;
+mod pick;
 mod measure;
 mod names;
 mod narrow;
@@ -48,7 +49,8 @@ pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, n
 pub use error::{AxError, Detail, Effects, Fault, Reason, Touch};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;
-pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, find_cards_in, footprint_card, libraries_list, libraries_page, pick, symbol_card};
+pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, find_cards_in, footprint_card, libraries_list, libraries_page, symbol_card};
+pub use pick::pick;
 pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of, pad_label};
 pub use reference::{arg as argument_doc, Doc, DocArg, Need, OperationGuide, SearchIndex, engine_docs, external_operation, merged, needs, needs_plan, operation_guide, recipe_for, script_refusal, search, stages_files, unknown_name};
