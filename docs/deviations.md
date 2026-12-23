@@ -1737,7 +1737,7 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 
 - Lane: 023-attach-sim
 - Reason class: crashes
-- KiCad source: `eeschema/sim/ngspice.cpp` (`NGSPICE::init_dll`, which loads `ngSpice_LockRealloc` and `ngSpice_UnlockRealloc` when the library has them, and `NgspiceLockRealloc`-guarded reads such as `GetRealVector`)
+- KiCad source: `eeschema/sim/ngspice.cpp:573-577` (`NGSPICE::init_dll` loads `ngSpice_LockRealloc` and `ngSpice_UnlockRealloc` when the library has them) and `eeschema/sim/ngspice.h:153-170` (`NGSPICE_LOCK_REALLOC` does nothing without them)
 - KiCad does: reads the vectors of a running simulation without a lock when the library has no such functions, as ngspice 36 has not.
 - Kelvin does: `Loaded::wait` (`crates/engine/src/sim/simulator/ngspice.rs`) reads no vector while the run goes unless the library has both functions. The plot appears when the run ends.
 - Why: ngspice moves a vector when it grows, so a read without the lock can read freed memory.

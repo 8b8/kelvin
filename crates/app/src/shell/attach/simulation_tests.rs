@@ -285,3 +285,47 @@ fn contract_a_plugin_test_that_simulates_ends_its_worker_with_its_agent() {
         }
     }
 }
+
+#[test]
+fn contract_a_plugin_test_ends_with_its_agent_at_once_and_starts_no_next_phase() {
+    let (mut s, send, dir) = opened("test-owner", "sim-divider");
+    two_scripts(&dir, "while (true) {}", "while (true) {}");
+    let test = json!({ "action": "test", "id": "two" });
+    let mut asked = vec![call(&mut s, &send, "plugin", test.clone())];
+    for session in [2, 3] {
+        let (reply, answer) = channel();
+        send.send(Event::Connected { session, name: "Probe".into(), run: None, level: None }).unwrap();
+        send.send(Event::Call { session, tool: "plugin".into(), args: test.clone(), reply }).unwrap();
+        asked.push(answer);
+    }
+    s.agent_events();
+    let gone = |s: &mut State, session: u64| {
+        let started = Instant::now();
+        while s.runs_plugin_for(session) {
+            assert!(started.elapsed() < Duration::from_secs(4), "the test of agent {session} goes on");
+            frame(s);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    send.send(Event::Cancel { session: 1 }).unwrap();
+    s.agent_events();
+    assert_eq!(asked[0].try_recv(), Ok(Err("cancelled by the client".to_owned())));
+    assert_eq!((asked[1].try_recv(), asked[2].try_recv()), (Err(TryRecvError::Empty), Err(TryRecvError::Empty)));
+    gone(&mut s, 1);
+    assert!(s.release_session(3, 1e9).is_none(), "an agent whose test runs stays with its project");
+
+    let (let_go, held) = channel::<()>();
+    s.agents.running = Some(std::thread::spawn(move || {
+        let _ = held.recv();
+        Default::default()
+    }));
+    send.send(Event::Disconnected { session: 2 }).unwrap();
+    s.agent_events();
+    assert_eq!(asked[1].try_recv(), Ok(Err("cancelled by the client".to_owned())), "the end does not wait for the call of another agent");
+    assert_eq!(asked[2].try_recv(), Err(TryRecvError::Empty));
+    drop(let_go);
+    gone(&mut s, 2);
+    send.send(Event::Disconnected { session: 3 }).unwrap();
+    s.agent_events();
+    gone(&mut s, 3);
+}
