@@ -242,9 +242,19 @@ Also fixed: the agent's long closing reply squeezed the findings off the panel; 
 - An agent cannot withdraw its own finding. Codex filed one it then found wrong, filed the correction, and both stay until the user dismisses one. Its "disregard finding 4" is only in the reply, which the panel hides once there is a not-checked list.
 - "Open datasheet" was not clicked headlessly (it starts a viewer). It opens at page 1. No live motion was watched in a window.
 
+### KiCad 11 (orchestrator's message, after main took 030-kicad11)
+
+The panel, `kelvin check findings` and the agent calls `kelvin.check.design` and `findings` now carry `kicad11::incomplete_check` over the unread items of the sheets and the board. With no findings the panel says "No mistakes were found in what Kelvin could read, so this is not an all-clear." Two tests, both seen failing with the behaviour broken. Snapshots on a demo board with a copper ellipse added: `~/kelvin-build/023/check/k11/`. The scripted scene loads `$KELVIN_REF`'s demo, not the path on the command line, so point `KELVIN_REF` at the changed copy.
+
 ### Checks on the final code
 
-GATES
+On the PC, after merging `main` with KiCad 11.
+
+- `cargo check --workspace --all-targets`: finished. Size check: 0 over. Site: `pnpm manual && pnpm test` 6 of 6.
+- `xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`, `theme-check`: 0 problems each. `agent-text`: ok, `tools/list` 3447 B.
+- Tests: engine `datasheet_check` 14, `discovery` 18, `kicad11` 18 passed; app `datasheet`, `agentbar`, `checks`, `stack` 102 passed, 3 ignored; `kelvin-ax` 298 passed, 1 ignored; `kelvin-cli` 144 passed, 7 ignored, and its integration tests passed.
+- `kelvin-plugins`: 461 passed, 3 failed (three `parts::` tests, in the full run beside other jobs); `parts::` alone: 26 passed. The failure text was not captured, so load is the likely cause and not shown.
+- Full run before the last two `main` merges: engine 3348 passed, 1 failed (a missing discovery row, fixed), `ti` 102 passed, the rest 2827 passed, 12 failed under load or on the `State` size (fixed); each passed alone.
 
 ### Downloads of these runs
 
