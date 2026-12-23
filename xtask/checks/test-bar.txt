@@ -1,4 +1,3 @@
-crates/api/src/pcb/query_library.rs::a_missing_library_reports_that_it_is_not_found	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/api/tests/plugin_python.rs::a_real_python_makes_the_environment_and_runs_the_entrypoint	the test returns early when its environment variable is unset; seeded 2026-12-09
 crates/app/src/autosave/tests.rs::a_file_that_is_unchecked_in_the_recovery_list_keeps_its_autosave_copy	the test waits on a real timer; seeded 2026-12-09
 crates/app/src/autosave/tests.rs::a_history_without_save_marks_is_not_offered_even_when_it_is_newer_than_the_files	the test waits on a real timer; seeded 2026-12-09
