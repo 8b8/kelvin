@@ -76,12 +76,7 @@ fn backdrill_slot_mapping_cases() {
             assert_eq!(stack.backdrill_size(false), None);
         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            let message = payload.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default();
-            panic!("{label}: {message}");
-        }
-    }
+    crate::geom::test_cases::run_cases(&cases);
 }
 
 #[test]
@@ -134,12 +129,7 @@ fn backdrill_editing_cases() {
             assert_eq!(stack.backdrill_mode(), BackdrillMode::NoBackdrill);
         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            let message = payload.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default();
-            panic!("{label}: {message}");
-        }
-    }
+    crate::geom::test_cases::run_cases(&cases);
 }
 
 fn pad(attribute: PadAttrib, mask: Lset, mm: f64, drill_mm: f64, at: V2) -> Pad {
@@ -192,12 +182,7 @@ fn tenting_write_cases() {
             assert!(written_after(&board_with_via(Some(false), Some(false)), "(via").contains("(tenting"));
         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            let message = payload.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default();
-            panic!("{label}: {message}");
-        }
-    }
+    crate::geom::test_cases::run_cases(&cases);
 }
 
 fn board_with_via(front: Option<bool>, back: Option<bool>) -> Board {
