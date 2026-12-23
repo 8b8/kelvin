@@ -28,6 +28,16 @@ struct Totals {
 
 struct Seed(u64);
 
+struct Change {
+    fault: String,
+    lost: Vec<String>,
+    excusable: bool,
+}
+
+fn change(fault: String) -> Change {
+    Change { fault, lost: Vec::new(), excusable: true }
+}
+
 impl Seed {
     fn of(text: &str) -> Seed {
         Seed(text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)))
@@ -46,11 +56,17 @@ impl Seed {
 struct Op {
     call: Call,
     touched: Vec<String>,
-    keeps_frame: bool,
+    frame: Option<Frame>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Frame {
+    Kept,
+    Mirrored,
 }
 
 fn op(command: &str, args: Value, touched: Vec<String>) -> Op {
-    Op { call: Call { command: command.to_owned(), args }, touched, keeps_frame: false }
+    Op { call: Call { command: command.to_owned(), args }, touched, frame: None }
 }
 
 pub fn run(filter: Option<&str>) -> ExitCode {
@@ -60,22 +76,34 @@ pub fn run(filter: Option<&str>) -> ExitCode {
     let cli = kicad_11_version();
     println!("KiCad 11 check: {}", cli.as_deref().unwrap_or("skipped, KICAD_CLI is not KiCad 11"));
     let mut totals: BTreeMap<&str, Totals> = BTreeMap::new();
-    let mut number = 0;
+    let mut sources = Vec::new();
     for path in kicad11::files(&root) {
-        let shown = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let Some(kind) = kicad11::newer(&path) else { continue };
+        if kind != "kicad_sym" && !fs::read_to_string(&path).is_ok_and(|text| text.contains("(invalid_content")) {
+            let shown = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+            sources.push((kind, path, shown, false));
+        }
+    }
+    if cli.is_some() {
+        let demos = root.with_file_name("kicad").join("demos");
+        let boards = kicad11::files(&root.with_file_name("kicad")).into_iter().filter(|path| path.starts_with(&demos) && path.extension().is_some_and(|e| e == "kicad_pcb"));
+        sources.extend(boards.map(|path| {
+            let shown = format!("upgraded {}", path.strip_prefix(&demos).unwrap_or(&path).to_string_lossy().replace('\\', "/"));
+            ("kicad_pcb", path, shown, true)
+        }));
+    }
+    for (number, (kind, path, shown, upgrade)) in sources.into_iter().enumerate() {
         if filter.is_some_and(|f| !shown.contains(f)) {
             continue;
         }
-        let Some(kind) = kicad11::newer(&path) else { continue };
-        if kind == "kicad_sym" || fs::read_to_string(&path).is_ok_and(|text| text.contains("(invalid_content")) {
-            continue;
-        }
-        number += 1;
         let dir = scratch.join(number.to_string());
-        let entry = totals.entry(kind).or_default();
+        let entry = totals.entry(if upgrade { "kicad_pcb upgraded from KiCad 10" } else { kind }).or_default();
         entry.files += 1;
         let before = entry.faults.len();
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(kind, &path, &shown, &dir, cli.is_some(), entry)));
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let path = if upgrade { upgraded(&path, &dir.join("upgraded"))? } else { path.clone() };
+            one(kind, &path, &shown, &dir, cli.is_some(), entry)
+        }));
         match outcome {
             Ok(Ok(())) => {}
             Ok(Err(error)) => entry.faults.push(error),
@@ -103,6 +131,15 @@ pub fn run(filter: Option<&str>) -> ExitCode {
     if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
+fn upgraded(path: &Path, dir: &Path) -> Result<PathBuf, String> {
+    let stem = path.file_stem().expect("a KiCad file has a name").to_string_lossy().into_owned();
+    let (_, copy) = prepare("kicad_pcb", path, &stem, dir)?;
+    if !kicad(&["pcb", "upgrade", "--force"], &copy)? {
+        return Err("KiCad 11 does not upgrade the KiCad 10 board".to_owned());
+    }
+    Ok(copy)
+}
+
 fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut Totals) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let stem = path.file_stem().expect("a KiCad file has a name").to_string_lossy().into_owned();
@@ -125,6 +162,7 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
     for at in (1..ops.len()).rev() {
         ops.swap(at, seed.below(at + 1));
     }
+    ops.sort_by_key(|op| op.frame.is_none());
     let mut applied = Vec::new();
     for op in ops {
         match engine.apply_batch(std::slice::from_ref(&op.call)) {
@@ -146,23 +184,22 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
     let did = labels.join(", ");
     save(&mut engine, kind)?;
     let saved = read(&edited)?;
+    let saved = first_list(&saved);
     let held = view(kind, &engine).ok_or("the edited document is gone")?;
     let held = parsed_view(kind, &held).map_err(|e| format!("Kelvin's own view does not parse: {e}"))?;
     let touched: BTreeSet<&str> = applied.iter().flat_map(|op| op.touched.iter().map(String::as_str)).collect();
-    let framed: BTreeSet<&str> = applied.iter().filter(|op| op.keeps_frame).flat_map(|op| op.touched.iter().map(String::as_str)).collect();
+    let framed: BTreeMap<&str, Frame> = applied.iter().filter_map(|op| Some((op.touched.first()?.as_str(), op.frame?))).collect();
     let expected = compare(kind, &started, &held, &touched, &framed)?;
-    for (key, fault) in compare(kind, original, &saved, &touched, &framed)? {
-        if expected.contains_key(&key) {
-            *totals.as_kicad_10.entry(key.split(' ').take(1).chain(fault.split(' ').take(2)).collect::<Vec<_>>().join(" ")).or_default() += 1;
-        } else {
-            totals.faults.push(format!("{fault} [{did}]"));
-        }
+    let (faults, same) = new_in_11(compare(kind, original, saved, &touched, &framed)?, &expected);
+    totals.faults.extend(faults.into_iter().map(|fault| format!("{fault} [{did}]")));
+    for what in same {
+        *totals.as_kicad_10.entry(what).or_default() += 1;
     }
-    for fault in reread(kind, &held, &saved)? {
+    for fault in reread(kind, &held, saved)? {
         totals.faults.push(format!("{fault} [{did}]"));
     }
     if cli {
-        kicad_checks(kind, path, &stem, dir, [original, &saved, &started, &held], totals).map_err(|e| format!("{e} [{did}]"))?;
+        kicad_checks(kind, path, &stem, dir, [original, saved, &started, &held], totals).map_err(|e| format!("{e} [{did}]"))?;
     }
     while engine.undo_depth() > opened {
         engine.undo().ok_or("undo stopped early")?;
@@ -171,9 +208,9 @@ fn one(kind: &str, path: &Path, shown: &str, dir: &Path, cli: bool, totals: &mut
     let back = read(&edited)?;
     if back != original {
         let undone = parsed_view(kind, &view(kind, &engine).ok_or("the edited document is gone")?)?;
-        let none = BTreeSet::new();
-        let expected = compare(kind, &started, &undone, &none, &none)?;
-        let lost: Vec<String> = compare(kind, original, &back, &none, &none)?.into_iter().filter(|(key, _)| !expected.contains_key(key)).map(|(_, fault)| fault).collect();
+        let (none, unframed) = (BTreeSet::new(), BTreeMap::new());
+        let expected = compare(kind, &started, &undone, &none, &unframed)?;
+        let (lost, _) = new_in_11(compare(kind, original, &back, &none, &unframed)?, &expected);
         if lost.is_empty() {
             *totals.as_kicad_10.entry("undo of everything saves what Kelvin writes differently from the file".to_owned()).or_default() += 1;
         } else {
@@ -255,18 +292,19 @@ fn board_ops(engine: &Engine, seed: &mut Seed) -> Vec<Op> {
         free.retain(|&i| i != chosen);
         Some(board.footprints[chosen].uuid.to_string())
     };
-    let framed = |i: usize| !board.footprints[i].zones.is_empty() || !board.footprints[i].points.is_empty();
+    let has_frame = |i: usize| !board.footprints[i].zones.is_empty() || !board.footprints[i].points.is_empty();
+    let framed_ids: BTreeSet<String> = (0..board.footprints.len()).filter(|&i| has_frame(i)).map(|i| board.footprints[i].uuid.to_string()).collect();
     let any = |_: usize| true;
     let mut ops = Vec::new();
-    if let Some(id) = take(seed, &framed) {
+    if let Some(id) = take(seed, &has_frame) {
         let args = json!({ "ids": [id], "direction": if seed.below(2) == 0 { "left_right" } else { "top_bottom" } });
-        ops.push(op("board_item.flip", args, vec![id]));
+        ops.push(Op { frame: Some(Frame::Mirrored), ..op("board_item.flip", args, vec![id]) });
     }
-    if let Some(id) = take(seed, &framed) {
-        ops.push(Op { keeps_frame: true, ..op("board_item.rotate", json!({ "ids": [id], "angle": 37.5 }), vec![id]) });
+    if let Some(id) = take(seed, &has_frame) {
+        ops.push(Op { frame: Some(Frame::Kept), ..op("board_item.rotate", json!({ "ids": [id], "angle": 37.5 }), vec![id]) });
     }
-    if let Some(id) = take(seed, &framed) {
-        ops.push(Op { keeps_frame: true, ..op("board_item.move_exact", json!({ "ids": [id], "dx": 1_270_000, "dy": -635_000 }), vec![id]) });
+    if let Some(id) = take(seed, &has_frame) {
+        ops.push(Op { frame: Some(Frame::Kept), ..op("board_item.move_exact", json!({ "ids": [id], "dx": 1_270_000, "dy": -635_000 }), vec![id]) });
     }
     if let Some(id) = take(seed, &any) {
         ops.push(op("board_item.delete", json!({ "ids": [id] }), vec![id]));
@@ -283,6 +321,9 @@ fn board_ops(engine: &Engine, seed: &mut Seed) -> Vec<Op> {
     ops.push(op("board.add_track", json!({ "layer": "F.Cu", "start": [far, far], "end": [far + 5_000_000, far] }), Vec::new()));
     ops.push(op("board.add_via", json!({ "at": [far, far + 5_000_000], "allow_drc_violations": true }), Vec::new()));
     ops.push(op("board.add_text", json!({ "layer": "F.Cu", "at": [far, far + 10_000_000], "text": "KELVIN" }), Vec::new()));
+    for op in &mut ops {
+        op.frame = op.frame.filter(|_| op.touched.iter().any(|id| framed_ids.contains(id)));
+    }
     ops
 }
 
@@ -379,7 +420,7 @@ fn uuid_of<'a>(list: &List<'a>) -> Option<&'a str> {
 
 fn key(list: &List) -> String {
     if list.child("attr").is_some_and(|attr| attr.child("teardrop").is_some()) {
-        let outline: String = ["net", "layer", "polygon"].iter().filter_map(|name| list.child(name)).map(text_of).collect();
+        let outline: String = ["layer", "polygon"].iter().filter_map(|name| list.child(name)).map(text_of).collect();
         return format!("teardrop {outline}");
     }
     if let Some(id) = uuid_of(list) {
@@ -430,7 +471,26 @@ fn frame(footprint: &List) -> Vec<f64> {
     found
 }
 
-fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, framed: &BTreeSet<&str>) -> Result<BTreeMap<String, String>, String> {
+fn lost_heads(old: &[&List], new: &[&List]) -> Vec<String> {
+    let (mut had, mut has) = (BTreeMap::new(), BTreeMap::new());
+    old.iter().for_each(|list| heads(list, &mut had));
+    new.iter().for_each(|list| heads(list, &mut has));
+    had.into_iter().filter(|(head, count)| has.get(head).copied().unwrap_or(0) < *count).map(|(head, _)| head).collect()
+}
+
+fn new_in_11(found: BTreeMap<String, Change>, expected: &BTreeMap<String, Change>) -> (Vec<String>, Vec<String>) {
+    let (mut faults, mut same) = (Vec::new(), Vec::new());
+    for (key, change) in found {
+        if change.excusable && expected.get(&key).is_some_and(|other| change.lost.iter().all(|head| other.lost.contains(head))) {
+            same.push(key.split(' ').take(1).chain(change.fault.split(' ').take(2)).collect::<Vec<_>>().join(" "));
+        } else {
+            faults.push(change.fault);
+        }
+    }
+    (faults, same)
+}
+
+fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, framed: &BTreeMap<&str, Frame>) -> Result<BTreeMap<String, Change>, String> {
     let before = sexpr::parse(original).map_err(|e| format!("original: {e}"))?;
     let after = sexpr::parse(saved).map_err(|e| format!("saved file does not parse: {e}"))?;
     let mut faults = BTreeMap::new();
@@ -439,7 +499,7 @@ fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, fr
     uuids(&after, &mut new_ids);
     for (id, count) in &new_ids {
         if *count > old_ids.get(id).copied().unwrap_or(0).max(1) {
-            faults.insert(format!("uuid {id}"), format!("uuid {id} appears {count} times"));
+            faults.insert(format!("uuid {id}"), change(format!("uuid {id} appears {count} times")));
         }
     }
     let (was, now) = (items(&before), items(&after));
@@ -452,7 +512,7 @@ fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, fr
                 && new.len() == 1
                 && text_of(old[0]) != text_of(new[0])
             {
-                faults.insert(name.clone(), format!("teardrop changed: {} -> {}", text_of(old[0]), text_of(new[0])).chars().take(400).collect());
+                faults.insert(name.clone(), change(format!("teardrop changed: {} -> {}", text_of(old[0]), text_of(new[0])).chars().take(400).collect()));
             }
             continue;
         }
@@ -468,24 +528,32 @@ fn compare(kind: &str, original: &str, saved: &str, touched: &BTreeSet<&str>, fr
                         let other = left.first().cloned().unwrap_or_default();
                         let at = text.bytes().zip(other.bytes()).position(|(a, b)| a != b).unwrap_or(0).saturating_sub(40);
                         let around = |s: &str| s.chars().skip(at).take(120).collect::<String>();
-                        faults.insert(name.clone(), format!("untouched {} changed or lost: {:?} -> {:?}", name.chars().take(60).collect::<String>(), around(&text), around(&other)));
+                        let fault = format!("untouched {} changed or lost: {:?} -> {:?}", name.chars().take(60).collect::<String>(), around(&text), around(&other));
+                        faults.insert(name.clone(), Change { fault, lost: lost_heads(old, new), excusable: true });
                     }
                 }
             }
             continue;
         }
         let ([old], [new]) = (old.as_slice(), new) else { continue };
-        let (mut had, mut has) = (BTreeMap::new(), BTreeMap::new());
-        heads(old, &mut had);
-        heads(new, &mut has);
-        let lost: Vec<&String> = had.iter().filter(|(head, count)| has.get(*head).copied().unwrap_or(0) < **count).map(|(head, _)| head).collect();
+        let lost = lost_heads(&[old], &[new]);
         if !lost.is_empty() && !(kind == "kicad_mod" && old.name() == "descr") {
-            faults.insert(name.clone(), format!("edited {} lost: {lost:?}", name.chars().take(60).collect::<String>()));
+            let fault = format!("edited {} lost: {lost:?}", name.chars().take(60).collect::<String>());
+            faults.insert(name.clone(), Change { fault, lost, excusable: true });
         }
-        if old.name() == "footprint" && uuid_of(old).is_some_and(|id| framed.contains(id)) {
-            let (a, b) = (frame(old), frame(new));
+        if old.name() == "footprint"
+            && let Some(&expected_frame) = uuid_of(old).and_then(|id| framed.get(id))
+        {
+            let (mut a, mut b) = (frame(old), frame(new));
+            if expected_frame == Frame::Mirrored {
+                for side in [&mut a, &mut b] {
+                    side.iter_mut().for_each(|value| *value = value.abs());
+                    side.sort_by(f64::total_cmp);
+                }
+            }
             if a.len() != b.len() || a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 2.5e-6) {
-                faults.insert(format!("{name} frame"), format!("{name}: footprint-relative zones or points changed: {:?} -> {:?}", &a[..a.len().min(6)], &b[..b.len().min(6)]));
+                let fault = format!("{name}: footprint-relative zones or points changed: {:?} -> {:?}", &a[..a.len().min(6)], &b[..b.len().min(6)]);
+                faults.insert(format!("{name} frame"), Change { excusable: false, ..change(fault) });
             }
         }
     }
@@ -540,13 +608,23 @@ fn parsed_view(kind: &str, text: &str) -> Result<String, String> {
 
 fn reread(kind: &str, held: &str, saved: &str) -> Result<Vec<String>, String> {
     let read = parsed_view(kind, saved).and_then(|once| parsed_view(kind, &once)).map_err(|e| format!("Kelvin cannot read its saved file: {e}"))?;
+    let kept = sexpr::parse(saved).map_err(|e| e.to_string())?;
+    let mut known = BTreeMap::new();
+    uuids(&kept, &mut known);
+    let masked = |item: String| {
+        let mut parts = item.split("(uuid \"");
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let end = part.find(' ').unwrap_or(part.len());
+            out.push_str("(uuid \"");
+            out.push_str(if known.contains_key(&part[..end]) { &part[..end] } else { "?" });
+            out.push_str(&part[end..]);
+        }
+        out
+    };
     let split = |text: &str| -> Result<Vec<String>, String> {
         let root = sexpr::parse(text).map_err(|e| e.to_string())?;
-        let mut ids = BTreeMap::new();
-        uuids(&root, &mut ids);
-        let random: Vec<&str> = ids.into_keys().filter(|id| !saved.contains(id.trim_matches('"'))).collect();
-        let mut found: Vec<String> = root.children().filter(|c| !matches!(c.name(), "version" | "generator" | "generator_version")).map(text_of).collect();
-        found.iter_mut().for_each(|item| random.iter().for_each(|id| *item = item.replace(id, "?")));
+        let mut found: Vec<String> = root.children().filter(|c| !matches!(c.name(), "version" | "generator" | "generator_version")).map(|c| masked(text_of(c))).collect();
         found.sort();
         Ok(found)
     };
