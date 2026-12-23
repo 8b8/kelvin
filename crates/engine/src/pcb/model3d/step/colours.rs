@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use truck_stepio::r#in::ruststep::ast::{EntityInstance, Name, Parameter, Record};
 
+use super::records::{arguments, entity, number, simple_records};
+
 pub type Rgb = [f64; 3];
 
 pub struct Colours {
@@ -21,28 +23,6 @@ const STYLE_CHAIN: [&str; 6] = [
     "FILL_AREA_STYLE",
     "FILL_AREA_STYLE_COLOUR",
 ];
-
-fn arguments(record: &Record) -> &[Parameter] {
-    match &record.parameter {
-        Parameter::List(items) => items,
-        _ => &[],
-    }
-}
-
-fn entity(parameter: &Parameter) -> Option<u64> {
-    match parameter {
-        Parameter::Ref(Name::Entity(id)) => Some(*id),
-        _ => None,
-    }
-}
-
-fn number(parameter: &Parameter) -> Option<f64> {
-    match parameter {
-        Parameter::Real(value) => Some(*value),
-        Parameter::Integer(value) => Some(*value as f64),
-        _ => None,
-    }
-}
 
 fn colour_of(records: &HashMap<u64, &Record>, parameter: &Parameter, depth: usize) -> Option<Rgb> {
     if depth > 12 {
@@ -67,13 +47,7 @@ fn colour_of(records: &HashMap<u64, &Record>, parameter: &Parameter, depth: usiz
 
 impl Colours {
     pub fn read(entities: &[EntityInstance]) -> Colours {
-        let records: HashMap<u64, &Record> = entities
-            .iter()
-            .filter_map(|instance| match instance {
-                EntityInstance::Simple { id, record } => Some((*id, record)),
-                EntityInstance::Complex { .. } => None,
-            })
-            .collect();
+        let records = simple_records(entities);
         let mut solid_shells = HashSet::new();
         let mut targets: HashMap<u64, Rgb> = HashMap::new();
         let mut ids: Vec<&u64> = records.keys().collect();
