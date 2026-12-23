@@ -352,24 +352,7 @@ fn compare_hierarchical(schematic: &Schematic, a: usize, b: usize) -> std::cmp::
 }
 
 pub(super) fn screen_page(screen: &Screen) -> ds::PageInfo {
-    let page = &screen.page;
-    let page_type = PageSizeType::from_name(page.kind.name()).unwrap_or(PageSizeType::A4);
-    if page_type == PageSizeType::User {
-        ds::PageInfo { page_type, width_mils: page.width_mils, height_mils: page.height_mils, portrait: page.portrait }
-    } else {
-        ds::PageInfo::standard(page_type, page.portrait)
-    }
-}
-
-fn title_block(screen: &Screen) -> ds::TitleBlock {
-    let block = &screen.title_block;
-    ds::TitleBlock {
-        title: block.title.clone(),
-        date: block.date.clone(),
-        revision: block.revision.clone(),
-        company: block.company.clone(),
-        comments: block.comments.clone(),
-    }
+    if screen.page.is_custom() { screen.page } else { ds::PageInfo::standard(screen.page.page_type, screen.page.portrait) }
 }
 
 fn page_settings(page: &ds::PageInfo) -> PageSettings {
@@ -532,7 +515,7 @@ impl SchPlotSession {
         };
         context.clock = Clock::now();
         context.kicad_version = Some(KICAD_VERSION.to_string());
-        let items = build_draw_items(&self.drawing_sheet, page, &title_block(screen), &context);
+        let items = build_draw_items(&self.drawing_sheet, page, &screen.title_block, &context);
         let color = self.render.layer_color(LAYER_SCHEMATIC_DRAWINGSHEET);
         let color = if plotter.color_mode() { color } else { Color4d::BLACK };
         plot_drawing_sheet(plotter, &self.drawing_sheet, &items, &color);

@@ -1,10 +1,10 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_page_settings.cpp (the paper, the custom size, the title block, OnDateApplyClick), eeschema/dialogs/dialog_eeschema_page_settings.cpp (Export to other sheets) and pcbnew/dialogs/dialog_pcb_page_settings.cpp.
 
+use kelvin_engine::drawing_sheet::{PageInfo, PageSizeType, TitleBlock};
 use kelvin_engine::core::{ArgDef, ArgKind};
 use kelvin_engine::drawing_sheet::Clock;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::project::{EMBED_PREFIX, read_drawing_sheet};
-use kelvin_engine::sch::screen::{PageInfo, PageType, TitleBlock};
 use kelvin_render::library::page_preview;
 use serde_json::{Value, json};
 
@@ -194,7 +194,7 @@ fn load_schematic(s: &State, form: &mut Form) {
     let Some(schematic) = &engine.design().schematic else { return };
     let screen = sheets.screen(schematic);
     let (page, block) = (&screen.page, &screen.title_block);
-    fill_page(form, page.kind.name(), page.portrait, page.width_mils, page.height_mils);
+    fill_page(form, page.page_type.name(), page.portrait, page.width_mils, page.height_mils);
     fill_title_block(form, &block.title, &block.date, &block.revision, &block.company, &block.comments);
     form.fill("drawing_sheet", &engine.project.as_ref().map(|project| project.file.schematic_drawing_sheet_file()).unwrap_or_default());
     form.fill("sheet_count", &schematic.hierarchy.len().to_string());
@@ -204,7 +204,7 @@ fn load_schematic(s: &State, form: &mut Form) {
 fn load_board(s: &State, form: &mut Form) {
     let Some((_, board)) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return };
     let (page, block) = (&board.page, &board.title_block);
-    fill_page(form, page.type_name(), page.portrait, page.width_mils, page.height_mils);
+    fill_page(form, page.type_as_string(), page.portrait, page.width_mils, page.height_mils);
     fill_title_block(form, &block.title, &block.date, &block.revision, &block.company, &block.comments);
     form.fill("drawing_sheet", &s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.file.board_drawing_sheet_file()).unwrap_or_default());
 }
@@ -262,9 +262,9 @@ pub fn draw_preview(s: &mut State) {
     let Some(form) = s.palette.form.as_ref().filter(|form| form.dialog.is_some_and(is_page_settings)) else { return };
     let values = form.values();
     let text = |name: &str| values.get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let kind = PageType::parse(&text("paper")).unwrap_or(PageType::A4);
-    let mut page = PageInfo::new(kind);
-    if kind == PageType::User {
+    let kind = PageSizeType::from_name(&text("paper")).unwrap_or(PageSizeType::A4);
+    let mut page = PageInfo::with_user_size(kind);
+    if kind == PageSizeType::User {
         let millimetres = |name: &str| (values.get(name).and_then(Value::as_i64).unwrap_or_default() as f64 / 1e6).clamp(MIN_USER_SIZE_MM, MAX_USER_SIZE_MM);
         page.set_user_size_mm(millimetres("width"), millimetres("height"));
     }

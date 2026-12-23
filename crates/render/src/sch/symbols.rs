@@ -10,7 +10,7 @@ use kelvin_engine::geom::eda_angle::ANGLE_90;
 use kelvin_engine::geom::trigo::rotate_point_around;
 use kelvin_engine::geom::{V2, V2D};
 use kelvin_engine::kiid::Kiid;
-use kelvin_engine::sch::common::{EdaText, HAlign, VAlign, flip_h, flip_v};
+use kelvin_engine::sch::common::{EdaText, HAlign, VAlign};
 use kelvin_engine::sch::format::mils_to_iu;
 use kelvin_engine::sch::lib_symbol::{LibItem, LibSymbol, Pin, PowerKind};
 use kelvin_engine::sch::shape::{Shape, ShapeKind};
@@ -119,7 +119,7 @@ fn rotate_text_ccw(text: &mut EdaText) {
     let mut pt = text.pos;
     rotate_point_around(&mut pt, V2::ZERO, ANGLE_90);
     if text.angle == 90.0 {
-        text.h_align = flip_h(text.h_align);
+        text.h_align = text.h_align.flipped();
     }
     text.angle = if text.angle == 90.0 { 0.0 } else { 90.0 };
     text.pos = pt;
@@ -131,16 +131,16 @@ fn mirror_text(text: &mut EdaText, left_right: bool) {
     if left_right {
         text.pos.x = -text.pos.x;
         if horizontal {
-            text.h_align = flip_h(text.h_align);
+            text.h_align = text.h_align.flipped();
         } else {
-            text.v_align = flip_v(text.v_align);
+            text.v_align = text.v_align.flipped();
         }
     } else {
         text.pos.y = -text.pos.y;
         if horizontal {
-            text.v_align = flip_v(text.v_align);
+            text.v_align = text.v_align.flipped();
         } else {
-            text.h_align = flip_h(text.h_align);
+            text.h_align = text.h_align.flipped();
         }
     }
     normalize_justification(text, true);
@@ -162,7 +162,7 @@ fn mirror_text_box(text_box: &mut TextBox, left_right: bool) {
         text_box.end.y = -text_box.end.y;
     }
     if horizontal == left_right {
-        text_box.text.h_align = flip_h(text_box.text.h_align);
+        text_box.text.h_align = text_box.text.h_align.flipped();
     }
 }
 

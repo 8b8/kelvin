@@ -9,7 +9,7 @@ use kelvin_engine::geom::trigo::{get_rotated, rotate_point_around};
 use kelvin_engine::geom::{V2, V2D};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::bounding_box::spin_rotate;
-use kelvin_engine::sch::common::{EdaText, HAlign, VAlign};
+use kelvin_engine::sch::common::EdaText;
 use kelvin_engine::sch::field::{Field, FieldId};
 use kelvin_engine::sch::format::mils_to_iu;
 use kelvin_engine::sch::label::{spin_style, Label, LabelKind, LabelShape, SpinStyle};
@@ -31,16 +31,8 @@ pub fn text_item(text: &EdaText, shown: String) -> TextItem {
         draw_pos: text.pos,
         attributes: TextAttributes {
             font_name: text.font.clone(),
-            halign: match text.h_align {
-                HAlign::Left => font::HAlign::Left,
-                HAlign::Center => font::HAlign::Center,
-                HAlign::Right => font::HAlign::Right,
-            },
-            valign: match text.v_align {
-                VAlign::Top => font::VAlign::Top,
-                VAlign::Center => font::VAlign::Center,
-                VAlign::Bottom => font::VAlign::Bottom,
-            },
+            halign: text.h_align,
+            valign: text.v_align,
             angle: Angle::from_degrees(text.angle),
             line_spacing: text.line_spacing,
             stroke_width: text.thickness,

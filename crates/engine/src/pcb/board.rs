@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use crate::drawing_sheet::{PageInfo, TitleBlock};
 use crate::kiid::Kiid;
 
 use super::board_pieces::is_piece_item;
@@ -14,7 +15,6 @@ use super::item::Drawing;
 use super::layer::{LayerType, Lset, PcbLayerId, *};
 use super::lexer::{Lexer, PcbError, Result, Tok};
 use super::out::{iu, quote, Out};
-use super::page::{PageInfo, TitleBlock};
 use super::parser::{Keyword, Parser};
 use super::plot::PlotParams;
 use super::point::{cmp_points, Point};

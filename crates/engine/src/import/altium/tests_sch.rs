@@ -12,7 +12,7 @@ use super::sch_helpers::{adjust_text_for_symbol_orientation, set_text_positionin
 use super::sch_lib::enumerate_symbol_lib;
 use super::sch_post::{altium_derive_sheet_name, altium_wrap_bus_label, resolve_sheet_file_name};
 use crate::import::common::wx_log::WxLog;
-use crate::sch::common::{EdaText, HAlign, flip_h, flip_v};
+use crate::sch::common::{EdaText, HAlign};
 use crate::sch::connectivity::connection::parse_bus_group;
 use crate::sch::format::mils_to_iu;
 use crate::sch::items::LineLayer;
@@ -124,9 +124,9 @@ fn simulate_render_transform(text: &mut EdaText, altium_orientation: i32, mirror
     }
     if mirrored {
         if text.angle == 0.0 {
-            text.h_align = flip_h(text.h_align);
+            text.h_align = text.h_align.flipped();
         } else {
-            text.v_align = flip_v(text.v_align);
+            text.v_align = text.v_align.flipped();
         }
     }
 }

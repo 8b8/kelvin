@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::import::common::imported_schematic::imported_schematic;
-use crate::drawing_sheet::{PageInfo as DrawingPageInfo, PageSizeType};
+use crate::drawing_sheet::{PageInfo, PageSizeType};
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::sch::annotate::set_ref;
@@ -15,7 +15,7 @@ use crate::sch::format::{ki_round, mils_to_iu};
 use crate::sch::hierarchy::{LoadedScreen, Schematic};
 use crate::sch::label::{set_spin_style, Label, LabelKind, SpinStyle};
 use crate::sch::lib_symbol::{LibItem, LibSymbol, PowerKind};
-use crate::sch::screen::{PageInfo, PageType, SchItem, Screen};
+use crate::sch::screen::{SchItem, Screen};
 use crate::sch::sheet::SheetInstance;
 use crate::sch::symbol::{
     Symbol, SYM_MIRROR_X, SYM_MIRROR_Y, SYM_ORIENT_0, SYM_ORIENT_180, SYM_ORIENT_270, SYM_ORIENT_90,
@@ -90,10 +90,9 @@ fn pads_page_info(name: &str) -> (PageInfo, i32) {
     } else {
         PageSizeType::from_name(name).unwrap_or(PageSizeType::A3)
     };
-    let page = DrawingPageInfo::standard(page_type, false);
-    let kind = PageType::parse(page.type_as_string()).unwrap_or(PageType::A3);
+    let page = PageInfo::standard(page_type, false);
     let height_iu = (page.height_mils * crate::sch::format::IU_PER_MILS) as i32;
-    (PageInfo { kind, width_mils: page.width_mils, height_mils: page.height_mils, portrait: page.portrait }, height_iu)
+    (page, height_iu)
 }
 
 pub(super) struct Loader<'a> {

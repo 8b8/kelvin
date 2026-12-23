@@ -5,7 +5,6 @@
 use crate::geom::V2;
 use crate::geom::shape::FlipDirection;
 use crate::kiid::Kiid;
-use crate::sch::common::{flip_h, flip_v};
 use crate::sch::lib_symbol::{LibItem, LibSymbol};
 use crate::sch::symbol_editor::pins::{self, PushedProperty};
 
@@ -207,8 +206,8 @@ fn lib_item_mirror(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         ([], [index]) => {
             let text = &mut edit.symbol.fields[*index].text;
             match direction {
-                FlipDirection::TopBottom => text.v_align = flip_v(text.v_align),
-                FlipDirection::LeftRight => text.h_align = flip_h(text.h_align),
+                FlipDirection::TopBottom => text.v_align = text.v_align.flipped(),
+                FlipDirection::LeftRight => text.h_align = text.h_align.flipped(),
             }
         }
         _ => {

@@ -36,7 +36,7 @@ pub enum FillType {
     CrossHatch,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LineStyle {
     Default = -1,
     Solid = 0,
@@ -56,6 +56,33 @@ impl LineStyle {
             LineStyle::Solid => "solid",
             LineStyle::Default => "default",
         }
+    }
+
+    pub fn from_token(token: &str) -> Option<LineStyle> {
+        Some(match token {
+            "dash" => LineStyle::Dash,
+            "dot" => LineStyle::Dot,
+            "dash_dot" => LineStyle::DashDot,
+            "dash_dot_dot" => LineStyle::DashDotDot,
+            "solid" => LineStyle::Solid,
+            "default" => LineStyle::Default,
+            _ => return None,
+        })
+    }
+
+    pub fn from_value(value: i64) -> LineStyle {
+        match value {
+            0 => LineStyle::Solid,
+            1 => LineStyle::Dash,
+            2 => LineStyle::Dot,
+            3 => LineStyle::DashDot,
+            4 => LineStyle::DashDotDot,
+            _ => LineStyle::Default,
+        }
+    }
+
+    pub fn or_solid(self) -> LineStyle {
+        if self == LineStyle::Default { LineStyle::Solid } else { self }
     }
 }
 
@@ -110,15 +137,8 @@ impl Parser<'_> {
                 self.need_right()?;
             } else if self.is("type") {
                 self.next()?;
-                stroke.style = match self.lx.text() {
-                    "dash" => LineStyle::Dash,
-                    "dot" => LineStyle::Dot,
-                    "dash_dot" => LineStyle::DashDot,
-                    "dash_dot_dot" => LineStyle::DashDotDot,
-                    "solid" => LineStyle::Solid,
-                    "default" => LineStyle::Default,
-                    _ => return Err(self.lx.expecting("solid, dash, dash_dot, dash_dot_dot, dot or default")),
-                };
+                let style = LineStyle::from_token(self.lx.text());
+                stroke.style = style.ok_or_else(|| self.lx.expecting("solid, dash, dash_dot, dash_dot_dot, dot or default"))?;
                 self.need_right()?;
             } else if self.is("color") {
                 let component = |p: &mut Parser, what: &str| -> Result<i32> {

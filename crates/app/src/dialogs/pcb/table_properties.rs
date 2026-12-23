@@ -4,7 +4,6 @@ use kelvin_engine::core::{ArgDef, ArgKind};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::layer::LayerType;
-use kelvin_engine::pcb::shape::LineStyle;
 use kelvin_engine::pcb::text_cross_refs::convert_kiids_to_cross_references;
 use serde_json::json;
 
@@ -49,13 +48,6 @@ pub fn syntax_help(s: &mut State) {
     s.open_syntax_help(crate::syntax_help::Document::PcbText);
 }
 
-fn style_token(style: LineStyle) -> &'static str {
-    match style {
-        LineStyle::Default | LineStyle::Solid => "solid",
-        other => other.token(),
-    }
-}
-
 fn load(s: &State, form: &mut Form) {
     let Some(engine) = s.engine.as_ref() else { return };
     let board = if s.ui.view == crate::shell::View::Footprint { s.footprint_editor.board.as_ref() } else { engine.design().board.as_ref().map(|(_, board)| &**board) };
@@ -83,8 +75,8 @@ fn load(s: &State, form: &mut Form) {
     if table.separators_stroke.width >= 0 {
         form.fill_length("separators_width", i64::from(table.separators_stroke.width));
     }
-    form.choose("border_style", style_token(table.border_stroke.style));
-    form.choose("separators_style", style_token(table.separators_stroke.style));
+    form.choose("border_style", table.border_stroke.style.or_solid().token());
+    form.choose("separators_style", table.separators_stroke.style.or_solid().token());
     let back = table.layer.is_back() || board.layer_type(table.layer) == LayerType::Back;
     form.table = Some(Box::new(TableDraft::new(table, back, |text| convert_kiids_to_cross_references(board, text))));
 }

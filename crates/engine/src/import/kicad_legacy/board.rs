@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use crate::drawing_sheet::{PageInfo, PageSizeType, TitleBlock};
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -11,8 +12,6 @@ use crate::pcb::layer::*;
 use crate::pcb::net_settings::NetSettings;
 use crate::pcb::netclass::{NetClass, DEFAULT};
 use crate::pcb::overbar::convert_to_new_overbar_notation;
-use crate::pcb::page::{PageInfo, PageSizeType};
-use crate::pcb::page::TitleBlock;
 use crate::pcb::parser::Parser;
 use crate::pcb::shape::{FillType, LineStyle, Shape, ShapeType, Stroke};
 use crate::pcb::text::{HAlign, Text, VAlign};

@@ -3,7 +3,6 @@
 use kelvin_engine::core::sch_properties::convert_kiids_to_refs;
 use kelvin_engine::core::{ArgDef, ArgKind};
 use kelvin_engine::kiid::Kiid;
-use kelvin_engine::sch::common::LineStyle;
 use kelvin_engine::sch::items::Table;
 use kelvin_engine::sch::screen::SchItem;
 use serde_json::json;
@@ -51,16 +50,6 @@ pub static TABLE_PROPERTIES: Dialog = Dialog {
     ..Dialog::PLAIN
 };
 
-fn style_token(style: LineStyle) -> &'static str {
-    match style {
-        LineStyle::Default | LineStyle::Solid => "solid",
-        LineStyle::Dash => "dash",
-        LineStyle::Dot => "dot",
-        LineStyle::DashDot => "dash_dot",
-        LineStyle::DashDotDot => "dash_dot_dot",
-    }
-}
-
 fn table_of_cell(s: &State, cell: Kiid) -> Option<&Table> {
     s.engine.as_ref()?.design().schematic().screens.iter().flat_map(|loaded| loaded.screen.items.iter()).find_map(|item| match item {
         SchItem::Table(table) if table.cells.iter().any(|candidate| candidate.uuid == cell) => Some(table),
@@ -82,8 +71,8 @@ fn load(s: &State, form: &mut Form) {
     if table.separators_stroke.width >= 0 {
         form.fill_length("separators_width", i64::from(table.separators_stroke.width));
     }
-    form.choose("border_style", style_token(table.border_stroke.style));
-    form.choose("separators_style", style_token(table.separators_stroke.style));
+    form.choose("border_style", table.border_stroke.style.or_solid().token());
+    form.choose("separators_style", table.separators_stroke.style.or_solid().token());
     form.fill("border_color", &color_text(table.border_stroke.color));
     form.fill("separators_color", &color_text(table.separators_stroke.color));
     let design = engine.design();
