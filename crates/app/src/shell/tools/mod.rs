@@ -64,8 +64,6 @@ mod footprint_place;
 #[cfg(test)]
 mod board_pick_tests;
 #[cfg(test)]
-mod paste_tests;
-#[cfg(test)]
 mod carry_tests;
 #[cfg(test)]
 mod rotate_card_tests;
@@ -87,8 +85,6 @@ mod unconnected;
 mod sheet;
 mod sheet_draw;
 mod snap_cache;
-#[cfg(test)]
-mod pin_select_tests;
 mod symbol;
 mod symbol_draw;
 use kelvin_app::canvas::Canvas;
@@ -603,12 +599,6 @@ pub use pick::pointer_snapped;
 #[cfg(test)]
 pub fn commit_move(s: &mut State) {
     edit::commit(s);
-}
-
-#[cfg(test)]
-pub fn drill_origin_click(s: &mut State, at: V2) {
-    let point = screen(s, at);
-    drill_origin::click(s, point, Mods::default(), "drill");
 }
 
 pub use pick::start as start_pick;

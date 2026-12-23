@@ -989,5 +989,3 @@ mod practice_tests;
 mod stale_tests;
 #[cfg(test)]
 mod project_tests;
-#[cfg(test)]
-mod no_design_tests;

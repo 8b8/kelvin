@@ -221,11 +221,6 @@ fn script_command(path: &Path) -> String {
 }
 
 impl State {
-    #[cfg(test)]
-    pub fn netlist_exporters(&self) -> Vec<(String, String)> {
-        exporters(self)
-    }
-
     fn netlist_store_exporters(&mut self, list: &[(String, String)]) {
         self.ui.eeschema.netlist_plugins = Value::Array(list.iter().map(|(name, command)| json!({ "name": name, "path": "", "command": command })).collect());
         save_app_settings(new_eeschema_settings, &self.ui.eeschema);

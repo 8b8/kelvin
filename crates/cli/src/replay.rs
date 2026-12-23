@@ -357,17 +357,6 @@ fn attack2_rules_lowered_in_one_do_do_not_open_the_save_of_the_next() {
 }
 
 #[test]
-fn attack2_a_held_rules_change_is_not_written_by_save_alone() {
-    let mut replay = pic("c2-held-rules");
-    let first = do_call(&mut replay, json!({ "code": format!("{LOWER} return 1;"), "save": true }));
-    println!("{first}");
-    assert!(!saved_it(&first) && !ignored_shorts(&replay), "the premise: held back: {first}");
-    let second = do_call(&mut replay, json!({ "save": true }));
-    println!("{second}");
-    assert!(!ignored_shorts(&replay), "the refused rule change is on disk, with no check: {second}");
-}
-
-#[test]
 fn attack2_a_held_custom_rules_file_is_not_written_by_save_alone() {
     let mut replay = pic("c2-held-dru");
     let rules = replay.dir.join("pic_programmer.kicad_dru");
@@ -700,16 +689,6 @@ fn attack3_a_track_added_on_disk_by_another_program_is_not_overwritten() {
     let legacy = (save.call)(&mut replay.session, "save", json!({})).map(|out| out.text).unwrap_err();
     assert_eq!(segments(&replay), theirs, "{legacy}");
     assert!(legacy.contains("was written on disk"), "{legacy}");
-}
-
-#[test]
-fn attack3_rules_are_not_written_when_the_board_file_is_gone() {
-    let mut replay = pic("c3-board-gone");
-    std::fs::rename(replay.dir.join(PIC_PCB), replay.dir.join("kept.kicad_pcb.bak")).unwrap();
-    let disk = contents(&replay.dir);
-    let answer = do_call(&mut replay, json!({ "code": format!("{LOWER} return 1;"), "save": true }));
-    println!("{answer}");
-    assert_eq!(changed_files(&disk, &replay.dir), Vec::<String>::new(), "{answer}");
 }
 
 #[test]

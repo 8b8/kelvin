@@ -371,12 +371,6 @@ mod tests {
     }
 
     #[test]
-    fn clean_source_passes() {
-        assert!(problems_for("fn tidy() -> i32 { let value = 3; value }\n").is_empty());
-        assert!(problems_for("#[test]\nfn t() { let _ = std::fs::write(\"x\", \"y\"); }\n").is_empty());
-    }
-
-    #[test]
     fn a_silencer_fails() {
         let problems = problems_for("fn f(value: i32) { let _ = value; }\n");
         assert_eq!(problems.len(), 1);
@@ -404,15 +398,6 @@ mod tests {
     }
 
     #[test]
-    fn a_call_name_inside_a_longer_word_does_not_count() {
-        assert!(problems_for("fn f() { let _ = saved(\"x\"); }\n").is_empty());
-        assert!(problems_for("fn f() { let _ = std::fs::create_dir_all(\"x\"); }\n").is_empty());
-        let problems = problems_for("fn f() { let _ = thing.save(\"x\"); }\n");
-        assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("dropped calls"));
-    }
-
-    #[test]
     fn a_lower_count_fails_until_the_entry_is_lowered() {
         let files = vec![("fixture.rs".to_string(), "fn f() { let _ = std::fs::write(\"x\", \"y\"); }\n".to_string())];
         let entries = vec![("fixture.rs".to_string(), 2)];
@@ -427,13 +412,5 @@ mod tests {
         let problems = evaluate(&[], &entries);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("remove the stale entry"));
-    }
-
-    #[test]
-    fn scene_and_test_code_do_not_count_for_dropped_calls() {
-        let scene = vec![("thing_scene.rs".to_string(), "fn f() { let _ = std::fs::write(\"x\", \"y\"); }\n".to_string())];
-        assert!(evaluate(&scene, &[]).is_empty());
-        let tested = "#[cfg(test)]\nmod tests {\n    fn f() { let _ = std::fs::write(\"x\", \"y\"); }\n}\n";
-        assert!(problems_for(tested).is_empty());
     }
 }

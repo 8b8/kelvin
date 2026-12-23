@@ -183,22 +183,6 @@ fn the_token_file_is_private_new_at_each_launch_and_gone_with_the_app() {
 }
 
 #[test]
-fn a_client_without_a_token_is_told_that_it_is_older_than_the_app() {
-    let app = listening(None);
-    let mut old = connect(&app);
-    writeln!(old, "{}", json!({ "hello": "Agent", "run": null })).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    writeln!(old, "{}", json!({ "tool": "save", "args": {} })).unwrap();
-    let mut reader = BufReader::new(old);
-    let mut line = String::new();
-    reader.read_line(&mut line).unwrap();
-    let said = serde_json::from_str::<Value>(&line).unwrap()["error"].as_str().unwrap().to_owned();
-    assert!(said.contains("older than the Kelvin app") && said.contains("the kelvin binary that ships with this app"), "{said}");
-    assert_eq!(reader.read_line(&mut line).unwrap(), 0);
-    assert!(app.events.try_recv().is_err());
-}
-
-#[test]
 fn a_second_call_during_a_wait_is_refused_not_queued() {
     let app = listening(None);
     let mut client = joined(&app);

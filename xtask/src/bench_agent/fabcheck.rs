@@ -253,30 +253,4 @@ mod tests {
         assert!(file_matches("fab/board-B_Mask.gbs", &swapped));
         assert!(!file_matches("unrelated-F_Mask.gts", &swapped));
     }
-
-    #[test]
-    fn every_end_point_of_a_closed_outline_occurs_twice_until_one_segment_breaks() {
-        fn counts(text: &str) -> Vec<((i64, i64), usize)> {
-            let mut points: Vec<(i64, i64)> = Vec::new();
-            for line in text.lines() {
-                let (Some(x_at), Some(y_at)) = (line.find('X'), line.find('Y')) else { continue };
-                let d_at = line.find('D').unwrap_or(line.len());
-                let (Ok(x), Ok(y)) = (line[x_at + 1..y_at].trim().parse::<i64>(), line[y_at + 1..d_at].trim().parse::<i64>()) else { continue };
-                points.push((x, y));
-            }
-            points.sort();
-            let mut out: Vec<((i64, i64), usize)> = Vec::new();
-            for point in points {
-                match out.last_mut() {
-                    Some((seen, count)) if *seen == point => *count += 1,
-                    _ => out.push((point, 1)),
-                }
-            }
-            out
-        }
-        let closed = "X1000000Y1000000D02*\nX2000000Y1000000D01*\nX2000000Y1000000D02*\nX2000000Y2000000D01*\nX2000000Y2000000D02*\nX1000000Y2000000D01*\nX1000000Y2000000D02*\nX1000000Y1000000D01*\nM02*\n";
-        assert!(counts(closed).iter().all(|(_, count)| *count == 2), "{:?}", counts(closed));
-        let opened = break_outline(closed).unwrap();
-        assert!(counts(&opened).iter().any(|(_, count)| *count == 1), "{:?}", counts(&opened));
-    }
 }

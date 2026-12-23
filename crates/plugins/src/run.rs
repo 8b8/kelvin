@@ -237,11 +237,6 @@ impl Session {
     }
 
     #[cfg(test)]
-    pub(crate) fn pdfs_read(&self) -> usize {
-        self.state.datasheets.pages.len()
-    }
-
-    #[cfg(test)]
     pub(crate) fn set_fetch(&mut self, fetch: check::Fetch) {
         self.state.datasheets.fetch = fetch;
     }
@@ -671,7 +666,6 @@ mod refill_tests {
 #[cfg(test)]
 mod build_rollback_tests {
     use kelvin_engine::core::Engine;
-    
 
     use super::{Mode, Outcome, Script, run};
 

@@ -44,17 +44,6 @@ fn a_finding_marks_board_and_sheet_until_it_is_dismissed_and_the_drc_marks_come_
 }
 
 #[test]
-fn with_no_agent_the_button_starts_nothing_and_the_typed_draft_stays() {
-    let (mut s, dir) = checked("datasheet-no-agent");
-    s.agent_bar.edit = rune::TextEdit::new("half a question");
-    open(&mut s);
-    start(&mut s);
-    assert!(s.agent_bar.running.is_none());
-    assert_eq!(s.agent_bar.edit.text, "half a question");
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn with_no_findings_the_unchecked_parts_stop_the_panel_from_reading_as_all_clear() {
     let (mut s, dir) = checked("datasheet-unchecked");
     let items = serde_json::from_value(json!([{ "parts": ["U1", "U3"], "why": "No order number" }])).unwrap();

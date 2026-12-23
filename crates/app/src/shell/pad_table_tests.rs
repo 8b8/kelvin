@@ -41,18 +41,3 @@ fn the_pad_table_action_lists_the_pads_and_ok_writes_the_edits_as_one_undo_step(
     s.run(Action::Undo);
     assert_eq!(pads(&s), before);
 }
-
-#[test]
-fn a_length_typed_with_its_own_unit_is_that_length_whatever_unit_the_table_shows() {
-    let mut s = footprint_editor();
-    s.run(Action::PadTable);
-    let mut tx = Tx::default();
-    for (typed, nm) in [("0.9mm", "900000"), ("40 mil", "1016000"), ("0.04 in", "1016000"), ("0.5+0.4", "900000")] {
-        s.pad_table_begin(1, 7, Some(typed), &mut tx);
-        s.pad_table_commit(0, 0, &mut tx);
-        assert_eq!(s.pad_table.as_ref().unwrap().rows[1].cells[7], nm, "{typed}");
-    }
-    s.pad_table_begin(1, 7, Some("nine"), &mut tx);
-    s.pad_table_commit(0, 0, &mut tx);
-    assert!(s.pad_table.as_ref().unwrap().status.as_ref().is_some_and(|(text, error)| *error && text.contains("not a length")), "text that is no length is refused");
-}

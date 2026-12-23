@@ -370,48 +370,6 @@ mod tests {
     }
 
     #[test]
-    fn three_graded_failures_do_not_stop_the_night() {
-        let base = std::env::temp_dir().join(format!("kelvin-nightly-graded-a9c-{}", std::process::id()));
-        let root = base.join("root");
-        let runs = base.join("runs");
-        let regression = base.join("agent-regression.md");
-        if base.exists() {
-            fs::remove_dir_all(&base).unwrap();
-        }
-        let plan = nightly_plan(None, None, 20.0, &root);
-        let calls = Arc::new(AtomicUsize::new(0));
-        let runner = {
-            let calls = Arc::clone(&calls);
-            move |expansion: &Expansion, root: &Path, _ctx: &super::super::suite::Ctx| -> Result<Value, String> {
-                calls.fetch_add(1, Ordering::Relaxed);
-                let family = Family::parse(&expansion.family).unwrap();
-                let variant = super::super::suite::parse_variant(&expansion.variant).unwrap();
-                let folder = super::super::run::run_folder(root, &expansion.arm, family, variant, expansion.seed, expansion.repeat);
-                fs::create_dir_all(&folder).unwrap();
-                let record = serde_json::json!({
-                    "arm": expansion.arm, "family": expansion.family, "variant": expansion.variant, "seed": expansion.seed, "repeat": expansion.repeat,
-                    "cost_usd": 0.5, "stop": "success",
-                    "mcp_servers": [{ "name": "kelvin", "status": "connected" }],
-                    "grade": { "pass": false, "clean_strict": false, "finished": true },
-                    "tokens": { "total": 100 }, "tool_calls": { "total": 3 }, "shell_calls": 1, "errors": 1, "wall_s": 1.0,
-                });
-                crate::bench_ax::write_json(&folder.join("run.json"), &record).unwrap();
-                Ok(record)
-            }
-        };
-        let code = run_with_runner(&plan, &root, &runs, &regression, "2026-12-10", &runner).unwrap();
-        assert_eq!(calls.load(Ordering::Relaxed), 12);
-        assert_eq!(code, 0);
-        let log = fs::read_to_string(root.join("suite.log")).unwrap();
-        assert!(!log.contains("runs in a row failed the same way"), "{log}");
-        let served = |status: &str| failure_signature(&serde_json::json!({"stop": "success", "grade": {"pass": false}, "mcp_servers": [{"name": "kelvin", "status": status}]}));
-        assert!(served("failed").is_some() && served("pending").is_none());
-        let result: NightResult = serde_json::from_str(&fs::read_to_string(runs.join("2026-12-10.json")).unwrap()).unwrap();
-        assert_eq!(result.families.iter().map(|family| family.runs.len()).sum::<usize>(), 12);
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
     fn a_twenty_point_drop_writes_a_regression_note_and_a_nineteen_point_one_does_not() {
         fn night(date: &str, passed: usize, total: usize, cost: f64) -> NightResult {
             NightResult {

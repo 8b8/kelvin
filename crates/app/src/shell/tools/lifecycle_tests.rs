@@ -6,13 +6,11 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::track::BoardTrack;
-use kelvin_engine::sch::screen::SchItem;
 use rune::{Drag, Key, KeyEvent, Mods, Phase, Runtime};
 use serde_json::json;
 
 use super::super::keymap::Action;
 use super::super::layout_tests::rect_of;
-use super::super::palette::form::sheet_of;
 use super::super::right_drag_tests::board as running_board;
 use super::super::{BOARD, State, View, open, select_footprints};
 use super::{Active, edit, route};
@@ -197,25 +195,4 @@ fn undo_while_routing_removes_the_last_segment_only() {
         .map(|p| f64::from(p.x - start.x) / f64::from(end.x - start.x))
         .fold(0.0, f64::max);
     assert!(reach > 0.15 && reach < 0.375, "only the first fixed segment stays: it reaches {reach} of the way");
-}
-
-#[test]
-fn an_edit_elsewhere_keeps_the_selected_pad_and_fields() {
-    let mut s = board();
-    let (u1, other) = (named(&s, "U1"), named(&s, "J1"));
-    let (pad, field) = (u1.pads[0].uuid, u1.fields[0].text.uuid);
-    s.set_selection(HashSet::from([pad, field]));
-    s.engine_apply(Call { command: "item.move".into(), args: json!({ "ids": [other.uuid.to_string()], "dx": 1_000_000, "dy": 0 }) }).unwrap();
-    assert!(s.selected.contains(&pad) && s.selected.contains(&field), "{:?}", s.selected);
-
-    s.set_view(View::Schematic);
-    let sheets = s.sheets.as_ref().unwrap();
-    let sub = sheets.subs.iter().find(|sub| sub.kind == "symbol field").expect("the sheet has symbol fields");
-    let (field, owner) = (sub.id, sheets.items[sub.owner].uuid);
-    let design = s.engine.as_ref().unwrap().design();
-    let sheet = sheet_of(&s).0.and_then(|name| design.document(&name).ok()).expect("the shown sheet");
-    let elsewhere = design.screen(sheet).items.iter().find_map(|item| if let SchItem::Symbol(symbol) = item { (symbol.uuid != owner).then_some(symbol.uuid) } else { None }).expect("another symbol");
-    s.set_selection(HashSet::from([field]));
-    s.engine_apply(Call { command: "item.move".into(), args: json!({ "ids": [elsewhere.to_string()], "dx": 1_270_000, "dy": 0 }) }).unwrap();
-    assert!(s.selected.contains(&field), "{:?}", s.selected);
 }

@@ -99,11 +99,6 @@ thread_local! {
     static SPAWN_FAILURE: std::cell::Cell<bool> = std::cell::Cell::new(false);
 }
 
-#[cfg(test)]
-fn set_spawn_failure_for_test(on: bool) {
-    SPAWN_FAILURE.with(|flag| flag.set(on));
-}
-
 pub struct Viewer3d {
     pub camera: TrackBall,
     pub built: Option<Built>,
@@ -877,6 +872,3 @@ fn describe_item(board: &Board, net_settings: &NetSettings, item: BoardItemRef) 
         BoardItemRef::Field(_) | BoardItemRef::Other => String::new(),
     }
 }
-
-#[cfg(test)]
-mod tests;

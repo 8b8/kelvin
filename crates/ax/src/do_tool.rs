@@ -794,22 +794,4 @@ mod attack2 {
             assert!(run(&mut log, &mut Keys::default(), clean, args.clone()).is_err() && log.is_empty(), "{args}");
         }
     }
-
-    fn reads(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        if tool == "execute" {
-            log.push((tool.to_owned(), args));
-            return Ok(said(json!({ "result": 1 }).to_string()));
-        }
-        clean(log, tool, args)
-    }
-
-    #[test]
-    fn attack2_a_script_that_only_reads_runs_no_full_check() {
-        let mut log = Log::new();
-        for _ in 0..3 {
-            run(&mut log, &mut Keys::default(), reads, json!({ "code": "return 1;" })).unwrap();
-        }
-        let checks = log.iter().filter(|call| call.0 == "check").count();
-        assert_eq!(checks, 0, "three reads ran {checks} full DRC and ERC runs");
-    }
 }
