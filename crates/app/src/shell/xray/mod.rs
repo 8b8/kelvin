@@ -45,6 +45,8 @@ type ChipSolving = Receiver<Result<Arc<Picture>, Failure>>;
 const DIM_TO: f32 = 0.24;
 const NEAR_IU: i32 = 2_000_000;
 const LAYOUT_FRAMES: u8 = 2;
+const PATH_SHARE: f64 = 1.2;
+const PATH_KEEP: f64 = 1.25;
 
 #[derive(Clone, Copy)]
 enum Want {
@@ -534,7 +536,11 @@ impl State {
             return false;
         };
         self.xray.frame = None;
-        self.go_to(V2::new(left, top), V2::new(right, bottom), true);
+        let (share, keep) = match want {
+            Want::Path => (PATH_SHARE, PATH_KEEP),
+            Want::Area(_) => (super::stage::GO_TO_SHARE, super::stage::GO_TO_KEEP),
+        };
+        self.frame_on(V2::new(left, top), V2::new(right, bottom), share, keep, true);
         true
     }
 

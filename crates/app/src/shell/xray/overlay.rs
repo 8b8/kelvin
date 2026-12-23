@@ -5,7 +5,7 @@ use super::super::{BOARD, State, View};
 use super::paint::ramp_at;
 use super::picture::{Unit, rounded};
 use super::results::piece_place;
-use super::solve::pieces_of;
+use super::solve::{Base, drop_of, pieces_of};
 use super::supply::Candidate;
 use crate::theme::{radius, space, step, text as ty};
 
@@ -13,6 +13,17 @@ const TAG_W: f32 = 240.0;
 const MARK: f32 = 18.0;
 const READ_LIFT: f32 = 34.0;
 const MOST_TAGS: usize = 6;
+const NEARLY_ALL: f64 = 0.95;
+const MARKS_APART_IU: f64 = 4e6;
+
+fn apart(a: [i32; 2], b: [i32; 2]) -> f64 {
+    (f64::from(a[0]) - f64::from(b[0])).hypot(f64::from(a[1]) - f64::from(b[1]))
+}
+
+fn total_of(base: &Base, index: usize) -> f64 {
+    let Some(route) = base.report.paths.get(index) else { return 0.0 };
+    if base.report.measured { drop_of(&base.report, route) * 1e3 } else { route.ohms }
+}
 
 fn on_screen(s: &State, at: [f64; 2]) -> Option<[f32; 2]> {
     let canvas = &s.canvases[BOARD];
@@ -109,7 +120,7 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
         if let Some(piece) = pieces_of(base, s.xray.selected).into_iter().next() {
             let at = match (&piece.part, piece.ends) {
                 (Some(part), _) if *part != route.part => s.part_bounds(part).map(|[left, top, right, bottom]| [(left + right) / 2, (top + bottom) / 2]),
-                (None, Some([from, _])) => Some(from),
+                (None, Some([from, _])) if piece.amount < total_of(base, s.xray.selected) * NEARLY_ALL && [s.supply_place(), s.chip_place()].into_iter().flatten().all(|end| apart(end, from) > MARKS_APART_IU) => Some(from),
                 _ => None,
             };
             if let Some(at) = at {
