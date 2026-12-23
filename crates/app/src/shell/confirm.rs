@@ -644,7 +644,7 @@ fn list_view(s: &State, list: &List) -> El {
     let tools = marks.map(|marks| {
         let selected = marks.iter().filter(|marked| **marked).count();
         let pill = |key: &'static str, label: &'static str, on: bool| Button::new(s.tr(label).to_owned()).variant(ButtonVariant::Ghost).on_press(move |s: &mut State| mark_rows(s, None, on)).build(&kit).key(key);
-        row().gap(8.0).items_center().child(pill("confirm-mark-all", "Select All", true)).child(pill("confirm-mark-none", "Select None", false)).child(spacer()).child(text(format!("{selected} selected")).font(ty::LABEL).color(c.ink_muted))
+        row().gap(8.0).items_center().child(pill("confirm-mark-all", "Select All", true)).child(pill("confirm-mark-none", "Select None", false)).child(spacer()).child(text(format!("{selected} selected")).font(ty::LABEL).color(c.ink))
     });
     col().gap(8.0).w_full().children(list.filter_shown.then_some(filter)).children(tools).child(if marks.is_some() || list.headers.is_empty() { el() } else { header }).child(body)
 }

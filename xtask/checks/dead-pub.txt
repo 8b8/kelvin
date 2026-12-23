@@ -4,10 +4,6 @@ crates/api/src/plugin/mod.rs::set_offline	no caller outside test code today; kep
 crates/api/src/server.rs::request_bytes	no caller outside test code today; kept (the checks lane removes no code)
 crates/api/src/server.rs::response_message	no caller outside test code today; kept (the checks lane removes no code)
 crates/api/src/server.rs::response_status_code	no caller outside test code today; kept (the checks lane removes no code)
-crates/app/src/shell/checks/inspect.rs::toggle_visual_ab	kept unwired port: KiCad checks inspect toggle, no caller yet
-crates/app/src/shell/confirm.rs::display_info_message	kept unwired port: KiCad confirm.cpp dialog helper, no caller yet
-crates/app/src/shell/confirm.rs::last_unsaved_changes_response	kept unwired port: KiCad confirm.cpp dialog helper, no caller yet
-crates/app/src/shell/kicad_menu_source.rs::class_menu	no caller outside test code today; kept (the checks lane removes no code)
 crates/app/src/shell/plugins/watch.rs::allow_dead_code	1	the attribute covers scans(), kept for the plugin watch diagnostics
 crates/app/src/shell/send_input.rs::close_explorer_windows	desktop-session test driver helper, used by the ignored interactive tests
 crates/app/src/shell/send_input.rs::close_windows_titled_containing	desktop-session test driver helper, used by the ignored interactive tests

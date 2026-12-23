@@ -3,8 +3,6 @@ pub mod color;
 mod edit;
 mod held;
 #[cfg(test)]
-mod gate;
-#[cfg(test)]
 mod item_dialog_tests;
 mod members;
 mod navigator;

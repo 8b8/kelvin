@@ -154,12 +154,9 @@ shell/import_board.rs	file	1
 shell/import_board.rs	whole design	1
 shell/import_sheet.rs	file	2
 shell/import_sheet.rs	whole design	1
-shell/inspector/gate.rs	whole design	1
 shell/job_run.rs	file	1
 shell/keymap/manual.rs	file	2
 shell/kicad_action.rs	whole design	2
-shell/kicad_menu_source.rs	file	1
-shell/kicad_source.rs	file	1
 shell/kiway.rs	whole design	5
 shell/language.rs	settings	1
 shell/layers_panel/appearance.rs	file	1
@@ -191,7 +188,7 @@ shell/palette/form_import.rs	file	1
 shell/palette/hotkeys.rs	file	1
 shell/palette/report/gh.rs	process	1
 shell/pcb/jobs.rs	wait	1
-shell/pcb/tables.rs	wait	5
+shell/pcb/tables.rs	wait	4
 shell/plot.rs	file	4
 shell/plot.rs	settings	1
 shell/plot_board.rs	whole design	2

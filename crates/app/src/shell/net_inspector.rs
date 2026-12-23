@@ -175,14 +175,6 @@ impl NetInspector {
         self.lines.len()
     }
 
-    #[cfg(test)]
-    pub fn line_net(&self, line: usize) -> Option<&NetRow> {
-        match self.lines.get(line)? {
-            Line::Net(at) => self.rows.get(*at),
-            Line::Group(_) => None,
-        }
-    }
-
 }
 
 fn read_rows(reply: &Value, delay: bool) -> Vec<NetRow> {

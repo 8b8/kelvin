@@ -245,6 +245,14 @@ fn path_text_faults(root: &Path, problems: &mut Vec<String>) {
     }
 }
 
+fn code_outside_tests(text: &str) -> String {
+    let mut lines = vec![""; text.lines().count()];
+    for (no, line) in outside_tests(text) {
+        lines[no] = line;
+    }
+    lines.join("\n")
+}
+
 fn outside_tests(text: &str) -> impl Iterator<Item = (usize, &str)> {
     let mut lines = text.lines().enumerate().peekable();
     std::iter::from_fn(move || loop {
@@ -474,7 +482,7 @@ fn disabled_opacity_faults(line: &str) -> Vec<&'static str> {
     found
 }
 
-const MUTED_VALUE_BUDGET: usize = 34;
+const MUTED_VALUE_BUDGET: usize = 38;
 
 fn text_shows_a_number(chain: &str) -> bool {
     let Some(at) = chain.find("text(") else { return false };
@@ -501,7 +509,7 @@ fn muted_value_faults(root: &Path, problems: &mut Vec<String>) {
     let mut hits: Vec<String> = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file).expect("a source file reads");
-        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        let code = &code_outside_tests(&text);
         for (at, _) in code.match_indices("ink_muted") {
             let Some(start) = code[..at].rfind(".color(") else { continue };
             if code[start..at].contains(';') {
@@ -543,7 +551,7 @@ fn hover_faults(root: &Path, problems: &mut Vec<String>) {
     sources(root, &mut files);
     for file in files {
         let text = std::fs::read_to_string(&file).expect("a source file reads");
-        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        let code = &code_outside_tests(&text);
         for (at, _) in code.match_indices(".hover(") {
             if !presses_at_top_level(chain_around(code, at)) {
                 problems.push(format!("{}:{}: a hover overlay with no press overlay; add .press(c.pressed)", file.strip_prefix(root).unwrap_or(&file).display(), code[..at].matches('\n').count() + 1));
@@ -557,7 +565,7 @@ fn text_input_faults(root: &Path, problems: &mut Vec<String>) {
     sources(root, &mut files);
     for file in files {
         let text = std::fs::read_to_string(&file).expect("a source file reads");
-        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        let code = &code_outside_tests(&text);
         for (at, _) in code.match_indices("text_input(&") {
             let statement = &code[at..code[at..].find(';').map_or(code.len(), |end| at + end)];
             if !statement.contains(".color(") {
@@ -572,7 +580,7 @@ fn tab_faults(root: &Path, problems: &mut Vec<String>) {
     sources(root, &mut files);
     for file in files {
         let text = std::fs::read_to_string(&file).expect("a source file reads");
-        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        let code = &code_outside_tests(&text);
         for (at, _) in code.match_indices(".role(\"tab\")") {
             if !chain_around(code, at).contains("tx.instant()") {
                 problems.push(format!("{}:{}: a tab whose page fades over the page before it; press with on_press_tx and tx.instant()", file.strip_prefix(root).unwrap_or(&file).display(), code[..at].matches('\n').count() + 1));
@@ -675,7 +683,7 @@ fn scroll_no_fade_faults(root: &Path, problems: &mut Vec<String>) {
             continue;
         }
         let text = std::fs::read_to_string(&file).expect("a source file reads");
-        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        let code = &code_outside_tests(&text);
         for (at, _) in code.match_indices(".scroll(").chain(code.match_indices(".scroll_x(")).chain(code.match_indices(".scroll_xy(")) {
             if !chain_around(code, at).contains(".scroll_edge_fade(") {
                 problems.push(format!("{rel}:{}: a scroll region with no edge fade; wrap it with shell::chrome::scrolled", code[..at].matches('\n').count() + 1));

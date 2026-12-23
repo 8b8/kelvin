@@ -57,10 +57,6 @@ pub(crate) fn signed_in_provider() -> RemoteProviderClient {
     }))
 }
 
-pub(crate) fn open_provider() -> RemoteProviderClient {
-    RemoteProviderClient::with_handler(Box::new(|request: &HttpRequest| answer(request, json!({ "type": "none" }))))
-}
-
 pub(crate) fn call_back(authorization_url: &str, query: &str) {
     let port: u16 = authorization_url.split("127.0.0.1%3A").nth(1).unwrap().split("%2F").next().unwrap().parse().unwrap();
     let state = authorization_url.split("&state=").nth(1).unwrap().split('&').next().unwrap().to_owned();

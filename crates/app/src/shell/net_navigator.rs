@@ -90,11 +90,6 @@ impl NetNavigator {
         nodes
     }
 
-    #[cfg(test)]
-    pub fn visible_leaf_node(&self, nth: usize) -> Option<usize> {
-        self.visible().iter().enumerate().filter(|(_, node)| matches!(node, Node::Leaf(..))).nth(nth).map(|(index, _)| index)
-    }
-
     fn leaves(&self) -> Vec<&Leaf> {
         self.nets.iter().flat_map(|net| net.sheets.iter().flat_map(|sheet| sheet.leaves.iter())).collect()
     }
@@ -327,7 +322,7 @@ fn header(s: &State, navigator: &NetNavigator) -> El {
         .gap(2.0)
         .items_center()
         .child(text("Net navigator").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(navigator.nets.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
+        .child(text(navigator.nets.len().to_string()).font(ty::FIGURE).color(c.ink).ml(6.0))
         .child(spacer())
         .child(
             icon_button(c, "net-navigator-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)

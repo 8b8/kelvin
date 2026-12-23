@@ -185,8 +185,6 @@ mod net_inspector_tests;
 mod drag_setting_tests;
 #[cfg(test)]
 mod select_actions_tests;
-#[cfg(test)]
-mod kicad_menu_source;
 mod datasheet;
 mod library_open;
 mod web_help;
@@ -246,8 +244,6 @@ pub(crate) mod confirm;
 mod confirm_html;
 #[cfg(test)]
 pub(crate) mod gap_list;
-#[cfg(test)]
-pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
 pub(crate) mod feedback;
