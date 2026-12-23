@@ -269,6 +269,10 @@ pub fn guess_setup_with(board: &Board, schematic: &Schematic, powers: &[Power]) 
     guess(board, schematic, powers)
 }
 
+fn without_markup(name: &str) -> String {
+    name.replace("_{", "").replace("^{", "").replace("~{", "").replace('}', "")
+}
+
 fn parts_of<'a>(board: &'a Board, schematic: &Schematic) -> Vec<Part<'a>> {
     board
         .footprints
@@ -282,7 +286,7 @@ fn parts_of<'a>(board: &'a Board, schematic: &Schematic) -> Vec<Part<'a>> {
                 .map(|pad| {
                     let key = (reference.clone(), pad.number.clone());
                     let or = |own: &str, other: &BTreeMap<(String, String), String>| if own.is_empty() { other.get(&key).cloned().unwrap_or_default() } else { own.to_string() };
-                    Pin { number: pad.number.clone(), net: pad.net, kind: or(&pad.pin_type, &schematic.pin_types), name: or(&pad.pin_function, &schematic.pin_names) }
+                    Pin { number: pad.number.clone(), net: pad.net, kind: or(&pad.pin_type, &schematic.pin_types), name: without_markup(&or(&pad.pin_function, &schematic.pin_names)) }
                 })
                 .collect();
             Part { footprint, reference, pins }
@@ -450,6 +454,9 @@ fn guess(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup
         let nets: BTreeSet<i32> = part.pins.iter().filter(|pin| pin.kind.starts_with("power_out") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
         for net in nets.into_iter().filter(|net| !given.contains(net)) {
             let named = group_volts(net).or_else(|| volts_in_value(part.footprint.value()));
+            if named.is_none() && total_is_none(&BTreeSet::from([group[&net]]), &draws, &group) {
+                continue;
+            }
             setup.supplies.push(Supply {
                 pins: part.numbers(|pin| pin.net == net && pin.kind.starts_with("power_out")),
                 volts: named.unwrap_or(UNKNOWN_VOLTS),

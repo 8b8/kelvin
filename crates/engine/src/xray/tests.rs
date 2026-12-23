@@ -352,6 +352,29 @@ fn a_fixed_regulator_states_its_voltage_in_its_part_number() {
 }
 
 #[test]
+fn a_switching_regulator_is_known_by_marked_up_pin_names_and_a_bypass_pin_is_no_supply() {
+    let nets = ["", "GND", "+5V", "SW_NODE", "+1V8", "BYP"];
+    let part = |reference: &str, pads: &[(&str, usize, &str, &str)]| {
+        let pads: String = pads.iter().map(|(number, net, name, kind)| format!("(pad \"{number}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net} \"{}\") (pinfunction \"{name}\") (pintype \"{kind}\"))", nets[*net])).collect();
+        format!("(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) (property \"Value\" \"chip\" (at 0 0) (layer \"F.Fab\")) {pads})")
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"+5V\") (net 3 \"SW_NODE\") (net 4 \"+1V8\") (net 5 \"BYP\") {} {} {} {})",
+        part("U2", &[("1", 2, "V_{IN}", "power_in"), ("2", 3, "SW", "passive"), ("3", 1, "GND", "power_in")]),
+        part("L1", &[("1", 3, "1", "passive"), ("2", 4, "2", "passive")]),
+        part("U1", &[("1", 4, "VDD", "power_in"), ("2", 1, "GND", "power_in")]),
+        part("U3", &[("1", 2, "IN", "power_in"), ("2", 5, "BYP", "power_out"), ("3", 1, "GND", "power_in")]),
+    );
+    let setup = guess_setup(&parse_board(&text).expect("test board parses"));
+    let output = setup.supplies.iter().find(|supply| supply.pins[0] == PinRef::new("U2", "2")).expect("the switching output is a supply");
+    assert_eq!(output.volts, 1.8);
+    assert!(setup.supplies.iter().all(|supply| supply.pins[0] != PinRef::new("U3", "2")));
+    assert!(setup.questions.iter().all(|question| question.net != "BYP"));
+}
+
+#[test]
 fn a_path_through_two_tracks_and_a_resistor_is_split_and_allowed_as_worked_out_by_hand() {
     let pad_on = |reference: &str, x: f64, net: &str| pad(reference, x, 0.0, &format!("(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net {net}))"));
     let resistor = pad("R1", 11.0, 0.0, "(pad \"1\" smd rect (at -1 0) (size 0.2 0.2) (layers \"F.Cu\") (net 1 \"A\")) (pad \"2\" smd rect (at 1 0) (size 0.2 0.2) (layers \"F.Cu\") (net 2 \"B\"))");
