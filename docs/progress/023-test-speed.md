@@ -86,10 +86,11 @@ The 26 s extra of an added line is not debuginfo. Likely cause, not measured: ev
 
 The two panic sweeps call every query and command with three argument sets. Their time is in a few commands: without a board, `symbol.convert_legacy_footprints` 8.4 s, `symbol.auto_assign_footprints` 5.7 s, `footprint.assignments` 4.2 s of 28.7 s (all read the stock libraries); without a schematic, `board.xray_widen` 7.0 s, `library.search` 4.8 s, `board.export_vrml` 4.5 s of 27.1 s. The next four are sequence or property tests whose cost is the number of cases. None was shrunk: fewer commands or fewer cases would catch less.
 
-### Flakes seen on the box, not mine
+### The two flakes seen on the box, located and fixed
 
-- The engine test program aborted with a stack overflow on an unnamed thread, 2 times in about 20 rounds of shard 1/2. Not located: 30 runs of the program alone, 15 under `gdb` and 10 more full rounds with core dumps on did not repeat it.
-- `update::side::crash_tests::a_kill_at_each_step_of_a_cleanup_keeps_a_version_that_starts_and_the_users_file_and_the_next_cleanup_finishes` failed once in 10 rounds.
+Stack overflow abort: `dag_tests::an_inner_pool_thread_has_room_for_the_fills_of_every_zone_thread_nested_on_it`. A worker of the zone fill inner pool that waits in a join runs the next install on its own stack, so installs nest up to one per zone thread. The test asked for 128 levels of a 384 KB array, which a debug build holds twice, on a 16 MB stack; it passed only while the nesting stayed under about 21. It failed 24 of 150 runs alone on an idle box. Now 32 zone threads and 192 KB: 0 of 400 at 16 MB over 8 to 64 rayon threads, 378 of 400 abort when the pool stack is 2 MB. A user's board cannot reach this: nesting is bounded by the zone thread count (the core count), and the old 2 MB stack held about 85 real zone fills, so 16 MB holds several hundred.
+
+Updater crash test: `tidy` closed a version's lock file without unlocking it. A child process in mid-spawn holds a copy of the file until it starts, so the lock stayed held and the next claim in the same or the next cleanup said the version was running. In the field the folder is removed at the next start. With children spawned beside it the test failed 30 of 30; with `Claim` unlocking on drop, 0 of 90. `update::` 106 tests and the launcher's 27 passed on Linux. The TLC tiers and the Windows run of `verify-update-launch` were not run: no step, lock or file of the model changed.
 
 ## C. Splitting the engine crate (study, no code)
 
