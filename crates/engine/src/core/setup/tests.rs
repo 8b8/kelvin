@@ -489,3 +489,32 @@ fn bus_aliases_split_member_words_keep_name_order_and_refuse_a_repeated_name() {
     engine.undo().unwrap();
     assert!(engine.design().schematic().bus_aliases.is_empty());
 }
+
+#[test]
+fn schematic_formatting_writes_the_drawing_keys_and_the_design_reads_them() {
+    let (mut engine, pro, _) = open_copy("complex_hierarchy", "sch-formatting");
+    let page = engine.query("setup", &json!({ "page": "schematic_formatting" })).unwrap();
+    assert_eq!((page["connection_grid_size"].clone(), page["default_text_size"].clone(), page["junction_size_choice"].clone()), (json!(12_700), json!(12_700), json!(3)));
+    assert_eq!(page["operating_point_overlay_v_range"], "~V");
+    apply(
+        &mut engine,
+        "schematic_formatting.set",
+        json!({ "default_text_size": 15_240, "intersheets_ref_show": true, "operating_point_overlay_v_range": "mV", "text_offset_ratio": 0.2 }),
+    );
+    assert_eq!(engine.design().drawing.default_text_size, 15_240);
+    assert!(engine.design().drawing.intersheets_ref_show);
+    let file: Value = serde_json::from_str(&saved(&mut engine, &pro)).unwrap();
+    let drawing = &file["schematic"]["drawing"];
+    assert_eq!(
+        (drawing["default_text_size"].clone(), drawing["intersheets_ref_show"].clone(), drawing["operating_point_overlay_v_range"].clone(), drawing["text_offset_ratio"].clone()),
+        (json!(60.0), json!(true), json!("mV"), json!(0.2))
+    );
+    engine.undo().unwrap();
+    assert_eq!(engine.design().drawing.default_text_size, 12_700);
+    let call = Call { command: "schematic_formatting.set".to_string(), args: json!({ "connection_grid_size": 2_540 }) };
+    assert_eq!(engine.apply_batch(&[call]).unwrap_err().error.to_string(), "Connection grid must be at least 25 mils.");
+    let call = Call { command: "schematic_formatting.set".to_string(), args: json!({ "default_text_size": 127 }) };
+    let refused = engine.apply_batch(&[call]).unwrap_err().error.to_string();
+    assert!(refused.contains("5 mil to 1000 mil (0.127 mm to 25.4 mm)"), "{refused}");
+    assert_eq!(engine.design().drawing.default_text_size, 12_700, "a refused value changes nothing");
+}

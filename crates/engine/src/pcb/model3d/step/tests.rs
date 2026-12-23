@@ -280,3 +280,9 @@ fn the_data_section_parsed_in_chunks_equals_the_whole_file_parse_and_a_comment_b
     let commented = CUBE.replacen("\n#132 =", "\n/* note; */ #132 =", 1);
     assert_eq!(parse_exchange(&commented).ok(), ruststep::parser::parse(&commented).ok());
 }
+
+#[test]
+fn the_box_of_a_cube_in_inches_is_its_corners_in_millimetres() {
+    let found = load_model(&cube_file("box.step")).expect("the cube loads").bounding_box();
+    assert_eq!(found, Box3 { min: [0.0; 3], max: [254.0; 3] });
+}
