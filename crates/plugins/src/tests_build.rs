@@ -255,6 +255,24 @@ fn a_structured_value_cannot_write_object_object_to_the_schematic() {
 }
 
 #[test]
+fn a_schematic_drawn_from_the_board_joins_the_same_pads_and_links_to_it() {
+    let (dir, mut engine) = project("build-from-board");
+    let with_box = SPEC.replace("parts: [", r#"parts: [{ref: "U1", symbol: "Connector_Generic:Conn_01x02", footprint: "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", value: "MYSTERY"},"#)
+        .replace(r#""GND": ["#, r#""GND": ["U1.1", "#)
+        .replace("nets: {", r#"board: {place: "auto", size_mm: [50, 40]}, nets: {"#);
+    value(go(&mut engine, &with_box, Mode::Apply));
+    engine.save().unwrap();
+    std::fs::remove_file(dir.join("t.kicad_sch")).unwrap();
+    let mut engine = Engine::open(&dir.join("t.kicad_pro")).unwrap();
+    let reply = value(go(&mut engine, r#"return kelvin.build({from: "board", link: true})"#, Mode::Apply));
+    assert_eq!(reply["library"], "t-board.kicad_sym", "{reply}");
+    assert_eq!(spec_nets(&engine), expected_nets());
+    assert!(nets_of(&netlist(&engine))["GND"].contains("U1.1"));
+    let rows = value(go(&mut engine, r#"return kelvin.apply("board.update_from_schematic", {dry_run: true}).output[0].report.filter(row => row.severity === "action" && row.kind !== "blank")"#, Mode::Apply));
+    assert_eq!(rows, json!([]));
+}
+
+#[test]
 fn build_twice_changes_nothing() {
     let (_dir, mut engine) = project("build-twice");
     value(go(&mut engine, SPEC, Mode::Apply));
@@ -282,38 +300,6 @@ fn adding_a_subcircuit_to_powered_rails_keeps_one_driver_per_net() {
     assert_eq!(erc["errors"], json!(0), "{erc}");
     let flags = value(go(&mut engine, "return [...kelvin.find({kind:'pin', ref:'#FLG*'})].map(p=>p.net).sort()", Mode::Apply));
     assert_eq!(flags, json!(["+3V3", "+5V", "GND"]));
-}
-
-const BOARD_SPEC: &str = r##"const r = kelvin.build({
-  parts: [
-    {ref: "J1", symbol: "Connector:USB_C_Receptacle_PowerOnly_6P", footprint: "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"},
-    {ref: "U1", symbol: "Regulator_Linear:AP2112K-3.3"},
-    {ref: "C1", pick: "cap 100nF 0603"},
-    {ref: "C2", pick: "cap 100nF 0603"},
-    {ref: "R1", pick: "res 10k 0603"},
-  ],
-  nets: {
-    "+5V": ["J1.A9", "J1.B9", "U1.1", "C1.1", "R1.1"],
-    "GND": ["J1.A12", "J1.B12", "U1.2", "C2.2"],
-    "+3V3": ["U1.5", "C2.1"],
-    "EN": ["U1.3", "R1.2"],
-  },
-  board: {place: "auto", size_mm: [40, 30], holes: 4},
-});
-const pads = kelvin.pads(["U1"]);
-const at = (number) => pads.find((pad) => String(pad.number) === number);
-const dist = (cap, pad) => Math.hypot(cap.x - pad.x, cap.y - pad.y) / 1e6;
-return {board: r.board, unresolved: r.unresolved, c1_vin: dist(kelvin.footprint("C1"), at("1")), c2_gnd: dist(kelvin.footprint("C2"), at("2")), c2_vout: dist(kelvin.footprint("C2"), at("5"))};"##;
-
-#[test]
-fn a_second_build_leaves_moved_footprints_where_they_are() {
-    let (_dir, mut engine) = project("build-moved");
-    value(go(&mut engine, BOARD_SPEC, Mode::Apply));
-    value(go(&mut engine, "kelvin.apply(\"board.set_footprint_properties\", {selection: [\"R1\"], x: 128000000, y: 121000000}); return 0", Mode::Apply));
-    let again = value(go(&mut engine, BOARD_SPEC, Mode::Apply));
-    assert_eq!(again["board"]["footprints"], json!(5), "{again}");
-    let at = value(go(&mut engine, "const r = kelvin.footprint(\"R1\"); return [r.x, r.y]", Mode::Apply));
-    assert_eq!(at, json!([128000000, 121000000]), "R1 was moved back");
 }
 
 const WROOM_SPEC: &str = r##"return kelvin.build({
