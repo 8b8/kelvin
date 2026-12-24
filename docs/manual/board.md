@@ -127,7 +127,7 @@ Run **Attempt Finish Selected (Autoroute)** (`Shift+F`) to open the **Autoroute*
 
 When you route the whole board, Kelvin plans every net together and lets nets trade places until none of them overlap. It plans the way out of BGA and QFN chips and keeps differential pairs side by side. Every route passes Kelvin's design rules before you see it.
 
-Very dense boards can still leave connections open, and boards with thousands of connections can run into the time limit. Kelvin uses through vias only. Check the report, refill zones, and run DRC before fabrication. See the [router guide](https://github.com/hridaya423/kelvin/blob/main/docs/release/0.2.0-router.md) for the full checks and limits.
+Very dense boards can still leave connections open, and boards with thousands of connections can run into the time limit. Kelvin uses through vias only. Check the report, refill zones, and run DRC before fabrication. See the [router guide](https://github.com/hridaya423/kelvin/blob/main/docs/release/0.2.4-router.md) for the full checks and limits.
 
 ## Zones
 

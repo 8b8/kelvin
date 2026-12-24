@@ -79,7 +79,7 @@ Press **⌘K** on Mac or **Ctrl+K** on Windows and Linux. Search for a part like
 
 ### Route with the 3D view open
 
-Split the window to keep the assembled board in sight. As you route, read the length and estimated impedance beside the trace. For a group of nets, [run the autorouter](docs/release/0.2.0-router.md) in the background and choose which routes to keep.
+Split the window to keep the assembled board in sight. As you route, read the length and estimated impedance beside the trace. For a group of nets, [run the autorouter](docs/release/0.2.4-router.md) in the background and choose which routes to keep.
 
 <p align="center">
   <a href=".github/assets/routing.png"><img width="49%" src=".github/assets/trace.png" alt="A live routing readout shows trace length, width, total net length and impedance"></a>
