@@ -1,6 +1,8 @@
 // Port of KiCad 10.0.8 gerbview/readgerb.cpp (TestFileIsRS274) and gerbview/excellon_read_drill_file.cpp (TestFileIsExcellon).
 
 mod archive;
+mod circuit;
+mod copper;
 mod cursor;
 mod drill;
 mod excellon;
@@ -13,12 +15,15 @@ mod math;
 mod parser;
 mod raster;
 mod rs274x;
+mod to_board;
 mod x2;
 
 use std::fmt;
 use std::path::Path;
 
 pub use archive::{ZipEntry, zip_entries};
+pub use circuit::{Circuit, DrillHole, FabFile, Land, LandShape, Net, Pad, Side, is_fabrication_set, read_circuit};
+pub use to_board::board_text;
 pub use drill::{Hole, HoleShape};
 pub use excellon::ExcellonDefaults;
 pub use export_to_pcbnew::{ExportLayer, UNDEFINED_LAYER, UNSELECTED_LAYER, export_pcb};
