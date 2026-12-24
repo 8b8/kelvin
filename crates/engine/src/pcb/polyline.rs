@@ -114,18 +114,22 @@ impl ShapeArc {
     }
 }
 
-fn isqrt(value: i64) -> i64 {
-    let mut root = (value as f64).sqrt() as i64;
-    while root * root > value {
-        root -= 1;
+fn isqrt(x: i64) -> i64 {
+    const SQRT_MAX: i64 = 3_037_000_499;
+    if x < 0 {
+        return SQRT_MAX;
     }
-    while (root + 1) * (root + 1) <= value {
-        root += 1;
+    let mut r = (x as f64).sqrt() as i64;
+    while r < SQRT_MAX && r * r < x {
+        r += 1;
     }
-    root
+    while r > SQRT_MAX || r * r > x {
+        r -= 1;
+    }
+    r
 }
 
-fn seg_distance(a: V2, b: V2, p: V2) -> i64 {
+pub(crate) fn seg_distance(a: V2, b: V2, p: V2) -> i64 {
     let ab = (i64::from(b.x) - i64::from(a.x), i64::from(b.y) - i64::from(a.y));
     let ap = (i64::from(p.x) - i64::from(a.x), i64::from(p.y) - i64::from(a.y));
     let e = ap.0 * ab.0 + ap.1 * ab.1;
