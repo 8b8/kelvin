@@ -436,7 +436,7 @@ struct Row {
 fn rows() -> Vec<Row> {
     let mut rows = vec![Row { command: "kelvin ax".to_owned(), what: "the state of the project in this folder" }];
     rows.extend(COMMANDS.iter().map(|command| Row { command: format!("kelvin ax {}{}", command.name, operand_help(command.operand)), what: command.what }));
-    rows.push(Row { command: "kelvin ax setup --print".to_owned(), what: "a SKILL.md and the MCP registration for Claude Code, Codex, Droid and Cursor" });
+    rows.push(Row { command: "kelvin ax setup --print".to_owned(), what: "a SKILL.md and the MCP registration for Claude Code, Codex, Droid, OpenCode and Cursor" });
     rows
 }
 
@@ -940,8 +940,9 @@ const LEVEL_NOTE: &str = "project. For part downloads, Git writes, other program
 
 fn registration(exe: &str) -> String {
     format!(
-        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
-        json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } })
+        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nOpenCode (~/.config/opencode/opencode.json, skill in ~/.config/opencode/skills/kelvin/SKILL.md):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
+        json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } }),
+        json!({ "mcp": { "kelvin": { "type": "local", "command": [exe, "mcp"] } } })
     )
 }
 

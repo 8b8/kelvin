@@ -26,7 +26,7 @@ pub(super) fn mark_of(like: Option<Like>) -> &'static Icon {
 pub(super) fn mark_icon(c: &Colors, like: Option<Like>, size: f32) -> El {
     let color = match like {
         Some(Like::Claude) => crate::theme::marks::claude_mark(),
-        Some(Like::Codex | Like::Droid) => c.ink,
+        Some(Like::Codex | Like::Droid | Like::OpenCode) => c.ink,
         None => c.ink_muted,
     };
     icon(mark_of(like), size).color(color)

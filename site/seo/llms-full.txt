@@ -60,7 +60,7 @@ The `kelvin` program is the MCP server. It is not on PATH after an install, so u
 Register it. This writes the MCP entry for the client, and for Claude Code and Codex a skill file too:
 
     /Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install claude-code
-    # or: codex, cursor, droid
+    # or: codex, cursor, droid, opencode
 
 By hand, for Claude Code:
 
@@ -114,7 +114,7 @@ On the Jetson AGX Thor baseboard:
 
 **Does Kelvin have a built-in autorouter?** Yes. Alongside KiCad's ported interactive push-and-shove router, Kelvin includes a built-in background Rust autorouter with live preview, per-net Keep/Discard, and one-click undo, aimed at small-to-medium 2-layer boards and selected nets (use push-and-shove for dense multilayer BGA escapes).
 
-**Which AI agents work with Kelvin?** Claude Code, Codex, Cursor, or any client that speaks MCP.
+**Which AI agents work with Kelvin?** Claude Code, Codex, Cursor, OpenCode, or any client that speaks MCP.
 
 **What does it cost?** Nothing. GPL-3.0-or-later. One person maintains it; sponsorship through GitHub Sponsors is optional.
 

@@ -109,7 +109,7 @@ The unmodified PIC programmer has zero design rule violations and zero unconnect
 
 ## Agents
 
-Work on the open board with Claude Code, Codex or another connected agent. Press **⌘J** on Mac or **Ctrl+J** on Windows and Linux. In **Review** mode, you approve each proposed change before Kelvin applies it.
+Work on the open board with Claude Code, Codex, OpenCode or another agent. Press **⌘J** on Mac or **Ctrl+J** on Windows and Linux. In **Review** mode, you approve each proposed change before Kelvin applies it.
 
 ![Review panel showing a proposed change to U1’s Do not populate setting from No to Yes, with Reject and Accept controls.](.github/assets/review.png)
 
@@ -118,7 +118,7 @@ Work on the open board with Claude Code, Codex or another connected agent. Press
 Run Kelvin as a local [MCP server](docs/ax/mcp.md) to let an agent edit a project, run checks and render the result from your terminal.
 
 <details>
-<summary><strong>Connect Claude Code, Codex, Cursor or another MCP client</strong></summary>
+<summary><strong>Connect Claude Code, Codex, Cursor, OpenCode or another MCP client</strong></summary>
 
 Find the bundled CLI. The installer leaves your `PATH` unchanged. Check it with `kelvin version`, which prints `0.2.3`.
 
@@ -134,7 +134,7 @@ For Claude Code on macOS, run this once.
 /Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install claude-code
 ```
 
-For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `droid`. Under `approval_policy = "never"`, Codex 0.177 blocks MCP tools that are not marked safe; Kelvin 0.2.1 and later mark `open`, `do` and `render` as non-destructive and closed-world. On 0.2.0, or to approve every Kelvin tool, add `default_tools_approval_mode = "approve"` under `[mcp_servers.kelvin]` in `~/.codex/config.toml`. For a client with a JSON configuration, substitute the executable path below.
+For Codex, Cursor, Droid or OpenCode, replace `claude-code` with `codex`, `cursor`, `droid` or `opencode`. Under `approval_policy = "never"`, Codex 0.177 blocks MCP tools that are not marked safe; Kelvin 0.2.1 and later mark `open`, `do` and `render` as non-destructive and closed-world. On 0.2.0, or to approve every Kelvin tool, add `default_tools_approval_mode = "approve"` under `[mcp_servers.kelvin]` in `~/.codex/config.toml`. For a client with a JSON configuration, substitute the executable path below.
 
 ```json
 {

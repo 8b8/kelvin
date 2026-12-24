@@ -1,5 +1,6 @@
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
-use kelvin_engine::project::read_drawing_sheet;
+use kelvin_engine::project::{read_drawing_sheet, user_settings_dir};
+use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
 use kelvin_render::sch::{Connectivity, SchRenderSettings, SchematicSettings, SheetContext, SheetScene, build_sheet_scene, sheet_nets};
 
 use super::*;
@@ -115,5 +116,9 @@ pub fn sheet_scene(engine: &Engine, index: usize) -> SheetScene {
     if let Some(nets) = sheet_nets(schematic, project.map(|p| &p.file), &settings).get(index) {
         nets.apply(&mut connectivity);
     }
-    build_sheet_scene(&context, &SchRenderSettings::editor(&settings), &settings, &connectivity)
+    let mut eeschema = new_eeschema_settings();
+    let _ = eeschema.load_from_file(user_settings_dir().as_deref());
+    let mut render = SchRenderSettings::editor(&settings);
+    render.default_font = eeschema.values.appearance_default_font.clone();
+    build_sheet_scene(&context, &render, &settings, &connectivity)
 }

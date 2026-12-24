@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
-pub use install::{Preview, connect, disconnect, preview};
+pub use install::{Preview, connect, disconnect, parse_jsonc, preview};
 pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views, sheet_scene};
 pub use create::create_project;
 use picture::Look;
