@@ -147,7 +147,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let x = dot(offset, f.eye[0].xy);
         let y = dot(offset, vec2f(-f.eye[0].y, f.eye[0].x)) * f.plane.y;
         let sweep = smoothstep(-0.68, 0.71, 0.56 * x + y);
-        let paper = f.floor.rgb * mix(vec3f(1.03, 1.01, 0.99), vec3f(0.53, 0.56, 0.60), sweep);
+        let paper = f.floor.rgb * (1.0 + 0.027 * grain(pos / f.plane.z * 0.23)) * mix(vec3f(1.03, 1.01, 0.99), vec3f(0.53, 0.56, 0.60), sweep);
         return Material(up, up, paper, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
@@ -212,7 +212,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let laminate = dye * 0.40 + transmittance * core * 0.26;
         let plated = dye * 0.54 + transmittance * vec3f(0.23, 0.315, 0.255);
         let mask = mix(laminate, plated, copper) * (1.0 + fabric);
-        let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * vec3f(0.86, 0.848, 0.82), ink);
+        let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * vec3f(0.76, 0.75, 0.72), ink);
         let metal = copper * opening;
         let buried = transmittance * vec3f(0.932, 0.623, 0.522) * copper * (1.0 - opening) * (1.0 - ink);
         let rough = mix(mix(f.sky.w - 0.035 * copper, 0.62, max(ink, opening)), f.finish.w, metal);

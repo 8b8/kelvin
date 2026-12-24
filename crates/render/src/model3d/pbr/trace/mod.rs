@@ -161,10 +161,10 @@ impl Photographer {
         let separation = ((edge - f.floor[1]).abs() / (edge + f.floor[1] + 0.08)).min(1.0);
         let overlap = (1.0 - separation).powi(2);
         if view.preset == Preset::DarkLab {
-            f.floor = [0.016 + 0.037 * overlap, 0.023 + 0.05 * overlap, 0.033 + 0.078 * overlap, 1.0];
+            f.floor = [0.009 + 0.024 * overlap, 0.013 + 0.033 * overlap, 0.022 + 0.047 * overlap, 1.0];
         } else if view.preset == Preset::Porcelain {
             for channel in &mut f.floor[..3] {
-                *channel *= 0.79 - 0.52 * overlap;
+                *channel *= 0.52 - 0.37 * overlap;
             }
         }
         f.sky[3] = if view.preset == Preset::DarkLab { 0.225 } else { view.preset.lighting().mask_gloss * 0.8 };
@@ -187,12 +187,12 @@ impl Photographer {
         f.lights = match view.preset {
             Preset::DarkLab => [
                 panel(-0.82, -0.48, 0.62 + rise, 0.36, 0.52, [6.2, 7.25, 8.9]),
-                panel(0.48, depth * 0.95, elevation * 0.95 + 0.19, 0.42, 0.12, [14.6, 16.6, 19.8]),
+                panel(-0.51, depth * 0.95, elevation * 0.95 + 0.13, 0.46, 0.085, [11.6, 16.6, 19.8]),
                 panel(0.84, -0.54, 0.38, 0.21, 0.47, [12.8, 9.4, 6.7]),
             ],
             Preset::Porcelain => [
-                panel(-0.61, 0.51, 0.76 + rise, 0.50, 0.44, [11.3, 10.9, 10.4]),
-                panel(0.56, depth * 1.02, elevation * 1.02 + 0.18, 0.55, 0.107, [7.6, 8.7, 9.6]),
+                panel(-0.61, 0.51, 0.76 + rise, 0.50, 0.44, [9.6, 9.1, 8.65]),
+                panel(0.56, depth * 1.02, elevation * 1.02 + 0.18, 0.55, 0.107, [6.7, 7.25, 8.0]),
                 panel(-0.14, -0.94, 0.39, 0.48, 0.29, [3.95, 4.35, 5.1]),
             ],
             Preset::Diagonal => [
