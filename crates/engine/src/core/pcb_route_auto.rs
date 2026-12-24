@@ -741,7 +741,10 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let connections = &plan.connections;
     job.begin_phase(Phase::Routing, connections.len());
     let mut checkpoints = Checkpoints::default();
-    if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass {
+    let by_mesh = plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && !connections.is_empty();
+    #[cfg(test)]
+    let by_mesh = by_mesh && job.stop_at_checkpoint.is_none();
+    if by_mesh {
         let request = super::pcb_route_mesh::Request { plan, base: base_board, inputs, spec: &rules, job };
         let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::pcb_route_mesh::route(&request, &mut checkpoints)));
         match ended {

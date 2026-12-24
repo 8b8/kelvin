@@ -80,12 +80,13 @@ pub(super) struct Request<'a> {
     pub(super) job: &'a Job,
 }
 
-fn starts(plan: &Plan, base: &Board) -> BTreeMap<i32, V2> {
+fn starts(plan: &Plan, base: &Board, spec: &Spec) -> BTreeMap<i32, V2> {
+    let kept = |net: i32| !plan.windows.contains_key(&net) && !spec.net(net).is_some_and(|net| net.counted);
     let mut starts: BTreeMap<i32, V2> = BTreeMap::new();
-    for connection in plan.connections.iter().filter(|connection| !plan.windows.contains_key(&connection.net)) {
+    for connection in plan.connections.iter().filter(|connection| kept(connection.net)) {
         starts.entry(connection.net).or_insert(connection.from);
     }
-    for &net in &plan.plane_nets {
+    for &net in plan.plane_nets.iter().filter(|&&net| kept(net)) {
         let pads = base.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == net);
         if let Some(at) = pads.map(|pad| pad.pos).next() {
             starts.entry(net).or_insert(at);
@@ -95,8 +96,8 @@ fn starts(plan: &Plan, base: &Board) -> BTreeMap<i32, V2> {
 }
 
 pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Result<(), CommandError> {
-    let Request { plan, base, inputs, job, .. } = *request;
-    let starts = starts(plan, base);
+    let Request { plan, base, inputs, spec, job } = *request;
+    let starts = starts(plan, base, &spec.borrow());
     if starts.is_empty() {
         return Ok(());
     }
@@ -160,7 +161,8 @@ impl Desk<'_> {
         let open = mesh.open();
         if open == 0 {
             let joined: BTreeSet<usize> = log.iter().flat_map(|entry| &entry.of).copied().collect();
-            let poured = (0..plan.connections.len()).filter(|index| !joined.contains(index) && !plan.windows.contains_key(&plan.connections[*index].net));
+            let meshed: BTreeSet<i32> = mesh.nets.iter().map(|net| net.code).collect();
+            let poured = (0..plan.connections.len()).filter(|index| !joined.contains(index) && meshed.contains(&plan.connections[*index].net));
             if let Some(first) = log.first_mut() {
                 first.of.extend(poured);
             }

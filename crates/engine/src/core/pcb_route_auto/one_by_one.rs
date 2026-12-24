@@ -34,17 +34,16 @@ impl Search<'_> {
         let failed = (0..count).filter(|index| !joined(meshed).contains(index)).map(|index| (index, NO_ROOM.to_string())).collect();
         let mut best = Laid { failed, ..Laid::of(meshed.to_vec()) };
         let mut closed = BTreeSet::new();
-        for seed in [Some(meshed), None] {
+        if let Some(more) = self.guarded(meshed).and_then(|kept| self.again(Some(&kept))).filter(|more| joined(&more.log).len() >= joined(meshed).len()) {
+            best = more;
+            closed = std::mem::take(self.closed);
+        }
+        for seed in [Some(best.log.clone()), None] {
             let held = joined(&best.log).len();
             if held == count || self.job.stop() != Stop::Run {
                 break;
             }
-            self.closed.clear();
-            let more = catch_unwind(AssertUnwindSafe(|| self.run(None, seed.map(|log| Laid::of(log.to_vec())))));
-            if let Ok(Ok(more)) = more
-                && self.job.stop() == Stop::Run
-                && joined(&more.log).len() > held
-            {
+            if let Some(more) = self.again(seed.as_deref()).filter(|more| joined(&more.log).len() > held) {
                 best = more;
                 closed = std::mem::take(self.closed);
             }
@@ -54,6 +53,19 @@ impl Search<'_> {
             self.checkpoints.clean = best.log.clone();
         }
         best
+    }
+
+    fn guarded(&self, meshed: &[Entry]) -> Option<Vec<Entry>> {
+        let changes: Vec<BoardChange> = meshed.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
+        let close = self.plan.intent.as_ref()?.guarded_too_close(self.base_board, &changes);
+        let near = |entry: &Entry| entry.of.iter().any(|&index| close.contains(&self.plan.connections[index].net));
+        (!close.is_empty()).then(|| meshed.iter().filter(|entry| !near(entry)).cloned().collect())
+    }
+
+    fn again(&mut self, seed: Option<&[Entry]>) -> Option<Laid> {
+        self.closed.clear();
+        let more = catch_unwind(AssertUnwindSafe(|| self.run(None, seed.map(|log| Laid::of(log.to_vec())))));
+        more.ok()?.ok().filter(|_| self.job.stop() == Stop::Run)
     }
 
     pub(super) fn run(&mut self, tool: Option<RouterTool>, seeded: Option<Laid>) -> Result<Laid, CommandError> {
