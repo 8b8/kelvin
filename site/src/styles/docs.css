@@ -457,6 +457,10 @@
   white-space: pre;
 }
 
+.term pre:focus-visible {
+  outline-offset: -2px;
+}
+
 .term .p,
 .term .c,
 .term .o {

@@ -28,9 +28,9 @@ export function buildDownload(): HTMLElement {
     const primary = os === key;
     const a = link(primary ? 'btn btn--primary btn--lg' : 'os', downloadUrl(p.file), '');
     const name = el('span', '', p.os);
-    name.append(el('small', '', p.detail));
+    name.append(' ', el('small', '', p.detail));
     a.append(svg(icon(OS_ICONS[key])), name);
-    a.setAttribute('aria-label', `Download for ${p.os} ${p.detail}`);
+    a.setAttribute('aria-label', `Download for ${name.textContent}`);
     if (primary) builds.append(a);
     else other.append(a);
     a.onfocus = a.onmouseenter = () => {

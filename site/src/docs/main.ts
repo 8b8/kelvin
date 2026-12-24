@@ -18,6 +18,17 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 wireNav(document.getElementById('nav')!);
 enhance(page.replace(/index\.html$/, ''));
 
+const scrollAreas = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    if (target.scrollWidth > target.clientWidth || target.scrollHeight > target.clientHeight) {
+      target.setAttribute('tabindex', '0');
+    } else {
+      target.removeAttribute('tabindex');
+    }
+  }
+});
+for (const area of document.querySelectorAll('.table-wrap, .term pre, .bindings')) scrollAreas.observe(area);
+
 function copyText(pre: HTMLPreElement): string {
   const cmds = [...pre.querySelectorAll('.cmd')];
   return cmds.length ? cmds.map((c) => c.textContent).join('\n') : (pre.textContent ?? '').trimEnd();

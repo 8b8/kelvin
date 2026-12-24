@@ -47,7 +47,7 @@ function star(): HTMLAnchorElement {
   a.setAttribute('aria-label', `${copy.nav.github} on GitHub`);
   const stars = el('span', 'nav-count');
   stars.append(el('span', '', ''));
-  a.append(svg(line(ICONS.star)), el('span', 'nav-pill-name', copy.nav.github), stars);
+  a.append(svg(line(ICONS.star)), el('span', 'nav-pill-name', copy.nav.github), ' ', stars);
   fillStars(a);
   return a;
 }
