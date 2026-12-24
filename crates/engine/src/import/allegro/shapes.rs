@@ -2,6 +2,8 @@
 // buildGraphicItems, buildShapes, buildRect, buildPolygon, buildPolygonShapes, buildSegmentChain, buildOutline,
 // shapeToPolySet and createBoardShapes, createBoardText.
 
+use std::collections::HashSet;
+
 use crate::io_error::IoError;
 use crate::geom::eda_angle::{EdaAngle as GeomAngle, ANGLE_360, ANGLE_90};
 use crate::geom::shape_arc::ShapeArc;
@@ -365,7 +367,8 @@ impl Builder<'_> {
         outline.set_closed(true);
         poly_set.add_outline(&outline);
         let mut hole_key = shape.first_keepout_ptr;
-        while hole_key != 0 {
+        let mut visited = HashSet::new();
+        while hole_key != 0 && visited.insert(hole_key) {
             let Some(hole_block) = self.db.object_by_key(hole_key) else { break };
             if hole_block.block_type != 0x34 {
                 break;

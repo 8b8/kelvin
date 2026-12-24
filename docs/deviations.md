@@ -1780,16 +1780,16 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: the board, the layers and their order are the same. Only the message is added.
 - Decided: the orchestrator, 2026-12-24.
 
-### An Altium board whose stackup links form a loop is a load error
+### Links that form a loop in a damaged Altium or Allegro board end
 
 - Lane: 024-rust-io
 - Reason class: crashes
-- KiCad source: `pcbnew/pcb_io/altium/altium_pcb.cpp` (`ParseBoard6Data`, the loops over `nextId`)
-- KiCad does: follows the link from each layer to the next until it finds 0. When the links of a damaged file form a loop, it never ends.
-- Kelvin does: returns the error "Board6 stream, the layers of the stackup form a loop" when it has followed more links than there are layers.
+- KiCad source: `pcbnew/pcb_io/altium/altium_pcb.cpp` (`ParseBoard6Data`, the loops over `nextId`), `pcbnew/pcb_io/allegro/allegro_builder.cpp` (`shapeToPolySet`, the loop over the holes)
+- KiCad does: follows the link from each layer or hole to the next until it finds 0. When the links of a damaged file form a loop, it never ends.
+- Kelvin does: returns the error "Board6 stream, the layers of the stackup form a loop" when it has followed more links than there are layers. The holes of an Allegro shape end at the first hole that comes a second time.
 - Why: the import hangs, and with it the app and the unsaved work in every open document.
-- Test: none; `docs/progress/024-rust-io.md` has the run on the damaged file.
-- Outputs: none for a file that KiCad loads. A file with a loop gives an error in place of a hang.
+- Test: none; `docs/progress/024-rust-io.md` has the run on the damaged Altium files. The Allegro loop was found by reading and has no file.
+- Outputs: none for a file that KiCad loads. An Altium file with a loop gives an error in place of a hang, an Allegro file loads.
 - Decided: under the orchestrator's rule of 2026-12-24 that a damaged file must never end Kelvin; this entry waits for the orchestrator's word.
 
 ### An Altium library symbol without a display mode is a load error when it has graphics
