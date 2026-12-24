@@ -521,7 +521,7 @@ declare namespace kelvin {
    * Agent edits refill affected pours before this read. refill:false reads existing fills. refill:true checks a copy with all board pours refilled. Defaults: parity and all_track_errors false, severities ["error", "warning"]. units only sets the units in item texts (default "mm"); at and item coordinates are mm.
    * Example: return kelvin.drc()
    */
-  function drc(options?: { parity?: boolean; all_track_errors?: boolean; refill?: boolean; units?: "mm" | "mils" | "in"; severities?: ("error" | "warning" | "exclusion")[] }): Report;
+  function drc(options?: { parts?: string[]; parity?: boolean; all_track_errors?: boolean; refill?: boolean; units?: "mm" | "mils" | "in"; severities?: ("error" | "warning" | "exclusion")[] }): Report;
   namespace drc {
     /**
      * DRC of one area: box [x1, y1, x2, y2] in mm, the area around near, or the items of parts. Groups violations by rule, positions in mm.
@@ -561,7 +561,7 @@ declare namespace kelvin {
    * Defaults: severities ["error", "warning"], units "mm" (in item texts), show_all_errors false. at is in mm.
    * Example: return kelvin.erc()
    */
-  function erc(options?: { severities?: ("error" | "warning" | "exclusion")[]; units?: "mm" | "mils" | "in"; show_all_errors?: boolean }): Report;
+  function erc(options?: { parts?: string[]; severities?: ("error" | "warning" | "exclusion")[]; units?: "mm" | "mils" | "in"; show_all_errors?: boolean }): Report;
 
   /**
    * The design rules of the open project in mm: board minima, net classes with the nets in each, the patterns that assign them,

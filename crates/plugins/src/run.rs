@@ -164,7 +164,7 @@ pub struct Session {
 
 impl HostState {
     fn refill_edits(&mut self, engine: &mut Engine) -> Result<Refill, Failure> {
-        if !self.auto_refill || self.by_user || !self.draft.damages_zones() || engine.draft_diff(&self.draft).is_empty() {
+        if !self.auto_refill || self.by_user || !self.draft.damages_zones() && engine.stale_pours().next().is_none() || engine.draft_diff(&self.draft).is_empty() {
             return Ok(Refill::default());
         }
         let clock = self.clock.clone();

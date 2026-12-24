@@ -39,6 +39,7 @@ pub fn instructions(attached: bool) -> String {
 }
 
 const LISTED: usize = 1_000;
+const EVERY_LISTED: usize = 20_000;
 const SAME_PLACE_MM: f64 = 1.0;
 
 pub type Inner<S> = fn(&mut S, &str, Value) -> Result<Answer, String>;
@@ -119,12 +120,35 @@ fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
     })
 }
 
-fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool) -> Result<Value, String> {
-    let mut args = json!({ "erc": erc, "per_rule": LISTED, "identities": true });
+fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool, every: bool) -> Result<Value, String> {
+    let mut args = json!({ "erc": erc, "per_rule": if every { EVERY_LISTED } else { LISTED }, "identities": true });
     if saved {
         args["saved"] = json!(true);
     }
+    if every {
+        args["every"] = json!(true);
+    }
     inner(state, "check", with_json(args)).and_then(as_json)
+}
+
+fn capped(report: &Value) -> bool {
+    report["rules"].as_array().into_iter().flatten().any(|group| group["capped"] == true)
+}
+
+fn checked_pair<S>(state: &mut S, inner: Inner<S>, erc: bool) -> Result<(Value, Result<Value, String>), String> {
+    let mut every = false;
+    loop {
+        let before = check(state, inner, erc, true, every)?;
+        if let Some(why) = before["unread"].as_str() {
+            return Err(format!("the saved files could not be read: {why}"));
+        }
+        let after = check(state, inner, erc, false, every);
+        if !erc && !every && (capped(&before) || after.as_ref().is_ok_and(capped)) {
+            every = true;
+            continue;
+        }
+        return Ok((before, after));
+    }
 }
 
 fn breaks_parity(verdict: &Value, unsaved: &[String]) -> bool {
@@ -375,11 +399,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                 if !gated && (!(verify == asked || (verify == Verify::All && present)) || erc && verify == Verify::All && only_the_board_is_unsaved(&facts.unsaved)) {
                     continue;
                 }
-                let before = check(state, inner, erc, true).and_then(|report| match report["unread"].as_str() {
-                    Some(why) => Err(format!("the saved files could not be read: {why}")),
-                    None => Ok(report),
-                });
-                let verdict = match before.map(|before| (before, check(state, inner, erc, false))) {
+                let verdict = match checked_pair(state, inner, erc) {
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
                         let mut verdict = delta(&before, &after);

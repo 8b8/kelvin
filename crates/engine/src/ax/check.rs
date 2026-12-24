@@ -62,6 +62,8 @@ pub struct CheckArgs {
     pub identities: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub saved: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -388,6 +390,9 @@ impl Ax<'_> {
                             parity = Parity::NetlistFailed;
                             unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
                         }
+                    }
+                    if args.every {
+                        input.report_every_error();
                     }
                     Run::Board { input, board, items: self.engine.board_items() }
                 }
