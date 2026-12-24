@@ -8,6 +8,8 @@ use crate::kiid::Kiid;
 use crate::library::manager::LibraryManager;
 use crate::pcb::board::Board;
 use crate::pcb::design_settings::BoardDesignSettings;
+use crate::libeval::drc_rule::{DrcConstraintType, Severity};
+use crate::pcb::drc::rule_editor;
 use crate::pcb::footprint::{FP_BOARD_ONLY, Footprint};
 use crate::pcb::pad::PadProp;
 use crate::pcb::padstack::{ZONE_CONNECTION_FULL, ZONE_CONNECTION_INHERITED};
@@ -112,13 +114,15 @@ impl Diff {
         }
     }
 
-    fn only_stricter(&self, board: bool, named_in_rules: bool, classes: bool, fits_a_new_part: impl Fn(&str, f64, f64) -> bool) -> bool {
+    fn only_stricter(&self, rules: bool, board: bool, named_in_rules: bool, classes: bool, fits_a_new_part: impl Fn(&str, f64, f64) -> bool) -> bool {
         self.0.iter().all(|(path, (before, after))| {
             let name = path.rsplit('.').next().unwrap_or_default();
             if path.starts_with("rule_area.") {
                 before.is_none() && !named_in_rules
             } else if path.starts_with("net_classes[") || path == "net_classes.order" || path == "project.net_settings.netclass_patterns" {
                 classes && !named_in_rules
+            } else if path == "drc_rules" {
+                rules
             } else if path.starts_with("project.board.design_settings.") {
                 board
             } else if path.starts_with("board_settings.drc_severities.") {
@@ -239,10 +243,45 @@ impl RuleState {
         limit.is_usual(old) && need.is_some_and(|need| new >= f64::from(need))
     }
 
+    fn only_adds_tighter_rules(&self, before: &RuleState) -> bool {
+        fn text(state: &RuleState) -> &str {
+            state.shared.get("drc_rules").and_then(Value::as_str).unwrap_or("(version 1)")
+        }
+        let (was, is) = (text(before), text(self));
+        let rules = |text: &str| rule_editor::parse_rules_text(text, "drc_rules").ok();
+        let (Some(old), Some(new)) = (rules(was), rules(is)) else { return false };
+        fn lines(text: &str) -> impl Iterator<Item = &str> {
+            text.lines().map(str::trim).filter(|line| !line.is_empty())
+        }
+        if !lines(is).zip(lines(was)).all(|(is, was)| is == was) || new.len() < old.len() {
+            return false;
+        }
+        let setting = |name: &str| before.shared.get(&format!("board_settings.{name}")).and_then(Value::as_f64);
+        let floor = |ty: DrcConstraintType| match ty {
+            DrcConstraintType::Clearance => setting("min_clearance").zip(class_clearances(&before.shared)).map(|(board, (_, class))| board.max(class * 1e6)),
+            DrcConstraintType::HoleClearance => setting("hole_clearance"),
+            DrcConstraintType::HoleToHole => setting("hole_to_hole_min"),
+            DrcConstraintType::EdgeClearance => setting("copper_edge_clearance"),
+            DrcConstraintType::SilkClearance => setting("silk_clearance"),
+            DrcConstraintType::TrackWidth => setting("track_min_width"),
+            DrcConstraintType::AnnularWidth => setting("vias_min_annular_width"),
+            DrcConstraintType::ViaDiameter => setting("vias_min_size"),
+            DrcConstraintType::Creepage | DrcConstraintType::PhysicalClearance | DrcConstraintType::PhysicalHoleClearance | DrcConstraintType::Disallow => Some(0.0),
+            _ => None,
+        };
+        let tightens = |constraint: &rule_editor::Constraint| {
+            let held = old.iter().flat_map(|rule| &rule.constraints).filter(|earlier| earlier.ty == constraint.ty);
+            let held = held.map(|earlier| if constraint.ty == DrcConstraintType::Disallow { f64::INFINITY } else { f64::from(earlier.value.min()) }).fold(0.0, f64::max);
+            floor(constraint.ty).is_some_and(|floor| f64::from(constraint.value.min()) >= floor.max(held))
+        };
+        new[old.len()..].iter().all(|rule| matches!(rule.severity, Severity::Undefined | Severity::Error) && rule.constraints.iter().all(tightens))
+    }
+
     pub(crate) fn changed_from(&self, before: &RuleState, libraries: &LibraryManager) -> (Vec<String>, Option<Vec<Value>>) {
         let mut changed = Vec::new();
         let mut diff = Diff::default();
-        let names_matter = self.names_matter || before.names_matter;
+        let tighter = self.only_adds_tighter_rules(before);
+        let names_matter = before.names_matter || self.names_matter && !tighter;
         let renamed = names_matter && self.layer_names != before.layer_names;
         if self.shared != before.shared || renamed {
             changed.push("the design rules or board settings".to_owned());
@@ -288,7 +327,7 @@ impl RuleState {
             changed.push("the clearance or name of a copper pour".to_owned());
         }
         let clearances = class_clearances(&before.shared).zip(class_clearances(&self.shared));
-        if diff.only_stricter([before, self].iter().all(|side| side.shared.contains_key("board_settings.min_clearance")), names_matter, clearances.is_some_and(|((_, highest), (lowest, _))| lowest >= highest), |name, old, new| self.fits_a_new_part(before, name, old, new)) {
+        if diff.only_stricter(tighter, [before, self].iter().all(|side| side.shared.contains_key("board_settings.min_clearance")), names_matter, clearances.is_some_and(|((_, highest), (lowest, _))| lowest >= highest), |name, old, new| self.fits_a_new_part(before, name, old, new)) {
             return (Vec::new(), None);
         }
         let described = (!changed.is_empty()).then(|| diff.described());

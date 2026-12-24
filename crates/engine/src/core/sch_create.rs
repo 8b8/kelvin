@@ -22,7 +22,7 @@ use crate::sch::items::{Line, LineLayer, NoConnect};
 use crate::sch::label::{Label, LabelKind, LabelShape, SpinStyle, set_spin_style};
 use crate::sch::lib_symbol::{LibItem, PinOrientation, PowerKind, SymbolLib};
 use crate::sch::screen::{SchItem, Screen};
-use crate::sch::sheet::{Sheet, SheetInstance, SheetSide};
+use crate::sch::sheet::{Sheet, SheetInstance};
 use crate::sch::symbol::{SYM_MIRROR_X, SYM_MIRROR_Y, SYM_ORIENT_0, SYM_ORIENT_90, SYM_ORIENT_180, SYM_ORIENT_270, Symbol, SymbolInstance};
 use crate::sch::wires::{self, symbol_pins};
 use crate::sch::{LibSymbol, SEXPR_SCHEMATIC_FILE_VERSION, GENERATOR_VERSION};
@@ -42,7 +42,8 @@ pub(super) const SYMBOL_PLACE: CommandDef = CommandDef {
     title: "Place symbol",
     description: "Places a symbol from a library of the project's symbol library tables, such as Device:R or power:GND, \
                   with the library's fields. The symbol gets an instance on every sheet path of the document, with \
-                  the reference given or, as KiCad's automatic annotation does, the first free number after the \
+                  the reference given (on a sheet file used several times, the other uses get the matching number of \
+                  their own series, such as R201 beside R101) or, as KiCad's automatic annotation does, the first free number after the \
                   existing references (power symbols always). Wires that the symbol shorts are trimmed and junctions \
                   are added where its pins land on wires.",
     args: &[
@@ -202,44 +203,6 @@ pub(super) const SHEET_ADD: CommandDef = CommandDef {
     run: sheet_add,
 };
 
-pub(super) const SHEET_PIN_ADD: CommandDef = CommandDef {
-    name: "sheet_pin.add",
-    effects: &[],
-    title: "Add sheet pin",
-    description: "Adds a pin to a sheet on one side. `offset` is the distance along that side from the top or left \
-                  corner; left out, the pin goes below or right of the last pin on that side.",
-    args: &[
-        ArgDef::new("sheet", ArgKind::Id, "The sheet.").required(),
-        ArgDef::new("name", ArgKind::Text, "The pin name, which names the hierarchical label inside the sheet.").required(),
-        ArgDef::new("side", ArgKind::Text, "The side of the sheet.").values(&["left", "right", "top", "bottom"]).default("\"left\""),
-        ArgDef::new("shape", ArgKind::Text, "The electrical shape.")
-            .values(&["input", "output", "bidirectional", "tri_state", "passive"])
-            .default("\"input\""),
-        ArgDef::new("offset", ArgKind::Integer, "Distance in nanometres (a multiple of 100) from the top of a left or right side, or from the left of a top or bottom side. Keep it within that side's length; a larger value can land on an adjacent side. Omitted: 10 mils past the last pin on the side, or 10 mils from the corner when the side has none."),
-    ],
-    kicad_actions: &["eeschema.InteractiveDrawing.placeSheetPin"],
-    run: sheet_pin_add,
-};
-
-pub(super) const SHEET_PIN_SET: CommandDef = CommandDef {
-    name: "sheet_pin.set",
-    effects: &[],
-    title: "Edit sheet pin",
-    description: "Changes the name, the electrical shape, the text size, the font, the bold and italic style or the text color of a sheet pin, as KiCad's Sheet Pin Properties dialog does. Arguments that are left out stay as they are.",
-    args: &[
-        ArgDef::new("id", ArgKind::Id, "The sheet pin.").required(),
-        ArgDef::new("name", ArgKind::Text, "New pin name; refused when empty or already used by another pin of the sheet. Omitted: unchanged."),
-        ArgDef::new("shape", ArgKind::Text, "The electrical shape. Omitted: unchanged.").values(&["input", "output", "bidirectional", "tri_state", "passive"]),
-        ArgDef::new("size", ArgKind::Integer, "Text height and width in nanometres, positive, a multiple of 100. Omitted: unchanged."),
-        ArgDef::new("font", ArgKind::Text, "Font name; empty or \"Default Font\" selects the default font. Omitted: unchanged."),
-        ArgDef::new("bold", ArgKind::Bool, "Bold text. Omitted: unchanged."),
-        ArgDef::new("italic", ArgKind::Bool, "Italic text. Omitted: unchanged."),
-        ArgDef::new("color", ArgKind::Text, "Text color as #rrggbb, #rrggbbaa or default. Omitted: unchanged."),
-    ],
-    kicad_actions: &[],
-    run: sheet_pin_set,
-};
-
 pub(super) fn to_iu(name: &str, value: i64) -> Result<i32, CommandError> {
     if value % 100 != 0 {
         return Err(CommandError::argument(name, format!("{value} nm is not a multiple of 100 nm")));
@@ -287,7 +250,8 @@ pub(super) fn find_pin(design: &Design, doc: Option<DocId>, symbol_name: &str, p
             let SchItem::Symbol(symbol) = item else { continue };
             let matches = match by_id {
                 Some(id) => symbol.uuid == id,
-                None => shown_reference(design, candidate, symbol) == symbol_name,
+                None => shown_reference(design, candidate, symbol) == symbol_name
+                    || sheet_paths(design, candidate).iter().any(|path| symbol.instance(path).is_some_and(|instance| instance.reference == symbol_name)),
             };
             if !matches {
                 continue;
@@ -548,6 +512,11 @@ fn symbol_place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let reference = args.opt_text("reference").map_or_else(|| format!("{}?", symbol.prefix), str::to_string);
     let project_name = commit.design().schematic().project_name.clone();
     set_reference_on_paths(&mut symbol, &paths, &reference, &project_name);
+    for (path, own) in paths.iter().zip(super::sch_sheet_pin::references_of_uses(commit.design(), doc, &paths, &reference)) {
+        if let Some(instance) = symbol.instances.iter_mut().find(|instance| instance.path == *path) {
+            instance.reference = own;
+        }
+    }
     if let Some(value) = args.opt_text("value") {
         symbol.field_mut(FieldId::Value).set_text(value);
     }
@@ -957,116 +926,4 @@ fn new_symbol_instance(symbol: &Symbol, path: &KiidPath, relative: &[Kiid], proj
     };
     instance.path = path.clone();
     instance
-}
-
-fn sheet_side(name: &str) -> SheetSide {
-    match name {
-        "right" => SheetSide::Right,
-        "top" => SheetSide::Top,
-        "bottom" => SheetSide::Bottom,
-        _ => SheetSide::Left,
-    }
-}
-
-fn sheet_pin_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let id = args.id("id");
-    let sheet = match commit.design().find_one(id) {
-        Err(CommandError::InsideItem { parent, .. }) => parent,
-        Ok(_) => return Err(CommandError::argument("id", format!("item {id} is not a sheet pin"))),
-        Err(error) => return Err(error),
-    };
-    let doc = commit.find(sheet)?;
-    let slot = commit.design().locate(doc, sheet).ok_or(CommandError::UnknownItem(sheet))?;
-    let Item::Sch(SchItem::Sheet(item)) = commit.design().get(doc, slot) else {
-        return Err(CommandError::argument("id", format!("item {id} is not a sheet pin")));
-    };
-    if !item.pins.iter().any(|pin| pin.uuid == id) {
-        return Err(CommandError::argument("id", format!("item {id} is not a sheet pin")));
-    }
-    let name = args.opt_text("name");
-    if let Some(name) = name
-        && (name.is_empty() || item.pins.iter().any(|pin| pin.uuid != id && pin.text.text == name))
-    {
-        return Err(CommandError::argument("name", format!("the sheet already has another pin {name:?}, or the name is empty")));
-    }
-    let size = match args.opt_int("size") {
-        Some(size) if size <= 0 => return Err(CommandError::argument("size", "the text size must be positive".to_string())),
-        Some(size) => Some(to_iu("size", size)?),
-        None => None,
-    };
-    let shape = args.opt_text("shape").map(parse_shape);
-    let name = name.map(str::to_owned);
-    let font = args.opt_text("font").map(str::to_owned);
-    let (bold, italic) = (args.opt_bool("bold"), args.opt_bool("italic"));
-    let color = super::sch_global_edit::parse_color(args, "color")?;
-    commit.modify(doc, sheet, |item| {
-        if let Item::Sch(SchItem::Sheet(sheet)) = item
-            && let Some(pin) = sheet.pins.iter_mut().find(|pin| pin.uuid == id)
-        {
-            set_if_given(&mut pin.text.text, name);
-            if let Some(font) = font {
-                pin.text.font.clear();
-                if !font.is_empty() && font != super::sch_field_text::DEFAULT_FONT_NAME {
-                    pin.text.resolve_font(&font);
-                }
-            }
-            if let Some(size) = size {
-                pin.text.size = V2::new(size, size);
-            }
-            set_if_given(&mut pin.text.bold, bold);
-            set_if_given(&mut pin.text.italic, italic);
-            set_if_given(&mut pin.text.color, color);
-            set_if_given(&mut pin.shape, shape);
-        }
-    })?;
-    Ok(())
-}
-
-const SHEET_PIN_STEP: i32 = 1270 * 2;
-
-fn sheet_pin_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let id = args.id("sheet");
-    let doc = commit.find(id)?;
-    let slot = commit.design().locate(doc, id).ok_or(CommandError::UnknownItem(id))?;
-    let Item::Sch(SchItem::Sheet(sheet)) = commit.design().get(doc, slot) else {
-        return Err(CommandError::argument("sheet", format!("item {id} is not a sheet")));
-    };
-    let name = args.text("name");
-    if name.is_empty() || sheet.pins.iter().any(|pin| pin.text.text == name) {
-        return Err(CommandError::argument("name", format!("the sheet already has a pin {name:?}, or the name is empty")));
-    }
-    let side = sheet_side(args.text("side"));
-    let mut pin = sheet.new_pin(name);
-    pin.shape = parse_shape(args.text("shape"));
-    sheet.set_side(&mut pin, side);
-    let along = match args.opt_int("offset") {
-        Some(offset) => to_iu("offset", offset)?,
-        None => {
-            let on_side = sheet.pins.iter().filter(|other| other.side == side);
-            let last = on_side
-                .map(|other| match side {
-                    SheetSide::Left | SheetSide::Right => other.text.pos.y - sheet.position.y,
-                    SheetSide::Top | SheetSide::Bottom => other.text.pos.x - sheet.position.x,
-                })
-                .max();
-            last.map_or(SHEET_PIN_STEP, |last| last + SHEET_PIN_STEP)
-        }
-    };
-    let target = match side {
-        SheetSide::Left => V2::new(sheet.position.x, sheet.position.y + along),
-        SheetSide::Right => V2::new(sheet.position.x + sheet.size.x, sheet.position.y + along),
-        SheetSide::Top => V2::new(sheet.position.x + along, sheet.position.y),
-        SheetSide::Bottom => V2::new(sheet.position.x + along, sheet.position.y + sheet.size.y),
-    };
-    sheet.constrain_on_edge(&mut pin, target);
-    let used = commit.design().reader_ids(doc);
-    while used.contains(&pin.uuid) {
-        pin.uuid = Kiid::random();
-    }
-    commit.modify(doc, id, |item| {
-        if let Item::Sch(SchItem::Sheet(sheet)) = item {
-            sheet.pins.push(pin);
-        }
-    })?;
-    Ok(())
 }

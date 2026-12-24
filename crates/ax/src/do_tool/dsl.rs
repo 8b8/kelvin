@@ -40,7 +40,7 @@ const CHECK: &str = r##"out.push(kelvin.inspect({refill: true, layout: true}));
 const PLACE: &str = r##"{ const [part] = parts([@REF@]); kelvin.patch({[@REF@]: {pos: [@X@, @Y@], angle: @ROT@ ?? part.angle + @TURN@}}, {reroute: @REROUTE@}); out.push("place " + @REF@); }
 "##;
 
-const TRACK: &str = r##"{ const pts = @POINTS@; for (let i = 1; i < pts.length; i++) kelvin.apply("board.add_track", {layer: @LAYER@, start: [mm(pts[i - 1][0]), mm(pts[i - 1][1])], end: [mm(pts[i][0]), mm(pts[i][1])], width: @WIDTH@ > 0 ? mm(@WIDTH@) : undefined}); out.push("track " + (pts.length - 1) + " segments"); }
+const TRACK: &str = r##"{ const pts = @POINTS@, net = @NET@; const made = []; for (let i = 1; i < pts.length; i++) made.push(...kelvin.apply("board.add_track", {layer: @LAYER@, start: [mm(pts[i - 1][0]), mm(pts[i - 1][1])], end: [mm(pts[i][0]), mm(pts[i][1])], width: @WIDTH@ > 0 ? mm(@WIDTH@) : undefined}).diff.added.map(one => one.id)); if (net !== null && ![...kelvin.find({kind: "track", net, fields: ["id"], limit: 1000000})].some(row => row.id === made[0])) throw new Error("the track from " + pts[0].join(",") + " is not on " + net + ": start it on a pad, via or track of that net"); out.push("track " + (pts.length - 1) + " segments"); }
 "##;
 
 const VIA: &str = r##"{ const spec = @SPEC@; kelvin.apply("board.add_via", {at: [mm(spec.at[0]), mm(spec.at[1])], net: spec.net, diameter: spec.size ? mm(spec.size[0]) : undefined, drill: spec.size ? mm(spec.size[1]) : undefined}); out.push("via " + spec.at.join(",")); }
@@ -74,7 +74,7 @@ out.push(@MODE@ + " " + @REFS@.join(","));
 fn usage(verb: &str) -> &'static str {
     match verb {
         "class" => "class NAME [w=mm] [clr=mm] [via=DIAMETER/DRILL] [nets=A,B]",
-        "width" => "width NETS w=mm",
+        "width" => "width NETS w=mm, on the tracks there are and on a route after it",
         "ripup" => "ripup NETS|all",
         "route" => "route [NETS|all] [max=seconds]",
         "pour" => "pour NET layers=F.Cu,B.Cu [clr=mm] [thermal=auto|relief|solid|none]",
@@ -86,7 +86,7 @@ fn usage(verb: &str) -> &'static str {
         "autoplace" => "autoplace [REFS|all] [gap=mm]: the parts named, or the parts off the outline",
         "stitch" => "stitch NET [along=edge|zone|area] [spacing=mm]",
         "check" => "check",
-        "track" => "track layer=F.Cu [w=mm] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point",
+        "track" => "track layer=F.Cu [w=mm] [net=NAME] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point, net= only checks it",
         "via" => "via X,Y [net=NAME] [size=DIAMETER/DRILL]",
         "zone" => "zone NET layer=In1.Cu [name=TEXT] [clr=mm] [min=mm] X,Y X,Y (two corners) or three or more points",
         "fill" => "fill",
@@ -198,6 +198,14 @@ fn emit(statement: &Statement) -> Result<String, String> {
         "width" => {
             statement.only(&["w"])?;
             let width = statement.number("w")?.filter(|width| *width > 0.0).ok_or_else(|| statement.fail("give w=, the track width in mm"))?;
+            if statement.routed_later {
+                let (name, nets) = (format!("{width} mm"), statement.targets()?);
+                let patterns: Vec<Value> = nets.as_array().into_iter().flatten().map(|pattern| json!({"pattern": pattern, "netclass": name})).collect();
+                if !patterns.is_empty() {
+                    let class = fill(CLASS, &[("CLASS", json!({"classes": [{"name": name, "track_mm": width}], "patterns": patterns})), ("NAME", json!(name))]);
+                    return Ok(class + &fill(WIDTH, &[("NETS", nets), ("WIDTH", json!(width))]));
+                }
+            }
             Ok(fill(WIDTH, &[("NETS", statement.targets()?), ("WIDTH", json!(width))]))
         }
         "ripup" => {
@@ -317,12 +325,12 @@ fn emit(statement: &Statement) -> Result<String, String> {
             }
         }
         "track" => {
-            statement.only(&["layer", "w"])?;
+            statement.only(&["layer", "w", "net"])?;
             let layer = statement.keys.get("layer").ok_or_else(|| statement.fail("give layer=, such as layer=F.Cu"))?;
             let points: Option<Vec<[f64; 2]>> = statement.words.iter().map(|word| point(word)).collect();
             let Some(points) = points.filter(|points| points.len() >= 2) else { return Err(statement.fail("give two or more points as X,Y in mm")) };
             let width = statement.number("w")?.unwrap_or(0.0);
-            Ok(fill(TRACK, &[("POINTS", json!(points)), ("LAYER", json!(layer)), ("WIDTH", json!(width))]))
+            Ok(fill(TRACK, &[("POINTS", json!(points)), ("LAYER", json!(layer)), ("WIDTH", json!(width)), ("NET", json!(statement.keys.get("net")))]))
         }
         "via" => {
             statement.only(&["net", "size"])?;
@@ -439,7 +447,8 @@ fn meant<'a>(verb: &str, key: &'a str) -> &'a str {
 }
 
 pub fn declared_classes(text: &str) -> Option<String> {
-    let declares = text.lines().flat_map(|line| line.split(';')).any(|piece| piece.split_whitespace().next() == Some("class"));
+    let verbs: Vec<&str> = text.lines().flat_map(|line| line.split(';')).filter_map(|piece| piece.split_whitespace().next()).collect();
+    let declares = verbs.contains(&"class") || verbs.iter().position(|verb| *verb == "width").is_some_and(|at| verbs[at..].iter().any(|verb| routes(verb)));
     declares.then(|| compile(text).ok()).flatten()
 }
 

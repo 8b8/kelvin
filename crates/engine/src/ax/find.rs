@@ -395,8 +395,9 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     let matches = candidates.len();
     let wanted: Vec<&str> = if fields.is_empty() { defaults.to_vec() } else { fields };
     let shown = &mut candidates[from.min(matches)..from.saturating_add(limit).min(matches)];
-    if kind == Kind::Net && !shown.is_empty() {
-        let board = &engine.design().board.as_ref().ok_or_else(AxError::no_board)?.1;
+    if kind == Kind::Net && !shown.is_empty()
+        && let Some((_, board)) = &engine.design().board
+    {
         let stats = super::summary::NetStats::new(engine, board, &wanted);
         for candidate in shown.iter_mut() {
             let code = candidate.net.expect("net candidate") as usize;
@@ -501,6 +502,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
         Kind::Sheet => super::find_sch::sheets(engine, names, query)?,
         Kind::Field | Kind::Text => super::find_sch::field_rows(engine, names, query)?,
         Kind::Wire => super::find_sch::wires(engine, names, query)?,
+        Kind::Net if engine.design().board.is_none() => super::find_sch::nets(engine, names, query)?,
         kind => {
             let board = engine.design().board.as_ref().map(|(_, board)| &**board).ok_or_else(AxError::no_board)?;
             let filter = filter(engine, board, names, query, kind)?;

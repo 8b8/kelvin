@@ -479,6 +479,17 @@ fn mark_first_pad(footprint: &mut Footprint, notes: &mut Vec<String>) {
     if seen {
         return;
     }
+    let Some(dot) = dot_beside(footprint, pad) else { return };
+    footprint.drawings.push(Drawing::Shape(dot));
+    notes.push("a pin 1 dot is added on the silkscreen; the source marks pin 1 only under the body".to_string());
+}
+
+pub fn dot_beside_pin_one(footprint: &Footprint) -> Option<Shape> {
+    let several = numbered_pads(footprint).count() >= MARKED_FROM_PADS;
+    numbered_pads(footprint).find(|pad| several && pad.number == "1" && pad.attribute == PadAttrib::Smd).and_then(|pad| dot_beside(footprint, pad_bounds(pad)))
+}
+
+fn dot_beside(footprint: &Footprint, pad: Box2I) -> Option<Shape> {
     let (low, high) = pad_box(footprint);
     let centre = V2::new((low.x + high.x) / 2, (low.y + high.y) / 2);
     let middle = V2::new((pad.left() + pad.right()) / 2, (pad.top() + pad.bottom()) / 2);
@@ -488,9 +499,7 @@ fn mark_first_pad(footprint: &mut Footprint, notes: &mut Vec<String>) {
     } else {
         V2::new(middle.x, if middle.y <= centre.y { pad.top() - reach } else { pad.bottom() + reach })
     };
-    let Some(dot) = pin_one_dot(footprint, at) else { return };
-    footprint.drawings.push(Drawing::Shape(dot));
-    notes.push("a pin 1 dot is added on the silkscreen; the source marks pin 1 only under the body".to_string());
+    pin_one_dot(footprint, at)
 }
 
 pub fn pin_one_dot(footprint: &Footprint, at: V2) -> Option<Shape> {

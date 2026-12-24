@@ -867,6 +867,15 @@ pub(super) fn guide(query: &str, out: Out) -> Option<Result<Reply, AxError>> {
     })))
 }
 
+pub(super) fn guides_within(query: &str, out: Out) -> Option<(String, String)> {
+    if out.format != Format::Toon {
+        return None;
+    }
+    let (pages, rest): (Vec<&str>, Vec<&str>) = query.split([';', ',', '\n']).map(str::trim).filter(|clause| !clause.is_empty()).partition(|clause| clause.to_ascii_lowercase().starts_with("guide:"));
+    let pages: Vec<String> = pages.into_iter().filter_map(|page| guide(page, out)?.ok()).map(|reply| reply.text).collect();
+    (!pages.is_empty() && !rest.is_empty()).then(|| (pages.join("\n"), rest.join("; ")))
+}
+
 pub(super) fn topics(workflows: &str) -> std::collections::BTreeMap<&'static str, String> {
     let mut pages = std::collections::BTreeMap::new();
     for section in workflows.split("\n## ").skip(1) {

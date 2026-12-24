@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, pin_one_dot, rectangle, segment, shape};
+use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, dot_beside_pin_one, pin_one_dot, rectangle, segment, shape};
 use super::super::{LIBRARY_NICKNAME, PartError, file_safe_name};
 use super::ipc::{Density, Fillets, LeadKind, Range, Row, bga_pad, fillets, round_to, row};
 use crate::geom::V2;
@@ -822,6 +822,8 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
             return Err(fail("no pad is numbered 1"));
         }
         let dot = pin_one_dot(&footprint, point(x, y)).ok_or_else(|| fail("the 0.3 mm dot needs 0.1 mm of clearance from every pad mask opening; move it outward"))?;
+        footprint.drawings.push(Drawing::Shape(dot));
+    } else if let Some(dot) = dot_beside_pin_one(&footprint) {
         footprint.drawings.push(Drawing::Shape(dot));
     }
     Ok(footprint)

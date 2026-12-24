@@ -348,6 +348,7 @@ pub mod sch_point_editor;
 pub mod sch_properties;
 pub mod sch_repeat;
 pub mod sch_sheet;
+mod sch_sheet_pin;
 mod sch_table_cells;
 mod sch_table_edit;
 mod sch_wire_label;

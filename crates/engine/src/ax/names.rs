@@ -173,6 +173,12 @@ impl Names {
         &self.sheets[index]
     }
 
+    pub fn sheet_called(&self, name: &str) -> Option<usize> {
+        let wanted = format!("/{}/", name.trim_matches('/')).replace("//", "/").to_lowercase();
+        let known = |fits: &dyn Fn(&str) -> bool| self.sheets.iter().position(|sheet| fits(&sheet.to_lowercase()));
+        known(&|sheet| sheet == wanted).or_else(|| known(&|sheet| sheet.ends_with(&wanted)))
+    }
+
     pub fn sheets(&self) -> &[String] {
         &self.sheets
     }

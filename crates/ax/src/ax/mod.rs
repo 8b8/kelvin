@@ -451,11 +451,6 @@ struct SearchArgs {
     prose: bool,
 }
 
-const DETAIL_HITS: usize = 3;
-const DETAIL_HITS_MOST: usize = 6;
-const DETAIL_BYTES_PER_HIT: usize = 500;
-const DETAIL_ENVELOPE_BYTES: usize = 100;
-
 #[derive(Serialize)]
 struct Searched {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -501,6 +496,8 @@ struct Detailed {
     #[serde(skip_serializing_if = "Option::is_none")]
     next_from: Option<usize>,
     results: Vec<Explained>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    also: Vec<String>,
 }
 
 pub const KEYWORDS: &str = " Also found by:";
@@ -575,19 +572,6 @@ fn entry(doc: &Doc, about: &str) -> Explained {
 
 fn compact(doc: &Doc) -> Explained {
     Explained { args: vec![format!("{}; search {:?} explains each argument", signature(doc), doc.name)], ..entry(doc, &gist(&doc.about)) }
-}
-
-fn within_detail_budget(docs: &[&Doc], needs: usize, spent: usize) -> Vec<Explained> {
-    let hits = needs.clamp(DETAIL_HITS, DETAIL_HITS_MOST);
-    let budget = (hits * DETAIL_BYTES_PER_HIT - DETAIL_ENVELOPE_BYTES).saturating_sub(spent);
-    let size = |one: &Explained| serde_json::to_string(one).map_or(0, |text| text.len());
-    let docs = &docs[..hits.min(docs.len())];
-    let mut kept: Vec<(Explained, bool)> = docs.iter().map(|doc| (explained(doc), false)).collect();
-    while kept.iter().map(|(one, _)| size(one)).sum::<usize>() > budget {
-        let Some(largest) = kept.iter().enumerate().filter(|(_, (_, compacted))| !compacted).max_by_key(|(_, (one, _))| size(one)).map(|(index, _)| index) else { break };
-        kept[largest] = (compact(docs[largest]), true);
-    }
-    kept.into_iter().map(|(one, _)| one).collect()
 }
 
 const EDITOR_GROUPS: [&str; 18] = [
@@ -816,6 +800,12 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
     if let Some(guide) = shell::guide(&args.query, out) {
         return guide;
     }
+    if let Some((guides, rest)) = shell::guides_within(&args.query, out) {
+        let mut reply = search(docs, index, json!({ "query": rest, "prose": args.prose }), out)?;
+        reply.text.push('\n');
+        reply.text.push_str(&guides);
+        return Ok(reply);
+    }
     let python = python_batch_rows(docs, &args.query);
     let widened: Vec<Doc>;
     let named = if python.is_empty() {
@@ -852,11 +842,10 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
         found.insert(0, setup);
     }
     let matches = found.len();
-    let results: Vec<&Doc> = found.into_iter().skip(from).take(limit).collect();
     if matches == 0 {
         return Err(AxError::new(Fault::NotFound, Some(&args.query), format!("no command or query of {} matches these words", docs.len()), "try other words, such as the object (track, zone, symbol) and the action (move, set, add)"));
     }
-    let mut needs = if from == 0 { bests(&asked, preview || args.detail && asked.len() > 1) } else { Vec::new() };
+    let mut needs = Vec::new();
     if let Some(guide) = setup.filter(|_| from == 0).and_then(|doc| facade::operation_guide(&doc.name))
         && let (Some(example), Some(read), Some(effect)) = (guide.example, guide.read, guide.effect)
     {
@@ -865,14 +854,13 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
     let recipe = export.filter(|_| from == 0).map(|(_, example)| example).or_else(|| {
         (from == 0 && !restricted).then(|| facade::recipe_for(&args.query)).flatten().map(|(title, calls)| format!("{title}: {calls}"))
     });
-    if args.detail {
-        let count = asked.iter().filter(|need| !need.limit).count();
-        let spent = serde_json::to_string(&(&needs, &recipe)).expect("search text serializes").len();
-        let results = within_detail_budget(&results, count, spent);
-        let next_from = next_from_of(matches, from, results.len());
-        let showing = showing_for_page(matches, from, results.len(), next_from);
-        return Ok(Reply::text(out.text(&Detailed { needs, recipe, matches, showing, next_from, results }, &[])));
+    if from == 0 && !restricted {
+        return Ok(Reply::text(out.text(&search_names::answers(&found, &asked, recipe, needs, &args), &[])));
     }
+    if from == 0 {
+        needs.extend(bests(&asked, preview));
+    }
+    let results: Vec<&Doc> = found.into_iter().skip(from).take(limit).collect();
     let next_from = next_from_of(matches, from, results.len());
     let showing = showing_for_page(matches, from, results.len(), next_from);
     let lines = results

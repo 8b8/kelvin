@@ -183,7 +183,7 @@ board_item.convert_to_zone	make a copper pour in the shape I drew
 board_item.convert_to_rule_area	make a keepout in the shape I drew
 board_item.create_array	grid or circular pattern of copies|LED ring matrix
 board_item.pack_footprints	bunch footprints together tightly
-board.place_footprint	add a component or mounting hole directly on the PCB|drop a fiducial or test point
+board.place_footprint	add a component or mounting hole directly on the PCB|add a fiducial, logo or test point without a symbol
 board.add_via	drill a plated hole connecting layers at a point
 board.stitch_vias	ground via fence around the perimeter|many vias to tie pours together
 board.fanout	escape power and ground pads down to their plane|BGA breakout vias

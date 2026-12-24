@@ -246,6 +246,16 @@ pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<
     Ok(found)
 }
 
+pub(super) fn nets(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
+    let mut pads: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for pin in pins(engine, names, query)? {
+        if let Some((_, Cell::Text(net))) = pin.row.into_iter().find(|(name, cell)| *name == "net" && *cell != Cell::Text(String::new())) {
+            *pads.entry(net).or_default() += 1;
+        }
+    }
+    Ok(pads.into_iter().map(|(net, pads)| Candidate { distance: None, uuid: Kiid::default(), part: None, net: None, row: vec![("net", Cell::Text(net)), ("pads", Cell::Count(pads))] }).collect())
+}
+
 pub(super) fn labels(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
     let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
     let filter = sch_filter(engine, names, query)?;
@@ -295,15 +305,16 @@ pub(super) fn sheets(engine: &Engine, names: &Names, _query: &Query) -> Result<V
             }
         }
         let file = schematic.screens[path.screen].file.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let id = path.path.0.last().copied().unwrap_or(screen.uuid);
         let row = vec![
             ("sheet", Cell::Text(names.sheet(sheet).to_owned())),
             ("page", Cell::Text(if path.page_number.is_empty() { path.virtual_page_number.to_string() } else { path.page_number.clone() })),
             ("file", Cell::Text(file)),
             ("parts", Cell::Count(parts)),
             ("labels", Cell::Count(labels)),
-            ("id", Cell::Text(screen.uuid.to_string())),
+            ("id", Cell::Text(id.to_string())),
         ];
-        found.push(Candidate { distance: None, uuid: screen.uuid, part: None, net: None, row });
+        found.push(Candidate { distance: None, uuid: id, part: None, net: None, row });
     }
     Ok(found)
 }

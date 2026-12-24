@@ -177,7 +177,7 @@ fn labels(commit: &Commit) -> Vec<(DocId, LabelKind, String)> {
     })).collect()
 }
 
-fn put_label(commit: &mut Commit, at: &PinAt, kind: LabelKind, name: &str) -> Result<(), CommandError> {
+pub(super) fn put_label(commit: &mut Commit, at: &PinAt, kind: LabelKind, name: &str) -> Result<(), CommandError> {
     let mut label = Label::new(kind);
     label.uuid = Kiid::random();
     label.text.pos = at.position;

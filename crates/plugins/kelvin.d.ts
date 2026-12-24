@@ -701,7 +701,7 @@ declare namespace kelvin {
   function write(path: string, data: unknown): { file: string; lines: number; replaced?: true };
 
   /**
-   * Read a text file of the project folder, up to 4 MB.
+   * Read a text file of the project folder, up to 4 MB, or the text of a PDF as kelvin.datasheet gives it.
    * Example: return JSON.parse(kelvin.read("limits.json"))
    */
   function read(path: string): string;
@@ -927,7 +927,7 @@ declare namespace kelvin {
    * max defaults to 5, from to 0.
    * Example: return kelvin.datasheet({file: "sensor.pdf", find: ["thermal resistance", "pin configuration"]})
    */
-  function datasheet(options: { file: string; find?: string[]; page?: number; max?: number; from?: number }): { file: string; pages: number; outline: { page: number; title: string }[] } | { file: string; pages: number; found: { phrase: string; hits: { page: number; snippet: string }[]; total: number }[]; note?: string } | { file: string; page: number; pages: number; text: string; next_from?: number };
+  function datasheet(options: string | { file: string; find?: string[]; page?: number; max?: number; from?: number }): { file: string; pages: number; text: string[] } | { file: string; pages: number; outline: { page: number; title: string }[] } | { file: string; pages: number; found: { phrase: string; hits: { page: number; snippet: string }[]; total: number }[]; note?: string } | { file: string; page: number; pages: number; text: string; next_from?: number };
 
   /** The datasheet check of the open design; see KelvinCheck. */
   const check: KelvinCheck;

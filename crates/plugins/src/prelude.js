@@ -491,7 +491,7 @@
     return filter;
   };
 
-  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
+  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
   const middle = (row) => (typeof row.x === "number" ? [row.x, row.y] : typeof row.x1 === "number" ? [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2] : undefined);
   const spelled = {
     name: (row, kind) => ({ net: row.net, zone: row.net, track: row.net, via: row.net, label: row.text, text: row.text, sheet: row.sheet, pad: row.pad, hole: row.pad })[kind] ?? row.ref,
@@ -689,7 +689,7 @@
     }
     if (reply.matches === 0) {
       const asked = ["ref", "net", "value"].filter((name) => typeof filter[name] === "string" && !/[*?]/.test(filter[name])).map((name) => `${name} ${shown(filter[name])}`);
-      const owned = ["pad", "pin", "hole"].includes(filter.kind) && typeof filter.ref === "string" && filter.net === undefined && findOne({ kind: "part", ref: filter.ref, fields: ["ref"] }, nested).matches > 0;
+      const owned = ["pad", "pin", "hole"].includes(filter.kind) && typeof filter.ref === "string" && filter.net === undefined && findOne({ kind: filter.kind === "pin" ? "symbol" : "part", ref: filter.ref, fields: ["ref"] }, nested).matches > 0;
       if (asked.length && !owned) log(`kelvin.find: no ${filter.kind ?? "part"} matches ${asked.join(", ")}; check the spelling with kelvin.find({kind: "net"}) or {kind: "part"}`);
     }
     return reply;
@@ -1339,7 +1339,7 @@
       specFromDatasheet,
       create: (options) => call("part_create", createSpec(options)),
     }), "datasheet", { value: specFromDatasheet })),
-    datasheet: (options) => call("datasheet_read", options ?? {}),
+    datasheet: (options) => call("datasheet_read", typeof options === "string" ? { file: options } : options ?? {}),
     check: Object.freeze({
       design: (options) => call("check_design", options ?? {}),
       report: (finding) => call("check_report", finding ?? {}),

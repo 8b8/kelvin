@@ -1,7 +1,7 @@
 "use strict";
 ((layouts) => {
   const k = globalThis.kelvin;
-  const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false] };
+  const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false] };
   const KEYS = ["ref", "id", "value", "footprint", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked", "text", "size", "label"];
   const TAKES = {
     symbol: ["fields", "flags", "pos", "angle", "pins"],

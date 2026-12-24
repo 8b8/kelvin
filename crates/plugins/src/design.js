@@ -89,17 +89,17 @@
       };
       const symbols = new Map();
       if (k.documents().some((one) => one.kind === "schematic")) {
-        const libs = new Map(call("find", { kind: "symbol", fields: ["ref", "lib"], limit: 1000000 }).symbols.map((row) => [row.ref, row.lib]));
+        const libs = new Map(call("find", { kind: "symbol", fields: ["ref", "lib", "sheet"], limit: 1000000 }).symbols.map((row) => [row.ref, row]));
         for (const row of k.query("symbol.fields").rows) {
           const known = symbols.get(row.reference);
           if (known) known.units += 1;
-          else symbols.set(row.reference, { ...row, units: 1, symbol: libs.get(row.reference) });
+          else symbols.set(row.reference, { ...row, units: 1, symbol: libs.get(row.reference)?.lib, sheet: libs.get(row.reference)?.sheet });
         }
       }
       for (const [ref, row] of symbols) {
         const { Reference, Value, Footprint, ...fields } = row.fields;
         for (const name of ["Datasheet", "Description"]) Object.defineProperty(fields, name, { value: fields[name] ?? "", enumerable: false, writable: true, configurable: true });
-        add(ref, { value: Value, footprint: Footprint, fields, symbol: row.symbol, sheet: row.sheet, units: row.units, seat: board.get(ref), flags: { dnp: row.dnp, in_bom: !row.exclude_from_bom, on_board: !row.exclude_from_board } });
+        add(ref, { value: Value, footprint: Footprint, fields, symbol: row.symbol, sheet: row.sheet, units: row.units, seat: board.get(ref), flags: { dnp: row.dnp, in_bom: !row.exclude_from_bom, on_board: !row.exclude_from_board, in_pos: !row.exclude_from_pos_files } });
       }
       const extra = [...board].filter(([ref]) => !symbols.has(ref));
       if (extra.length) {
@@ -153,6 +153,6 @@
       return call("file_write", { path, text });
     };
 
-    return { parts, bom, write, read: (path) => call("file_read", { path }), files: (path) => call("file_list", { path }) };
+    return { parts, bom, write, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
   };
 })();
