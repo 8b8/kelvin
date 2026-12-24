@@ -722,40 +722,7 @@ impl<'r> Router<'r> {
         let placer = self.placer.as_mut().expect("a placer while routing");
         let mut ctx = algo_ctx!(self);
         let ret = placer.move_to(&mut ctx, p, end_item);
-        let current = placer.traces();
-        let node = placer.current_node(true);
-
-        let resolver = self.iface.get_rule_resolver().expect("the router needs a rule resolver");
-
-        for entry in &current.items {
-            let item = entry.get(&self.world);
-            let Some(l) = item.as_line() else { continue };
-            let mut clearance = resolver.clearance(item, None, true);
-
-            self.iface.display_item(item, clearance, false, PNS_HEAD_TRACE);
-
-            if l.ends_with_via() {
-                let via = l.via_item();
-                clearance = resolver.clearance(via, None, true);
-
-                if let Some(hole) = via.hole() {
-                    let hole_clearance = resolver.clearance(hole, None, true);
-                    let annular_width = 0.max(l.via().diameter(item.layer()) - l.via().drill) / 2;
-                    let excess_hole_clearance = hole_clearance - annular_width;
-
-                    if excess_hole_clearance > clearance {
-                        clearance = excess_hole_clearance;
-                    }
-                }
-
-                self.iface.display_item(via, clearance, false, PNS_HEAD_TRACE);
-            }
-        }
-
-        if let Some(node) = node {
-            self.update_view(node, &current, false);
-        }
-
+        self.show_placing();
         ret
     }
 
