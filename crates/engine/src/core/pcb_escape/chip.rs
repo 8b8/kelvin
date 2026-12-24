@@ -114,7 +114,7 @@ struct Joined {
 impl Joins {
     pub(super) fn of(board: &Board) -> Joins {
         let mut copy = board.clone();
-        let groups = crate::pcb::connectivity::ConnectivityData::build(&mut copy).pad_clusters(&mut copy);
+        let groups = crate::pcb::connectivity::ConnectivityData::build_before_ratsnest(&mut copy).0.pad_clusters(&mut copy);
         let mut pads: BTreeMap<i32, Vec<Joined>> = BTreeMap::new();
         for (&(footprint, pad), &group) in &groups {
             let data = &board.footprints[footprint as usize].pads[pad as usize];

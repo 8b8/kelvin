@@ -8,7 +8,7 @@ use super::world::World;
 
 const FINE: i32 = 4;
 const NOWHERE: u32 = u32::MAX;
-const EAGER: u64 = 110;
+const EAGER: u64 = 125;
 
 pub(super) struct Far {
     nx: i32,

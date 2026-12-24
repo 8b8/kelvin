@@ -96,9 +96,11 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSe
     let clock = std::time::Instant::now();
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
     let mut spec = Spec::read(board, inputs.board_file(), inputs.project_file(), inputs.rules(), &every, Some(job));
+    eprintln!("DBG spec {:?}", clock.elapsed());
     let design = BoardDesignSettings::load(inputs.project_file(), board);
     let layers = signal_stack(board);
     let mut couples = couples(board, &spec);
+    eprintln!("DBG couples {:?}", clock.elapsed());
     couples.retain(|nets| wanted.is_none_or(|wanted| nets.iter().any(|net| wanted.contains(net))));
     let exits = Exits::plan(board, inputs, &couples, job)?;
     eprintln!("DBG exits {} at {:?}", exits.at.len(), clock.elapsed());

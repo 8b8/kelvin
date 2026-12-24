@@ -27,7 +27,9 @@ impl Exits {
         let mut chips = dense(board);
         chips.retain(|&chip| board.footprints[chip].pads.iter().any(|pad| nets.contains(&pad.net)));
         let mut exits = Exits::default();
+        let c = std::time::Instant::now();
         let mut planner = Planner::new(board, inputs, &chips, job);
+        eprintln!("DBG planner {:?}", c.elapsed());
         for chip in chips {
             let c = std::time::Instant::now(); let plan = planner.plan_array(chip)?; eprintln!("DBG chip {} {:?} {:?}", board.footprints[chip].reference(), c.elapsed(), plan.as_ref().map(|p| (p.pins.len(), p.rules)));
             let Some(plan) = plan else { continue };

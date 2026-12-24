@@ -37,7 +37,7 @@ fn mask(layers: &[PcbLayerId], on: impl Fn(PcbLayerId) -> bool) -> u32 {
 impl Points {
     pub(super) fn of(board: &Board, nets: &BTreeSet<i32>, layers: &[PcbLayerId], exits: &Exits) -> Points {
         let mut copy = board.clone();
-        let groups = ConnectivityData::build(&mut copy).pad_clusters(&mut copy);
+        let groups = ConnectivityData::build_before_ratsnest(&mut copy).0.pad_clusters(&mut copy);
         let mut by_net: BTreeMap<i32, Vec<Point>> = BTreeMap::new();
         for (&(footprint, index), &group) in &groups {
             let pad = &board.footprints[footprint as usize].pads[index as usize];

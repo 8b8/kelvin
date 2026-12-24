@@ -221,7 +221,7 @@ fn net_spec(engine: &DrcEngine, expr: &ExprBoard, net: i32, pads: &[ItemId], tra
 }
 
 fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSettings, project: Option<&ProjectFile>, engine: &DrcEngine, nets: &BTreeSet<i32>, first_dummy: usize, job: Option<&Job>) -> BTreeMap<i32, NetSpec> {
-    let connectivity = ConnectivityData::build(&mut planned.clone());
+    let (connectivity, _) = ConnectivityData::build_before_ratsnest(&mut planned.clone());
     let expr = expression_board(planned, design, net_settings, &connectivity, project, first_dummy);
     expr.plan_from_to_paths();
     let mut tracks: BTreeMap<i32, (Vec<ItemId>, Vec<ItemId>)> = BTreeMap::new();
@@ -394,7 +394,7 @@ impl Spec {
         board.synchronize_properties();
         let design = BoardDesignSettings::load(project, &board);
         let net_settings = NetSettings::load(project, &board.legacy);
-        let connectivity = ConnectivityData::build(&mut board);
+        let (connectivity, _) = ConnectivityData::build_before_ratsnest(&mut board);
 
         let first_dummy = board.tracks.len();
         let copper = board.enabled_layers.cu_stack();

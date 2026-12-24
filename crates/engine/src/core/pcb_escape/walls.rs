@@ -6,7 +6,9 @@ use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::item_polygons::pad_effective_polygon;
 use crate::pcb::layer::{Lset, PcbLayerId};
 use crate::pcb::pad::{Pad, PadAttrib};
+use crate::pcb::padstack::PadShape;
 use crate::pcb::track::{BoardTrack, Track, Via};
+use crate::pcb::trigo::rotate_point;
 
 use super::frame::Frame;
 use super::lattice::{Block, SHUT};
@@ -16,12 +18,32 @@ use super::problem::{Rules, Wall};
 const POLYGON_ERROR: i32 = 1_000;
 const NO_LAYER: u64 = 0;
 
-/// The copper of a pad on one layer, in the coordinates of the chip.
 pub(super) fn pad_outline(pad: &Pad, layer: PcbLayerId, frame: &Frame) -> Option<Outline> {
-    let polygon = pad_effective_polygon(pad, layer, POLYGON_ERROR, ErrorLoc::Outside);
-    let widest = (0..polygon.outline_count()).max_by_key(|&index| polygon.coutline(index).point_count())?;
-    let points: Vec<V2> = polygon.coutline(widest).cpoints().iter().map(|&at| frame.local(at)).collect();
-    (points.len() > 2).then_some(Outline::Polygon { points, radius: 0 })
+    let shape = &pad.padstack.copper_layer(layer).shape;
+    let (half_x, half_y) = (shape.size.x / 2, shape.size.y / 2);
+    let middle = pad.shape_pos(layer);
+    let at = |x: i32, y: i32| frame.local(middle + rotate_point(V2::new(x, y), pad.padstack.orientation));
+    match shape.shape {
+        PadShape::Circle => Some(Outline::Disc { at: at(0, 0), radius: half_x }),
+        PadShape::Oval => Some(rounded(half_x, half_y, half_x.min(half_y), at)),
+        PadShape::RoundRect => Some(rounded(half_x, half_y, pad.padstack.round_rect_radius(layer), at)),
+        _ => {
+            let polygon = pad_effective_polygon(pad, layer, POLYGON_ERROR, ErrorLoc::Outside);
+            let widest = (0..polygon.outline_count()).max_by_key(|&index| polygon.coutline(index).point_count())?;
+            let points: Vec<V2> = polygon.coutline(widest).cpoints().iter().map(|&at| frame.local(at)).collect();
+            (points.len() > 2).then_some(Outline::Polygon { points, radius: 0 })
+        }
+    }
+}
+
+fn rounded(half_x: i32, half_y: i32, radius: i32, at: impl Fn(i32, i32) -> V2) -> Outline {
+    let (x, y) = (half_x - radius, half_y - radius);
+    match (x <= 0, y <= 0) {
+        (true, true) => Outline::Disc { at: at(0, 0), radius },
+        (true, false) => Outline::Capsule { a: at(0, -y), b: at(0, y), radius },
+        (false, true) => Outline::Capsule { a: at(-x, 0), b: at(x, 0), radius },
+        (false, false) => Outline::Polygon { points: vec![at(-x, -y), at(x, -y), at(x, y), at(-x, y)], radius },
+    }
 }
 
 /// Collects what is in the way around one chip.
@@ -93,10 +115,17 @@ impl<'a> Walls<'a> {
         }
         let gap = gap(pad.net);
         let holds = pad.attribute != PadAttrib::Npth;
+        let mut shapes: Vec<(Outline, u64)> = Vec::new();
         for layer in copper.cu_stack().into_iter().filter(|_| holds) {
-            if let Some(outline) = pad_outline(pad, layer, &self.frame) {
-                self.add(self.mask(Lset::of(&[layer])), true, outline, pad.net, gap);
+            let Some(outline) = pad_outline(pad, layer, &self.frame) else { continue };
+            let mask = self.mask(Lset::of(&[layer]));
+            match shapes.iter_mut().find(|(known, _)| *known == outline) {
+                Some((_, layers)) => *layers |= mask,
+                None => shapes.push((outline, mask)),
             }
+        }
+        for (outline, mask) in shapes {
+            self.add(mask, true, outline, pad.net, gap);
         }
         if pad.padstack.drill.size.x > 0 {
             let hole = pad.effective_hole_shape();
