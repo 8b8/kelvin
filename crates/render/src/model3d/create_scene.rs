@@ -6,6 +6,8 @@ use kelvin_engine::geom::convert_basic_shapes_to_polygon::transform_circle_to_po
 use kelvin_engine::geom::shape::ErrorLoc;
 use kelvin_engine::geom::shape_poly_set::ShapePolySet;
 use kelvin_engine::geom::V2;
+use kelvin_engine::import::common::embedded_files::decompress_and_decode;
+use kelvin_engine::pcb::embedded::EmbeddedFile;
 use kelvin_engine::pcb::footprint_hull::transform_hole_to_polygon;
 use kelvin_engine::pcb::layer::*;
 use kelvin_engine::pcb::model3d::cache::ModelCache;
@@ -371,6 +373,17 @@ impl SceneBuilder<'_> {
     }
 }
 
+fn embedded_step(file: &EmbeddedFile, material_mode: MaterialMode) -> Option<Model3d> {
+    let (_, extension) = file.name.rsplit_once('.')?;
+    if !extension.eq_ignore_ascii_case("step") && !extension.eq_ignore_ascii_case("stp") {
+        return None;
+    }
+    let (bytes, _) = decompress_and_decode(&file.compressed_encoded_data, &file.data_hash, false)?;
+    let mut scene = kelvin_engine::pcb::model3d::step::load_text(&String::from_utf8_lossy(&bytes)).ok()?;
+    scene.swap_parents_as_cached();
+    Some(Model3d::new(&scene.get_model()?, material_mode))
+}
+
 pub fn load_3d_models(adapter: &BoardAdapter, cache: &mut ModelCache) -> BTreeMap<String, Model3d> {
     let mut models = BTreeMap::new();
     let render = &adapter.cfg;
@@ -384,8 +397,14 @@ pub fn load_3d_models(adapter: &BoardAdapter, cache: &mut ModelCache) -> BTreeMa
             if models.contains_key(&model.filename) {
                 continue;
             }
-            if let Some(loaded) = cache.get_model(&model.filename, &footprint_base_path) {
-                models.insert(model.filename.clone(), Model3d::new(loaded, material_mode));
+            let loaded = if let Some(name) = model.filename.strip_prefix("kicad-embed://") {
+                footprint.embedded_files.get(name).into_iter().chain(adapter.board.embedded_files.get(name))
+                    .find_map(|file| embedded_step(file, material_mode))
+            } else {
+                cache.get_model(&model.filename, &footprint_base_path).map(|model| Model3d::new(model, material_mode))
+            };
+            if let Some(loaded) = loaded {
+                models.insert(model.filename.clone(), loaded);
             }
         }
     }

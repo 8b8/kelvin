@@ -28,7 +28,7 @@ impl Parts {
 
     pub fn model_cache(self, project: Option<&Project>, board_dir: &Path) -> ModelCache {
         let cache = ModelCache::new(project, board_dir);
-        if self.fill_missing { cache.with_installed_libraries() } else { cache }
+        if self.fill_missing { cache.substituting_missing_wrl().with_installed_libraries() } else { cache }
     }
 }
 

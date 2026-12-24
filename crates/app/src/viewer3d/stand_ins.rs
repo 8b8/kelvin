@@ -40,8 +40,8 @@ pub(super) fn summary(stand_ins: &[&StandIn], missing: &[(String, String)]) -> O
     };
     let not_found = match lost.len() {
         0 => None,
-        1 => Some("1 3D model not found".to_owned()),
-        count => Some(format!("{count} 3D models not found")),
+        1 => Some("1 3D model could not load".to_owned()),
+        count => Some(format!("{count} 3D models could not load")),
     };
     lines.extend(lost);
     let title = [synthesized, not_found].into_iter().flatten().collect::<Vec<_>>().join(", ");

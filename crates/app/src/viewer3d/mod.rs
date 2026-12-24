@@ -247,7 +247,7 @@ fn build(board: Arc<Board>, project: Option<ProjectFile>, cfg: Eda3dViewerSettin
         None => Vec::new(),
     };
     scene.models = create_scene::load_3d_models(&adapter, &mut cache);
-    let missing = missing_models(&board, &cache);
+    let missing = missing_models(&adapter, &scene);
     let stock = if parts.fill_missing && !missing.is_empty() { stock::plan(&board, &cache, stock::stock_footprint_dir().as_deref()) } else { stock::Plan::default() };
     stage.store(3, Ordering::Relaxed);
     let studio = Arc::new(StudioScene::new(&adapter, &scene, as_made.as_ref()));
@@ -259,13 +259,15 @@ fn build(board: Arc<Board>, project: Option<ProjectFile>, cfg: Eda3dViewerSettin
     Ok(Built { adapter, lists, studio, raytrace, kicad_background, scene_engine, warning, seconds: started.elapsed().as_secs_f64(), missing, stand_ins, stock })
 }
 
-fn missing_models(board: &Board, cache: &ModelCache) -> Vec<(String, String)> {
+fn missing_models(adapter: &BoardAdapter, scene: &create_scene::OpenglScene) -> Vec<(String, String)> {
     let mut missing = Vec::new();
-    for footprint in &board.footprints {
-        let base_path = cache.footprint_library_path(footprint);
-        for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-            if let Some(tried) = cache.not_found(&model.filename, &base_path) {
-                missing.push((footprint.reference().to_owned(), tried));
+    for footprint in &adapter.board.footprints {
+        if !adapter.is_footprint_shown(footprint) {
+            continue;
+        }
+        for model in &footprint.models {
+            if model.show && model.opacity > f64::from(f32::EPSILON) && !model.filename.is_empty() && !scene.models.contains_key(&model.filename) {
+                missing.push((footprint.reference().to_owned(), model.filename.clone()));
             }
         }
     }
