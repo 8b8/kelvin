@@ -6,7 +6,7 @@
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::geometry_utils::get_vector_snapped45;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-use kelvin_engine::properties::units::message_text_from_value;
+use kelvin_engine::properties::units::{message_text_from_value, to_user_unit};
 use rune::{Drag, El, LineCap, Mods, Phase, Shape, canvas, col, text};
 
 use super::super::State;
@@ -176,6 +176,16 @@ pub fn dimension_label(prefix: &str, value: f64, units: EdaUnits, include_units:
     };
     let prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}: ") };
     format!("{prefix}{number}")
+}
+
+pub fn short_range(low: f64, high: f64, units: EdaUnits) -> String {
+    let (units, unit, places) = match units {
+        EdaUnits::Mils => (EdaUnits::Mils, "mil", 0),
+        EdaUnits::Inch => (EdaUnits::Inch, "in", 2),
+        _ => (EdaUnits::Mm, "mm", 1),
+    };
+    let [low, high] = [low, high].map(|value| format!("{:.places$}", to_user_unit(&PCB_IU_SCALE, units, value)));
+    if low == high { format!("{high} {unit}") } else { format!("{low} to {high} {unit}") }
 }
 
 pub fn dimension_strings(origin: V2, end: V2, units: EdaUnits) -> [String; 4] {
