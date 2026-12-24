@@ -298,6 +298,7 @@ const NEEDS: &[(&str, &str, &[Need])] = &[
     ("file_write", "kelvin.write", &[WRITES_FILES]),
     ("file_read", "kelvin.read", &[READS_FILES]),
     ("conflicts", "kelvin.conflicts", &[READS_FILES]),
+    ("fab_read", "kelvin.fab.read", &[READS_FILES]),
     ("file_list", "kelvin.files", &[READS_FILES]),
     ("diff", "kelvin.diff", &[READS_FILES]),
     ("xray", "kelvin.xray", &[READS_BOARD]),
@@ -465,7 +466,7 @@ impl Host<'_> {
                 }
             }
         }
-        let engine_free = matches!(op, "commands" | "help" | "import" | "plugins" | "selection" | "mark" | "release") || op == "sim_run" && args["netlist"].is_string();
+        let engine_free = matches!(op, "commands" | "help" | "import" | "fab_read" | "plugins" | "selection" | "mark" | "release") || op == "sim_run" && args["netlist"].is_string();
         if self.state.nothing_open && op == "part_create" {
             let folder = self.state.folder.clone();
             return parts::create_loose(self.engine, folder.as_deref(), &self.state.reach, &mut self.state.outputs, parse(op, args)?);
@@ -495,6 +496,7 @@ impl Host<'_> {
                 }
                 crate::import::run(self.engine, permissions, self.state.folder.as_deref(), &mut self.state.outputs, parse(op, args)?)
             }
+            "fab_read" => crate::fab_read::run(&self.engine.design().dir, self.state.folder.as_deref(), permissions, parse(op, args)?),
             "query" => self.query(parse(op, args)?),
             "apply" => self.apply(parse(op, args)?),
             "try_copper" => self.try_candidates(try_copper::Trial::Copper, parse(op, args)?),

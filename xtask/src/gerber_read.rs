@@ -13,6 +13,7 @@ use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use kelvin_engine::pcb::board_connected_item::ItemRef;
 use kelvin_engine::pcb::connectivity::ConnectivityData;
 use kelvin_engine::pcb::connectivity::algo::ClusterSearchMode;
+use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::layer::{B_CU, F_CU, copper_stack};
 use kelvin_engine::pcb::pad::PadAttrib;
 use kelvin_engine::pcb::track::BoardTrack;
@@ -199,7 +200,24 @@ fn compare(board: &mut Board, circuit: &Circuit) -> Compared {
     };
     let (missing_holes, extra_holes) = hole_differences(board, circuit);
     let wanted = board_pads(board);
-    let data = ConnectivityData::build(board);
+    let inside: Vec<Drawing> = board.footprints.iter().flat_map(|f| f.drawings.iter()).filter(|d| matches!(d, Drawing::Shape(shape) if shape.layer.is_copper())).cloned().collect();
+    let mut joined = board.clone();
+    joined.drawings.extend(inside);
+    for footprint in joined.footprints.iter_mut() {
+        for pad in &mut footprint.pads {
+            pad.net = 0;
+        }
+    }
+    for track in joined.tracks.iter_mut() {
+        match track {
+            BoardTrack::Track(segment) => segment.net = 0,
+            BoardTrack::Via(via) => via.net = 0,
+        }
+    }
+    for zone in joined.zones.iter_mut() {
+        zone.net = 0;
+    }
+    let data = ConnectivityData::build(&mut joined);
     let mut truth: BTreeMap<ItemRef, usize> = BTreeMap::new();
     let mut next = 0;
     for pad in &wanted {
@@ -262,16 +280,33 @@ fn compare(board: &mut Board, circuit: &Circuit) -> Compared {
     }
 }
 
-fn import_check(folder: &Path, to: &Path) -> Result<(usize, usize, String), String> {
+fn holes_lost(wanted: &Board, got: &Board) -> usize {
+    let mut left = board_holes(got);
+    let close = |a: i32, b: i32| (a - b).abs() <= NEAR;
+    let mut lost = 0;
+    for w in board_holes(wanted) {
+        match left.iter().position(|h| close(h.0, w.0) && close(h.1, w.1) && close(h.2, w.2) && close(h.3, w.3) && h.4 == w.4) {
+            Some(at) => {
+                left.swap_remove(at);
+            }
+            None => lost += 1,
+        }
+    }
+    lost + left.len()
+}
+
+fn import_check(board: &Board, folder: &Path, to: &Path) -> Result<(usize, usize, usize, String), String> {
     let report = import_any(folder, to, None, true, false).map_err(|error| error.to_string())?;
     let project = PathBuf::from(report["project"].as_str().unwrap_or_default());
+    let text = fs::read_to_string(project.with_extension("kicad_pcb")).map_err(|error| error.to_string())?;
+    let lost = holes_lost(board, &kelvin_engine::pcb::parse_board(&text).map_err(|error| error.to_string())?);
     let engine = Engine::open(&project).map_err(|error| error.to_string())?;
     let drc = engine.ax().drc(&Scope::Board, 2).map_err(|error| error.to_string())?;
     let count = |rule: &str| drc.rules.iter().filter(|group| group.rule == rule).map(|group| group.count).sum::<usize>();
     let shorts = count("shorting_items") + count("tracks_crossing");
     let unconnected = count("unconnected_items");
     let rules: Vec<String> = drc.rules.iter().filter(|g| g.severity == "error").map(|g| format!("{} {}", g.rule, g.count)).collect();
-    Ok((shorts, unconnected, rules.join(", ")))
+    Ok((shorts, unconnected, lost, rules.join(", ")))
 }
 
 fn run_board(relative: &str, only_x2: Option<bool>) -> Result<bool, String> {
@@ -300,15 +335,15 @@ fn run_board(relative: &str, only_x2: Option<bool>) -> Result<bool, String> {
         let read_ms = started.elapsed().as_millis();
         let c = compare(&mut board, &circuit);
         let started = Instant::now();
-        let imported = import_check(&out, &work.join(if x2 { "import-x2/board" } else { "import-plain/board" }));
+        let imported = import_check(&board, &out, &work.join(if x2 { "import-x2/board" } else { "import-plain/board" }));
         let import_ms = started.elapsed().as_millis();
         let good = c.size_off <= 0.01 || c.size_off.is_nan();
         let good = good && c.missing_holes + c.extra_holes + c.unmatched + c.split + c.merged == 0;
         let drc = match &imported {
-            Ok((shorts, unconnected, rules)) => format!("DRC shorts {shorts}, unconnected {unconnected} [{rules}]"),
+            Ok((shorts, unconnected, lost, rules)) => format!("DRC shorts {shorts}, unconnected {unconnected}, holes changed by import {lost} [{rules}]"),
             Err(error) => format!("import failed: {error}"),
         };
-        let good = good && matches!(imported, Ok((0, 0, _)));
+        let good = good && matches!(imported, Ok((0, 0, 0, _)));
         passed &= good;
         println!(
             "  {} {key} {}: size off {:.4} mm, holes {} (missing {}, extra {}), pads {} (unmatched {}), clusters {} (split {}, merged {}), names differ {}, read {read_ms} ms, import {import_ms} ms, {drc}",

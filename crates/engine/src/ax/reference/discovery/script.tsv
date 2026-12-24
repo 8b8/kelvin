@@ -87,6 +87,7 @@ kelvin.sim.run	spice simulate the circuit transient AC or DC|measure voltage wav
 kelvin.panel.plan	preview panel geometry rails tabs and problems without writing|try an array of boards before saving
 kelvin.panel.write	save a panel of multiple boards with tabs or v-score rails and fiducials
 kelvin.fab kelvin.export.fab	write gerber drill BOM and placement files for a board house|manufacturing package with preflight for JLCPCB PCBWay or OSH Park
+kelvin.fab.read	read a folder or zip of Gerbers and drills as a circuit: nets, pads, holes, board size|trace connectivity from manufacturing files|which pads are connected in these gerber files
 kelvin.fab.check	check exported gerber and drill files against the open board|find stale or wrong layers in the manufacturing output
 kelvin.export.ibom	interactive HTML assembly view with its bill of materials
 kelvin.export.model	mechanical CAD export GLB mesh and PCB3D model|write a 3d glb or pcb3d model file of the board

@@ -137,10 +137,7 @@ impl Writer<'_> {
             if set.outline_count() == 0 {
                 continue;
             }
-            let net = match self.circuit.net_at(layer, item_start(image, item)) {
-                0 => self.circuit.net_overlapping(layer, &set),
-                net => net,
-            };
+            let net = self.circuit.net_of(layer, item_start(image, item), &set);
             self.shape(&set, layer, net);
         }
     }
@@ -191,7 +188,8 @@ impl Writer<'_> {
             mm(at.x),
             mm(at.y),
             mm(size),
-            mm(hole.drill),
+            // Forced by KiCad: a via drill of 0 reads as the net class's drill, and drill files round a 10 nm drill to 0.
+            mm(hole.drill.max(10)),
             quoted(&self.layers[hole.from]),
             quoted(&self.layers[hole.to])
         );
@@ -244,6 +242,10 @@ impl Writer<'_> {
         let mut extra = String::new();
         let custom = shape == LandShape::Other && land.is_some();
         let (word, width, height) = match shape {
+            LandShape::Round if land.is_none() && drill.is_some_and(|(width, height)| width != height) => {
+                let (width, height) = drill.unwrap_or_default();
+                ("oval", width, height)
+            }
             LandShape::Round => ("circle", size.x, size.x),
             LandShape::Rect { width, height, radius: 0, .. } => ("rect", width, height),
             LandShape::Rect { width, height, radius, .. } => {

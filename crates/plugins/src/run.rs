@@ -585,7 +585,7 @@ fn returned(text: &str, file: &str) -> Result<Option<Value>, Failure> {
 }
 
 fn engine_free(op: &str) -> bool {
-    matches!(op, "selection" | "plugins" | "commands" | "help" | "mark" | "release" | "import")
+    matches!(op, "selection" | "plugins" | "commands" | "help" | "mark" | "release" | "import" | "fab_read")
 }
 
 #[derive(Deserialize)]

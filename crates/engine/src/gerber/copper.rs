@@ -215,8 +215,12 @@ impl Layer {
         for id in near {
             let island = &self.islands[id as usize];
             let mut common = polygon(&island.outer);
-            for hole in &island.holes {
-                common.boolean_subtract(&polygon(hole));
+            if !island.holes.is_empty() {
+                let mut holes = ShapePolySet::new();
+                for hole in &island.holes {
+                    outline(&mut holes, hole.iter().copied());
+                }
+                common.boolean_subtract(&holes);
             }
             common.boolean_intersection(shape);
             let area = common.area();

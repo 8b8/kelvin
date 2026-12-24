@@ -9,6 +9,7 @@ mod datasheet;
 mod digest;
 mod error;
 mod export;
+mod fab_read;
 mod facade;
 mod files;
 mod insight;

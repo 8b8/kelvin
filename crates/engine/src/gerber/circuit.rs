@@ -140,8 +140,9 @@ impl Circuit {
         self.layers[layer].island_at(point).map_or(0, |island| self.island_net[layer][island as usize])
     }
 
-    pub fn net_overlapping(&self, layer: usize, shape: &ShapePolySet) -> u32 {
-        self.layers[layer].island_overlapping(shape).map_or(0, |island| self.island_net[layer][island as usize])
+    pub fn net_of(&self, layer: usize, point: V2, shape: &ShapePolySet) -> u32 {
+        let copper = &self.layers[layer];
+        copper.island_at(point).or_else(|| copper.island_overlapping(shape)).map_or(0, |island| self.island_net[layer][island as usize])
     }
 }
 

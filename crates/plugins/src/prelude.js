@@ -1424,6 +1424,7 @@
     }),
     fab: Object.assign((options) => call("export_fab", { house: "kicad", ...(options ?? {}) }), Object.freeze({
       check: (options) => call("fab_check", options ?? {}),
+      read: (options) => call("fab_read", typeof options === "string" ? { folder: options } : options ?? {}),
     })),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
     sim: Object.freeze({
