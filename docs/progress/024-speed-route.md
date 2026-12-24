@@ -1,6 +1,6 @@
 # 024 speed: autorouter
 
-Branch `024-speed-route`, box kelvin-4. Since 24 December 2026 (router program, `~/kelvin-build/briefs/040-router-common.md`) this lane owns only `pcb_route_field*` and the worlds; `040-router-core` owns `pcb_route_auto*` and `pcb_route_connect*` from b0092acef8 on. Boards: corpus demos with every segment, via and arc stripped (`~/kelvin-build/024-speed-route/strip_all.py`), in `~/024/in` on the box. Old binary `~/024/kelvin-base` (d17c5eb54e). Job: `kelvin pcb autoroute <board> --dry-run --json`, `--profile perf`.
+Branch `024-speed-route`, box kelvin-4. Wrapped up on 24 December 2026: see the last section. Since 24 December 2026 (router program, `~/kelvin-build/briefs/040-router-common.md`) this lane owns only `pcb_route_field*` and the worlds; `040-router-core` owns `pcb_route_auto*` and `pcb_route_connect*` from b0092acef8 on. Boards: corpus demos with every segment, via and arc stripped (`~/kelvin-build/024-speed-route/strip_all.py`), in `~/024/in` on the box. Old binary `~/024/kelvin-base` (d17c5eb54e). Job: `kelvin pcb autoroute <board> --dry-run --json`, `--profile perf`.
 
 ## Baseline (all ten boards at once, so wall times are high)
 
@@ -194,8 +194,63 @@ Peak memory: coldfire 1865 to 1009 MB, multichannel 526 to 386 MB, StickHub 227 
 
 `router-arena --set core --limit 1200 --kelvin ~/024/kelvin-L` (d1d2539c56), against the baseline of `040-router` 44464a067b (same judge, 1200 s): mean done 67.3 to 71.8 %, open 7222 to 6723, new errors 8 to 8 (qa14559 in both), 1 of 21 finished in both. Changes are on the boards that hit the limit: video 63.6 to 86.2 % (now finishes, 1139 s), tinytapeout 9.0 to 80.3 %, royalblue 60.2 to 63.0 % (finishes, 990 s), thor 18.2 to 15.6 % (both stopped by the limit; the baseline box ran other jobs beside it), vme 0.3 to 0.3 %. Equal done on the others, faster: coldfire 734 to 243 s, onair 474 to 304 s, cm5 250 to 126 s, qa22475 119 to 56 s. Run in `~/arena/runs/1798104436` on kelvin-4. Pictures judged: tinytapeout's opens bunch round the central QFN (an escape problem, not search speed); thor is mostly open at the limit.
 
+## Where lay-again-alone's vias come from (24 December, after the merge request)
+
+Same build (d1d2539c56 with a switch), alone on and off, both runs of a board at once:
+
+| Board | build | wall s | routed | vias | length mm |
+| --- | --- | --- | --- | --- | --- |
+| interf_u | old 0560e1d877 | 321.5 | 137 | 14 | 3186.1 |
+| interf_u | alone off | 260.8 | 137 | 14 | 3186.1 |
+| interf_u | alone on | 83.8 | 140 | 30 | 3207.0 |
+| CM5 | old 0560e1d877 | 714.2 | 165 | 78 | 1480.0 |
+| CM5 | alone off | 517.8 | 165 | 78 | 1480.0 |
+| CM5 | alone on | 164.2 | 176 | 131 | 2017.7 |
+
+With alone off, both boards equal the old router exactly. Connection by connection (the route log at the end of the loop, alone off against alone on):
+
+| Board | connections routed by both: vias, length mm | only off | only on |
+| --- | --- | --- | --- |
+| interf_u | 132: 10 to 15, 2823.7 to 2684.5 | 5: 4 vias, 368.2 mm | 8: 15 vias, 527.7 mm |
+| CM5 | 161: 71 to 87, 1424.3 to 1431.8 | 4: 7 vias, 59.9 mm | 15: 44 vias, 590.6 mm |
+
+So the extra vias do not come only from the extra connections: on CM5, 8 connections that both builds route carry 2 vias more each (16 in all, length nearly equal). A trace of every pass shows the cause: the first pass is the same in both builds and gives those 8 connections their 2 or 3 vias around connections 41 and 119; the old loop lays them again after each truncation (passes 9 to 14), where they drop to 0 or 1 via. Alone never lays them again, so they keep the detour of the first pass, also after 41 and 119 are refused and removed. The extra connections are hard ones: 3 vias and 39 mm each on CM5.
+
+### Polish after the loop: measured, reverted
+
+Tried on the bar of "keep a laying only when no worse": when the loop is clean, each connection with vias that was laid after the first refused one is laid again on the finished board, and the new laying is kept only with fewer vias (or as many and shorter); a kept laying that the next check refuses goes back, with every kept laying whose copper comes within 0.5 mm of the restored copper; up to three rounds.
+
+| Board | vias before | vias after | length mm | polish time |
+| --- | --- | --- | --- | --- |
+| interf_u | 30 | 26 | 3207.0 to 3197.0 | 1.1 s |
+| CM5 | 131 | 123 | 2017.7 to 2016.3 | 6.4 s |
+
+It does not reach the bar: CM5's 8 detoured connections are not among the kept ones, because on the finished board later connections hold the room that their straight path needs; only laying those later connections again too (the truncation) frees it. Most kept layings were extra connections (CM5 109, 179 to 195), and a third of them cut the GND pour (PlaneSplit) and went back. Two faults found on the way: a reverted laying made the later kept layings, laid around its new copper, short against its old copper (fixed by the 0.5 mm rule above); per candidate the world must be rebuilt, a fresh world and a fresh field store gave the same result, so the tile store is sound. Laying a candidate again together with up to 6 later connections near its copper or its straight line (kept only when the group's vias, then length, drop): CM5 131 vias, interf_u 28, every kept group went back after a check. Code reverted, nothing committed.
+
+## Wrap-up for 0.2.4 (orchestrator, 24 December: the mesh router replaces this search for whole-board runs)
+
+Kept only what changes no board output and helps every field search, also a single connection: the search cache and the four-thread pool (both before 0560e1d877), the sealed-end proof (7832b30ee2), the widest flood's tie-break toward the goal and its bucket queue (part of b0092acef8, d1d2539c56), the box test before the courtyard polygon in `ViaBan::clear` and the removal of the stored widest result (part of b0092acef8). Taken out: lay-again-alone, the failure memory, the quiet first attempt (`field::Scope`) and the zone-fill memo switch in `route` (all from b0092acef8). "Setting sizes before the first move" is not on any branch: it is the request to the core lane in `~/kelvin-build/040/requests.md`, never written.
+
+### Side by side, 0560e1d877 against d234acf442 (`~/024/kelvin-head` against `~/024/kelvin-T`, both runs of a board at once, boards in sequence, written without `--force`)
+
+| Board | old s | new s | speed-up | peak MB old/new | routed, vias, length mm (both) |
+| --- | --- | --- | --- | --- | --- |
+| ecc83 | 1.16 | 1.19 | 1.0x | 64/68 | 14, 0, 170.3 |
+| complex_hierarchy | 7.15 | 6.45 | 1.11x | 209/208 | 87, 0, 1249.3 |
+| pic_programmer | 22.13 | 21.89 | 1.01x | 282/283 | 86, 4, 1779.8 |
+| StickHub | 168.57 | 135.99 | 1.24x | 228/216 | 100, 33, 310.8 |
+| multichannel | 151.72 | 133.80 | 1.13x | 494/471 | 149, 23, 1284.1 |
+| interf_u | 313.16 | 257.21 | 1.22x | 396/366 | 137, 14, 3186.1 |
+| coldfire | 526.94 | 218.23 | 2.41x | 1870/986 | 420, 182, 6268.3 |
+| CM5 | 755.29 | 592.98 | 1.27x | 1093/1004 | 165, 78, 1480.0 |
+| sum | 1946.1 | 1367.7 | 1.42x | | |
+
+- Output: the boards that the save writes (ecc83, complex_hierarchy, pic_programmer) are byte-identical; on the other five, routed, vias, length, the open count and the DRC counts are equal, and the failure lists name the same connections with the same kinds. The reason text differs on 21 of 266 failures (StickHub 1, interf_u 7, coldfire 13): the point where the widest flood reports the neck moves by 0.05 to 0.14 mm to another point of the same width (the tie-break toward the goal), or the sealed proof widens the window before it gives up.
+- Checks on d234acf442: `cargo check --workspace --all-targets` no errors and no warning in Kelvin's own crates; `comments`, `file-size`, `dup-fn`, `dead-pub`, `swallow`, `test-bar`, `words` 0 problems; `cargo te -- core::route core::pcb_route core::job` 241 passed, 0 failed, 19 ignored; `cargo test -p kelvin-ax autoroute` 5 passed. No new test.
+- Merge: `git merge-tree` of d234acf442 into `040-router` (44464a067b) is clean. Into `040-router-core` it conflicts in `pcb_route_auto.rs`: the core lane's mesh path builds `Laid` with the `failures` field and keeps `mod relay`.
+
 ### Left
 
-- The quality bar is still NOT met in sum: lay-again-alone (b0092acef8, now `040-router-core`'s file) adds vias and length where it routes more (CM5 78 to 131 vias, interf_u 14 to 30).
-- pic_programmer is at 1.6 to 2.1x depending on the box hour; the rest of its time is checks and refills (core's files).
+- pic_programmer's remaining time is checks and refills (core's files).
+- The PNS size replay in `try_connection` (6.3 % of StickHub's samples) stays a request to the core lane.
 - In the search: `allowed_on`'s five-probe tiles (Astra), a label per heading, sharing via answers between the efforts of one search (about 2 % of StickHub), and the widest flood after a sealed failure (about 0.3 s each, 133 on coldfire), which must keep its tie order to keep the output.
