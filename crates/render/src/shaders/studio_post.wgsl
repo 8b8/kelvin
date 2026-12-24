@@ -69,7 +69,7 @@ fn fs_ssao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let helper = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9);
     let t = normalize(cross(helper, n));
     let b = cross(n, t);
-    let angle = ign(pos.xy) * 2.0 * PI;
+    let angle = ign(pos.xy) * 2.0 * PI + post.params.x * 2.39996;
     let radius = post.params.y;
     let count = 12u;
     var occlusion = 0.0;
@@ -166,8 +166,7 @@ fn uncompressed(c: vec3<f32>) -> vec3<f32> {
     return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-4);
 }
 
-@fragment
-fn fs_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+fn radiance(pos: vec4<f32>) -> vec4<f32> {
     let px = vec2<i32>(pos.xy);
     let c = textureLoad(hdr, px, 0);
     let a = clamp(c.a, 0.0, 1.0);
@@ -177,24 +176,43 @@ fn fs_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let ao = blurred_ao(px, d);
         rgb *= mix(1.0, ao * ao, post.params.z);
     }
-    let mapped = film(rgb);
+    let shadow = ground_shadow(pos.xy);
+    return vec4<f32>(rgb * a, a + shadow * (1.0 - a));
+}
+
+fn develop(pos: vec4<f32>, sample: vec4<f32>) -> vec4<f32> {
+    let a = clamp(sample.a, 0.0, 1.0);
+    let mapped = film(sample.rgb / max(a, 1e-5));
     let uv = pos.xy * post.size.zw;
     let centred = uv - vec2<f32>(0.36, 0.4);
     let vignette = 1.0 - post.ground.w * dot(centred, centred);
     let backdrop = mix(post.backdrop_top.rgb, post.backdrop_bottom.rgb, smoothstep(0.0, 1.0, dot(uv, vec2<f32>(0.52, 0.56)))) * vignette;
-    let shadow = ground_shadow(pos.xy);
     let dither = (ign(pos.xy) - 0.5) / 255.0;
     if post.params.w > 0.5 {
-        let total = a + shadow * (1.0 - a);
-        if total <= 0.0 {
+        if a <= 0.0 {
             return vec4<f32>(0.0);
         }
-        let colour = clamp(to_srgb(mapped * a / total) + dither, vec3<f32>(0.0), vec3<f32>(1.0));
+        let colour = clamp(to_srgb(mapped) + dither, vec3<f32>(0.0), vec3<f32>(1.0));
         if post.params.w > 1.5 {
-            return vec4<f32>(colour, total);
+            return vec4<f32>(colour, a);
         }
-        return vec4<f32>(colour * total, total);
+        return vec4<f32>(colour * a, a);
     }
-    let lit = mapped * a + backdrop * (1.0 - shadow) * (1.0 - a);
+    let lit = mapped * a + backdrop * (1.0 - a);
     return vec4<f32>(clamp(to_srgb(lit) + dither, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+}
+
+@fragment
+fn fs_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    return develop(pos, radiance(pos));
+}
+
+@fragment
+fn fs_accumulate(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    return radiance(pos);
+}
+
+@fragment
+fn fs_resolve(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    return develop(pos, textureLoad(hdr, vec2<i32>(pos.xy), 0) / post.params.x);
 }

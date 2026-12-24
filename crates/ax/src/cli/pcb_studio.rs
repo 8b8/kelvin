@@ -7,7 +7,7 @@ use kelvin_engine::pcb::export::{Reporter, Severity};
 use kelvin_engine::pcb::model3d::viewer::board_adapter::FOLLOW_PCB;
 use kelvin_render::model3d::pbr::scene::model_arrays;
 use kelvin_render::export::Composition;
-use kelvin_render::model3d::pbr::{instances, place_key, Backdrop, ModelArrays, Preset, StudioHeadless, StudioScene, View};
+use kelvin_render::model3d::pbr::{instances, place_key, Backdrop, ModelArrays, Preset, StudioHeadless, StudioScene, View, PHOTO_SAMPLES};
 use kelvin_render::model3d::encode_png;
 use kelvin_render::model3d::turntable::turntable_camera;
 
@@ -65,6 +65,17 @@ pub fn run(argv: &[String]) -> Outcome {
         },
         Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
+    let samples = match take_value(&mut argv, "--samples") {
+        Ok(None) => PHOTO_SAMPLES,
+        Ok(Some(value)) => match value.parse::<u32>() {
+            Ok(n @ 1..=4096) => n,
+            _ => return Outcome::failed(ERR_ARGS, "--samples takes a number from 1 to 4096"),
+        },
+        Err(message) => return Outcome::failed(ERR_ARGS, message),
+    };
+    if argv.iter().any(|word| word == "--synth") && argv.iter().any(|word| word == "--no-synth") {
+        return Outcome::failed(ERR_ARGS, "Choose either --synth or --no-synth");
+    }
     let missing = if argv.iter().any(|word| word == "--synth") { MissingModels::Synthesized } else { MissingModels::Installed };
     argv.retain(|arg| arg != "--no-synth" && arg != "--synth");
     let ignored: Vec<&str> = CLASSIC_ONLY.into_iter().filter(|flag| argv.iter().any(|word| word == flag)).collect();
@@ -93,7 +104,7 @@ pub fn run(argv: &[String]) -> Outcome {
     let (outcome, job) = execute_to_job(&argv);
     let Some(Job::PcbRender(job)) = job else { return outcome };
     let mut reporter = Reporter::default();
-    let code = render(&job, preset, missing, composition, turntable, bench, &mut reporter);
+    let code = render(&job, preset, missing, composition, turntable, bench, samples, &mut reporter);
     let mut out = Outcome { code, ..Outcome::default() };
     if !ignored.is_empty() {
         out.stderr.push_str(&format!("Ignored with --studio, which has its own lighting and quality: {}\n", ignored.join(", ")));
@@ -111,7 +122,7 @@ fn frame_path(path: &Path, frame: u32) -> PathBuf {
     path.with_file_name(format!("{stem}-{frame:04}.png"))
 }
 
-fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, turntable: Option<u32>, bench: Option<u32>, reporter: &mut Reporter) -> i32 {
+fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, turntable: Option<u32>, bench: Option<u32>, samples: u32, reporter: &mut Reporter) -> i32 {
     if job.width <= 0 || job.height <= 0 || job.width > 7680 || job.height > 4320 {
         reporter.report("Image size must be from 1x1 to 7680x4320", Severity::Error);
         return ERR_ARGS;
@@ -150,15 +161,36 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
         }
         let mut paths = Vec::new();
         let mut times = Vec::new();
+        let mut photo = if bench.is_none() {
+            let arrays = ModelArrays { vertices: &vertices, indices: &indices };
+            match headless.photographer(&studio_scene, arrays, &placed, place_key(adapter, &studio_scene, &[]).layers) {
+                Ok(photo) => Some(photo),
+                Err(reason) => return (lines, Err(reason)),
+            }
+        } else {
+            None
+        };
         for frame in 0..frames {
             if frame > 0 {
                 camera.rotate_z(std::f32::consts::TAU / frames as f32);
             }
             let view = View { camera, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
             let drawn = Instant::now();
-            headless.draw(&studio_scene, &view, &|| placed.clone());
+            let rgba = if let Some(photo) = &mut photo {
+                let mut last = 0;
+                photo.picture(&view, composition == Some(Composition::Macro), samples, |fraction| {
+                    let percent = (fraction * 100.0) as u32;
+                    if percent >= last + 10 {
+                        eprintln!("Studio {}/{}: {percent}%", frame + 1, frames);
+                        last = percent;
+                    }
+                    true
+                }).expect("uninterrupted exposure")
+            } else {
+                headless.draw(&studio_scene, &view, &|| placed.clone());
+                headless.rgba()
+            };
             let spent = drawn.elapsed().as_secs_f64() * 1000.0;
-            let rgba = headless.rgba();
             if frame == 0 {
                 lines.push(format!("First frame {spent:.0} ms"));
             } else {
@@ -166,7 +198,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             }
             let path = if turntable.is_some() { frame_path(&out_path, frame + 1) } else { out_path.clone() };
             if kelvin_engine::atomic_file::write(&path, &encode_png(&rgba, size)).is_err() {
-                return (lines, Err(path));
+                return (lines, Err(format!("Could not write {}", path.display())));
             }
             paths.push(path);
         }
@@ -184,8 +216,8 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
     }
     let paths = match written {
         Ok(paths) => paths,
-        Err(path) => {
-            reporter.report(format!("Could not write {}", path.display()), Severity::Error);
+        Err(reason) => {
+            reporter.report(reason, Severity::Error);
             return 5;
         }
     };

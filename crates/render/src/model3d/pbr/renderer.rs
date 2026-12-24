@@ -133,6 +133,8 @@ struct Pipelines {
     cover_model: wgpu::RenderPipeline,
     ssao: wgpu::RenderPipeline,
     composite: wgpu::RenderPipeline,
+    accumulate: wgpu::RenderPipeline,
+    resolve: wgpu::RenderPipeline,
 }
 
 fn surface_layout() -> wgpu::VertexBufferLayout<'static> {
@@ -222,6 +224,8 @@ impl Pipelines {
             })
         };
         let post_pipeline = |label, fragment, layout: &wgpu::BindGroupLayout, format: wgpu::TextureFormat| {
+            let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
+            let blend = (format == HDR).then_some(wgpu::BlendState { color: add, alpha: add });
             pipeline(device, PipelineSpec {
                 label,
                 layouts: &[layout],
@@ -229,7 +233,7 @@ impl Pipelines {
                 vertex: "vs_full",
                 fragment: Some(fragment),
                 buffers: &[],
-                targets: &[Some(format.into())],
+                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
                 depth: None,
                 samples: 1,
             })
@@ -256,6 +260,8 @@ impl Pipelines {
             cover_model: occluder("studio cover model", "vs_model", &models, true),
             ssao: post_pipeline("studio ssao", "fs_ssao", &ssao_layout, wgpu::TextureFormat::R8Unorm),
             composite: post_pipeline("studio composite", "fs_composite", &composite_layout, OUTPUT_FORMAT),
+            accumulate: post_pipeline("studio accumulate", "fs_accumulate", &composite_layout, HDR),
+            resolve: post_pipeline("studio resolve", "fs_resolve", &composite_layout, OUTPUT_FORMAT),
             frame_layout,
             part_layout,
             occlude_layout,
@@ -318,6 +324,7 @@ impl Geometry {
 }
 
 struct Placed {
+    light: Vec3,
     key: PlaceKey,
     instances: Instances,
     buffer: wgpu::Buffer,
@@ -392,7 +399,7 @@ fn ortho_zero_to_one(half: f32, near: f32, far: f32) -> Mat4 {
     [[1.0 / half, 0.0, 0.0, 0.0], [0.0, 1.0 / half, 0.0, 0.0], [0.0, 0.0, -1.0 / (far - near), 0.0], [0.0, 0.0, -near / (far - near), 1.0]]
 }
 
-fn finish_params(finish: Finish) -> [f32; 4] {
+pub(super) fn finish_params(finish: Finish) -> [f32; 4] {
     match finish {
         Finish::Gold => [1.0, 0.766, 0.306, 0.255],
         Finish::Tin => [0.71, 0.71, 0.72, 0.36],
@@ -469,6 +476,12 @@ impl Studio {
         made
     }
 
+    pub(super) fn photo_maps(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &StudioScene, shown: [[f32; 4]; 2]) -> (&wgpu::TextureView, &wgpu::TextureView) {
+        self.ensure_slope(device, queue, scene, shown);
+        let board = self.board.as_ref().expect("loaded before drawing");
+        (&board.surface_view, &board.slope_view)
+    }
+
     fn ensure_slope(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &StudioScene, shown: [[f32; 4]; 2]) {
         let board = self.board.as_ref().expect("loaded before drawing");
         let mut baked = board.slope_for.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -521,11 +534,12 @@ impl Studio {
         }
     }
 
-    fn place(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &StudioScene, view: &View, make: &dyn Fn() -> Instances) {
+    fn place(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &StudioScene, view: &View, make: &dyn Fn() -> Instances, lighting: &Lighting) {
         let key = view.key.clone();
         if let Some(placed) = &mut self.placed
             && placed.key.footprints == key.footprints
             && placed.preset == view.preset
+            && placed.light == lighting.key_dir
         {
             if placed.key.highlighted != key.highlighted {
                 placed.instances = make();
@@ -537,7 +551,6 @@ impl Studio {
         self.groups = None;
         let placed_instances = make();
         let buffer = data_buffer(device, queue, "studio instances", bytemuck::cast_slice(&placed_instances.data), wgpu::BufferUsages::VERTEX);
-        let lighting = view.preset.lighting();
         let (min, max) = (placed_instances.bounds_min, placed_instances.bounds_max);
         let center = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5, (min[2] + max[2]) * 0.5];
         let radius = glm::length(glm::sub(max, min)) * 0.5 + 1e-3;
@@ -565,12 +578,17 @@ impl Studio {
         } else {
             (((GROUND_SIZE as f32 * ground_rect[2] / ground_rect[3]) as u32).max(16), GROUND_SIZE)
         };
-        let ground_matrix: Mat4 = [
+        let mut ground_matrix: Mat4 = [
             [2.0 / ground_rect[2], 0.0, 0.0, 0.0],
             [0.0, 2.0 / ground_rect[3], 0.0, 0.0],
             [0.0, 0.0, 0.0, 0.0],
             [-2.0 * ground_rect[0] / ground_rect[2] - 1.0, -2.0 * ground_rect[1] / ground_rect[3] - 1.0, 0.5, 1.0],
         ];
+        for axis in 0..2 {
+            let shear = -lighting.key_dir[axis] * 0.55 / lighting.key_dir[2].max(0.4);
+            ground_matrix[2][axis] = shear * ground_matrix[axis][axis];
+            ground_matrix[3][axis] -= min[2] * ground_matrix[2][axis];
+        }
         let ground_spec = |label| TextureSpec {
             label,
             size: ground_size,
@@ -620,6 +638,7 @@ impl Studio {
         self.core.mipper.blur(device, queue, &mut encoder, &across, &ground, format, blur([0, 1]));
         queue.submit([encoder.finish()]);
         self.placed = Some(Placed {
+            light: lighting.key_dir,
             key,
             instances: placed_instances,
             buffer,
@@ -656,25 +675,47 @@ impl Studio {
             wgpu::BindingResource::TextureView(&board.slope_view),
         ]);
         let ssao = bind_group(device, "studio ssao", &core.pipelines.ssao_layout, &[self.post_buffer.as_entire_binding(), wgpu::BindingResource::TextureView(&targets.depth)]);
-        let composite = bind_group(device, "studio composite", &core.pipelines.composite_layout, &[
+        let composite = self.post_group(device, &targets.hdr);
+        self.groups = Some(Groups { preset, frame, ssao, composite });
+    }
+
+    fn post_group(&self, device: &wgpu::Device, color: &wgpu::TextureView) -> wgpu::BindGroup {
+        let targets = self.targets.as_ref().expect("targets before composite");
+        let placed = self.placed.as_ref().expect("placed before composite");
+        bind_group(device, "studio composite", &self.core.pipelines.composite_layout, &[
             self.post_buffer.as_entire_binding(),
             wgpu::BindingResource::TextureView(&targets.depth),
-            wgpu::BindingResource::TextureView(&targets.hdr),
+            wgpu::BindingResource::TextureView(color),
             wgpu::BindingResource::TextureView(&targets.ao),
             wgpu::BindingResource::TextureView(&placed.ground),
-            wgpu::BindingResource::Sampler(&core.linear),
-        ]);
-        self.groups = Some(Groups { preset, frame, ssao, composite });
+            wgpu::BindingResource::Sampler(&self.core.linear),
+        ])
+    }
+
+    pub(super) fn resolve(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, sum: &wgpu::TextureView, output: &wgpu::TextureView) {
+        let group = self.post_group(device, sum);
+        let mut pass = super::util::color_pass(encoder, "studio resolve", output, Some(wgpu::Color::TRANSPARENT));
+        pass.set_pipeline(&self.core.pipelines.resolve);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     #[allow(clippy::too_many_arguments)]
     pub fn render(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, scene: &StudioScene, view: &View, make: &dyn Fn() -> Instances, size: (u32, u32), output: &wgpu::TextureView) {
+        self.render_sample(device, queue, encoder, scene, view, make, size, output, 0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_sample(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, scene: &StudioScene, view: &View, make: &dyn Fn() -> Instances, size: (u32, u32), output: &wgpu::TextureView, sample: u32) {
         let size = (size.0.max(1), size.1.max(1));
+        let mut lighting = view.preset.lighting();
+        if sample > 0 {
+            super::still::sample_light(&mut lighting, sample);
+        }
         self.ensure_slope(device, queue, scene, view.key.layers);
-        self.place(device, queue, scene, view, make);
+        self.place(device, queue, scene, view, make, &lighting);
         self.ensure_targets(device, size);
         self.ensure_groups(device, queue, view.preset);
-        let lighting = view.preset.lighting();
         let placed = self.placed.as_ref().expect("placed above");
         let targets = self.targets.as_ref().expect("made above");
         let groups = self.groups.as_ref().expect("made above");
@@ -702,7 +743,7 @@ impl Studio {
             backdrop_bottom: [lighting.backdrop_bottom[0], lighting.backdrop_bottom[1], lighting.backdrop_bottom[2], 1.0],
             ground_rect: placed.ground_rect,
             ground: [placed.ground_z, lighting.contact_shadow, lighting.soft_shadow, lighting.vignette],
-            params: [0.0, scene.units_per_mm * 2.6, 0.96, mode],
+            params: [sample as f32, scene.units_per_mm * 2.6, 0.96, mode],
             size: [size.0 as f32, size.1 as f32, 1.0 / size.0 as f32, 1.0 / size.1 as f32],
         };
         queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&post));
@@ -767,8 +808,8 @@ impl Studio {
             pass.set_bind_group(0, &groups.ssao, &[]);
             pass.draw(0..3, 0..1);
         }
-        let mut pass = super::util::color_pass(encoder, "studio composite", output, Some(wgpu::Color::TRANSPARENT));
-        pass.set_pipeline(&self.core.pipelines.composite);
+        let mut pass = super::util::color_pass(encoder, "studio composite", output, (sample <= 1).then_some(wgpu::Color::TRANSPARENT));
+        pass.set_pipeline(if sample == 0 { &self.core.pipelines.composite } else { &self.core.pipelines.accumulate });
         pass.set_bind_group(0, &groups.composite, &[]);
         pass.draw(0..3, 0..1);
     }

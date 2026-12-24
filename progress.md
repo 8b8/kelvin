@@ -1,6 +1,6 @@
 # Progress
 
-Studio rendering: [research, comparisons and verification](docs/progress/024-studio.md).
+Studio rendering: [first path-traced Feather, comparisons and remaining checks](docs/progress/024-studio.md).
 
 ## 2026-12-20 · Tour and What’s New on main for 0.2.1
 

@@ -4,6 +4,8 @@ mod env;
 mod instances;
 mod presets;
 mod renderer;
+mod still;
+mod trace;
 pub mod scene;
 mod util;
 
@@ -12,6 +14,8 @@ pub use canvas::StudioCanvas;
 pub use instances::{Instances, instances, model_bounds};
 pub use renderer::{place_key, Backdrop, ModelArrays, PlaceKey, Studio, View, OUTPUT_FORMAT};
 pub use scene::StudioScene;
+pub use still::STILL_SAMPLES;
+pub use trace::{Photographer, PHOTO_SAMPLES};
 
 pub struct StudioHeadless {
     device: wgpu::Device,

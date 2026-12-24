@@ -1,0 +1,201 @@
+mod bvh;
+mod film;
+
+use bytemuck::{Pod, Zeroable};
+use wgpu::BufferUsages as Usage;
+
+use super::super::camera::ProjectionType;
+use super::super::glm::{self, Mat4, Vec3, Vec4, add, cross, normalize, scale, sub};
+use super::renderer::finish_params;
+use super::util::{bind_group, data_buffer, linear_sampler, shader, uniform_buffer};
+use super::{Backdrop, Instances, ModelArrays, Preset, StudioHeadless, StudioScene, View};
+use film::Pixel;
+
+pub const PHOTO_SAMPLES: u32 = 64;
+const TILE: u32 = 128;
+const BYTES: u64 = (TILE * TILE) as u64 * std::mem::size_of::<Pixel>() as u64;
+
+#[derive(Clone, Copy, Zeroable, Pod)]
+#[repr(C)]
+struct Panel {
+    center: Vec4,
+    u: Vec4,
+    v: Vec4,
+    emission: Vec4,
+}
+
+fn vec4([x, y, z]: Vec3, w: f32) -> Vec4 {
+    [x, y, z, w]
+}
+
+#[derive(Clone, Copy, Zeroable, Pod)]
+#[repr(C)]
+struct Frame {
+    eye: Mat4,
+    lens: Vec4,
+    plane: Vec4,
+    board: Vec4,
+    mask: [Vec4; 2],
+    silk: [Vec4; 2],
+    layers: [Vec4; 2],
+    finish: Vec4,
+    body: Vec4,
+    floor: Vec4,
+    sky: Vec4,
+    lights: [Panel; 2],
+    tree: [u32; 4],
+    tile: [u32; 4],
+}
+
+pub struct Photographer {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    size: (u32, u32),
+    pipeline: wgpu::ComputePipeline,
+    group: wgpu::BindGroup,
+    uniform: wgpu::Buffer,
+    pixels: wgpu::Buffer,
+    read: wgpu::Buffer,
+    frame: Frame,
+    bounds: [Vec3; 2],
+}
+
+impl StudioHeadless {
+    pub fn photographer(&mut self, scene: &StudioScene, arrays: ModelArrays, placed: &Instances, layers: [Vec4; 2]) -> Result<Photographer, String> {
+        let tree = bvh::Bvh::new(scene, arrays, placed);
+        let device = &self.device;
+        let queue = &self.queue;
+        let storage = |name: &str, data: &[u8]| {
+            let limit = device.limits().max_storage_buffer_binding_size;
+            if data.len() > limit as usize {
+                return Err(format!("{name} needs {} bytes, the GPU limit is {limit}", data.len()));
+            }
+            Ok(data_buffer(device, queue, name, data, Usage::STORAGE))
+        };
+        let nodes = storage("Studio nodes", bytemuck::cast_slice(&tree.nodes))?;
+        let triangles = storage("Studio triangles", bytemuck::cast_slice(&tree.triangles))?;
+        let objects = storage("Studio instances", bytemuck::cast_slice(&tree.objects))?;
+        let frame = Frame {
+            board: [scene.origin[0], scene.origin[1], scene.extent[0], scene.extent[1]],
+            mask: scene.mask_color,
+            silk: scene.silk_color,
+            layers,
+            finish: finish_params(scene.finish),
+            body: scene.body_color,
+            plane: [0.0, 0.0, scene.units_per_mm, 0.0],
+            tree: [tree.root, tree.nodes.len() as u32, self.size.0, self.size.1],
+            ..Frame::zeroed()
+        };
+        let uniform = uniform_buffer(device, queue, "Photo frame", &frame);
+        let buffer = |usage| device.create_buffer(&wgpu::BufferDescriptor { label: Some("Photo tile"), size: BYTES, usage, mapped_at_creation: false });
+        let pixels = buffer(Usage::STORAGE | Usage::COPY_SRC);
+        let read = buffer(Usage::COPY_DST | Usage::MAP_READ);
+        let module = shader(device, "Studio transport", concat!(include_str!("geometry.wgsl"), include_str!("transport.wgsl")));
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Studio transport"), layout: None, module: &module, entry_point: Some("trace"), compilation_options: Default::default(), cache: None,
+        });
+        let (surface, slope) = self.studio.photo_maps(device, queue, scene, layers);
+        let group = bind_group(device, "Studio photo", &pipeline.get_bind_group_layout(0), &[
+            uniform.as_entire_binding(), nodes.as_entire_binding(), triangles.as_entire_binding(), objects.as_entire_binding(), pixels.as_entire_binding(),
+            wgpu::BindingResource::TextureView(surface), wgpu::BindingResource::TextureView(slope), wgpu::BindingResource::Sampler(&linear_sampler(device, 1)),
+        ]);
+        Ok(Photographer {
+            device: device.clone(), queue: queue.clone(), size: self.size, pipeline, group, uniform, pixels, read, frame,
+            bounds: [placed.bounds_min, placed.bounds_max],
+        })
+    }
+}
+
+impl Photographer {
+    fn compose(&mut self, view: &View, close: bool) {
+        let f = &mut self.frame;
+        let camera = view.camera;
+        f.eye = glm::inverse(&camera.view_matrix);
+        let p = camera.projection_matrix;
+        let focus = camera.camera_pos[2].abs().max(0.01);
+        let ortho = camera.projection_type == ProjectionType::Ortho;
+        let aperture = if close { (f.plane[2] * 1.35).min(focus * 0.017) } else { focus * 0.0008 };
+        f.lens = [1.0 / p[0][0], 1.0 / p[1][1], focus, if ortho { -1.0 } else { aperture }];
+        let up = [0.0, 0.0, if f.eye[2][2] < 0.0 { -1.0 } else { 1.0 }];
+        let right = normalize([f.eye[0][0], f.eye[0][1], 0.0]);
+        let back = cross(up, right);
+        let [lo, hi] = self.bounds;
+        let center = scale(add(lo, hi), 0.5);
+        let extent = sub(hi, lo);
+        let span = extent[0].max(extent[1]).max(extent[2]).max(0.1);
+        f.plane[0] = if up[2] > 0.0 { lo[2] } else { hi[2] };
+        f.plane[1] = up[2];
+        f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
+        let (floor, sky, key, edge) = match view.preset {
+            Preset::DarkLab => ([0.022, 0.029, 0.043, 0.38], [0.21, 0.24, 0.32, 0.0], [5.6, 5.7, 6.0], [10.0, 13.0, 17.0]),
+            Preset::Porcelain => ([0.61, 0.64, 0.69, 0.51], [0.42, 0.44, 0.49, 0.0], [5.4, 5.3, 5.2], [8.0, 8.8, 10.0]),
+            Preset::WarmDesk => ([0.29, 0.24, 0.20, 0.46], [0.37, 0.32, 0.28, 0.0], [6.1, 5.2, 4.3], [9.0, 9.2, 9.5]),
+        };
+        f.floor = floor;
+        f.sky = sky;
+        f.sky[3] = view.preset.lighting().mask_gloss;
+        let panel = |x, y, z, width, height, emission| {
+            let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
+            let u = normalize(cross(up, offset));
+            let v = normalize(cross(offset, u));
+            Panel {
+                center: vec4(add(center, scale(offset, span)), 0.0),
+                u: vec4(scale(u, span * width), 0.0),
+                v: vec4(scale(v, span * height), 0.0),
+                emission: vec4(emission, 4.0 * width * height * span * span),
+            }
+        };
+        f.lights = [panel(-0.64, 0.28, 0.87, 0.67, 0.46, key), panel(0.66, 0.53, 0.43, 0.58, 0.082, edge)];
+    }
+
+    pub fn picture(&mut self, view: &View, close: bool, samples: u32, mut progress: impl FnMut(f32) -> bool) -> Option<Vec<u8>> {
+        self.compose(view, close);
+        let (width, height) = self.size;
+        let mut image = vec![Pixel::zeroed(); (width * height) as usize];
+        let count = width.div_ceil(TILE) * height.div_ceil(TILE);
+        let mut done = 0;
+        for y in (0..height).step_by(TILE as usize) {
+            for x in (0..width).step_by(TILE as usize) {
+                let w = TILE.min(width - x);
+                let h = TILE.min(height - y);
+                let mut sample = 0;
+                while sample < samples {
+                    if !progress((done as f32 + sample as f32 / samples as f32) / count as f32) {
+                        return None;
+                    }
+                    let batch = (samples - sample).min(4);
+                    self.frame.tile = [x, y, sample, batch];
+                    self.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&self.frame));
+                    let mut encoder = self.device.create_command_encoder(&Default::default());
+                    {
+                        let mut pass = encoder.begin_compute_pass(&Default::default());
+                        pass.set_pipeline(&self.pipeline);
+                        pass.set_bind_group(0, &self.group, &[]);
+                        pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+                    }
+                    sample += batch;
+                    if sample == samples {
+                        encoder.copy_buffer_to_buffer(&self.pixels, 0, &self.read, 0, BYTES);
+                    }
+                    let submitted = self.queue.submit([encoder.finish()]);
+                    if sample == samples {
+                        self.read.slice(..).map_async(wgpu::MapMode::Read, |result| result.expect("map photo tile"));
+                    }
+                    self.device.poll(wgpu::PollType::Wait { submission_index: Some(submitted), timeout: None }).expect("photo tile finishes");
+                }
+                {
+                    let mapped = self.read.slice(..).get_mapped_range().expect("read photo tile");
+                    let pixels: &[Pixel] = bytemuck::cast_slice(&mapped);
+                    for row in 0..h {
+                        let start = ((y + row) * width + x) as usize;
+                        let src = (row * TILE) as usize;
+                        image[start..start + w as usize].copy_from_slice(&pixels[src..src + w as usize]);
+                    }
+                }
+                self.read.unmap();
+                done += 1;
+            }
+        }
+        progress(1.0).then(|| film::develop(image, width as usize, samples))
+    }
+}
