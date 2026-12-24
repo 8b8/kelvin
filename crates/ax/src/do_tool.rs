@@ -335,7 +335,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         Some(Action::Setup) => Some(setup::run(state, inner, &args, keys.local, &why)?),
         Some(Action::Code(code)) => {
             let mut request = json!({"code":code, "preview":preview, "snapshot":snapshot});
-            if keys.local { request["keep_build"] = json!(true); }
+            request["keep_build"] = json!(true);
             Some(inner(state, "execute", with_why(with_json(request), &why))?)
         }
         Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview, &why)? {

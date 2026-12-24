@@ -570,7 +570,7 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
 fn do_remote(remote: &mut Remote, _: &str, mut args: Value) -> Result<ToolOutput, String> {
     do_tool::settle(&mut args)?;
     if !args["deliver"].is_null() {
-        return Err("do: deliver needs a standalone session. Attached saves require app review.".into());
+        return Err("do: deliver needs a standalone session. Attached: do {code: \"return kelvin.export.fab({house:'jlcpcb',folder:'fab'})\"} exports the design as it is in the app.".into());
     }
     drop_path_of_the_open_project(remote, &mut args)?;
     kelvin_ax::ax::attached_do_args(&args)?;

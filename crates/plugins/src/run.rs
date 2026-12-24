@@ -203,7 +203,7 @@ impl Session {
         let guest = sandbox::spawn(request, clock.clone(), logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
         let mut session = Session::over(state, script, mode, clock, heap, guest);
         session.before = engine.design().board.as_ref().map(|(_, board)| board.clone());
-        session.saved_before = engine.modified().is_empty();
+        session.saved_before = !engine.modified().contains(&kelvin_engine::core::DocId::Board);
         Ok(session)
     }
 
