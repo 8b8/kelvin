@@ -2,6 +2,7 @@ use super::lattice::Lattice;
 use super::negotiate::Mesh;
 use super::nets::{Net, Path};
 use super::search::{DIAGONAL, STEP};
+use super::web::Web;
 
 const FIRM: u32 = 60_000;
 
@@ -26,7 +27,7 @@ impl Mesh<'_> {
     fn score(&self, net: &Net, paths: &[Path]) -> Score {
         let vias = paths.iter().map(|path| path.vias(self.lattice).count()).sum();
         let length = paths.iter().map(|path| path.length(self.lattice)).sum();
-        (net.parts(self.lattice, paths).0.len(), vias, length)
+        (Web::of(net, self.lattice, paths).parts().len(), vias, length)
     }
 
     pub(super) fn vias(&self) -> usize {
@@ -54,13 +55,13 @@ impl Mesh<'_> {
         (least < self.score(net, &net.paths)).then_some(best)
     }
 
-    pub(super) fn polish(&mut self, via_cost: u32, stopped: &dyn Fn() -> bool) -> Vec<Change> {
+    pub(super) fn polish(&mut self, via_cost: u32) -> Vec<Change> {
         let usual = std::mem::replace(&mut self.via_cost, via_cost);
         let grudges = std::mem::replace(&mut self.history, self.calm.clone());
         let mut queue: Vec<usize> = (0..self.nets.len()).filter(|&index| !self.nets[index].paths.is_empty()).collect();
         queue.sort_by_key(|&index| (std::cmp::Reverse(self.score(&self.nets[index], &self.nets[index].paths).1), index));
         let mut changes = Vec::new();
-        while !queue.is_empty() && !stopped() {
+        while !queue.is_empty() && !self.job.cancelled() {
             let batch = self.batch(&mut queue, true, false);
             batch.iter().for_each(|&index| self.lift(index));
             let found = self.each(&batch, |mesh, index, scratch| mesh.better(index, scratch));

@@ -35,6 +35,14 @@ pub(super) fn with_couples(base: &Board, couples: &[Couple]) -> Board {
     board
 }
 
+pub(super) fn without(couples: &mut Vec<Couple>, bad: &BTreeSet<usize>) {
+    let mut index = 0;
+    couples.retain(|_| {
+        index += 1;
+        !bad.contains(&(index - 1))
+    });
+}
+
 pub(super) fn owners(couples: &[Couple]) -> BTreeMap<Kiid, usize> {
     couples.iter().enumerate().flat_map(|(index, couple)| couple.copper.iter().map(move |item| (item.uuid(), index))).collect()
 }

@@ -5,24 +5,47 @@ use std::time::{Duration, Instant};
 use super::{BaseFills, Board, Entry, Job, Plan, RouterInputs, added_length, settle, vias_in};
 use crate::core::job::{Checkpoint, Stop};
 
+type Score = (usize, usize, i64);
+
+pub(in crate::core) struct Checked {
+    pub(in crate::core) open: usize,
+    pub(in crate::core) log: Vec<Entry>,
+}
+
+impl Checked {
+    fn score(&self) -> Score {
+        let changes: Vec<_> = self.log.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
+        (self.open, vias_in(&self.log), added_length(&changes))
+    }
+}
+
 pub(in crate::core) struct Checkpoints {
     pub(super) fills: BaseFills,
     pub(super) clean: Vec<Entry>,
+    held: Option<Score>,
     next: usize,
     last: Duration,
 }
 
 impl Default for Checkpoints {
     fn default() -> Self {
-        Self { fills: BaseFills::default(), clean: Vec::new(), next: 1, last: Duration::ZERO }
+        Self { fills: BaseFills::default(), clean: Vec::new(), held: None, next: 1, last: Duration::ZERO }
     }
 }
 
 impl Checkpoints {
-    pub(in crate::core) fn accept(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) {
-        if crate::core::pcb_route_verify::high_voltage::check(plan, board, log, inputs, job).is_ok() {
-            self.publish(board, log.to_vec(), job);
+    pub(in crate::core) fn offer(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, checked: Checked, job: &Job) -> bool {
+        let score = checked.score();
+        if self.held.is_some_and(|held| held <= score) || crate::core::pcb_route_verify::high_voltage::check(plan, board, &checked.log, inputs, job).is_err() {
+            return false;
         }
+        self.held = Some(score);
+        self.publish(board, checked.log, job);
+        true
+    }
+
+    pub(in crate::core) fn held_open(&self) -> Option<usize> {
+        self.held.map(|(open, ..)| open)
     }
 
     fn publish(&mut self, board: &Board, checked: Vec<Entry>, job: &Job) {
@@ -38,8 +61,8 @@ impl Checkpoints {
         });
         if job.publish(snapshot.clone()) {
             job.keep_draft(board, &snapshot.changes, snapshot.routed);
-            self.clean = checked;
         }
+        self.clean = checked;
     }
 
     pub(super) fn consider(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) {

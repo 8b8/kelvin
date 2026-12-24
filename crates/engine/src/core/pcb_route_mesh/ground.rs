@@ -4,6 +4,7 @@ use crate::geom::V2;
 use crate::pcb::connectivity::items::ZoneLayer;
 
 use super::lattice::Lattice;
+use super::search::Bounds;
 
 #[derive(Clone)]
 pub(super) struct Cover {
@@ -24,6 +25,17 @@ impl Cover {
     pub(super) fn group(&self, lattice: &Lattice, node: u32) -> Option<usize> {
         let map = self.layers.get(&(node as usize / lattice.flat))?;
         (map[node as usize % lattice.flat] as usize).checked_sub(1)
+    }
+
+    pub(super) fn within(&self, lattice: &Lattice, window: Bounds, wanted: impl Fn(usize) -> bool) -> Vec<u32> {
+        let mut nodes = Vec::new();
+        for (&layer, map) in &self.layers {
+            for cells in (window.low.1..=window.high.1).flat_map(|y| lattice.row(y, window.low.0, window.high.0)) {
+                let start = layer * lattice.flat + cells.start;
+                nodes.extend(map[cells].iter().enumerate().filter(|&(_, &group)| group > 0 && wanted(group as usize - 1)).map(|(at, _)| (start + at) as u32));
+            }
+        }
+        nodes
     }
 
     pub(super) fn nodes<'c>(&'c self, lattice: &'c Lattice, wanted: impl Fn(usize) -> bool + 'c) -> impl Iterator<Item = u32> + 'c {

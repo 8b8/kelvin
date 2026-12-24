@@ -37,7 +37,7 @@ mod reroute;
 pub(in crate::core) mod rejoin;
 mod stitch;
 pub(super) mod planes;
-pub(super) use checkpoint::Checkpoints;
+pub(super) use checkpoint::{Checked, Checkpoints};
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
 use super::pcb_route_connect::{field_route, FieldStats, STOPPED};
@@ -778,14 +778,17 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut checkpoints = Checkpoints::default();
     let mut pass_started = job.elapsed();
     eprintln!("T pre {:?}", job.elapsed());
-    let meshed = if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && std::env::var_os("KELVIN_NO_MESH").is_none() {
-        super::pcb_route_mesh::route(&super::pcb_route_mesh::Request { plan, base: base_board, inputs, spec: &rules, job }, &mut checkpoints)?
-    } else {
-        Vec::new()
-    };
-    eprintln!("T mesh {:?}", job.elapsed());
-    let mesh_log = meshed.clone();
-    let mut laid = match Laid::whole(meshed, plan) {
+    if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && std::env::var_os("KELVIN_NO_MESH").is_none() {
+        let request = super::pcb_route_mesh::Request { plan, base: base_board, inputs, spec: &rules, job };
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::pcb_route_mesh::route(&request, &mut checkpoints)));
+        match ended {
+            Ok(Err(error)) if checkpoints.held_open().is_none() => return Err(error),
+            _ => {}
+        }
+    }
+    eprintln!("T mesh {:?} held {:?}", job.elapsed(), checkpoints.held_open());
+    let mesh_log = checkpoints.clean.clone();
+    let mut laid = match Laid::whole(mesh_log.clone(), plan) {
         Ok(whole) => whole,
         Err(part) => {
             let seeded = Some(part).filter(|part| !part.log.is_empty());
@@ -845,6 +848,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let joined = |log: &[Entry]| log.iter().map(|entry| entry.of.len()).sum::<usize>();
     if !mesh_log.is_empty() && joined(&laid.log) <= joined(&mesh_log) {
         laid.log = mesh_log.clone();
+        checkpoints.clean = mesh_log.clone();
         laid.tool = None;
         let done: BTreeSet<usize> = laid.log.iter().flat_map(|entry| &entry.of).copied().collect();
         laid.failed.retain(|index, _| !done.contains(index));
