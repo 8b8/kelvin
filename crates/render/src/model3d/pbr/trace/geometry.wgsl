@@ -147,7 +147,9 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let x = dot(offset, f.eye[0].xy);
         let y = dot(offset, vec2f(-f.eye[0].y, f.eye[0].x)) * f.plane.y;
         let sweep = smoothstep(-0.68, 0.71, 0.56 * x + y);
-        let paper = f.floor.rgb * (1.0 + 0.027 * grain(pos / f.plane.z * 0.23)) * mix(vec3f(1.03, 1.01, 0.99), vec3f(0.53, 0.56, 0.60), sweep);
+        let spot = vec2f(x - 0.21, 0.62 * y - 0.19);
+        let pool = select(1.0, 0.15 + 1.76 * exp(-5.2 * dot(spot, spot)), f.boardz.w > 0.0);
+        let paper = pool * f.floor.rgb * (1.0 + 0.027 * grain(pos / f.plane.z * 0.23)) * mix(vec3f(1.03, 1.01, 0.99), vec3f(0.53, 0.56, 0.60), sweep);
         return Material(up, up, paper, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
@@ -191,7 +193,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             let scatter = exp(-dist * 2.4);
             let warp = sin(dot(mm.xy, vec2f(17.0, 13.0)));
             let glass = cos(36.0 * mm.z + 0.54 * warp);
-            let cut = mix(core, vec3f(0.42, 0.40, 0.22), 0.84) * (0.75 + 0.30 * scatter + fleck * 0.26 + 0.065 * milling + glass * (0.12 + 0.06 * warp));
+            let cut = mix(core, vec3f(0.27, 0.22, 0.105), 0.89) * (0.75 + 0.30 * scatter + fleck * 0.26 + 0.065 * milling + glass * (0.12 + 0.06 * warp));
             return Material(n, geo, mix(cut, srgb(f.mask[face].rgb), coating), vec3f(0.04), 0.63, vec3f(0.0));
         }
         let side = select(1u, 0u, local.z > 0.0);
@@ -209,8 +211,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
         let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.89, 0.46, copper)));
         let fabric = weave.x * weave.y * 0.035 + fleck * 0.018;
-        let laminate = dye * 0.40 + transmittance * core * 0.26;
-        let plated = dye * 0.54 + transmittance * vec3f(0.23, 0.315, 0.255);
+        let laminate = dye * 0.42 + transmittance * core * 0.19;
+        let plated = dye * 0.61 + transmittance * vec3f(0.15, 0.23, 0.17);
         let mask = mix(laminate, plated, copper) * (1.0 + fabric);
         let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * vec3f(0.76, 0.75, 0.72), ink);
         let metal = copper * opening;
@@ -271,7 +273,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let streak = grain(point * vec3f(0.075, 1.6, 1.6)) * detail;
         let texture = grain(point * 2.4) * detail;
         n = normalize(n + normalize(normals[1]) * streak * 0.075 + fine * 0.036);
-        let rough = select(0.275, 0.23, c.r - c.b > 0.22) + texture * 0.065 + batch * 0.06;
+        let rough = select(0.234, 0.23, c.r - c.b > 0.22) + texture * 0.065 + batch * 0.06;
         return Material(n, geo, vec3f(0.0), conductor * (0.97 + streak * 0.065), rough, vec3f(0.0));
     }
     if obj.count > 0u {

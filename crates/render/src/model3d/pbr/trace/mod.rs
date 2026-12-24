@@ -137,7 +137,7 @@ impl Photographer {
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
         } else {
-            (f.plane[2] * 2.0).min(focus * 0.0026)
+            (f.plane[2] * 2.8).min(focus * 0.0045)
         };
         f.lens = [1.0 / p[0][0], 1.0 / p[1][1], focus, if ortho { -1.0 } else { aperture }];
         let up = [0.0, 0.0, if f.eye[2][2] < 0.0 { -1.0 } else { 1.0 }];
@@ -163,10 +163,10 @@ impl Photographer {
         f.boardz[3] = 0.0;
         if view.preset == Preset::DarkLab {
             f.boardz[3] = 0.25 * span;
-            f.floor = [0.009 + 0.024 * overlap, 0.013 + 0.033 * overlap, 0.022 + 0.047 * overlap, 1.0];
+            f.floor = [0.018 + 0.032 * overlap, 0.029 + 0.039 * overlap, 0.042 + 0.05 * overlap, 1.0];
         } else if view.preset == Preset::Porcelain {
             for channel in &mut f.floor[..3] {
-                *channel *= 0.49 - 0.34 * overlap;
+                *channel *= 0.39 - 0.26 * overlap;
             }
         }
         f.sky[3] = if view.preset == Preset::DarkLab { 0.225 } else { view.preset.lighting().mask_gloss * 0.8 };
@@ -188,9 +188,9 @@ impl Photographer {
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
         f.lights = match view.preset {
             Preset::DarkLab => [
-                panel(-0.67, 0.55, 0.64 + rise, 0.40, 0.49, [8.4, 9.9, 12.6]),
-                panel(0.37, depth * 0.95, elevation * 0.95 + 0.10, 0.42, 0.048, [14.5, 17.2, 20.7]),
-                panel(0.62, -0.74, 0.33, 0.25, 0.52, [11.8, 9.4, 7.4]),
+                panel(-0.46, 0.64, 0.49 + rise, 0.30, 0.45, [10.4, 13.4, 18.9]),
+                panel(0.58, 0.24, elevation * 0.72, 0.085, 0.35, [14.4, 9.6, 5.8]),
+                panel(0.13, -0.82, 0.54, 0.41, 0.22, [6.0, 6.4, 7.2]),
             ],
             Preset::Porcelain => [
                 panel(-0.72, 0.48, 0.67 + rise, 0.47, 0.46, [10.75, 10.5, 10.0]),
