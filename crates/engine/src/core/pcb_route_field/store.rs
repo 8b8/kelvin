@@ -61,6 +61,29 @@ pub(in crate::core) struct TileStore {
     near: FxHashMap<(i32, i32), FxHashSet<Key>>,
     seen: FxHashMap<Kiid, Option<Copper>>,
     moved: bool,
+    pub(super) paths: super::Memo,
+    pub(in crate::core) footprint: Option<Footprint>,
+}
+
+#[derive(Default)]
+pub(in crate::core) struct Footprint(FxHashSet<(i32, i32)>);
+
+const FOOT: i32 = 1_600_000;
+
+fn cells_of(area: &Box2I) -> impl Iterator<Item = (i32, i32)> {
+    let (left, right) = (area.left().div_euclid(FOOT), area.right().div_euclid(FOOT));
+    let (top, bottom) = (area.top().div_euclid(FOOT), area.bottom().div_euclid(FOOT));
+    (left..=right).flat_map(move |x| (top..=bottom).map(move |y| (x, y)))
+}
+
+impl Footprint {
+    pub(super) fn add(&mut self, area: &Box2I) {
+        self.0.extend(cells_of(area));
+    }
+
+    pub(in crate::core) fn touches(&self, area: &Box2I) -> bool {
+        cells_of(area).any(|cell| self.0.contains(&cell))
+    }
 }
 
 #[derive(Clone, Copy)]

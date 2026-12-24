@@ -1853,3 +1853,26 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_forced_push_replaces_only_the_old_versions_of_your_own_commits` (`crates/engine/src/vcs/tests_remote.rs`).
 - Outputs: no file, number or order that Kelvin writes differs.
 - Decided: the release owner's task for 0.2.4, 2026-12-24.
+
+## Lane 040-router-hand (0.2.4)
+
+### A shove drag does the full search only when the mouse rests or drops
+
+- Lane: 040-router-hand
+- Reason class: cannot exist outside KiCad's own program (an ordered feature: routing by hand that keeps up with the mouse)
+- KiCad source: `pcbnew/router/pns_dragger.cpp` (`DRAGGER::Drag`, `dragShove`)
+- KiCad does: each mouse move runs the shove to its iteration and time limit.
+- Kelvin does: each move gets a small allowance, and the full drag of KiCad runs when the mouse rests or the track is dropped.
+- Why: on a board with many rules one move takes 0.4 to 1 s in the exact port, and the track does not follow the mouse.
+- Outputs: the tracks that were pushed on the way can end in other places than KiCad's. Each result passes the same clearance test of the router. Replays of single traces give the same copper as before.
+- Decided: the orchestrator, 2026-12-24, on the owner's order of better routing by hand.
+
+### `D` on one trace of a differential pair drags both
+
+- Lane: 040-router-hand
+- Reason class: cannot exist outside KiCad's own program (an ordered feature)
+- KiCad source: `pcbnew/router/router_tool.cpp` (`InlineDrag`)
+- KiCad does: `D` drags the one trace under the mouse and breaks the gap of the pair.
+- Kelvin does: `D` moves both traces and keeps the gap; `G` drags the one trace.
+- Outputs: the copper after a drag of a pair differs from KiCad's.
+- Decided: the orchestrator, 2026-12-24, on the owner's order of better routing by hand.

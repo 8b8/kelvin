@@ -76,7 +76,7 @@ pub fn hash_bytes(hasher: &mut blake3::Hasher, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
-pub fn hash_file(hasher: &mut blake3::Hasher, path: &Path) {
+fn hash_file(hasher: &mut blake3::Hasher, path: &Path) {
     hash_bytes(hasher, path.as_os_str().as_encoded_bytes());
     match std::fs::read(path) {
         Ok(bytes) => {

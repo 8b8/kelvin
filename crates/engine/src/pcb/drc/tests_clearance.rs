@@ -469,7 +469,7 @@ const MEMO_BOARD: &str = r#"(kicad_pcb (version 20241229) (generator "pcbnew") (
   (via (at 105 103) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1) (uuid "cccccccc-0000-4000-8000-000000000006"))
   (via (at 105.5 103) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2) (uuid "cccccccc-0000-4000-8000-000000000007"))
   (via (at 106.4 103) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 3) (uuid "cccccccc-0000-4000-8000-000000000008"))
-  (zone (net 1) (net_name "A") (layer "F.Cu") (uuid "cccccccc-0000-4000-8000-0000000000a1") (hatch edge 0.5)
+  (zone (net 1) (net_name "A") (layer "F.Cu") (uuid "cccccccc-0000-4000-8000-0000000000a1") (name "POUR") (hatch edge 0.5)
     (connect_pads (clearance 0.3)) (min_thickness 0.25) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
     (polygon (pts (xy 98 98) (xy 112 98) (xy 112 105) (xy 98 105)))
     (filled_polygon (layer "F.Cu") (pts (xy 98 98) (xy 112 98) (xy 112 105) (xy 98 105))))
@@ -491,11 +491,13 @@ fn memoised_clearance_cases() {
         (rule zone_only (condition \"(A.NetName == 'A') && (B.Type == 'Zone')\") (constraint clearance (min 0.8mm)))\n\
         (rule names (condition \"A.NetName == 'A' && B.NetName == 'B'\") (constraint clearance (min 0.45mm)))\n\
         (rule via_track (condition \"A.Type == 'Via' && B.Type == 'Track' && A.Layer == 'F.Cu'\") (constraint clearance (min 0.35mm)))\n\
+        (rule inside (condition \"A.intersectsArea('POUR')\") (constraint clearance (min 0.6mm)))\n\
+        (rule wide (layer \"B.Cu\") (condition \"A.Width > 0.1mm && B.NetName == 'C'\") (constraint clearance (min 0.55mm)))\n\
         (rule b_only (layer \"B.Cu\") (condition \"A.NetName == 'B'\") (constraint clearance (min 0.5mm)))\n\
         (rule holes (condition \"A.Type == 'Via' && A.NetName != 'C'\") (constraint hole_clearance (min 0.4mm)))";
             let (memoised, error) = DrcEngine::with_rules_text(&expr, Some(rules), "");
             assert!(error.is_none());
-            assert!(memoised.memoises(DrcConstraintType::Clearance) && memoised.memoises(DrcConstraintType::HoleClearance));
+            assert!(memoised.conditions_on_items(DrcConstraintType::Clearance).is_some_and(|read| read.len() == 2) && memoised.conditions_on_items(DrcConstraintType::HoleClearance).is_some());
             let (plain, _) = DrcEngine::with_rules_text(&expr, Some(rules), "");
             let plain = plain.without_memo();
             let mut items: Vec<ItemId> = (0..drc.board.tracks.len() as u32).map(ItemId::Track).collect();
@@ -514,13 +516,6 @@ fn memoised_clearance_cases() {
                 }
             }
             assert!(compared > 500);
-
-            let impure = "(version 1)\n(rule near (condition \"A.intersectsArea('Keepout')\") (constraint clearance (min 0.3mm)))";
-            let (engine, _) = DrcEngine::with_rules_text(&expr, Some(impure), "");
-            assert!(!engine.memoises(DrcConstraintType::Clearance));
-            let by_field = "(version 1)\n(rule width (condition \"A.Width > 1mm\") (constraint clearance (min 0.3mm)))";
-            let (engine, _) = DrcEngine::with_rules_text(&expr, Some(by_field), "");
-            assert!(!engine.memoises(DrcConstraintType::Clearance));
         }),
         ("a_memoised_clearance_tells_apart_pads_of_front_and_back_footprints", || {
             use super::engine::DrcEngine;

@@ -4,7 +4,7 @@ use crate::shell::feedback::Kind;
 mod stage;
 mod steps;
 pub(super) use steps::*;
-use stage::{bounding_boxes, close_up_3d, turned_3d};
+use stage::{bounding_boxes, close_up_3d, footprint_models, turned_3d};
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}), ("tour-review", tour::scenes::review), ("tour-drawing", tour::scenes::drawing), ("tour-board", tour::scenes::board), ("tour-from-tabs", tour::scenes::from_tabs), ("tour-origin", tour::scenes::origin), ("tour-restore", tour::scenes::restore), ("tour-invite", tour::scenes::invite), ("tour-prepare", tour::scenes::prepare), ("tour-failed", tour::scenes::failed),
     ("window-focus", |s| s.ui.panels = false),
@@ -196,17 +196,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("search-pane-symbols", |s| search_pane::scene(s, View::Schematic, 0)),
     ("search-pane-labels", |s| search_pane::scene(s, View::Schematic, 3)),
-    ("footprint-3d-models", |s| {
-        inspector::scene(s, "footprint", false);
-        s.item_action(model::ItemAction::FootprintProperties);
-        let ids = s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default();
-        s.open_footprint_models(&ids);
-    }),
+    ("footprint-3d-models", footprint_models),
     ("select-3d-model", |s| {
-        inspector::scene(s, "footprint", false);
-        s.item_action(model::ItemAction::FootprintProperties);
-        let ids = s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default();
-        s.open_footprint_models(&ids);
+        footprint_models(s);
         viewer3d::select_model::scene(s);
     }),
     ("unused-pads", |s| dialog_scene(s, Action::RemoveUnusedPads, &[], &["selected_only"])),
@@ -578,6 +570,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("route-drag", |s| tools::route_scene(s, "drag")),
     ("route-drag-free", |s| tools::route_scene(s, "drag-free")),
     ("route-drag-footprint", |s| tools::route_scene(s, "drag-footprint")),
+    ("route-drag-pair", |s| tools::route_scene(s, "drag-pair")),
+    ("route-ghost", |s| tools::route_scene(s, "ghost")),
+    ("route-ribbon", |s| tools::route_scene(s, "ribbon")),
+    ("route-ribbon-via", |s| tools::route_scene(s, "ribbon-via")),
     ("route-pad-exit", |s| tools::route_scene(s, "pad-exit")),
     ("draw-idle", |s| tools::draw_scene(s, "line", "idle")),
     ("draw-line", |s| tools::draw_scene(s, "line", "started")),

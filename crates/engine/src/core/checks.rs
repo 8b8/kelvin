@@ -322,17 +322,12 @@ pub struct DrcInput {
     project: Option<ProjectFile>,
     rules: Option<String>,
     rules_file: String,
-    netlist: Option<crate::pcb::netlist_reader::Netlist>,
-    every: bool,
+    netlist: Option<Arc<crate::pcb::netlist_reader::Netlist>>,
 }
 
 impl DrcInput {
-    pub(crate) fn report_every_error(&mut self) {
-        self.every = true;
-    }
-
     pub fn use_open_schematic(&mut self, engine: &Engine) -> Result<(), CommandError> {
-        self.netlist = Some(super::sync::netlist_of_schematic(engine.design(), engine.project.as_ref())?);
+        self.netlist = Some(Arc::new(super::sync::netlist_of_schematic(engine.design(), engine.project.as_ref())?));
         Ok(())
     }
 
@@ -360,12 +355,11 @@ impl DrcInput {
             rules: design.drc_rules.clone(),
             rules_file: design.drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default(),
             netlist: None,
-            every: false,
         })
     }
 
     pub(super) fn on(&self, board: Arc<Board>) -> DrcInput {
-        DrcInput { path: self.path.clone(), board, project: self.project.clone(), rules: self.rules.clone(), rules_file: self.rules_file.clone(), netlist: None, every: false }
+        DrcInput { path: self.path.clone(), board, project: self.project.clone(), rules: self.rules.clone(), rules_file: self.rules_file.clone(), netlist: None }
     }
 
     pub(super) fn never_ignore(&mut self, codes: &[DrcCode]) {
@@ -398,7 +392,7 @@ impl DrcInput {
     }
 
     pub fn run<T>(self, mut options: RunOptions, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, DrcRefused> {
-        let DrcInput { path, board, project, rules, rules_file, netlist, every } = self;
+        let DrcInput { path, board, project, rules, rules_file, netlist } = self;
         let mut board = Arc::unwrap_or_clone(board);
         text_vars::set_project_from(&mut board, &path, project.as_ref());
         board.synchronize_properties();
@@ -411,18 +405,15 @@ impl DrcInput {
         } else if options.test_footprints {
             let file = path.with_extension("kicad_sch");
             match schematic_netlist(&file) {
-                Ok(netlist) => drc.state.netlist = Some(netlist),
+                Ok(netlist) => drc.state.netlist = Some(Arc::new(netlist)),
                 Err(error) => return Err(DrcRefused::Parity(format!("cannot read {}: {error}", file.display()))),
             }
         }
         drc.finish_connectivity();
         let expr = drc.expr_board();
-        let (mut checker, error) = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file);
+        let (checker, error) = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file);
         if let Some(error) = error {
             return Err(DrcRefused::CustomRules(rules_error_text(error)));
-        }
-        if every {
-            checker.report_every_error();
         }
         let exclusions = effective_exclusions(&expr);
         let mut violations = run_tests(&checker, &expr, &drc.state, options, progress);
@@ -484,7 +475,7 @@ impl DrcInput {
     }
 
     pub fn scoped(self) -> (ScopedDrc, Board) {
-        let DrcInput { path, board, project, rules, rules_file, netlist: _, every: _ } = self;
+        let DrcInput { path, board, project, rules, rules_file, netlist: _ } = self;
         let mut board = Arc::unwrap_or_clone(board);
         let projecting = phase("scoped: project vars");
         text_vars::set_project_from(&mut board, &path, project.as_ref());
@@ -604,7 +595,7 @@ struct OpenedDrc {
 
 impl DrcInput {
     fn open(self) -> OpenedDrc {
-        let DrcInput { path, board, project, rules, rules_file, netlist: _, every: _ } = self;
+        let DrcInput { path, board, project, rules, rules_file, netlist: _ } = self;
         let mut board = Arc::unwrap_or_clone(board);
         text_vars::set_project_from(&mut board, &path, project.as_ref());
         board.synchronize_properties();
@@ -684,7 +675,12 @@ impl DrcInput {
     }
 
     pub fn check_after_edit<T>(self, base: Option<&Checked>, wanted: Wanted, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T) -> Result<Outcome<T>, Refused> {
-        let source = Source { path: &self.path, project: self.project.as_ref(), rules: self.rules.as_deref(), rules_file: &self.rules_file };
+        let held = self.netlist.clone();
+        self.check_after_edit_waiting(base, wanted, progress, &move || held.clone(), use_run)
+    }
+
+    pub fn check_after_edit_waiting<T>(self, base: Option<&Checked>, wanted: Wanted, progress: Option<&ProgressReporter>, netlist: &dyn Fn() -> Option<Arc<crate::pcb::netlist_reader::Netlist>>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T) -> Result<Outcome<T>, Refused> {
+        let source = Source { path: &self.path, project: self.project.as_ref(), rules: self.rules.as_deref(), rules_file: &self.rules_file, netlist: wanted.parity.then_some(netlist) };
         incremental::check(&source, self.board.clone(), wanted, base, progress, use_run)
     }
 

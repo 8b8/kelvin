@@ -19,6 +19,7 @@ const REPORTING: &[(&str, fn(&Value) -> Option<Value>)] = &[
     ("board.autoroute", autoroute),
     ("board.route", route),
     ("board.route_diff_pair", route),
+    ("board.route_ribbon", route),
     ("board.stitch_vias", stitch),
     ("zone.fill", zone_fill),
     ("board.place_footprint", place),

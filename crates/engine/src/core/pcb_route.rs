@@ -122,7 +122,7 @@ pub(super) fn router_tool(design: &Design, project: Option<&Project>, size_choic
     RouterInputs::of(design, project, size_choice, layer_pairs).build(design.pcb())
 }
 
-pub(super) const REUSING_COMMANDS: &[&str] = &["board.route", "board.autoroute_selected", "board.autoroute"];
+pub(super) const REUSING_COMMANDS: &[&str] = &["board.route", "board.route_ribbon", "board.autoroute_selected", "board.autoroute"];
 
 pub(super) fn command_tool(commit: &mut Commit) -> Result<RouterTool, CommandError> {
     match commit.take_route_tool() {

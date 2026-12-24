@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::geom::shape::ShapeRef;
+use crate::geom::shape_index::box_gap;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 use crate::kiid::Kiid;
@@ -502,7 +503,7 @@ impl<'a> ItemRef<'a> {
     pub fn collide(&self, head: ItemRef<'_>, world: &World<'_>, node: NodeId, layer: i32) -> bool {
         let this = Probe { item: *self, key: ItemKey::Head };
         let head = Probe { item: head, key: ItemKey::Head };
-        collide_simple(this, head, world, node, layer, &mut None, None)
+        collide_simple(this, head, world, node, layer, 0, &mut None, None)
     }
 
     pub fn collide_ctx(
@@ -515,7 +516,7 @@ impl<'a> ItemRef<'a> {
     ) -> bool {
         let this = Probe { item: *self, key: ItemKey::Head };
         let head = Probe { item: head, key: ItemKey::Head };
-        collide_simple(this, head, world, node, layer, &mut Some(ctx), None)
+        collide_simple(this, head, world, node, layer, 0, &mut Some(ctx), None)
     }
 }
 
@@ -619,12 +620,26 @@ fn should_we_consider_hole_collisions(item: &ItemRef<'_>, head: &ItemRef<'_>) ->
 
 pub(super) type ViaClearances = rustc_hash::FxHashMap<(ItemId, ItemKey), i32>;
 
+const GAP_ROUNDING: i64 = 4;
+
+fn probe_gap(a: &Probe<'_>, b: &Probe<'_>, layer: i32) -> i64 {
+    match (a.item.shape(layer), b.item.shape(layer)) {
+        (Some(a), Some(b)) => box_gap(&a.bbox(0), &b.bbox(0)),
+        _ => 0,
+    }
+}
+
+fn is_beyond(item: &ItemRef<'_>, head: &ItemRef<'_>, layer: i32, widest: i32) -> bool {
+    matches!((item.shape(layer), head.shape(layer)), (Some(item), Some(head)) if !head.collide(&item, widest, None, None))
+}
+
 pub(super) fn collide_simple(
     this: Probe<'_>,
     head: Probe<'_>,
     world: &World<'_>,
     node: NodeId,
     layer: i32,
+    gap: i64,
     ctx: &mut Option<&mut CollisionSearchContext<'_, '_>>,
     mut via_clearances: Option<&mut ViaClearances>,
 ) -> bool {
@@ -648,18 +663,18 @@ pub(super) fn collide_simple(
     let run_physical_only = resolver.is_some_and(|r| r.has_user_defined_physical_constraint());
 
     if let Some(via) = this.line_via() {
-        collisions_found |= collide_simple(via, head, world, node, layer, ctx, None);
+        collisions_found |= collide_simple(via, head, world, node, layer, probe_gap(&via, &head, layer), ctx, None);
     }
     if let Some(via) = head.line_via() {
-        collisions_found |= collide_simple(via, this, world, node, layer, ctx, None);
+        collisions_found |= collide_simple(via, this, world, node, layer, probe_gap(&via, &this, layer), ctx, None);
     }
     if let Some(hole_h) = hole_h.filter(|h| hitem.has_hole() && should_we_consider_hole_collisions(&item, &h.item)) {
         if item.kind() == HOLE_T || item.net() != hole_h.item.net() || run_physical_only {
-            collisions_found |= collide_simple(this, hole_h, world, node, layer, ctx, via_clearances.as_deref_mut());
+            collisions_found |= collide_simple(this, hole_h, world, node, layer, probe_gap(&this, &hole_h, layer), ctx, via_clearances.as_deref_mut());
         }
     }
     if let Some(hole_i) = hole_i.filter(|h| item.has_hole() && should_we_consider_hole_collisions(&h.item, &hitem)) {
-        collisions_found |= collide_simple(hole_i, head, world, node, layer, ctx, via_clearances.as_deref_mut());
+        collisions_found |= collide_simple(hole_i, head, world, node, layer, probe_gap(&hole_i, &head, layer), ctx, via_clearances.as_deref_mut());
     }
 
     if let Some(l) = item.as_line() {
@@ -685,6 +700,23 @@ pub(super) fn collide_simple(
         different_nets_only = false;
     }
 
+    let ceiling = resolver.and_then(|r| r.clearance_ceiling()).filter(|_| ctx.as_ref().is_none_or(|c| c.options.override_clearance < 0));
+    let mut resolved = None;
+    let mut reach = |ctx: &Option<&mut CollisionSearchContext<'_, '_>>| {
+        *resolved.get_or_insert_with(|| {
+            if let Some(cl) = ctx.as_ref().map(|c| c.options.override_clearance).filter(|cl| *cl >= 0) {
+                return cl;
+            }
+            let use_epsilon = ctx.as_ref().is_some_and(|c| c.options.use_clearance_epsilon);
+            let resolve = || world.get_clearance(item, hitem, use_epsilon);
+            match (via_clearances.take(), item.id, head.key) {
+                (Some(cache), Some(id), ItemKey::Head | ItemKey::HeadHole) if this.key == ItemKey::Stored(id) => {
+                    *cache.entry((id, head.key)).or_insert_with(resolve)
+                }
+                _ => resolve(),
+            }
+        })
+    };
     let is_keepout = |a: &ItemRef<'_>, b: &ItemRef<'_>, enforce: &mut bool| {
         resolver.is_some_and(|r| r.is_keepout(*a, *b, enforce))
     };
@@ -693,23 +725,20 @@ pub(super) fn collide_simple(
         clearance = -1;
     } else if different_nets_only && (item.is_free_pad() || hitem.is_free_pad()) && !run_physical_only {
         clearance = -1;
+    } else if ceiling.is_some_and(|ceiling| gap > i64::from(ceiling + line_width_h + line_width_i) + GAP_ROUNDING) {
+        clearance = -1;
+    } else if ceiling.is_some_and(|ceiling| is_beyond(&item, &hitem, layer, ceiling + line_width_h + line_width_i)) {
+        clearance = -1;
+    } else if gap > GAP_ROUNDING && gap > i64::from(reach(ctx).max(0) + line_width_h + line_width_i) + GAP_ROUNDING {
+        clearance = -1;
     } else if is_keepout(&item, &hitem, &mut enforce) || is_keepout(&hitem, &item, &mut enforce) {
         clearance = if enforce { 0 } else { -1 };
     } else if iface.is_some_and(|i| !i.is_flashed_on_layer_range(item, &hitem.layers())) {
         clearance = -1;
     } else if iface.is_some_and(|i| !i.is_flashed_on_layer_range(hitem, &item.layers())) {
         clearance = -1;
-    } else if let Some(cl) = ctx.as_ref().map(|c| c.options.override_clearance).filter(|cl| *cl >= 0) {
-        clearance = cl;
     } else {
-        let use_epsilon = ctx.as_ref().is_some_and(|c| c.options.use_clearance_epsilon);
-        let resolve = || world.get_clearance(item, hitem, use_epsilon);
-        clearance = match (via_clearances, item.id, head.key) {
-            (Some(cache), Some(id), ItemKey::Head | ItemKey::HeadHole) if this.key == ItemKey::Stored(id) => {
-                *cache.entry((id, head.key)).or_insert_with(resolve)
-            }
-            _ => resolve(),
-        };
+        clearance = reach(ctx);
     }
 
     if clearance < 0 {
