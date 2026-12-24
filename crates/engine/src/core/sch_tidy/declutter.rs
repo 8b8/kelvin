@@ -227,33 +227,49 @@ fn move_label(commit: &mut Commit, doc: DocId, scene: &Scene, id: Kiid) -> Resul
             return Ok(true);
         }
     }
+    let open = |from: V2, to: V2| {
+        let step = V2::new((to.x - from.x).signum() * GRID / 2, (to.y - from.y).signum() * GRID / 2);
+        let path = Area::of(from + step, to);
+        !scene.shapes.iter().any(|(_, held)| path.meets(*held))
+            && !scene.wires.iter().any(|&(a, b)| path.meets(Area::of(a, b)))
+            && !scene.pins.iter().any(|pin| path.meets(Area::of(*pin, *pin)))
+            && !scene.texts.iter().any(|(owner, _, held)| *owner != Owner::Label(id) && path.meets(held.inner(TOUCH)))
+    };
+    let ways = [V2::new(1, 0), V2::new(0, 1), V2::new(-1, 0), V2::new(0, -1)];
+    let by = |way: V2, length: i32| V2::new(way.x * length * GRID, way.y * length * GRID);
     let mut stub = None;
-    'search: for length in [2, 4, 6, 8, 12, 16] {
+    'search: for (first, second) in [(2, 0), (4, 0), (6, 0), (8, 0), (12, 0), (16, 0), (2, 2), (2, 4), (4, 4), (2, 8), (4, 8), (8, 4), (8, 8), (2, 12), (12, 8)] {
         for &from in &spots {
-            for (spin, toward) in [V2::new(1, 0), V2::new(0, 1), V2::new(-1, 0), V2::new(0, -1)].into_iter().enumerate() {
-                let end = from + V2::new(toward.x * length * GRID, toward.y * length * GRID);
-                let start = from + V2::new(toward.x * GRID / 2, toward.y * GRID / 2);
-                let path = Area::of(start, end);
-                let open = !scene.shapes.iter().any(|(_, held)| path.meets(*held))
-                    && !scene.wires.iter().any(|&(a, b)| path.meets(Area::of(a, b)))
-                    && !scene.pins.iter().any(|pin| path.meets(Area::of(*pin, *pin)))
-                    && !scene.texts.iter().any(|(owner, _, held)| *owner != Owner::Label(id) && path.meets(held.inner(TOUCH)));
-                if !open {
+            for (spin, way) in ways.into_iter().enumerate() {
+                let elbow = from + by(way, first);
+                if !open(from, elbow) {
                     continue;
                 }
-                let next = turned_at(design, doc, label, end, spin);
-                if fits(&next) {
-                    stub = Some((from, end, next));
-                    break 'search;
+                let turns: &[usize] = if second == 0 { &[0] } else { &[1, 3] };
+                for &turn in turns {
+                    let facing = (spin + turn) % 4;
+                    let end = elbow + by(ways[facing], second);
+                    if second != 0 && !open(elbow, end) {
+                        continue;
+                    }
+                    let next = turned_at(design, doc, label, end, facing);
+                    let path = if second == 0 { vec![from, end] } else { vec![from, elbow, end] };
+                    if fits(&next) {
+                        stub = Some((path, next));
+                        break 'search;
+                    }
                 }
             }
         }
     }
-    let Some((from, end, next)) = stub else { return Ok(false) };
+    let Some((path, next)) = stub else { return Ok(false) };
+    let from = path[0];
     let branches = scene.wires.iter().filter(|&&(a, b)| a == from || b == from).count() + 2 * scene.wires.iter().filter(|&&(a, b)| a != from && b != from && is_point_on_segment(a, b, from)).count() + usize::from(scene.pins.contains(&from));
     commit.replace(doc, id, Item::Sch(SchItem::Label(next)))?;
-    let line = Line { layer: LineLayer::Wire, start: from, end, stroke: Stroke::new(0, LineStyle::Default), uuid: Kiid::random() };
-    commit.add(doc, Item::Sch(SchItem::Line(line)))?;
+    for leg in path.windows(2) {
+        let line = Line { layer: LineLayer::Wire, start: leg[0], end: leg[1], stroke: Stroke::new(0, LineStyle::Default), uuid: Kiid::random() };
+        commit.add(doc, Item::Sch(SchItem::Line(line)))?;
+    }
     if branches >= 2 {
         commit.add(doc, Item::Sch(SchItem::Junction(Junction { position: from, diameter: 0, color: Color::UNSPECIFIED, uuid: Kiid::random() })))?;
     }
