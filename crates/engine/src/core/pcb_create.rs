@@ -143,6 +143,7 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
 }
 
 fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    commit.design().open_board()?;
     if args.opt_bool("new_nets") == Some(true)
         && let Some(asked) = args.opt_json("nets").and_then(|nets| nets.as_object())
     {

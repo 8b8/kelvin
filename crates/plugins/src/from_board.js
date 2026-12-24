@@ -24,19 +24,38 @@
     return new Set([...pins].filter(([, held]) => held.size > 1).map(([net]) => net));
   };
 
-  const symbolNumbers = new Map();
+  const symbolPins = new Map();
   const numbersOf = (symbol) => {
-    if (!symbolNumbers.has(symbol)) {
-      let numbers = null;
+    if (!symbolPins.has(symbol)) {
+      let types = null;
       try {
         const pins = k.query("library.item", { kind: "symbol", lib_id: symbol }).item.pin_list;
-        numbers = new Set(pins.filter((pin) => pin.body_style <= 1).flatMap((pin) => logicalNumbers(pin.number)));
+        types = new Map(pins.filter((pin) => pin.body_style <= 1).flatMap((pin) => logicalNumbers(pin.number).map((number) => [number, pin.type])));
       } catch {
-        numbers = null;
+        types = null;
       }
-      symbolNumbers.set(symbol, numbers);
+      symbolPins.set(symbol, types);
     }
-    return symbolNumbers.get(symbol);
+    return symbolPins.get(symbol);
+  };
+
+  const misfits = (parts) => {
+    const found = new Map();
+    const drivers = new Map();
+    for (const part of parts) {
+      const types = numbersOf(part.symbol);
+      if (!types) continue;
+      for (const pad of part.pads.filter((one) => one.net)) {
+        const type = types.get(pad.number);
+        if (type === "no_connect") found.set(part, `the board wires pad ${pad.number}, which ${part.symbol} marks as not connected`);
+        else if (type === "output" || type === "power_out") drivers.set(pad.net, (drivers.get(pad.net) ?? new Map()).set(`${part.ref} ${pad.number}`, part));
+      }
+    }
+    for (const [net, held] of drivers) {
+      if (held.size < 2) continue;
+      for (const part of held.values()) found.set(part, `the board ties outputs together on ${net}, which ${part.symbol} would make an ERC error`);
+    }
+    return found;
   };
   const sameNumbers = (symbol, numbers) => {
     const held = numbersOf(symbol);
@@ -145,8 +164,8 @@
       const wired = pads.some((pad) => isNet(pad.net));
       if (!wired && (row.board_only || !pads.length || /^(FID|LOGO)/i.test(row.ref) || NOT_A_PART.test(row.footprint))) continue;
       if (!pads.length) continue;
-      if (!row.ref || /[\s*?.]/.test(row.ref)) {
-        skipped.push({ ref: row.ref, why: "the reference cannot name a symbol; rename the footprint and build again" });
+      if (/[\s*?.]/.test(row.ref) || !/\d$/.test(row.ref)) {
+        skipped.push({ ref: row.ref, why: "the reference has no number or cannot name a symbol; rename the footprint and build again" });
         continue;
       }
       if (taken.has(row.ref)) {
@@ -246,23 +265,30 @@
       const library = `${stem.replace(/[^A-Za-z0-9_.+-]+/g, "_")}-board`;
       const boxes = new Map();
       const guessed = [];
+      const why = new Map();
       for (const part of parts) {
         const chosen = choose(part, symbolAsked(part.ref));
-        if (chosen) {
-          part.symbol = chosen.symbol;
-          if (chosen.why) guessed.push({ ref: part.ref, symbol: chosen.symbol, why: chosen.why });
-          continue;
+        part.symbol = chosen?.symbol;
+        if (chosen?.why) why.set(part, chosen.why);
+      }
+      for (const [part, reason] of misfits(parts.filter((one) => one.symbol && symbolAsked(one.ref) === undefined))) {
+        part.symbol = undefined;
+        why.set(part, `${reason}; drawn as a box`);
+      }
+      for (const part of parts) {
+        if (!part.symbol) {
+          const pins = pinsOfPads(part);
+          const shape = JSON.stringify([part.value, part.footprint, pins]);
+          if (!boxes.has(shape)) {
+            const base = (part.value || itemName(part.footprint) || part.ref).replace(/[^A-Za-z0-9_.+-]+/g, "_").slice(0, 60) || "PART";
+            let name = base;
+            for (let count = 2; [...boxes.values()].some((box) => box.name === name); count += 1) name = `${base}_${count}`;
+            boxes.set(shape, { name, text: boxText(name, prefixOf(part.ref) || "U", pins) });
+          }
+          part.symbol = `${library}:${boxes.get(shape).name}`;
+          if (!why.has(part)) why.set(part, `no symbol is named ${JSON.stringify(part.value)} with pads ${part.numbers.slice(0, 6).join(",")}${part.numbers.length > 6 ? ",..." : ""}; drawn as a box`);
         }
-        const pins = pinsOfPads(part);
-        const shape = JSON.stringify([part.value, part.footprint, pins]);
-        if (!boxes.has(shape)) {
-          const base = (part.value || itemName(part.footprint) || part.ref).replace(/[^A-Za-z0-9_.+-]+/g, "_").slice(0, 60) || "PART";
-          let name = base;
-          for (let count = 2; [...boxes.values()].some((box) => box.name === name); count += 1) name = `${base}_${count}`;
-          boxes.set(shape, { name, text: boxText(name, prefixOf(part.ref) || "U", pins) });
-        }
-        part.symbol = `${library}:${boxes.get(shape).name}`;
-        guessed.push({ ref: part.ref, symbol: part.symbol, why: `no symbol is named ${JSON.stringify(part.value)} with pads ${part.numbers.slice(0, 6).join(",")}${part.numbers.length > 6 ? ",..." : ""}; drawn as a box` });
+        if (why.has(part)) guessed.push({ ref: part.ref, symbol: part.symbol, why: why.get(part) });
       }
       if (boxes.size) {
         k.apply("symbol_library.create", { path: `${library}.kicad_sym` });
