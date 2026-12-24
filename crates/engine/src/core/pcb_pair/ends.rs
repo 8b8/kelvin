@@ -12,6 +12,7 @@ use super::gate::{End, Link};
 
 const FARTHEST_APART: f64 = 4_000_000.0;
 const EVEN: f64 = 1.0;
+const TWINS: f64 = 3_000_000.0;
 
 #[derive(Clone, Copy)]
 struct Point {
@@ -19,6 +20,7 @@ struct Point {
     lead: f64,
     layers: u32,
     group: usize,
+    footprint: u32,
 }
 
 pub(super) struct Points {
@@ -43,7 +45,7 @@ impl Points {
             let exit = exits.at.get(&(footprint, index)).map(|leave| (leave.at, leave.lead, mask(layers, |layer| leave.layer.is_none_or(|on| on == layer))));
             let tail = exit.or_else(|| tail(board, pad.net, pad.pos, layers));
             let (at, lead, layers) = tail.unwrap_or((pad.pos, 0.0, mask(layers, |layer| copper.contains(layer))));
-            by_net.entry(pad.net).or_default().push(Point { at, lead, layers, group });
+            by_net.entry(pad.net).or_default().push(Point { at, lead, layers, group, footprint });
         }
         Points { by_net }
     }
@@ -51,15 +53,22 @@ impl Points {
     pub(super) fn links(&self, nets: [i32; 2]) -> Vec<Link> {
         let [Some(p), Some(n)] = nets.map(|net| self.by_net.get(&net)) else { return Vec::new() };
         let ends = matched(p, n);
+        let middle = |(p, n): &(Point, Point)| V2::new(p.at.x + (n.at.x - p.at.x) / 2, p.at.y + (n.at.y - p.at.y) / 2);
+        let twins = |a: usize, b: usize| {
+            let [one, other] = [a, b].map(|end| middle(&ends[end]));
+            let parts = [ends[a].0, ends[a].1, ends[b].0, ends[b].1].map(|point| point.footprint);
+            let [across, back] = [a, b].map(|end| ends[end].1.at - ends[end].0.at);
+            let (between, turned) = (other - one, across.dot(back) < 0);
+            parts.iter().all(|&part| part == parts[0]) && apart(one, other) < TWINS && (turned || across.dot(between).abs() >= across.cross(between).abs())
+        };
         let mut joined: Vec<usize> = (0..ends.len()).collect();
         for a in 0..ends.len() {
             for b in 0..a {
-                if ends[a].0.group == ends[b].0.group && ends[a].1.group == ends[b].1.group {
+                if twins(a, b) || ends[a].0.group == ends[b].0.group && ends[a].1.group == ends[b].1.group {
                     merge(&mut joined, a, b);
                 }
             }
         }
-        let middle = |(p, n): &(Point, Point)| V2::new(p.at.x + (n.at.x - p.at.x) / 2, p.at.y + (n.at.y - p.at.y) / 2);
         let mut ways: Vec<(f64, usize, usize)> = (0..ends.len()).flat_map(|a| (0..a).map(move |b| (a, b))).map(|(a, b)| (apart(middle(&ends[a]), middle(&ends[b])), a, b)).collect();
         ways.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
         let end = |index: usize| End { at: [ends[index].0.at, ends[index].1.at], lead: [ends[index].0.lead, ends[index].1.lead], layers: ends[index].0.layers & ends[index].1.layers };

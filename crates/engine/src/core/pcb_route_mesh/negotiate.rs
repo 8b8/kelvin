@@ -14,6 +14,7 @@ use super::style::{Gaps, Grade, Style};
 use super::walls::{SHUT, Walls};
 use super::web::{Part, Web};
 use super::super::job::Job;
+use crate::geom::V2;
 
 const LAST_PRESSURE: u32 = 30_000;
 const GRUDGE: u32 = 60;
@@ -21,6 +22,7 @@ const GRUDGE_SHARE: u32 = 15;
 const NEAR_WINDOW: i32 = 60;
 const ROUNDS: usize = 60;
 const STALE: usize = 8;
+const SOFT_TURN: u32 = 60;
 const BATCH: usize = 8;
 const THREADS: usize = 16;
 const APART: i32 = 12;
@@ -49,6 +51,9 @@ pub(super) struct Mesh<'a> {
     pub(super) via_cost: u32,
     first_via_cost: u32,
     pub(super) hole_to_hole: i32,
+    pub(super) coupled: bool,
+    pub(super) lone: u32,
+    pub(super) soft_turn: u32,
     pub(super) unreachable: BTreeSet<(usize, usize)>,
     pub(super) job: &'a Job,
     workers: rayon::ThreadPool,
@@ -76,6 +81,7 @@ impl<'a> Mesh<'a> {
             unreachable: BTreeSet::new(),
             hole_to_hole: gaps.hole_to_hole,
             lattice, styles, walls, reaches, layer_cost, nets, via_cost, first_via_cost, job, workers,
+            lone: 0, soft_turn: SOFT_TURN, coupled: false,
         }
     }
 
@@ -157,7 +163,7 @@ impl<'a> Mesh<'a> {
         flat.chain(vias).chain(stubs).collect()
     }
 
-    fn seen_by(&self, style: usize) -> [&[u8]; 2] {
+    pub(super) fn seen_by(&self, style: usize) -> [&[u8]; 2] {
         self.seen_as[style].map(|grade| self.crowds[grade].counts())
     }
 
@@ -165,6 +171,10 @@ impl<'a> Mesh<'a> {
         let net = &self.nets[index];
         let mut lost: Vec<usize> = Vec::new();
         let mut web = Web::of(net, self.lattice, &paths);
+        if web.parts().len() < 2 && web.open() > 0 {
+            paths.clear();
+            web = Web::of(net, self.lattice, &paths);
+        }
         loop {
             let parts = web.parts();
             let reachable = |part: &&&Part| !lost.contains(&part.root) && !self.unreachable.contains(&(index, part.root));
@@ -192,7 +202,7 @@ impl<'a> Mesh<'a> {
         let mut near = pool.map(|node| (spot(node).apart(from), node)).min();
         for part in others {
             if near.is_none_or(|(away, _)| part.bounds.is_some_and(|bounds| bounds.apart(from) < away)) {
-                near = near.into_iter().chain(part.nodes.iter().map(|&node| (spot(node).apart(from), node))).min();
+                near = near.into_iter().chain(part.open_nodes().iter().copied().chain(part.open_stubs(net).map(|stub| net.stubs[stub].node)).map(|node| (spot(node).apart(from), node))).min();
             }
         }
         near.map(|(_, node)| spot(node))
@@ -220,6 +230,8 @@ impl<'a> Mesh<'a> {
             net: u16::try_from(net.code).unwrap_or(SHUT),
             present,
             via_cost: self.via_price(net),
+            lone: self.lone,
+            soft: self.soft_turn,
         };
         let ways = |stubs: &mut dyn Iterator<Item = usize>| {
             let mut ways: FxHashMap<u32, (u32, usize)> = FxHashMap::default();
@@ -229,8 +241,8 @@ impl<'a> Mesh<'a> {
             }
             ways
         };
-        let out = ways(&mut source.stubs.iter().copied());
-        let into = ways(&mut others.iter().flat_map(|part| part.stubs.iter().copied()));
+        let out = ways(&mut source.open_stubs(net));
+        let into = ways(&mut others.iter().flat_map(|part| part.open_stubs(net)));
         let mut exits: Vec<(u32, u32)> = out.iter().map(|(&node, &(cost, _))| (node, cost)).collect();
         exits.sort_unstable();
         let doors: FxHashMap<u32, u32> = into.iter().map(|(&node, &(cost, _))| (node, cost)).collect();
@@ -243,19 +255,19 @@ impl<'a> Mesh<'a> {
                 let (_, x, y) = lattice.split(node);
                 window.holds(x, y)
             };
-            let mut sources: Vec<(u32, u32)> = source.nodes.iter().copied().filter(held).map(|node| (node, 0)).collect();
+            let mut sources: Vec<(u32, u32)> = source.open_nodes().iter().copied().filter(held).map(|node| (node, 0)).collect();
             if let Some(cover) = net.cover.as_ref().filter(|_| source.grounded) {
                 sources.extend(cover.within(lattice, window, |group| roots[group] == source.root).into_iter().map(|node| (node, 0)));
             }
             sources.extend(&exits);
-            let goals: Vec<u32> = others.iter().flat_map(|part| part.nodes.iter().copied()).filter(held).collect();
+            let goals: Vec<u32> = others.iter().flat_map(|part| part.open_nodes().iter().copied()).filter(held).collect();
             let pool = net.cover.as_ref().filter(|_| grounded).map(|cover| cover.within(lattice, window, pooled)).unwrap_or_default();
             let errand = Errand { sources: &sources, goals: &goals, doors: &doors, pool: &pool, window, lands: &lands, via_clear: &via_clear };
             scratch.find(&terrain, &errand)
         }).map(|nodes| {
             let (first, last) = (nodes[0], nodes[nodes.len() - 1]);
-            let start = out.get(&first).filter(|_| !source.nodes.contains(&first) && !own_ground(first));
-            let end = into.get(&last).filter(|_| !others.iter().any(|part| part.nodes.contains(&last)) && !lands(last));
+            let start = out.get(&first).filter(|_| !source.open_nodes().contains(&first) && !own_ground(first));
+            let end = into.get(&last).filter(|_| !others.iter().any(|part| part.open_nodes().contains(&last)) && !lands(last));
             (start.into_iter().chain(end).map(|&(_, stub)| stub).collect::<Vec<usize>>(), nodes)
         }).filter(|(stubs, nodes)| nodes.len() > 1 || !stubs.is_empty()).map(|(stubs, nodes)| {
             let mut path = Path { stubs, thin: nodes.iter().map(|&node| terrain.narrows(node)).collect(), small: Vec::new(), nodes };
@@ -327,12 +339,26 @@ impl<'a> Mesh<'a> {
         }
     }
 
-    fn pieces_of(&self, net: &Net) -> usize {
-        Web::of(net, self.lattice, &net.paths).parts().len()
+    fn open_in(&self, net: &Net) -> usize {
+        Web::of(net, self.lattice, &net.paths).open()
     }
 
     pub(super) fn open(&self) -> usize {
-        self.nets.iter().map(|net| self.pieces_of(net).saturating_sub(1)).sum()
+        self.nets.iter().map(|net| self.open_in(net)).sum()
+    }
+
+    pub(super) fn is_open(&self, code: i32) -> bool {
+        self.nets.iter().any(|net| net.code == code && self.open_in(net) > 0)
+    }
+
+    pub(super) fn stuck(&self) -> Vec<(i32, Vec<V2>)> {
+        self.nets.iter().filter_map(|net| {
+            let web = Web::of(net, self.lattice, &net.paths);
+            let parts = web.parts();
+            let least = parts.iter().filter(|_| web.open() > 0).min_by_key(|part| (part.nodes.len(), part.root))?;
+            let stubs = least.stubs.iter().map(|&stub| net.stubs[stub].node);
+            Some((net.code, least.nodes.iter().copied().chain(stubs).map(|node| self.lattice.at(node)).collect()))
+        }).collect()
     }
 
     pub(super) fn conflicts(&self) -> usize {
@@ -340,11 +366,12 @@ impl<'a> Mesh<'a> {
     }
 
     fn broken(&self, order: &[usize]) -> Vec<usize> {
-        order.iter().copied().filter(|&index| self.pieces_of(&self.nets[index]) > 1).collect()
+        order.iter().copied().filter(|&index| self.open_in(&self.nets[index]) > 0).collect()
     }
 
     pub(super) fn negotiate(&mut self, order: &[usize], first: bool, mut present: u32, between: &mut dyn FnMut(&mut Self)) -> usize {
         let mut best: Option<(usize, usize, Vec<Vec<Path>>)> = None;
+        let mut steady = (usize::MAX / 10, 0);
         for round in 0..ROUNDS {
             let grudge = u16::try_from(GRUDGE + present * GRUDGE_SHARE / 100).unwrap_or(u16::MAX);
             let mut queue = if round == 0 && !first { self.broken(order) } else { order.to_vec() };
@@ -358,7 +385,10 @@ impl<'a> Mesh<'a> {
             if best.as_ref().is_none_or(|(count, ..)| left < *count) {
                 best = Some((left, round, self.nets.iter().map(|net| net.paths.clone()).collect()));
             }
-            if left == 0 || self.job.cancelled() || best.as_ref().is_some_and(|&(_, at, _)| round > at + STALE) {
+            if 10 * left < 9 * steady.0 {
+                steady = (left, round);
+            }
+            if left == 0 || self.job.cancelled() || best.as_ref().is_some_and(|&(_, at, _)| round > at + STALE) || self.coupled && round > steady.1 + STALE {
                 break;
             }
             present = (present * 3 / 2).min(LAST_PRESSURE);

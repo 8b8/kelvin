@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -5,17 +6,18 @@ use std::time::{Duration, Instant};
 use super::{BaseFills, Board, Entry, Job, Plan, RouterInputs, added_length, settle, vias_in};
 use crate::core::job::{Checkpoint, Stop};
 
-type Score = (usize, usize, i64);
+type Score = (usize, Reverse<usize>, usize, i64);
 
 pub(in crate::core) struct Checked {
     pub(in crate::core) open: usize,
+    pub(in crate::core) pairs: usize,
     pub(in crate::core) log: Vec<Entry>,
 }
 
 impl Checked {
     fn score(&self) -> Score {
         let changes: Vec<_> = self.log.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
-        (self.open, vias_in(&self.log), added_length(&changes))
+        (self.open, Reverse(self.pairs), vias_in(&self.log), added_length(&changes))
     }
 }
 

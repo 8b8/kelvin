@@ -19,7 +19,7 @@ use super::negotiate::Mesh;
 use super::nets::Net;
 use super::style::{self, Gaps, Style};
 use super::walls::{Mason, Ties};
-use super::{Recipe, openings, search, stubs};
+use super::{Recipe, couples, openings, search, stubs};
 
 const FEW_CELLS: i32 = 2;
 const MOST_NODES: i64 = 10_000_000;
@@ -41,6 +41,7 @@ pub(super) struct Survey<'a> {
     pub(super) inputs: &'a RouterInputs,
     pub(super) starts: &'a BTreeMap<i32, V2>,
     pub(super) recipe: Recipe,
+    pub(super) coupled: usize,
     pub(super) job: &'a Job,
 }
 
@@ -81,14 +82,14 @@ impl Survey<'_> {
     }
 
     pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, crew: &mut Crew, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
-        let Survey { plan, base, inputs, starts, recipe, job } = *self;
+        let Survey { plan, base, inputs, starts, recipe, coupled, job } = *self;
         let mason = Mason { ties: Ties::of(base), lattice, board: base, styles: &styles, job };
         let mut walls = mason.build(crew, spec);
         for (style, walls) in styles.all.iter().zip(&mut walls) {
             openings::give_openings(base, bridged, lattice, style, walls);
         }
         let poured: BTreeSet<i32> = base.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| zone.net).collect();
-        let surveyor = stubs::Surveyor { lattice, board: base, job };
+        let surveyor = stubs::Surveyor { lattice, board: base, tips: couples::tips(base, coupled), job };
         let codes: Vec<i32> = starts.keys().copied().collect();
         let allowed: Vec<u32> = codes.iter().map(|&code| lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index)).collect();
         let nets = crew.each(codes.len(), |tool, at| {
@@ -103,6 +104,7 @@ impl Survey<'_> {
         let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_costs, &Gaps::of(base, inputs.project_file()), job);
         openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
         mesh.calm = mesh.history.clone();
+        mesh.coupled = coupled > 0;
         mesh
     }
 

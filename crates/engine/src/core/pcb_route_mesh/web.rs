@@ -4,6 +4,7 @@ use rustc_hash::FxHashMap;
 
 use crate::pcb::board_connected_item::ItemRef;
 
+use crate::geom::V2;
 use super::lattice::Lattice;
 use super::nets::{Net, Path};
 use super::search::Bounds;
@@ -52,17 +53,26 @@ pub(super) struct Part {
     pub(super) bounds: Option<Bounds>,
     pub(super) grounded: bool,
     pinned: bool,
+    tips: Vec<V2>,
 }
 
 impl Part {
     fn alone(root: usize) -> Part {
-        Part { root, nodes: Vec::new(), stubs: Vec::new(), bounds: None, grounded: false, pinned: false }
+        Part { root, nodes: Vec::new(), stubs: Vec::new(), bounds: None, grounded: false, pinned: false, tips: Vec::new() }
     }
 
     fn reach(&mut self, lattice: &Lattice, node: u32) {
         let (_, x, y) = lattice.split(node);
         let at = Bounds::at(x, y);
         self.bounds = Some(self.bounds.map_or(at, |bounds| bounds.with(at)));
+    }
+
+    pub(super) fn open_nodes(&self) -> &[u32] {
+        if self.tips.is_empty() { &self.nodes } else { &[] }
+    }
+
+    pub(super) fn open_stubs<'a>(&'a self, net: &'a Net) -> impl Iterator<Item = usize> + 'a {
+        self.stubs.iter().copied().filter(|&stub| self.tips.is_empty() || net.stubs[stub].tip().is_some_and(|tip| self.tips.contains(&tip)))
     }
 
     fn absorb(&mut self, mut other: Part) {
@@ -74,6 +84,7 @@ impl Part {
         self.bounds = self.bounds.into_iter().chain(other.bounds).reduce(Bounds::with);
         self.grounded |= other.grounded;
         self.pinned |= other.pinned;
+        self.tips.append(&mut other.tips);
     }
 }
 
@@ -108,6 +119,10 @@ impl<'n> Web<'n> {
             for group in web.groups_of.get(&stub.item).cloned().unwrap_or_default() {
                 let part = web.part(group);
                 part.stubs.push(index);
+                if let Some(tip) = stub.tip().filter(|tip| !part.tips.contains(tip)) {
+                    part.pinned = true;
+                    part.tips.push(tip);
+                }
                 part.reach(lattice, stub.node);
             }
         }
@@ -142,6 +157,9 @@ impl<'n> Web<'n> {
         self.parts.insert(own, Part::alone(own));
         let (net, lattice) = (self.net, self.lattice);
         for &stub in &path.stubs {
+            if let Some(tip) = net.stubs[stub].tip() {
+                self.parts.values_mut().for_each(|part| part.tips.retain(|other| *other != tip));
+            }
             for group in self.groups_of.get(&net.stubs[stub].item).cloned().unwrap_or_default() {
                 self.join(group, own);
             }
@@ -159,6 +177,10 @@ impl<'n> Web<'n> {
 
     pub(super) fn parts(&self) -> Vec<&Part> {
         self.parts.values().filter(|part| part.pinned).collect()
+    }
+
+    pub(super) fn open(&self) -> usize {
+        self.parts().len().saturating_sub(1).max(self.parts.values().map(|part| part.tips.len()).sum())
     }
 
     pub(super) fn roots(&self) -> Vec<usize> {
