@@ -1,0 +1,175 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+use crate::geom::V2;
+use crate::kiid::Kiid;
+use crate::pcb::board::Board;
+use crate::pcb::drc::code::DrcCode;
+use crate::libeval::drc_rule::Severity;
+use crate::pcb::design_settings::BoardDesignSettings;
+use crate::pcb::drc::report::{MarkerLayer, Violation};
+use crate::pcb::item::Drawing;
+use crate::pcb::layer::PcbLayerId;
+
+use super::super::job::Job;
+use super::super::pcb_route::RouterInputs;
+use super::super::pcb_route_auto::{Plan, planes};
+use super::super::pcb_route_limits::{apply_to_board, written};
+use super::super::pcb_route_verify::{PLACEMENT, SIZES, violations};
+use super::lay::Laid;
+use super::negotiate::Mesh;
+
+const POURED: [DrcCode; 5] = [DrcCode::DanglingTrack, DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge, DrcCode::ConnectionWidth];
+const ISOLATED: &str = "spokes connected to isolated island";
+const SCAR: u16 = 4_000;
+const SCAR_REACH: i32 = 3;
+const SPOKE_SCAR: u16 = 500;
+
+type Issue = (DrcCode, Vec<Kiid>, Option<PcbLayerId>);
+
+pub(super) struct Scar {
+    pub(super) layers: Range<usize>,
+    pub(super) at: (i32, i32),
+    pub(super) reach: i32,
+    pub(super) depth: u16,
+}
+
+#[derive(Default)]
+pub(super) struct Verdict {
+    pub(super) bad: BTreeSet<(usize, usize)>,
+    pub(super) couples: BTreeSet<usize>,
+    pub(super) scars: Vec<Scar>,
+    pub(super) detached: Vec<(i32, PcbLayerId, V2)>,
+    pub(super) unowned: usize,
+}
+
+impl Verdict {
+    pub(super) fn faults(&self) -> usize {
+        self.bad.len() + self.couples.len() + self.detached.len() + self.unowned
+    }
+}
+
+fn layer_of(violation: &Violation) -> Option<PcbLayerId> {
+    match violation.layer {
+        MarkerLayer::Board(layer) => Some(layer),
+        MarkerLayer::DrawingSheet => None,
+    }
+}
+
+fn issue(violation: &Violation) -> Issue {
+    let mut items = violation.items.clone();
+    items.sort_unstable();
+    (violation.code, items, layer_of(violation))
+}
+
+pub(super) struct Judge<'a> {
+    plan: &'a Plan,
+    base: &'a Board,
+    inputs: &'a RouterInputs,
+    job: &'a Job,
+    design: BoardDesignSettings,
+    couple_of: BTreeMap<Kiid, usize>,
+    before: BTreeSet<Issue>,
+    pub(super) bridged: BTreeSet<Kiid>,
+}
+
+impl<'a> Judge<'a> {
+    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
+        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: BTreeSet::new(), bridged: BTreeSet::new() };
+        let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
+        let found = judge.pour(&[]).map(|board| judge.check(board, &POURED, &zones)).unwrap_or_default();
+        judge.before = found.iter().map(issue).collect();
+        let drawings = before.drawings.iter().chain(before.footprints.iter().flat_map(|footprint| &footprint.drawings));
+        let shapes: BTreeSet<Kiid> = drawings.filter_map(|drawing| match drawing {
+            Drawing::Shape(shape) => Some(shape.uuid),
+            _ => None,
+        }).collect();
+        judge.bridged = found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge).flat_map(|violation| &violation.items).filter(|id| shapes.contains(id)).copied().collect();
+        judge.base = base;
+        judge
+    }
+
+    fn with_copper(&self, laid: &[Laid]) -> Board {
+        let mut board = self.base.clone();
+        laid.iter().for_each(|laid| apply_to_board(&mut board, &laid.changes));
+        board
+    }
+
+    fn check(&self, board: Board, codes: &[DrcCode], filled: &[u32]) -> Vec<Violation> {
+        let mut found = violations(&self.plan.file, self.inputs.project_file(), self.inputs.rules(), board, Some(codes), filled, self.job);
+        found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || !violation.items.iter().any(|id| self.bridged.contains(id)));
+        found.retain(|violation| violation.code != DrcCode::ConnectionWidth || violation.severity(&self.design) == Severity::Error);
+        found
+    }
+
+    pub(super) fn placed(&self, mesh: &Mesh<'_>, laid: &[Laid]) -> Verdict {
+        let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&SIZES).copied().collect();
+        let found = self.check(self.with_copper(laid), &codes, &[]);
+        let owner = self.owners(laid);
+        let ours: Vec<Violation> = found.into_iter().filter(|violation| violation.items.iter().any(|id| owner.contains_key(id) || self.couple_of.contains_key(id))).collect();
+        self.blame(mesh, &owner, &ours)
+    }
+
+    pub(super) fn pour(&self, laid: &[Laid]) -> Option<Board> {
+        let mut board = self.with_copper(laid);
+        planes::refill(&mut board, self.inputs, self.job, false).ok()?;
+        Some(board)
+    }
+
+    pub(super) fn poured(&self, mesh: &Mesh<'_>, laid: &[Laid], board: &Board) -> Verdict {
+        let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
+        let mut found = self.check(board.clone(), &POURED, &zones);
+        let owner = self.owners(laid);
+        found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || violation.items.iter().any(|id| owner.contains_key(id) || self.couple_of.contains_key(id)));
+        found.retain(|violation| !self.before.contains(&issue(violation)));
+        self.blame(mesh, &owner, &found)
+    }
+
+    fn owners(&self, laid: &[Laid]) -> BTreeMap<Kiid, (usize, usize)> {
+        laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written).map(move |item| (item.uuid(), (laid.net, laid.path)))).collect()
+    }
+
+    fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation]) -> Verdict {
+        let mut verdict = Verdict::default();
+        for violation in found {
+            eprintln!("MESH  fault {:?} {} at {:?} nets {:?}", violation.code, violation.message, violation.position, violation.items.iter().filter_map(|id| owner.get(id)).map(|&(net, _)| &self.base.nets[mesh.nets[net].code as usize]).collect::<Vec<_>>());
+            let index = layer_of(violation).and_then(|layer| mesh.lattice.layer_index(layer));
+            let every = mesh.lattice.layers.len();
+            let layers = index.map_or(0..every + 1, |index| index..index + 1);
+            let at = mesh.lattice.nearest(violation.position);
+            if let Some(&own) = violation.items.iter().filter_map(|id| owner.get(id)).max() {
+                verdict.bad.insert(own);
+                verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
+            } else if let Some(&couple) = violation.items.iter().find_map(|id| self.couple_of.get(id)) {
+                verdict.couples.insert(couple);
+            } else if violation.code == DrcCode::StarvedThermal
+                && let Some(pad) = self.base.footprints.iter().flat_map(|footprint| &footprint.pads).find(|pad| violation.items.contains(&pad.uuid))
+            {
+                if let Some(layer) = layer_of(violation).filter(|_| violation.message.contains(ISOLATED)) {
+                    verdict.detached.push((pad.net, layer, violation.position));
+                    continue;
+                }
+                let room = self.base.zones.iter().filter(|zone| zone.net == pad.net).map(|zone| zone.thermal_gap + zone.min_thickness + zone.clearance).max().unwrap_or(0);
+                let reach = (pad.bounding_radius(self.base.design.max_error) + room + mesh.styles[0].width[0] / 2) / mesh.lattice.pitch + 1;
+                let at = mesh.lattice.nearest(pad.pos);
+                let mut near = mesh.passing(pad.net, layers.clone(), at, reach);
+                if near.is_empty() {
+                    near.extend(mesh.closest(pad.net, layers.clone(), at));
+                }
+                verdict.unowned += usize::from(near.is_empty());
+                verdict.bad.extend(near);
+                verdict.scars.extend([layers, every..every + 1].map(|layers| Scar { layers, at, reach, depth: SPOKE_SCAR }));
+            } else {
+                let net = self.base.zones.iter().find(|zone| violation.items.contains(&zone.uuid)).map_or(0, |zone| zone.net);
+                match mesh.closest(net, layers.clone(), at) {
+                    Some(path) => {
+                        verdict.bad.insert(path);
+                        verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
+                    }
+                    None => verdict.unowned += 1,
+                }
+            }
+        }
+        verdict
+    }
+}

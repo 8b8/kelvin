@@ -16,3 +16,4 @@ mod weave;
 mod world;
 
 pub(super) use command::ROUTE_PAIRS;
+pub(super) use plan::plan;
