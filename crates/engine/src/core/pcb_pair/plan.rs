@@ -29,20 +29,18 @@ use super::world::World;
 
 const FINEST: i32 = 50_000;
 const COARSEST: i32 = 100_000;
-/// How often the lengths are measured and put right.
 const PASSES: usize = 4;
 const WIDEST_HALF: i32 = 1_000_000;
 const CELLS_ACROSS: i32 = 3;
 
-pub(super) struct Joined {
-    pub(super) nets: [i32; 2],
+pub(in crate::core) struct Joined {
+    pub(in crate::core) nets: [i32; 2],
     pub(super) between: [V2; 2],
-    /// The copper, or why there is none.
-    pub(super) laid: Result<Laid, &'static str>,
+    pub(in crate::core) laid: Result<Laid, &'static str>,
 }
 
-pub(super) struct Laid {
-    pub(super) copper: Vec<BoardTrack>,
+pub(in crate::core) struct Laid {
+    pub(in crate::core) copper: Vec<BoardTrack>,
     pub(super) lengths: [f64; 2],
     pub(super) coupled: f64,
     pub(super) loose: Vec<[V2; 2]>,
@@ -109,7 +107,7 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
     Planned { links, style_of, worlds }
 }
 
-pub(super) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSet<i32>>, job: &Job) -> Result<Vec<Joined>, CommandError> {
+pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSet<i32>>, job: &Job) -> Result<Vec<Joined>, CommandError> {
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
     let mut spec = Spec::read(board, inputs.board_file(), inputs.project_file(), inputs.rules(), &every, Some(job));
     let design = BoardDesignSettings::load(inputs.project_file(), board);

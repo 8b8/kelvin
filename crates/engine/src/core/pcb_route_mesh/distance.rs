@@ -12,13 +12,14 @@ pub(super) struct Distance {
     low: (i32, i32),
     home: Option<usize>,
     via: u32,
+    pub(super) haste: u32,
     away: Sheet,
     near: Sheet,
 }
 
 impl Distance {
     pub(super) fn unset() -> Distance {
-        Distance { low: (0, 0), home: None, via: 0, away: Sheet::unset(), near: Sheet::unset() }
+        Distance { low: (0, 0), home: None, via: 0, haste: 0, away: Sheet::unset(), near: Sheet::unset() }
     }
 
     pub(super) fn start(&mut self, window: Bounds, home: Option<usize>, via: u32) {
@@ -51,11 +52,12 @@ impl Distance {
     pub(super) fn left(&self, layer: usize, x: i32, y: i32) -> u32 {
         let at = self.spot(x, y);
         let away = self.away.cells[at];
-        match self.home {
+        let left = match self.home {
             None => away,
             Some(home) if home == layer => self.near.cells[at].min(away + self.via),
             Some(_) => away.min(self.near.cells[at] + self.via),
-        }
+        };
+        left + left / 100 * self.haste
     }
 }
 

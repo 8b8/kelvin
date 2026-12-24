@@ -66,6 +66,7 @@ pub(super) struct Terrain<'a> {
     pub(super) net: u16,
     pub(super) present: u32,
     pub(super) via_cost: u32,
+    pub(super) haste: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -148,6 +149,7 @@ impl Scratch {
         let cell = self.cell(node);
         if cost < cell.cost {
             (cell.cost, cell.from) = (cost, from);
+            cell.mark &= !SETTLED;
             self.heap.push(cost.saturating_add(left), node);
         }
     }
@@ -164,6 +166,7 @@ impl Scratch {
             errand.goals.iter().chain(errand.doors.keys()).chain(errand.pool).for_each(|&node| distance.seed(lattice, node, 0));
             distance.spread();
         }
+        distance.haste = terrain.haste;
         self.heap.clear();
         let found = self.reach(terrain, errand, &distance);
         self.distance = distance;
@@ -189,15 +192,17 @@ impl Scratch {
                 self.improve(source, cost, START, left);
             }
         }
-        while let Some((key, node)) = self.heap.pop() {
+        while let Some((_, node)) = self.heap.pop() {
             if node & THROUGH != 0 {
                 return Some(self.trace(lattice, node ^ THROUGH));
             }
             let (layer, x, y) = lattice.split(node);
-            let Cell { cost, from, mark } = *self.cell(node);
-            if key > cost.saturating_add(left(layer, x, y)) {
+            let cell = self.cell(node);
+            let Cell { cost, from, mark } = *cell;
+            if mark & SETTLED != 0 {
                 continue;
             }
+            cell.mark |= SETTLED;
             if mark & GOAL != 0 || (errand.lands)(node) {
                 return Some(self.trace(lattice, node));
             }

@@ -1,73 +1,142 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 use crate::geom::V2;
-use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_outline::update_board_outline;
 use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::drc::code::DrcCode;
-use crate::pcb::item::Drawing;
-use crate::pcb::layer::PcbLayerId;
-use crate::pcb::drc::report::{MarkerLayer, Violation};
-use crate::router::pns_kicad_iface::net_handle;
 
 use super::CommandError;
 use super::job::Job;
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{Entry, Plan, planes};
-use super::pcb_route_limits::{apply_to_board, written};
+use super::pcb_route_auto::{Checkpoints, Entry, Plan};
 use super::pcb_route_spec::Spec;
-use super::pcb_route_verify::{PLACEMENT, SIZES, violations};
 
+mod couples;
 mod distance;
 mod ground;
 mod halo;
 mod heap;
+mod judge;
 mod lattice;
 mod lay;
 mod negotiate;
 mod nets;
 mod openings;
+mod polish;
 mod search;
+mod setup;
 mod stubs;
 mod style;
 mod walls;
 
-use lattice::Lattice;
+use couples::Couple;
+use judge::{Judge, Verdict};
 use negotiate::Mesh;
 use nets::Net;
-use style::{Gaps, Style};
-use walls::Mason;
+use polish::Change;
 
 fn knob(name: &str, or: u32) -> u32 {
     std::env::var(name).ok().and_then(|text| text.parse().ok()).unwrap_or(or)
 }
 
-const CELLS: i32 = 4;
-const FEW_CELLS: i32 = 2;
-const MOST_NODES: i64 = 10_000_000;
-const FINEST: i32 = 25_000;
-const COARSEST: i32 = 200_000;
-const VIA_LENGTH: i32 = 1_500_000;
-const PLANE_COST: u32 = 6 * search::STEP;
 const CHECKS: usize = 10;
 const FIRST_PRESSURE: u32 = 300;
-const REPAIR_PRESSURE: u32 = 3_000;
-const OPENING: u16 = 3_000;
+const REPAIR_PRESSURE: u32 = 6_000;
 const PATIENCE: usize = 4;
-const SCAR: u16 = 4_000;
-const SCAR_REACH: i32 = 3;
+const HARVEST_EVERY: Duration = Duration::from_secs(20);
+const RESERVE: u32 = 4;
+const FIRST_RESERVE: u32 = 14;
+const PAIRED_CONNECTIONS: usize = 1_500;
+const POLISHES: usize = 8;
+const LOOKS: usize = 40;
+const EFFORT: usize = 400_000_000;
 
-fn layer_costs(plan: &Plan, lattice: &Lattice) -> Vec<u32> {
-    let outer = [0, lattice.layers.len() - 1];
-    lattice.layers.iter().enumerate().map(|(index, layer)| if plan.planes().contains(layer) && !outer.contains(&index) { PLANE_COST } else { search::STEP }).collect()
+#[derive(Clone, Copy)]
+struct Recipe {
+    pairs: bool,
+    cells: i32,
+    via_length: i32,
 }
 
-fn with_copper(base: &Board, laid: &[lay::Laid]) -> Board {
-    let mut board = base.clone();
-    laid.iter().for_each(|laid| apply_to_board(&mut board, &laid.changes));
-    board
+const RECIPES: [Recipe; 5] = [
+    Recipe { pairs: true, cells: 4, via_length: 1_500_000 },
+    Recipe { pairs: false, cells: 4, via_length: 1_500_000 },
+    Recipe { pairs: false, cells: 6, via_length: 1_500_000 },
+    Recipe { pairs: false, cells: 4, via_length: 800_000 },
+    Recipe { pairs: false, cells: 5, via_length: 1_500_000 },
+];
+
+struct Outcome {
+    open: usize,
+    entries: Vec<Entry>,
+}
+
+enum Tried {
+    Done { best: Option<Outcome>, effort: usize },
+    Faulty(BTreeSet<usize>),
+}
+
+pub(super) struct Request<'a> {
+    pub(super) plan: &'a Plan,
+    pub(super) base: &'a Board,
+    pub(super) inputs: &'a RouterInputs,
+    pub(super) spec: &'a RefCell<Spec>,
+    pub(super) job: &'a Job,
+}
+
+fn starts(plan: &Plan, base: &Board) -> BTreeMap<i32, V2> {
+    let mut starts: BTreeMap<i32, V2> = BTreeMap::new();
+    for connection in plan.connections.iter().filter(|connection| !plan.windows.contains_key(&connection.net)) {
+        starts.entry(connection.net).or_insert(connection.from);
+    }
+    for &net in &plan.plane_nets {
+        let pads = base.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == net);
+        if let Some(at) = pads.map(|pad| pad.pos).next() {
+            starts.entry(net).or_insert(at);
+        }
+    }
+    starts
+}
+
+pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Result<Vec<Entry>, CommandError> {
+    let Request { plan, base, inputs, job, .. } = *request;
+    let starts = starts(plan, base);
+    if starts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut couples = if knob("PAIRS", 1) == 1 && plan.connections.len() < PAIRED_CONNECTIONS { couples::couples(base, inputs, &starts.keys().copied().collect(), job)? } else { Vec::new() };
+    let mut best: Option<Outcome> = None;
+    let mut spent = 0;
+    for (index, recipe) in RECIPES.iter().enumerate().filter(|(_, recipe)| !recipe.pairs || !couples.is_empty()).collect::<Vec<_>>() {
+        if spent > EFFORT || job.cancelled() || index >= knob("RECIPES", 5) as usize {
+            break;
+        }
+        let tried = loop {
+            let chosen: &[Couple] = if recipe.pairs { &couples } else { &[] };
+            match attempt(request, *recipe, &starts, chosen, best.as_ref().map(|best| best.open), checkpoints)? {
+                Tried::Done { best, effort } => {
+                    spent += effort;
+                    break best;
+                }
+                Tried::Faulty(bad) => {
+                    let mut index = 0;
+                    couples.retain(|_| {
+                        index += 1;
+                        !bad.contains(&(index - 1))
+                    });
+                }
+            }
+        };
+        eprintln!("MESH recipe {index} open {:?} at {:?}", tried.as_ref().map(|tried| tried.open), job.elapsed());
+        if let Some(tried) = tried.filter(|tried| best.as_ref().is_none_or(|best| tried.open < best.open)) {
+            best = Some(tried);
+        }
+        if best.as_ref().is_some_and(|best| best.open == 0) {
+            break;
+        }
+    }
+    Ok(best.map_or_else(Vec::new, |best| best.entries))
 }
 
 fn retie(mesh: &mut Mesh<'_>, board: &Board, base_tracks: usize) {
@@ -86,217 +155,199 @@ fn retie(mesh: &mut Mesh<'_>, board: &Board, base_tracks: usize) {
     }
 }
 
-const POURED: [DrcCode; 4] = [DrcCode::DanglingTrack, DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
-
-type Issue = (DrcCode, Vec<Kiid>, Option<PcbLayerId>);
-
-fn layer_of(violation: &Violation) -> Option<PcbLayerId> {
-    match violation.layer {
-        MarkerLayer::Board(layer) => Some(layer),
-        MarkerLayer::DrawingSheet => None,
-    }
-}
-
-fn issue(violation: &Violation) -> Issue {
-    let mut items = violation.items.clone();
-    items.sort_unstable();
-    (violation.code, items, layer_of(violation))
-}
-
-struct Judge<'a> {
-    plan: &'a Plan,
+struct Attempt<'a, 'm> {
+    request: &'a Request<'a>,
     base: &'a Board,
-    inputs: &'a RouterInputs,
-    job: &'a Job,
-    before: BTreeSet<Issue>,
-    bridged: BTreeSet<Kiid>,
+    couples: &'a [Couple],
+    judge: Judge<'a>,
+    mesh: Mesh<'m>,
 }
 
-impl<'a> Judge<'a> {
-    fn new(plan: &'a Plan, base: &'a Board, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
-        let mut judge = Judge { plan, base, inputs, job, before: BTreeSet::new(), bridged: BTreeSet::new() };
-        let zones: Vec<u32> = (0..base.zones.len() as u32).collect();
-        let found = judge.pour(&[]).map(|board| judge.check(board, &POURED, &zones)).unwrap_or_default();
-        judge.before = found.iter().map(issue).collect();
-        let drawings = base.drawings.iter().chain(base.footprints.iter().flat_map(|footprint| &footprint.drawings));
-        let shapes: BTreeSet<Kiid> = drawings.filter_map(|drawing| match drawing {
-            Drawing::Shape(shape) => Some(shape.uuid),
-            _ => None,
-        }).collect();
-        judge.bridged = found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge).flat_map(|violation| &violation.items).filter(|id| shapes.contains(id)).copied().collect();
-        judge
-    }
-
-    fn check(&self, board: Board, codes: &[DrcCode], filled: &[u32]) -> Vec<Violation> {
-        let mut found = violations(&self.plan.file, self.inputs.project_file(), self.inputs.rules(), board, Some(codes), filled, self.job);
-        found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || !violation.items.iter().any(|id| self.bridged.contains(id)));
-        found
-    }
-
-    fn placed(&self, mesh: &mut Mesh<'_>, laid: &[lay::Laid]) -> BTreeSet<(usize, usize)> {
-        let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&SIZES).copied().collect();
-        let found = self.check(with_copper(self.base, laid), &codes, &[]);
-        self.blame(mesh, laid, found).0
-    }
-
-    fn pour(&self, laid: &[lay::Laid]) -> Option<Board> {
-        let mut board = with_copper(self.base, laid);
-        planes::refill(&mut board, self.inputs, self.job, false).ok()?;
-        Some(board)
-    }
-
-    fn poured(&self, mesh: &mut Mesh<'_>, laid: &[lay::Laid], board: &Board) -> (BTreeSet<(usize, usize)>, bool) {
-        let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
-        let mut found = self.check(board.clone(), &POURED, &zones);
-        let new: BTreeSet<Kiid> = laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written)).map(|item| item.uuid()).collect();
-        found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || violation.items.iter().any(|id| new.contains(id)));
-        found.retain(|violation| !self.before.contains(&issue(violation)));
-        self.blame(mesh, laid, found)
-    }
-
-    fn blame(&self, mesh: &mut Mesh<'_>, laid: &[lay::Laid], found: Vec<Violation>) -> (BTreeSet<(usize, usize)>, bool) {
-        let owner: BTreeMap<_, _> = laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written).map(move |item| (item.uuid(), (laid.net, laid.path)))).collect();
-        let mut bad = BTreeSet::new();
-        let mut unjoined = false;
-        let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
-        for violation in found {
-            *kinds.entry(violation.code.title()).or_default() += 1;
-            eprintln!("MESH  fault {:?} {} at {:?} nets {:?}", violation.code, violation.message, violation.position, violation.items.iter().filter_map(|id| owner.get(id)).map(|&(net, _)| &self.base.nets[mesh.nets[net].code as usize]).collect::<Vec<_>>());
-            let index = layer_of(&violation).and_then(|layer| mesh.lattice.layer_index(layer));
-            let layers = index.map_or(0..mesh.lattice.layers.len() + 1, |index| index..index + 1);
-            if let Some(&own) = violation.items.iter().filter_map(|id| owner.get(id)).max() {
-                bad.insert(own);
-                mesh.scar(layers, mesh.lattice.nearest(violation.position), SCAR_REACH, SCAR);
-            } else if violation.code == DrcCode::StarvedThermal
-                && let Some(pad) = self.base.footprints.iter().flat_map(|footprint| &footprint.pads).find(|pad| violation.items.contains(&pad.uuid))
-            {
-                if let Some(layer) = layer_of(&violation).filter(|_| violation.message.contains(ISOLATED)) {
-                    mesh.detach(pad.net, layer, violation.position);
-                    unjoined = true;
-                    continue;
-                }
-                let room = self.base.zones.iter().filter(|zone| zone.net == pad.net).map(|zone| zone.thermal_gap + zone.min_thickness + zone.clearance).max().unwrap_or(0);
-                let reach = (pad.bounding_radius(self.base.design.max_error) + room + mesh.styles[0].width[0] / 2) / mesh.lattice.pitch + 1;
-                let at = mesh.lattice.nearest(pad.pos);
-                let near = mesh.passing(pad.net, layers.clone(), at, reach);
-                unjoined |= near.is_empty();
-                bad.extend(near);
-                mesh.scar(layers, at, reach, SPOKE_SCAR);
-                mesh.scar(mesh.lattice.layers.len()..mesh.lattice.layers.len() + 1, at, reach, SPOKE_SCAR);
+impl Attempt<'_, '_> {
+    fn outcome(&self) -> Outcome {
+        let connections = &self.request.plan.connections;
+        let mut entries = lay::entries(&self.mesh, self.base, connections);
+        entries.extend(couples::entries(self.couples, self.base, connections));
+        let open = self.mesh.open();
+        if open == 0 {
+            let joined: BTreeSet<usize> = entries.iter().flat_map(|entry| &entry.of).copied().collect();
+            let poured = (0..connections.len()).filter(|index| !joined.contains(index) && !self.request.plan.windows.contains_key(&connections[*index].net));
+            if let Some(first) = entries.first_mut() {
+                first.of.extend(poured);
             }
         }
-        eprintln!("MESH faults {kinds:?}");
-        (bad, unjoined)
+        Outcome { open, entries }
+    }
+
+    fn look(&mut self) -> Option<Verdict> {
+        let first = lay::lay(&self.mesh, self.base);
+        let placed = self.judge.placed(&self.mesh, &first);
+        self.mesh.remove(&placed.bad);
+        let laid = lay::lay(&self.mesh, self.base);
+        let board = self.judge.pour(&laid)?;
+        let mut verdict = self.judge.poured(&self.mesh, &laid, &board);
+        retie(&mut self.mesh, &board, self.base.tracks.len());
+        for scar in placed.scars {
+            self.mesh.scar(&scar);
+        }
+        verdict.couples.extend(placed.couples);
+        verdict.unowned += placed.bad.len();
+        Some(verdict)
+    }
+
+    fn inspect(&mut self) -> Option<Verdict> {
+        let laid = lay::lay(&self.mesh, self.base);
+        let placed = self.judge.placed(&self.mesh, &laid);
+        if placed.faults() > 0 {
+            return Some(placed).filter(|_| !self.request.job.cancelled());
+        }
+        let board = self.judge.pour(&laid)?;
+        let poured = self.judge.poured(&self.mesh, &laid, &board);
+        retie(&mut self.mesh, &board, self.base.tracks.len());
+        Some(poured).filter(|_| !self.request.job.cancelled())
+    }
+
+    fn settle(&mut self, mut changes: Vec<Change>, looks: &mut usize) -> usize {
+        while !changes.is_empty() {
+            let verdict = if *looks > 0 { self.inspect() } else { None };
+            *looks = looks.saturating_sub(1);
+            let Some(verdict) = verdict else {
+                self.mesh.revert(&changes, &mut Vec::new());
+                return 0;
+            };
+            if verdict.faults() == 0 && self.mesh.open() == 0 {
+                return changes.len();
+            }
+            let named: BTreeSet<usize> = verdict.bad.iter().map(|&(net, _)| net).collect();
+            let (undone, mut kept): (Vec<Change>, Vec<Change>) = changes.into_iter().partition(|change| named.contains(&change.net));
+            if undone.is_empty() && kept.len() > 1 {
+                let later = kept.split_off(kept.len() / 2);
+                self.mesh.revert(&later, &mut kept);
+                let settled = self.settle(kept, looks);
+                let later = self.mesh.apply(later);
+                return settled + self.settle(later, looks);
+            }
+            if undone.is_empty() {
+                self.mesh.revert(&kept, &mut Vec::new());
+                return 0;
+            }
+            self.mesh.revert(&undone, &mut kept);
+            changes = kept;
+        }
+        0
+    }
+
+    fn polish(&mut self, via_cost: u32, stopped: &dyn Fn() -> bool) -> Option<Outcome> {
+        let mut finest = None;
+        for round in 0..POLISHES {
+            let vias = self.mesh.vias();
+            let changes = self.mesh.polish(via_cost, stopped);
+            let count = changes.len();
+            let mut looks = LOOKS;
+            let settled = self.settle(changes, &mut looks);
+            if settled > 0 {
+                self.inspect()?;
+                finest = Some(self.outcome());
+            }
+            let now = self.mesh.vias();
+            eprintln!("MESH polish {round} vias {vias} to {now}, {settled} of {count} nets changed at {:?}", self.request.job.elapsed());
+            if stopped() || 100 * (vias - now.min(vias)) < vias {
+                break;
+            }
+        }
+        finest
+    }
+
+    fn harvest(&mut self, nets: &[Net]) -> Option<Outcome> {
+        let kept = std::mem::replace(&mut self.mesh.nets, nets.to_vec());
+        let unreachable = self.mesh.unreachable.clone();
+        let mut outcome = None;
+        for _ in 0..CHECKS {
+            let Some(verdict) = self.inspect() else { break };
+            if verdict.bad.is_empty() {
+                outcome = Some(()).filter(|()| verdict.couples.is_empty()).map(|()| self.outcome());
+                break;
+            }
+            self.mesh.forget(&verdict.bad);
+        }
+        self.mesh.nets = kept;
+        self.mesh.unreachable = unreachable;
+        outcome
     }
 }
 
-const ISOLATED: &str = "spokes connected to isolated island";
-const SPOKE_SCAR: u16 = 500;
-
-pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &RefCell<Spec>, job: &Job) -> Result<Vec<Entry>, CommandError> {
-    let clock = std::time::Instant::now();
-    let mut starts: BTreeMap<i32, V2> = BTreeMap::new();
-    for connection in plan.connections.iter().filter(|connection| !plan.windows.contains_key(&connection.net)) {
-        starts.entry(connection.net).or_insert(connection.from);
-    }
-    for &net in &plan.plane_nets {
-        let pads = base.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == net);
-        if let Some(at) = pads.map(|pad| pad.pos).next() {
-            starts.entry(net).or_insert(at);
-        }
-    }
-    if starts.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut area = update_board_outline(base).bbox(0);
-    for pad in base.footprints.iter().flat_map(|footprint| &footprint.pads) {
-        area.merge_point(pad.pos);
-    }
-    let layers = base.enabled_layers.cu_stack();
-    let mut tool = inputs.build(&plan.world_board(base))?;
-    tool.use_command_settings();
-    let board_least = tool.board_min_track_width();
-    let presets = style::preset_vias(base, inputs.project_file());
-    let mut styles: Vec<Style> = Vec::new();
-    let mut members: Vec<Vec<i32>> = Vec::new();
-    let mut style_of = BTreeMap::new();
-    for (&net, &at) in &starts {
-        let narrowest: Vec<i32> = layers.iter().map(|&layer| tool.width_rule_min(at, net_handle(net), layer).unwrap_or(0).max(board_least)).collect();
-        let style = Style::of(plan, &mut spec.borrow_mut(), &layers, net, at, &narrowest, &presets);
-        let index = styles.iter().position(|known| *known == style).unwrap_or_else(|| {
-            styles.push(style);
-            members.push(Vec::new());
-            styles.len() - 1
-        });
-        members[index].push(net);
-        style_of.insert(net, index);
-    }
-    let unit = styles.iter().zip(&members).filter(|(_, nets)| 20 * nets.len() >= starts.len()).map(|(style, _)| style.unit()).min().unwrap_or(COARSEST);
-    let pitch_at = |cells: i32| (unit / cells.max((unit + COARSEST - 1) / COARSEST)).max(FINEST);
-    let nodes = |pitch: i32| area.width() / i64::from(pitch) * (area.height() / i64::from(pitch)) * layers.len() as i64;
-    let pitch = Some(pitch_at(knob("CELLS", CELLS as u32) as i32)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
-    let lattice = Lattice::over(&area, pitch, lattice::phase(base, pitch), layers);
-    eprintln!("MESH pitch {pitch} lattice {}x{}x{} styles {} nets {}", lattice.nx, lattice.ny, lattice.layers.len(), styles.len(), starts.len());
-    for style in &styles {
-        eprintln!("MESH style {style:?}");
-    }
-    let mut mason = Mason { ties: walls::Ties::of(base), lattice: &lattice, tool: &mut tool, board: base, spec };
-    let walls: Vec<_> = styles.iter().zip(&members).map(|(style, nets)| mason.build(style, nets)).collect();
-    eprintln!("MESH walls at {:.1} s", clock.elapsed().as_secs_f64());
-    let mut surveyor = stubs::Surveyor { lattice: &lattice, tool: &mut tool, board: base };
-    let stubs: Vec<_> = starts.keys().map(|&code| surveyor.stubs(code, &styles[style_of[&code]], &walls[style_of[&code]])).collect();
-    eprintln!("MESH stubs {} at {:.1} s", stubs.iter().map(Vec::len).sum::<usize>(), clock.elapsed().as_secs_f64());
-    let every: BTreeSet<i32> = base.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| zone.net).collect();
-    let nets = starts.keys().zip(stubs).map(|(&code, stubs)| Net::unset(code, style_of[&code], lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index), every.contains(&code), stubs)).collect();
-    let mut mesh = Mesh::new(&lattice, styles, walls, nets, layer_costs(plan, &lattice), (knob("VIAL", VIA_LENGTH as u32) / pitch as u32) * search::STEP, &Gaps::of(base, inputs.project_file()));
-    let room = mesh.styles.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
-    let judge = Judge::new(plan, base, inputs, job);
-    openings::price_openings(base, &judge.bridged, &lattice, room, OPENING, &mut mesh.history);
+fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, couples: &[Couple], beaten: Option<usize>, checkpoints: &mut Checkpoints) -> Result<Tried, CommandError> {
+    let Request { plan, base: before, inputs, spec, job } = *request;
+    let clock = Instant::now();
+    let base = &couples::with_couples(before, couples);
+    let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job);
+    let mut judged = clock.elapsed() * 3;
+    let survey = setup::Survey { plan, base, inputs, starts, recipe };
+    let (mut tool, styles) = survey.styles(&mut spec.borrow_mut())?;
+    let lattice = survey.lattice(&styles);
+    let mut mesh = survey.mesh(&lattice, styles, &mut tool, spec, &judge.bridged);
+    drop(tool);
     retie(&mut mesh, base, base.tracks.len());
+    eprintln!("MESH lattice {}x{}x{} pitch {} nets {} couples {} set up in {:?}", lattice.nx, lattice.ny, lattice.layers.len(), lattice.pitch, mesh.nets.len(), couples.len(), clock.elapsed());
     let mut order: Vec<usize> = (0..mesh.nets.len()).collect();
     order.sort_by_key(|&index| (mesh.nets[index].bounds(&lattice).map_or(0, |bounds| bounds.span()), index));
-    let stopped = || job.cancelled();
-        let mut best: Option<(usize, usize, Vec<Net>)> = None;
-    for check in 0..knob("CHECKS", CHECKS as u32) as usize {
-        let left = mesh.negotiate(&order, check == 0, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { 2 * REPAIR_PRESSURE * check as u32 }, &stopped);
-        let dropped = mesh.prune();
-        eprintln!("MESH check {check} left {left} dropped {dropped} unreachable {:?} at {:.1} s", mesh.unreachable, clock.elapsed().as_secs_f64());
-        if stopped() || best.as_ref().is_some_and(|&(_, at, _)| check > at + knob("PATIENCE", PATIENCE as u32) as usize) {
+    let mut run = Attempt { request, base, couples, judge, mesh };
+    let mut best: Option<(usize, usize, Vec<Net>)> = None;
+    let mut kept: Option<Outcome> = None;
+    let mut keep = |outcome: Option<Outcome>, kept: &mut Option<Outcome>| {
+        let Some(outcome) = outcome.filter(|outcome| kept.as_ref().is_none_or(|kept| outcome.open < kept.open)) else { return };
+        if beaten.is_none_or(|beaten| outcome.open < beaten) {
+            checkpoints.accept(plan, before, inputs, &outcome.entries, job);
+        }
+        *kept = Some(outcome);
+    };
+    let mut harvested = job.elapsed();
+    for check in 0..CHECKS {
+        let margin = judged * if kept.is_some() { RESERVE } else { FIRST_RESERVE };
+        let stopped = || job.cancelled() || job.search_time_left().is_some_and(|left| left < margin);
+        run.mesh.negotiate(&order, check == 0, if check == 0 { FIRST_PRESSURE } else { REPAIR_PRESSURE * check as u32 }, &stopped);
+        let left = run.mesh.prune();
+        if best.as_ref().is_some_and(|&(_, at, _)| check > at + PATIENCE) {
             break;
         }
-        let first = lay::lay(&mesh, base);
-        let misplaced = judge.placed(&mut mesh, &first);
-        mesh.remove(&misplaced);
-        let laid = lay::lay(&mesh, base);
-        let Some(board) = judge.pour(&laid) else { break };
-        let (bad, unjoined) = judge.poured(&mut mesh, &laid, &board);
-        retie(&mut mesh, &board, base.tracks.len());
-        let open = mesh.open();
-        for net in &mesh.nets { let (parts, _) = net.parts(&lattice, &net.paths); if parts.len() > 1 { for part in parts.iter().take(5) { eprintln!("MESH  part of {} root {} nodes {} grounded {} {:?}..{:?}", base.nets[net.code as usize], part.root, part.nodes.len(), part.grounded, lattice.place(part.bounds.low.0, part.bounds.low.1), lattice.place(part.bounds.high.0, part.bounds.high.1)); } for path in net.paths.iter().rev().take(5) { let e = |n: u32| (lattice.split(n).0, lattice.at(n), net.cover.as_ref().and_then(|c| c.group(&lattice, n))); eprintln!("MESH   path {:?} -> {:?} len {} vias {:?}", e(path.nodes[0]), e(*path.nodes.last().unwrap()), path.nodes.len(), path.vias(&lattice).collect::<Vec<_>>()); } } }
-        for edge in ConnectivityData::build(&mut board.clone()).unconnected_edges() { eprintln!("MESH  edge {} {:?} {:?} {:?} {:?}", base.nets[edge.net as usize], edge.source, edge.source_pos, edge.target, edge.target_pos); }
-        eprintln!("MESH poured: {open} open, {} bad, unjoined {unjoined} at {:.1} s", bad.len(), clock.elapsed().as_secs_f64());
-        mesh.remove(&bad);
-        let faults = misplaced.len() + bad.len() + usize::from(unjoined);
+        let looked = Instant::now();
+        let Some(verdict) = run.look() else { break };
+        judged = looked.elapsed();
+        job.note_check(judged);
+        if !verdict.couples.is_empty() && !job.cancelled() {
+            return Ok(Tried::Faulty(verdict.couples));
+        }
+        let (open, faults) = (run.mesh.open(), verdict.faults());
+        eprintln!("MESH check {check} pruned {left} open {open} faults {faults} judged in {judged:?} at {:?}", job.elapsed());
+        if faults == 0 && !job.cancelled() {
+            keep(Some(run.outcome()), &mut kept);
+        }
+        run.mesh.learn(verdict);
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
-            best = Some((open + faults, check, mesh.nets.clone()));
+            best = Some((open + faults, check, run.mesh.nets.clone()));
         }
-        if open + faults == 0 {
+        if open + faults == 0 || stopped() {
             break;
         }
-    }
-    if let Some((_, _, nets)) = best {
-        mesh.nets = nets;
-    }
-    for _ in 0..CHECKS {
-        let laid = lay::lay(&mesh, base);
-        let mut bad = judge.placed(&mut mesh, &laid);
-        if bad.is_empty() && let Some(board) = judge.pour(&laid) {
-            bad = judge.poured(&mut mesh, &laid, &board).0;
+        if job.elapsed() > harvested + HARVEST_EVERY.max(judged * 10) {
+            let nets = run.mesh.nets.clone();
+            keep(run.harvest(&nets), &mut kept);
+            harvested = job.elapsed();
         }
-        if bad.is_empty() {
-            break;
-        }
-        mesh.remove(&bad);
     }
-    Ok(lay::entries(&mesh, base, &plan.connections))
+    if let Some((least, _, nets)) = best
+        && kept.as_ref().is_none_or(|kept| least < kept.open)
+    {
+        keep(run.harvest(&nets), &mut kept);
+    }
+    if kept.as_ref().is_some_and(|kept| kept.open == 0) && run.mesh.open() == 0 && knob("POLISH", 1) == 1 {
+        let margin = judged * RESERVE;
+        let stopped = || job.cancelled() || job.search_time_left().is_some_and(|left| left < margin);
+        let via_cost = knob("VIAP", 6_000_000) / lattice.pitch as u32 * search::STEP;
+        if let Some(finest) = run.polish(via_cost, &stopped) {
+            checkpoints.accept(plan, before, inputs, &finest.entries, job);
+            kept = Some(finest);
+        }
+    }
+    Ok(Tried::Done { best: kept, effort: run.mesh.effort() })
 }
