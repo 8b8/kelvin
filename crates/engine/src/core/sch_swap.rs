@@ -162,7 +162,7 @@ fn swap_sheet_pins(work: &mut Work, sheet_id: Kiid, a_id: Kiid, b_id: Kiid) {
 fn item_swap(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (doc, targets) = selection(commit, args.ids("ids"))?;
     if targets.len() < 2 {
-        return Err(CommandError::argument("ids", "a swap needs two or more items".to_string()));
+        return Err(CommandError::bad_argument("ids", "a swap needs two or more items"));
     }
     let mut work = Work::new(commit.design(), doc);
     let first_sheet = match targets[0] {
@@ -178,7 +178,7 @@ fn item_swap(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                     return Err(CommandError::argument("ids", format!("{id} is a {}, which a swap does not move", sch_item::kind(&item))));
                 }
             }
-            _ => return Err(CommandError::argument("ids", "sheet pins swap only with other pins of the same sheet".to_string())),
+            _ => return Err(CommandError::bad_argument("ids", "sheet pins swap only with other pins of the same sheet")),
         }
     }
     for pair in targets.windows(2) {

@@ -208,7 +208,7 @@ pub(super) fn to_iu(name: &str, value: i64) -> Result<i32, CommandError> {
     if value % 100 != 0 {
         return Err(CommandError::argument(name, format!("{value} nm is not a multiple of 100 nm")));
     }
-    i32::try_from(value / 100).map_err(|_| CommandError::argument(name, "the value is too large".to_string()))
+    i32::try_from(value / 100).map_err(|_| CommandError::bad_argument(name, "the value is too large"))
 }
 
 pub(super) fn point_iu(name: &str, point: [i64; 2]) -> Result<V2, CommandError> {
@@ -217,7 +217,7 @@ pub(super) fn point_iu(name: &str, point: [i64; 2]) -> Result<V2, CommandError> 
 
 pub(super) fn screen_document(design: &Design, name: &str) -> Result<DocId, CommandError> {
     match design.document(name)? {
-        DocId::Board => Err(CommandError::argument("document", "the command works on a schematic document".to_string())),
+        DocId::Board => Err(CommandError::bad_argument("document", "the command works on a schematic document")),
         doc => Ok(doc),
     }
 }
@@ -524,7 +524,7 @@ fn symbol_place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let unit = i32::try_from(args.int("unit")).ok().filter(|unit| (1..=lib.unit_count.max(1)).contains(unit));
     let unit = unit.ok_or_else(|| CommandError::argument("unit", format!("the symbol has units 1 to {}", lib.unit_count.max(1))))?;
     let body_style = i32::try_from(args.int("body_style")).ok().filter(|style| (1..=lib.body_style_count().max(1)).contains(style));
-    let body_style = body_style.ok_or_else(|| CommandError::argument("body_style", "the symbol has no such body style".to_string()))?;
+    let body_style = body_style.ok_or_else(|| CommandError::bad_argument("body_style", "the symbol has no such body style"))?;
     let position = point_iu("at", args.point("at"))?;
     let mut symbol = new_symbol(&lib, &lib_id, position, unit, body_style);
     let lib = super::sch_change_symbols::append_lib_symbol(commit, doc, &mut symbol, lib)?;
@@ -619,7 +619,7 @@ fn draw_lines(commit: &mut Commit, args: &Args, layer: LineLayer) -> Result<(), 
     let points: Vec<V2> = args.points("points").iter().map(|&point| point_iu("points", point)).collect::<Result<_, _>>()?;
     let lines = sch_wire::simplify_wire_list(polyline(commit.design(), doc, layer, &points, args.opt_id("source")));
     if lines.is_empty() {
-        return Err(CommandError::argument("points", "the points make no segment of non-zero length".to_string()));
+        return Err(CommandError::bad_argument("points", "the points make no segment of non-zero length"));
     }
     sch_wire::finish_segments(commit, doc, lines)?;
     Ok(())
@@ -646,9 +646,9 @@ fn wire_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = optional_document(design, args)?;
     let (doc, start, from_pin) = resolve_anchor(design, doc, "from", args.anchor("from"))?;
     let (doc, end, _) = resolve_anchor(design, doc, "to", args.anchor("to"))?;
-    let doc = doc.ok_or_else(|| CommandError::argument("document", "two points need a document".to_string()))?;
+    let doc = doc.ok_or_else(|| CommandError::bad_argument("document", "two points need a document"))?;
     if start == end {
-        return Err(CommandError::argument("to", "the two ends are at the same place".to_string()));
+        return Err(CommandError::bad_argument("to", "the two ends are at the same place"));
     }
     let screen = design.screen(doc);
     let connections = wires::connections(&screen.items, &screen.lib_symbols);
@@ -824,7 +824,7 @@ fn sheet_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let position = point_iu("at", args.point("at"))?;
     let size = point_iu("size", args.point("size"))?;
     if size.x <= 0 || size.y <= 0 {
-        return Err(CommandError::argument("size", "the width and the height are positive".to_string()));
+        return Err(CommandError::bad_argument("size", "the width and the height are positive"));
     }
     let page = args.opt_text("page").map(str::trim).filter(|page| !page.is_empty());
     if let Some(bad) = page.and_then(|page| page.chars().find(|c| !c.is_alphanumeric())) {

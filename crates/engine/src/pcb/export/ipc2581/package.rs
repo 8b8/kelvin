@@ -369,7 +369,7 @@ impl Ipc2581Writer<'_> {
                     self.add_attribute(xform, "mirror", "true");
                 }
             }
-            self.add_location_node(component, fp.pos.x as f64, fp.pos.y as f64);
+            self.add_location_node(component, f64::from(fp.pos.x), f64::from(fp.pos.y));
             component_nodes.push(component);
         }
         for padstack in self.padstacks.clone() {

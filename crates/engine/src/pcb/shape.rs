@@ -308,7 +308,7 @@ impl EdaShape {
 
     pub fn calc_arc_angles(&self) -> (EdaAngle, EdaAngle) {
         let c = self.center();
-        let radial = |p: V2| ((p.x.wrapping_sub(c.x)) as f64, (p.y.wrapping_sub(c.y)) as f64);
+        let radial = |p: V2| (f64::from(p.x.wrapping_sub(c.x)), f64::from(p.y.wrapping_sub(c.y)));
         let (start_x, start_y) = radial(self.start);
         let (end_x, end_y) = radial(self.end);
         let start = EdaAngle::from_vector(start_x, start_y);
@@ -342,8 +342,8 @@ impl EdaShape {
         self.arc_center = calc_arc_center(start, mid, end);
         let new_mid = self.arc_mid();
         self.arc_mid_data = ArcMidData { start, end, center: self.arc_center, mid };
-        let dist = (new_mid.x.wrapping_sub(mid.x) as f64, new_mid.y.wrapping_sub(mid.y) as f64);
-        let dist2 = (new_mid.x.wrapping_sub(self.arc_center.x) as f64, new_mid.y.wrapping_sub(self.arc_center.y) as f64);
+        let dist = (f64::from(new_mid.x.wrapping_sub(mid.x)), f64::from(new_mid.y.wrapping_sub(mid.y)));
+        let dist2 = (f64::from(new_mid.x.wrapping_sub(self.arc_center.x)), f64::from(new_mid.y.wrapping_sub(self.arc_center.y)));
         if dist.0 * dist.0 + dist.1 * dist.1 > dist2.0 * dist2.0 + dist2.1 * dist2.1 {
             std::mem::swap(&mut self.start, &mut self.end);
         }

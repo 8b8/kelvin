@@ -37,7 +37,7 @@ fn import_session(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     let mut imported = board.clone();
     let project = commit.project().map(|project| &project.file);
     imported.design.max_error = BoardDesignSettings::load(project, &imported).max_error;
-    let skipped = import_specctra_session(&mut imported, project, args.text("text")).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let skipped = import_specctra_session(&mut imported, project, args.text("text")).map_err(crate::core::refused)?;
     let classes = NetSettings::load(project, &imported.legacy);
     for track in &mut imported.tracks {
         let BoardTrack::Via(via) = track else { continue };

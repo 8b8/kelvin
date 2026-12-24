@@ -883,7 +883,7 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
             let row = vec![
                 ("id", Cell::Text(zone.uuid.to_string())),
                 ("net", Cell::Text(shown_net(board.net_name(zone.net)).into_owned())),
-                ("layers", Cell::Text(zone.layers.seq().into_iter().map(|layer| layer.standard_name()).collect::<Vec<_>>().join(" "))),
+                ("layers", Cell::Text(zone.layers.seq().map(|layer| layer.standard_name()).collect::<Vec<_>>().join(" "))),
                 ("priority", Cell::Count(zone.priority as usize)),
                 ("name", Cell::Text(zone.name.clone())),
                 ("keepout", Cell::Flag(zone.is_rule_area)),

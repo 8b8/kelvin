@@ -127,14 +127,14 @@ pub(super) fn selection_in(design: &Design, ids: &[Kiid]) -> Result<(DocId, Vec<
             return Err(CommandError::argument("ids", format!("{id} is a board item; this command edits a schematic")));
         }
         if doc.is_some_and(|doc| doc != found) {
-            return Err(CommandError::argument("ids", "the items are on more than one sheet".to_string()));
+            return Err(CommandError::bad_argument("ids", "the items are on more than one sheet"));
         }
         doc = Some(found);
         if !targets.contains(&target) {
             targets.push(target);
         }
     }
-    let doc = doc.ok_or_else(|| CommandError::argument("ids", "no item is given".to_string()))?;
+    let doc = doc.ok_or_else(|| CommandError::bad_argument("ids", "no item is given"))?;
     let in_selected_group = |mut id: Kiid| {
         while let Some(group) = design.parent_group(doc, id) {
             if targets.contains(&Target::Item(group)) {

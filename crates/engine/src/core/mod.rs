@@ -537,6 +537,7 @@ mod variant_tests;
 #[cfg(test)]
 mod vcs_tests;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -628,7 +629,7 @@ pub struct Applied {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandError {
     UnknownCommand(String),
-    Argument { name: String, reason: String },
+    Argument { name: String, reason: Cow<'static, str> },
     Arguments(Vec<Problem>),
     UnknownDocument(String),
     UnknownItem(Kiid),
@@ -647,7 +648,11 @@ pub enum CommandError {
 
 impl CommandError {
     pub fn argument(name: &str, reason: String) -> CommandError {
-        CommandError::Argument { name: name.to_string(), reason }
+        CommandError::Argument { name: name.to_string(), reason: reason.into() }
+    }
+
+    pub fn bad_argument(name: &str, reason: &'static str) -> CommandError {
+        CommandError::Argument { name: name.to_string(), reason: reason.into() }
     }
 
     pub fn from_problems(mut problems: Vec<Problem>) -> CommandError {
@@ -655,12 +660,12 @@ impl CommandError {
             return CommandError::Arguments(problems);
         }
         let problem = problems.pop().expect("a refusal names a problem");
-        CommandError::Argument { name: problem.argument, reason: problem.said }
+        CommandError::Argument { name: problem.argument, reason: problem.said.into() }
     }
 
     pub fn problems(&self) -> Vec<Problem> {
         match self {
-            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, reason.clone())],
+            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, &**reason)],
             CommandError::Arguments(problems) => problems.clone(),
             _ => Vec::new(),
         }

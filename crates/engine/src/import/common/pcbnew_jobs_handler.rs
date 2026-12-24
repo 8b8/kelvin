@@ -361,7 +361,6 @@ fn write_report(job: &PcbImport, format_name: &str, output_path: &str, board: &B
         let layers: BTreeMap<String, Value> = board
             .enabled_layers
             .seq()
-            .into_iter()
             .map(|layer| (board.layer_name(layer), json!({ "kicad_layer": layer.name(), "method": "auto" })))
             .collect();
         let report = json!({

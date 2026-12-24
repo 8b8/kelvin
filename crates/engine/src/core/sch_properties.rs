@@ -426,7 +426,7 @@ fn field_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     let field_id = fields_mut(&mut item)[index].id;
     if field_id == FieldId::SheetFilename {
-        return Err(CommandError::argument("field", "the sheet file changes with the sheet's own edit, which loads the file".to_string()));
+        return Err(CommandError::bad_argument("field", "the sheet file changes with the sheet's own edit, which loads the file"));
     }
     let sheet = match args.opt_text("page") {
         Some(page) => Some(super::sch_clipboard::current_sheet(design, doc, Some(page))?),
@@ -440,7 +440,7 @@ fn field_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let text = convert_path_to_file_uri(&design.dir, &design.text_vars, &text);
     let at = args.opt_point("at").map(|point| sch_create::point_iu("at", point)).transpose()?;
     let attributes = FieldText::from_args(args)?;
-    let unit = args.opt_int("unit").map(|unit| i32::try_from(unit).map_err(|_| CommandError::argument("unit", "the value is too large".to_string()))).transpose()?;
+    let unit = args.opt_int("unit").map(|unit| i32::try_from(unit).map_err(|_| CommandError::bad_argument("unit", "the value is too large"))).transpose()?;
     let mut synced_units = Vec::new();
     let mut positioning_modified = false;
     match &mut item {

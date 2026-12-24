@@ -340,7 +340,7 @@ impl SolderMask<'_, '_> {
                 if let Some((actual, pos)) = self.full_mask_colliding(&bbox, shape.as_ref(), mask_layer, clearance) {
                     let mut violation = self.run.item(DrcCode::SilkMaskClearance, &[item], pos, layer);
                     if clearance > 0 {
-                        let detail = self.run.format_msg(CLEARANCE_FORMAT, &constraint.name(self.run.engine), clearance as f64, actual as f64);
+                        let detail = self.run.format_msg(CLEARANCE_FORMAT, &constraint.name(self.run.engine), f64::from(clearance), f64::from(actual));
                         violation.set_error_detail(&detail);
                     }
                     violation.rule = self.run.violating_rule(&constraint);

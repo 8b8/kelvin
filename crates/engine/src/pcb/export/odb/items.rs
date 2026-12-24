@@ -145,7 +145,7 @@ impl Odb<'_> {
             match part {
                 TextPart::Strokes(points) => {
                     for (&start, &end) in points.iter().zip(points.iter().skip(1)) {
-                        features.add_feature_line(start, end, pen_width as i64);
+                        features.add_feature_line(start, end, i64::from(pen_width));
                         features.add_attribute_to_last(label());
                     }
                 }
@@ -201,7 +201,7 @@ impl Odb<'_> {
         let rotation = textbox.text.angle;
         let lines = split_lines(&shown);
         let draw_pos = textbox_draw_pos(self.board, textbox, false);
-        let item = TextItem { shown_text: shown.clone(), draw_pos, attributes: attributes(&textbox.text, rotation) };
+        let item = TextItem { shown_text: shown, draw_pos, attributes: attributes(&textbox.text, rotation) };
         for (line, pos) in lines.iter().zip(item.line_positions(lines.len() as i32, &Metrics::DEFAULT)) {
             self.plot_text(features, pos, line, &textbox.text, rotation);
         }
@@ -294,7 +294,7 @@ impl Odb<'_> {
                 }
                 for (start, end, stroke) in draw_borders(self.board, table) {
                     if stroke.width > 0 {
-                        features.add_feature_line(start, end, stroke.width as i64);
+                        features.add_feature_line(start, end, i64::from(stroke.width));
                     }
                 }
             }

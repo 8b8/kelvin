@@ -81,12 +81,12 @@ pub(super) struct Source {
 pub(super) fn read_source(design: &Design, args: &Args) -> Result<Source, CommandError> {
     let name = args.text("file");
     if name.is_empty() {
-        return Err(CommandError::argument("file", "Select a file to import.".to_string()));
+        return Err(CommandError::bad_argument("file", "Select a file to import."));
     }
     let path = Path::new(name);
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or("");
     let Some(plugin) = import_mgr::get_plugin_by_ext(extension) else {
-        return Err(CommandError::argument("file", "There is no plugin to handle this file type: Kelvin imports SVG and DXF files.".to_string()));
+        return Err(CommandError::bad_argument("file", "There is no plugin to handle this file type: Kelvin imports SVG and DXF files."));
     };
     let path = if path.is_absolute() { path.to_path_buf() } else { design.dir.join(path) };
     let data = std::fs::read(&path).map_err(|_| CommandError::argument("file", format!("Could not read '{name}'.")))?;
@@ -113,7 +113,7 @@ fn build(design: &Design, args: &Args) -> Result<Imported, CommandError> {
     let board = holder.as_ref().unwrap_or_else(|| design.pcb());
     let scale = args.number("scale");
     if scale <= 0.0 {
-        return Err(CommandError::argument("scale", "Import scale must be a positive number.".to_string()));
+        return Err(CommandError::bad_argument("scale", "Import scale must be a positive number."));
     }
     let source = read_source(design, args)?;
     let dxf = source.dxf;

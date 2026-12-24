@@ -46,7 +46,7 @@ fn targets(board: &Board, items: Option<&[Kiid]>, nets: Option<&[String]>) -> Re
         _ => None,
     });
     match (items, nets) {
-        (Some(_), Some(_)) => Err(CommandError::argument("nets", "give items or nets, not both".to_string())),
+        (Some(_), Some(_)) => Err(CommandError::bad_argument("nets", "give items or nets, not both")),
         (Some(items), None) => {
             if let Some(stray) = items.iter().find(|id| track_of(**id).is_none() && !board.tracks.iter().any(|t| matches!(t, BoardTrack::Via(via) if via.uuid == **id))) {
                 return Err(CommandError::argument("items", format!("{stray} is not a track or via of the board")));
@@ -98,11 +98,11 @@ fn optimize_tracks(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         match change {
             BoardChange::Remove(uuid) => {
                 before += length_of(board, *uuid);
-                removed.push(uuid.to_string());
+                removed.push(*uuid);
             }
             BoardChange::Add { item: BoardTrack::Track(track), .. } => {
                 after += track_length(track);
-                added.push(track.uuid.to_string());
+                added.push(track.uuid);
             }
             _ => {}
         }

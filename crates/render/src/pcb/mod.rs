@@ -787,7 +787,7 @@ impl BoardScene {
         let enabled = board.enabled_layers;
         let changed = (visibility.layers.0 ^ self.view.visibility.layers.0) & enabled.0;
         let (now, before) = (visibility.layers.and(enabled), self.view.visibility.layers.and(enabled));
-        let physical = now.seq().iter().any(|l| is_physical_layer(l.0)) != before.seq().iter().any(|l| is_physical_layer(l.0));
+        let physical = now.seq().any(|l| is_physical_layer(l.0)) != before.seq().any(|l| is_physical_layer(l.0));
         let flips = |set: Lset| set.any() && now.and(set).any() != before.and(set).any();
         self.view.visibility = visibility;
         self.repaint_where(board, inputs, |e| (elements && e.deps & (deps::VISIBILITY | deps::ELEMENTS) != 0) || e.layers.0 & changed != 0 || e.anys.iter().any(|&set| flips(set)) || (physical && e.deps & deps::PHYSICAL != 0));

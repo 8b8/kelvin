@@ -42,7 +42,7 @@ pub(super) const SET_DEFAULTS: CommandDef = CommandDef {
 fn set_defaults(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let value = args.json("defaults");
     let Some(object) = value.as_object() else {
-        return Err(CommandError::argument("defaults", "an object of lib_id to footprint text".to_string()));
+        return Err(CommandError::bad_argument("defaults", "an object of lib_id to footprint text"));
     };
     for (lib_id, footprint) in object {
         if !crate::sch::common::LibId::parse(lib_id).is_ok_and(|id| !id.lib_nickname.is_empty() && id.is_valid()) {

@@ -206,7 +206,7 @@ fn item_name(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 
 pub(super) fn netlist_of_schematic(design: &Design, project: Option<&Project>) -> Result<Netlist, CommandError> {
     let text = netlist_text(design, project)?;
-    let mut netlist = parse_netlist(&text).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let mut netlist = parse_netlist(&text).map_err(crate::core::refused)?;
     netlist.sort_by_reference();
     Ok(netlist)
 }
@@ -303,7 +303,7 @@ fn stage_board(commit: &mut Commit, updated: Board) -> Result<(), CommandError> 
 
 fn update_from_schematic(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if args.bool("apply_design_block_layouts") {
-        return Err(CommandError::argument("apply_design_block_layouts", "applying design block layouts is not ported".to_string()));
+        return Err(CommandError::bad_argument("apply_design_block_layouts", "applying design block layouts is not ported"));
     }
     commit.design().loaded_board()?;
     let netlist = schematic_netlist(commit.design(), commit.project())?;
@@ -346,9 +346,9 @@ fn import_netlist(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     commit.design().loaded_board()?;
     let file = std::path::Path::new(args.text("netlist"));
     if !file.is_file() {
-        return Err(CommandError::argument("netlist", "The netlist file does not exist.".to_string()));
+        return Err(CommandError::bad_argument("netlist", "The netlist file does not exist."));
     }
-    let netlist = crate::pcb::netlist_reader::netlist_reader::read_netlist_file(file).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let netlist = crate::pcb::netlist_reader::netlist_reader::read_netlist_file(file).map_err(crate::core::refused)?;
     let by_timestamp = args.text("match") != "reference";
     let how = if !by_timestamp { "Using reference designators to match symbols and footprints." } else { "Using tstamps (unique IDs) to match symbols and footprints." };
     let head = vec![

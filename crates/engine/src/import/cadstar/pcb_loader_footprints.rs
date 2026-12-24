@@ -459,7 +459,7 @@ impl CadstarPcbArchiveLoader {
         if cs_padcode.slot_orientation != 0 {
             let lset = pad.padstack.layer_set.and(Lset::all_cu());
             if lset.any() {
-                let layer = lset.seq()[0];
+                let layer = lset.first();
                 let max_error = self.board.design.max_error;
                 let mut pad_outline = ShapePolySet::new();
                 pad.pos = V2::ZERO;

@@ -140,6 +140,34 @@ pub fn is_copper_layer_lower_than(a: PcbLayerId, b: PcbLayerId) -> bool {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct LayerSeq(u128);
+
+impl Iterator for LayerSeq {
+    type Item = PcbLayerId;
+
+    fn next(&mut self) -> Option<PcbLayerId> {
+        let layer = Lset(self.0).first();
+        self.0 &= self.0.wrapping_sub(1);
+        (layer != UNDEFINED_LAYER).then_some(layer)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let count = self.0.count_ones() as usize;
+        (count, Some(count))
+    }
+}
+
+impl ExactSizeIterator for LayerSeq {}
+
+impl DoubleEndedIterator for LayerSeq {
+    fn next_back(&mut self) -> Option<PcbLayerId> {
+        let bit = self.0.checked_ilog2()?;
+        self.0 ^= 1 << bit;
+        Some(PcbLayerId(bit as i32))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Lset(pub u128);
 
@@ -226,8 +254,8 @@ impl Lset {
         set
     }
 
-    pub fn seq(self) -> Vec<PcbLayerId> {
-        (0..PCB_LAYER_ID_COUNT).map(PcbLayerId).filter(|l| self.contains(*l)).collect()
+    pub fn seq(self) -> LayerSeq {
+        LayerSeq(self.0)
     }
 
     pub fn seq_of(self, order: &[PcbLayerId]) -> Vec<PcbLayerId> {

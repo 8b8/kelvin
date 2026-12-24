@@ -205,10 +205,9 @@ impl Engine {
         let mut calls = calls.to_vec();
         let fills_dirty = calls.iter().any(|call| call.command == "zone.fill_dirty");
         if fills_dirty && !draft.dirty_zones.is_empty() {
-            let dirty: Vec<String> = draft.dirty_zones.iter().map(Kiid::to_string).collect();
             for call in calls.iter_mut().filter(|call| call.command == "zone.fill_dirty") {
                 if call.args.get("zones").is_none() {
-                    call.args = serde_json::json!({ "zones": dirty });
+                    call.args = serde_json::json!({ "zones": draft.dirty_zones });
                 }
             }
         }
@@ -268,7 +267,7 @@ impl Engine {
         if targets.is_empty() {
             return Ok(Refill::default());
         }
-        draft.dirty_zones.extend(targets.iter().map(|&at| board.zones[at as usize].uuid));
+        draft.dirty_zones.extend(targets.iter().map(|&at| board.zone(at).uuid));
         let rules = self.design.rules_source();
         let mut filled = Board::clone(board);
         crate::pcb::zone_fill::set_fill_memo_enabled(true);
@@ -284,7 +283,7 @@ impl Engine {
             format!("{label} ({})", board.net_name(zone.net.max(0)))
         };
         if !report.refill_converged || !report.refused.is_empty() {
-            let left_stale = targets.iter().map(|&at| name(&board.zones[at as usize])).collect();
+            let left_stale = targets.iter().map(|&at| name(board.zone(at))).collect();
             return Ok(Refill { filled: Vec::new(), left_stale });
         }
         let changed = targets.iter().map(|&at| at as usize).filter(|&at| board.zones[at] != filled.zones[at]).map(|at| {
@@ -292,7 +291,7 @@ impl Engine {
             let label = if zone.name.is_empty() { board.net_name(zone.net.max(0)).to_string() } else { name(zone) };
             (zone.uuid, label)
         }).collect();
-        let targets: Vec<Kiid> = targets.iter().map(|&at| board.zones[at as usize].uuid).collect();
+        let targets: Vec<Kiid> = targets.iter().map(|&at| board.zone(at).uuid).collect();
         let mut dirty = draft.dirty_zones.clone();
         dirty.retain(|zone| !targets.contains(zone));
         self.pending_fill = Some(Box::new(filled));

@@ -214,7 +214,7 @@ pub fn simplify(memo: Option<&Memo>, poly: &mut ShapePolySet) {
 }
 
 pub fn inflate_round(memo: Option<&Memo>, source: &ShapePolySet, amount: i32, max_error: i32) -> ShapePolySet {
-    let key = memo.and_then(|memo| memo.poly_key(4, &[source], &[amount as i64, max_error as i64]));
+    let key = memo.and_then(|memo| memo.poly_key(4, &[source], &[i64::from(amount), i64::from(max_error)]));
     if let Some(done) = key.and_then(|key| get_poly(memo, key)) {
         return done.clone_drop_triangulation();
     }
@@ -228,7 +228,7 @@ pub fn inflate_round(memo: Option<&Memo>, source: &ShapePolySet, amount: i32, ma
 }
 
 pub fn inflate_with_linked_holes(memo: Option<&Memo>, poly: &mut ShapePolySet, amount: i32, max_error: i32) {
-    let key = memo.and_then(|memo| memo.poly_key(6, &[poly], &[amount as i64, max_error as i64]));
+    let key = memo.and_then(|memo| memo.poly_key(6, &[poly], &[i64::from(amount), i64::from(max_error)]));
     if let Some(done) = key.and_then(|key| get_poly(memo, key)) {
         *poly = done.clone_drop_triangulation();
         return;

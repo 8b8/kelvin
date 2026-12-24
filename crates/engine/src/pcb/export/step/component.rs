@@ -57,7 +57,7 @@ fn rotation_z(angle: f64) -> Affine {
 }
 
 fn apply(matrix: &Affine, point: Point) -> Point {
-    std::array::from_fn(|row| matrix[row][0] * point[0] + matrix[row][1] * point[1] + matrix[row][2] * point[2] + matrix[row][3])
+    matrix.map(|[x, y, z, offset]| crate::geom::xyz::dot([x, y, z], point) + offset)
 }
 
 pub fn model_location(z: &ZPlacement<'_>, bottom: bool, position: [f64; 2], rotation: f64, offset: [f64; 3], orientation: [f64; 3]) -> Affine {
