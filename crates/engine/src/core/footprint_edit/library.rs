@@ -220,7 +220,7 @@ fn footprint_exists(design: &Design, nickname: &str, dir: &Path, name: &str) -> 
 
 pub(super) fn check_name(name: &str) -> Result<(), CommandError> {
     if name.is_empty() {
-        return Err(CommandError::argument("name", "Footprint must have a name.".to_string()));
+        return Err(CommandError::bad_argument("name", "Footprint must have a name."));
     }
     if name.contains(['/', '\\', ':']) {
         return Err(CommandError::argument("name", format!("{name:?} is not a valid footprint name")));
@@ -285,18 +285,18 @@ fn new_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     check_name(&base)?;
     let laid_out = match (args.opt_json("pads"), args.opt_json("package").filter(|package| !package.is_null())) {
-        (Some(_), Some(_)) => return Err(CommandError::argument("package", "give either pads or package: pads lists every pad, package draws the pads from datasheet sizes".to_string())),
+        (Some(_), Some(_)) => return Err(CommandError::bad_argument("package", "give either pads or package: pads lists every pad, package draws the pads from datasheet sizes")),
         (Some(pads), None) => Some(("pads", pads)),
         (None, Some(package)) => Some(("package", package)),
         (None, None) => None,
     };
     let pin1_mark = args.opt_json("pin1_mark_mm").filter(|mark| !mark.is_null());
     if pin1_mark.is_some() && !matches!(laid_out, Some(("pads", _))) {
-        return Err(CommandError::argument("pin1_mark_mm", "goes with pads; a package draws its own pin 1 mark".to_string()));
+        return Err(CommandError::bad_argument("pin1_mark_mm", "goes with pads; a package draws its own pin 1 mark"));
     }
     let pin_numbers = args.opt_json("pin_numbers").filter(|numbers| !numbers.is_null());
     if pin_numbers.is_some() && !matches!(laid_out, Some(("package", _))) {
-        return Err(CommandError::argument("pin_numbers", "goes with package; pads carry their own numbers".to_string()));
+        return Err(CommandError::bad_argument("pin_numbers", "goes with package; pads carry their own numbers"));
     }
     if let Some((argument, layout)) = laid_out {
         if footprint_exists(commit.design(), nickname, &dir, &base) {
@@ -498,7 +498,7 @@ fn import(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::argument("file", format!("File '{}' not found.", file.display())));
     }
     if file.extension().is_none_or(|ext| ext != "kicad_mod") {
-        return Err(CommandError::argument("file", "only KiCad footprint files (.kicad_mod) are ported".to_string()));
+        return Err(CommandError::bad_argument("file", "only KiCad footprint files (.kicad_mod) are ported"));
     }
     let name = file.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
     check_name(&name)?;

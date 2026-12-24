@@ -147,6 +147,12 @@ impl fmt::Display for Kiid {
     }
 }
 
+impl serde::Serialize for Kiid {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
 impl fmt::Debug for Kiid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Kiid({self})")

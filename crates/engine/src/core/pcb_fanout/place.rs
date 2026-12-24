@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 use std::f64::consts::FRAC_1_SQRT_2;
 
@@ -54,11 +55,11 @@ impl Addition {
 #[derive(Default)]
 struct Refusals {
     rank: u8,
-    why: String,
+    why: Cow<'static, str>,
 }
 
 impl Refusals {
-    fn note(&mut self, rank: u8, why: impl FnOnce() -> String) {
+    fn note(&mut self, rank: u8, why: impl FnOnce() -> Cow<'static, str>) {
         if rank > self.rank {
             self.rank = rank;
             self.why = why();
@@ -130,14 +131,14 @@ impl<'a> Placer<'a> {
         Placer { context, board, planes, spec, tool: None }
     }
 
-    pub(super) fn place(&mut self, item: ItemRef) -> Result<Result<Option<Addition>, String>, CommandError> {
+    pub(super) fn place(&mut self, item: ItemRef) -> Result<Result<Option<Addition>, Cow<'static, str>>, CommandError> {
         let (pad, outward, layers) = {
             if Reach::new(&self.board, self.context.reach).covered(item) {
                 return Ok(Ok(None));
             }
             let ItemRef::Pad { footprint, .. } = item else { unreachable!("only pads are fanned out") };
             let pad = super::is_pad(&self.board, item).expect("an open item is a pad").clone();
-            let outward = pad.pos - self.board.footprints[footprint as usize].pos;
+            let outward = pad.pos - self.board.footprint(footprint).pos;
             let layers = stub_layers(&self.board, &pad);
             (pad, outward, layers)
         };
@@ -145,7 +146,7 @@ impl<'a> Placer<'a> {
         let name = self.board.net_name(pad.net).to_string();
         for layer in layers {
             if !self.planes.iter().any(|(net, plane, fill)| *net == pad.net && *plane != layer && fill.outline_count() > 0) {
-                refusals.note(1, || format!("{name} has no filled zone on another copper layer"));
+                refusals.note(1, || format!("{name} has no filled zone on another copper layer").into());
                 continue;
             }
             if let Some(unit) = self.on_layer(item, &pad, outward, layer, &mut refusals)? {
@@ -182,15 +183,15 @@ impl<'a> Placer<'a> {
         let limit = i32::try_from(bbox.width().max(bbox.height()) + i64::from(self.context.reach)).unwrap_or(i32::MAX);
         for at in sites(from, outward, limit) {
             if pad.hit_test(at, gap, max_error) || !pad.hit_test(at, self.context.reach, max_error) {
-                refusals.note(2, || "no via site outside the pad is within reach".to_string());
+                refusals.note(2, || "no via site outside the pad is within reach".into());
                 continue;
             }
             if !self.planes.iter().any(|(net, plane, fill)| *net == pad.net && *plane != layer && fill.contains(at, -1, 0, false)) {
-                refusals.note(3, || "no filled plane copper of the net within reach".to_string());
+                refusals.note(3, || "no filled plane copper of the net within reach".into());
                 continue;
             }
             if self.crowded(&stub, at) {
-                refusals.note(4, || "every site within reach is taken by a pad or via".to_string());
+                refusals.note(4, || "every site within reach is taken by a pad or via".into());
                 continue;
             }
             let unit = Addition { pad: item, tracks: stub.tracks(&[from, at]), via: Some(stub.via(at)), to: "new via", at };
@@ -235,7 +236,7 @@ impl<'a> Placer<'a> {
             || unit.tracks.iter().any(|track| !tool.segment_free(track.start, track.end, track.layer, net, track.width))
             || unit.via.as_ref().is_some_and(|via| !tool.via_free(via.pos, net, stub.diameter, stub.drill));
         if blocked {
-            refusals.note(5, || "other copper, holes, a keepout or a rule blocks every short path".to_string());
+            refusals.note(5, || "other copper, holes, a keepout or a rule blocks every short path".into());
             return Ok(false);
         }
         *checks -= 1;
@@ -253,7 +254,7 @@ impl<'a> Placer<'a> {
         let added: HashSet<Kiid> = unit.items().map(|item| item.uuid()).collect();
         match found.iter().find(|violation| violation.items.iter().any(|id| added.contains(id))) {
             Some(violation) => {
-                refusals.note(6, || format!("DRC refuses every short path: {}", violation.code.title()));
+                refusals.note(6, || format!("DRC refuses every short path: {}", violation.code.title()).into());
                 Ok(false)
             }
             None => Ok(true),

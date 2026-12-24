@@ -284,7 +284,7 @@ fn shape_remove_corner(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
         return Err(CommandError::Refused(format!("{id} has {} corners, the fewest it can have", points.len())));
     }
     let at = sch_create::point_iu("at", args.point("at"))?;
-    let index = points.iter().position(|&point| point == at).ok_or_else(|| CommandError::argument("at", "no corner is at the point".to_string()))?;
+    let index = points.iter().position(|&point| point == at).ok_or_else(|| CommandError::bad_argument("at", "no corner is at the point"))?;
     let last = points.len() - 1;
     if index == 0 && points[0] == points[last] {
         points.remove(0);

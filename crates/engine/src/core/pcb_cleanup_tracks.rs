@@ -139,8 +139,7 @@ fn is_locked(track: &BoardTrack) -> bool {
 
 impl Cleaner<'_> {
     fn report(&mut self, message: &str, items: &[Kiid]) {
-        let ids: Vec<String> = items.iter().map(ToString::to_string).collect();
-        self.rows.push(json!({ "severity": "action", "message": message, "items": ids }));
+        self.rows.push(json!({ "severity": "action", "message": message, "items": items }));
     }
 
     fn rebuild(&mut self) {
@@ -236,7 +235,7 @@ impl Cleaner<'_> {
             let BoardTrack::Track(track) = &self.board.tracks[index] else { continue };
             for pad_ref in self.data.connected_pads(ItemRef::Track(index as u32)) {
                 let ItemRef::Pad { footprint, pad } = pad_ref else { continue };
-                let pad = &self.board.footprints[footprint as usize].pads[pad as usize];
+                let pad = self.board.pad(footprint, pad);
                 if !pad_hit_point(pad, track.start, 0, max_error) || !pad_hit_point(pad, track.end, 0, max_error) {
                     continue;
                 }
@@ -331,7 +330,7 @@ impl Cleaner<'_> {
                 let all_copper = Lset::all_cu_mask(self.board.copper_layer_count);
                 let through_pad = self.data.connected_pads(ItemRef::Track(index as u32)).into_iter().find_map(|pad_ref| {
                     let ItemRef::Pad { footprint, pad } = pad_ref else { return None };
-                    let pad = &self.board.footprints[footprint as usize].pads[pad as usize];
+                    let pad = self.board.pad(footprint, pad);
                     (pad.padstack.layer_set.and(all_copper) == all_copper).then_some(pad.uuid)
                 });
                 if let Some(pad) = through_pad {
@@ -488,9 +487,9 @@ impl Cleaner<'_> {
                 }
                 let accuracy = (seg.width + 1) / 2;
                 let hit = |point: V2| match item {
-                    ItemRef::Pad { footprint, pad } => pad_hit_point(&self.board.footprints[footprint as usize].pads[pad as usize], point, accuracy, max_error),
-                    ItemRef::Zone(zone) => zone_hit_point(&self.board.zones[zone as usize], point, accuracy),
-                    ItemRef::Shape(shape) => matches!(&self.board.drawings[shape as usize], Drawing::Shape(shape) if shape_hit_point(&shape.base, point, accuracy, max_error)),
+                    ItemRef::Pad { footprint, pad } => pad_hit_point(self.board.pad(footprint, pad), point, accuracy, max_error),
+                    ItemRef::Zone(zone) => zone_hit_point(self.board.zone(zone), point, accuracy),
+                    ItemRef::Shape(shape) => matches!(self.board.drawing(shape), Drawing::Shape(shape) if shape_hit_point(&shape.base, point, accuracy, max_error)),
                     ItemRef::Track(_) => false,
                 };
                 if flags & (1 << base) == 0 && hit(seg.start) {
@@ -560,7 +559,7 @@ fn cleanup_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), Comma
                 .iter()
                 .position(|net| net == name)
                 .map(|code| code as i32)
-                .ok_or_else(|| CommandError::argument("net", "the board has no net of that name".to_string()))?,
+                .ok_or_else(|| CommandError::bad_argument("net", "the board has no net of that name"))?,
         ),
     };
     let layer = match args.opt_text("layer").filter(|name| !name.is_empty()) {
@@ -568,7 +567,7 @@ fn cleanup_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), Comma
         Some(name) => Some(
             layer_by_name(board, name)
                 .filter(|layer| layer.is_copper())
-                .ok_or_else(|| CommandError::argument("layer", "expected a copper layer of the board".to_string()))?,
+                .ok_or_else(|| CommandError::bad_argument("layer", "expected a copper layer of the board"))?,
         ),
     };
     let netclass = args.opt_text("netclass").filter(|name| !name.is_empty());

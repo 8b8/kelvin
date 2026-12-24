@@ -524,7 +524,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
 fn pad_facts(board: &Board, footprint: usize, index: usize, near: &str) -> (Inspected, Vec<Hint>) {
     let footprint = &board.footprints[footprint];
     let pad = &footprint.pads[index];
-    let layer = pad.padstack.layer_set.seq().into_iter().find(|layer| layer.is_copper()).unwrap_or(F_CU);
+    let layer = pad.padstack.layer_set.seq().find(|layer| layer.is_copper()).unwrap_or(F_CU);
     let size = pad.size(layer);
     let drill = pad.padstack.drill.size.x;
     let facts = PadFacts {

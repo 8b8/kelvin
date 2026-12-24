@@ -143,7 +143,7 @@ impl Search {
     fn from_args(args: &Args, replacing: bool) -> Result<Search, CommandError> {
         let find = args.text("find").to_string();
         if find.is_empty() {
-            return Err(CommandError::argument("find", "the text to find is empty".to_string()));
+            return Err(CommandError::bad_argument("find", "the text to find is empty"));
         }
         let mode = match args.text("mode") {
             "whole_word" => Mode::WholeWord,
@@ -562,7 +562,7 @@ fn schematic_replace(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
         None => paths.next(),
     }
     .cloned()
-    .ok_or_else(|| CommandError::argument("sheet", "no sheet path of the document has that path".to_string()))?;
+    .ok_or_else(|| CommandError::bad_argument("sheet", "no sheet path of the document has that path"))?;
     let items = &design.screen(doc).items;
     let candidate = selected_match(items, args.id("item"), args.opt_text("field"))?;
     let mut replaced = false;

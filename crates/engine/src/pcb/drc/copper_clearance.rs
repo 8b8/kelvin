@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_copper_clearance.cpp.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -104,7 +105,7 @@ impl Clearance<'_, '_> {
     }
 
     fn clearance_detail(&self, constraint: &Constraint, clearance: i32, actual: i32) -> String {
-        self.run.format_msg(CLEARANCE_FORMAT, &constraint.name(self.run.engine), clearance as f64, actual as f64)
+        self.run.format_msg(CLEARANCE_FORMAT, &constraint.name(self.run.engine), f64::from(clearance), f64::from(actual))
     }
 
     fn net_tie_exclusion(&self, net: i32, layer: PcbLayerId, pos: V2, colliding: ItemId) -> bool {
@@ -248,7 +249,7 @@ impl Clearance<'_, '_> {
                     let mut pos = V2::ZERO;
                     if a_shape[ii].as_ref().collide(&ShapeRef::Segment(&hole), self.sub_e(clearance), Some(&mut actual), Some(&mut pos)) {
                         let format = if clearance != 0 { CLEARANCE_FORMAT } else { "(%s clearance %s; actual < 0)" };
-                        let detail = self.run.format_msg(format, &constraint.name(self.run.engine), clearance as f64, actual as f64);
+                        let detail = self.run.format_msg(format, &constraint.name(self.run.engine), f64::from(clearance), f64::from(actual));
                         let path = DrcRun::two_shape_path(pos, a_shape[ii].as_ref(), ShapeRef::Segment(&hole), actual);
                         self.report_with_path(DrcCode::HoleClearance, [a[ii], b[ii]], pos, layer, &detail, Some(&constraint), path);
                         return false;
@@ -282,16 +283,16 @@ impl Clearance<'_, '_> {
                 let groups = map_pad_numbers_to_net_tie_groups(fp);
                 let group_of = |number: &str| groups.get(number).copied().unwrap_or(-1);
                 let mut allowed: Vec<ItemId> = Vec::new();
-                for (index, pad) in fp.pads.iter().enumerate() {
+                for (index, pad) in (0..).zip(fp.pads.iter()) {
                     if pad.net == zone.net && zone.net != 0 {
-                        let pad_item = ItemId::Pad { footprint: footprint as u32, pad: index as u32 };
+                        let pad_item = ItemId::Pad { footprint: footprint as u32, pad: index };
                         if pad_item.is_on_layer(pcb, layer) && !allowed.contains(&pad_item) {
                             allowed.push(pad_item);
                         }
                         let group = group_of(&pad.number);
                         if group >= 0 {
-                            for (other_index, other) in fp.pads.iter().enumerate() {
-                                let other_item = ItemId::Pad { footprint: footprint as u32, pad: other_index as u32 };
+                            for (other_index, other) in (0..).zip(fp.pads.iter()) {
+                                let other_item = ItemId::Pad { footprint: footprint as u32, pad: other_index };
                                 if group_of(&other.number) == group && other_item.is_on_layer(pcb, layer) && !allowed.contains(&other_item) {
                                     allowed.push(other_item);
                                 }
@@ -621,15 +622,15 @@ impl Clearance<'_, '_> {
             return;
         }
         let pcb = self.board.board;
-        for index in 0..pcb.drawings.len() as u32 {
+        for index in indices(&pcb.drawings) {
             self.test_graphic(ItemId::Drawing(index));
         }
-        for (f, fp) in pcb.footprints.iter().enumerate() {
-            let footprint = f as u32;
-            for drawing in 0..fp.drawings.len() as u32 {
+        for (f, fp) in (0..).zip(pcb.footprints.iter()) {
+            let footprint = f;
+            for drawing in indices(&fp.drawings) {
                 self.test_graphic(ItemId::FpDrawing { footprint, drawing });
             }
-            for field in 0..fp.fields.len() as u32 {
+            for field in indices(&fp.fields) {
                 self.test_graphic_against_zone(ItemId::Field { footprint, field });
             }
         }
@@ -823,7 +824,7 @@ impl ZoneSegments {
 
 fn free_pad_boxes(board: &ExprBoard) -> Vec<Box2I> {
     let pcb = board.board;
-    let pads = pcb.footprints.iter().enumerate().flat_map(|(f, footprint)| (0..footprint.pads.len() as u32).map(move |pad| ItemId::Pad { footprint: f as u32, pad }));
+    let pads = (0..).zip(pcb.footprints.iter()).flat_map(|(f, footprint)| indices(&footprint.pads).map(move |pad| ItemId::Pad { footprint: f, pad }));
     pads.filter(|&pad| matches!(pad.view(pcb), ItemRef::Pad(data) if data.is_free_pad(&pad.net_name(pcb)))).map(|pad| board.bounding_box(pad)).collect()
 }
 
@@ -839,7 +840,7 @@ fn test_track_clearances(run: &mut DrcRun, epsilon: i32) {
     let max_clearance = caches.max_clearance;
     let free_pads_usage: Mutex<HashMap<ItemId, i32>> = Mutex::default();
     let claimable = if run.engine.examines_all_places() { Vec::new() } else { free_pad_boxes(board) };
-    let tracks: Vec<u32> = (0..pcb.tracks.len() as u32).collect();
+    let tracks: Vec<u32> = indices(&pcb.tracks).collect();
     run.for_each_unit(&tracks, |run, &index| {
         if !run.report_progress(index as usize, pcb.tracks.len()) {
             return;

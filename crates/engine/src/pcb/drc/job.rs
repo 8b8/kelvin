@@ -269,9 +269,9 @@ impl DrcBoard {
 
     pub fn find_isolated_islands(&mut self) {
         let mut map = BTreeMap::new();
-        for (index, zone) in self.board.zones.iter().enumerate() {
+        for (index, zone) in (0..).zip(self.board.zones.iter()) {
             if !zone.is_rule_area && zone.teardrop_type == TeardropType::None {
-                let layers: &mut BTreeMap<_, _> = map.entry(index as u32).or_default();
+                let layers: &mut BTreeMap<_, _> = map.entry(index).or_default();
                 for layer in zone.layers.seq() {
                     layers.insert(layer, Default::default());
                 }

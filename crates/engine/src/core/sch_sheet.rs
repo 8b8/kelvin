@@ -230,13 +230,13 @@ fn sheet_pin_sync(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
         match pins.iter().position(|pin| pin.text.text == label.text.text && pin.shape == label.shape) {
             Some(index) => {
                 let pin = pins.remove(index);
-                matched.push(json!({ "label": label.uuid.to_string(), "pin": pin.uuid.to_string(), "text": label.text.text, "shape": label_shape_token(label.shape) }));
+                matched.push(json!({ "label": label.uuid, "pin": pin.uuid, "text": label.text.text, "shape": label_shape_token(label.shape) }));
             }
-            None => unmatched.push(json!({ "id": label.uuid.to_string(), "text": label.text.text, "shape": label_shape_token(label.shape) })),
+            None => unmatched.push(json!({ "id": label.uuid, "text": label.text.text, "shape": label_shape_token(label.shape) })),
         }
     }
     let pins: Vec<Value> =
-        pins.iter().map(|pin| json!({ "id": pin.uuid.to_string(), "text": pin.text.text, "shape": label_shape_token(pin.shape) })).collect();
+        pins.iter().map(|pin| json!({ "id": pin.uuid, "text": pin.text.text, "shape": label_shape_token(pin.shape) })).collect();
     Ok(json!({ "matched": matched, "labels": unmatched, "pins": pins }))
 }
 

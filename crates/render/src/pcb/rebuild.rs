@@ -531,10 +531,10 @@ mod tests {
             let digest = scene.drawn_digest();
             [digest[0], digest[1], digest[2], digest[3], digest[5]]
         };
-        let layers = board.enabled_layers.seq();
+        let layers = board.enabled_layers;
         let mut scene = BoardScene::build(&board, &plain, ViewOptions::default(), zoom);
         let mut visibility = Visibility::all();
-        let hide_then_show = layers.iter().map(|&layer| (layer, false)).chain(layers.iter().rev().map(|&layer| (layer, true)));
+        let hide_then_show = layers.seq().map(|layer| (layer, false)).chain(layers.seq().rev().map(|layer| (layer, true)));
         for (layer, shown) in hide_then_show {
             if shown {
                 visibility.layers.set(layer);

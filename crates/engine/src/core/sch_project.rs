@@ -31,7 +31,7 @@ fn hierarchy_sheets(schematic: &Schematic) -> Value {
                 schematic.screens[parent.screen].screen.sheets().find(|sheet| sheet.uuid == uuid)?.name().to_string()
             }
         };
-        Some(json!([uuid.to_string(), name]))
+        Some(json!([uuid, name]))
     });
     Value::Array(pairs.collect())
 }

@@ -186,7 +186,7 @@ pub(super) fn children_document(design: &Design, ids: &[Kiid]) -> Result<DocId, 
         }
         doc = Some(found);
     }
-    doc.ok_or_else(|| CommandError::argument("ids", "no item is named".to_string()))
+    doc.ok_or_else(|| CommandError::bad_argument("ids", "no item is named"))
 }
 
 pub(super) fn child_item(design: &Design, doc: DocId, id: Kiid) -> Option<BoardItem> {

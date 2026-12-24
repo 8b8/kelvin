@@ -124,7 +124,7 @@ pub(super) const EXPORT_TABLE_CSV: CommandDef = CommandDef {
 pub(super) fn selected_table(commit: &Commit, args: &Args) -> Result<(DocId, Table, Vec<usize>), CommandError> {
     let design = commit.design();
     let ids = args.ids("ids");
-    let not_cells = || CommandError::argument("ids", "select cells of a table".to_string());
+    let not_cells = || CommandError::bad_argument("ids", "select cells of a table");
     let Some(Err(CommandError::InsideItem { parent, .. })) = ids.first().map(|id| design.find_one(*id)) else { return Err(not_cells()) };
     let (doc @ DocId::Screen(_), _) = design.find_one(parent)? else { return Err(not_cells()) };
     let Some(SchItem::Table(table)) = design.sch_item(doc, parent) else { return Err(not_cells()) };
@@ -140,7 +140,7 @@ pub(super) fn selected_table(commit: &Commit, args: &Args) -> Result<(DocId, Tab
 
 fn change(commit: &mut Commit, args: &Args, edit: impl FnOnce(&mut Table, &[usize]) -> Result<(), CommandError>) -> Result<(), CommandError> {
     let (doc, table, cells) = selected_table(commit, args)?;
-    let mut edited = table.clone();
+    let mut edited = table;
     edit(&mut edited, &cells)?;
     replace_table(commit, doc, edited)
 }

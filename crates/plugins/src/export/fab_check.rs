@@ -369,7 +369,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         }
         let stem = board_path.file_stem().unwrap_or_default().to_string_lossy();
         let filename = |layer, protel| {
-            let ext = if protel { gerber_protel_extension(layer) } else { "gbr".to_string() };
+            let ext = if protel { gerber_protel_extension(layer) } else { "gbr".into() };
             build_plot_file_name(&stem, Path::new(""), &board.layer_name(layer), &ext)
         };
         let style = [true, false].map(|protel| layers.iter().any(|(&layer, files)| {

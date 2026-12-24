@@ -282,12 +282,12 @@ impl<'a> Scope<'a> {
         let board = self.board;
         match item {
             ItemRef::Pad { footprint, pad } => {
-                let footprint = &board.footprints[footprint as usize];
+                let footprint = board.footprint(footprint);
                 Candidate::Pad(footprint, &footprint.pads[pad as usize])
             }
-            ItemRef::Track(index) => Candidate::Item(BoardRef::Track(&board.tracks[index as usize])),
-            ItemRef::Zone(index) => Candidate::Item(BoardRef::Zone(&board.zones[index as usize])),
-            ItemRef::Shape(index) => Candidate::Item(BoardRef::Drawing(&board.drawings[index as usize])),
+            ItemRef::Track(index) => Candidate::Item(BoardRef::Track(board.track(index))),
+            ItemRef::Zone(index) => Candidate::Item(BoardRef::Zone(board.zone(index))),
+            ItemRef::Shape(index) => Candidate::Item(BoardRef::Drawing(board.drawing(index))),
         }
     }
 
@@ -406,7 +406,7 @@ impl<'a> Scope<'a> {
     fn on_contrast_layer(&self, candidate: Candidate<'a>) -> bool {
         self.contrast.is_none_or(|layers| {
             let item = item_id(self.board, candidate);
-            layers.seq().into_iter().any(|layer| item.is_on_layer(self.board, layer))
+            layers.seq().any(|layer| item.is_on_layer(self.board, layer))
         })
     }
 
@@ -675,7 +675,7 @@ pub(super) fn item_id(board: &Board, candidate: Candidate) -> ItemId {
 }
 
 fn ids_json(ids: impl IntoIterator<Item = Kiid>) -> Json {
-    json!(ids.into_iter().map(|id| id.to_string()).collect::<Vec<_>>())
+    json!(ids.into_iter().collect::<Vec<Kiid>>())
 }
 
 fn to_i32(value: i64) -> Result<i32, CommandError> {
@@ -817,7 +817,7 @@ fn select_sheet(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
             }
             sheet_path(footprint).to_string()
         }
-        _ => return Err(CommandError::argument("sheet", "name either sheet or footprint".to_string())),
+        _ => return Err(CommandError::bad_argument("sheet", "name either sheet or footprint")),
     };
     let footprints: Vec<usize> = (0..board.footprints.len()).filter(|&index| sheet_path(&board.footprints[index]) == sheet).collect();
     let mut selection = Selection::default();

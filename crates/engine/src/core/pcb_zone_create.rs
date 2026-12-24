@@ -53,7 +53,7 @@ pub(super) const ADD_POLYGON: CommandDef = CommandDef {
 pub(super) fn outline(args: &Args, name: &str) -> Result<LineChain, CommandError> {
     let points: Vec<V2> = args.points(name).iter().map(|&point| checked_point(name, point)).collect::<Result<_, _>>()?;
     if points.len() < 3 {
-        return Err(CommandError::argument(name, "a polygon needs three corners".to_string()));
+        return Err(CommandError::bad_argument(name, "a polygon needs three corners"));
     }
     let mut chain = ShapeLineChain::new();
     for point in points {
@@ -68,7 +68,7 @@ pub(super) fn outline(args: &Args, name: &str) -> Result<LineChain, CommandError
         }
     }
     if chain.point_count() < 3 {
-        return Err(CommandError::argument(name, "the corners make a line or a point; a polygon needs three corners that are not in one line".to_string()));
+        return Err(CommandError::bad_argument(name, "the corners make a line or a point; a polygon needs three corners that are not in one line"));
     }
     let mut area: i128 = 0;
     for index in 0..chain.point_count() {
@@ -77,7 +77,7 @@ pub(super) fn outline(args: &Args, name: &str) -> Result<LineChain, CommandError
         area += i128::from(from.x) * i128::from(to.y) - i128::from(to.x) * i128::from(from.y);
     }
     if area == 0 {
-        return Err(CommandError::argument(name, "the corners make a line or a point; a polygon needs three corners that are not in one line".to_string()));
+        return Err(CommandError::bad_argument(name, "the corners make a line or a point; a polygon needs three corners that are not in one line"));
     }
     let points = chain.cpoints().to_vec();
     let mut outline = LineChain { shapes: crate::geom::point_shapes::PointShapes::plain(points.len()), points, ..LineChain::default() };
@@ -233,16 +233,16 @@ fn settings_object(args: &Args) -> Result<Option<Value>, CommandError> {
     match args.opt_json("settings") {
         None | Some(Value::Null) => Ok(None),
         Some(value @ Value::Object(_)) => Ok(Some(value.clone())),
-        Some(_) => Err(CommandError::argument(
+        Some(_) => Err(CommandError::bad_argument(
             "settings",
-            "an object is expected, such as {\"clearance\": 300000}; a string of JSON is not read".to_string(),
+            "an object is expected, such as {\"clearance\": 300000}; a string of JSON is not read",
         )),
     }
 }
 
 fn place_in_footprint(commit: &mut Commit, args: &Args, document: &str) -> Result<(), CommandError> {
     if settings_object(args)?.is_some() {
-        return Err(CommandError::argument("settings", "a rule area of a library footprint takes the defaults".to_string()));
+        return Err(CommandError::bad_argument("settings", "a rule area of a library footprint takes the defaults"));
     }
     let doc = super::footprint_edit::footprint_document(commit.design(), document)?;
     let layer = drawing_layer(commit, args)?;
@@ -263,7 +263,7 @@ fn place_in_footprint(commit: &mut Commit, args: &Args, document: &str) -> Resul
 pub(super) fn name_zone(zone: &mut Zone, board: &Board, args: &Args, rule_area: bool) -> Result<(), CommandError> {
     if !rule_area && let Some(name) = args.opt_text("net") {
         if !zone.is_on_copper_layer() {
-            return Err(CommandError::argument("net", "only a copper zone has a net".to_string()));
+            return Err(CommandError::bad_argument("net", "only a copper zone has a net"));
         }
         zone.net = board.find_net_by_name(name).ok_or_else(|| CommandError::argument("net", format!("no net {name:?}")))?;
     }

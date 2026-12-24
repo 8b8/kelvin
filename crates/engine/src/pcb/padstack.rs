@@ -454,7 +454,7 @@ impl Out<'_> {
                 self.print(&format!(" (depth {})", iu(props.depth)));
             }
             if props.angle > 0 {
-                self.print(&format!(" (angle {})", format_double2str(props.angle as f64 / 10.0)));
+                self.print(&format!(" (angle {})", format_double2str(f64::from(props.angle) / 10.0)));
             }
             self.print(")");
         }

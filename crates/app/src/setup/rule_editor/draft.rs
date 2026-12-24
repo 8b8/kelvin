@@ -232,7 +232,7 @@ impl Draft {
             comment: self.comment.text.clone(),
             condition_expression: condition,
             layer_clause: self.selector.layer_clause(self.layer, board),
-            constraint_code: base.constraint_code.clone(),
+            constraint_code: base.constraint_code,
         };
         data.base.generated_rule = if custom { self.custom_rule_text() } else { data.generate_rule(&context) };
     }

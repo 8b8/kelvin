@@ -348,7 +348,7 @@ fn sheet_names(schematic: &Schematic) -> Vec<String> {
 
 pub fn layer(board: &Board, name: &str) -> Result<PcbLayerId, AxError> {
     crate::core::layer_by_name(board, name).filter(|layer| board.is_layer_enabled(*layer)).ok_or_else(|| {
-        let copper: Vec<String> = board.enabled_layers.seq().into_iter().filter(|layer| layer.is_copper()).map(|layer| board.layer_name(layer)).collect();
+        let copper: Vec<String> = board.enabled_layers.seq().filter(|layer| layer.is_copper()).map(|layer| board.layer_name(layer)).collect();
         AxError::new(Fault::NotFound, Some(name), "the board has no enabled layer of this name", format!("its copper layers are {}", copper.join(", ")))
     })
 }
@@ -378,7 +378,7 @@ pub fn item_name(board: &Board, item: ItemId) -> String {
         },
         ItemId::Zone(index) => {
             let zone = &board.zones[index as usize];
-            let layers: Vec<String> = zone.layers.seq().into_iter().take(2).map(|layer| board.layer_name(layer)).collect();
+            let layers: Vec<String> = zone.layers.seq().take(2).map(|layer| board.layer_name(layer)).collect();
             let kind = if zone.is_rule_area { "rule area" } else { "zone" };
             match zone.name.is_empty() {
                 true => format!("{kind} {} {}", net_label(board, zone.net), layers.join("+")),
