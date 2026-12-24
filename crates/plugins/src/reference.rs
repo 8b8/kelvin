@@ -518,7 +518,7 @@ mod tests {
         assert!(docs.iter().filter(|doc| doc.name.starts_with("kelvin.")).all(|doc| !doc.about.starts_with("kelvin.")), "a text that starts with its own name is cut to that name in a list");
         assert!(about("kelvin.panel.write").contains("write(options: KelvinPanelOptions)"));
         assert!(about("kelvin.drc").contains("Runs the whole DRC") && about("kelvin.drc").contains("(options?: { parity?: boolean; all_track_errors?: boolean;"));
-        assert!(about("kelvin.commands").contains("Without words") && about("kelvin.commands").contains("holds all words"));
+        assert!(about("kelvin.commands").contains("Without words") && about("kelvin.commands").contains("best first"));
         assert!(about("Footprint").contains("reference: string;"));
         assert!(about("KelvinPanelOptions").contains("rows?: number"));
         assert!(!docs.iter().any(|doc| doc.name == "KelvinExport" || doc.name == "KelvinParts" || doc.name.contains("._")));
