@@ -171,6 +171,10 @@ impl Engine {
             }
             DocId::SymbolLib(index) => {
                 let entry = &design.libraries[index];
+                let new_file = entry.table_row.is_some() && entry.schematic_symbol.is_none() && !entry.file.exists() && entry.file.parent().is_some_and(inside);
+                if new_file {
+                    return entry.lib.symbols.iter().all(|symbol| symbol_messages(symbol).is_empty());
+                }
                 let Ok(saved) = crate::core::design::read_library(&entry.file) else { return false };
                 let same_names = saved.symbols.len() == entry.lib.symbols.len() && entry.lib.symbols.iter().all(|symbol| saved.symbols.iter().any(|before| before.name == symbol.name));
                 entry.table_row.is_none() && entry.schematic_symbol.is_none() && inside(&entry.file) && same_names

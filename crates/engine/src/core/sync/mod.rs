@@ -17,7 +17,7 @@ mod updater_nets;
 mod updater_parameters;
 mod updater_variants;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{Value, json};
 
@@ -29,7 +29,8 @@ use crate::pcb::netlist_reader::Netlist;
 use crate::pcb::netlist_reader::kicad_netlist_reader::parse_netlist;
 use crate::project::Project;
 use crate::sch::annotate;
-use crate::sch::eeschema_helpers::{LoadedSchematic, same_file};
+use crate::sch::eeschema_helpers::{LoadedSchematic, load_schematic_texts, same_file};
+use crate::sch::write_schematic;
 use crate::sch::hierarchy::{Schematic, compare_page_num, project_top_level_sheets};
 use crate::sch::items::LineLayer;
 use crate::sch::label::LabelKind;
@@ -222,6 +223,45 @@ pub(super) fn push_new_links(commit: &mut Commit) -> Result<(), CommandError> {
     let mut board = std::mem::take(&mut updater.board);
     spread_new_footprints(&mut board, &added)?;
     stage_board(commit, board)
+}
+
+fn netlist_as_reread(design: &Design) -> Result<Netlist, CommandError> {
+    let schematic = design.loaded_schematic()?;
+    let root = std::path::absolute(design.file(DocId::Screen(0))).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let text = write_schematic(&schematic.screens[schematic.top_levels[0].screen].screen);
+    let loaded = load_schematic_texts(&root, None, BTreeMap::from([(root.clone(), text.into_bytes())])).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let text = with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::Refused)?;
+    parse_netlist(&text).map_err(crate::core::refused)
+}
+
+pub(super) fn link_board(commit: &mut Commit) -> Result<usize, CommandError> {
+    let mut netlist = netlist_of_schematic(commit.design(), commit.project())?;
+    let reread = netlist_as_reread(commit.design())?;
+    for component in netlist.components.iter_mut().filter(|component| component.kiids.len() > 1) {
+        if let Some(saved) = reread.components.iter().find(|saved| saved.reference == component.reference) {
+            component.kiids = saved.kiids.clone();
+        }
+    }
+    let options = UpdateOptions { lookup_by_timestamp: false, replace_footprints: false, ..UpdateOptions::default() };
+    let project = commit.project();
+    let text_style = |layer| text_defaults(project, layer);
+    let mut updater = Updater::new(commit.design(), options, false, &text_style);
+    let added = updater.update_netlist(&netlist);
+    updater.finish();
+    let updated = std::mem::take(&mut updater.board);
+    let board = commit.design().pcb();
+    let renamed = board.footprints.iter().zip(&updated.footprints).flat_map(|(old, new)| old.pads.iter().zip(&new.pads)).find_map(|(old, new)| {
+        let name = board.net_name(old.net);
+        (name != updated.net_name(new.net) && !name.is_empty() && !name.starts_with("unconnected-(")).then(|| name.to_string())
+    });
+    if let Some(net) = renamed {
+        return Err(CommandError::Refused(format!("linking would rename or disconnect net {net}; the board and the schematic do not agree")));
+    }
+    if !added.is_empty() {
+        return Err(CommandError::Refused("the schematic holds parts that the board does not".to_string()));
+    }
+    stage_board(commit, updated)?;
+    Ok(netlist.components.len())
 }
 
 fn options(args: &Args, lookup_by_timestamp: bool) -> UpdateOptions {

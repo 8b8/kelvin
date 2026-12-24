@@ -1,18 +1,13 @@
-use std::collections::BTreeMap;
-
 use serde_json::{Map, Value, json};
 
 use crate::pcb::footprint::{FP_BOARD_ONLY, FP_DNP, FP_EXCLUDE_FROM_BOM, Footprint};
 use crate::pcb::pad::PadAttrib;
 use crate::pcb::text::FieldId as BoardFieldId;
-use crate::sch::field::FieldId;
-use crate::sch::screen::SchItem;
 
 use super::args::Args;
 use super::commit::Commit;
-use super::design::{DocId, Item};
-use super::pcb_item::BoardItem;
 use super::queries::QueryDef;
+use super::sync::link_board;
 use super::{CommandError, Engine, ReadScope};
 
 pub(super) const FOOTPRINT_PINS: QueryDef = QueryDef {
@@ -71,35 +66,9 @@ fn other_fields(footprint: &Footprint) -> Map<String, Value> {
 }
 
 pub(super) fn link_symbols(commit: &mut Commit, _: &Args) -> Result<(), CommandError> {
-    let design = commit.design();
-    design.open_board()?;
-    let schematic = design.loaded_schematic()?;
-    let root = &schematic.screens[schematic.top_levels[0].screen];
-    let sheet_file = root.file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut symbols: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for item in &root.screen.items {
-        let SchItem::Symbol(symbol) = item else { continue };
-        let Some(reference) = symbol.fields.iter().find(|field| field.id == FieldId::Reference) else { continue };
-        let filters = root.screen.lib_symbols.get(&symbol.sch_symbol_library_name()).map(|lib| lib.fp_filters.join(" ")).unwrap_or_default();
-        symbols.entry(reference.text.text.clone()).or_insert((format!("/{}", symbol.uuid), filters));
-    }
-    let links: Vec<_> = design
-        .pcb()
-        .footprints
-        .iter()
-        .filter_map(|footprint| symbols.get(footprint.reference()).map(|link| (footprint.uuid, link.clone())))
-        .collect();
-    let linked = links.len();
-    for (id, (path, filters)) in links {
-        let sheet_file = sheet_file.clone();
-        commit.modify_changed(DocId::Board, id, move |item| {
-            let Item::Board(BoardItem::Footprint(footprint)) = item else { return };
-            footprint.path = path;
-            footprint.sheetname = "/".to_string();
-            footprint.sheetfile = sheet_file;
-            footprint.filters = filters;
-        })?;
-    }
+    commit.design().open_board()?;
+    commit.design().loaded_schematic()?;
+    let linked = link_board(commit)?;
     commit.output(json!({ "linked": linked }));
     Ok(())
 }

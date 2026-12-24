@@ -194,7 +194,7 @@ pub(crate) struct LibSymbolOf {
 }
 
 pub(crate) fn lib_symbol(engine: &Engine, args: LibSymbolOf) -> Result<Value, Failure> {
-    kelvin_engine::ax::symbol_card(engine.libraries(), &args.id, args.pins.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.symbol", error))
+    kelvin_engine::ax::symbol_card_from(engine.libraries(), |nickname| engine.design().listed_or_open_library(nickname), &args.id, args.pins.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.symbol", error))
 }
 
 #[derive(Deserialize)]
