@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use crate::geom::V2;
+use crate::geom::{V2, seg::Seg};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::drc::code::DrcCode;
@@ -10,14 +10,14 @@ use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::report::{MarkerLayer, Violation};
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::PcbLayerId;
+use crate::pcb::track::BoardTrack;
 
 use super::super::job::Job;
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::{Plan, planes};
 use super::super::pcb_route_limits::{apply_to_board, written};
 use super::super::pcb_route_verify::{PLACEMENT, SIZES, violations};
-use super::couples::{self, Owner};
-use super::lattice::Lattice;
+use super::couples::Owner;
 use super::lay::Laid;
 use super::negotiate::Mesh;
 
@@ -134,9 +134,14 @@ impl<'a> Judge<'a> {
         laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written).map(move |item| (item.uuid(), (laid.net, laid.path)))).collect()
     }
 
-    fn nearest_couple(&self, lattice: &Lattice, but: i32, layer: Option<PcbLayerId>, at: V2) -> Option<(i32, usize)> {
-        let coupled = self.base.tracks.iter().filter(|item| item.net() != but).filter_map(|item| Some((item, self.couple_of.get(&item.uuid())?.couple)));
-        coupled.filter_map(|(item, couple)| Some((couples::reach(item, layer, at)? / lattice.pitch, couple))).min()
+    fn closest_couple(&self, layer: Option<PcbLayerId>, at: V2) -> Option<(i32, usize)> {
+        let away = |item: &BoardTrack| match item {
+            BoardTrack::Via(via) => Some(Seg::new(via.pos, via.pos)),
+            BoardTrack::Track(track) => layer.is_none_or(|layer| track.layer == layer).then(|| Seg::new(track.start, track.end)),
+        };
+        let couples = self.base.tracks.iter().filter_map(|item| Some((item, self.couple_of.get(&item.uuid())?.couple)));
+        let nearest = couples.filter_map(|(item, couple)| Some((away(item)?.squared_distance(at), couple))).min()?;
+        Some(((nearest.0 as f64).sqrt() as i32, nearest.1))
     }
 
     fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation]) -> Verdict {
@@ -169,23 +174,24 @@ impl<'a> Judge<'a> {
                 let at = mesh.lattice.nearest(pad.pos);
                 let mut near = mesh.passing(pad.net, layers.clone(), at, reach);
                 if near.is_empty() {
-                    near.extend(mesh.closest(pad.net, layers.clone(), at, NEARBY).map(|(_, path)| path));
+                    near.extend(mesh.closest(pad.net, layers.clone(), at, NEARBY));
                 }
                 verdict.unowned += usize::from(near.is_empty());
                 verdict.bad.extend(near);
                 verdict.scars.extend([layers, every..every + 1].map(|layers| Scar { layers, at, reach, depth: SPOKE_SCAR }));
             } else {
                 let net = self.base.zones.iter().find(|zone| violation.items.contains(&zone.uuid)).map_or(0, |zone| zone.net);
-                let reach = if violation.code == DrcCode::IsolatedCopper { i32::MAX } else { NEARBY };
-                let path = mesh.closest(net, layers.clone(), at, reach);
-                let couple = self.nearest_couple(mesh.lattice, net, layer_of(violation), violation.position).filter(|&(away, _)| away <= reach);
-                match path {
-                    _ if couple.is_some_and(|(away, _)| path.is_none_or(|(square, _)| away.saturating_pow(2) < square)) => verdict.couples.extend(couple.map(|(_, couple)| couple)),
-                    Some((_, path)) => {
+                let couple = self.closest_couple(layer_of(violation), violation.position).filter(|_| violation.code == DrcCode::IsolatedCopper);
+                let reach = couple.map_or(if violation.code == DrcCode::IsolatedCopper { i32::MAX } else { NEARBY }, |(away, _)| away / mesh.lattice.pitch);
+                match mesh.closest(net, layers.clone(), at, reach) {
+                    Some(path) => {
                         verdict.bad.insert(path);
                         verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
                     }
-                    None => verdict.unowned += 1,
+                    None => match couple {
+                        Some((_, couple)) => _ = verdict.couples.insert(couple),
+                        None => verdict.unowned += 1,
+                    },
                 }
             }
         }

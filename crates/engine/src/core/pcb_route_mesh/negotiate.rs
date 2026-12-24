@@ -128,14 +128,14 @@ impl<'a> Mesh<'a> {
         self.scratch.iter().map(|scratch| scratch.lock().expect("no search runs").expanded).sum()
     }
 
-    pub(super) fn closest(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Option<(i32, (usize, usize))> {
+    pub(super) fn closest(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Option<(usize, usize)> {
         let nets = self.nets.iter().enumerate().filter(|(_, net)| net.code != but);
         let nodes = nets.flat_map(|(index, net)| net.paths.iter().enumerate().flat_map(move |(slot, path)| path.nodes.iter().map(move |&node| (node, index, slot))));
         let away = nodes.filter_map(|(node, index, slot)| {
             let (layer, x, y) = self.lattice.split(node);
             layers.contains(&layer).then(|| ((x - cx).pow(2) + (y - cy).pow(2), index, slot))
         });
-        away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(away, index, slot)| (away, (index, slot)))
+        away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(_, index, slot)| (index, slot))
     }
 
     pub(super) fn passing(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Vec<(usize, usize)> {

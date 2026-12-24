@@ -109,14 +109,10 @@ impl Couple {
     }
 
     pub(super) fn distance_to(&self, layer: Option<PcbLayerId>, at: V2) -> Option<i32> {
-        self.copper.iter().filter_map(|item| reach(item, layer, at)).min()
-    }
-}
-
-pub(super) fn reach(item: &BoardTrack, layer: Option<PcbLayerId>, at: V2) -> Option<i32> {
-    match item {
-        BoardTrack::Track(track) => layer.is_none_or(|layer| layer == track.layer).then(|| Seg::new(track.start, track.end).distance(at)),
-        BoardTrack::Via(via) => Some((via.pos - at).euclidean_norm()),
+        self.copper.iter().filter_map(|item| match item {
+            BoardTrack::Track(track) => layer.is_none_or(|layer| layer == track.layer).then(|| Seg::new(track.start, track.end).distance(at)),
+            BoardTrack::Via(via) => Some((via.pos - at).euclidean_norm()),
+        }).min()
     }
 }
 
