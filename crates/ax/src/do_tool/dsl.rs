@@ -22,7 +22,7 @@ const WIDTH: &str = r##"{ const ids = copper(["track"], @NETS@); if (ids.length)
 const RIPUP: &str = r##"{ const ids = copper(["track", "via"], @NETS@); if (ids.length) kelvin.apply("item.delete", {ids}); out.push("ripup " + ids.length + " tracks and vias"); }
 "##;
 
-const ROUTE: &str = r##"{ const done = kelvin.apply("board.autoroute", @ARGS@); out.push(done.output?.[0] ?? done); }
+const ROUTE: &str = r##"{ const done = kelvin.board.autoroute(@ARGS@); const {connections, routed, vias, board_opens, high_voltage, note} = done; const said = {route: note ?? `${routed} of ${connections} routed, ${board_opens} open on the board, ${vias} vias`, ...(done.failed?.length ? {failed: done.failed.length} : {}), ...(high_voltage ? {high_voltage} : {})}; out.push(Object.keys(said).length === 1 ? "route " + said.route : said); }
 "##;
 
 const POUR: &str = r##"out.push(kelvin.board.pour(@SPEC@));
@@ -34,7 +34,9 @@ const AUTOPLACE: &str = r##"{ out.push(kelvin.layout.arrange(@ARGS@)); }
 const STITCH: &str = r##"{ const args = @ARGS@; const layers = new Set([...kelvin.find({kind: "zone", net: args.net, fields: ["layers", "keepout"], limit: 1000})].filter(zone => !zone.keepout).flatMap(zone => zone.layers.split(" "))); if (args.along !== "edge" && layers.size === 1) { const done = kelvin.board.pour({net: args.net, layers: [...layers]}); out.push("stitch " + args.net + ": " + (done.plane_vias ? done.plane_vias + " vias from surface pads down to the pour" : done.unreached ? "no via fits" : "nothing to add, every pad of the net reaches the pour on " + [...layers][0]) + (done.unreached ? ", " + done.unreached + " connections still open" : "")); } else { const done = kelvin.apply("board.stitch_vias", args); out.push(done.output?.[0] ?? done); } }
 "##;
 
-const CHECK: &str = r##"out.push(kelvin.inspect({refill: true, layout: true}));
+const CHECK_ALONE: &str = "out.push(kelvin.inspect({refill: true, layout: true}));\n";
+
+const CHECK: &str = r##"{ const {board, drc, erc} = kelvin.inspect({refill: true}); const short = one => typeof one === "string" ? one : Object.fromEntries(["errors", "warnings", "unconnected", "parity", "rules", "not_checked"].filter(key => key === "errors" || key === "warnings" || (Array.isArray(one[key]) ? one[key].length : one[key])).map(key => [key, one[key]])); out.push({drc: short(drc), ...(typeof erc === "string" ? {} : {erc: short(erc)}), unrouted: board?.unrouted}); }
 "##;
 
 const PLACE: &str = r##"{ const [part] = parts([@REF@]); kelvin.patch({[@REF@]: {pos: [@X@, @Y@], angle: @ROT@ ?? part.angle + @TURN@}}, {reroute: @REROUTE@}); out.push("place " + @REF@); }
@@ -86,8 +88,8 @@ fn usage(verb: &str) -> &'static str {
         "autoplace" => "autoplace [REFS|all] [gap=mm]: the parts named, or the parts off the outline",
         "stitch" => "stitch NET [along=edge|zone|area] [spacing=mm]",
         "check" => "check",
-        "track" => "track layer=F.Cu [w=mm] [net=NAME] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point, net= only checks it",
-        "via" => "via X,Y [net=NAME] [size=DIAMETER/DRILL]",
+        "track" => "track [NET] layer=F.Cu [w=mm] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point, NET only checks it",
+        "via" => "via [NET] X,Y [size=DIAMETER/DRILL]",
         "zone" => "zone NET layer=In1.Cu [name=TEXT] [clr=mm] [min=mm] X,Y X,Y (two corners) or three or more points",
         "fill" => "fill",
         _ => "lock REFS, or unlock REFS",
@@ -119,6 +121,13 @@ impl Statement<'_> {
         match text.parse::<f64>() {
             Ok(value) if value.is_finite() && value >= 0.0 => Ok(Some(value)),
             _ => Err(self.fail(format!("{key}= is a length in mm, 0 or more, not {text:?}"))),
+        }
+    }
+
+    fn net_first(&self) -> (Option<&str>, &[&str]) {
+        match (self.keys.get("net"), self.words.split_first()) {
+            (None, Some((first, rest))) if point(first).is_none() => (Some(first), rest),
+            (net, _) => (net.copied(), &self.words),
         }
     }
 
@@ -327,17 +336,19 @@ fn emit(statement: &Statement) -> Result<String, String> {
         "track" => {
             statement.only(&["layer", "w", "net"])?;
             let layer = statement.keys.get("layer").ok_or_else(|| statement.fail("give layer=, such as layer=F.Cu"))?;
-            let points: Option<Vec<[f64; 2]>> = statement.words.iter().map(|word| point(word)).collect();
+            let (net, words) = statement.net_first();
+            let points: Option<Vec<[f64; 2]>> = words.iter().map(|word| point(word)).collect();
             let Some(points) = points.filter(|points| points.len() >= 2) else { return Err(statement.fail("give two or more points as X,Y in mm")) };
             let width = statement.number("w")?.unwrap_or(0.0);
-            Ok(fill(TRACK, &[("POINTS", json!(points)), ("LAYER", json!(layer)), ("WIDTH", json!(width)), ("NET", json!(statement.keys.get("net")))]))
+            Ok(fill(TRACK, &[("POINTS", json!(points)), ("LAYER", json!(layer)), ("WIDTH", json!(width)), ("NET", json!(net))]))
         }
         "via" => {
             statement.only(&["net", "size"])?;
-            let at = statement.words.as_slice().first().filter(|_| statement.words.len() == 1).and_then(|word| point(word));
+            let (net, words) = statement.net_first();
+            let at = words.first().filter(|_| words.len() == 1).and_then(|word| point(word));
             let Some(at) = at else { return Err(statement.fail("give one point as X,Y in mm")) };
             let mut spec = json!({"at": at});
-            if let Some(net) = statement.keys.get("net") {
+            if let Some(net) = net {
                 spec["net"] = json!(net);
             }
             if let Some(size) = statement.keys.get("size") {
@@ -487,6 +498,10 @@ pub fn compile(text: &str) -> Result<String, String> {
     }
     if statements == 0 {
         return Err(format!("do: dsl has no statement; write one per line, such as {}", usage("route")));
+    }
+    if statements == 1 && body.ends_with(CHECK) {
+        body.truncate(body.len() - CHECK.len());
+        body.push_str(CHECK_ALONE);
     }
     body.push_str("return out.length === 1 ? out[0] : out;\n");
     Ok(body)

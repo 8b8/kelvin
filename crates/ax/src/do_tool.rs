@@ -124,19 +124,7 @@ fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool) -> Result<Va
     if saved {
         args["saved"] = json!(true);
     }
-    let mut report = inner(state, "check", with_json(args)).and_then(as_json)?;
-    if report["library_checks"].as_str().is_some_and(|line| line.starts_with("skipped"))
-        && let Some(rules) = report["rules"].as_array_mut()
-    {
-        let mut notes = 0;
-        rules.retain(|group| {
-            let about_library = group["severity"] == "warning" && group["rule"].as_str().is_some_and(|rule| brief::LIBRARY_RULES.contains(&rule));
-            notes += if about_library { group["count"].as_u64().unwrap_or(0) } else { 0 };
-            !about_library
-        });
-        report["warnings"] = json!(report["warnings"].as_u64().unwrap_or(0).saturating_sub(notes));
-    }
-    Ok(report)
+    inner(state, "check", with_json(args)).and_then(as_json)
 }
 
 fn breaks_parity(verdict: &Value, unsaved: &[String]) -> bool {

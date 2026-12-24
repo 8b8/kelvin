@@ -1,7 +1,5 @@
 use serde_json::{Map, Value, json};
 
-pub(super) const LIBRARY_RULES: [&str; 3] = ["lib_footprint_issues", "lib_symbol_issues", "footprint_link_issues"];
-
 pub(super) fn shorten(reply: &mut Value) {
     let Some(fields) = reply.as_object_mut() else { return };
     fields.remove("ms");
@@ -49,6 +47,9 @@ fn shorten_routes(fields: &mut Map<String, Value>) -> bool {
     let mut all = true;
     let last = runs.len().saturating_sub(1);
     for (at, run) in runs.into_iter().enumerate() {
+        if !run["passes"].is_null() && run["last"].is_object() {
+            *run = run["last"].take();
+        }
         match finished(run) {
             Some(line) => *run = json!(line),
             None => {

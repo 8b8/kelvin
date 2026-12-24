@@ -18,21 +18,31 @@ Removed on purpose, back from git when needed: the uncalled pad-array numbering 
 
 ## Speed
 
-`023-speed` is merged: fat LTO, DRC, zone fill, board save, schematic SVG. 962 outputs were the same before and after. Open: autoroute of the stripped `interf_u` (466 s) and `video` (over 10 min), the check after an edit (1.2 to 1.45 s), the X-ray update (1.2 s), the build time of fat LTO on Windows and macOS.
+Merged into `024-main`:
+
+| Lane | Result |
+| --- | --- |
+| `023-speed` | fat LTO, DRC, zone fill, board save, schematic SVG; 962 outputs the same before and after |
+| `024-speed-checks` | the check after a move on the jetson board 1.50 to 0.90 s |
+| `024-speed-app` | a drag step 836 to 6.7 ms; launch 2,370 to 1,821 ms |
+| `024-speed-route` (first part) | pic_programmer 18.4 to 15.0 s, StickHub 168 to 150 s, multichannel 144 to 127 s; same routes |
+
+Running: `024-speed-route` on Opus 5.5 high, which changes the route search itself (goal: 3 times faster on multichannel and StickHub, 2 times on pic_programmer; interf_u, coldfire, CM5, video and tiny_tapeout are held out).
+
+Open: `Router::move_to` on jetson, p95 101 ms; the X-ray's peak memory grew (3,232 to 3,449 MB on vme-wren); the build time of fat LTO on Windows and macOS.
 
 ## Tokens
 
-Branch `024-tokens`. Three tasks, three runs each:
+Branch `024-tokens`, with `024-ax-diff`, `024-ax-copper` and `024-ax-access` merged. Practice is three tasks, three runs each. A set of five unseen tasks is opened only when practice stops improving; after that it counts as seen.
 
-| Build | Passed | Tokens | Turns | Errors | Cost |
-| --- | --- | --- | --- | --- | --- |
-| 0.2.3 | 9 of 9 | 2,412,662 | 112 | 18 | $1.61 |
-| t4 | 9 of 9 | 933,642 | 57 | 8 | $0.88 |
-| t7 | 9 of 9 | 607,805 | 44 | | |
+| Build | Practice (9 runs) | Unseen set | 0.2.3 on that set |
+| --- | --- | --- | --- |
+| 0.2.3 | 9 of 9, 2,412,662 | | |
+| t8 | | hold-a: 5 of 5, 1,528,940 | 5 of 5, 1,864,463 |
+| t23 | 9 of 9, 318,684 | hold-c: 1.45 M a run | 1,710,107 |
+| t24 | 9 of 9, 435,934 | hold-c, second look: 10 of 10, 804 k a run | |
 
-First unseen set (hold-a, five tasks, one run): 0.2.3 5 of 5, 1,864,463 tokens; t8 5 of 5, 1,528,940.
-
-KiCad with its own tools passed 4 of 6. Three more unseen sets (hold-b to hold-d) wait.
+`hold-d` is still unseen. The harness is `~/kelvin-build/024/tok/`.
 
 ## Waits for the owner
 

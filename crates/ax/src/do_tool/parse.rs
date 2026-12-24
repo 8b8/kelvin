@@ -50,7 +50,7 @@ pub fn settle(args: &mut Value) -> Result<(), String> {
     if given.get("undo") == Some(&Value::Bool(true)) {
         given.insert("undo".to_owned(), "undo".into());
     }
-    for name in ["save", "preview", "wait", "stop", "discard", "look"] {
+    for name in ["save", "preview", "wait", "stop", "discard", "look", "create", "replace_missing", "drop_copper"] {
         if let Some(value) = given.get_mut(name) && let Some(flag) = value.as_str().and_then(|text| text.trim().parse::<bool>().ok()) {
             *value = Value::Bool(flag);
         }
