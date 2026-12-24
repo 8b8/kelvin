@@ -45,6 +45,21 @@ pub struct ModelCache {
     embedded: HashMap<String, PathBuf>,
 }
 
+pub fn embedded_models(board: &Board) -> HashMap<String, PathBuf> {
+    let mut found = HashMap::new();
+    for footprint in &board.footprints {
+        for model in &footprint.models {
+            let path = embedded_sheet_path(&model.filename, |name| {
+                footprint.embedded_files.get(name).or_else(|| board.embedded_files.get(name)).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
+            });
+            if let Some((_, path)) = path {
+                found.insert(model.filename.clone(), path);
+            }
+        }
+    }
+    found
+}
+
 fn modified(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -73,16 +88,7 @@ impl ModelCache {
     }
 
     pub fn load_embedded(&mut self, board: &Board) {
-        for footprint in &board.footprints {
-            for model in &footprint.models {
-                let found = embedded_sheet_path(&model.filename, |name| {
-                    footprint.embedded_files.get(name).or_else(|| board.embedded_files.get(name)).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
-                });
-                if let Some((_, path)) = found {
-                    self.embedded.insert(model.filename.clone(), path);
-                }
-            }
-        }
+        self.embedded.extend(embedded_models(board));
     }
 
     pub fn with_text_vars(mut self, project: Option<&Project>, overrides: &BTreeMap<String, String>) -> ModelCache {
@@ -392,6 +398,9 @@ mod tests {
     use super::*;
     use crate::import::common::embedded_files::compress_and_encode;
     use crate::pcb::embedded::{EmbeddedFile, EmbeddedFileType};
+    use crate::jobs::ExportPcb3d;
+    use crate::pcb::export::vrml::board_vrml_text;
+    use crate::pcb::export::Reporter;
 
     const CUBE: &str = include_str!("step/cube.step");
 
@@ -407,6 +416,14 @@ mod tests {
         let link = format!("kicad-embed://{name}");
         cache.load_embedded(&board);
         assert!(cache.get_model(&link, "").is_some_and(|model| !model.meshes.is_empty()));
+        let shapes = |board: &Board| {
+            let job = ExportPcb3d { vrml_model_dir: String::new(), ..ExportPcb3d::default() };
+            let text = board_vrml_text(board, Path::new("embedded.kicad_pcb"), None, &job, Path::new("embedded.wrl"), false, &mut Reporter::default()).expect("an export").expect("a scene");
+            text.matches("Shape {").count()
+        };
+        let mut bare = board.clone();
+        bare.footprints.clear();
+        assert!(shapes(&board) > shapes(&bare), "the VRML export holds the embedded model");
     }
 
     #[test]
