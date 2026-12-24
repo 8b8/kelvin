@@ -147,7 +147,7 @@ impl Design {
     }
 
     pub fn document(&self, name: &str) -> Result<DocId, CommandError> {
-        self.documents().into_iter().find(|&doc| self.name(doc) == name).ok_or_else(|| CommandError::UnknownDocument(name.to_string()))
+        self.documents().into_iter().find(|&doc| self.name(doc) == name || name == "board" && doc == DocId::Board).ok_or_else(|| CommandError::UnknownDocument(name.to_string()))
     }
 
     pub fn render(&self, doc: DocId) -> String {

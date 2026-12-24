@@ -149,7 +149,7 @@ fn nets_of(board: &Board, names: &[String]) -> Result<BTreeSet<i32>, CommandErro
     names
         .iter()
         .map(|name| {
-            board.find_net_by_name(name).filter(|&code| code > 0).ok_or_else(|| super::pcb_net_query::missing_net(board, "nets", name))
+            super::pcb_net_query::named_net(board, name).filter(|&code| code > 0).ok_or_else(|| super::pcb_net_query::missing_net(board, "nets", name))
         })
         .collect()
 }

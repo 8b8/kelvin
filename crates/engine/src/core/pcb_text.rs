@@ -33,6 +33,7 @@ const THICKNESS: ArgDef = ArgDef::new("thickness", ArgKind::Integer, "The pen wi
 const BOLD: ArgDef = ArgDef::new("bold", ArgKind::Bool, "Bold; derived from the thickness when it is not given.");
 const ITALIC: ArgDef = ArgDef::new("italic", ArgKind::Bool, "Italic; the layer's default when it is not given.");
 const ANGLE: ArgDef = ArgDef::new("angle", ArgKind::Number, "The text angle in degrees; 0 when it is not given.");
+const CENTERED: ArgDef = ArgDef::new("centered", ArgKind::Bool, "The position is the centre of the text. Without it the position is the lower left corner, as in KiCad.");
 const LOCKED: ArgDef = ArgDef::new("locked", ArgKind::Bool, "Locked; false when it is not given.");
 const BORDER: ArgDef = ArgDef::new("border", ArgKind::Bool, "Draw the border of the box; omit for true.");
 
@@ -54,6 +55,7 @@ pub(super) const ADD_TEXT: CommandDef = CommandDef {
         BOLD,
         ITALIC,
         ANGLE,
+        CENTERED,
         LOCKED,
         DOCUMENT,
     ],
@@ -195,6 +197,9 @@ fn add_text(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let base = &mut text.base;
     new_text(base, layer, board, commit.project());
     base.v_align = VAlign::Bottom;
+    if args.opt_bool("centered") == Some(true) {
+        (base.h_align, base.v_align) = (HAlign::Center, VAlign::Center);
+    }
     base.pos = at;
     base.text = escape_string(&convert_cross_references_to_kiids(board, &input), EscapeContext::QuotedStr);
     text_options(base, args)?;

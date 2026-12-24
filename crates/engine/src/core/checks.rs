@@ -394,7 +394,7 @@ impl DrcInput {
     pub fn run<T>(self, mut options: RunOptions, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, DrcRefused> {
         let DrcInput { path, board, project, rules, rules_file, netlist } = self;
         let mut board = Arc::unwrap_or_clone(board);
-        text_vars::set_project(&mut board, &path);
+        text_vars::set_project_from(&mut board, &path, project.as_ref());
         board.synchronize_properties();
         let drawing_sheet = board_drawing_sheet(&path, &board, project.as_ref(), &mut Reporter::default());
         let mut drc = DrcBoard::new(&path, board, project);
@@ -478,7 +478,7 @@ impl DrcInput {
         let DrcInput { path, board, project, rules, rules_file, netlist: _ } = self;
         let mut board = Arc::unwrap_or_clone(board);
         let projecting = phase("scoped: project vars");
-        text_vars::set_project(&mut board, &path);
+        text_vars::set_project_from(&mut board, &path, project.as_ref());
         drop(projecting);
         let synchronizing = phase("scoped: synchronize properties");
         board.synchronize_properties();
@@ -597,7 +597,7 @@ impl DrcInput {
     fn open(self) -> OpenedDrc {
         let DrcInput { path, board, project, rules, rules_file, netlist: _ } = self;
         let mut board = Arc::unwrap_or_clone(board);
-        text_vars::set_project(&mut board, &path);
+        text_vars::set_project_from(&mut board, &path, project.as_ref());
         board.synchronize_properties();
         let drc = DrcBoard::new(&path, board, project);
         OpenedDrc { path, drc, rules, rules_file }

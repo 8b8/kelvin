@@ -42,6 +42,8 @@ struct Staged {
     rows: Option<[LibraryRow; 2]>,
 }
 
+type TableStamps = Vec<Option<(PathBuf, FileStamp)>>;
+
 #[derive(Debug)]
 pub struct LibraryManager {
     pub environment: Environment,
@@ -54,6 +56,7 @@ pub struct LibraryManager {
     symbols: Cache<SymbolLibrary>,
     footprints: Cache<FootprintLibrary>,
     staged: BTreeMap<String, Staged>,
+    tables: TableStamps,
 }
 
 impl LibraryManager {
@@ -73,6 +76,7 @@ impl LibraryManager {
             symbols: Mutex::default(),
             footprints: Mutex::default(),
             staged: BTreeMap::new(),
+            tables: TableStamps::new(),
         };
         manager.reload_tables();
         manager
@@ -90,6 +94,7 @@ impl LibraryManager {
             symbols: Mutex::default(),
             footprints: Mutex::default(),
             staged: self.staged.clone(),
+            tables: self.tables.clone(),
         }
     }
 
@@ -102,7 +107,23 @@ impl LibraryManager {
         self.footprints.get_mut().expect("a library load does not panic").remove(nickname);
     }
 
+    fn table_stamps(&self) -> TableStamps {
+        [LibraryKind::Symbol, LibraryKind::Footprint]
+            .into_iter()
+            .map(|kind| TableFiles::find(kind, self.settings_dir.as_deref(), self.stock_dir.as_deref(), self.project_dir.as_deref()))
+            .flat_map(|files| [files.global, files.project])
+            .map(|path| path.and_then(|path| FileStamp::of(&path).map(|stamp| (path, stamp))))
+            .collect()
+    }
+
+    pub fn refresh_tables(&mut self) {
+        if self.table_stamps() != self.tables {
+            self.reload_tables();
+        }
+    }
+
     pub fn reload_tables(&mut self) {
+        self.tables = self.table_stamps();
         let mut problems = Vec::new();
         if let Some(dir) = &self.settings_dir {
             for (table, error) in load_global_tables(dir, &self.environment) {

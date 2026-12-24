@@ -278,7 +278,7 @@ fn add_via(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             asked = nets.len() > 1;
             via.net = match nets.first() {
                 None => match args.opt_text("net") {
-                    Some(name) => board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?,
+                    Some(name) => super::pcb_net_query::named_net(board, name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?,
                     None => 0,
                 },
                 Some(&net) if !asked => net,

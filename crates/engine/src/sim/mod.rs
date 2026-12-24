@@ -22,6 +22,7 @@ pub mod serializer;
 pub mod simulator;
 pub mod source;
 pub mod spice;
+pub mod strict;
 pub mod spice_grammar;
 pub mod spice_model_parser;
 pub mod spice_value;

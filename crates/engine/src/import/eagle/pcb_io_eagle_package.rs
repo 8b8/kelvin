@@ -8,7 +8,7 @@ use crate::pcb::footprint::{Footprint, LibId};
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::*;
 use crate::pcb::pad::{Pad, PadAttrib};
-use crate::pcb::padstack::PadShape;
+use crate::pcb::padstack::{PadShape, ZONE_CONNECTION_FULL};
 use crate::pcb::polyline::{arc_to_segment_count, LineChain};
 use crate::pcb::shape::{FillType, LineStyle, Shape, ShapeType, Stroke, ARC_HIGH_DEF};
 use crate::pcb::text::{FieldId, Text};
@@ -24,7 +24,6 @@ use super::pcb_io_eagle_elements::*;
 use super::xml::XmlNode;
 
 const RECT_CHAMFER_ALL: i32 = 15;
-const ZONE_CONNECTION_FULL: i32 = 2;
 
 impl PcbIoEagle {
     pub(super) fn make_footprint(&mut self, package: &XmlNode, pkg_name: &str) -> Result<Footprint> {

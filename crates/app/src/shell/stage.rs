@@ -41,8 +41,20 @@ fn title_case(kind: &str) -> String {
 impl State {
     pub fn set_selection(&mut self, mut ids: HashSet<Kiid>) {
         if !super::workspace::split::stored_both(self) || self.split.linked {
+            let given = ids.clone();
+            let clicked = |component: &super::model::ComponentEntry| component.footprint_id.is_some_and(|f| given.contains(&f));
+            let mut uses = std::collections::HashMap::<Kiid, (u32, bool)>::new();
             for component in &self.doc.components {
-                let touched = component.footprint_id.is_some_and(|f| ids.contains(&f)) || component.symbols.iter().any(|r| ids.contains(&r.id));
+                for symbol in &component.symbols {
+                    let used = uses.entry(symbol.id).or_default();
+                    *used = (used.0 + 1, used.1 || clicked(component));
+                }
+            }
+            let shown = self.sheets.as_ref().map(|sheets| sheets.current);
+            for component in &self.doc.components {
+                let touched = clicked(component) || component.symbols.iter().any(|symbol| {
+                    given.contains(&symbol.id) && (uses[&symbol.id].0 == 1 || !uses[&symbol.id].1 && shown.is_none_or(|sheet| sheet == symbol.sheet))
+                });
                 if touched {
                     ids.extend(component.footprint_id);
                     ids.extend(component.symbols.iter().map(|r| r.id));

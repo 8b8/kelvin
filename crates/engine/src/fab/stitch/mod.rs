@@ -136,7 +136,7 @@ fn refill(board: &mut Board, setting: &Setting) -> Result<Vec<Kiid>, FabError> {
 
 pub(crate) fn violations(board: &Board, setting: &Setting) -> Vec<Violation> {
     let mut checked = board.clone();
-    crate::pcb::text_vars::set_project(&mut checked, setting.path);
+    crate::pcb::text_vars::set_project_from(&mut checked, setting.path, setting.project);
     checked.synchronize_properties();
     let mut examined = Examined::new(setting.path, checked, setting.project.cloned());
     let found = examined.run(Rules::Text(setting.rules, setting.rules_file), true);

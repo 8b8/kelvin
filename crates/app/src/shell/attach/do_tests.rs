@@ -136,7 +136,7 @@ fn an_accepted_change_through_do_has_the_card_of_execute_and_is_saved_after_the_
     assert!(String::from_utf8(board(&new)).unwrap().contains(r#"(title "agent")"#), "{reply}");
 }
 
-const SHORT: &str = "const rows = kelvin.find({kind: 'pad', ref: 'U2', limit: 60}).pads; const a = rows.find(r => r.pad === 'U2.14'), b = rows.find(r => r.pad === 'U2.13'); kelvin.apply({command: 'board.add_track', args: {layer: 'F.Cu', start: [mm(a.x), mm(a.y)], end: [mm(b.x), mm(b.y)]}}); return 1;";
+const SHORT: &str = "const rows = kelvin.find({kind: 'pad', ref: 'U2', limit: 60}).pads; const a = rows.find(r => r.pad === '14'), b = rows.find(r => r.pad === '13'); kelvin.apply({command: 'board.add_track', args: {layer: 'F.Cu', start: [mm(a.x), mm(a.y)], end: [mm(b.x), mm(b.y)]}}); return 1;";
 
 #[test]
 fn an_accepted_change_that_adds_an_error_is_not_saved_by_that_call_or_the_next() {

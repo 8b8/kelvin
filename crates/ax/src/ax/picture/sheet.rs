@@ -22,9 +22,9 @@ pub(super) fn sheet_frame(engine: &Engine, views: &mut Views, args: &RenderArgs,
     };
     let page = args.sheet.as_deref();
     let index = match (page, symbol, spot) {
-        (Some(page), ..) => schematic.hierarchy.iter().position(|path| path.page_number == page).ok_or_else(|| {
-            let pages: Vec<&str> = schematic.hierarchy.iter().map(|path| path.page_number.as_str()).collect();
-            AxError::argument("sheet", format!("no sheet has page number {page}"), format!("the pages are {}", pages.join(", ")))
+        (Some(page), ..) => schematic.hierarchy.iter().position(|path| path.page_number == page).or_else(|| ax.names().sheet_called(page)).ok_or_else(|| {
+            let pages: Vec<String> = schematic.hierarchy.iter().enumerate().map(|(at, path)| format!("{} {}", path.page_number, ax.names().sheet(at))).collect();
+            AxError::argument("sheet", format!("no sheet has the page number or name {page}"), format!("the pages are {}", pages.join(", ")))
         })?,
         (None, Some(symbol), _) => symbol.sheet,
         (None, None, Some(&Violation { sheet: Some(sheet), .. })) => sheet,

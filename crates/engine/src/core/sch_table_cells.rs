@@ -5,6 +5,7 @@ use crate::core::Effect;
 use std::collections::BTreeSet;
 
 use crate::geom::V2;
+use crate::design_block::FileOp;
 use crate::kiid::Kiid;
 use crate::sch::items::Table;
 use crate::sch::screen::SchItem;
@@ -110,7 +111,7 @@ pub(super) const UNMERGE_CELLS: CommandDef = CommandDef {
 
 pub(super) const EXPORT_TABLE_CSV: CommandDef = CommandDef {
     name: "table.export_csv",
-    effects: &[Effect::ExportsCsv],
+    effects: &[Effect::StagesFiles, Effect::ExportsCsv],
     title: "Export Table to CSV",
     description: "Writes the shown text of every cell of a schematic table, row by row, to a CSV file, as KiCad's Export \
                   Table to CSV does: a text variable is resolved on the sheet of the table, and a field with a comma, a \
@@ -371,7 +372,7 @@ fn csv_field(text: &str) -> String {
     if text.contains([',', '"', '\n']) { format!("\"{}\"", text.replace('"', "\"\"")) } else { text.to_string() }
 }
 
-pub(super) fn save_csv(args: &Args, rows: Vec<Vec<String>>) -> Result<(), CommandError> {
+pub(super) fn save_csv(commit: &mut Commit, args: &Args, rows: Vec<Vec<String>>) -> Result<(), CommandError> {
     let mut text = String::new();
     for row in rows {
         let fields: Vec<String> = row.iter().map(|field| csv_field(field)).collect();
@@ -382,7 +383,11 @@ pub(super) fn save_csv(args: &Args, rows: Vec<Vec<String>>) -> Result<(), Comman
     if !path.to_lowercase().ends_with(".csv") {
         path.push_str(".csv");
     }
-    std::fs::write(&path, text).map_err(|_| CommandError::Refused(format!("Failed to open file: {path}")))
+    if std::path::Path::new(&path).parent().is_some_and(|folder| !folder.as_os_str().is_empty() && !folder.is_dir()) {
+        return Err(CommandError::Refused(format!("Failed to open file: {path}")));
+    }
+    commit.stage_files(vec![FileOp::Write { path: path.into(), text }]);
+    Ok(())
 }
 
 fn export_table_csv(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
@@ -390,5 +395,5 @@ fn export_table_csv(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     let columns = columns(&table);
     let work = Work::new(commit.design(), doc);
     let rows = table.cells.chunks(columns).map(|row| row.iter().map(|cell| work.text(&cell.text.text)).collect()).collect();
-    save_csv(args, rows)
+    save_csv(commit, args, rows)
 }

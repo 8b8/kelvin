@@ -20,31 +20,65 @@ Removed on purpose, back from git when needed: the uncalled pad-array numbering 
 
 ## Speed
 
-`023-speed` is merged: fat LTO, DRC, zone fill, board save, schematic SVG. 962 outputs were the same before and after. Open: autoroute of the stripped `interf_u` (466 s) and `video` (over 10 min), the check after an edit (1.2 to 1.45 s), the X-ray update (1.2 s), the build time of fat LTO on Windows and macOS.
+Merged into `024-main`:
+
+| Lane | Result |
+| --- | --- |
+| `023-speed` | fat LTO, DRC, zone fill, board save, schematic SVG; 962 outputs the same before and after |
+| `024-speed-checks` | the check after a move on the jetson board 1.50 to 0.90 s |
+| `024-speed-app` | a drag step 836 to 6.7 ms; launch 2,370 to 1,821 ms |
+| `024-speed-route` (first part) | pic_programmer 18.4 to 15.0 s, StickHub 168 to 150 s, multichannel 144 to 127 s; same routes |
+
+Running: `024-speed-route` on Opus 5.5 high, which changes the route search itself (goal: 3 times faster on multichannel and StickHub, 2 times on pic_programmer; interf_u, coldfire, CM5, video and tiny_tapeout are held out).
+
+Open: `Router::move_to` on jetson, p95 101 ms; the X-ray's peak memory grew (3,232 to 3,449 MB on vme-wren); the build time of fat LTO on Windows and macOS.
 
 ## Tokens
 
-Branch `024-tokens`. Three tasks, three runs each:
+Branch `024-tokens`, with `024-ax-diff`, `024-ax-copper` and `024-ax-access` merged. Practice is three tasks, three runs each. A set of five unseen tasks is opened only when practice stops improving; after that it counts as seen.
 
-| Build | Passed | Tokens | Turns | Errors | Cost |
-| --- | --- | --- | --- | --- | --- |
-| 0.2.3 | 9 of 9 | 2,412,662 | 112 | 18 | $1.61 |
-| t4 | 9 of 9 | 933,642 | 57 | 8 | $0.88 |
-| t7 | 9 of 9 | 607,805 | 44 | | |
+| Build | Practice (9 runs) | Unseen set | 0.2.3 on that set |
+| --- | --- | --- | --- |
+| 0.2.3 | 9 of 9, 2,412,662 | | |
+| t8 | | hold-a: 5 of 5, 1,528,940 | 5 of 5, 1,864,463 |
+| t23 | 9 of 9, 318,684 | hold-c: 1.45 M a run | 1,710,107 |
+| t24 | 9 of 9, 435,934 | hold-c, second look: 10 of 10, 804 k a run | |
 
 First unseen set (hold-a, five tasks, one run): 0.2.3 5 of 5, 1,864,463 tokens; t8 5 of 5, 1,528,940.
 
 Second unseen set (hold-b, five tasks, one run, all passed): 0.2.3 6,025,472 tokens, t10 3,643,788. Its three dearest tasks again after the fixes it led to (no longer unseen): t10 3,000,759, t12 1,971,699.
 
-KiCad with its own tools passed 4 of 6. The sets hold-c and hold-d wait unseen. Lanes on Sonnet 5.6 medium: `024-ax-access`, `024-ax-copper`, `024-ax-diff`.
+KiCad with its own tools passed 4 of 6. Lanes on Sonnet 5.6 medium: `024-ax-access`, `024-ax-copper`, `024-ax-diff`.
 
-Unseen set hold-h (five tasks, two runs, all passed): t34 894,763 tokens, 0.2.3 2,985,649. Set hold-e, t33: 2,534,719 (0.2.3 3,711,169). The set hold-g waits sealed. Work goes on in `024-tokens`; lanes `024-sch-drawing`, `024-gerber-read`, `024-live-tokens`, `024-live-speed` (Sonnet 5.6 medium) branch from it.
+Unseen set hold-h (five tasks, two runs, all passed): t34 894,763 tokens, 0.2.3 2,985,649. Set hold-e, t33: 2,534,719 (0.2.3 3,711,169). Sets a to k are seen; hold-l is being written. Work goes on in `024-tokens`; lanes `024-sch-drawing`, `024-gerber-read`, `024-live-tokens`, `024-live-speed` (Sonnet 5.6 medium) branch from it.
 
 ## Started on 24 December (the owner's order of that morning)
 
 - The router program (Opus 5.6 medium lanes `040-router-core`, `-escape`, `-hand`, `-arena`; advisors Gemini 4 Neon and Astra 6.3). Briefs `~/kelvin-build/briefs/040-router-*.md`, base branch `040-router`, advice in `~/kelvin-build/040/advice/`, results in `~/kelvin-build/040/arena/results/`.
 - Rust at the level of the best projects (Opus 5.6 low lanes `024-rust-io`, `-pcb`, `-ui`), measured by `~/kelvin-build/024/rustbar.py`. Brief `024-rust-common.md`.
 - Pull request 76 (3D view on AMD GPUs) is merged: the same pictures as before on Intel, NVIDIA and the software renderer, no AMD machine here to try.
+
+Set hold-k (five tasks, two runs), unseen: t44 9 of 10, 4,207,778 tokens; 0.2.3 10 of 10, 4,132,568. Its cause: a build on a routed board removed all copper on the nets of the new part and tried every old open connection again. After the fixes, seen: t45 10 of 10, 1,858,136.
+
+All unseen sets at their first look, tokens a run of the five tasks (from the raw runs in `~/kelvin-build/024/tok/runs`; numbers elsewhere in this file can be later looks):
+
+| Set | Build | Kelvin | 0.2.3 | Change | Passed (Kelvin, 0.2.3) |
+| --- | --- | --- | --- | --- | --- |
+| a | t8 | 1,528,940 | 1,864,463 | -18 % | 5 of 5, 5 of 5 |
+| b | t10 | 3,643,788 | 6,025,415 | -40 % | 5 of 5, 5 of 5 |
+| c | t23 | 1,445,663 | 1,710,107 | -15 % | 9 of 10, 5 of 5 |
+| d | t26 | 1,656,401 | 1,348,034 | +23 % | 10 of 10, 4 of 5 |
+| e | t31 | 1,572,704 | 1,855,585 | -15 % | 8 of 10, 8 of 10 |
+| f | t29 | 798,063 | 849,414 | -6 % | 10 of 10, 10 of 10 |
+| g | t37 | 2,347,191 | 2,594,166 | -10 % | 10 of 10, 10 of 10 |
+| h | t34 | 447,382 | 1,492,825 | -70 % | 10 of 10, 10 of 10 |
+| i | t39 | 1,510,843 | 2,659,401 | -43 % | 8 of 10, 10 of 10 |
+| j | t41 | 755,574 | 676,763 | +12 % | 10 of 10, 10 of 10 |
+| k | t44 | 2,103,889 | 2,066,284 | +2 % | 9 of 10, 10 of 10 |
+| l | t49 | 4,104,123 | 4,763,269 | -14 % | 9 of 10, 8 of 10 |
+| m | t53 | 1,180,568 | 2,144,072 | -45 % | 10 of 10, 10 of 10 |
+
+Together 23.1 M against 30.0 M: 23 % fewer, with the same pass rate (94 %, 95 %). A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
 
 ## Waits for the owner
 

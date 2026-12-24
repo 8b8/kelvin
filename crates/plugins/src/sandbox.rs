@@ -319,7 +319,7 @@ fn install<'js>(ctx: &Ctx<'js>, wires: Arc<OnceLock<Wires>>) -> rquickjs::Result
     globals.set("__kelvinHost", host)?;
     globals.set("__kelvinLog", log)?;
     globals.set("__kelvinScriptBytes", crate::report::REPLY_RESULT_BYTES)?;
-    for (name, source) in [("__loadBuild", include_str!("build.js")), ("__loadSetup", include_str!("setup.js")), ("__loadInspect", include_str!("inspect.js")), ("__loadLayout", include_str!("layout.js")), ("__loadPatch", include_str!("patch.js"))] {
+    for (name, source) in [("__loadBuild", include_str!("build.js")), ("__loadSetup", include_str!("setup.js")), ("__loadInspect", include_str!("inspect.js")), ("__loadLayout", include_str!("layout.js")), ("__loadPatch", include_str!("patch.js")), ("__loadDesign", include_str!("design.js")), ("__loadTune", include_str!("tune.js")), ("__loadOutline", include_str!("outline.js")), ("__loadDeck", include_str!("deck.js")), ("__loadRepeat", include_str!("repeat.js"))] {
         globals.set(name, Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
             let mut options = EvalOptions::default();
             options.filename = Some(PRELUDE_NAME.to_string());
@@ -521,6 +521,14 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
             Some(detail) => failure.with(detail),
             None => failure,
         };
+    }
+    if name == "TypeError"
+        && let Some(text) = source_line.as_deref()
+        && let Ok(missing) = ctx.globals().get::<_, Function>("__kelvinMissing")
+        && let Ok([cause, hint]) = missing.call::<_, Vec<String>>((text,)).map(|said| <[String; 2]>::try_from(said).unwrap_or_default())
+        && !cause.is_empty()
+    {
+        return Failure::new(&name, place, format!("{cause}{line}"), hint);
     }
     let hint = match name.as_str() {
         "SyntaxError" if request.source.contains("import ") => "scripts have no imports: kelvin and params are globals",

@@ -298,6 +298,7 @@ pub const CONSTRAINTS_SET: CommandDef = CommandDef {
         ArgDef::new("min_via_annular_width_mm", ArgKind::Number, "The same as min_annular_mm."),
         ArgDef::new("min_copper_edge_clearance_mm", ArgKind::Number, "The same as min_copper_edge_mm."),
         ArgDef::new("min_through_hole_diameter_mm", ArgKind::Number, "The same as min_via_drill_mm."),
+        ArgDef::new("fit_parts", ArgKind::Bool, "Lower the minimum drill and the copper to hole clearance, where they still have the usual 0.3 mm and 0.25 mm, to what the pads inside the placed footprints need, not below 0.2 mm and 0.15 mm. The output lists each rule and its parts.").default("false"),
     ],
     kicad_actions: &[],
     run: constraints_set,
@@ -650,6 +651,16 @@ fn constraints_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
                 Some(_) => return Err(CommandError::bad_argument(name, "the value is true or false")),
             },
         }
+    }
+    if args.bool("fit_parts")
+        && let Some(board) = board
+    {
+        let settings = BoardDesignSettings::load(Some(commit.project_file()?), board);
+        let fitted = super::part_limits::fitted(board, &settings);
+        for (key, least, _) in &fitted {
+            writes.push((format!("{DESIGN_SETTINGS}.rules.{key}"), mm(i64::from(*least))));
+        }
+        commit.output(Value::Array(fitted.into_iter().map(|(.., row)| row).collect()));
     }
     commit.edit_project(|file| {
         for (path, value) in writes {

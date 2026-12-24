@@ -246,6 +246,16 @@ pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<
     Ok(found)
 }
 
+pub(super) fn nets(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
+    let mut pads: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for pin in pins(engine, names, query)? {
+        if let Some((_, Cell::Text(net))) = pin.row.into_iter().find(|(name, cell)| *name == "net" && *cell != Cell::Text(String::new())) {
+            *pads.entry(net).or_default() += 1;
+        }
+    }
+    Ok(pads.into_iter().map(|(net, pads)| Candidate { distance: None, uuid: Kiid::default(), part: None, net: None, row: vec![("net", Cell::Text(net)), ("pads", Cell::Count(pads))] }).collect())
+}
+
 pub(super) fn labels(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
     let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
     let filter = sch_filter(engine, names, query)?;
@@ -295,15 +305,16 @@ pub(super) fn sheets(engine: &Engine, names: &Names, _query: &Query) -> Result<V
             }
         }
         let file = schematic.screens[path.screen].file.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let id = path.path.0.last().copied().unwrap_or(screen.uuid);
         let row = vec![
             ("sheet", Cell::Text(names.sheet(sheet).to_owned())),
             ("page", Cell::Text(if path.page_number.is_empty() { path.virtual_page_number.to_string() } else { path.page_number.clone() })),
             ("file", Cell::Text(file)),
             ("parts", Cell::Count(parts)),
             ("labels", Cell::Count(labels)),
-            ("id", Cell::Text(screen.uuid.to_string())),
+            ("id", Cell::Text(id.to_string())),
         ];
-        found.push(Candidate { distance: None, uuid: screen.uuid, part: None, net: None, row });
+        found.push(Candidate { distance: None, uuid: id, part: None, net: None, row });
     }
     Ok(found)
 }
@@ -317,15 +328,14 @@ struct FieldRow<'a> {
     at: [f64; 2],
     layer: Option<PcbLayerId>,
     shown: bool,
+    size: f64,
+    angle: f64,
 }
 
 pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
     let design = engine.design();
-    let text_board = if query.kind == Some(super::find::Kind::Text) {
-        Some(design.board.as_ref().ok_or_else(AxError::no_board)?.1.as_ref())
-    } else {
-        None
-    };
+    let notes_only = query.kind == Some(super::find::Kind::Text);
+    let text_board = design.board.as_ref().filter(|_| notes_only).map(|(_, board)| board.as_ref());
     let layer = text_board.zip(query.layer.as_deref()).map(|(board, name)| super::names::layer(board, name)).transpose()?;
     if design.board.is_none() && design.schematic.is_none() {
         return Err(AxError::no_schematic());
@@ -352,6 +362,8 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             ("y", Cell::Number(held.at[1])),
             ("id", Cell::Text(held.uuid.to_string())),
             ("layer", held.layer.map_or(Cell::Empty, |layer| Cell::Text(layer.standard_name()))),
+            ("size", Cell::Number(held.size)),
+            ("angle", Cell::Number(held.angle)),
         ];
         found.push(Candidate { distance: None, uuid: held.uuid, part: None, net: None, row });
     };
@@ -367,14 +379,14 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             let sheet = names.sheet(sheet);
             for item in &schematic.screens[path.screen].screen.items {
                 match item {
-                    SchItem::Symbol(symbol) => {
+                    SchItem::Symbol(symbol) if !notes_only => {
                         let designator = designator_of(symbol, &path.path);
                         for field in &symbol.fields {
-                            push(FieldRow { uuid: symbol.uuid, reference: designator, field: &field.display_name(), text: &field.text.text, sheet, at: at(field.text.pos), layer: None, shown: field.text.visible });
+                            push(FieldRow { uuid: symbol.uuid, reference: designator, field: &field.display_name(), text: &field.text.text, sheet, at: at(field.text.pos), layer: None, shown: field.text.visible, size: sch_mm(i64::from(field.text.size.y)), angle: field.text.angle });
                         }
                     }
-                    SchItem::Text(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible }),
-                    SchItem::TextBox(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible }),
+                    SchItem::Text(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible, size: sch_mm(i64::from(note.text.size.y)), angle: note.text.angle }),
+                    SchItem::TextBox(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible, size: sch_mm(i64::from(note.text.size.y)), angle: note.text.angle }),
                     _ => {}
                 }
             }
@@ -391,7 +403,7 @@ fn board_fields(board: &Board, push: &mut impl FnMut(FieldRow)) {
         let (reference, sheet) = (footprint.reference(), footprint.sheetname.as_str());
         for field in &footprint.fields {
             let text = &field.text;
-            push(FieldRow { uuid: footprint.uuid, reference, field: &field.name(), text: &text.base.text, sheet, at: board_at(text.base.pos), layer: Some(text.layer), shown: text.base.visible });
+            push(FieldRow { uuid: footprint.uuid, reference, field: &field.name(), text: &text.base.text, sheet, at: board_at(text.base.pos), layer: Some(text.layer), shown: text.base.visible, size: mm(text.base.size.y.into()), angle: text.base.angle.degrees() });
         }
         for drawing in &footprint.drawings {
             board_text(drawing, reference, sheet, push);
@@ -407,10 +419,10 @@ fn board_at(pos: V2) -> [f64; 2] {
 }
 
 fn board_text(drawing: &Drawing, reference: &str, sheet: &str, push: &mut impl FnMut(FieldRow)) {
-    let (uuid, text, pos, layer, shown) = match drawing {
-        Drawing::Text(held) => (held.uuid, &held.base.text, held.base.pos, held.layer, held.base.visible),
-        Drawing::TextBox(held) => (held.uuid, &held.text.text, held.shape.start, held.layer, held.text.visible),
+    let (uuid, text, pos, layer) = match drawing {
+        Drawing::Text(held) => (held.uuid, &held.base, held.base.pos, held.layer),
+        Drawing::TextBox(held) => (held.uuid, &held.text, held.shape.start, held.layer),
         _ => return,
     };
-    push(FieldRow { uuid, reference, field: "text", text, sheet, at: board_at(pos), layer: Some(layer), shown });
+    push(FieldRow { uuid, reference, field: "text", text: &text.text, sheet, at: board_at(pos), layer: Some(layer), shown: text.visible, size: mm(text.size.y.into()), angle: text.angle.degrees() });
 }

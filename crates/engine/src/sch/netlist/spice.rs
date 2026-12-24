@@ -32,6 +32,7 @@ pub const OPTION_SAVE_ALL_DISSIPATIONS: u32 = 0x0100;
 pub const OPTION_CUR_SHEET_AS_ROOT: u32 = 0x0200;
 pub const OPTION_SIM_COMMAND: u32 = 0x0400;
 pub const OPTION_SAVE_ALL_EVENTS: u32 = 0x0800;
+pub const OPTION_ONLY_COMMAND: u32 = 0x1000;
 pub const OPTION_DEFAULT_FLAGS: u32 = OPTION_ADJUST_INCLUDE_PATHS
     | OPTION_ADJUST_PASSIVE_VALS
     | OPTION_SAVE_ALL_VOLTAGES
@@ -548,12 +549,34 @@ impl<'n, 'a> SpiceExporter<'n, 'a> {
                 let candidate = directive.to_uppercase();
                 SIM_COMMANDS.iter().any(|command| is_directive(&candidate, command))
             };
-            if !sim_command || options & OPTION_SIM_COMMAND != 0 {
+            if options & (OPTION_ONLY_COMMAND | OPTION_SIM_COMMAND) == OPTION_ONLY_COMMAND {
+                out.push_str(&without_analyses(directive));
+            } else if !sim_command || options & OPTION_SIM_COMMAND != 0 {
                 out.push_str(directive);
                 out.push('\n');
             }
         }
     }
+}
+
+fn without_analyses(directive: &str) -> String {
+    let mut in_control = false;
+    let mut dropped = false;
+    let mut kept = String::new();
+    for line in directive.lines() {
+        let upper = line.trim_start().to_uppercase();
+        if upper.starts_with(".CONTROL") {
+            in_control = true;
+        } else if upper.starts_with(".ENDC") {
+            in_control = false;
+        }
+        dropped = if upper.starts_with('+') { dropped } else { !in_control && SIM_COMMANDS.iter().any(|command| is_directive(&upper, command)) };
+        if !dropped {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
 }
 
 fn holds_directive(text: &str) -> bool {

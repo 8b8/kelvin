@@ -18,6 +18,9 @@ pub(super) fn literal_code(args: &Value) -> Option<String> {
     if args["save"] != true || args["preview"] == true || !args["expected_rules"].is_null() || !args["accept"].is_null() {
         return None;
     }
+    if let Some(lines) = args["dsl"].as_str().filter(|_| args["code"].is_null()) {
+        return kelvin_ax::do_tool::declared_classes(lines);
+    }
     let code = args["code"].as_str()?;
     declarable(&literal_patch(code)?).then(|| code.to_owned())
 }
@@ -171,7 +174,7 @@ mod tests {
     fn project(name: &str) -> PathBuf {
         let dir = crate::replay::scratch(name);
         std::fs::write(dir.join("t.kicad_pcb"), BOARD).unwrap();
-        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        std::fs::write(dir.join("t.kicad_pro"), r#"{"board":{"design_settings":{"rules":{"min_clearance":0.5}}}}"#).unwrap();
         dir
     }
 

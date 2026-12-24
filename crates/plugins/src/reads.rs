@@ -562,7 +562,11 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     let mut net_counts: HashMap<String, usize> = HashMap::new();
     for name in &board.nets {
         if !name.is_empty() {
-            *net_counts.entry(classes.effective_name(name).to_owned()).or_default() += 1;
+            let named = classes.effective_constituents(name);
+            let own = named.iter().filter(|class| class.as_str() != kelvin_engine::pcb::netclass::DEFAULT).count();
+            for class in named.into_iter().filter(|class| own == 0 || class != kelvin_engine::pcb::netclass::DEFAULT) {
+                *net_counts.entry(class).or_default() += 1;
+            }
         }
     }
     let mut class_rows: Vec<Value> = net_settings

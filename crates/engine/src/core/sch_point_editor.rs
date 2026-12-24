@@ -428,7 +428,7 @@ three", "start": [nm(20), nm(20)], "end": [nm(60), nm(40)], "size": 1_270_000 })
             _ => None,
         });
         let sheet = sheet.expect("the sheet is on the screen");
-        engine.apply_batch(&[call("sheet_pin.add", json!({ "sheet": sheet, "name": "P", "side": "right" }))]).unwrap();
+        engine.apply_batch(&[call("sheet_pin.add", json!({ "sheet": sheet, "name": "P", "side": "right", "offset": 254_000 }))]).unwrap();
         let pin = |engine: &Engine| {
             engine.design().screen(engine.design().documents()[0]).items.iter().find_map(|item| match item {
                 SchItem::Sheet(sheet) => Some((sheet.position, sheet.size, sheet.pins[0].text.pos)),

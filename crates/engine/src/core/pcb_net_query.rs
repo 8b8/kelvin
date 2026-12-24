@@ -59,6 +59,16 @@ pub(super) fn board_of(engine: &Engine) -> Result<(&Board, &ConnectivityData), C
     Ok((engine.design().open_board()?, engine.design().open_connectivity()?))
 }
 
+pub(super) fn named_net(board: &Board, name: &str) -> Option<i32> {
+    board.find_net_by_name(name).or_else(|| shown_net(&board.nets, name))
+}
+
+pub(super) fn shown_net(nets: &[String], name: &str) -> Option<i32> {
+    let mut shown = (1i32..).zip(nets.iter().skip(1)).filter(|(_, net)| crate::font::strings::unescape_string(net) == name);
+    let (code, _) = shown.next()?;
+    shown.next().is_none().then_some(code)
+}
+
 pub(super) fn missing_net(board: &Board, key: &str, name: &str) -> CommandError {
     let leaf = name.rsplit('/').next().unwrap_or(name);
     let matches = (1..board.net_count() as i32)
@@ -75,7 +85,7 @@ pub(super) fn missing_net(board: &Board, key: &str, name: &str) -> CommandError 
 }
 
 pub(super) fn net_code(board: &Board, name: &str) -> Result<i32, CommandError> {
-    board.find_net_by_name(name).ok_or_else(|| missing_net(board, "net", name))
+    named_net(board, name).ok_or_else(|| missing_net(board, "net", name))
 }
 
 fn kind_name(type_: i32) -> &'static str {
@@ -161,7 +171,7 @@ fn ratsnest(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         (Some(_), Some(_)) => return Err(CommandError::bad_argument("nets", "pass only one of net and nets")),
         (None, Some(names)) if names.is_empty() => return Err(CommandError::bad_argument("nets", "name at least one net or omit nets")),
         (None, Some(names)) => Some(names.iter().map(|name| {
-            board.find_net_by_name(name).ok_or_else(|| missing_net(board, "nets", name))
+            named_net(board, name).ok_or_else(|| missing_net(board, "nets", name))
         }).collect::<Result<BTreeSet<_>, _>>()?),
         (Some(name), None) => Some(BTreeSet::from([net_code(board, name)?])),
         _ => None,

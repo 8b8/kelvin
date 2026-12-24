@@ -6,6 +6,7 @@ pub(super) fn look<S>(state: &mut S, inner: super::Inner<S>, look: &Value, schem
     let mut request = match look {
         Value::String(focus) => json!({"size": 640, "focus": focus}),
         Value::Bool(true) => json!({"size": 640}),
+        Value::Number(size) => json!({"size": size}),
         _ => return,
     };
     if schematic && !look.as_str().is_some_and(|name| name.starts_with("pcb:")) {
@@ -19,6 +20,10 @@ pub(super) fn look<S>(state: &mut S, inner: super::Inner<S>, look: &Value, schem
         Ok(view) => reply["look_failed"] = Value::String(view.text),
         Err(message) => reply["look_failed"] = Value::String(message),
     }
+}
+
+pub(super) fn laid_out(reply: &Value) -> bool {
+    reply["result"]["board"]["placed"] == "auto" && reply["applied"] == true
 }
 
 fn part_ref(items: &str) -> Option<String> {
@@ -54,6 +59,14 @@ fn worse_rows<'a>(verified: &'a Map<String, Value>, name: &str) -> impl Iterator
     verified.get(name).and_then(|block| block["worse"].as_array()).into_iter().flatten()
 }
 
+pub(super) fn unstarted_board(report: &Value) -> Option<Value> {
+    let rules = report["rules"].as_array()?;
+    let count = |name: &str| rules.iter().filter(|row| row["rule"] == name).filter_map(|row| row["count"].as_u64()).sum::<u64>();
+    let missing = count("missing_footprint");
+    let only = rules.iter().all(|row| row["rule"] == "missing_footprint" || row["rule"] == "invalid_outline");
+    (only && missing > 0 && count("invalid_outline") > 0).then(|| json!(format!("the board has no outline yet, {missing} symbols are not on it")))
+}
+
 pub(super) fn compact(verified: &mut Map<String, Value>) {
     for field in ["revision", "library_checks", "rules_changed"] {
         if let Some(shared) = verified.get("drc").and_then(|drc| drc.get(field))
@@ -64,6 +77,12 @@ pub(super) fn compact(verified: &mut Map<String, Value>) {
                 verified.get_mut(name).and_then(Value::as_object_mut).expect("the check has this field").remove(field);
             }
             verified.insert(field.into(), shared);
+        }
+    }
+    for row in verified.get_mut("drc").and_then(|block| block.get_mut("worse")).and_then(Value::as_array_mut).into_iter().flatten() {
+        if row["rule"] == "missing_footprint" && row["more"].as_u64() > Some(NAMED_MISSING) {
+            row.as_object_mut().map(|row| row.remove("spots"));
+            row["means"] = json!("symbols that are not on the board yet");
         }
     }
     if !["drc", "erc"].iter().any(|name| worse_rows(verified, name).any(|row| rank(row) < PLAIN_WARNING)) {
@@ -87,6 +106,7 @@ const AREA_BLIND: [&str; 18] = [
     "diff_pair_gap_out_of_range", "diff_pair_uncoupled_length_too_long", "copper_sliver",
 ];
 const REPAIR_HINTS: usize = 3;
+const NAMED_MISSING: u64 = 3;
 const BUILT_ITEMS: u64 = 10;
 
 fn new_rows(verified: &Map<String, Value>) -> Vec<(bool, &Value)> {

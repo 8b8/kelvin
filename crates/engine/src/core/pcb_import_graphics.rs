@@ -41,6 +41,7 @@ pub(super) const IMPORT_GRAPHICS: CommandDef = CommandDef {
     args: &[
         ArgDef::new("file", ArgKind::Text, "The SVG or DXF file path; a relative name is relative to the project folder.").file(FileArg::Path).required(),
         ArgDef::new("layer", ArgKind::Text, "The layer for the graphics: a layer name of the board (or footprint), such as Dwgs.User.").required(),
+        ArgDef::new("source_layer", ArgKind::Text, "DXF only: import the shapes of this layer of the file alone. Omit for all layers."),
         ArgDef::new("scale", ArgKind::Number, "The import scale, positive.").default("1.0"),
         ArgDef::new("units", ArgKind::Text, "DXF only, for a file whose header gives no unit: Inches, Feet, Millimeters, Centimeter or Mils, matched without regard to case.").default("\"Inches\""),
         ArgDef::new("line_width", ArgKind::Number, "DXF only: the line width in millimetres for items that have none.").default("0.2"),
@@ -129,7 +130,7 @@ fn build(design: &Design, args: &Args) -> Result<Imported, CommandError> {
         importer.import_offset_mm = V2D::new(x as f64 / scale * iu_to_mm, y as f64 / scale * iu_to_mm);
     }
     if dxf {
-        import_gfx::import_dxf(&data, scale, &mut importer, unit);
+        import_gfx::import_dxf(&data, scale, &mut importer, unit, args.opt_text("source_layer"));
     } else {
         import_gfx::import_svg(&data, scale, &mut importer);
     }

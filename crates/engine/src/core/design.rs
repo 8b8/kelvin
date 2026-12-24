@@ -434,7 +434,7 @@ impl Design {
             }
             DocId::Board => Box::new(self.board_items().map(|(slot, item)| (slot, item.uuid()))),
             DocId::DrawingSheet => Box::new(std::iter::empty()),
-            DocId::Footprint(_) => Box::new(std::iter::once((FOOTPRINT_SLOT, self.footprint(doc).uuid))),
+            DocId::Footprint(_) => Box::new(self.library_footprint(doc).footprint.iter().map(|footprint| (FOOTPRINT_SLOT, footprint.uuid))),
             DocId::SymbolLib(_) => Box::new(std::iter::empty()),
         }
     }

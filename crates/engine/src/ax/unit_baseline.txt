@@ -29,6 +29,7 @@ Nm board.add_via at diameter drill
 Nm board.add_zone points
 Nm board.add_zone_cutout points
 Nm board.add_zone_similar points
+Nm board.arrange gap
 Nm board.autoroute skew via_cost
 Nm board.autoroute_selected at
 Nm board.cleanup_graphics tolerance

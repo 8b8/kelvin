@@ -940,6 +940,7 @@ interface KelvinQueryResults {
   "board_item.vertices": { vertices: KelvinXY[] };
   "board_stackup.report": { report: string };
   "pcb.courtyard_conflicts": KelvinCourtyardReply;
+  "board.paste": { foil_mm: number; pads: { pads: string; copper_mm: string; coverage: number; openings: number; largest_mm2: number; area_ratio: number | null; side?: "front" | "back" }[]; too_small: string[]; off_pad?: number };
   "zone.auto_assigned_priorities": { changed: boolean; priorities: Record<string, number> };
   "tuning_profile.calculate": KelvinTuningCalculateReply;
   "calc.regulator": KelvinRegulatorReply;

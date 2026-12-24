@@ -487,7 +487,8 @@ pub(crate) fn find_project(dir: &Path) -> Result<PathBuf, AxError> {
     Err(AxError::new(Fault::NoDesign, None, "this folder holds no .kicad_pro, .kicad_pcb or .kicad_sch file", "run in a project folder, or pass --project PATH"))
 }
 
-pub const EARLIER_SKILL_OPENINGS: [&str; 8] = [
+pub const EARLIER_SKILL_OPENINGS: [&str; 9] = [
+    "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nUse the exact names in the client.",
     "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nUse the tool names your client lists, including any prefix such as `mcp__kelvin__search`.",
     "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nIn a single-project folder use `do {path:\".\",code}`.",
     "---\nname: kelvin\ndescription: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.\n---\n\n# Kelvin\n\nStart with one MCP `do` call.",
@@ -500,31 +501,24 @@ pub const EARLIER_SKILL_OPENINGS: [&str; 8] = [
 
 const START: &str = r##"---
 name: kelvin
-description: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs with Kelvin.
+description: Use when reading or editing KiCad designs and libraries, checking Gerbers and drills, simulating SPICE files or routing PCBs from a shell, with no kelvin MCP tools connected. When the kelvin tool do is connected, call it directly instead. It documents itself.
 ---
 
 # Kelvin
 
-Use the exact names in the client. In Claude Code these can be `mcp__kelvin__do` and `mcp__kelvin__search`. Pass arguments directly. For a worked design example send `{"query":"guide:design"}` to that search tool. The links below open the same examples.
+If the kelvin tool `do` is connected, call it now with `{path:"board.kicad_pro",code,save:true}`. Its `code` argument lists the script API, so you need nothing below.
 
-Start with `do` in a single-project folder. Pass `{path:".",code:"return kelvin.summary()"}` or supply the task code directly. To create here use `path:"name.kicad_pro",create:true`. Omit path once open or attached. Batch reads and edits in one JS body. Return objects. Throw to roll back design edits.
+Without it, run the same script from a shell. `kelvin do --help` prints the script API. `kelvin do . 'return kelvin.summary()'` reads the project in this folder. `kelvin do . - --save` takes the script from standard input and saves it through the checks. `kelvin ax search NAME` explains one name. Do the whole job in one script.
 
-| Task | First call | Guide |
-|---|---|---|
-| Design | `return kelvin.build({parts,nets,board:{place:"auto",size_mm:[w,h]},finish:true})` places, routes and tidies. Use `kelvin.lib.resolve` for pins and pads. | [Design](kelvin-design.md) |
-| Setup | On a clean standalone project, `do {path:".",setup:{title_block:{revision:"B"},constraints:{min_track_width_mm:0.1}},save:true}`. Merge by exact name. Check `guide:settings` before replacing lists. | [Settings](kelvin-settings.md) |
-| Library | `return kelvin.lib.create({library:"Local",register:true,brief:true,name,pins})` writes a linked pair now. Give pad sizes and positions or a package. Use preview to check first. | [Parts](kelvin-parts.md) |
-| Edit | `kelvin.apply("item.move",{ids:["R1"],dx:mm(1)})`. Board commands take nm, find and measure take mm. | [Edits](kelvin-edits.md) |
-| Route | `kelvin.apply("board.autoroute",{max_seconds:60,retry:true})`. Check opens and stopped status. Resume untried work with `continue_id`. | [Routing](kelvin-routing.md) |
-| Review | `return kelvin.inspect({refill:true,layout:true})` checks DRC, parity and ERC with placements and pad nets. Read fill coverage. | [Review](kelvin-review.md) |
-| Fabrication | `kelvin fab check . fab --json` or `return kelvin.fab.check({folder:"fab"})`. Add `--bare-board` only when paste is intentionally absent. To export, add `deliver:{folder:"fab"}` to a save. | [Delivery](kelvin-delivery.md) |
-| SPICE file | `kelvin sim netlist circuit.cir --signal 'V(out)' --json` gives peaks and AC bands. Add `--cross` with a threshold for crossings. Check `ok`. | [Simulation](kelvin-simulation.md) |
+Read a guide only when the script API leaves a question open:
 
-**Save.** Add `save:true` for edits. Only `persisted:true` means saved. Fix a held draft in place. Review each change in `rule_diff` before `do {save:true,expected_rules:rule_id}`. Never discard to retry. For a pending job use `do {job:"j1",wait:120}`. [Recovery](kelvin-recovery.md)
-
-**Read.** Try `kelvin.summary("U1")`, `kelvin.find({kind:"part",ref:"R*"})` or `kelvin.connections({ref:["U1","J*"],max_ends:8})`. Add `look:"pcb:U1"` or `look:"sch:U1"` for a crop. Previews roll back before rendering. Reuse a result with `do {job:"r1",select:"/drc/rules"}` or `do {snapshot:"r1",code:"return params.snapshot.drc.rules"}`. [Results](kelvin-results.md)
-
-**Lookup.** Batch names with `{query:"kelvin.footprints; type:Footprint; board.patch_fields"}`. Without MCP run `kelvin ax search NAME`. Preview with `kelvin do . 'return kelvin.summary()'` or pipe code to `kelvin do . -`. Add `--save` for a checked save. [Shell](kelvin-shell.md)
+| Guide | Shell command |
+|---|---|
+| [Design](kelvin-design.md), [Parts](kelvin-parts.md), [Edits](kelvin-edits.md), [Settings](kelvin-settings.md), [Routing](kelvin-routing.md) | `kelvin do` |
+| [Review](kelvin-review.md), [Results](kelvin-results.md), [Recovery](kelvin-recovery.md) | `kelvin do` |
+| [Delivery](kelvin-delivery.md) | `kelvin fab check . fab --json` checks Gerbers and drills against the board |
+| [Simulation](kelvin-simulation.md) | `kelvin sim netlist circuit.cir --signal 'V(out)' --json` gives peaks and AC bands |
+| [Shell](kelvin-shell.md) | every command |
 "##;
 
 const RECIPES: &str = r##"# Kelvin workflows
@@ -679,7 +673,7 @@ kelvin.apply("constraints.set", {min_track_mm: 0.2});
 return kelvin.rules().min_track_mm;
 ```
 
-Change only the values asked for. With `save: true` a rule change is held as `rules_changed`. Check every path, before and after value in `rule_diff`; if all match, send `do {save: true, expected_rules: "rules-…"}` with the returned `rule_id` in the same session. If the list repeats, read `rule_diff_unchanged.read`. Stop if a change is unclear. Never relax a rule to clear a violation.
+Change only the values asked for. With `save: true` a change that only makes rules stricter saves; any other is held as `rules_changed`. Check every path, before and after value in `rule_diff`; if all match, send `do {save: true, expected_rules: "rules-…"}` with the returned `rule_id` in the same session. If the list repeats, read `rule_diff_unchanged.read`. Stop if a change is unclear. Never relax a rule to clear a violation.
 
 Standalone and clean: `do {setup:{board_stackup:{preset:"jlcpcb-4-7628"},net_classes:{classes:[{name:"Bus"}]},impedance_targets:[{netclass:"Bus",ohms:50}]},save:true}`. A replacement list still needs review. Read the widths and warnings in `impedance_report`; a plane the solver assumed still needs a pour. Search `board_stackup.apply_preset` for stacks.
 
@@ -871,6 +865,15 @@ pub(super) fn guide(query: &str, out: Out) -> Option<Result<Reply, AxError>> {
         Format::Toon => page,
         Format::Json => json!({"topic":topic,"guide":page}).to_string(),
     })))
+}
+
+pub(super) fn guides_within(query: &str, out: Out) -> Option<(String, String)> {
+    if out.format != Format::Toon {
+        return None;
+    }
+    let (pages, rest): (Vec<&str>, Vec<&str>) = query.split([';', ',', '\n']).map(str::trim).filter(|clause| !clause.is_empty()).partition(|clause| clause.to_ascii_lowercase().starts_with("guide:"));
+    let pages: Vec<String> = pages.into_iter().filter_map(|page| guide(page, out)?.ok()).map(|reply| reply.text).collect();
+    (!pages.is_empty() && !rest.is_empty()).then(|| (pages.join("\n"), rest.join("; ")))
 }
 
 pub(super) fn topics(workflows: &str) -> std::collections::BTreeMap<&'static str, String> {

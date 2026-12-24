@@ -845,6 +845,13 @@ pub(super) fn diff(design: &Design, project: Option<(&str, &ProjectFile)>, picke
     if pickers.iter().any(|picker| matches!(picker, Picker::BoardSettings { .. })) {
         diff.modified.push(ItemChange { document: design.name(DocId::Board), id: "setup".to_string(), kind: "settings" });
     }
+    let first_nets = pickers.iter().find_map(|picker| match picker {
+        Picker::Nets { other } => Some(other),
+        _ => None,
+    });
+    if first_nets.is_some_and(|before| before.iter().zip(design.nets()).any(|(before, now)| before != now)) {
+        diff.modified.push(ItemChange { document: design.name(DocId::Board), id: "nets".to_string(), kind: "settings" });
+    }
     for picker in pickers {
         let (doc, id) = match picker {
             Picker::BoardVariants { .. } => (DocId::Board, "variants"),
