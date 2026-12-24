@@ -258,3 +258,5 @@ Windows StickHub, 2880 × 1800, 240 frames per run, alternating original and cur
 ## Round 8
 
 Merged 024-tokens 6d5ab92a46 into 024-studio. Git merged cleanly. Core stays at 1,000 lines. On kelvin-3 the merged workspace passed cargo check --locked --workspace --all-targets and all four focused render tests. The existing xtask executable reported zero problems for comments, file-size, dead-pub, test-bar, dup-fn and swallow. The query shader validated. A rebuild of the gates, AX and viewer tests continues. No round eight changes in this merge.
+
+Round seven merge for the orchestrator is 276215b2e521aec952126779303fa7211f8d4b56. Further camera work will follow separately. Round eight development boards are RP2040 Base, RoyalBlue54L Feather and [Glasgow C3](https://github.com/GlasgowEmbedded/glasgow/tree/dea426cd629db21d567ed5848f4a2f2320ba2c26/hardware/boards/glasgow/revC3) under [0BSD](https://github.com/GlasgowEmbedded/glasgow/blob/dea426cd629db21d567ed5848f4a2f2320ba2c26/docs/manual/src/license.rst). U30 is the 121-ball FPGA on the Glasgow. Evidence stays in ~/kelvin-build/studio/{shots,blind}/round8.
