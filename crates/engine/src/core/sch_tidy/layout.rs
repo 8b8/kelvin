@@ -763,7 +763,7 @@ pub(super) fn beside(parts: &[Part], nets: &[Net], around: &Surroundings) -> Opt
         }
         drawn.name_groups();
         tries += 1;
-        if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+        if tries > 8 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
             return Some(drawn.drawing());
         }
         labelled.extend(drawn.crowded.iter().copied());
@@ -844,7 +844,7 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
                 }
                 drawn.name_groups();
                 tries += 1;
-                if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+                if tries > 8 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
                     return (members, drawn);
                 }
                 labelled.extend(drawn.crowded.iter().copied());
