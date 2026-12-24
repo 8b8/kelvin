@@ -690,7 +690,7 @@ pub fn poll(s: &mut State) -> bool {
     if ended.is_some() || answered {
         let running = bar.running.take().expect("a run is running");
         let like = bar.agent().map(|agent| agent.like);
-        let failed = running.failed.clone();
+        let failed = running.failed.clone().map(|said| run::logged_cause(said, ended.as_ref().and_then(|(_, last_error)| last_error.as_deref())));
         if let Some(turn) = bar.turn() {
             turn.outcome = match (&ended, turn.reply.is_empty()) {
                 _ if failed.is_some() => Outcome::Failed(failed.unwrap_or_default()),

@@ -1,5 +1,6 @@
 mod datasheet;
 mod opencode;
+mod local_tmp;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -116,7 +117,7 @@ fn app_agents_launch_without_the_legacy_surface() {
     assert!(droid_config["mcpServers"]["kelvin"]["env"].get("KELVIN_MCP_TOOLS").is_none(), "Droid gets the default surface too: {}", droid.files[0].1);
     let opencode = agent(Like::OpenCode).launch(&ask(Some("ses_1")), vars());
     assert_eq!(opencode.program, Path::new("/k/kelvin"), "OpenCode is only ever started through Kelvin's check");
-    assert_eq!(opencode.args, [kelvin_ax::opencode::RUN, "/bin/x", "4000", "0", "9-1", "--", "run", "--format", "json", "--title", "Kelvin", "-s", "ses_1"]);
+    assert_eq!(opencode.args, [kelvin_ax::opencode::RUN, "/bin/x", "4000", "0", "9-1", "--", "run", "--format", "json", "--title", "Kelvin", "--print-logs", "--log-level", "ERROR", "-s", "ses_1"]);
     assert!(opencode.stdin == "-5V rail: move U1" && !opencode.args.iter().any(|arg| arg.contains("-5V") || arg.contains("t0ken")), "{:?}", opencode.args);
     assert!(!opencode.env.iter().any(|(key, _)| key == "CANARY_SECRET" || key == "AWS_SECRET_ACCESS_KEY"), "{:?}", opencode.env);
     assert!(agents::BRIEF.chars().count() <= 300, "the brief stays short: {} characters", agents::BRIEF.chars().count());

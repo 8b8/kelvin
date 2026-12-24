@@ -79,6 +79,14 @@ pub fn read_line(line: &str) -> Vec<Said> {
     said
 }
 
+pub fn logged_cause(said: String, last_error: Option<&str>) -> String {
+    let logged = last_error.filter(|_| said.starts_with("Unexpected server error")).and_then(|line| line.split_once("error=\"")?.1.split('"').next()?.split_once(": "));
+    match logged {
+        Some((name, message)) => opencode_error(name, message),
+        None => said,
+    }
+}
+
 fn opencode_error(name: &str, message: &str) -> String {
     let message = message.trim();
     let known = |words: &[&str]| words.iter().any(|word| message.contains(word));
@@ -88,8 +96,8 @@ fn opencode_error(name: &str, message: &str) -> String {
         "Start your model server, then try again."
     } else if known(&["does not support tools"]) {
         "Choose a model that can use tools."
-    } else if known(&["Model not found", "ProviderModelNotFound"]) || name == "ProviderModelNotFoundError" {
-        "Choose another model in the model menu."
+    } else if name == "ProviderModelNotFoundError" || known(&["Model not found"]) {
+        "Choose another model in the model menu, or sign in with `opencode auth login`."
     } else {
         return message.to_owned();
     };

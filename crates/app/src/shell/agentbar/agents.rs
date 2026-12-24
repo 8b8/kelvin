@@ -344,7 +344,7 @@ impl Agent {
                 args
             }
             Like::OpenCode => {
-                let mut rest = words(&["run", "--format", "json", "--title", "Kelvin"]);
+                let mut rest = words(&["run", "--format", "json", "--title", "Kelvin", "--print-logs", "--log-level", "ERROR"]);
                 ask.choice.append(self.like, &mut rest);
                 if let Some(session) = session {
                     rest.extend(words(&["-s", session]));
