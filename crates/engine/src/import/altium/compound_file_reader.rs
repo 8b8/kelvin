@@ -162,6 +162,9 @@ impl CompoundFileReader {
         if entry.size < offset as u64 || entry.size - (offset as u64) < len as u64 {
             return Err(CfbError::InvalidArgument);
         }
+        if len > self.buffer.len() {
+            return Err(CfbError::FileCorrupted);
+        }
         let mut out = Vec::with_capacity(len);
         if entry.size < u64::from(self.hdr.mini_stream_cutoff_size) {
             self.read_mini_stream(entry.start_sector_location as usize, offset, len, &mut out)?;

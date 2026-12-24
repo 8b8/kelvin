@@ -278,7 +278,7 @@ pub fn plotted(board: &Board, path: &Path) -> Result<Layers, FabError> {
         }
         let bytes = fs::read(&file).map_err(|error| FabError::Io(file.clone(), error))?;
         let function = file_function(&String::from_utf8_lossy(&bytes)).to_string();
-        let image = read_gerber(&bytes);
+        let image = read_gerber(&bytes).map_err(|error| FabError::Io(file.clone(), std::io::Error::other(error)))?;
         let slot = match function.as_str() {
             "Profile,NP" => {
                 let bounds = image.scene().bounds();

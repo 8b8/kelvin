@@ -248,7 +248,10 @@ impl Parser {
                     _ => {}
                 },
                 "USERGRID" => iss.f64(&mut self.parameters.user_grid),
-                "MAXIMUMLAYER" => iss.i32(&mut self.parameters.layer_count),
+                "MAXIMUMLAYER" => {
+                    self.parameters.layer_count_text = line.split_whitespace().nth(1).unwrap_or_default().to_owned();
+                    iss.i32(&mut self.parameters.layer_count);
+                }
                 "ORIGIN" => {
                     iss.f64(&mut self.parameters.origin.x);
                     iss.f64(&mut self.parameters.origin.y);

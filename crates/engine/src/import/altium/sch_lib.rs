@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 use std::path::Path;
 
+use crate::claimed;
 use crate::io_error::IoError;
 use miniz_oxide::inflate::decompress_to_vec_zlib;
 
@@ -16,7 +17,7 @@ use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::LibSymbol;
 
 use super::binary_parser::{AltiumBinaryParser, AltiumCompoundFile};
-use super::parser_sch::{read_record, record, AschSymbol};
+use super::parser_sch::{check_counts, read_record, record, AschOwner, AschSymbol};
 use super::parser_utils::altium_to_kicad_lib_id;
 use super::props_utils::{read_int, read_string, wx_atoi, Props};
 use super::sch_helpers::{fixup_draw_items, fixup_symbol_pin_name_numbers};
@@ -25,6 +26,21 @@ use super::sch_records::{sch_lib_id, set_lib_description};
 
 const LIBRARY_HEADER: &str = "Protel for Windows - Schematic Library Editor Binary File Version 5.0";
 const OUT_OF_RANGE: &str = "ALTIUM_BINARY_READER: out of range";
+
+const DRAWN: [i32; 12] = [
+    record::LABEL,
+    record::BEZIER,
+    record::POLYLINE,
+    record::POLYGON,
+    record::ELLIPSE,
+    record::PIECHART,
+    record::ROUND_RECTANGLE,
+    record::ELLIPTICAL_ARC,
+    record::ARC,
+    record::LINE,
+    record::RECTANGLE,
+    record::TEXT_FRAME,
+];
 
 fn io_error(message: &str) -> IoError {
     IoError::new(message.to_string())
@@ -163,6 +179,7 @@ impl SchLoader<'_> {
                 continue;
             }
             if font_sizes.len() < index {
+                claimed::check("The number of font sizes", index as u64, size_of::<i32>(), 0)?;
                 font_sizes.resize(index, 0);
             }
             font_sizes[index - 1] = mils_to_iu(f64::from((f64::from(wx_atoi(value)) * 72.0 / 10.0) as i32));
@@ -282,6 +299,7 @@ impl SchLoader<'_> {
                 if read_int(&properties, "RECORD", 0) != record::COMPONENT {
                     return Err(io_error("LibSymbol does not start with COMPONENT record"));
                 }
+                check_counts(&properties)?;
                 self.parse_lib_component(&properties)
             };
 
@@ -301,7 +319,11 @@ impl SchLoader<'_> {
                 if properties.is_empty() {
                     continue;
                 }
+                check_counts(&properties)?;
                 let record_id = read_record(&properties);
+                if symbols.is_empty() && DRAWN.contains(&record_id) && self.should_put_item_on_sheet(AschOwner::new(&properties).ownerindex) {
+                    return Err(IoError::new(format!("The component {name} has no display mode, but it has graphics")));
+                }
                 match record_id {
                     record::PIN => {
                         self.parse_pin(&properties, &mut symbols);

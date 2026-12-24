@@ -169,10 +169,11 @@ impl SchLoader<'_> {
 
     pub fn parse_polygon(&mut self, props: &Props, symbols: &mut [LibSymbol]) {
         let elem = AschPolygon::new(props);
+        let Some(&first) = elem.points.first() else { return };
         if self.on_sheet(symbols, elem.owner.ownerindex) {
             let offset = self.sheet_offset;
             let mut shape = poly(elem.points.iter().map(|&point| point + offset).collect());
-            shape.points.push(elem.points[0] + offset);
+            shape.points.push(first + offset);
             set_sch_shape_line(&elem.border, &mut shape);
             set_sch_shape_fill_and_color(&elem.fill, &mut shape);
             self.append(SchItem::Shape(shape));
@@ -181,7 +182,7 @@ impl SchLoader<'_> {
 
         let Some(target) = self.shape_target(symbols, &elem.owner, "Polygon") else { return };
         let mut points: Vec<V2> = elem.points.iter().map(|&point| self.lib_position(&target, point)).collect();
-        points.push(self.lib_position(&target, elem.points[0]));
+        points.push(self.lib_position(&target, first));
         let mut line = poly(points);
         set_lib_shape_line(&elem.border, &mut line, record::POLYGON);
         set_lib_shape_fill_and_color(&elem.fill, &mut line, record::POLYGON, elem.border.color);
@@ -336,7 +337,7 @@ impl SchLoader<'_> {
             }
             if fill_kind != FillType::None {
                 let mut points = poly_points.clone();
-                points.push(poly_points[0]);
+                points.extend(poly_points.first());
                 let mut shape = poly(points);
                 shape.fill.color = color_of(fill_color);
                 shape.fill.kind = fill_kind;
@@ -358,7 +359,7 @@ impl SchLoader<'_> {
         }
         if elem.fill.is_solid {
             let mut points = poly_points.clone();
-            points.push(poly_points[0]);
+            points.extend(poly_points.first());
             let mut line = poly(points);
             line.stroke.width = -1;
             set_lib_shape_fill_and_color(&elem.fill, &mut line, record::ELLIPSE, elem.border.color);

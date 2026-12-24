@@ -1,4 +1,5 @@
 
+use crate::claimed;
 use crate::io_error::IoError;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Data {
@@ -103,6 +104,7 @@ pub fn read_raw(bytes: &[u8]) -> Result<Vec<RawPlot>, IoError> {
             }
             line = reader.line();
         }
+        claimed::check("The number of points", (points as u64).saturating_mul(variables.len() as u64), size_of::<f64>(), bytes.len())?;
         let mut data: Vec<Data> = variables
             .iter()
             .map(|_| if complex { Data::Complex(Vec::with_capacity(points)) } else { Data::Real(Vec::with_capacity(points)) })

@@ -1756,6 +1756,30 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 
 ## Lane 024-rust-io (0.2.4)
 
+### A size in a damaged file that the file cannot hold is a load error
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `pcbnew/pcb_io/pads/pads_parser.cpp` and `pads_parser.h:103` (`MAXIMUMLAYER`, 250 layers at most), `thirdparty/compoundfilereader/compoundfilereader.h` (`ReadFile`), `eeschema/sch_io/altium/altium_parser_sch.cpp` (`LOCATIONCOUNT`, `DISPLAYMODECOUNT`), `eeschema/sch_io/altium/sch_io_altium.cpp` (font sizes), `eeschema/sch_io/kicad_legacy/sch_io_kicad_legacy_lib_cache.cpp` (`loadPolyLine`), `pcbnew/pcb_io/kicad_legacy/pcb_io_kicad_legacy.cpp` (nets), `thirdparty/dxflib_qcad/dl_dxf.cpp` (vertices, knots, control and fit points), `gerbview/excellon_read_drill_file.cpp` and `gerbview/rs274_read_XY_and_IJ_coordinates.cpp` (repeats), `eeschema/sim` raw files, and the image readers
+- KiCad does: reserves or repeats as often as the file says. A damaged count such as 99999999999 takes all memory and ends the program.
+- Kelvin does: `claimed::check` (`crates/engine/src/claimed.rs`) compares the count with the bytes that the file has. It always accepts up to 16 MiB of items, so a file with a count that is only a little wrong loads as in KiCad. A larger count is an error that names the count. PADS refuses more than 250 layers, and names the file and the value. An Altium stream that is longer than its file is a damaged file. A drill or Gerber repeat stops at 8 million items.
+- Why: an allocation that fails ends Kelvin and loses the unsaved work in every open document.
+- Test: none; the damaged files and the crash runs over the importers in `docs/progress/024-rust-io.md` show it.
+- Outputs: none for a file that KiCad loads within these limits. For any other file there is an error in place of an output.
+- Decided: the orchestrator, 2026-12-24.
+
+### An Altium library symbol without a display mode is a load error when it has graphics
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `eeschema/sch_io/altium/sch_io_altium.cpp` (`ParseLibFile`, `ParseLabel` and the other shape functions, `ParsePolygon` with `polyPoints[0]`)
+- KiCad does: puts the graphics on the sheet when the symbol list is empty. A library has no sheet, so KiCad reads a null pointer. A polygon without points reads past an empty list.
+- Kelvin does: `parse_lib_file` (`crates/engine/src/import/altium/sch_lib.rs`) returns an error that names the component. A polygon without points is left out.
+- Why: the import of a damaged library ended Kelvin.
+- Test: none; the damaged files and the crash runs over the importers in `docs/progress/024-rust-io.md` show it.
+- Outputs: none, because KiCad ends without one.
+- Decided: the orchestrator, 2026-12-24.
+
 ### A DXF spline whose knots nearly touch ends with an error
 
 - Lane: 024-rust-io

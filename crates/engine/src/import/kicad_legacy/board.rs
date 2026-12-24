@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use crate::claimed;
 use crate::io_error::IoError;
 use crate::drawing_sheet::{PageInfo, PageSizeType, TitleBlock};
 use crate::geom::V2;
@@ -366,11 +367,11 @@ impl LegacyBoard {
                 let (_, end) = self.biu_parse(&line, end)?;
                 self.biu_parse(&line, end)?;
             } else if line.testline("Nnets") {
-                let count = line.int_parse(5).0;
-                self.net_codes.resize(count.max(0) as usize, 0);
+                let count = claimed::check_i32("The number of nets", line.int_parse(5).0, size_of::<i32>(), 0)?;
+                self.net_codes.resize(count, 0);
             } else if line.testline("Nn") {
-                let count = line.int_parse(2).0;
-                self.net_codes.resize(count.max(0) as usize, 0);
+                let count = claimed::check_i32("The number of nets", line.int_parse(2).0, size_of::<i32>(), 0)?;
+                self.net_codes.resize(count, 0);
             } else if line.testline("$EndGENERAL") {
                 return Ok(());
             }
@@ -612,6 +613,7 @@ impl LegacyBoard {
                         }
                     };
                     if self.net_codes.len() as i64 <= i64::from(net_code) {
+                        claimed::check_i32("A net number", net_code, size_of::<i32>(), 0)?;
                         self.net_codes.resize(net_code as usize + 1, 0);
                     }
                     self.net_codes[net_code as usize] = new_code;

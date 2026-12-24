@@ -1,7 +1,9 @@
 // Port of wxImage's PNG handler (libpng 1.6) for plotted bitmaps: reading.
 
 use super::plotter::{BitmapType, ImageResolution, PlotImage};
+use crate::claimed;
 
+pub const DEFLATE_RATIO: usize = 1032;
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,7 +24,7 @@ struct Header {
 
 fn unfiltered_rows(idat: &[u8], stride: usize, bpp: usize, height: usize) -> Result<Vec<u8>, PngError> {
     let raw = miniz_oxide::inflate::decompress_to_vec_zlib(idat).map_err(|_| PngError::Inflate)?;
-    if raw.len() < (stride + 1) * height {
+    if (stride + 1).checked_mul(height).is_none_or(|size| raw.len() < size) {
         return Err(PngError::Truncated);
     }
     let mut rows = Vec::with_capacity(stride * height);
@@ -56,7 +58,8 @@ fn deinterlaced_rows(data: &[u8], size: usize) -> Result<Vec<u8>, PngError> {
     let mut decoder = ::png::Decoder::new(std::io::Cursor::new(data));
     decoder.set_transformations(::png::Transformations::IDENTITY);
     let mut reader = decoder.read_info().map_err(|_| PngError::Inflate)?;
-    let mut rows = vec![0; reader.output_buffer_size().ok_or(PngError::Truncated)?];
+    let claimed = reader.output_buffer_size().ok_or(PngError::Truncated)?;
+    let mut rows = vec![0; claimed::check("The image size", claimed as u64, 1, data.len().saturating_mul(DEFLATE_RATIO)).map_err(|_| PngError::Truncated)?];
     reader.next_frame(&mut rows).map_err(|_| PngError::Inflate)?;
     if rows.len() == size { Ok(rows) } else { Err(PngError::Truncated) }
 }

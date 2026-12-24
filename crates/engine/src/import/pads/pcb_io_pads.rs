@@ -32,6 +32,7 @@ use super::unit_converter::{PadsUnitConverter, PadsUnitType, BASIC_TO_NM, INCHES
 const PADS_PCB_TEXT_HEIGHT_SCALE: f64 = 0.69;
 const PADS_PCB_TEXT_WIDTH_SCALE: f64 = 0.64;
 const PADS_TEXT_ANCHOR_OFFSET_NM: i32 = 350000;
+const MAXIMUM_LAYERS: i32 = 250;
 const PCB_IMPORT_MIN_OBJECT_SIZE_NM: i32 = 1000;
 
 pub(super) struct PadsLayerInfo {
@@ -72,6 +73,11 @@ pub fn load_board(path: &Path, log: &mut WxLog) -> Result<Board, IoError> {
         log.report(message, *severity);
     }
     result.map_err(|error| IoError::new(format!("Error parsing PADS file: {error}")))?;
+
+    if parser.parameters.layer_count > MAXIMUM_LAYERS {
+        let layers = &parser.parameters.layer_count_text;
+        return Err(IoError::new(format!("Error parsing PADS file: {}: MAXIMUMLAYER is {layers}, but the format has at most {MAXIMUM_LAYERS} layers", path.display())));
+    }
 
     let mut io = PcbIoPads {
         board: Board::default(),

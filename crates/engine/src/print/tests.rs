@@ -204,7 +204,7 @@ mod gerbview {
     const DOT: &str = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,2.0*%\nD10*\nX50000Y50000D03*\nM02*\n";
 
     fn images() -> (GerberImage, GerberImage, GerberImage) {
-        (read_gerber(TRACE.as_bytes()), read_gerber(DOT.as_bytes()), read_gerber(DOT.as_bytes()))
+        (read_gerber(TRACE.as_bytes()).unwrap(), read_gerber(DOT.as_bytes()).unwrap(), read_gerber(DOT.as_bytes()).unwrap())
     }
 
     #[test]

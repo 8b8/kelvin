@@ -80,7 +80,7 @@ pub fn read(files: &[(String, Vec<u8>)]) -> Vec<Produced> {
             let text = String::from_utf8_lossy(bytes);
             let drill = text.starts_with("M48");
             let function = if drill { Function::Drill } else { classify(file_function(&text)) };
-            let image = if drill { read_excellon(bytes, ExcellonDefaults::default()) } else { read_gerber(bytes) };
+            let image = if drill { read_excellon(bytes, ExcellonDefaults::default()) } else { read_gerber(bytes) }.expect("Kelvin wrote this file");
             Produced { name: name.clone(), function, image }
         })
         .collect()
@@ -375,7 +375,7 @@ mod tests {
     fn an_outline_with_a_cutout_fills_only_the_ring() {
         let square = |from: i32, to: i32| format!("X{from}Y{from}D02*\nX{to}Y{from}D01*\nX{to}Y{to}D01*\nX{from}Y{to}D01*\nX{from}Y{from}D01*\n");
         let text = format!("%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.050000*%\nD10*\nG01*\n{}{}M02*\n", square(0, 30_000_000), square(10_000_000, 20_000_000));
-        let image = read_gerber(text.as_bytes());
+        let image = read_gerber(text.as_bytes()).unwrap();
         let view = view_for(&image.scene().bounds(), 90, 90);
         let area = board_area(&image, &view).unwrap();
         assert_eq!(area[45 * 90 + 45], 0);

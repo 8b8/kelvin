@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use super::image::{DrawItem, GerberImage};
-use super::raster::Geo;
+use super::raster::{Bounds, Geo};
 use crate::geom::V2;
 use crate::geom::convert_basic_shapes_to_polygon::{transform_circle_to_polygon, transform_oval_to_polygon, transform_ring_to_polygon};
 use crate::geom::rtree::RTree;
@@ -13,6 +13,15 @@ const MAX_ERROR: i32 = 1000;
 
 pub(super) fn nm(point: [f64; 2]) -> V2 {
     V2::new((point[0] * NM_PER_GERBER_UNIT).round() as i32, (point[1] * NM_PER_GERBER_UNIT).round() as i32)
+}
+
+pub(super) fn fits_a_board(geo: &Geo) -> bool {
+    const LIMIT: f64 = i32::MAX as f64 / NM_PER_GERBER_UNIT;
+    let bounds = match geo {
+        Geo::Arc { c, r, start, sweep, half_width } => Bounds::of_points(&arc_points(*c, *r, *start, *sweep, f64::from(MAX_ERROR) / NM_PER_GERBER_UNIT)).grown(*half_width),
+        _ => geo.bounds(),
+    };
+    bounds.is_empty() || [bounds.min_x, bounds.min_y, bounds.max_x, bounds.max_y].iter().all(|value| value.abs() < LIMIT)
 }
 
 pub(super) fn length_nm(value: f64) -> i32 {

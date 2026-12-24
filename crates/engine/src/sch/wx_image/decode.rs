@@ -3,7 +3,10 @@
 use std::io::Cursor;
 
 use super::{RESOLUTION_CM, Resolution, WxImage, bmp, gif};
-use crate::plot::png::samples as png_samples;
+use crate::claimed;
+use crate::plot::png::{samples as png_samples, DEFLATE_RATIO};
+
+const JPEG_RATIO: usize = 1536;
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG_SIGNATURE: [u8; 2] = [0xff, 0xd8];
@@ -57,6 +60,8 @@ fn jpeg_decodes(bytes: &[u8]) -> bool {
 
 fn libjpeg_samples(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>, bool)> {
     let (mut started, cmyk) = libjpeg_start(bytes)?;
+    let size = started.width() as u64 * started.height() as u64 * if cmyk { 4 } else { 3 };
+    claimed::check("The image size", size, 1, bytes.len().saturating_mul(JPEG_RATIO).max(1 << 30)).ok()?;
     let samples = started.read_scanlines::<u8>().ok()?;
     let (width, height) = (started.width(), started.height());
     started.finish().ok()?;
@@ -118,7 +123,8 @@ fn png_decodes(bytes: &[u8]) -> bool {
 
 fn decode_png(bytes: &[u8]) -> Option<WxImage> {
     let mut reader = png_reader(bytes)?;
-    let mut buffer = vec![0u8; reader.output_buffer_size()?];
+    let size = claimed::check("The image size", reader.output_buffer_size()? as u64, 1, bytes.len().saturating_mul(DEFLATE_RATIO)).ok()?;
+    let mut buffer = vec![0u8; size];
     let frame = reader.next_frame(&mut buffer).ok()?;
     let info = reader.info();
     let (width, height) = (frame.width as usize, frame.height as usize);

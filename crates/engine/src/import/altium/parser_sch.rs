@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/sch_io/altium/altium_parser_sch.cpp and its header.
 
+use crate::claimed;
 use crate::io_error::IoError;
 use super::binary_parser::AltiumBinaryParser;
 use super::props_utils::{read_bool, read_int, read_string, Props};
@@ -245,6 +246,12 @@ pub(super) fn read_corner(props: &Props) -> V2 {
 pub fn read_enum(props: &Props, key: &str, lower: i32, upper: i32, default: i32) -> i32 {
     let value = read_int(props, key, default);
     if value < lower || value > upper { default } else { value }
+}
+
+pub(super) fn check_counts(props: &Props) -> Result<(), IoError> {
+    claimed::check_i32("LOCATIONCOUNT", read_int(props, "LOCATIONCOUNT", 0), size_of::<V2>(), 0)?;
+    claimed::check_i32("DISPLAYMODECOUNT", read_int(props, "DISPLAYMODECOUNT", 0), 16 << 10, 0)?;
+    Ok(())
 }
 
 pub(super) fn read_points(props: &Props) -> Vec<V2> {

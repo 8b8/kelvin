@@ -6,7 +6,7 @@ use kelvin_engine::fab::bundle;
 use kelvin_engine::fab::house::House;
 
 use kelvin_engine::core::Engine;
-use kelvin_engine::gerber::{Bounds, ExcellonDefaults, FileFunction, GerberImage, Hole, HoleShape, JobFile, Shape, IU_PER_MM, OUTDATED_JOB_FILE, is_excellon, is_rs274, read_excellon, read_gerber, read_job_entries};
+use kelvin_engine::gerber::{Bounds, ExcellonDefaults, FileFunction, GerberError, GerberImage, Hole, HoleShape, JobFile, Shape, IU_PER_MM, OUTDATED_JOB_FILE, is_excellon, is_rs274, read_excellon, read_gerber, read_job_entries};
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::drc::solder_mask::is_npth_with_no_copper;
 use kelvin_engine::pcb::layer::{B_PASTE, EDGE_CUTS, F_PASTE, Lset, PcbLayerId};
@@ -89,6 +89,16 @@ fn classify(name: &str, bytes: &[u8]) -> &'static str {
         "gerber"
     } else {
         "other"
+    }
+}
+
+fn read_image(read: Result<GerberImage, GerberError>) -> (Option<GerberImage>, Vec<String>, Option<Vec<anomalies::JobEntry>>) {
+    match read {
+        Ok(image) => {
+            let messages = image.messages.clone();
+            (Some(image), messages, None)
+        }
+        Err(error) => (None, vec![error.to_string()], None),
     }
 }
 
@@ -310,16 +320,8 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         }
         let kind = classify(name, &bytes);
         let (image, messages, job_files) = match kind {
-            "gerber" => {
-                let image = read_gerber(&bytes);
-                let messages = image.messages.clone();
-                (Some(image), messages, None)
-            }
-            "excellon" => {
-                let image = read_excellon(&bytes, ExcellonDefaults::default());
-                let messages = image.messages.clone();
-                (Some(image), messages, None)
-            }
+            "gerber" => read_image(read_gerber(&bytes)),
+            "excellon" => read_image(read_excellon(&bytes, ExcellonDefaults::default())),
             "job" => match read_job_entries(&String::from_utf8_lossy(&bytes), anomalies::JobEntry::new) {
                 JobFile::Files(paths) => (None, Vec::new(), Some(paths)),
                 JobFile::Outdated => (None, vec![OUTDATED_JOB_FILE.to_string()], None),
@@ -945,7 +947,7 @@ mod tests {
     #[test]
     fn a_negative_polarity_layer_is_drawn_inverted() {
         let text = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,2*%\n%ADD11C,1*%\n%LPD*%\nD10*\nX50000Y50000D03*\n%LPC*%\nD11*\nX50000Y50000D03*\nM02*\n";
-        let image = read_gerber(text.as_bytes());
+        let image = read_gerber(text.as_bytes()).unwrap();
         let (width, height, gray) = render_gray(&image).expect("the hand gerber draws");
         let at = |x: u32, y: u32| gray[(y * width + x) as usize];
         assert_eq!(at(width / 2, height / 2), 0, "the clear flash erases the centre to white");

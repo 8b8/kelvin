@@ -4,6 +4,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::claimed;
+use crate::io_error::IoError;
+
 pub const DL_DXF_MAXLINE: usize = 1024;
 pub const DL_DXF_MAXGROUPCODE: i32 = 1100;
 
@@ -359,6 +362,7 @@ pub struct Reader {
     lib_version: i32,
     attrib: Attributes,
     vertices: Vec<[f64; 4]>,
+    refused: Option<IoError>,
     max_vertices: i32,
     vertex_index: i32,
     knots: Vec<f64>,
@@ -391,6 +395,7 @@ impl Reader {
             lib_version: 0,
             attrib: Attributes::default(),
             vertices: Vec::new(),
+            refused: None,
             max_vertices: 0,
             vertex_index: 0,
             knots: Vec::new(),
@@ -407,7 +412,7 @@ impl Reader {
         }
     }
 
-    pub fn read<C: Creation>(&mut self, data: &[u8], creation: &mut C) {
+    pub fn read<C: Creation>(&mut self, data: &[u8], creation: &mut C) -> Result<(), IoError> {
         self.current_object_type = ObjectType::Unknown;
         let mut cursor = Cursor { data, position: 0, eof: false };
         let mut code_line = Vec::new();
@@ -418,9 +423,23 @@ impl Reader {
                 self.group_value = latin1(&value_line);
                 let (code, value) = (self.group_code, self.group_value.clone());
                 self.process_group(creation, code, &value);
+                if let Some(error) = self.refused.take() {
+                    return Err(error);
+                }
             }
             if cursor.eof {
-                break;
+                return Ok(());
+            }
+        }
+    }
+
+    fn claimed(&mut self, what: &str) -> i32 {
+        let count = to_int(&self.group_value);
+        match claimed::check_i32(what, count, size_of::<[f64; 4]>(), 0) {
+            Ok(_) => count.max(0),
+            Err(error) => {
+                self.refused = Some(error);
+                0
             }
         }
     }
@@ -750,7 +769,7 @@ impl Reader {
         let code = self.group_code;
         let value = to_real(&self.group_value);
         if code == 90 {
-            self.max_vertices = to_int(&self.group_value);
+            self.max_vertices = self.claimed("The number of vertices");
             if self.max_vertices > 0 {
                 self.vertices = vec![[0.0; 4]; self.max_vertices as usize];
             }
@@ -778,7 +797,7 @@ impl Reader {
         let value = to_real(&self.group_value);
         match code {
             72 => {
-                self.max_knots = to_int(&self.group_value);
+                self.max_knots = self.claimed("The number of knots");
                 if self.max_knots > 0 {
                     self.knots = vec![0.0; self.max_knots as usize];
                 }
@@ -786,7 +805,7 @@ impl Reader {
                 true
             }
             73 => {
-                self.max_control_points = to_int(&self.group_value);
+                self.max_control_points = self.claimed("The number of control points");
                 if self.max_control_points > 0 {
                     self.control_points = vec![[0.0; 3]; self.max_control_points as usize];
                     self.weights = vec![1.0; self.max_control_points as usize];
@@ -796,7 +815,7 @@ impl Reader {
                 true
             }
             74 => {
-                self.max_fit_points = to_int(&self.group_value);
+                self.max_fit_points = self.claimed("The number of fit points");
                 if self.max_fit_points > 0 {
                     self.fit_points = vec![[0.0; 3]; self.max_fit_points as usize];
                 }

@@ -5,6 +5,7 @@ pub mod background_jobs;
 pub mod bitmap2component;
 pub mod cache;
 pub mod calc;
+pub(crate) mod claimed;
 pub mod command_line;
 #[cfg(test)]
 mod csv_tests;
