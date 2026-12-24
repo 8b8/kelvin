@@ -35,7 +35,9 @@ impl Composition {
         let quarter = if crosswise { 90.0 } else { 0.0 };
         let centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
         let mut subject = centre;
-        let mut best = 0.0;
+        let mut candidates = Vec::new();
+        let mut density = [[0.0_f32; 13]; 13];
+        let span = x.max(y).max(short);
         let mut ports = 0.0;
         let axis = usize::from(!crosswise);
         for draw in &placed.draws {
@@ -60,10 +62,26 @@ impl Composition {
                 if fp.reference().starts_with('J') {
                     ports += score * ((low[axis] + high[axis]) * 0.5 - centre[axis]);
                 }
-                if score > best {
-                    best = score;
-                    subject = [(low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, high[2]];
+                if rise > 0.0 && area > 0.0 {
+                    let top = [(low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, high[2]];
+                    let [u, v] = [0, 1].map(|i| (6.0 + 12.0 * (top[i] - centre[i]) / span).round().clamp(0.0, 12.0) as usize);
+                    density[v][u] += 1.0;
+                    candidates.push((top, u, v, area.sqrt().min(short * 0.15)));
                 }
+            }
+        }
+        let mut best = 0.0;
+        for (top, u, v, size) in candidates {
+            let mut neighbours = 0.0;
+            for j in v.saturating_sub(2)..=(v + 2).min(12) {
+                for i in u.saturating_sub(2)..=(u + 2).min(12) {
+                    neighbours += density[j][i] / (1 + i.abs_diff(u).pow(2) + j.abs_diff(v).pow(2)) as f32;
+                }
+            }
+            let score = neighbours * size.sqrt();
+            if score > best {
+                best = score;
+                subject = top;
             }
         }
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
@@ -101,7 +119,9 @@ impl Composition {
             camera.interpolate(1.0);
             camera.zoom(-camera.camera_pos_init[2] * 1.72 * camera.frustum.tang / (w / aspect).max(h));
         } else {
-            frame(camera, &points, 0.068);
+            camera.set_look_at_pos_t1(subject);
+            camera.interpolate(1.0);
+            frame(camera, &points, 0.085);
             if self == Self::Macro {
                 let depth = (short * 0.62).min(22.0 * studio.units_per_mm).max(4.0 * studio.units_per_mm) / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
