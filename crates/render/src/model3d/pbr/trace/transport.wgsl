@@ -6,27 +6,40 @@ fn weight(a: f32, b: f32) -> f32 {
     return (a * a) / max(a * a + b * b, 1e-15);
 }
 
+fn microfacet(rough: f32, nv: f32, nl: f32, nh: f32, vh: f32) -> vec2f {
+    let a = pow(max(0.09, rough), 4.0);
+    let den = nh * nh * (a - 1.0) + 1.0;
+    let distribution = a / (PI * den * den);
+    let smith = 0.5 / max(1e-6, nl * sqrt(nv * nv * (1.0 - a) + a) + nv * sqrt(nl * nl * (1.0 - a) + a));
+    return vec2f(distribution * smith, distribution * nh / (4.0 * vh));
+}
+
 fn ggx(m: Material, v: vec3f, l: vec3f, chance: f32) -> vec4f {
     let h = normalize(v + l);
     let nv = max(0.0001, dot(m.n, v));
     let nl = max(0.0, dot(m.n, l));
     let nh = max(0.0, dot(m.n, h));
     let vh = max(0.0001, dot(v, h));
-    let a = pow(max(0.09, m.rough), 4.0);
-    let den = nh * nh * (a - 1.0) + 1.0;
-    let distribution = a / (PI * den * den);
-    let smith = 0.5 / max(1e-6, nl * sqrt(nv * nv * (1.0 - a) + a) + nv * sqrt(nl * nl * (1.0 - a) + a));
+    let surface = microfacet(m.rough, nv, nl, nh, vh);
     let spec = fresnel(m.f0, vh);
-    let diffuse = (1.0 - spec) * m.base / PI;
-    let pdf = mix(nl / PI, distribution * nh / (4.0 * vh), chance);
-    return vec4f((diffuse + spec * distribution * smith) * nl, pdf);
+    var reflection = (1.0 - spec) * m.base / PI + spec * surface.x;
+    var pdf = surface.y;
+    if any(m.buried > vec3f(0.0)) {
+        let copper = microfacet(0.54, nv, nl, nh, vh);
+        let transmission = (1.0 - fresnel(m.f0, nv)) * (1.0 - fresnel(m.f0, nl));
+        reflection += transmission * m.buried * copper.x;
+        pdf = mix(pdf, copper.y, 0.4);
+    }
+    return vec4f(reflection * nl, mix(nl / PI, pdf, chance));
 }
 
 fn scatter(m: Material, v: vec3f, chance: f32) -> vec3f {
     let t = normalize(cross(m.n, select(vec3f(0, 0, 1), vec3f(0, 1, 0), abs(m.n.z) > 0.95)));
     let b = cross(m.n, t);
     let spec = rand() < chance;
-    let a = pow(max(0.09, m.rough), 4.0);
+    var rough = m.rough;
+    if any(m.buried > vec3f(0.0)) && rand() < 0.4 { rough = 0.54; }
+    let a = pow(max(0.09, rough), 4.0);
     let u = rand();
     let z = sqrt((1.0 - u) / select(1.0, 1.0 + (a - 1.0) * u, spec));
     let phi = 2.0 * PI * rand();
@@ -92,10 +105,10 @@ fn path(pixel: vec2u) -> Pixel {
         let pos = o + d * hit.t;
         let m = material(hit, pos, -d);
         if depth == 0u {
-            result.color = vec4f(m.base + m.f0, select(0.0, 0.04, hit.index == GROUND));
+            result.color = vec4f(m.base + m.f0 + m.buried, select(0.0, 0.04, hit.index == GROUND));
             result.normal = vec4f(m.n, hit.t / f.lens.z);
         }
-        let chance = select(0.27, 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
+        let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
         let panel = f.lights[min(2u, u32(select(rand(), choice, depth == 0u) * 3.0))];
         let st = select(vec2f(rand(), rand()), first_light, depth == 0u) * 2.0 - 1.0;

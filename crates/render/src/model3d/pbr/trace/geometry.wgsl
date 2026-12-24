@@ -115,6 +115,7 @@ struct Material {
     base: vec3f,
     f0: vec3f,
     rough: f32,
+    buried: vec3f,
 };
 
 fn srgb(c: vec3f) -> vec3f {
@@ -129,7 +130,7 @@ fn grain(mm: vec3f) -> f32 {
 fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let up = vec3f(0.0, 0.0, f.plane.y);
     if hit.index == GROUND {
-        return Material(up, up, f.floor.rgb, vec3f(0.025), f.floor.w);
+        return Material(up, up, f.floor.rgb, vec3f(0.025), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
     let obj = objects[hit.object];
@@ -144,12 +145,12 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let mm = pos / f.plane.z;
     let fleck = grain(mm);
     if tri.material == 4u {
-        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.235 + fleck * 0.055);
+        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.235 + fleck * 0.055, vec3f(0.0));
     }
     if tri.material == 2u {
         let depth = min(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
         let cavity = smoothstep(0.0, 0.5, depth);
-        return Material(n, geo, vec3f(0.0), f.finish.rgb * (1.0 - 0.55 * cavity), f.finish.w + cavity * 0.14);
+        return Material(n, geo, vec3f(0.0), f.finish.rgb * (1.0 - 0.55 * cavity), f.finish.w + cavity * 0.14, vec3f(0.0));
     }
     if tri.material == 1u {
         let core = srgb(f.body.rgb);
@@ -157,7 +158,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             let fibre = sin(39.27 * mm.z) * (0.7 + 0.3 * cos(dot(mm.xy, vec2f(11.0, 8.0))));
             let milling = sin(dot(mm.xy, vec2f(89.0, 71.0)));
             let cut = mix(core, vec3f(0.41, 0.35, 0.17), 0.58) * (1.0 + fleck * 0.09 + 0.135 * fibre + 0.048 * milling);
-            return Material(n, geo, cut, vec3f(0.04), 0.68);
+            return Material(n, geo, cut, vec3f(0.04), 0.68, vec3f(0.0));
         }
         let side = select(1u, 0u, local.z > 0.0);
         let uv = (pos.xy - f.board.xy) / f.board.zw * vec2f(1.0, -1.0) + vec2f(0.0, 1.0);
@@ -171,14 +172,14 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         n = normalize(n + vec3f((-bump + weave * 0.008 + fleck * 0.011) * (1.0 - 0.72 * bare), 0.0));
         let dye = srgb(f.mask[side].rgb);
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
-        let transmittance = pow(max(dye, vec3f(0.001)), vec3f(path * mix(0.79, 0.55, copper)));
-        let under = mix(core, vec3f(0.932, 0.623, 0.522), copper);
+        let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.88, 0.57, copper)));
         let fabric = weave.x * weave.y * 0.035 + fleck * 0.018;
-        let mask = (dye * 0.59 + transmittance * under * 0.46) * (1.0 + fabric);
+        let mask = (dye * 0.57 + transmittance * core * (1.0 - copper) * 0.48) * (1.0 + fabric);
         let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * 0.86, ink);
         let metal = copper * opening;
-        let rough = mix(mix(f.sky.w, 0.62, max(ink, opening)), f.finish.w, metal);
-        return Material(n, geo, base * (1.0 - metal), mix(vec3f(0.043), f.finish.rgb, metal), rough + 0.055 * fleck);
+        let buried = transmittance * vec3f(0.932, 0.623, 0.522) * copper * (1.0 - opening) * (1.0 - ink);
+        let rough = mix(mix(f.sky.w - 0.035 * copper, 0.62, max(ink, opening)), f.finish.w, metal);
+        return Material(n, geo, base * (1.0 - metal), mix(vec3f(0.045), f.finish.rgb, metal), rough + 0.028 * fleck, buried);
     }
     let params = unpack4x8unorm(tri.material);
     let area = length(cross(tri.b - tri.a, tri.c - tri.a));
@@ -211,5 +212,5 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         rough = max(rough, 0.31);
     }
     let variation = select(0.0, batch * 0.1, mould);
-    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + variation + fleck * 0.075);
+    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + variation + fleck * 0.075, vec3f(0.0));
 }

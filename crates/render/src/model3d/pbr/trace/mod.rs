@@ -148,7 +148,7 @@ impl Photographer {
         };
         f.floor = floor;
         f.sky = sky;
-        f.sky[3] = view.preset.lighting().mask_gloss.max(0.36);
+        f.sky[3] = view.preset.lighting().mask_gloss * 0.8;
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));

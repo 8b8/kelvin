@@ -73,3 +73,9 @@ The two alternating Windows measurements in shots/round3/timing.log and timing-f
 The stills remain weaker in contact and the way materials catch light. The USB fold can show a bright facet and stock plastic sockets lack mould detail. Wetting depends on modeled metal meeting the pad, so some tabs look dry. Semi-transparent meshes lack refractive glass transport. Sparse boards need more deliberate crops. The doubled switches follow the design and KiCad. Do not delete a model, add markings or fill missing geometry by inference.
 
 Final locked Linux workspace check passed for all targets. Eight focused tests passed, zero failed, Windows desktop clipboard test ignored. Zero problems in comments, file-size, dead-pub, test-bar, dup-fn and swallow. Naga validated the query entry. No hardware query proof. No MacBook target. The assigned shared Linux build cache is 42 GB and was left intact. Paused kelvin-3. No push or publication.
+
+## Round four
+
+Development subject is complex_hierarchy, all 68 requested models present. The orchestrator authorised headless GPU look tests in seat-studio on the PC, with Linux checks on kelvin-3. Use ~/kelvin-build/studio/shots/round4. The blind selection rule is in blind/round4/selection.md before any trial render. No tuning on candidate boards.
+
+Inspected round4/coat.png against round3/resistor-new.png at 960 × 600, 12 samples. Mask has a rough buried copper lobe with transmission on both legs and a narrower dielectric lobe over the baked rounded height field. Sampling and PDF use the same mixture. Naga validated trace. The right edge catches the strip but the centre still looks flat. The demo routes most tracks on the other face. Next put the rear panel near the mirror direction.
