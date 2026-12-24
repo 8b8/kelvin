@@ -369,6 +369,18 @@
       return { checked: after.checked, fixed: [...first.wrong, ...fields], wrong: after.wrong, ...(after.missing ? { missing: after.missing } : {}), ...(after.unlisted ? { unlisted: after.unlisted } : {}), ...(apart?.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}) };
     };
 
+    const TIDY = 'kelvin.tidy_schematic({refs: ["U1", "C3"]}) or kelvin.tidy_schematic({sheet: "/Power/"})';
+    const tidy_schematic = ({ sheet, refs, ...rest } = {}) => {
+      if (Object.keys(rest).length) throw bad("kelvin.tidy_schematic", `${Object.keys(rest)[0]} is not an option`, TIDY);
+      let document;
+      if (sheet !== undefined) {
+        const want = `/${String(sheet).replace(/^\/+|\/+$/g, "")}/`.replace("//", "/").toLowerCase();
+        const at = [...call("find", { kind: "sheet", fields: ["sheet"], limit: 1000 }).sheets].findIndex((row) => row.sheet.toLowerCase() === want);
+        document = call("summary").sheets[at]?.document ?? String(sheet);
+      }
+      return k.apply("schematic.tidy", { ...(document === undefined ? {} : { document }), ...(refs === undefined ? {} : { refs }) }).output.at(-1);
+    };
+
     const cell = (value) => {
       const text = value === undefined || value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
       return /[",\t\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -417,6 +429,6 @@
       return Number((Number(`${said[1]}.${said[2] ?? (said[4] || "0")}`) * SCALE[said[3]]).toPrecision(12));
     };
 
-    return { parts, bom, variants, rename, wiring, write, csv, value, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
+    return { parts, bom, variants, rename, wiring, tidy_schematic, write, csv, value, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
   };
 })();

@@ -136,6 +136,7 @@ mod zones_attack;
 mod api;
 mod cache_compare;
 mod weird;
+mod tidy;
 
 const DESIGN_EXTENSIONS: [&str; 4] = ["kicad_pcb", "kicad_sch", "kicad_sym", "kicad_mod"];
 
@@ -263,6 +264,7 @@ fn run() -> ExitCode {
         ["netlist-write", format, file] => netlist::write_one(format, file.as_ref()),
         ["netlist-read"] => netlist_read::compare(),
         ["sch-build"] => sch_edit::build(),
+        ["tidy-gate", rest @ ..] => tidy::gate(rest),
         ["fp-assign-gate", rest @ ..] => fp_assign::gate(rest),
         ["fp-edit-oracle", rest @ ..] if rest.len() <= 2 => fp_edit::oracle(rest),
         ["symbol-edit"] => symbol_edit::gate(),

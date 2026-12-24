@@ -746,6 +746,13 @@ declare namespace kelvin {
   function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; symbols_moved_apart?: string[]; fixed?: ({ pin: string; has: string; want: string; on?: "board" | "schematic" } | { ref: string; field: string; has: string; want: string })[]; fields?: { ref: string; field: string; has: string; want: string }[]; routes?: Record<string, unknown> };
 
   /**
+   * Draw a sheet the way an engineer does: signals run left to right, parts stand beside the pins they serve, supplies and grounds are power symbols, near pins are wired and far ones labelled. Every pin keeps its net; if one could not, nothing changes. With refs only those symbols move. sheet is left out on a design of one sheet. build already does this for the parts it adds.
+   * Example: return kelvin.tidy_schematic()
+   * Example: return kelvin.tidy_schematic({sheet: "/Power/", refs: ["U1", "C3", "C4"]})
+   */
+  function tidy_schematic(options?: { sheet?: string; refs?: string[] }): { arranged: number; wires?: number; labels?: number; power_symbols?: number; paper?: string; left: string[] };
+
+  /**
    * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. The text of a .kicad_sym library or of a .kicad_mod footprint in a .pretty folder is checked and written as KiCad writes it, and the reply lists its pins or pads. Boards and schematics are refused.
    * Example: return kelvin.write("answer.json", {tracks: kelvin.find("track").length})
    * Example: return kelvin.write("out/nets.csv", kelvin.find("net"))
