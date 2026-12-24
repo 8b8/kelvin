@@ -164,9 +164,10 @@ pub(super) fn table(records: &[Value]) -> String {
     let all: Vec<&Value> = records.iter().collect();
     let total = |of: &dyn Fn(&Value) -> u64| records.iter().map(of).sum::<u64>();
     out.push_str(&format!(
-        "\n{} of {} boards finished (nothing open, no new error). Mean done {:.1} %. Open {}. New errors {}. No result on {}.\n",
+        "\n{} of {} boards finished (nothing open, no new error), {} with nothing open. Mean done {:.1} %. Open {}. New errors {}. No result on {}.\n",
         records.iter().filter(|record| finished(record)).count(),
         records.len(),
+        records.iter().filter(|record| record["finished"] == true).count(),
         mean_done(&all),
         total(&|record| record["result"]["open"].as_u64().unwrap_or(0)),
         total(&|record| sum(&record["new_errors"])),

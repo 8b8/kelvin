@@ -69,8 +69,12 @@ Tables in `~/kelvin-build/040/arena/results/`. Set `core`, 1200 s, 4 cores each,
 | Run | Finished | Mean done | Open | New errors |
 | --- | --- | --- | --- | --- |
 | Kelvin 44464a067b | 1 of 21 | 67.3 % | 7,222 | 8 |
-| Freerouting 2.6.0, first whole run, rules incomplete | 4 of 21 | 90.2 % | 4,308 | 334 |
+| Freerouting 2.6.0 | 4 of 21, 8 with nothing open | 89.9 % | 4,569 | 271 |
 
-Running on the box (`~/arena/tools/queue6.sh`): Kelvin on `open` (900 s, 2 cores), Freerouting on `core` with all rules, Freerouting on `open`, Kelvin on `loop` with 1, 1, 4 and 16 cores.
+Set `open`, 900 s, 2 cores each: Kelvin 44464a067b 0 of 20 finished, 72.4 % done, 3,290 open, 0 new errors. Kelvin on qa8909 with `--not-hv`: 79.0 %, 62 open.
 
-Left: those tables, the blind pack from the two core runs, a Freerouting run without fan-out on thor and vme (its fan-out used 975 s of 1200 s on thor), `sealed` when the orchestrator asks. Not checked: `xtask` on Windows.
+Blind pack 1: `results/blind/core1/`, 8 boards; its key is in `~/kelvin-build/040/arena/keys/`.
+
+Running on the box: Freerouting on `open`, Kelvin on `loop` with 1, 1, 4 and 16 cores (`queue6.sh`), Freerouting without fan-out on vme, thor, royalblue and qa22826 (`queue7.sh`). `sealed` when the orchestrator asks.
+
+Not checked: `xtask` on Windows.
