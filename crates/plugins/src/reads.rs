@@ -39,7 +39,7 @@ pub struct ItemFilter {
     r#box: Option<[i64; 4]>,
 }
 
-pub(crate) const SCHEMATIC_ONLY: &[&str] = &["symbol", "power", "pin", "sheet", "junction", "no_connect", "bus_entry", "wire", "bus", "label", "global_label", "hierarchical_label", "netclass_flag"];
+pub(crate) const SCHEMATIC_ONLY: &[&str] = &["symbol", "power", "pin", "sheet", "sheet_pin", "junction", "no_connect", "bus_entry", "wire", "bus", "label", "global_label", "hierarchical_label", "netclass_flag"];
 
 pub fn item_documents(engine: &Engine, filter: &ItemFilter) -> Result<Vec<(String, String)>, Failure> {
     let all: Vec<(String, String)> = documents(engine)?

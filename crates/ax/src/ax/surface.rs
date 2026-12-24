@@ -72,7 +72,7 @@ fn summary_schema() -> Value {
 fn find_schema() -> Value {
     object(
         json!({
-            "kind": { "enum": ["part", "symbol", "power", "pad", "hole", "net", "track", "via", "zone", "shape", "graphic", "pin", "label", "sheet", "field", "text", "wire"] },
+            "kind": { "enum": ["part", "symbol", "power", "pad", "hole", "net", "track", "via", "zone", "shape", "graphic", "pin", "label", "sheet", "field", "text", "wire", "junction", "sheet_pin", "group"] },
             "ref": { "type": "string", "description": "Ref glob." },
             "value": { "type": "string", "description": "Value glob." },
             "net": { "type": "string", "description": "Net glob." },
