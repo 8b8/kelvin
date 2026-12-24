@@ -36,10 +36,11 @@ struct TempSide {
     layer_end: i32,
     kind: i32,
     free_pad: bool,
+    place: u32,
 }
 
 impl TempSide {
-    fn of(item: ItemRef<'_>) -> TempSide {
+    fn of(item: ItemRef<'_>, place: u32) -> TempSide {
         let layers = item.layers();
         TempSide {
             board_item: item.board_item().map(|p| p.uuid),
@@ -48,8 +49,15 @@ impl TempSide {
             layer_end: layers.end(),
             kind: item.kind(),
             free_pad: item.is_free_pad(),
+            place,
         }
     }
+}
+
+#[derive(Default)]
+struct PlaceBook {
+    known: HashMap<Vec<u32>, u32>,
+    last: Option<((i32, V2, Option<V2>), u32)>,
 }
 
 pub struct PcbnewRuleResolver<'b> {
@@ -61,6 +69,7 @@ pub struct PcbnewRuleResolver<'b> {
     has_user_physical_constraint: Cell<Option<bool>>,
     clearance_cache: RefCell<HashMap<(ItemId, ItemId, bool), i32>>,
     temp_clearance_cache: RefCell<HashMap<(TempSide, TempSide, bool), i32>>,
+    places: RefCell<PlaceBook>,
     hull_cache: RefCell<HashMap<(ItemId, i32, i32, i32), ShapeLineChain>>,
 }
 
@@ -124,6 +133,7 @@ impl<'b> PcbnewRuleResolver<'b> {
             has_user_physical_constraint: Cell::new(None),
             clearance_cache: RefCell::default(),
             temp_clearance_cache: RefCell::default(),
+            places: RefCell::default(),
             hull_cache: RefCell::default(),
         }
     }
@@ -178,6 +188,30 @@ impl<'b> PcbnewRuleResolver<'b> {
         let Some(id) = self.board_id(item.and_then(|i| i.board_item())) else { return false };
         matches!(id.kicad_type(self.board), PCB_SHAPE_T | PCB_TEXTBOX_T | PCB_TABLECELL_T)
             && matches!(id.layer(self.board), EDGE_CUTS | MARGIN)
+    }
+
+    fn place_of(&self, item: ItemRef<'_>) -> Option<u32> {
+        if self.rules.class_only_clearances {
+            return Some(0);
+        }
+        self.rules.places.as_ref()?;
+        if item.board_item().is_some() {
+            return (!item.of_kind(SEGMENT_T | ARC_T | VIA_T | LINE_T) && self.board_id(item.board_item()).is_some_and(|id| !matches!(id, BoardId::Track(_)))).then_some(0);
+        }
+        if !item.of_kind(SEGMENT_T | VIA_T | HOLE_T) {
+            return None;
+        }
+        let Some(RuleItem::Dummy(dummy)) = Self::get_board_item(item, self.board_layer(item.layers().start()), 0) else { return None };
+        let spot = (item.kind(), dummy.start, dummy.end);
+        let mut book = self.places.borrow_mut();
+        if let Some((_, place)) = book.last.filter(|(last, _)| *last == spot) {
+            return Some(place);
+        }
+        let around = self.rules.place_of(dummy);
+        let next = book.known.len() as u32 + 1;
+        let place = *book.known.entry(around).or_insert(next);
+        book.last = Some((spot, place));
+        Some(place)
     }
 
     fn hole_parent(&self, item: ItemRef<'_>) -> Option<BoardId> {
@@ -264,9 +298,9 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
     fn clearance(&self, a: ItemRef<'_>, b: Option<ItemRef<'_>>, use_clearance_epsilon: bool) -> i32 {
         let both_owned = b.is_some_and(|b| a.id.is_some() && b.id.is_some());
         let owned_key = b.and_then(|b| Some((a.id?.min(b.id?), a.id?.max(b.id?), use_clearance_epsilon)));
-        let temp_key = b.filter(|_| !both_owned && self.rules.class_only_clearances).map(|b| {
-            let (sa, sb) = (TempSide::of(a), TempSide::of(b));
-            if sb < sa { (sb, sa, use_clearance_epsilon) } else { (sa, sb, use_clearance_epsilon) }
+        let temp_key = b.filter(|_| !both_owned).and_then(|b| {
+            let (sa, sb) = (TempSide::of(a, self.place_of(a)?), TempSide::of(b, self.place_of(b)?));
+            Some(if sb < sa { (sb, sa, use_clearance_epsilon) } else { (sa, sb, use_clearance_epsilon) })
         });
 
         if let Some(key) = owned_key.filter(|_| both_owned) {

@@ -21,6 +21,7 @@ use super::negotiate::Mesh;
 
 const POURED: [DrcCode; 6] = [DrcCode::IsolatedCopper, DrcCode::DanglingTrack, DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge, DrcCode::ConnectionWidth];
 const ISOLATED: &str = "spokes connected to isolated island";
+const NEARBY: i32 = 60;
 const SCAR: u16 = 15_000;
 const SCAR_REACH: i32 = 3;
 const SPOKE_SCAR: u16 = 500;
@@ -155,14 +156,15 @@ impl<'a> Judge<'a> {
                 let at = mesh.lattice.nearest(pad.pos);
                 let mut near = mesh.passing(pad.net, layers.clone(), at, reach);
                 if near.is_empty() {
-                    near.extend(mesh.closest(pad.net, layers.clone(), at));
+                    near.extend(mesh.closest(pad.net, layers.clone(), at, NEARBY));
                 }
                 verdict.unowned += usize::from(near.is_empty());
                 verdict.bad.extend(near);
                 verdict.scars.extend([layers, every..every + 1].map(|layers| Scar { layers, at, reach, depth: SPOKE_SCAR }));
             } else {
                 let net = self.base.zones.iter().find(|zone| violation.items.contains(&zone.uuid)).map_or(0, |zone| zone.net);
-                match mesh.closest(net, layers.clone(), at) {
+                let reach = if violation.code == DrcCode::IsolatedCopper { i32::MAX } else { NEARBY };
+                match mesh.closest(net, layers.clone(), at, reach) {
                     Some(path) => {
                         verdict.bad.insert(path);
                         verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });

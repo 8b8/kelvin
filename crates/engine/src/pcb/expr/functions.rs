@@ -183,7 +183,7 @@ fn test_footprint_selector(board: &ExprBoard, footprint: usize, selector: &str) 
     }
 }
 
-fn collides_with_courtyard(board: &ExprBoard, item: ItemId, thin: Option<&Shape>, layer: PcbLayerId, footprint: usize, side: PcbLayerId) -> bool {
+pub(crate) fn collides_with_courtyard(board: &ExprBoard, item: ItemId, thin: Option<&Shape>, layer: PcbLayerId, footprint: usize, side: PcbLayerId) -> bool {
     let courtyard = board.courtyard(footprint, side);
     if courtyard.outline_count() == 0 {
         return false;

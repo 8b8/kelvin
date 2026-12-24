@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use crate::geom::box2::Box2I;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::V2;
-use crate::libeval::drc_rule::{ConstraintOption, DrcConstraintType, Severity};
+use crate::libeval::drc_rule::{ConstraintOption, DrcConstraintType, DrcRuleCondition, Severity};
 use crate::pcb::board::Board;
 use crate::pcb::component_class::{combined_component_classes, ComponentClassSettings};
 use crate::pcb::connectivity::ConnectivityData;
@@ -87,6 +87,7 @@ struct Key {
 
 struct Area {
     bbox: Box2I,
+    bans: bool,
     outline: Arc<ShapePolySet>,
 }
 
@@ -270,7 +271,7 @@ fn reads_coordinates(expression: &str) -> bool {
 }
 
 fn area_of(outline: Arc<ShapePolySet>) -> Area {
-    Area { bbox: outline.bbox(0), outline }
+    Area { bbox: outline.bbox(0), bans: true, outline }
 }
 
 type Areas = (Vec<Area>, Vec<(ItemId, Area)>, bool);
@@ -281,6 +282,7 @@ fn read_areas(engine: &DrcEngine, expr: &ExprBoard) -> Areas {
     let exact = expressions.iter().any(|expression| reads_coordinates(expression));
     let courtyards = expressions.iter().any(|expression| expression.to_lowercase().contains("courtyard"));
     let footprint_zones = pcb.footprints.iter().enumerate().flat_map(|(footprint, fp)| (0..fp.zones.len() as u32).map(move |zone| ItemId::FpZone { footprint: footprint as u32, zone }));
+    let banned_by_place = engine.rules.iter().any(|rule| !rule.is_implicit() && rule.find_constraint(DrcConstraintType::Disallow).is_some() && rule.condition.as_ref().is_some_and(DrcRuleCondition::has_geometry_dependent_functions));
     let mut areas = Vec::new();
     let mut anti_track = Vec::new();
     for item in (0..pcb.zones.len() as u32).map(ItemId::Zone).chain(footprint_zones) {
@@ -292,7 +294,7 @@ fn read_areas(engine: &DrcEngine, expr: &ExprBoard) -> Areas {
         let uuid = zone.uuid.to_string();
         let can_be_named = !zone.name.is_empty() || expressions.iter().any(|expression| expression.contains(&uuid));
         if zone.is_rule_area || (engine.has_geometry_dependent_rules && can_be_named) {
-            areas.push(area_of(expr.zone_outline(item)));
+            areas.push(Area { bans: zone.is_rule_area || banned_by_place, ..area_of(expr.zone_outline(item)) });
         }
         if zone.is_rule_area && zone.do_not_allow_tracks {
             anti_track.push((item, area_of(expr.zone_outline(item))));
@@ -303,7 +305,7 @@ fn read_areas(engine: &DrcEngine, expr: &ExprBoard) -> Areas {
             for side in [F_CU, B_CU] {
                 let outline = expr.courtyard(footprint, side);
                 if outline.outline_count() > 0 {
-                    areas.push(area_of(Arc::new(outline.clone())));
+                    areas.push(Area { bans: banned_by_place, ..area_of(Arc::new(outline.clone())) });
                 }
             }
         }
@@ -436,11 +438,11 @@ impl Spec {
         }
     }
 
-    fn key(&self, net: i32, layer: PcbLayerId, at: V2, reach: i32) -> Key {
+    fn key(&self, net: i32, layer: PcbLayerId, at: V2, reach: i32, matters: impl Fn(&Area) -> bool) -> Key {
         let margin = reach.saturating_add(AREA_SLACK);
         let mut inside = Vec::new();
         let mut on_an_edge = self.exact_positions;
-        for (index, area) in self.areas.iter().enumerate() {
+        for (index, area) in self.areas.iter().enumerate().filter(|(_, area)| matters(area)) {
             let mut bbox = area.bbox;
             bbox.inflate_by(margin);
             if !bbox.contains(at) {
@@ -507,7 +509,7 @@ impl Spec {
     }
 
     pub(super) fn sizes(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Sizes {
-        let key = self.key(net, layer, at, DUMMY_WIDTH / 2);
+        let key = self.key(net, layer, at, DUMMY_WIDTH / 2, |_| true);
         if let Some(&sizes) = self.sizes.get(&key) {
             return sizes;
         }
@@ -605,7 +607,11 @@ impl Spec {
 
     pub(super) fn allows_track(&mut self, net: i32, layer: PcbLayerId, at: V2) -> bool {
         let width = self.sizes(net, layer, at).width;
-        let key = self.key(net, layer, at, width / 2);
+        self.permits_track(net, layer, at, width)
+    }
+
+    pub(super) fn permits_track(&mut self, net: i32, layer: PcbLayerId, at: V2, width: i32) -> bool {
+        let key = self.key(net, layer, at, width / 2, |area| area.bans);
         if let Some(&allowed) = self.tracks.get(&key) {
             return allowed;
         }
@@ -627,11 +633,15 @@ impl Spec {
 
     pub(super) fn allows_via(&mut self, net: i32, at: V2) -> bool {
         let sizes = self.sizes(net, F_CU, at);
-        let key = self.key(net, UNDEFINED_LAYER, at, sizes.via_diameter / 2);
+        self.permits_via(net, at, sizes.via_diameter, sizes.via_drill)
+    }
+
+    pub(super) fn permits_via(&mut self, net: i32, at: V2, diameter: i32, drill: i32) -> bool {
+        let key = self.key(net, UNDEFINED_LAYER, at, diameter / 2, |area| area.bans);
         if let Some(&allowed) = self.vias.get(&key) {
             return allowed;
         }
-        let allowed = self.evaluate_via(net, at, sizes.via_diameter, sizes.via_drill);
+        let allowed = self.evaluate_via(net, at, diameter, drill);
         self.vias.insert(key, allowed);
         allowed
     }

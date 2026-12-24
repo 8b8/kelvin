@@ -6,6 +6,7 @@ use crate::pcb::pad::Pad;
 use crate::router::pns_kicad_iface::net_handle;
 use crate::router::router_tool::{FieldProbe, RouterTool};
 
+use super::super::job::Job;
 use super::super::pcb_route_auto::{PAD_ERROR, layers_of};
 use super::halo::Piece;
 use super::lattice::Lattice;
@@ -36,8 +37,8 @@ impl Stub {
 
 pub(super) struct Surveyor<'a> {
     pub(super) lattice: &'a Lattice,
-    pub(super) tool: &'a mut RouterTool,
     pub(super) board: &'a Board,
+    pub(super) job: &'a Job,
 }
 
 struct Ray<'p> {
@@ -47,8 +48,10 @@ struct Ray<'p> {
     toward: (f64, f64),
 }
 
+type Clear = [[f64; 2]; 4];
+
 impl Surveyor<'_> {
-    pub(super) fn stubs(&mut self, net: i32, style: &Style, walls: &Walls) -> Vec<Stub> {
+    pub(super) fn stubs(&self, tool: &mut RouterTool, net: i32, style: &Style, walls: &Walls) -> Vec<Stub> {
         let board = self.board;
         let mut stubs = Vec::new();
         for (footprint, part) in board.footprints.iter().enumerate() {
@@ -58,8 +61,13 @@ impl Surveyor<'_> {
                 let (sin, cos) = turn.sin_cos();
                 let length = pad.bounding_radius(PAD_ERROR) + BEYOND;
                 for layer in layers_of(board, item).into_iter().filter_map(|layer| self.lattice.layer_index(layer)) {
-                    for toward in [(cos, -sin), (-cos, sin), (sin, cos), (-sin, -cos)] {
-                        self.along(&Ray { pad, item, layer, toward }, length, style, walls, &mut stubs);
+                    if self.job.cancelled() {
+                        return stubs;
+                    }
+                    let rays = [(cos, -sin), (-cos, sin), (sin, cos), (-sin, -cos)].map(|toward| Ray { pad, item, layer, toward });
+                    let mut clear = None;
+                    for (side, ray) in rays.iter().enumerate() {
+                        self.along(ray, length, style, walls, &mut || clear.get_or_insert_with(|| self.clear(tool, &rays, length, style))[side], &mut stubs);
                     }
                 }
             }
@@ -67,11 +75,10 @@ impl Surveyor<'_> {
         stubs
     }
 
-    fn along(&mut self, ray: &Ray<'_>, length: i32, style: &Style, walls: &Walls, stubs: &mut Vec<Stub>) {
+    fn along(&self, ray: &Ray<'_>, length: i32, style: &Style, walls: &Walls, clear: &mut dyn FnMut() -> [f64; 2], stubs: &mut Vec<Stub>) {
         let lattice = self.lattice;
         let net = u16::try_from(ray.pad.net).unwrap_or(SHUT);
         let free = |node: u32| [OPEN, net].contains(&walls.narrowest()[node as usize]);
-        let mut clear = None;
         let mut more = 0;
         let mut was_open = true;
         for step in 0..=length / lattice.pitch {
@@ -80,7 +87,7 @@ impl Surveyor<'_> {
             let is_open = free(ends[0]);
             more = if !is_open { 0 } else if was_open { more - more.min(1) } else { LONGER };
             if more > 0 {
-                let clear = *clear.get_or_insert_with(|| self.clear(ray, length, style));
+                let clear = clear();
                 let found = [false, true].into_iter().filter(|&thin| !thin || style.necks()).find(|&thin| clear[usize::from(thin)] >= along);
                 let Some(thin) = found else { return };
                 stubs.push(ray.stub(lattice, along, thin, ends[0]));
@@ -92,27 +99,28 @@ impl Surveyor<'_> {
         }
     }
 
-    fn clear(&mut self, ray: &Ray<'_>, length: i32, style: &Style) -> [f64; 2] {
-        [false, true].map(|thin| {
-            if thin && !style.necks() {
-                return 0.0;
+    fn clear(&self, tool: &mut RouterTool, rays: &[Ray<'_>; 4], length: i32, style: &Style) -> Clear {
+        let Ray { pad, layer, .. } = rays[0];
+        let probe = FieldProbe::Track { layer: self.lattice.layers[layer], width: style.width[layer] };
+        let thinner = style.width[layer] / 2 - style.neck[layer] / 2;
+        let mut free = [[f64::from(length); 2]; 4];
+        tool.visit_obstacle_items(net_handle(pad.net), None, None, None, probe, pad.pos, length, &mut |shape, reach, _, _| {
+            for (ray, free) in rays.iter().zip(&mut free) {
+                for (free, reach) in free.iter_mut().zip([reach, reach - thinner]) {
+                    let hits = |along: f64| shape.collide_seg(&Seg::new(pad.pos, ray.at(along)), reach, None, None);
+                    if !hits(*free) {
+                        continue;
+                    }
+                    let (mut low, mut high) = (0.0, *free);
+                    while high - low > 1_000.0 {
+                        let middle = (low + high) / 2.0;
+                        if hits(middle) { high = middle } else { low = middle }
+                    }
+                    *free = low;
+                }
             }
-            let probe = FieldProbe::Track { layer: self.lattice.layers[ray.layer], width: style.width_at(ray.layer, thin) };
-            let mut free = f64::from(length);
-            self.tool.visit_obstacle_items(net_handle(ray.pad.net), None, None, probe, ray.pad.pos, length, &mut |shape, reach, _, _| {
-                let hits = |along: f64| shape.collide_seg(&Seg::new(ray.pad.pos, ray.at(along)), reach, None, None);
-                if !hits(free) {
-                    return;
-                }
-                let (mut low, mut high) = (0.0, free);
-                while high - low > 1_000.0 {
-                    let middle = (low + high) / 2.0;
-                    if hits(middle) { high = middle } else { low = middle }
-                }
-                free = low;
-            });
-            free
-        })
+        });
+        free
     }
 }
 

@@ -260,6 +260,10 @@ impl<F: EnvFamily> DrcRuleCondition<F> {
     pub fn reads_only_item_classes(&self) -> bool {
         self.ucode.as_ref().is_some_and(|ucode| ucode.resolver().reads_only_item_classes())
     }
+
+    pub fn reads_only_places(&self) -> bool {
+        self.ucode.as_ref().is_some_and(|ucode| ucode.resolver().reads_only_places())
+    }
 }
 
 pub struct DrcConstraint<F: EnvFamily> {

@@ -33,6 +33,10 @@ impl Default for Checkpoints {
     }
 }
 
+fn routed(log: &[Entry]) -> usize {
+    log.iter().map(|entry| entry.of.len()).sum()
+}
+
 impl Checkpoints {
     pub(in crate::core) fn offer(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, checked: Checked, job: &Job) -> bool {
         let score = checked.score();
@@ -48,12 +52,16 @@ impl Checkpoints {
         self.held.map(|(open, ..)| open)
     }
 
+    fn gains(&self, log: &[Entry]) -> bool {
+        if self.held.is_some() { routed(log) > routed(&self.clean) } else { log.len() > self.clean.len() }
+    }
+
     fn publish(&mut self, board: &Board, checked: Vec<Entry>, job: &Job) {
         let changes: Vec<_> = checked.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
         let snapshot = Arc::new(Checkpoint {
             unfilled: false,
             clean_len: checked.len(),
-            routed: checked.iter().map(|entry| entry.of.len()).sum(),
+            routed: routed(&checked),
             vias: vias_in(&checked),
             length_nm: added_length(&changes),
             elapsed_ms: job.elapsed().as_millis() as u64,
@@ -66,7 +74,7 @@ impl Checkpoints {
     }
 
     pub(super) fn consider(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) {
-        if plan.repair.is_some() || plan.connections.len() == 1 || log.len() <= self.clean.len() || job.cancelled() {
+        if plan.repair.is_some() || plan.connections.len() == 1 || job.cancelled() || !self.gains(log) {
             return;
         }
         let delay = if self.last.is_zero() { 2 } else { 10 };

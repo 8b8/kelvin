@@ -13,6 +13,7 @@ use super::super::job::Job;
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::Plan;
 use super::super::pcb_route_spec::Spec;
+use super::crew::Crew;
 use super::lattice::{self, Lattice};
 use super::negotiate::Mesh;
 use super::nets::Net;
@@ -29,8 +30,8 @@ const OPENING: u16 = 3_000;
 
 #[derive(Default)]
 pub(super) struct Styles {
-    all: Vec<Style>,
-    members: Vec<Vec<i32>>,
+    pub(super) all: Vec<Style>,
+    pub(super) members: Vec<Vec<i32>>,
     of: BTreeMap<i32, usize>,
 }
 
@@ -79,20 +80,26 @@ impl Survey<'_> {
         Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers)
     }
 
-    pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, tool: &mut RouterTool, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
+    pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, crew: &mut Crew, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
         let Survey { plan, base, inputs, starts, recipe, job } = *self;
-        let mut mason = Mason { ties: Ties::of(base), lattice, tool, board: base, spec };
-        let walls: Vec<_> = styles.all.iter().zip(&styles.members).map(|(style, nets)| mason.build(style, nets)).collect();
-        let mut surveyor = stubs::Surveyor { lattice, tool, board: base };
+        let mason = Mason { ties: Ties::of(base), lattice, board: base, styles: &styles, job };
+        let mut walls = mason.build(crew, spec);
+        for (style, walls) in styles.all.iter().zip(&mut walls) {
+            openings::give_openings(base, bridged, lattice, style, walls);
+        }
         let poured: BTreeSet<i32> = base.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| zone.net).collect();
-        let nets = starts.keys().map(|&code| {
+        let surveyor = stubs::Surveyor { lattice, board: base, job };
+        let codes: Vec<i32> = starts.keys().copied().collect();
+        let allowed: Vec<u32> = codes.iter().map(|&code| lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index)).collect();
+        let nets = crew.each(codes.len(), |tool, at| {
+            let code = codes[at];
             let style = styles.of[&code];
-            let stubs = surveyor.stubs(code, &styles.all[style], &walls[style]);
-            let allowed = lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index);
+            let stubs = surveyor.stubs(tool, code, &styles.all[style], &walls[style]);
+            let allowed = allowed[at];
             Net::unset(code, style, allowed, poured.contains(&code), stubs)
-        }).collect();
+        });
         let via_costs = [recipe.first_via_length, recipe.via_length].map(|length| (length / lattice.pitch) as u32 * search::STEP);
-        let room = styles.all.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
+        let room = [|style: &Style| style.width[0], |style: &Style| style.via.0].map(|size| styles.all.iter().map(size).max().unwrap_or(0) / 2);
         let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_costs, &Gaps::of(base, inputs.project_file()), job);
         openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
         mesh.calm = mesh.history.clone();

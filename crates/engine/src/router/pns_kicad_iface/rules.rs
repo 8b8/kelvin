@@ -22,6 +22,7 @@ use crate::pcb::net_settings::NetSettings;
 use crate::pcb::track::{BoardTrack, Track, Via, ViaType};
 use crate::project::project_file::ProjectFile;
 use crate::kiid::Kiid;
+use super::places::Places;
 use super::BoardChange;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,7 @@ pub struct BoardRules {
     engine: DrcEngine,
     zone_names: Option<HashMap<String, Vec<ItemId>>>,
     pub(in crate::router) class_only_clearances: bool,
+    pub(super) places: Option<Places>,
     first_dummy: usize,
     has_connectivity: bool,
 }
@@ -129,10 +131,10 @@ impl BoardRules {
             Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
             None => DrcEngine::with_rules_text(&expr, None, ""),
         };
-        let class_only_clearances = [DrcConstraintType::Clearance, DrcConstraintType::HoleClearance, DrcConstraintType::HoleToHole, DrcConstraintType::EdgeClearance, DrcConstraintType::PhysicalClearance, DrcConstraintType::PhysicalHoleClearance]
-            .into_iter()
-            .flat_map(|kind| engine.constraints(kind))
-            .all(|constraint| engine.condition(constraint).is_none_or(DrcRuleCondition::reads_only_item_classes));
+        let clearances = [DrcConstraintType::Clearance, DrcConstraintType::HoleClearance, DrcConstraintType::HoleToHole, DrcConstraintType::EdgeClearance, DrcConstraintType::PhysicalClearance, DrcConstraintType::PhysicalHoleClearance];
+        let mut conditions = clearances.into_iter().flat_map(|kind| engine.constraints(kind)).filter_map(|constraint| engine.condition(constraint));
+        let class_only_clearances = conditions.clone().all(DrcRuleCondition::reads_only_item_classes);
+        let places = (!class_only_clearances && conditions.all(Places::cover)).then(|| Places::of(&expr));
         drop(engine_span);
         let zone_names = engine.has_geometry_dependent_rules.then(|| {
             let mut names = HashMap::<String, Vec<ItemId>>::new();
@@ -144,7 +146,7 @@ impl BoardRules {
         });
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, first_dummy, has_connectivity }
+        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, places, first_dummy, has_connectivity }
     }
 
     pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {
@@ -315,6 +317,11 @@ impl BoardRules {
             }
         };
         ItemId::Track(slot as u32)
+    }
+
+    pub(super) fn place_of(&self, item: DummyUpdate) -> Vec<u32> {
+        let item = self.resolve(RuleItem::Dummy(item));
+        self.places.as_ref().map_or_else(Vec::new, |places| self.with(|expr| places.around(expr, item)))
     }
 
     pub fn eval_tool(&self, ty: DrcConstraintType, a: ToolItem, b: Option<ToolItem>, layer: PcbLayerId) -> Constraint {
