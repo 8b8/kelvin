@@ -1,11 +1,15 @@
+use std::collections::BTreeMap;
+
 use crate::geom::V2;
 use crate::geom::box2::Box2I;
+use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
 
 use super::super::pcb_route_field::TILE;
 
 pub(super) const SIDE: usize = TILE as usize;
 pub(super) const TILE_NODES: usize = SIDE * SIDE;
+const PHASE_STEP: i32 = 1_000;
 const SIDE_BITS: u32 = SIDE.trailing_zeros();
 pub(super) const DX: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
 pub(super) const DY: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -19,10 +23,22 @@ pub(super) struct Lattice {
     pub(super) layers: Vec<PcbLayerId>,
 }
 
+pub(super) fn phase(board: &Board, pitch: i32) -> V2 {
+    let common = |along: fn(V2) -> i32| {
+        let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
+        for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net > 0) {
+            *counts.entry(along(pad.pos).rem_euclid(pitch) / PHASE_STEP * PHASE_STEP).or_default() += 1;
+        }
+        counts.into_iter().max_by_key(|&(phase, count)| (count, -phase)).map_or(0, |(phase, _)| phase)
+    };
+    V2::new(common(|at| at.x), common(|at| at.y))
+}
+
 impl Lattice {
-    pub(super) fn over(area: &Box2I, pitch: i32, layers: Vec<PcbLayerId>) -> Lattice {
+    pub(super) fn over(area: &Box2I, pitch: i32, phase: V2, layers: Vec<PcbLayerId>) -> Lattice {
         let cells = |span: i64| ((span / i64::from(pitch)) as usize + 2).next_multiple_of(SIDE);
-        let origin = V2::new(area.left() - pitch, area.top() - pitch);
+        let start = |edge: i32, phase: i32| edge - pitch - (edge - pitch - phase).rem_euclid(pitch);
+        let origin = V2::new(start(area.left(), phase.x), start(area.top(), phase.y));
         let (nx, ny) = (cells(i64::from(area.right()) - i64::from(origin.x)), cells(i64::from(area.bottom()) - i64::from(origin.y)));
         Lattice { origin, pitch, nx, ny, flat: nx * ny, layers }
     }

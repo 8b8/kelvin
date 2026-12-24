@@ -13,7 +13,8 @@ use super::search::STEP;
 use super::style::Style;
 use super::walls::{OPEN, SHUT, Walls};
 
-const BEYOND: i32 = 1_500_000;
+const BEYOND: i32 = 3_000_000;
+const LONGER: usize = 6;
 
 #[derive(Clone)]
 pub(super) struct Stub {
@@ -75,11 +76,13 @@ impl Surveyor<'_> {
             wall == OPEN || wall == net
         };
         let mut clear = None;
+        let mut more = 0;
         let mut was_open = true;
         for step in 0..=length / lattice.pitch {
             let along = f64::from(step * lattice.pitch);
             let is_open = open(along);
-            if is_open && !was_open {
+            more = if !is_open { 0 } else if was_open { more - more.min(1) } else { LONGER };
+            if more > 0 {
                 let clear = *clear.get_or_insert_with(|| self.clear(ray, length, style));
                 let found = [false, true].into_iter().filter(|&thin| !thin || style.necks()).find(|&thin| clear[usize::from(thin)] >= along);
                 let Some(thin) = found else { return };

@@ -7,6 +7,7 @@ use crate::pcb::board::Board;
 use crate::pcb::board_outline::update_board_outline;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::drc::code::DrcCode;
+use crate::pcb::item::Drawing;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::drc::report::{MarkerLayer, Violation};
 use crate::router::pns_kicad_iface::net_handle;
@@ -104,12 +105,29 @@ struct Judge<'a> {
     base: &'a Board,
     inputs: &'a RouterInputs,
     job: &'a Job,
-    before: Option<BTreeSet<Issue>>,
+    before: BTreeSet<Issue>,
+    bridged: BTreeSet<Kiid>,
 }
 
-impl Judge<'_> {
+impl<'a> Judge<'a> {
+    fn new(plan: &'a Plan, base: &'a Board, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
+        let mut judge = Judge { plan, base, inputs, job, before: BTreeSet::new(), bridged: BTreeSet::new() };
+        let zones: Vec<u32> = (0..base.zones.len() as u32).collect();
+        let found = judge.pour(&[]).map(|board| judge.check(board, &POURED, &zones)).unwrap_or_default();
+        judge.before = found.iter().map(issue).collect();
+        let drawings = base.drawings.iter().chain(base.footprints.iter().flat_map(|footprint| &footprint.drawings));
+        let shapes: BTreeSet<Kiid> = drawings.filter_map(|drawing| match drawing {
+            Drawing::Shape(shape) => Some(shape.uuid),
+            _ => None,
+        }).collect();
+        judge.bridged = found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge).flat_map(|violation| &violation.items).filter(|id| shapes.contains(id)).copied().collect();
+        judge
+    }
+
     fn check(&self, board: Board, codes: &[DrcCode], filled: &[u32]) -> Vec<Violation> {
-        violations(&self.plan.file, self.inputs.project_file(), self.inputs.rules(), board, Some(codes), filled, self.job)
+        let mut found = violations(&self.plan.file, self.inputs.project_file(), self.inputs.rules(), board, Some(codes), filled, self.job);
+        found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || !violation.items.iter().any(|id| self.bridged.contains(id)));
+        found
     }
 
     fn placed(&self, mesh: &mut Mesh<'_>, laid: &[lay::Laid]) -> BTreeSet<(usize, usize)> {
@@ -124,16 +142,12 @@ impl Judge<'_> {
         Some(board)
     }
 
-    fn poured(&mut self, mesh: &mut Mesh<'_>, laid: &[lay::Laid], board: &Board) -> (BTreeSet<(usize, usize)>, bool) {
+    fn poured(&self, mesh: &mut Mesh<'_>, laid: &[lay::Laid], board: &Board) -> (BTreeSet<(usize, usize)>, bool) {
         let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
-        if self.before.is_none() {
-            let before = self.pour(&[]).map(|board| self.check(board, &POURED, &zones)).unwrap_or_default();
-            self.before = Some(before.iter().map(issue).collect());
-        }
         let mut found = self.check(board.clone(), &POURED, &zones);
         let new: BTreeSet<Kiid> = laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written)).map(|item| item.uuid()).collect();
         found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || violation.items.iter().any(|id| new.contains(id)));
-        found.retain(|violation| !self.before.as_ref().is_some_and(|before| before.contains(&issue(violation))));
+        found.retain(|violation| !self.before.contains(&issue(violation)));
         self.blame(mesh, laid, found)
     }
 
@@ -215,7 +229,7 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     }
     let k: i32 = std::env::var("CELLS").ok().and_then(|k| k.parse().ok()).unwrap_or(CELLS);
     let pitch = (styles.iter().zip(&members).filter(|(_, nets)| 20 * nets.len() >= starts.len()).map(|(style, _)| style.unit()).min().unwrap_or(COARSEST) / k).clamp(FINEST, COARSEST);
-    let lattice = Lattice::over(&area, pitch, layers);
+    let lattice = Lattice::over(&area, pitch, lattice::phase(base, pitch), layers);
     eprintln!("MESH pitch {pitch} lattice {}x{}x{} styles {} nets {}", lattice.nx, lattice.ny, lattice.layers.len(), styles.len(), starts.len());
     for style in &styles {
         eprintln!("MESH style {style:?}");
@@ -230,13 +244,13 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     let nets = starts.keys().zip(stubs).map(|(&code, stubs)| Net::unset(code, style_of[&code], lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index), every.contains(&code), stubs)).collect();
     let mut mesh = Mesh::new(&lattice, styles, walls, nets, layer_costs(plan, &lattice), (knob("VIAL", VIA_LENGTH as u32) / pitch as u32) * search::STEP, &Gaps::of(base, inputs.project_file()));
     let room = mesh.styles.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
-    openings::price_openings(base, &lattice, room, OPENING, &mut mesh.history);
+    let judge = Judge::new(plan, base, inputs, job);
+    openings::price_openings(base, &judge.bridged, &lattice, room, OPENING, &mut mesh.history);
     retie(&mut mesh, base, base.tracks.len());
     let mut order: Vec<usize> = (0..mesh.nets.len()).collect();
     order.sort_by_key(|&index| (mesh.nets[index].bounds(&lattice).map_or(0, |bounds| bounds.span()), index));
     let stopped = || job.cancelled();
-    let mut judge = Judge { plan, base, inputs, job, before: None };
-    let mut best: Option<(usize, usize, Vec<Net>)> = None;
+        let mut best: Option<(usize, usize, Vec<Net>)> = None;
     for check in 0..CHECKS {
         let left = mesh.negotiate(&order, check == 0, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { REPAIR_PRESSURE }, &stopped);
         let dropped = mesh.prune();
