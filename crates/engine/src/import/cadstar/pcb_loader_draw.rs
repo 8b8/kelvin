@@ -3,7 +3,7 @@
 use crate::font::fontconfig::{find_font, FindResult};
 use crate::font::{get_font, Metrics};
 use crate::geom::corner_strategy::CornerStrategy;
-use crate::geom::eda_angle::EdaAngle as GeomAngle;
+use crate::geom::eda_angle::{unwound, EdaAngle as GeomAngle};
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_poly_set::ShapePolySet;
@@ -45,7 +45,7 @@ pub(super) struct VertexShape {
 }
 
 pub(super) fn normalize_negative(angle: EdaAngle) -> EdaAngle {
-    let mut value = angle.0;
+    let mut value = unwound(angle.0);
     while value <= -360.0 {
         value += 360.0;
     }

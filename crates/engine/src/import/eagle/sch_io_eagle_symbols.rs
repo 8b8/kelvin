@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::font::strings::{escape_string, EscapeContext};
 use crate::font::text::pen_size_for_bold;
-use crate::geom::eda_angle::EdaAngle;
+use crate::geom::eda_angle::{unwound, EdaAngle};
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::trigo::rotate_point_around;
@@ -158,7 +158,7 @@ pub(super) fn arc_center(start: V2, end: V2, angle: f64) -> Result<V2> {
 
 pub(super) fn set_arc_angle_and_end(shape: &mut Shape, degrees: f64) {
     let mut end = shape.start;
-    let mut normalized = degrees;
+    let mut normalized = unwound(degrees);
     while normalized < -360.0 {
         normalized += 360.0;
     }

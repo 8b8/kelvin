@@ -1753,3 +1753,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_tuned_value_in_a_circuit_that_ngspice_does_not_parse_is_an_error_line_and_changes_a_parsed_circuit` (`crates/engine/src/sim/simulator/tests.rs`).
 - Outputs: the log has the line of ngspice 46 with every version. No value, file or order differs.
 - Decided: the orchestrator, 2026-12-23.
+
+## Lane 024-rust-io (0.2.4)
+
+### A very large angle is reduced in one step
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `libs/kimath/include/geometry/eda_angle.h` (`Normalize`, `NormalizeNegative`, `Normalize90`, `Normalize180`, `Normalize720`, `IsCardinal`, `IsCardinal90`), and the same loops in `pcbnew/pcb_io/altium/altium_pcb.cpp`, `pcbnew/pcb_io/cadstar`, `eeschema/sch_io/eagle` and `pcbnew/exporters/export_idf.cpp`
+- KiCad does: adds or subtracts one turn at a time. An angle such as 1e30 does not change by a turn, so the loop never ends.
+- Kelvin does: `eda_angle::unwound` (`crates/engine/src/geom/eda_angle.rs`) first replaces an angle over 360,000 degrees by the same direction between one and two turns, then runs the loop of KiCad. An infinite angle is 0.
+- Why: a damaged angle stopped the import forever.
+- Test: none; an own comparison of the old and new loops gave the same bits (`docs/progress/024-rust-io.md`).
+- Outputs: none where KiCad ends: the removed turns are exact in a double, so each result has the same bits.
+- Decided: the orchestrator, 2026-12-24.

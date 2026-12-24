@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::geom::eda_angle::unwound;
 use crate::io_error::IoError;
 use crate::import::common::embedded_files::compress_and_encode;
 use crate::import::common::layer_mapping::{valid_remapping_layers, InputLayerDesc};
@@ -49,7 +50,7 @@ pub fn win_file_name(path: &str) -> (String, String) {
 }
 
 fn normalize_angle_degrees(angle: f64, min: f64, max: f64) -> f64 {
-    let mut angle = angle;
+    let mut angle = unwound(angle);
     while angle < min {
         angle += 360.0;
     }
