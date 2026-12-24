@@ -7,8 +7,9 @@ use kelvin_engine::pcb::model3d::viewer::board_adapter::{BoardAdapter, Sfvec4f};
 use kelvin_engine::pcb::model3d::viewer::object_2d::Object2d;
 
 use super::super::create_scene::OpenglScene;
+use super::super::glm;
 use super::super::layer_triangles::{RenderList, Vertex};
-use super::super::model_3d::{Model3d, ModelVertex};
+use super::super::model_3d::{Model3d, ModelMaterial, ModelVertex};
 
 const TEXELS_PER_MM_MAX: f32 = 40.0;
 const SURFACE_SIDE_MAX: f32 = 6144.0;
@@ -194,6 +195,23 @@ pub fn classify(material: &SMaterial, lamp: bool) -> PartMaterial {
     PartMaterial { metallic: 0.0, roughness: if ceramic { 0.42 } else { 0.5 }, clearcoat: 0.0, transparent: false }
 }
 
+fn housing_material(model: &Model3d) -> Option<u32> {
+    let area = |m: &ModelMaterial| {
+        let start = m.render_idx_buffer_offset as usize;
+        let surface = model.indices[start..start + m.render_idx_count as usize].chunks_exact(3).map(|tri| {
+            let [a, b, c] = [0, 1, 2].map(|k| model.vertices[tri[k] as usize].position);
+            glm::length(glm::cross(glm::sub(b, a), glm::sub(c, a)))
+        }).sum::<f32>();
+        let extent = glm::sub(m.bbox.max, m.bbox.min);
+        let narrow = extent[0].min(extent[1]).min(extent[2]);
+        let through = m.bbox.min[2] < -0.25 && m.bbox.max[2] > 0.25;
+        let weight = if through { 0.24 } else { 1.0 };
+        (surface * narrow.min(3.0) * weight, m.render_idx_buffer_offset)
+    };
+    model.materials.iter().filter(|m| m.render_idx_count > 0).map(area)
+        .max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, offset)| offset)
+}
+
 impl StudioScene {
     pub fn new(adapter: &BoardAdapter, scene: &OpenglScene, as_made: Option<&AsMadeLayers>) -> StudioScene {
         let manufactured = as_made.is_some();
@@ -248,18 +266,27 @@ impl StudioScene {
             meshes: Vec::new(),
             mesh_of: HashMap::new(),
         };
+        let footprints: HashMap<_, _> = adapter.board.footprints.iter()
+            .flat_map(|fp| fp.models.iter().map(move |m| (m.filename.as_str(), &fp.fpid)))
+            .collect();
         let mut first_index = 0;
         for (name, model) in &scene.models {
-            studio.add_model(name, model, first_index);
+            let family = footprints.get(name.as_str()).map(|id| id.format()).unwrap_or_default();
+            studio.add_model(name, &family, model, first_index);
             first_index += model.indices.len() as u32;
         }
         studio
     }
 
-    fn add_model(&mut self, name: &str, model: &Model3d, first_index: u32) {
+    fn add_model(&mut self, name: &str, family: &str, model: &Model3d, first_index: u32) {
         let file = name.rsplit(['/', '\\']).next().unwrap_or(name).to_ascii_uppercase();
         let lamp = file.starts_with("LED") || file.contains("_LED");
         let axial = file.starts_with("R_AXIAL_");
+        let class = format!("{} {file}", family.to_ascii_uppercase());
+        let named = |values: &[&str]| values.iter().any(|v| class.contains(v));
+        let shell = named(&["USB", "HDMI", "SHIELD", "CRYSTAL", "RJ45", "MICROSD"]);
+        let housing = !shell && named(&["JST", "MOLEX", "PHOENIX", "PINHEADER", "PINSOCKET", "ALTECH", "SRSS", "CONN_01X", "CONN_02X", "CONNECTOR_FFC", "COMPUTE-MODULE_GPIO", "BOARD_TO_BOARD"]);
+        let body = housing.then(|| housing_material(model)).flatten();
         let parts = model
             .materials
             .iter()
@@ -267,7 +294,20 @@ impl StudioScene {
             .map(|part| {
                 let mut material = classify(&part.material, lamp);
                 let [r, g, b] = part.material.diffuse;
-                if axial && r > g && g > b && r - b > 0.08 {
+                let size = glm::sub(part.bbox.max, part.bbox.min);
+                let lid = shell && part.bbox.max[2] >= model.model_bbox.max[2] - 0.01 && r.min(g).min(b) > 0.24;
+                let dome = lamp && file.starts_with("LED_D") && size[0] > 2.0 && r.max(g).max(b) - r.min(g).min(b) > 0.20;
+                let lens = lamp && !file.starts_with("LED_D") && size[2] > 0.15 && r.min(g).min(b) > 0.75 && part.bbox.max[2] >= model.model_bbox.max[2] - 0.01;
+                if lens {
+                    material = PartMaterial { metallic: 0.0, roughness: 0.32, clearcoat: 0.38, transparent: false };
+                } else if dome {
+                    material = PartMaterial { metallic: 0.0, roughness: 0.08, clearcoat: 1.0, transparent: true };
+                } else if body == Some(part.render_idx_buffer_offset) {
+                    material = PartMaterial { metallic: 0.0, roughness: 0.48, clearcoat: 0.08, transparent: false };
+                } else if lid || (housing && !material.transparent && r.max(g).max(b) > 0.38) {
+                    material.metallic = 1.0;
+                    material.roughness = 0.31;
+                } else if (axial && r > g && g > b && r - b > 0.08) || ((file.starts_with("R_") || file.starts_with("D_DO-")) && r > 0.87 && b > 0.75) {
                     material.metallic = 0.0;
                     material.roughness = 0.42;
                 }
