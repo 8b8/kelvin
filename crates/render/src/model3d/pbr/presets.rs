@@ -16,9 +16,9 @@ impl Preset {
 
     pub fn name(self) -> &'static str {
         match self {
-            Preset::Porcelain => "Porcelain studio",
-            Preset::DarkLab => "Dark lab",
-            Preset::WarmDesk => "Warm desk",
+            Preset::Porcelain => "Bright hero",
+            Preset::DarkLab => "Dark rim",
+            Preset::WarmDesk => "Warm macro",
         }
     }
 

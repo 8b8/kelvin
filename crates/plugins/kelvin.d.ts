@@ -236,11 +236,11 @@ interface KelvinExport {
    */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number]; would_write?: string };
   /**
-   * Path-traced Studio PNG. Defaults: hero, porcelain, 1600 × 900, 64 samples. Width 200 to 4000, height 1 to 4000, samples 1 to 4096. Use side or angled instead of shot for manual views.
+   * Path-traced Studio PNG. Defaults to porcelain at 1600 × 900 and 64 samples. Dark uses a low rim light and warm takes a close-up. Set chip_names to false to omit design values on chips and capacitor sleeves. Width 200 to 4000, height 1 to 4000, samples 1 to 4096. Use side or angled instead of shot for manual views.
    * The file defaults to 3d/<board>-<side>.png. Set picture to show it. A preview returns only would_write.
    * Example: return kelvin.export.render3d({side: "bottom"})
    */
-  render3d(options?: { shot?: "hero" | "macro" | "editorial"; preset?: "porcelain" | "dark" | "warm"; samples?: number; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { shot?: "hero" | "macro" | "editorial"; preset?: "porcelain" | "dark" | "warm"; samples?: number; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**

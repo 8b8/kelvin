@@ -149,12 +149,13 @@ fn studio_render() -> String {
     format!(
         "usage: kelvin pcb render --studio [PRESET] [--shot SHOT] [--samples N] [--turntable N] [--bench N] [--no-chip-names] [--synth] [render options] BOARD
 
-  --studio [PRESET]   studio lighting; PRESET is one of {}
-  --shot SHOT         hero (default), macro or editorial, instead of manual camera options
+  --studio [PRESET]   choose a look from {}
+                      porcelain frames a bright hero, dark adds a rim light, warm takes a close-up
+  --shot SHOT         override the preset camera with hero, macro or editorial
   --samples N         paths per pixel, 1 to 4096 (default 64); Ctrl+C stops the render
   --turntable N       N frames from 2 to 1440, and an MP4 when ffmpeg is on the PATH
   --bench N           time N live-view frames instead of tracing a picture
-  --no-chip-names     omit design values from chip tops in stills
+  --no-chip-names     omit design values from chips and capacitor sleeves in stills
   --synth             add approximate models for missing parts
   --no-synth          use installed 3D models only (default)
 --quality, --floor and the --light options do not apply with --studio.

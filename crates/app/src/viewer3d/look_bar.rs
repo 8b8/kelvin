@@ -77,8 +77,8 @@ fn swatch(s: &State, preset: Preset, on: bool) -> El {
         .focus_ring(stroke::RING, 1.0, c.focus_ring)
         .role("radio")
         .checked(on)
-        .label(format!("{} lighting", preset.name()))
-        .help(format!("{} lighting", preset.name()))
+        .label(preset.name())
+        .help(preset.name())
         .on_press(move |s: &mut State| s.run(action))
         .child(ring)
 }
@@ -182,7 +182,7 @@ pub(super) fn look_bar(s: &State, room: f32) -> El {
             }
             let presets = Preset::ALL.map(lighting_action);
             if !lighting {
-                groups.push(("Lighting", &presets));
+                groups.push(("Studio looks", &presets));
             }
             menu::toggle_viewer(s, MORE, &hidden, &groups);
         }))

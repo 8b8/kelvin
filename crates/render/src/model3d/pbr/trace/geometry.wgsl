@@ -138,7 +138,7 @@ fn visible(tri: Triangle, opacity: f32, shadow: bool) -> bool {
 fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let up = vec3f(0.0, 0.0, f.plane.y);
     if hit.index == GROUND {
-        return Material(up, up, f.floor.rgb, vec3f(0.025), f.floor.w, vec3f(0.0));
+        return Material(up, up, f.floor.rgb, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
     let obj = objects[hit.object];

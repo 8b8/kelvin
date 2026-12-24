@@ -20,11 +20,20 @@ const HEIGHT_PASSES: usize = 3;
 pub enum Composition {
     #[default]
     Hero,
+    Rim,
     Macro,
     Editorial,
 }
 
 impl Composition {
+    pub fn for_preset(preset: Preset) -> Self {
+        match preset {
+            Preset::Porcelain => Self::Hero,
+            Preset::DarkLab => Self::Rim,
+            Preset::WarmDesk => Self::Macro,
+        }
+    }
+
     pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances) {
         let [width, height] = camera.window_size.map(|v| v.max(1) as f32);
         let [x, y] = studio.extent;
@@ -35,6 +44,7 @@ impl Composition {
         let quarter = if crosswise { 90.0 } else { 0.0 };
         let centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
         let mut subject = centre;
+        let mut label_angle = None;
         let mut candidates = Vec::new();
         let mut density = [[0.0_f32; 13]; 13];
         let span = x.max(y).max(short);
@@ -66,12 +76,14 @@ impl Composition {
                     let top = [(low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, high[2]];
                     let [u, v] = [0, 1].map(|i| (6.0 + 12.0 * (top[i] - centre[i]) / span).round().clamp(0.0, 12.0) as usize);
                     density[v][u] += 1.0;
-                    candidates.push((top, u, v, area.sqrt().min(short * 0.15)));
+                    let angle = (fp.reference().starts_with('U') || fp.reference().starts_with("IC"))
+                        .then(|| inst.world[0][1].atan2(inst.world[0][0]).to_degrees());
+                    candidates.push((top, u, v, area.sqrt().min(short * 0.15), angle));
                 }
             }
         }
         let mut best = 0.0;
-        for (top, u, v, size) in candidates {
+        for (top, u, v, size, angle) in candidates {
             let mut neighbours = 0.0;
             for j in v.saturating_sub(2)..=(v + 2).min(12) {
                 for i in u.saturating_sub(2)..=(u + 2).min(12) {
@@ -82,6 +94,7 @@ impl Composition {
             if score > best {
                 best = score;
                 subject = top;
+                label_angle = angle;
             }
         }
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
@@ -98,11 +111,17 @@ impl Composition {
         let front = if reverse { quarter + 180.0 } else { quarter };
         let (turn, tilt) = match self {
             Self::Hero => (front + sign * azimuth, elevation - 90.0),
-            Self::Macro => (quarter + sign * 32.0, -66.0),
+            Self::Rim => (front + sign * azimuth * 0.72, (elevation - 8.0).max(20.0) - 90.0),
+            Self::Macro => (label_angle.map_or(front, |angle| -angle) + sign * 34.0, -56.0),
             Self::Editorial => (front, 0.0),
         };
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
-        let tangent = 18.0 / (145.0 * aspect.max(1.0));
+        let focal_length = match self {
+            Self::Macro => 100.0,
+            Self::Rim => 115.0,
+            _ => 145.0,
+        };
+        let tangent = 18.0 / (focal_length * aspect.max(1.0));
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
         camera.max_zoom = camera.max_zoom.max(2.0 / tangent);
         camera.set_t0_and_t1_current_t();

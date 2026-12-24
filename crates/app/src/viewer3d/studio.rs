@@ -336,14 +336,18 @@ impl State {
         }
     }
 
+    fn compose_studio(&mut self, preset: Preset, shot: Composition) {
+        self.set_look(Look { studio: true, preset });
+        self.viewer3d.moving = None;
+        self.viewer3d.navigation.stop();
+        self.viewer3d.pending_shot = Some(shot);
+    }
+
     pub(super) fn run_studio(&mut self, action: Action) -> bool {
         let look = self.viewer3d.look;
         match action {
             Action::V3dHero | Action::V3dMacro | Action::V3dEditorial => {
-                self.set_look(Look { studio: true, ..look });
-                self.viewer3d.moving = None;
-                self.viewer3d.navigation.stop();
-                self.viewer3d.pending_shot = Some(match action {
+                self.compose_studio(look.preset, match action {
                     Action::V3dMacro => Composition::Macro,
                     Action::V3dEditorial => Composition::Editorial,
                     _ => Composition::Hero,
@@ -358,7 +362,7 @@ impl State {
             Action::V3dCaptureTurntable => self.start_studio_capture(Shot::Turntable),
             Action::V3dFetchModels => self.fetch_stock_models(),
             _ => match preset_of(action) {
-                Some(preset) => self.set_look(Look { studio: true, preset }),
+                Some(preset) => self.compose_studio(preset, Composition::for_preset(preset)),
                 None => return false,
             },
         }

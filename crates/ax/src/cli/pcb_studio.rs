@@ -56,7 +56,8 @@ pub fn run(argv: &[String]) -> Outcome {
     let composition = match take_value(&mut argv, "--shot") {
         Ok(None) if manual => None,
         Ok(Some(_)) if manual => return Outcome::failed(ERR_ARGS, "Choose either --shot or manual camera options"),
-        Ok(None) => Some(Composition::Hero),
+        Ok(None) if argv.iter().any(|arg| arg == "--turntable") => Some(Composition::Hero),
+        Ok(None) => Some(Composition::for_preset(preset)),
         Ok(Some(name)) => match name.as_str() {
             "hero" => Some(Composition::Hero),
             "macro" => Some(Composition::Macro),

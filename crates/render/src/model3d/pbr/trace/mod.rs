@@ -129,7 +129,13 @@ impl Photographer {
         let p = camera.projection_matrix;
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
-        let aperture = if close { (f.plane[2] * 1.35).min(focus * 0.017) } else { (f.plane[2] * 3.1).min(focus * 0.0048) };
+        let aperture = if close {
+            (f.plane[2] * 2.5).min(focus * 0.024)
+        } else if view.preset == Preset::Porcelain {
+            (f.plane[2] * 1.0).min(focus * 0.0016)
+        } else {
+            (f.plane[2] * 3.1).min(focus * 0.0048)
+        };
         f.lens = [1.0 / p[0][0], 1.0 / p[1][1], focus, if ortho { -1.0 } else { aperture }];
         let up = [0.0, 0.0, if f.eye[2][2] < 0.0 { -1.0 } else { 1.0 }];
         let right = normalize([f.eye[0][0], f.eye[0][1], 0.0]);
@@ -141,13 +147,11 @@ impl Photographer {
         f.plane[0] = if up[2] > 0.0 { lo[2] } else { hi[2] };
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
-        let (floor, sky, key, edge) = match view.preset {
-            Preset::DarkLab => ([0.024, 0.029, 0.040, 0.7], [0.105, 0.12, 0.16, 0.0], [4.6, 4.55, 4.45], [8.0, 9.0, 10.5]),
-            Preset::Porcelain => ([0.61, 0.64, 0.69, 0.51], [0.42, 0.44, 0.49, 0.0], [5.4, 5.3, 5.2], [8.0, 8.8, 10.0]),
-            Preset::WarmDesk => ([0.29, 0.24, 0.20, 0.46], [0.37, 0.32, 0.28, 0.0], [6.1, 5.2, 4.3], [9.0, 9.2, 9.5]),
+        (f.floor, f.sky) = match view.preset {
+            Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.105, 0.116, 0.14, 0.0]),
+            Preset::Porcelain => ([0.91, 0.92, 0.94, 0.72], [0.62, 0.63, 0.67, 0.0]),
+            Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
-        f.floor = floor;
-        f.sky = sky;
         f.sky[3] = view.preset.lighting().mask_gloss * 0.8;
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
@@ -164,13 +168,24 @@ impl Photographer {
         let aspect = (extent[0].min(extent[1]) / span).clamp(0.2, 1.0);
         let elevation = f.eye[2][2].abs().clamp(0.32, 0.96);
         let depth = (1.0 - elevation * elevation).sqrt();
-        let strip_half_height = 0.48;
-        let strip_z = (0.32 + rise).max(strip_half_height - 0.5 * rise);
-        f.lights = [
-            panel(-0.68, -0.54, 0.62 + rise * 0.45, 0.52, 0.38 + 0.08 * aspect, key),
-            panel(-0.47, depth * 1.26, elevation * 1.26 + 0.16, 0.65, 0.24, edge),
-            panel(0.78, 0.36, strip_z, 0.10, strip_half_height, scale(edge, 0.72)),
-        ];
+        let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
+        f.lights = match view.preset {
+            Preset::DarkLab => [
+                panel(-0.82, -0.70, 0.45 + rise, 0.40, 0.52, [4.0, 4.4, 5.0]),
+                panel(0.67, depth * 1.24, elevation * 1.24 + 0.27, 0.74, 0.18, [10.4, 9.7, 8.65]),
+                panel(0.84, -0.49, strip_z, 0.13, 0.48, [7.8, 7.1, 6.3]),
+            ],
+            Preset::Porcelain => [
+                panel(-0.58, -0.24, 1.02 + rise, 0.87, 0.73, [4.8, 4.72, 4.62]),
+                panel(-0.58, depth * 1.3, elevation * 1.3 + 0.15, 0.64, 0.32, [5.9, 6.1, 6.4]),
+                panel(0.72, -0.68, strip_z, 0.46, 0.45, [2.7, 2.75, 2.9]),
+            ],
+            Preset::WarmDesk => [
+                panel(-0.65, -0.45, 0.75 + rise * 0.45, 0.64, 0.43 + 0.08 * aspect, [5.4, 5.12, 4.72]),
+                panel(-0.52, depth * 1.26, elevation * 1.26 + 0.26, 0.56, 0.34, [6.6, 6.4, 6.2]),
+                panel(0.75, -0.48, strip_z, 0.25, 0.48, [3.4, 3.6, 3.8]),
+            ],
+        };
     }
 
     pub fn picture(&mut self, view: &View, close: bool, samples: u32, mut progress: impl FnMut(f32) -> bool) -> Option<Vec<u8>> {
