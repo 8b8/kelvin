@@ -190,7 +190,7 @@ fn deny_matches(sources: &[SourceText], denied: &[String]) -> Vec<String> {
 }
 
 fn parse_deny(text: &str) -> Vec<String> {
-    text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_string).collect()
+    text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect()
 }
 
 fn parse_pin(text: &str) -> Result<Pinned, String> {

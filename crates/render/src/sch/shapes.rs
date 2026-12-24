@@ -269,7 +269,7 @@ pub fn stroking_shapes(shape: &Shape) -> Vec<StrokeShape> {
             let c = rect_corners(shape);
             (0..4).map(|k| StrokeShape::Segment(c[k], c[(k + 1) % 4])).collect()
         }
-        ShapeKind::Poly => shape.points.windows(2).map(|w| StrokeShape::Segment(w[0], w[1])).collect(),
+        ShapeKind::Poly => shape.points.array_windows().map(|&[a, b]| StrokeShape::Segment(a, b)).collect(),
         ShapeKind::Bezier => vec![StrokeShape::Chain(bezier_points(shape, SCH_MAX_ERROR))],
     }
 }

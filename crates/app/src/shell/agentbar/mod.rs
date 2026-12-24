@@ -530,7 +530,7 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -
                 crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
             }
             bar.expanded_steps.clear();
-            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt: shown.to_owned(), steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
+            bar.conversation.turns.push(Turn { agent: agent.name, prompt: shown.to_owned(), steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
             bar.save.clear();
             bar.running = Some(running);
             bar.problem = None;

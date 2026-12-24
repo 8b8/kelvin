@@ -141,7 +141,7 @@ pub trait LineChainBase {
 
     fn edge_containing_point(&self, pt: V2, accuracy: i32) -> i32 {
         let threshold = accuracy + 1;
-        let threshold_sq = threshold as i64 * threshold as i64;
+        let threshold_sq = i64::from(threshold) * i64::from(threshold);
         let point_count = self.get_point_count();
         if point_count == 0 {
             return -1;

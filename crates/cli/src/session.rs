@@ -13,6 +13,7 @@ use kelvin_engine::ax::Doc;
 use kelvin_engine::core::project::find_project_op;
 use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, find_vcs_command, project_op, vcs_command as run_vcs_command};
 use kelvin_engine::core::job::Job;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::plugin_tools;
@@ -76,7 +77,7 @@ impl Session {
         self.keys.leave_project();
     }
 
-    fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
+    pub(crate) fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
         let access = self.entering(path.as_deref())?;
         let claim = path.as_deref().map(claim::take).transpose()?;
         let (engine, reply) = open()?;
@@ -143,7 +144,7 @@ fn serve_project(project: Option<&str>, full_tools: bool, level: Level, source: 
     session.access = access;
     let tools = if full_tools { tools() } else if legacy_surface() { legacy_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
-    let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
+    let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) + &start_folder(session.engine.as_ref().map_or(Path::new("."), |engine| &engine.design().dir)) };
     let source = if level != session.access.level() { "project restriction" } else { source };
     let instructions = announce(instructions, session.access.level(), source, false);
     recovery::converse(&mut session, &tools, &instructions, BufReader::new(stdin), std::io::stdout().lock()).map_err(|error| error.to_string())
@@ -245,6 +246,30 @@ impl mcp::Recover for Session {
     }
 }
 
+const START_FILES: usize = 24;
+
+fn start_folder(folder: &Path) -> String {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.metadata() else { continue };
+        names.push(if kind.is_dir() { format!("{name}/") } else { format!("{name} {}K", kind.len().div_ceil(1024)) });
+        if names.len() > START_FILES {
+            return String::new();
+        }
+    }
+    names.sort_unstable();
+    let listed = names.join(", ");
+    if listed.is_empty() || listed.len() > 700 {
+        return String::new();
+    }
+    let opens = ax::design_file(folder).map(|file| format!(" A do call without path opens {}.", file.file_name().unwrap_or_default().to_string_lossy())).unwrap_or_default();
+    format!("\nThe folder at the start, no need to list it: {listed}.{opens} kelvin.read(\"notes.txt\") in a script gives a text file.")
+}
+
 fn announce(mut instructions: String, level: Level, source: &str, attached: bool) -> String {
     if source.is_empty() && !attached && !instructions.is_empty() {
         instructions.push_str(&format!("\nInitial level: {}.", level.name()));
@@ -262,7 +287,7 @@ fn announce(mut instructions: String, level: Level, source: &str, attached: bool
 }
 
 pub fn attach(port: Option<&str>, level: Option<Level>, source: &str) -> i32 {
-    let port = match port.map(str::to_string).or_else(|| std::env::var("KELVIN_ATTACH_PORT").ok()) {
+    let port = match port.map(str::to_owned).or_else(|| std::env::var("KELVIN_ATTACH_PORT").ok()) {
         None => DEFAULT_PORT,
         Some(word) => match word.parse::<u16>() {
             Ok(port @ 1..) => port,
@@ -277,7 +302,7 @@ pub fn attach(port: Option<&str>, level: Option<Level>, source: &str) -> i32 {
 
 fn attach_at(port: u16, level: Option<Level>, source: &str) -> Result<(), String> {
     let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|error| format!("no Kelvin app accepts agents on port {port} ({error}); start kelvin-app with a project first"))?;
-    let name = std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_string());
+    let name = std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_owned());
     let run = std::env::var("KELVIN_AGENT_RUN").ok();
     let hello = json!({ "hello": name, "run": run, "token": attach_token(port)?, "level": level.map(Level::name) });
     let mut remote = Remote::join(stream, port, hello).map_err(|error| error.to_string())?;
@@ -348,9 +373,9 @@ pub fn tools() -> Vec<Tool<Session>> {
         "additionalProperties": false,
     });
     let tool = |name: &str, title: &'static str, description: &str, input_schema: Value, call| Tool {
-        name: name.to_string(),
+        name: name.to_owned(),
         title,
-        description: description.to_string(),
+        description: description.to_owned(),
         input_schema,
         hints: Hints::unspecified(),
         call,
@@ -409,7 +434,7 @@ pub fn tools() -> Vec<Tool<Session>> {
 }
 
 pub(crate) fn engine(session: &mut Session) -> Result<&mut Engine, String> {
-    session.engine.as_mut().ok_or_else(|| "no project is open; call open first".to_string())
+    session.engine.as_mut().ok_or_else(|| "no project is open; call open first".to_owned())
 }
 
 pub(crate) fn output<T: serde::Serialize>(value: T) -> Result<ToolOutput, String> {
@@ -444,7 +469,7 @@ fn redo(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> 
 }
 
 fn calls(args: Value) -> Result<Vec<Call>, String> {
-    serde_json::from_value(args["calls"].clone()).map_err(|error| format!("argument `calls`: {error}"))
+    Vec::deserialize(&args["calls"]).map_err(|error| format!("argument `calls`: {error}"))
 }
 
 fn apply_batch(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
@@ -466,9 +491,9 @@ fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, S
 }
 
 pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
-    let name = args["name"].as_str().ok_or("query: name is the name of a query")?.to_owned();
+    let name = args["name"].as_str().ok_or("query: name is the name of a query")?;
     if name == kelvin_ax::cli::bounded::NAME { return output(kelvin_ax::cli::bounded::run(session.engine.as_ref(), session.access.level(), &args)?); }
-    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() }, "write": args["write"].clone() });
+    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() }, "write": args["write"] });
     session.admit("query", &mut asked)?;
     let name = asked["name"].as_str().unwrap_or_default().to_owned();
     let args = asked["args"].take();
@@ -486,7 +511,7 @@ pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutp
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("command tools come from COMMANDS");
-    let mut batch = json!({ "calls": [Call { command: def.name.to_string(), args }] });
+    let mut batch = json!({ "calls": [Call { command: def.name.to_owned(), args }] });
     session.admit("edit", &mut batch)?;
     let calls = calls(batch)?;
     output(engine(session)?.apply_batch(&calls).map_err(|error| error.error.to_string())?)
@@ -498,7 +523,7 @@ fn vcs_command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOut
 }
 
 pub(crate) fn agent_vcs(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
-    let name = args["name"].as_str().ok_or("vcs: name is the name of a Git command")?.to_owned();
+    let name = args["name"].as_str().ok_or("vcs: name is the name of a Git command")?;
     let def = find_vcs_command(&name).ok_or_else(|| format!("no Git command has this name: {name}"))?;
     let mut vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
     session.access.operation(def.name, &vargs).map_err(|failure| failure.to_string())?;
@@ -526,7 +551,7 @@ pub(crate) fn agent_vcs(session: &mut Session, args: Value) -> Result<ToolOutput
 }
 
 pub(crate) fn agent_project(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
-    let name = args["name"].as_str().ok_or("project: name is the name of a project operation")?.to_owned();
+    let name = args["name"].as_str().ok_or("project: name is the name of a project operation")?;
     let def = find_project_op(&name).ok_or_else(|| format!("no project operation has this name: {name}"))?;
     let vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
     let folder = session.engine.as_ref().map(|engine| engine.design().dir.clone()).unwrap_or_default();

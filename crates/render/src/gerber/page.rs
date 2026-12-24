@@ -43,8 +43,8 @@ pub struct Page {
     handles: Vec<Handle>,
 }
 
-fn color(rgba: [f64; 4]) -> Color4d {
-    Color4d::new(rgba[0], rgba[1], rgba[2], rgba[3])
+fn color([r, g, b, a]: [f64; 4]) -> Color4d {
+    Color4d::new(r, g, b, a)
 }
 
 fn iu(mils: f64, iu_per_mm: f64) -> i32 {
@@ -76,7 +76,7 @@ impl Page {
         let height = iu(look.info.height_mils, look.iu_per_mm);
         let mut context = SheetContext::new(look.iu_per_mm);
         context.default_pen_width = DRAWING_SHEET_LINE_WIDTH;
-        context.kicad_version = Some("10.0.8".to_string());
+        context.kicad_version = Some("10.0.8".to_owned());
         context.clock = Clock::now();
         let fallback;
         let sheet = match &look.sheet {

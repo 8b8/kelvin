@@ -328,9 +328,9 @@ fn schematic_format(args: &Args) -> Result<SchematicFormat, CommandError> {
 fn import(args: &Args) -> Result<Value, CommandError> {
     let format = schematic_format(args)?;
     if !format.is_project_format() {
-        return Err(CommandError::argument("format", "ltspice imports a schematic only; use project.import_schematic".to_string()));
+        return Err(CommandError::bad_argument("format", "ltspice imports a schematic only; use project.import_schematic"));
     }
-    super::project_import::import_project(format, Path::new(args.text("input")), Path::new(args.text("path")), flag(args, "create_folder")?, args.opt_text("sch_id").filter(|id| !id.is_empty()))
+    super::project_import::import_project(format, Path::new(args.text("input")), Path::new(args.text("path")), flag(args, "create_folder")?, args.opt_text("sch_id").filter(|id| !id.is_empty()), super::project_import::UnmappedLayers::Skip)
 }
 
 fn import_schematic(args: &Args) -> Result<Value, CommandError> {

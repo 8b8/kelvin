@@ -65,7 +65,7 @@ pub(super) fn stand_ins_in(dir: &Path, board: &Board, cache: &mut ModelCache) ->
             }
         };
         display.footprints[index].models.push(Model3d { filename: file.to_string_lossy().into_owned(), offset: [0.0; 3], scale: [1.0; 3], rotation: [0.0; 3], opacity: 1.0, show: true });
-        made.push(StandIn { footprint: index, reference: footprint.reference().to_string(), package: part.package, height_estimated: part.height_estimated, file });
+        made.push(StandIn { footprint: index, reference: footprint.reference().to_owned(), package: part.package, height_estimated: part.height_estimated, file });
     }
     if grew {
         prune(dir, &written.values().collect(), CACHE_LIMIT_BYTES)?;

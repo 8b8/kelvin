@@ -1,6 +1,6 @@
 use crate::core::{COMMANDS, ROUTE_STEPS};
 
-use super::needs_plan;
+use super::runs_outside;
 
 macro_rules! applied {
     ($($rows:literal)?) => {
@@ -54,7 +54,7 @@ pub(super) fn change_returns(name: &str) -> Option<&'static str> {
 
 fn envelope(name: &str) -> Option<&'static str> {
     if let Some(def) = COMMANDS.iter().find(|def| def.name == name) {
-        return Some(if needs_plan(def.name, def.effects, def.args) { planned!() } else { applied!() });
+        return Some(if runs_outside(def.effects).is_some() { planned!() } else { applied!() });
     }
     ROUTE_STEPS.iter().any(|step| step.name == name).then_some(ROUTE_STEP)
 }
@@ -64,11 +64,13 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "design_block.place" | "item.add" | "bus_entry.add" | "rule_area.add" | "shape.add" | "text.add" | "text_box.add" | "table.add" | "symbol.place" | "wire.add" | "bus.add" | "junction.add" | "line.add" => {
             applied!("output?:[{document}]")
         }
-        "design_block.place_as_sheet" | "graphics.import" | "image.add" | "sheet.add" | "sheet.add_from_file" | "sheet.import" | "sheet.save_copy" => planned!("output?:[{document}]"),
+        "design_block.place_as_sheet" | "graphics.import" | "image.add" | "sheet.add" | "sheet.add_from_file" | "sheet.import" | "sheet.save_copy" => applied!("output?:[{document}]"),
         "schematic.replace" => applied!("output:[{document}?,{replaced:boolean}]"),
         "clipboard.paste" => applied!("output?:[{document}?|{pasted:id[],skipped:number,cells?:number}]"),
         "circuit.paste" => applied!("output:[{document}?,{symbols:number,footprints:number,tracks:number,left_out:number,references:string[],connections:[{change,net,groups:string[][]}],connection_summary,update:{report:[{severity,kind,message,reference?}]}}]"),
-        "project.create" => planned!("output:[{written:string[]}]"),
+        "project.create" => applied!("output:[{written:string[]}]"),
+        "schematic.create" => applied!("output:[{document,file}]"),
+        "board.link_symbols" => applied!("output:[{linked:number,renamed_nets:number}]"),
 
         "board.autoroute" => applied!(
             "output:[{routed,connections,vias,length_nm,elapsed_ms,failed:[{net,from_name,to_name,at,to,reason}],not_tried:[{net,from_name,to_name,reason}],not_tried_count,skipped,narrowed,warnings:[{code,count,items}],stopped,cancelled,run_id?,held?,continue_id?,continue_max_seconds?,board_opens?,net_opens?,board_copper?,retry?,repair?,pairs?,dfm?,intent?,preset} | {plan_only:true,connections,nets,layers,pairs,skipped,blocking,preset,...},{zones,refused:string[],warnings?}?]"
@@ -96,10 +98,12 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "board.place_group" => applied!("output:[{placed:[{ref,from_mm:[x,y],to_mm:[x,y],orientation}],left?:[{what,why,at,fix}],warning?}]"),
         "board.decouple" => applied!("output:[{ic,placed:[{ref,pin,from_mm:[x,y],to_mm:[x,y],dist_mm,orientation}],left?:[{what,why,at,fix}]}]"),
         "board.open_channel" => applied!("output:[{moved:[{ref,from_mm:[x,y],to_mm:[x,y],shift_mm}],clear:boolean,left?:[{what,why,at,fix}]}]"),
+        "board.arrange" => applied!("output:[{placed:number,wire_mm:[before,after],crossings:[before,after],no_room?:reference[]}]"),
         "board.autoplace_selected" | "board.autoplace_offboard" => applied!("output:[{placed:id[],cancelled?:true}]"),
         "board.exchange_footprints" => applied!("output:[{report:[{severity,message}],left?:[{what,why,fix}]}]"),
         "board.update_from_schematic" => applied!("output:[{report:[{severity,message,kind?,reference?}]}]"),
         "board.import_netlist" => planned!("output:[{report:[{severity,message,kind?,reference?}]}]"),
+        "reference.rename" | "board.rename_nets" => applied!("output:[{renamed:{[old]:new}}]"),
         "net.rename" => applied!(
             "output:[{from,to,changed:[{sheet,kind,at:[x,y] mm,id}],more?:number,warnings:[{text,reason,sheet?,kind?,at?,id?}],left:[{sheet,kind,at,id,what,why,fix}],joined?:{with,pads},next?}]"
         ),
@@ -151,8 +155,10 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "symbol.update" => applied!("output:[{messages:[{severity,message}],changed:number}]"),
         "symbol.update_from_editor" => applied!("output:[{changed:string[]}]"),
         "symbol.set_footprint_defaults" => applied!("output:[{defaults,count:number}]"),
+        "schematic.tidy" => applied!("output:[{arranged:number,wires:number,labels:number,power_symbols:number,paper,left:string[]}]"),
         "symbol.add_power_flag" => applied!("output:[{net,flag_id,angle,document}]"),
         "symbol_library.apply_fields_table" => applied!("output:[{created:string[],changed:string[]}]"),
+        "pin.connect" => applied!("output:[{connected:[{pin,net,by}],removed:number}]"),
         "pin.helper" => applied!("output:[{added:id[]}]"),
 
         "project.new" | "project.from_template" => project!("{project:path}"),

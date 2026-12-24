@@ -284,7 +284,7 @@ fn shape_remove_corner(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
         return Err(CommandError::Refused(format!("{id} has {} corners, the fewest it can have", points.len())));
     }
     let at = sch_create::point_iu("at", args.point("at"))?;
-    let index = points.iter().position(|&point| point == at).ok_or_else(|| CommandError::argument("at", "no corner is at the point".to_string()))?;
+    let index = points.iter().position(|&point| point == at).ok_or_else(|| CommandError::bad_argument("at", "no corner is at the point"))?;
     let last = points.len() - 1;
     if index == 0 && points[0] == points[last] {
         points.remove(0);
@@ -428,7 +428,7 @@ three", "start": [nm(20), nm(20)], "end": [nm(60), nm(40)], "size": 1_270_000 })
             _ => None,
         });
         let sheet = sheet.expect("the sheet is on the screen");
-        engine.apply_batch(&[call("sheet_pin.add", json!({ "sheet": sheet, "name": "P", "side": "right" }))]).unwrap();
+        engine.apply_batch(&[call("sheet_pin.add", json!({ "sheet": sheet, "name": "P", "side": "right", "offset": 254_000 }))]).unwrap();
         let pin = |engine: &Engine| {
             engine.design().screen(engine.design().documents()[0]).items.iter().find_map(|item| match item {
                 SchItem::Sheet(sheet) => Some((sheet.position, sheet.size, sheet.pins[0].text.pos)),

@@ -186,9 +186,9 @@ fn quiet(command: &mut std::process::Command) {
 #[cfg(not(windows))]
 fn quiet(_: &mut std::process::Command) {}
 
-pub fn fitted(view: [i32; 2], frame: (u32, u32)) -> (u32, u32) {
-    let (width, height) = (view[0].max(1) as f64, view[1].max(1) as f64);
-    let scale = (frame.0 as f64 / width).min(frame.1 as f64 / height);
+pub fn fitted([view_x, view_y]: [i32; 2], frame: (u32, u32)) -> (u32, u32) {
+    let (width, height) = (f64::from(view_x.max(1)), f64::from(view_y.max(1)));
+    let scale = (f64::from(frame.0) / width).min(f64::from(frame.1) / height);
     (((width * scale).round() as u32).max(1), ((height * scale).round() as u32).max(1))
 }
 
@@ -402,7 +402,7 @@ impl State {
             return Launch::Failed("Save the board first: a capture is written next to the board file.");
         };
         let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
-        let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_else(|| "board".to_owned());
+        let stem = path.file_stem().map_or_else(|| "board".to_owned(), |stem| stem.to_string_lossy().into_owned());
         let viewer = &self.viewer3d;
         let Some(built) = viewer.built.as_ref() else { return Launch::Failed("There is no 3D view to capture.") };
         if viewer.studio_gpu.is_none() || viewer.pending_shot.is_some() {

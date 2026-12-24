@@ -24,8 +24,8 @@ pub struct Triangle {
     cnv: f32,
 }
 
-fn pack_color(color: Vec3) -> u32 {
-    (((color[0] * 255.0) as u32) << 24) | (((color[1] * 255.0) as u32) << 16) | (((color[2] * 255.0) as u32) << 8) | 0xFF
+fn pack_color([r, g, b]: Vec3) -> u32 {
+    (((r * 255.0) as u32) << 24) | (((g * 255.0) as u32) << 16) | (((b * 255.0) as u32) << 8) | 0xFF
 }
 
 fn unpack_color(rgba: u32) -> Vec3 {

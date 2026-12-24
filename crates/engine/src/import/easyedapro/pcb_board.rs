@@ -689,7 +689,7 @@ fn fill_pour<'a>(board: &mut Board, zone_index: usize, poured: impl Iterator<Ite
         fill.boolean_add(&thermal_spokes);
         fill.fracture(true);
         let zone = &mut board.zones[zone_index];
-        let layer = zone.layers.seq()[0];
+        let layer = zone.layers.first();
         set_filled_polys(zone, layer, &fill);
         zone.is_filled = true;
     }

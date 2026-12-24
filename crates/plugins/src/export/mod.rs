@@ -39,7 +39,7 @@ fn picture3d(engine: &Engine, board: &Path, shot: Shot, photo: Option<Photo>) ->
     match drawn {
         Ok(Ok((size, rgba))) => Ok(Image { size, rgba }),
         Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err("this machine has no graphics adapter that can draw it".to_string()),
+        Err(_) => Err("this machine has no graphics adapter that can draw it".to_owned()),
     }
 }
 

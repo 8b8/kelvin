@@ -64,7 +64,7 @@ fn name_hints(footprint: &Footprint) -> Vec<String> {
     let stems = footprint.models.iter().filter_map(|model| {
         let file = model.filename.rsplit(['/', '\\', ':']).next()?;
         let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        (!stem.is_empty()).then(|| stem.to_string())
+        (!stem.is_empty()).then(|| stem.to_owned())
     });
     std::iter::once(footprint.fpid.item.clone()).chain(stems).collect()
 }

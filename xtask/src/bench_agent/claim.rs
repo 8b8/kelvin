@@ -39,7 +39,7 @@ fn seeds_text(records: &[Value]) -> String {
     let seeds: BTreeSet<u64> = records.iter().map(seed_of).collect();
     let seeds: Vec<u64> = seeds.into_iter().collect();
     if seeds.len() <= 8 {
-        seeds.iter().map(|seed| seed.to_string()).collect::<Vec<_>>().join(", ")
+        seeds.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(", ")
     } else {
         format!("{}..{} ({} seeds)", seeds.first().copied().unwrap_or(0), seeds.last().copied().unwrap_or(0), seeds.len())
     }
@@ -124,7 +124,7 @@ fn noninf_p(n: usize, b: usize, c: usize) -> f64 {
             outcomes.push((i, j, score(i, j)));
         }
     }
-    let observed = outcomes.iter().find(|(i, j, _)| *i == b && *j == c).map(|(_, _, value)| *value).unwrap_or(0.0);
+    let observed = outcomes.iter().find(|(i, j, _)| *i == b && *j == c).map_or(0.0, |(_, _, value)| *value);
     let (lo, hi) = (d, (1.0 + d) / 2.0);
     let steps = 2000usize;
     let mut best = 0.0f64;

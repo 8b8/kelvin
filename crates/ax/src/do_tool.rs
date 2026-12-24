@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::ax::{Format, Out, Syntax};
 use crate::do_keys::{Keys, take_kept};
 
+mod brief;
 mod dsl;
 mod feedback;
 mod long;
@@ -18,9 +19,10 @@ mod revision;
 mod setup;
 mod text;
 mod unsaved;
-use feedback::{compact, next_hints, rank};
-pub use dsl::LAYOUT_EXAMPLE;
-pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, validate_create};
+use feedback::{compact, next_hints, rank, without_parity};
+pub use dsl::{LAYOUT_EXAMPLE, declared_classes};
+pub use text::SCRIPT;
+pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, settle, validate_create};
 use parse::{Request, Verify, parse};
 use saving::{Held, Holds, gate_holds, refusal};
 pub use unsaved::only_the_board_is_unsaved;
@@ -103,7 +105,7 @@ struct Facts {
     board: bool,
     schematic: bool,
     unsaved: Vec<String>,
-    checked_library_additions: Vec<String>,
+    checked_library_files: Vec<String>,
 }
 
 fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
@@ -113,7 +115,7 @@ fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
     let files = |key: &str| summary[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
     Ok(Facts {
         stamp: stamp_of(&summary), board: board || unknown, schematic: schematic || unknown,
-        unsaved: files("unsaved"), checked_library_additions: files("checked_library_additions"),
+        unsaved: files("unsaved"), checked_library_files: files("checked_library_files"),
     })
 }
 
@@ -146,6 +148,7 @@ struct Spot<'a> {
     names: Vec<&'a str>,
     at: Option<(f64, f64)>,
     detail: &'a str,
+    open_net: Option<&'a str>,
 }
 
 impl<'a> Spot<'a> {
@@ -157,7 +160,7 @@ impl<'a> Spot<'a> {
         let mut names: Vec<&str> = value["items"].as_str().unwrap_or_default().split(", ").collect();
         ids.sort_unstable();
         names.sort_unstable();
-        Spot { sheet: value["sheet"].as_str().unwrap_or_default(), ids, names, at: value["x"].as_f64().zip(value["y"].as_f64()), detail: value["detail"].as_str().unwrap_or_default() }
+        Spot { sheet: value["sheet"].as_str().unwrap_or_default(), ids, names, at: value["x"].as_f64().zip(value["y"].as_f64()), detail: value["detail"].as_str().unwrap_or_default(), open_net: value["open_net"].as_str() }
     }
 
     fn same_items(&self, other: &Spot) -> bool {
@@ -174,6 +177,10 @@ impl<'a> Spot<'a> {
             }
     }
 
+    fn same_open_net(&self, other: &Spot) -> bool {
+        self.open_net.is_some() && self.open_net == other.open_net
+    }
+
     fn renamed(&self, other: &Spot) -> bool {
         self.ids.is_empty() && other.ids.is_empty() && self.at.is_some() && self.at == other.at && self.detail == other.detail
     }
@@ -183,7 +190,7 @@ fn unmatched<'a>(before: &[Value], after: &'a [Value]) -> (Vec<&'a Value>, usize
     let old: Vec<Spot> = before.iter().map(Spot::of).collect();
     let mut taken = vec![false; old.len()];
     let mut open: Vec<(&Value, Spot)> = after.iter().map(|value| (value, Spot::of(value))).collect();
-    for same in [Spot::same_items, Spot::same_names_here, Spot::renamed] {
+    for same in [Spot::same_items, Spot::same_names_here, Spot::renamed, Spot::same_open_net] {
         open.retain(|(_, spot)| {
             let found = (0..old.len()).find(|&at| !taken[at] && old[at].sheet == spot.sheet && same(&old[at], spot));
             if let Some(at) = found {
@@ -218,6 +225,7 @@ fn delta(before: &Value, after: &Value) -> Value {
                     let mut spot = spot.clone();
                     if let Some(fields) = spot.as_object_mut() {
                         fields.remove("uuids");
+                        fields.remove("open_net");
                     }
                     spot
                 })
@@ -331,6 +339,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         object.remove("ok");
     }
     let declared = (matches!(action, Some(Action::Setup)) || keys.local && matches!(action, Some(Action::Code(_)))).then(|| reply.as_object_mut()?.remove("declared_rules")).flatten();
+    let only_rules = reply.as_object_mut().and_then(|reply| reply.remove("only_rules")).is_some();
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && (save || applied && verify != Verify::Off);
     let facts = checks.then(|| facts_of(state, inner));
@@ -348,9 +357,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     let mut rule_diff = None;
     if save && let Some(Ok(facts)) = &facts {
         let mut unchecked = unchecked_files(&facts.unsaved);
-        if !facts.checked_library_additions.is_empty() {
-            unchecked.retain(|name| !facts.checked_library_additions.iter().any(|checked| checked == name));
-            verified.insert("library_additions".to_owned(), json!(facts.checked_library_additions));
+        if !facts.checked_library_files.is_empty() {
+            unchecked.retain(|name| !facts.checked_library_files.iter().any(|checked| checked == name));
+            verified.insert("library_files".to_owned(), json!(facts.checked_library_files));
         }
         if !unchecked.is_empty() {
             holds.insert(Held::NoCheck, unchecked.into_iter().map(str::to_owned).collect());
@@ -375,11 +384,17 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
                         let mut verdict = delta(&before, &after);
-                        gate_holds(&mut holds, &before, &after, &verdict);
-                        if breaks_parity(&verdict, &facts.unsaved) {
+                        let first_schematic = !erc && before["coverage"]["parity"] == "no_schematic";
+                        let copper_as_saved = !erc && saving::only_rules_changed(only_rules, &facts.unsaved);
+                        let mut gated = if first_schematic { without_parity(&verdict) } else { verdict.clone() };
+                        if copper_as_saved && saving::keep_only_opens(&mut gated) {
+                            verdict["copper"] = json!("unchanged; it breaks the new rules at these places");
+                        }
+                        gate_holds(&mut holds, &before, &after, &gated);
+                        if !first_schematic && breaks_parity(&verdict, &facts.unsaved) {
                             holds.entry(Held::Parity).or_default();
                         }
-                        if !erc && after["coverage"]["zones"] == "may_be_stale" {
+                        if !erc && !copper_as_saved && after["coverage"]["zones"] == "may_be_stale" {
                             let why = "DRC used stale copper. Refill the affected pours with zone.fill_selected or use zone.fill_dirty to include unfilled zones. Resolve any refill warnings before saving.";
                             holds.entry(Held::NotChecked).or_default().push(why.into());
                             verdict["not_checked"] = json!(why);
@@ -402,7 +417,11 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                             }
                             rule_diff = Some(diff.clone());
                         }
+                        let unstarted = if erc { None } else { feedback::unstarted_board(&after) };
                         receipt::describe(keys, erc, after, &mut verdict, !save && can_read_pages);
+                        if let Some(told) = unstarted {
+                            verdict = told;
+                        }
                         if erc && verdict.get("worse").is_some() {
                             verdict["render"] = json!("view: schematic");
                         }
@@ -488,7 +507,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         } else {
             None
         };
-        (Some(refusal(&holds, review)), false)
+        (Some(refusal(&holds, review, offer.as_deref())), false)
     } else {
         let accepted: Vec<&str> = holds.keys().filter_map(|held| held.accept_word()).collect();
         let (revision, project) = seen.pop().unwrap_or_default();
@@ -566,8 +585,10 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     } else if plan_stopped.is_none() {
         let schematic = summary.is_some_and(|facts| facts.schematic && (!facts.board ||
             facts.unsaved.iter().any(|file| file.ends_with(".kicad_sch")) && !facts.unsaved.iter().any(|file| file.ends_with(".kicad_pcb"))));
-        feedback::look(state, inner, &args["look"], schematic, &mut reply, &mut png_base64);
+        let look = if args["look"].is_null() && can_read_pages && save_ok && feedback::laid_out(&reply) { json!(960) } else { args["look"].clone() };
+        feedback::look(state, inner, &look, schematic && !args["look"].is_null(), &mut reply, &mut png_base64);
     }
+    brief::shorten(&mut reply);
     let mut answer = Answer { text: encode(&reply), png_base64 };
     if !preview && let Some(key) = key && (applied || save_ok || reply["effects"]["files"] == "may_have_changed" || matches!(action, Some(Action::Undo { .. }))) {
         let (observed, project) = summary.map(|facts| facts.stamp.clone()).unwrap_or_default();

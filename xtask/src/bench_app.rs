@@ -146,7 +146,7 @@ pub fn run(args: &[&str]) -> ExitCode {
             rows.push(measure_memory(&tools.app, adapter, board, project, if quick { 1 } else { MEMORY_RUNS }, &mut evidence));
         }
     }
-    let out = if quick { work.clone() } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/speed") };
+    let out = if quick { work } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/speed") };
     match write_scoreboard(&out, &rows, &splits, &evidence, busy) {
         Ok(()) => {
             println!("bench-app: wrote {} and {}", out.join("scoreboard-app.md").display(), out.join("scoreboard-app.json").display());
@@ -677,7 +677,7 @@ fn launch_sample(run: &Run, adapter: &Adapter, project: &Path, board: &Path, tok
     }
     let readback = pixels["headless_ms"].as_f64().filter(|ms| ms.is_finite() && *ms > 0.0).ok_or("invalid first readback time")?;
     let marker = unique("kelvin-launch ").map_err(|error| {
-        let reason = run.lines.iter().find(|(_, line)| line.starts_with("kelvin: launch probe")).map(|(_, line)| line.as_str()).unwrap_or("no probe diagnostic");
+        let reason = run.lines.iter().find(|(_, line)| line.starts_with("kelvin: launch probe")).map_or("no probe diagnostic", |(_, line)| line.as_str());
         format!("{error} ({reason})")
     })?;
     let mut sample: Value = serde_json::from_str(marker).map_err(|error| error.to_string())?;

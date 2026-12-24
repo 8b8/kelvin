@@ -64,8 +64,8 @@ impl Renderer {
             self.changed = true;
             queue.write_buffer(&self.moved, 0, bytemuck::cast_slice(&[by.x, by.y, i32::from(by != V2::ZERO), 0]));
         }
-        for (i, (lo, hi)) in scene.moving_points() {
-            if let Some(layer) = self.layers.get_mut(i as usize) {
+        for (layer, (lo, hi)) in scene.moving_points() {
+            if let Some(layer) = self.layers.get_mut(layer.index()) {
                 layer.extent = layer.extent.add([lo.x, lo.y]).add([hi.x, hi.y]);
             }
         }

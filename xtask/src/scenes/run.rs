@@ -334,7 +334,7 @@ fn scene_setup_line(err_path: &Path) -> Option<String> {
     let text = std::fs::read_to_string(err_path).ok()?;
     text.lines()
         .find(|line| line.contains(FAIL_LINE))
-        .map(str::to_string)
+        .map(str::to_owned)
 }
 
 fn checks_root() -> Option<PathBuf> {

@@ -147,7 +147,7 @@ fn parts_and_nets<'a>(board: &'a Board, picked: &[Kiid]) -> (Vec<&'a str>, Vec<&
             codes.push(pad.net);
         }
     }
-    for track in board.tracks.iter() {
+    for track in &board.tracks {
         match track {
             BoardTrack::Track(t) if picked.contains(&t.uuid) => codes.push(t.net),
             BoardTrack::Via(v) if picked.contains(&v.uuid) => codes.push(v.net),

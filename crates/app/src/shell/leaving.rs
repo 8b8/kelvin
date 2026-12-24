@@ -165,7 +165,7 @@ fn ask(s: &mut State) {
     s.manager.shown = false;
     super::workspace::ask_before_quit(s, |s| {
         s.leaving.relaunch = s.leaving.restart.take();
-        if let Some(quit) = s.leaving.quit.clone() {
+        if let Some(quit) = &s.leaving.quit {
             quit();
         }
     });

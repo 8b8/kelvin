@@ -103,7 +103,7 @@ const ARG_NAMES: [&str; 43] = [
 const LISTED_CHOICES: usize = 4;
 
 fn with_choices(tool: &str, given: &Value, mut error: AxError) -> AxError {
-    let (Some(target), Some(def)) = (error.target.clone(), TOOLS.iter().find(|def| def.name == tool)) else { return error };
+    let (Some(target), Some(def)) = (&error.target, TOOLS.iter().find(|def| def.name == tool)) else { return error };
     for choice in error.choices.iter().take(LISTED_CHOICES) {
         let swapped = swapped(given, &target, choice);
         let Value::Object(args) = &swapped else { continue };
@@ -162,6 +162,10 @@ fn design_choices(path: &Path) -> std::io::Result<Vec<std::path::PathBuf>> {
     Ok(Vec::new())
 }
 
+pub fn designs_in(folder: &Path) -> usize {
+    design_choices(folder).map_or(0, |files| files.len())
+}
+
 pub fn design_file(path: &Path) -> Option<std::path::PathBuf> {
     if !path.is_dir() {
         if path.extension().is_none() && path.file_name().is_some()
@@ -183,7 +187,15 @@ fn with_path<T>(mut args: Value, syntax: Syntax, run: impl FnOnce(OpenArgs, Out)
 }
 
 fn read_design(path: &Path, asked: &str) -> Result<Engine, AxError> {
-    Engine::open(path).map_err(|error| AxError::new(Fault::Refused, Some(asked), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file"))
+    Engine::open(path).map_err(|error| AxError::new(Fault::Refused, Some(asked), error.to_string(), open_hint(path)))
+}
+
+fn open_hint(path: &Path) -> String {
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    if path.extension().is_some_and(|extension| extension.to_string_lossy().starts_with("kicad_")) {
+        return "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file".to_owned();
+    }
+    format!("another tool's design is imported first: do {{code: \"return kelvin.import({{file: '{name}', to: '{}.kicad_pro'}})\"}}", path.file_stem().unwrap_or_default().to_string_lossy())
 }
 
 fn first_summary(engine: Engine, out: Out, complete: impl FnOnce(&Engine, &mut facade::Summary)) -> (Engine, Reply) {
@@ -201,7 +213,7 @@ pub fn open(args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
             let choices = design_choices(Path::new(&args.path)).map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass a readable design file"))?;
             match choices.as_slice() {
                 [file] => args.path = file.to_string_lossy().into_owned(),
-                [] => return Err(AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, or create a new project")),
+                [] => return Err(AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, create a new project, or bring in another tool's files with do {code: \"return kelvin.import({file: 'x.brd'})\"}")),
                 _ => {
                     let names = choices.iter().take(8).filter_map(|file| file.file_name()).map(|name| name.to_string_lossy()).collect::<Vec<_>>().join(", ");
                     return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} designs in this folder: {names}", choices.len()), "pass the intended file as path"));
@@ -439,11 +451,6 @@ struct SearchArgs {
     prose: bool,
 }
 
-const DETAIL_HITS: usize = 3;
-const DETAIL_HITS_MOST: usize = 6;
-const DETAIL_BYTES_PER_HIT: usize = 500;
-const DETAIL_ENVELOPE_BYTES: usize = 100;
-
 #[derive(Serialize)]
 struct Searched {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -489,6 +496,8 @@ struct Detailed {
     #[serde(skip_serializing_if = "Option::is_none")]
     next_from: Option<usize>,
     results: Vec<Explained>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    also: Vec<String>,
 }
 
 pub const KEYWORDS: &str = " Also found by:";
@@ -533,7 +542,7 @@ fn signature(doc: &Doc) -> String {
 
 fn access_hint(doc: &Doc) -> &'static str {
     if doc.name == "kelvin.sim.run" {
-        return "Requires level all. Shell alternative for trusted input: kelvin sch sim --command '.tran 1u 5m' --signal 'V(/out)' --brief FILE.kicad_sch. ";
+        return "Level project runs plain parts, .model and .subckt; files outside the project and commands need level all. ";
     }
     if matches!(doc.via, "plan" | "edit" | "query")
         && kelvin_plugins::operation(&doc.name).is_some_and(|op| kelvin_plugins::level_for(&op, &Value::Null) == kelvin_plugins::Level::All)
@@ -565,19 +574,6 @@ fn compact(doc: &Doc) -> Explained {
     Explained { args: vec![format!("{}; search {:?} explains each argument", signature(doc), doc.name)], ..entry(doc, &gist(&doc.about)) }
 }
 
-fn within_detail_budget(docs: &[&Doc], needs: usize, spent: usize) -> Vec<Explained> {
-    let hits = needs.clamp(DETAIL_HITS, DETAIL_HITS_MOST);
-    let budget = (hits * DETAIL_BYTES_PER_HIT - DETAIL_ENVELOPE_BYTES).saturating_sub(spent);
-    let size = |one: &Explained| serde_json::to_string(one).map_or(0, |text| text.len());
-    let docs = &docs[..hits.min(docs.len())];
-    let mut kept: Vec<(Explained, bool)> = docs.iter().map(|doc| (explained(doc), false)).collect();
-    while kept.iter().map(|(one, _)| size(one)).sum::<usize>() > budget {
-        let Some(largest) = kept.iter().enumerate().filter(|(_, (_, compacted))| !compacted).max_by_key(|(_, (one, _))| size(one)).map(|(index, _)| index) else { break };
-        kept[largest] = (compact(docs[largest]), true);
-    }
-    kept.into_iter().map(|(one, _)| one).collect()
-}
-
 const EDITOR_GROUPS: [&str; 18] = [
     "footprint.", "footprint_item.", "footprint_library.", "lib_symbol.", "lib_pin.", "lib_item.", "lib_shape.", "lib_field.", "symbol_library.", "library.", "ds_item.", "ds_settings.", "design_block.", "vcs.", "pcm.", "sim.",
     "viewports_", "calc.",
@@ -598,7 +594,7 @@ fn best_of(need: &Need, short: bool) -> String {
     }
     let Some(best) = need.hits.first() else { return format!("{text}: no match") };
     if best.name == "kelvin.sim.run" && text.to_lowercase().split_whitespace().any(|word| word == "netlist" || word.ends_with(".cir")) {
-        return format!("{text}: run kelvin sim netlist FILE --signal 'V(out)' in the shell. kelvin.sim.run uses the open schematic and takes no netlist file.");
+        return format!("{text}: kelvin.sim.run({{netlist: 'title\\nV1 in 0 AC 1\\n...', command: '.ac dec 20 10 1meg', signals: ['V(out)']}}) [query]; netlist is the SPICE text, not a file name");
     }
     let read_as = need.read_as.as_ref().map(|meant| format!(" (read {meant})")).unwrap_or_default();
     if !need.choices.is_empty() {
@@ -804,6 +800,12 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
     if let Some(guide) = shell::guide(&args.query, out) {
         return guide;
     }
+    if let Some((guides, rest)) = shell::guides_within(&args.query, out) {
+        let mut reply = search(docs, index, json!({ "query": rest, "prose": args.prose }), out)?;
+        reply.text.push('\n');
+        reply.text.push_str(&guides);
+        return Ok(reply);
+    }
     let python = python_batch_rows(docs, &args.query);
     let widened: Vec<Doc>;
     let named = if python.is_empty() {
@@ -840,11 +842,10 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
         found.insert(0, setup);
     }
     let matches = found.len();
-    let results: Vec<&Doc> = found.into_iter().skip(from).take(limit).collect();
     if matches == 0 {
         return Err(AxError::new(Fault::NotFound, Some(&args.query), format!("no command or query of {} matches these words", docs.len()), "try other words, such as the object (track, zone, symbol) and the action (move, set, add)"));
     }
-    let mut needs = if from == 0 { bests(&asked, preview || args.detail && asked.len() > 1) } else { Vec::new() };
+    let mut needs = Vec::new();
     if let Some(guide) = setup.filter(|_| from == 0).and_then(|doc| facade::operation_guide(&doc.name))
         && let (Some(example), Some(read), Some(effect)) = (guide.example, guide.read, guide.effect)
     {
@@ -853,14 +854,13 @@ fn search(docs: &[Doc], index: &mut facade::SearchIndex, args: Value, out: Out) 
     let recipe = export.filter(|_| from == 0).map(|(_, example)| example).or_else(|| {
         (from == 0 && !restricted).then(|| facade::recipe_for(&args.query)).flatten().map(|(title, calls)| format!("{title}: {calls}"))
     });
-    if args.detail {
-        let count = asked.iter().filter(|need| !need.limit).count();
-        let spent = serde_json::to_string(&(&needs, &recipe)).expect("search text serializes").len();
-        let results = within_detail_budget(&results, count, spent);
-        let next_from = next_from_of(matches, from, results.len());
-        let showing = showing_for_page(matches, from, results.len(), next_from);
-        return Ok(Reply::text(out.text(&Detailed { needs, recipe, matches, showing, next_from, results }, &[])));
+    if from == 0 && !restricted {
+        return Ok(Reply::text(out.text(&search_names::answers(&found, &asked, recipe, needs, &args), &[])));
     }
+    if from == 0 {
+        needs.extend(bests(&asked, preview));
+    }
+    let results: Vec<&Doc> = found.into_iter().skip(from).take(limit).collect();
     let next_from = next_from_of(matches, from, results.len());
     let showing = showing_for_page(matches, from, results.len(), next_from);
     let lines = results
@@ -935,8 +935,8 @@ fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let warning = engine.save_warning(&written);
     let history = author.and_then(|author| engine.run_title(&author)).map(|title| record_in_history(engine, title));
     let next: Vec<Hint> = warning.iter().map(|_| Hint::new("edit", "create the project file, then save again").arg("calls", json!([{ "command": CREATE_PROJECT_CALL }]))).collect();
-    let dir = engine.design().dir.clone();
-    let written = written.iter().map(|path| path.strip_prefix(&dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
+    let dir = &engine.design().dir;
+    let written = written.iter().map(|path| path.strip_prefix(dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
     let not_written = engine.kept_sheets().to_vec();
     Ok(Reply::text(out.text(&Saved { written, revision: engine.revision(), upgraded, warning, not_written, history }, &next)))
 }
@@ -954,10 +954,13 @@ struct UndoArgs {
 
 fn undo(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: UndoArgs = parse("undo", args)?;
-    let (edited, _) = match args.all || args.to.is_some() {
+    let (mut edited, _) = match args.all || args.to.is_some() {
         true => facade::undo_run(engine, args.to.as_deref())?,
         false => facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?,
     };
+    if edited.items.iter().any(|item| item.kind != "zone") {
+        edited.items.retain(|item| item.kind != "zone");
+    }
     Ok(Reply::text(out.text(&briefly(&edited), &out.hints(&edited.next, |_| false))))
 }
 
@@ -973,6 +976,9 @@ fn briefly<T: Serialize>(reply: &T) -> Value {
         let total = warnings.len();
         warnings.truncate(WARNINGS_SHOWN);
         warnings.push(json!(format!("+{} more of {total}", total - WARNINGS_SHOWN)));
+    }
+    if fields.get("unrouted").is_some_and(|open| open["before"] == open["after"]) {
+        fields.remove("unrouted");
     }
     let total: usize = ["added", "changed", "removed"].iter().filter_map(|name| fields.get(*name)).filter_map(Value::as_u64).map(|count| count as usize).sum();
     if let Some(Value::Array(items)) = fields.get_mut("items")

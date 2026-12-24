@@ -469,7 +469,7 @@ impl Studio {
     }
 
     fn environment(&self, device: &wgpu::Device, queue: &wgpu::Queue, preset: Preset) -> Environment {
-        let mut environments = self.core.environments.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut environments = self.core.environments.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((_, known)) = environments.iter().find(|(known, _)| *known == preset) {
             return known.clone();
         }
@@ -486,7 +486,7 @@ impl Studio {
 
     fn ensure_slope(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &StudioScene, shown: [[f32; 4]; 2]) {
         let board = self.board.as_ref().expect("loaded before drawing");
-        let mut baked = board.slope_for.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut baked = board.slope_for.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if *baked == Some(shown) {
             return;
         }
@@ -573,8 +573,8 @@ impl Studio {
             })
             .create_view(&Default::default())
         });
-        let margin = [(max[0] - min[0]) * 0.35 + radius * 0.1, (max[1] - min[1]) * 0.35 + radius * 0.1];
-        let ground_rect = [min[0] - margin[0], min[1] - margin[1], max[0] - min[0] + 2.0 * margin[0], max[1] - min[1] + 2.0 * margin[1]];
+        let [margin_x, margin_y] = [(max[0] - min[0]) * 0.35 + radius * 0.1, (max[1] - min[1]) * 0.35 + radius * 0.1];
+        let ground_rect = [min[0] - margin_x, min[1] - margin_y, max[0] - min[0] + 2.0 * margin_x, max[1] - min[1] + 2.0 * margin_y];
         let ground_size = if ground_rect[2] >= ground_rect[3] {
             (GROUND_SIZE, ((GROUND_SIZE as f32 * ground_rect[3] / ground_rect[2]) as u32).max(16))
         } else {
@@ -825,8 +825,8 @@ struct FrameCamera {
     texels_per_mm: f32,
 }
 
-fn mirrored(v: Vec3) -> Vec3 {
-    [v[0], v[1], -v[2]]
+fn mirrored([vx, vy, vz]: Vec3) -> Vec3 {
+    [vx, vy, -vz]
 }
 
 const LUMINANCE: [f32; 3] = [0.2126, 0.7152, 0.0722];
@@ -840,7 +840,7 @@ fn cut_core(body: [f32; 3]) -> [f32; 3] {
 
 fn frame_uniform(scene: &StudioScene, lighting: &Lighting, placed: &Placed, view: &View, camera: FrameCamera) -> FrameUniform {
     let fr4 = [scene.body_color[0], scene.body_color[1], scene.body_color[2]].map(srgb_to_linear);
-    let core = cut_core(fr4);
+    let [core_r, core_g, core_b] = cut_core(fr4);
     FrameUniform {
         view_proj: camera.view_proj,
         light_view_proj: placed.light_view_proj[0],
@@ -857,7 +857,7 @@ fn frame_uniform(scene: &StudioScene, lighting: &Lighting, placed: &Placed, view
         silk_top: scene.silk_color[0],
         silk_bot: scene.silk_color[1],
         fr4: [fr4[0], fr4[1], fr4[2], 1.0],
-        core: [core[0], core[1], core[2], 1.0],
+        core: [core_r, core_g, core_b, 1.0],
         finish: finish_params(scene.finish),
         selection: [view.selection[0], view.selection[1], view.selection[2], 1.0],
         env: [(SPECULAR_MIPS - 1) as f32, lighting.diffuse_scale, lighting.specular_scale, lighting.key_shadow],

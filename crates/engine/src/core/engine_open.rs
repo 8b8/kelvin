@@ -281,6 +281,14 @@ pub(super) fn read_project_settings(design: &mut Design, file: &crate::project::
     design.drawing.template_field_names = crate::sch::field::resolve_templates(crate::sch::field::template_field_names(file.get("schematic.drawing.field_names")), &globals);
     design.drawing.global_template_fields = globals;
     design.text_vars = file.text_variables();
+    if let Some((path, board)) = &mut design.board {
+        let text_vars: std::collections::HashMap<String, String> = design.text_vars.clone().into_iter().collect();
+        if board.project.as_ref().map_or(!text_vars.is_empty(), |project| project.vars.text_vars != text_vars) {
+            let vars = &mut std::sync::Arc::make_mut(board).project.get_or_insert_default().vars;
+            vars.name = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+            vars.text_vars = text_vars;
+        }
+    }
     design.refdes_tracker.reuse_ref_des = file.get("schematic.reuse_designators").and_then(|value| value.as_bool()).unwrap_or(true);
 }
 

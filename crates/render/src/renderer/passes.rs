@@ -244,9 +244,9 @@ impl Renderer {
         }
         if let Some(culls) = self.culls.as_mut().filter(|c| c.counts != counts) {
             for (i, now) in counts.iter().enumerate() {
-                for kind in 0..2 {
-                    if culls.counts[i][kind] != now[kind] {
-                        queue.write_buffer(&culls.start, draw_slot(i, kind) + 16, bytemuck::bytes_of(&now[kind]));
+                for (kind, (held, now)) in culls.counts[i].iter().zip(now).enumerate() {
+                    if held != now {
+                        queue.write_buffer(&culls.start, draw_slot(i, kind) + 16, bytemuck::bytes_of(now));
                     }
                 }
             }
@@ -319,13 +319,13 @@ impl Renderer {
         Board { texture, view, bind, format, linear, size, fresh: false, camera: Camera { center: [0.0; 2], pixels_per_nm: 1.0 }, used: (1, 1) }
     }
 
-    pub(super) fn shift_board(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, moved: [i32; 2]) {
+    pub(super) fn shift_board(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, [moved_x, moved_y]: [i32; 2]) {
         let old = self.board.take().expect("a pan reuses a kept board");
         let spare = match self.spare.take() {
             Some(b) if b.format == old.format && b.linear == old.linear && b.size == old.size => b,
             _ => self.make_board(device, old.format, old.linear, old.size),
         };
-        let shift = [if self.mirror { -moved[0] } else { moved[0] }, moved[1]];
+        let shift = [if self.mirror { -moved_x } else { moved_x }, moved_y];
         let origin = |d: [i32; 2]| wgpu::Origin3d { x: d[0].max(0) as u32, y: d[1].max(0) as u32, z: 0 };
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo { texture: &old.texture, mip_level: 0, origin: origin([-shift[0], -shift[1]]), aspect: wgpu::TextureAspect::All },

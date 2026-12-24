@@ -1029,7 +1029,7 @@ impl State {
         self.start_first_save_backup();
         workspace::sync::baseline(self);
         workspace::split_memory::restore(self);
-        self.clear_checks_for_a_new_document();
+        self.clear_checks_for_a_new_document(); self.remember_what_was_opened();
         kelvin_engine::trace::mark("install: done");
     }
 
@@ -1229,7 +1229,7 @@ impl State {
         if message.is_empty()
             && let Ok(Some((description, count))) = &applied
         {
-            self.say(feedback::Kind::HiddenEdit { undo: true }, description.clone(), format!("{count} {} changed.", if *count == 1 { "item" } else { "items" }));
+            self.say(feedback::Kind::HiddenEdit { undo: true }, description, format!("{count} {} changed.", if *count == 1 { "item" } else { "items" }));
         }
         if !message.is_empty() {
             confirm::html_message_box(self, "Apply Design Block Layout", &message);
@@ -1275,10 +1275,10 @@ impl State {
         let units = self.doc.cursor.units;
         let cursor = match (self.ui.pointer, &self.opening) {
             (Some(p), opening) if matches!(opening, Opening::Ready) || self.ui.view == View::Gerber => {
-                let w = canvas.world_at([f64::from(p[0]), f64::from(p[1])]);
+                let [wx, wy] = canvas.world_at(p.map(f64::from));
                 let mirror = if index == BOARD && self.appearance.flipped { -1.0 } else { 1.0 };
                 let shown = self.display_origin_transforms();
-                let [shown_x, shown_y] = shown.to_display_abs([w[0] * unit_nm * mirror, w[1] * unit_nm]);
+                let [shown_x, shown_y] = shown.to_display_abs([wx * unit_nm * mirror, wy * unit_nm]);
                 let (x, unit) = length(shown_x.round() as i64, units);
                 let y = length(shown_y.round() as i64, units).0;
                 let origin = self.local_origins[index];
@@ -1288,11 +1288,11 @@ impl State {
                     _ => false,
                 };
                 if polar {
-                    let [dx, dy] = shown.to_display_rel([(w[0] - f64::from(origin.x)) * unit_nm * mirror, (w[1] - f64::from(origin.y)) * unit_nm]);
+                    let [dx, dy] = shown.to_display_rel([(wx - f64::from(origin.x)) * unit_nm * mirror, (wy - f64::from(origin.y)) * unit_nm]);
                     let theta = (-dy).atan2(dx).to_degrees();
                     format!("X {x}  Y {y}  {unit}  r {}  theta {}", length(dx.hypot(dy).round() as i64, units).0, model::angle_text(theta))
                 } else if origin != V2::ZERO {
-                    let [dx, dy] = shown.to_display_rel([(w[0] * unit_nm - f64::from(origin.x) * unit_nm) * mirror, w[1] * unit_nm - f64::from(origin.y) * unit_nm]);
+                    let [dx, dy] = shown.to_display_rel([(wx * unit_nm - f64::from(origin.x) * unit_nm) * mirror, wy * unit_nm - f64::from(origin.y) * unit_nm]);
                     format!("X {x}  Y {y}  {unit}  dx {}  dy {}", length(dx.round() as i64, units).0, length(dy.round() as i64, units).0)
                 } else {
                     format!("X {x}  Y {y}  {unit}")

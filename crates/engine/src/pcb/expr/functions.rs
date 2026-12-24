@@ -152,7 +152,7 @@ fn exists_on_layer(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
         if !choices.any_match(&layer_name) {
             ctx.report_error(&format!("Unrecognized layer '{layer_name}'"));
         }
-        mask.seq().into_iter().any(|layer| item.is_on_layer(board.board, layer))
+        mask.seq().any(|layer| item.is_on_layer(board.board, layer))
     } else {
         item.layer_set(board.board).and(mask).any()
     };
@@ -461,7 +461,7 @@ fn intersects_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
 fn footprint_to_poly_set(board: &ExprBoard, footprint: u32, layer: PcbLayerId, max_error: i32, buffer: &mut ShapePolySet) {
     let flashed = |pad: usize| flash_layer(board, ItemId::Pad { footprint, pad: pad as u32 }, layer);
     footprint_pads_to_poly_set(board.board, footprint as usize, buffer, layer, 0, max_error, ErrorLoc::Outside, flashed);
-    transform_fp_shapes_to_poly_set(board.board, &board.board.footprints[footprint as usize], buffer, layer, 0, max_error, ErrorLoc::Outside, true, true, false);
+    transform_fp_shapes_to_poly_set(board.board, board.board.footprint(footprint), buffer, layer, 0, max_error, ErrorLoc::Outside, true, true, false);
 }
 
 fn enclosed_by_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
@@ -698,7 +698,7 @@ fn get_field(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let name = ctx.pop().as_string();
     let text = match item.zip(ctx.env.board) {
         Some((ItemId::Footprint(index), board)) => {
-            let fp = &board.board.footprints[index as usize];
+            let fp = board.board.footprint(index);
             fp.field_by_name(&name).map(|f| fp.fields[f].text.base.text.clone()).unwrap_or_default()
         }
         _ => String::new(),

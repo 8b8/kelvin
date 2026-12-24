@@ -29,7 +29,7 @@ fn hide_button(c: &Colors) -> El {
 
 fn note(title: &str, line: impl Into<String>, c: &Colors) -> El {
     col().pb(8.0)
-        .child(row().h(space::CONTROL).pl(PAD).pr(PAD - 6.0).items_center().child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(hide_button(c)))
+        .child(row().h(space::CONTROL).pl(PAD).pr(PAD - 6.0).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(hide_button(c)))
         .child(col().px(PAD).child(quiet(line, c)))
 }
 
@@ -38,7 +38,7 @@ fn section_label(c: &Colors, title: &str) -> El {
 }
 
 fn field_label(label: &str, c: &Colors) -> El {
-    text(label.to_owned()).font(ty::LABEL).color(c.ink_muted)
+    text(label).font(ty::LABEL).color(c.ink_muted)
 }
 
 fn rule(c: &Colors) -> El {
@@ -113,7 +113,7 @@ fn header(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
         .icon(&icons::PULL)
         .variant(ButtonVariant::Ghost)
         .disabled(!(idle && can_fetch && !dirty))
-        .help(if dirty { SAVE_FIRST.to_owned() } else { pull_label.clone() })
+        .help(if dirty { SAVE_FIRST.to_owned() } else { pull_label })
         .on_press(move |s: &mut State| s.vcs_run("vcs.pull", json!({}), "Pulling"))
         .build(k)
         .key("vcs-pull");
@@ -787,7 +787,7 @@ pub fn view(s: &State, _room: f32) -> Option<El> {
     let c = &s.theme.c;
     let k = kit(c);
     let body = match (&s.vcs.info, &s.vcs.load_error) {
-        (_, Some(error)) => col().child(note("Git did not answer", error.clone(), c)).child(
+        (_, Some(error)) => col().child(note("Git did not answer", error, c)).child(
             row().px(PAD).pb(PAD).child(spacer()).child(Button::new("Try again").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.vcs_refresh()).build(&k)),
         ),
         (None, None) => note("Reading the repository", "Git is reading the status of the project files.", c),

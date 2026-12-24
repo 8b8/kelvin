@@ -209,18 +209,18 @@ fn bus_unfold(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let bus = bus.ok_or_else(|| CommandError::argument("bus", format!("{id} is not a bus")))?;
     let member = args.text("member");
     if member.is_empty() {
-        return Err(CommandError::argument("member", "the member has no name".to_string()));
+        return Err(CommandError::bad_argument("member", "the member has no name"));
     }
     let at = sch_create::point_iu("at", args.point("at"))?;
     let mut points = Vec::new();
     for anchor in args.anchors("points") {
         let (anchor_doc, point, _) = sch_create::resolve_anchor(design, Some(doc), "points", anchor)?;
         if anchor_doc != Some(doc) {
-            return Err(CommandError::argument("points", "a pin of another sheet is not on the bus's sheet".to_string()));
+            return Err(CommandError::bad_argument("points", "a pin of another sheet is not on the bus's sheet"));
         }
         points.push(point);
     }
-    let &label_at = points.first().ok_or_else(|| CommandError::argument("points", "the label needs the first click".to_string()))?;
+    let &label_at = points.first().ok_or_else(|| CommandError::bad_argument("points", "the label needs the first click"))?;
     let origin = Seg::new(bus.start, bus.end).nearest_point(at);
     let reach = mils_to_iu(100.0);
     let delta = label_at - origin;

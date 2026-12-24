@@ -59,8 +59,8 @@ impl Cylinder {
         }
         if hit_result {
             hit_info.hit_point = ray.at(hit_info.t_hit);
-            let hit_point_2d = [hit_info.hit_point[0], hit_info.hit_point[1]];
-            hit_info.hit_normal = [-(hit_point_2d[0] - self.center[0]) * self.inv_radius, -(hit_point_2d[1] - self.center[1]) * self.inv_radius, 0.0];
+            let [hit_point_2d_x, hit_point_2d_y] = [hit_info.hit_point[0], hit_info.hit_point[1]];
+            hit_info.hit_normal = [-(hit_point_2d_x - self.center[0]) * self.inv_radius, -(hit_point_2d_y - self.center[1]) * self.inv_radius, 0.0];
             let mut normal = hit_info.hit_normal;
             object.material.generate(&mut normal, ray, hit_info);
             hit_info.hit_normal = normal;

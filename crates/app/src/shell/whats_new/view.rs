@@ -105,7 +105,7 @@ fn try_it(s: &mut State, item: &'static Item, tx: &mut Tx) {
     }
     if let Some(key) = &item.focus {
         let by_keys = tx.by_keys();
-        tx.focus_when_shown(key.clone(), by_keys);
+        tx.focus_when_shown(key, by_keys);
     }
 }
 

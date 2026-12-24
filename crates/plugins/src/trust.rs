@@ -57,7 +57,7 @@ fn read_list(file: &Path) -> (Vec<Trusted>, Option<Vec<u8>>, bool) {
 
 fn unreadable_name(file: &Path, number: usize) -> PathBuf {
     let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    let date = kelvin_engine::vcs::format_iso_combined(seconds)[..10].to_owned();
+    let date = &kelvin_engine::vcs::format_iso_combined(seconds)[..10];
     let mut name = file.as_os_str().to_os_string();
     name.push(if number == 0 { format!(".unreadable-{date}") } else { format!(".unreadable-{date}-{number}") });
     PathBuf::from(name)
@@ -121,7 +121,7 @@ fn too_much(dir: &Path, cause: String) -> Failure {
 
 fn readable(path: &Path) -> String {
     let shown = path.display().to_string();
-    shown.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(shown)
+    shown.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(shown)
 }
 
 fn portable(relative: &Path) -> String {
@@ -380,14 +380,14 @@ fn verified(file: &Path, plugin: &Plugin) -> Result<Option<Content>, Failure> {
     let cause = match found(file, plugin)? {
         Found::NotNeeded => return Ok(None),
         Found::Trusted(live) => return Ok(Some(live)),
-        Found::Changed if python => "its files differ from what was trusted (this version of Kelvin also checks hidden files and deep folders), and Python runs without a sandbox".to_string(),
+        Found::Changed if python => "its files differ from what was trusted (this version of Kelvin also checks hidden files and deep folders), and Python runs without a sandbox".to_owned(),
         Found::Changed => format!("its files differ from what was trusted, and it asks for {}", asks(plugin)),
-        Found::Untrusted if python => "it is a Python plugin that came with the project, and Python runs without a sandbox".to_string(),
+        Found::Untrusted if python => "it is a Python plugin that came with the project, and Python runs without a sandbox".to_owned(),
         Found::Untrusted => format!("it came with the project and asks for {}", asks(plugin)),
     };
     Err(Failure::new(
         "plugin not trusted",
-        plugin.manifest.id.clone(),
+        &plugin.manifest.id,
         cause,
         format!("read the files in {dir} (it starts at {}), then run `kelvin plugin trust {dir}`", plugin.manifest.entry, dir = plugin.dir.display()),
     ))

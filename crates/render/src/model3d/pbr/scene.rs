@@ -199,8 +199,8 @@ impl StudioScene {
         let manufactured = as_made.is_some();
         let bbox = &adapter.board_bounding_box;
         let units_per_mm = (adapter.biu_to_3d_units * 1e6) as f32;
-        let size_mm = [(bbox.max[0] - bbox.min[0]) / units_per_mm, (bbox.max[1] - bbox.min[1]) / units_per_mm];
-        let texels_per_mm = (SURFACE_SIDE_MAX / size_mm[0].max(size_mm[1]).max(1.0)).min(TEXELS_PER_MM_MAX);
+        let [size_mm_x, size_mm_y] = [(bbox.max[0] - bbox.min[0]) / units_per_mm, (bbox.max[1] - bbox.min[1]) / units_per_mm];
+        let texels_per_mm = (SURFACE_SIDE_MAX / size_mm_x.max(size_mm_y).max(1.0)).min(TEXELS_PER_MM_MAX);
         let margin = 2.0 / texels_per_mm * units_per_mm;
         let origin = [bbox.min[0] - margin, bbox.min[1] - margin];
         let extent = [bbox.max[0] - bbox.min[0] + 2.0 * margin, bbox.max[1] - bbox.min[1] + 2.0 * margin];

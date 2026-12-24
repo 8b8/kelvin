@@ -21,6 +21,7 @@ pub mod commands;
 pub mod commit;
 pub mod typed_items;
 mod design_block;
+mod part_limits;
 mod parts_library;
 pub mod design;
 mod draft;
@@ -44,6 +45,8 @@ mod board_project;
 mod board_save_as;
 mod embedded_sheets;
 mod sch_embedded;
+mod pcb_from_board;
+mod sch_new;
 mod sch_project;
 mod sch_save_as;
 mod pcb_align;
@@ -112,6 +115,7 @@ mod pcb_delete;
 mod pcb_fillet_tracks;
 pub mod ar_autoplacer;
 mod ar_matrix;
+mod pcb_arrange;
 mod pcb_autoplace;
 pub use pcb_autoplace::{AutoplaceJob, AutoplaceOutcome};
 pub use pcb_route_couple::share_of;
@@ -120,6 +124,8 @@ mod pcb_autoplace_tests;
 #[cfg(test)]
 mod pcb_autoroute_tests;
 mod pcb_courtyard_conflicts;
+mod pcb_paste;
+pub(crate) use pcb_paste::land_paste;
 mod board_facts;
 pub use board_facts::CourtyardFacts;
 #[cfg(test)]
@@ -234,8 +240,7 @@ mod pcb_position_relative;
 mod pcb_tidy_silk;
 pub use pcb_position_relative::selection_anchor;
 pub use pcb_select_point::{Coverage, Flashes, PickGeometry, coverage, coverage_ratios, pad_flashes, text_box_hits, text_hits};
-pub use pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items};
-pub use pcb_via::ViaMagnetic;
+pub use self::{pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items}, pcb_via::ViaMagnetic};
 mod pcb_zone_manager;
 mod pcb_zone_priorities;
 mod pcb_zone_damage;
@@ -287,6 +292,8 @@ mod save;
 pub use save::{Editor, LaterWrites, TextKind};
 pub mod pcb_transform;
 pub mod project;
+mod import_any;
+pub use import_any::{import_any, import_stays_inside};
 mod project_import;
 mod project_import_board;
 mod project_import_geda;
@@ -297,6 +304,7 @@ mod project_import_sch;
 mod project_pcm;
 pub mod queries;
 pub mod sch_align;
+mod reference_rename;
 pub mod sch_annotate;
 pub mod sch_bus;
 pub mod sch_change_symbols;
@@ -344,12 +352,14 @@ pub mod sch_point_editor;
 pub mod sch_properties;
 pub mod sch_repeat;
 pub mod sch_sheet;
+mod sch_sheet_pin;
 mod sch_table_cells;
 mod sch_table_edit;
 mod sch_wire_label;
 mod sch_page;
 pub mod sch_swap;
 pub mod sch_swap_labels;
+mod sch_pin_connect;
 mod sch_pin_helper;
 pub mod sch_swap_pins;
 mod sch_remap;
@@ -360,6 +370,7 @@ mod sch_rescue_tests;
 #[cfg(test)]
 mod sch_remap_tests;
 pub mod sch_symbol;
+mod sch_tidy;
 pub mod sch_wire;
 pub mod setup;
 mod sim_model_editor;
@@ -528,6 +539,7 @@ mod variant_tests;
 #[cfg(test)]
 mod vcs_tests;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -619,7 +631,7 @@ pub struct Applied {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandError {
     UnknownCommand(String),
-    Argument { name: String, reason: String },
+    Argument { name: String, reason: Cow<'static, str> },
     Arguments(Vec<Problem>),
     UnknownDocument(String),
     UnknownItem(Kiid),
@@ -638,7 +650,11 @@ pub enum CommandError {
 
 impl CommandError {
     pub fn argument(name: &str, reason: String) -> CommandError {
-        CommandError::Argument { name: name.to_string(), reason }
+        CommandError::Argument { name: name.to_string(), reason: reason.into() }
+    }
+
+    pub fn bad_argument(name: &str, reason: &'static str) -> CommandError {
+        CommandError::Argument { name: name.to_string(), reason: reason.into() }
     }
 
     pub fn from_problems(mut problems: Vec<Problem>) -> CommandError {
@@ -646,12 +662,12 @@ impl CommandError {
             return CommandError::Arguments(problems);
         }
         let problem = problems.pop().expect("a refusal names a problem");
-        CommandError::Argument { name: problem.argument, reason: problem.said }
+        CommandError::Argument { name: problem.argument, reason: problem.said.into() }
     }
 
     pub fn problems(&self) -> Vec<Problem> {
         match self {
-            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, reason.clone())],
+            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, &**reason)],
             CommandError::Arguments(problems) => problems.clone(),
             _ => Vec::new(),
         }
@@ -686,7 +702,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'.{}", instead_of(name)),
             CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
             CommandError::Arguments(problems) => f.write_str(&problem_sentences(problems)),
-            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
+            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. {}", if name.contains(':') { "Open a library footprint first: kelvin.apply(\"footprint.edit\", {footprint: \"Library:Name\"})." } else { "List the open documents with the summary query." }),
             CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
             CommandError::InsideItem { id, parent } => {
                 write!(f, "The item {id} is inside the item {parent}, so it cannot be changed on its own. Select {parent} to change what is inside it.")
@@ -770,7 +786,9 @@ pub struct Engine {
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
-    disk: DiskStamps,
+    pub(crate) disk: DiskStamps,
+    own_parts: crate::parts::OwnParts,
+    before_run: runs::BeforeRun,
     identity: Arc<()>,
     interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
@@ -801,7 +819,11 @@ impl Engine {
     }
 
     pub fn empty() -> Engine {
-        Engine::around(Design::new(PathBuf::new(), None, None, no_libraries()))
+        Engine::in_folder(PathBuf::new())
+    }
+
+    pub fn in_folder(dir: PathBuf) -> Engine {
+        Engine::around(Design::new(dir, None, None, no_libraries()))
     }
 
     fn around(design: Design) -> Engine {
@@ -851,6 +873,8 @@ impl Engine {
             ax_cache: Default::default(),
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
+            own_parts: Default::default(),
+            before_run: Default::default(),
             _fill_memo_owner: None,
             interrupt: None,
         }

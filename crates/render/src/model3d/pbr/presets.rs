@@ -102,17 +102,17 @@ fn softbox(light: &Light) -> Softbox {
     let center = normalize(light.toward);
     let helper = if center[2].abs() > 0.95 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
     let right = normalize(cross(helper, center));
-    let up = cross(center, right);
+    let [up_x, up_y, up_z] = cross(center, right);
     Softbox {
         center: [center[0], center[1], center[2], light.softness],
         right: [right[0], right[1], right[2], light.half_width],
-        up: [up[0], up[1], up[2], light.half_height],
+        up: [up_x, up_y, up_z, light.half_height],
         color: [light.radiance[0], light.radiance[1], light.radiance[2], light.falloff],
     }
 }
 
-fn env(lights: &[Light], zenith: [f32; 4], horizon: [f32; 3], ground: [f32; 4]) -> EnvUniform {
-    let mut uniform = EnvUniform { zenith, horizon: [horizon[0], horizon[1], horizon[2], 0.0], ground, ..EnvUniform::default() };
+fn env(lights: &[Light], zenith: [f32; 4], [horizon_r, horizon_g, horizon_b]: [f32; 3], ground: [f32; 4]) -> EnvUniform {
+    let mut uniform = EnvUniform { zenith, horizon: [horizon_r, horizon_g, horizon_b, 0.0], ground, ..EnvUniform::default() };
     for (slot, light) in uniform.boxes.iter_mut().zip(lights) {
         *slot = softbox(light);
     }

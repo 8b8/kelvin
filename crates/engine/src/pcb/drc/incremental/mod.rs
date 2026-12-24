@@ -3,6 +3,7 @@ mod fills;
 mod merge;
 mod outside;
 
+use crate::pcb::board::indices;
 use crate::pcb::drc::report::note_unread;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -40,6 +41,7 @@ use super::run::run_tests;
 use super::solder_mask::memo::MaskMemo;
 
 pub use diff::same_frame;
+pub use outside::{Outside, hash_bytes, hash_file};
 use diff::{Changes, changes, duplicated_uuids, duplicates_any, same_copper_but_tracks};
 use merge::Plan;
 
@@ -193,8 +195,8 @@ pub fn check<'a, T>(source: &Source, live: Arc<Board>, wanted: Wanted, base: Opt
     full(source, live, wanted, (key, outside), base, fallback, progress, &mut use_run)
 }
 
-fn prepare(board: &mut Board, path: &Path) {
-    text_vars::set_project(board, path);
+fn prepare(board: &mut Board, source: &Source) {
+    text_vars::set_project_from(board, source.path, source.project);
     board.synchronize_properties();
 }
 
@@ -216,7 +218,7 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, (key, outside): (K
             filled = Some((board.clone(), report));
         }
     }
-    prepare(&mut board, source.path);
+    prepare(&mut board, source);
     let mut checked = board.clone();
     let ran = run_checks(source, board, wanted, board_uuid, None, &caches, progress, use_run)?;
     let result = ran.result.expect("a full run is never merged");
@@ -270,7 +272,7 @@ fn reach_inputs(board: &Board) -> (i32, bool) {
     let zone = |zone: &Zone| if zone.is_rule_area { 0 } else { zone.clearance };
     let board_zones = board.zones.iter().map(|zone| zone.thermal_gap.max(zone.min_thickness).max(zone.thermal_spoke_width).max(zone.clearance));
     let footprint_zones = board.footprints.iter().flat_map(|footprint| footprint.zones.iter().map(zone));
-    let pads = board.footprints.iter().enumerate().flat_map(|(f, footprint)| (0..footprint.pads.len() as u32).filter_map(move |pad| clearance_overrides(board, ItemId::Pad { footprint: f as u32, pad }).map(|(value, _)| value)));
+    let pads = (0..).zip(board.footprints.iter()).flat_map(|(f, footprint)| indices(&footprint.pads).filter_map(move |pad| clearance_overrides(board, ItemId::Pad { footprint: f, pad }).map(|(value, _)| value)));
     let largest = board_zones.chain(footprint_zones).chain(pads).max().unwrap_or(0);
     (largest, board.drawings.iter().any(|drawing| matches!(drawing, Drawing::Barcode(_))))
 }
@@ -282,7 +284,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
     let preparing = phase("incremental: clone and prepare");
     let mut board = Board::clone(live);
     board.zone_triangulations = base.live_triangulations.clone();
-    prepare(&mut board, source.path);
+    prepare(&mut board, source);
     drop(preparing);
     let mut live_triangulations = base.live_triangulations.clone();
     let mut refilled = 0;

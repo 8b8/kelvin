@@ -15,20 +15,20 @@ const TRACK: &str = r#"(segment (start 100 100) (end 140 100) (width 0.25) (laye
 
 const SOURCE: &str = r#"(footprint "Connector:Source" (layer "F.Cu") (at 100 110) (uuid "aaaaaaaa-0000-4000-8000-0000000000f1")
 	(property "Reference" "J1" (at 0 -3) (layer "F.SilkS"))
-	(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "VCC") (pintype "power_out") (uuid "aaaaaaaa-0000-4000-8000-0000000000a1")))"#;
+	(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VCC") (pintype "power_out") (uuid "aaaaaaaa-0000-4000-8000-0000000000a1")))"#;
 
 const SUPPLY: &str = r#"(footprint "Connector:Supply" (layer "F.Cu") (at 100 110) (uuid "aaaaaaaa-0000-4000-8000-0000000000f2")
 	(property "Reference" "J1" (at 0 -3) (layer "F.SilkS"))
-	(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "VCC") (pintype "power_out") (uuid "aaaaaaaa-0000-4000-8000-0000000000a2"))
-	(pad "2" smd rect (at 0 3) (size 1 1) (layers "F.Cu") (net "GND") (pintype "power_out") (uuid "aaaaaaaa-0000-4000-8000-0000000000a3")))
+	(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VCC") (pintype "power_out") (uuid "aaaaaaaa-0000-4000-8000-0000000000a2"))
+	(pad "2" smd rect (at 0 3) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND") (pintype "power_out") (uuid "aaaaaaaa-0000-4000-8000-0000000000a3")))
 (footprint "Package_Test:Chip" (layer "F.Cu") (at 120 110) (uuid "aaaaaaaa-0000-4000-8000-0000000000f3")
 	(property "Reference" "U1" (at 0 -3) (layer "F.SilkS"))
-	(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "VCC") (pintype "power_in") (uuid "aaaaaaaa-0000-4000-8000-0000000000a4"))
-	(pad "2" smd rect (at 0 3) (size 1 1) (layers "F.Cu") (net "GND") (pintype "power_in") (uuid "aaaaaaaa-0000-4000-8000-0000000000a5")))"#;
+	(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VCC") (pintype "power_in") (uuid "aaaaaaaa-0000-4000-8000-0000000000a4"))
+	(pad "2" smd rect (at 0 3) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND") (pintype "power_in") (uuid "aaaaaaaa-0000-4000-8000-0000000000a5")))"#;
 
 fn board(dir: &Path, name: &str, items: &str) {
     let text = format!(
-        "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general (thickness 1.6))\n\t(paper \"A4\")\n\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n\t(net 0 \"\")\n\t(net 1 \"A\")\n\t{OUTLINE}\n\t{items}\n)\n"
+        "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general (thickness 1.6))\n\t(paper \"A4\")\n\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (1 \"F.Mask\" user) (25 \"Edge.Cuts\" user))\n\t(net 0 \"\")\n\t(net 1 \"A\")\n\t{OUTLINE}\n\t{items}\n)\n"
     );
     std::fs::write(dir.join(name), text).unwrap();
 }

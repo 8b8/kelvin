@@ -237,7 +237,7 @@ impl Ipc2581Writer<'_> {
     pub(super) fn generate_stackup(&mut self, cad_data: NodeId) {
         let has_coating = self.version > 'B' && surface_finish(&self.stackup.finish_type).is_some();
         let stackup_node = self.append_node(cad_data, "Stackup");
-        let thickness = self.float_val(self.scale * build_board_thickness_from_stackup(&self.stackup) as f64);
+        let thickness = self.float_val(self.scale * f64::from(build_board_thickness_from_stackup(&self.stackup)));
         self.add_attribute(stackup_node, "name", "Primary_Stackup");
         self.add_attribute(stackup_node, "overallThickness", &thickness);
         self.add_attribute(stackup_node, "tolPlus", "0.0");
@@ -272,7 +272,7 @@ impl Ipc2581Writer<'_> {
                 let layer_node = self.append_node(group, "StackupLayer");
                 let spec_name = self.stackup_layer_name(item, sublayer, "SPEC_LAYER");
                 let layer_name = self.stackup_layer_name(item, sublayer, "LAYER");
-                let thickness = self.float_val(self.scale * item.sublayers[0].thickness as f64);
+                let thickness = self.float_val(self.scale * f64::from(item.sublayers[0].thickness));
                 self.add_attribute(layer_node, "layerOrGroupRef", &layer_name);
                 self.add_attribute(layer_node, "thickness", &thickness);
                 self.add_attribute(layer_node, "tolPlus", "0.0");
@@ -472,7 +472,7 @@ impl Ipc2581Writer<'_> {
             let backdrill = writer.append_node(spec, "Backdrill");
             writer.add_attribute(backdrill, "type", "MAX_STUB_LENGTH");
             let property = writer.append_node(backdrill, "Property");
-            let value = writer.float_val(writer.scale * stub_length as f64);
+            let value = writer.float_val(writer.scale * f64::from(stub_length));
             writer.add_attribute(property, "value", &value);
             let unit = match writer.units_str {
                 "INCH" => "INCH",

@@ -143,13 +143,13 @@ impl<'a> BrdItemsPlotter<'a> {
         }
         if pad.shape(F_CU) != PadShape::Custom {
             let pad_size = pad.size(F_CU);
-            let limit = ki_round(pad_size.x.min(pad_size.y) as f64 * 1.1);
+            let limit = ki_round(f64::from(pad_size.x.min(pad_size.y)) * 1.1);
             if padsize.x > limit && padsize.y > limit {
                 padsize = V2::new(limit, limit);
             }
         }
         let mut attrs = TextAttributes { mirrored: self.out.p().base().plot_mirror, ..TextAttributes::default() };
-        if (padsize.x as f64) < padsize.y as f64 * 0.95 {
+        if f64::from(padsize.x) < f64::from(padsize.y) * 0.95 {
             attrs.angle = Angle::from_degrees(90.0);
             padsize = V2::new(padsize.y, padsize.x);
         }
@@ -157,7 +157,7 @@ impl<'a> BrdItemsPlotter<'a> {
         tsize = tsize.min(padsize.y);
         tsize = tsize.min(mm_to_iu(5.0));
         attrs.size = V2::new(tsize, tsize);
-        attrs.stroke_width = ki_round(tsize as f64 / 12.0);
+        attrs.stroke_width = ki_round(f64::from(tsize) / 12.0);
         self.out.p().plot_text(position, color, &pad_number, &attrs, None, &Metrics::DEFAULT, None);
     }
 

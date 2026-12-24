@@ -307,9 +307,9 @@ pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
 }
 
 pub fn labelled_at(c: &Colors, label: &str, width: f32, field: El, units: Option<&str>) -> El {
-    let name = text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(width).max_lines(1).truncate().help_when_truncated(label.to_owned());
+    let name = text(label).font(ty::LABEL).color(c.ink_muted).w(width).max_lines(1).truncate().help_when_truncated(label);
     parts::field_row(name, field, false).min_h(space::ROW_H)
-        .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
+        .children(units.map(|u| text(u).font(ty::LABEL).color(c.ink_muted)))
 }
 
 #[cfg(test)]
