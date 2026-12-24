@@ -133,7 +133,7 @@ impl Photographer {
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
         let aperture = if close {
-            (f.plane[2] * 2.5).min(focus * 0.024)
+            (f.plane[2] * 1.65).min(focus * 0.008)
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
         } else {

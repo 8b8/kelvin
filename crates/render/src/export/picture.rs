@@ -26,6 +26,45 @@ pub enum Composition {
     Editorial,
 }
 
+struct Subject {
+    top: [f32; 3],
+    half: [f32; 2],
+    height: f32,
+    angle: Option<f32>,
+    connector: bool,
+    score: f32,
+}
+
+fn obstruction(parts: &[Subject], origin: [f32; 3], angle: f32, elevation: f32, field: Option<[f32; 2]>) -> f32 {
+    let (s, c) = angle.to_radians().sin_cos();
+    let (rise, run) = elevation.to_radians().sin_cos();
+    let mut loss = 0.0;
+    for part in parts {
+        let [x, y, z] = glm::sub(part.top, origin);
+        if z <= 0.0 { continue; }
+        let [w, h] = part.half;
+        let across = c * x - s * y;
+        let along = s * x + c * y;
+        let rx = c.abs() * w + s.abs() * h;
+        let ry = s.abs() * w + c.abs() * h;
+        if along >= ry { continue; }
+        let left = across - rx;
+        let right = across + rx;
+        let top = (along + ry) * rise + z * run;
+        let bottom = (along - ry) * rise + (z - part.height) * run;
+        if left < 0.0 && right > 0.0 && bottom < 0.0 && top > 0.0 {
+            loss += 1.0;
+        }
+        if let Some([fw, fh]) = field {
+            let width = (right.min(fw) - left.max(-fw)).max(0.0);
+            let height = (top.min(fh) - bottom.max(-fh)).max(0.0);
+            let area = width * height / (4.0 * fw * fh);
+            loss += (area - 0.06).max(0.0) * 9.0 + area * if part.connector { 8.0 } else { 0.5 };
+        }
+    }
+    loss
+}
+
 impl Composition {
     pub const DEFAULT_FILL: u8 = 86;
 
@@ -52,7 +91,7 @@ impl Composition {
         let quarter = if crosswise { 90.0 } else { 0.0 };
         let centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
         let mut subject = centre;
-        let mut label_angle = None;
+        let mut parts = Vec::new();
         let mut candidates = Vec::new();
         let mut density = [[0.0_f32; 13]; 13];
         let span = x.max(y).max(short);
@@ -86,46 +125,82 @@ impl Composition {
                     density[v][u] += 1.0;
                     let angle = ((fp.reference().starts_with('U') || fp.reference().starts_with("IC")) && mesh.parts.iter().any(|part| part.material.metallic < 0.5))
                         .then(|| inst.world[0][1].atan2(inst.world[0][0]).to_degrees());
-                    candidates.push((top, u, v, area.sqrt().min(short * 0.15), angle));
+                    let half = [0, 1].map(|i| (high[i] - low[i]) * 0.5);
+                    let connector = fp.reference().starts_with('J') || fp.models.iter().any(|m| m.filename.contains("Connector_"));
+                    parts.push(Subject { top, half, height: high[2] - low[2], angle, connector, score: 0.0 });
+                    candidates.push((u, v, area.sqrt().min(short * 0.15)));
                 }
             }
         }
-        let mut best = 0.0;
-        for (top, u, v, size, angle) in candidates {
+        for (part, (u, v, size)) in parts.iter_mut().zip(candidates) {
             let mut neighbours = 0.0;
             for j in v.saturating_sub(2)..=(v + 2).min(12) {
                 for i in u.saturating_sub(2)..=(u + 2).min(12) {
                     neighbours += density[j][i] / (1 + i.abs_diff(u).pow(2) + j.abs_diff(v).pow(2)) as f32;
                 }
             }
-            let score = neighbours * size.sqrt() * if self.close() && angle.is_some() { 2.25 } else { 1.0 };
-            if score > best {
-                best = score;
-                subject = top;
-                label_angle = angle;
-            }
+            let priority = if part.angle.is_some() { 3.5 } else if part.connector { 0.34 } else { 1.0 };
+            part.score = neighbours * size.sqrt() * priority;
         }
-        let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
-        let sign = if edge > 0.0 { -1.0 } else { 1.0 };
+        parts.sort_by(|a, b| b.score.total_cmp(&a.score));
         let narrow = ((span / short - 1.25) * 0.55).clamp(0.0, 1.0);
         let elevation = if placed.data.is_empty() { 55.0 } else { 33.0 + (tall / short * 36.0).min(12.0) + 5.0 * narrow };
         let diagonal = if aspect >= 1.0 { (1.0 / (aspect * elevation.to_radians().sin())).atan() } else { (aspect * elevation.to_radians().sin()).atan() };
         let azimuth = 23.0 + narrow * (diagonal.to_degrees() - 23.0);
+        let mut text_points = Vec::new();
         let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
             let Drawing::Text(text) = drawing else { return None };
             (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
+                let unit = studio.units_per_mm * 1e-6;
+                text_points.push([text.base.pos.x as f32 * unit, -text.base.pos.y as f32 * unit, studio.surface_z[0]]);
                 (text.base.angle.as_radians() + f64::from(quarter).to_radians()).cos()
             })
         }).sum();
         let reverse = if labels.abs() > 1.5 { labels < 0.0 } else { ports > 0.0 };
         let front = if reverse { quarter + 180.0 } else { quarter };
-        let (turn, tilt) = match self {
-            Self::Hero => (front + sign * azimuth, elevation - 90.0),
-            Self::Rim => (front + sign * azimuth * 0.72, (elevation - 8.0).max(20.0) - 90.0),
-            Self::Macro => (label_angle.map_or(front, |angle| -angle) + sign * 34.0, -56.0),
-            Self::Diagonal => (label_angle.map_or(front, |angle| -angle) - sign * 41.0, -42.0),
-            Self::Editorial => (front, 0.0),
+        let elevation = match self {
+            Self::Macro => 39.0,
+            Self::Diagonal => 49.0,
+            Self::Rim => (elevation - 10.0).max(24.0),
+            Self::Editorial => 90.0,
+            Self::Hero => elevation,
         };
+        let tilt = elevation - 90.0;
+        let mut turn = front;
+        let mut field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.85).min(33.0 * studio.units_per_mm) };
+        field = field.max(4.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill);
+        let mut best = f32::NEG_INFINITY;
+        let mut chosen = field;
+        if self.close() {
+            let offset = if self == Self::Macro { 34.0 } else { -41.0 };
+            for part in parts.iter().take(12) {
+                let size = 2.0 * part.half[0].hypot(part.half[1]);
+                let height = field.max(size * 1.17 / aspect.min(1.0)).min(field * 1.6);
+                let crop = [height * aspect * 0.5, height * 0.5];
+                for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
+                    let angle = part.angle.map_or(front, |a| -a) + delta;
+                    let loss = obstruction(&parts, part.top, angle, elevation, Some(crop));
+                    let score = part.score / (1.0 + loss * 4.0 + if delta > 90.0 { 0.18 } else { 0.0 });
+                    if score > best {
+                        (turn, subject, best, chosen) = (angle, part.top, score, height);
+                    }
+                }
+            }
+        } else if self != Self::Editorial {
+            let offset = if self == Self::Rim { azimuth * 0.76 } else { azimuth };
+            for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
+                let angle = front + delta;
+                let mut loss = if delta > 90.0 { 0.15 } else { 0.0 };
+                for part in parts.iter().take(40) {
+                    let weight = if part.angle.is_some() { 3.0 } else { 0.5 };
+                    loss += weight * obstruction(&parts, part.top, angle, elevation, None).min(1.0);
+                }
+                for &pos in text_points.iter().take(48) {
+                    loss += obstruction(&parts, pos, angle, elevation, None).min(1.0);
+                }
+                if -loss > best { (turn, best) = (angle, -loss); }
+            }
+        }
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
         let focal_length = match self {
             Self::Macro => 115.0,
@@ -152,10 +227,8 @@ impl Composition {
         } else {
             camera.set_look_at_pos_t1(subject);
             camera.interpolate(1.0);
-
             if self.close() {
-                let field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.85).min(33.0 * studio.units_per_mm) };
-                let depth = field.max(4.0 * studio.units_per_mm) * 0.86 / (fraction * 2.0 * tangent);
+                let depth = chosen / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
                 camera.camera_pos_t1 = [0.0, 0.0, -depth];
                 camera.zoom_t1 = depth / -camera.camera_pos_init[2];
