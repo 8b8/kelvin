@@ -334,7 +334,7 @@ impl Photographer {
             f.lights[3] = strip(along);
             f.lights[4] = strip(scale(along, -1.0));
             if preset != Preset::Sun && preset != Preset::Colour {
-                f.lights[0] = panel(0.32, depth, elevation + 0.08, 0.22, 0.048, [36.0, 42.0, 54.0]);
+                f.lights[0] = panel(0.37, depth, elevation + 0.07, 0.385, 0.18, [15.0, 17.0, 20.0]);
             }
         }
         if f.base[3] == 0.0 {

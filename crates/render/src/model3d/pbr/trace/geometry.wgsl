@@ -248,8 +248,9 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * vec3f(0.76, 0.75, 0.72), ink);
         let metal = copper * opening;
         let buried = transmittance * vec3f(0.24, 0.23, 0.18) * copper * (1.0 - opening) * (1.0 - ink);
-        let rough = mix(mix(f.sky.w - 0.035 * copper, 0.62, max(ink, opening)), f.finish.w, metal);
-        return Material(n, geo, base * (1.0 - metal), mix(vec3f(0.009) + 0.014 * dye, f.finish.rgb, metal), rough + 0.028 * fleck, buried);
+        let gloss = select(f.sky.w - 0.035 * copper, 0.35 - 0.09 * copper, f.base.w != 0.0);
+        let rough = mix(mix(gloss, 0.62, max(ink, opening)), f.finish.w, metal);
+        return Material(n, geo, base * (1.0 - metal), mix(vec3f(select(0.009, 0.026, f.base.w != 0.0)) + 0.014 * dye, f.finish.rgb, metal), rough + 0.028 * fleck, buried);
     }
     let params = unpack4x8unorm(tri.material);
     let c = unpack4x8unorm(tri.color) * weights.x + unpack4x8unorm(tri.cb) * weights.y + unpack4x8unorm(tri.cc) * weights.z;

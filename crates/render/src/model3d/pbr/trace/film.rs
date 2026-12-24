@@ -112,7 +112,7 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         if values.is_empty() { 0.0 } else { *values.select_nth_unstable_by(index, f32::total_cmp).1 }
     };
     let low = quantile(&mut shadows, 0.02);
-    let black = if stage == 3 { (low * 0.98).min(0.095) } else { (low * 0.87).min(0.018) };
+    let black = if hero { 0.0 } else if stage == 3 { (low * 0.98).min(0.095) } else { (low * 0.87).min(0.018) };
     let white = quantile(&mut highlights, 0.996).max(0.12);
     let mean = |i: usize| (energy[i] / f64::from(count[i].max(1))).exp() as f32;
     let floor = if stage == 3 { 1.95 / (white - black).max(0.12) } else { 1.1 / white };

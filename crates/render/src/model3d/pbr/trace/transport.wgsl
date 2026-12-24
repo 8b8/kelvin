@@ -74,10 +74,10 @@ fn radiance(light: Panel, uv: vec2f, point: vec3f, index: u32) -> vec3f {
         if f.base.w != 0.0 {
             let h = (point.z - f.base.z) * f.plane.y / abs(f.base.w);
             let lid = smoothstep(0.11, 0.83, h);
-            let mask = select(0.29, 0.075, f.stage.x == 2.0);
+            let mask = select(1.14, 0.38, f.stage.x == 2.0);
             let key = mix(mask, 1.0, lid);
-            beam = key * (0.024 + 0.976 * exp(-4.4 * radial));
-            if index != 0u { beam = mix(0.09, 0.95, lid) * (0.24 + 0.76 * exp(-2.4 * radial)); }
+            beam = key * (0.54 + 0.46 * exp(-1.4 * radial));
+            if index != 0u { beam = mix(0.56, 0.95, lid) * (0.55 + 0.45 * exp(-1.5 * radial)); }
         } else if index == 2u && f.stage.x > 0.0 {
             let warm = q + vec2f(0.42, 0.07);
             beam = 0.013 + 0.987 * exp(-dot(warm, warm * vec2f(14.0, 4.5)));
