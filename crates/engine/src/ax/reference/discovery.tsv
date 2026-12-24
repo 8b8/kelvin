@@ -167,6 +167,7 @@ board_item.intersect_polygons	keep only the overlapping area of shapes
 board_item.delete	remove selected layout objects
 board_item.fillet_tracks	curve the bends of routed traces|smooth arcs instead of sharp angles
 board_item.outset	offset courtyard or silk outline around pads
+board.arrange	place parts well: connectors at the edge, short wires, few crossings, room to route
 board.autoplace_selected	automatically arrange chosen components
 board.autoplace_offboard	auto position parts left beside the board after import
 board.place_footprints	apply computed positions to many components at once

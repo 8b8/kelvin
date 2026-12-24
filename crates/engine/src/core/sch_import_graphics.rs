@@ -57,7 +57,7 @@ pub(super) fn imported_items(design: &Design, args: &Args, lib_symbol_unit: Opti
         importer.import_offset_mm = V2D::new(x as f64 * nm_to_iu / scale * iu_to_mm, y as f64 * nm_to_iu / scale * iu_to_mm);
     }
     if source.dxf {
-        import_gfx::import_dxf(&source.data, scale, &mut importer, unit);
+        import_gfx::import_dxf(&source.data, scale, &mut importer, unit, None);
     } else {
         import_gfx::import_svg(&source.data, scale, &mut importer);
     }

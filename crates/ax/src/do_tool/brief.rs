@@ -21,6 +21,12 @@ pub(super) fn shorten(reply: &mut Value) {
             }
         }
         fields.remove("session_changes");
+        if let Some(rows) = fields.get_mut("reports").and_then(Value::as_array_mut) {
+            rows.retain(|row| row["command"] != "zone.fill" || !empty(&row["refused"]));
+            if rows.is_empty() {
+                fields.remove("reports");
+            }
+        }
         let written = fields.get("saved").and_then(Value::as_object).filter(|saved| saved.keys().all(|key| matches!(key.as_str(), "history" | "revision" | "written"))).and_then(|saved| saved.get("written")).cloned();
         if let Some(written) = written {
             fields.insert("saved".into(), written);
@@ -58,8 +64,11 @@ fn finished(run: &Value) -> Option<String> {
     const SAID: [&str; 19] = ["board_copper", "board_opens", "failed", "failed_cursor", "failed_total", "length_mm", "net_opens", "next", "not_tried_count", "of", "routed", "run_id", "seconds", "stage", "status", "vias", "warnings", "retry", "connections"];
     let told = run.as_object()?.keys().all(|key| SAID.contains(&key.as_str()));
     let harmless = run["warnings"].is_null() || run["warnings"].as_array().is_some_and(|rows| rows.iter().all(|row| row["code"] == "zones_filled_before_search"));
-    let open = ["board_opens", "net_opens", "failed", "failed_total", "not_tried_count"].iter().any(|key| !empty(&run[*key]));
-    (told && harmless && !open && run["status"] == "complete").then(|| format!("{} of {} routed, 0 open, {} vias, {} mm, {} s", run["routed"], run["of"], run["vias"], run["length_mm"], run["seconds"]))
+    let open = ["net_opens", "failed", "failed_total", "not_tried_count"].iter().any(|key| !empty(&run[*key]));
+    (told && harmless && !open && run["status"] == "complete").then(|| {
+        let left = if empty(&run["board_opens"]) { ", 0 open" } else { "" };
+        format!("{} of {} routed{left}, {} vias, {} mm, {} s", run["routed"], run["of"], run["vias"], run["length_mm"], run["seconds"])
+    })
 }
 
 fn copper(copper: &Value) -> Option<String> {
@@ -94,6 +103,14 @@ fn delivered(delivery: &Value) -> Option<Value> {
     Some(line)
 }
 
+fn clean_check(block: &Value) -> Option<String> {
+    let told = block.as_object()?.keys().all(|key| matches!(key.as_str(), "coverage" | "errors" | "warnings" | "scope" | "since_previous"));
+    let live = block["coverage"].is_null() || block["coverage"]["input"] == "live";
+    let count = |name: &str| block[name].as_str().map(str::to_owned).or_else(|| block[name].as_u64().map(|count| count.to_string()));
+    let errors = count("errors")?;
+    (told && live && (errors == "0" || errors.starts_with("0 "))).then(|| Some(format!("{errors} errors, {} warnings", count("warnings")?)))?
+}
+
 fn shorten_checks(verified: &mut Map<String, Value>) {
     let no_library = |value: Option<&Value>| value.and_then(Value::as_str).is_some_and(|line| line.starts_with("skipped"));
     let shared = no_library(verified.get("library_checks"));
@@ -122,6 +139,11 @@ fn shorten_checks(verified: &mut Map<String, Value>) {
             block.remove("better");
         }
         block.remove("revision");
+    }
+    for name in ["drc", "erc"] {
+        if let Some(line) = verified.get(name).and_then(clean_check) {
+            verified.insert(name.into(), json!(line));
+        }
     }
     if dropped {
         verified.insert("library_checks".into(), json!("skipped: this computer has no KiCad library table. The library warnings come from that; the parts are stored in the design."));

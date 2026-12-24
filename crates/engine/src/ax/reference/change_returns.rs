@@ -96,6 +96,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "board.place_group" => applied!("output:[{placed:[{ref,from_mm:[x,y],to_mm:[x,y],orientation}],left?:[{what,why,at,fix}],warning?}]"),
         "board.decouple" => applied!("output:[{ic,placed:[{ref,pin,from_mm:[x,y],to_mm:[x,y],dist_mm,orientation}],left?:[{what,why,at,fix}]}]"),
         "board.open_channel" => applied!("output:[{moved:[{ref,from_mm:[x,y],to_mm:[x,y],shift_mm}],clear:boolean,left?:[{what,why,at,fix}]}]"),
+        "board.arrange" => applied!("output:[{placed:number,wire_mm:[before,after],crossings:[before,after],no_room?:reference[]}]"),
         "board.autoplace_selected" | "board.autoplace_offboard" => applied!("output:[{placed:id[],cancelled?:true}]"),
         "board.exchange_footprints" => applied!("output:[{report:[{severity,message}],left?:[{what,why,fix}]}]"),
         "board.update_from_schematic" => applied!("output:[{report:[{severity,message,kind?,reference?}]}]"),
@@ -153,6 +154,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "symbol.set_footprint_defaults" => applied!("output:[{defaults,count:number}]"),
         "symbol.add_power_flag" => applied!("output:[{net,flag_id,angle,document}]"),
         "symbol_library.apply_fields_table" => applied!("output:[{created:string[],changed:string[]}]"),
+        "pin.connect" => applied!("output:[{connected:[{pin,net,by}],removed:number}]"),
         "pin.helper" => applied!("output:[{added:id[]}]"),
 
         "project.new" | "project.from_template" => project!("{project:path}"),

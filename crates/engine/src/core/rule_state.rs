@@ -297,7 +297,8 @@ fn part_rules(footprint: &Footprint) -> PartRules {
     if own != (None, None, None) {
         text.push(format!("own {own:?}"));
     }
-    let allowed = (footprint.allow_solder_mask_bridges, footprint.allow_missing_courtyard, footprint.attributes & FP_BOARD_ONLY != 0);
+    let left_out_of_parity = footprint.attributes & FP_BOARD_ONLY != 0 && footprint.pads.iter().any(|pad| !pad.number.is_empty());
+    let allowed = (footprint.allow_solder_mask_bridges, footprint.allow_missing_courtyard, left_out_of_parity);
     if allowed != (false, false, false) {
         text.push(format!("allowed {allowed:?}"));
     }

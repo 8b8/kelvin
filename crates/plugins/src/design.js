@@ -38,6 +38,20 @@
         return (row) => tests.every(([name, test]) => test(name in row ? row[name] : row.fields[name]));
       })();
       const board = boardRows();
+      let wired;
+      const netsOf = (ref) => {
+        if (!wired) {
+          wired = new Map();
+          for (const { ref, number, net } of call("find", { kind: "pin", fields: ["ref", "number", "net"], limit: 1000000 }).pins) (wired.get(ref) ?? wired.set(ref, {}).get(ref))[number] = net ?? null;
+        }
+        return new Proxy(wired.get(ref) ?? {}, {
+          set: (held, pin, net) => {
+            edit({ ref, pins: { [pin]: net ?? null } });
+            held[pin] = net ?? null;
+            return true;
+          },
+        });
+      };
       const made = new Map();
       const add = (ref, given) => {
         const { fields, flags, seat, ...rest } = given;
@@ -52,6 +66,7 @@
         const extra = Object.keys(fields).length > 0;
         fixed("fields", fieldsOf(fields, (change) => edit({ ref, fields: change })), extra);
         for (const [name, on] of Object.entries(flags)) live(name, on, name === "dnp" ? on : !on);
+        if (rest.symbol) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(ref) });
         fixed("symbol", rest.symbol, false);
         fixed("sheet", rest.sheet, false);
         fixed("units", rest.units, false);
@@ -59,14 +74,14 @@
         if (seat) {
           for (const name of ["x", "y"]) {
             let value = seat[name];
-            Object.defineProperty(row, name, { enumerable: false, get: () => value, set: (next) => { value = next; seated({ pos: [row.x, row.y] }); } });
+            Object.defineProperty(row, name, { enumerable: true, get: () => value, set: (next) => { value = next; seated({ pos: [row.x, row.y] }); } });
           }
           let angle = seat.rot ?? 0;
-          Object.defineProperty(row, "rot", { enumerable: false, get: () => angle, set: (next) => { angle = next; seated({ angle: next }); } });
+          Object.defineProperty(row, "rot", { enumerable: true, get: () => angle, set: (next) => { angle = next; seated({ angle: next }); } });
           let side = seat.side;
-          Object.defineProperty(row, "side", { enumerable: false, get: () => side, set: (next) => { side = next; seated({ layer: next }); } });
+          Object.defineProperty(row, "side", { enumerable: true, get: () => side, set: (next) => { side = next; seated({ layer: next }); } });
           let locked = seat.locked ?? false;
-          Object.defineProperty(row, "locked", { enumerable: false, get: () => locked, set: (next) => { locked = next; seated({ locked: next }); } });
+          Object.defineProperty(row, "locked", { enumerable: locked, get: () => locked, set: (next) => { locked = next; seated({ locked: next }); } });
           for (const name of ["x1", "y1", "x2", "y2"]) fixed(name, seat[name], false);
           fixed("id", seat.id, false);
         }

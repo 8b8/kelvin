@@ -289,6 +289,8 @@ const NEEDS: &[(&str, &str, &[Need])] = &[
     ("file_write", "kelvin.write", &[WRITES_FILES]),
     ("file_read", "kelvin.read", &[READS_FILES]),
     ("file_list", "kelvin.files", &[READS_FILES]),
+    ("diff", "kelvin.diff", &[READS_FILES]),
+    ("xray", "kelvin.xray", &[READS_BOARD]),
     ("export_fab", "kelvin.export.fab", &[READS_BOARD, WRITES_FILES]),
     ("export_ibom", "kelvin.export.ibom", &[READS_BOARD, WRITES_FILES]),
     ("export_model", "kelvin.export.model", &[READS_BOARD, WRITES_FILES]),
@@ -523,6 +525,8 @@ impl Host<'_> {
             "file_write" => crate::files::write(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
             "file_read" => crate::files::read(self.engine, parse(op, args)?),
             "file_list" => crate::files::list(self.engine, parse(op, args)?),
+            "diff" => crate::insight::diff(self.engine, parse(op, args)?),
+            "xray" => crate::insight::xray(self.engine, parse(op, args)?),
             "export_fab" => export::fab(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
             "fab_check" => {
                 let args: export::FabCheckArgs = parse(op, args)?;
@@ -645,7 +649,7 @@ impl Host<'_> {
     }
 
     fn prepare(&mut self, mut apply: Apply) -> Result<Prepared, Failure> {
-        for (index, call) in apply.calls.iter().enumerate() {
+        for (index, call) in apply.calls.iter_mut().enumerate() {
             let target = format!("calls[{index}] {}", call.command);
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
                 return Err(match policy::operation(&call.command) {
@@ -654,7 +658,9 @@ impl Host<'_> {
                     None => Failure { target, ..unknown(&call.command, "command") },
                 });
             };
-            if let Some(reason) = policy::refusal(def.effects, def.args) {
+            if matches!(def.name, "board.import_graphics" | "graphics.import") {
+                crate::files::drawing(self.engine, &target, &mut call.args)?;
+            } else if let Some(reason) = policy::refusal(def.effects, def.args) {
                 return Err(Failure::new("not allowed in a script", target, reason, &plan_hint(def.name)));
             }
         }

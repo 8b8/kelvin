@@ -157,6 +157,30 @@
     }), target);
   };
 
+  const ARRANGE_HINT = 'kelvin.layout.arrange() or {parts: ["U1", "C1"]}, {parts: "all"}';
+  const arrange = (given = {}) => {
+    const target = "kelvin.layout.arrange";
+    const o = options(target, given, ["parts", "gap_mm"], ARRANGE_HINT);
+    const args = {};
+    if (o.gap_mm !== undefined) args.gap = mm(number(target, "gap_mm", o.gap_mm, ARRANGE_HINT));
+    if (o.parts === "all") {
+      const wired = new Set([...k.find({ kind: "pad", fields: ["ref", "net"], limit: 1000000 })].filter((pad) => pad.net).map((pad) => pad.ref));
+      args.refs = [...k.find({ kind: "part", fields: ["ref", "locked"], limit: 1000000 })].filter((part) => !part.locked && wired.has(part.ref)).map((part) => part.ref);
+    }
+    else if (o.parts !== undefined) args.refs = names(target, "parts", o.parts, ARRANGE_HINT);
+    const spot = () => new Map([...k.find({ kind: "part", fields: ["ref", "x", "y", "angle"], limit: 1000000 })].map((part) => [part.ref, `${part.x},${part.y},${part.angle}`]));
+    const before = spot();
+    const done = k.apply("board.arrange", args).output[0];
+    const moved = [...spot()].filter(([ref, at]) => before.get(ref) !== at).map(([ref]) => ref);
+    const nets = new Set([...k.find({ kind: "pad", ref: moved, fields: ["net"], limit: 1000000 })].map((pad) => pad.net).filter(Boolean));
+    const ids = new Set(moved.length ? copperOf([...nets]) : []);
+    if (moved.length) for (const part of k.find({ kind: "part", ref: moved, fields: ["ref", "x1", "y1", "x2", "y2"], limit: 1000000 })) {
+      for (const kind of ["track", "via"]) for (const row of k.find({ kind, box: [part.x1, part.y1, part.x2, part.y2], fields: ["id"], limit: 1000000 })) ids.add(row.id);
+    }
+    if (ids.size) k.apply("item.delete", { ids: [...ids] });
+    return { ...done, ...(ids.size ? { unrouted: ids.size, next: "route all" } : {}) };
+  };
+
   const copperOf = (nets) => {
     const wanted = nets && new Set(nets);
     const rows = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net"], limit: 1000000 })]);
@@ -289,10 +313,19 @@
     for (const pad of pads.filter((pad) => moved.has(pad.pad))) {
       for (const row of copper) if (!gone.has(row) && row.net !== pad.net && shares(pad, row) && passes(pad, row, 0.2 + (row.width ?? row.size) / 2)) gone.add(row);
     }
-    const nets = [...new Set([...before.map((pad) => pad.net), ...[...gone].map((row) => row.net)].filter(Boolean))];
+    const nets = [...new Set([...before.map((pad) => pad.net), ...padRows(refs).map((pad) => pad.net), ...[...gone].map((row) => row.net)].filter(Boolean))];
     if (gone.size) k.apply("item.delete", { ids: [...gone].map((row) => row.id) });
-    const route = () => reroute_nets(nets, 30);
-    const routed = pourNets().length ? suspended(route).value : route();
+    const poured = new Set(pourNets().map((row) => row.net));
+    const signals = nets.filter((net) => !poured.has(net));
+    let routed = { failed: [] };
+    if (signals.length) routed = poured.size ? suspended(() => reroute_nets(signals, 30)).value : reroute_nets(signals, 30);
+    else if (poured.size) k.apply("zone.fill", {});
+    const apart = nets.length ? [...new Set(k.board.opens({ nets, limit: 100 }).edges.map((row) => row.net))].filter((net) => !routed.failed.some((row) => row.net === net)) : [];
+    if (apart.length && poured.size) {
+      const again = reroute_nets(apart, 20);
+      routed = { failed: [...routed.failed, ...again.failed] };
+      k.apply("zone.fill", {});
+    }
     k.apply("board.tidy_silkscreen", { refs, rotate: true, apply: true });
     const open = routed.failed.map((row) => ({ net: row.net, from: row.from, to: row.to, why: row.why }));
     return { rerouted: nets, ...(open.length ? { open } : {}) };
@@ -407,5 +440,5 @@
     return lines.join("\n");
   };
 
-  return { place_group, decouple, reroute, converge, read, follow, padRows };
+  return { place_group, arrange, decouple, reroute, converge, read, follow, padRows };
 })();

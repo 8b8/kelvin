@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use ipc::{Density, Range};
-pub(crate) use land::{explicit_land, package_land};
+pub(crate) use land::{Outline, explicit_land, package_land};
 pub use land::{Package, paste_windows};
 pub use schematic::Side;
 

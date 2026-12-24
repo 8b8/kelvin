@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::check::{Verification, verify};
-use super::create::{PinSpec, explicit_land, linked_symbol, number_pads_by_pins, package_land};
+use super::create::{Outline, PinSpec, explicit_land, linked_symbol, number_pads_by_pins, package_land};
 use super::{FileWrite, LIBRARY_NICKNAME, NAME_BYTES, PartError, PartLibrary, cleaned};
 use crate::core::Design;
 use crate::libeval::drc_rule::Severity;
@@ -36,6 +36,10 @@ pub struct NamedSpec {
     pub package: Option<Value>,
     pub pads: Option<Value>,
     pub pin1_mark_mm: Option<Value>,
+    pub body_mm: Option<[f64; 2]>,
+    pub courtyard_mm: Option<f64>,
+    pub symbol_file: Option<String>,
+    pub footprint_folder: Option<String>,
     pub pins: Vec<PinSpec>,
 }
 
@@ -74,7 +78,7 @@ impl PlannedNamed {
     }
 }
 
-fn staged_rows(project: &Path, library: &str, symbol_uri: &str, folder_uri: &str) -> [LibraryRow; 2] {
+fn staged_rows(project: &Path, library: &str, [symbol, folder]: [(&str, &Path); 2]) -> [LibraryRow; 2] {
     let row = |kind: LibraryKind, uri: &str, path: PathBuf| LibraryRow {
         nickname: library.to_string(),
         library_type: "KiCad".to_string(),
@@ -88,8 +92,8 @@ fn staged_rows(project: &Path, library: &str, symbol_uri: &str, folder_uri: &str
         table: project.join(kind.table_file()),
     };
     [
-        row(LibraryKind::Symbol, symbol_uri, project.join("libs").join(format!("{library}.kicad_sym"))),
-        row(LibraryKind::Footprint, folder_uri, project.join("libs").join(format!("{library}.pretty"))),
+        row(LibraryKind::Symbol, symbol.0, symbol.1.to_path_buf()),
+        row(LibraryKind::Footprint, folder.0, folder.1.to_path_buf()),
     ]
 }
 
@@ -113,6 +117,17 @@ fn check_file_name(what: &str, name: &str) -> Result<(), PartError> {
         return Err(bad(format!("{what} {name:?} must be 1 to {NAME_BYTES} letters, digits or _ - . + , ( ), with no dot at either end and no device name such as CON")));
     }
     Ok(())
+}
+
+fn library_place(what: &str, given: Option<&str>, library: &str, extension: &str) -> Result<String, PartError> {
+    let Some(given) = given else { return Ok(format!("libs/{library}.{extension}")) };
+    let plain = given.replace('\\', "/");
+    let parts: Vec<&str> = plain.split('/').collect();
+    let safe = parts.iter().all(|part| !part.is_empty() && !part.starts_with('.') && cleaned(part) == *part);
+    if !safe || Path::new(&plain).extension().is_none_or(|found| found != extension) {
+        return Err(bad(format!("{what} {given:?} must be a path inside the project that ends in .{extension}, such as parts/{library}.{extension}")));
+    }
+    Ok(plain)
 }
 
 fn table_state(project: &Path, file: &str, kind: LibraryTableType, library: &str, uri: &str) -> Result<(LibraryTable, bool), PartError> {
@@ -151,7 +166,7 @@ fn table_write(project: &Path, file: &str, mut table: LibraryTable, library: &st
     FileWrite { path: project.join(file), bytes: table.write().into_bytes() }
 }
 
-fn footprint_errors(design: &Design, footprint: &Footprint) -> Vec<String> {
+pub(super) fn footprint_errors(design: &Design, footprint: &Footprint) -> Vec<String> {
     let issues = run_checks(footprint, None, &design.footprint_editor.settings);
     if issues.is_empty() {
         return Vec::new();
@@ -197,7 +212,7 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
         (Some(_), Some(_)) => return Err(bad("give package or pads, not both")),
         (Some(_), None) if spec.pin1_mark_mm.is_some() => return Err(bad("pin1_mark_mm goes with pads; a package draws its own pin 1 mark")),
         (Some(package), None) => package_land(footprint_name, package, &spec.description)?,
-        (None, Some(pads)) => explicit_land(footprint_name, pads, &spec.description, spec.pin1_mark_mm.as_ref())?,
+        (None, Some(pads)) => explicit_land(footprint_name, pads, &spec.description, &Outline { pin1_mark_mm: spec.pin1_mark_mm.as_ref(), body_mm: spec.body_mm, courtyard_mm: spec.courtyard_mm })?,
         (None, None) => return Err(bad("give pads, each placed in mm, or a package of datasheet sizes")),
     };
     if spec.package.is_some() {
@@ -211,11 +226,12 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
     }
     let symbol = linked_symbol(library, name, reference, &spec.description, &spec.pins, &footprint)?;
 
-    let libs = project.join("libs");
-    let symbol_file = libs.join(format!("{library}.kicad_sym"));
-    let folder = libs.join(format!("{library}.pretty"));
-    let symbol_uri = format!("${{KIPRJMOD}}/libs/{library}.kicad_sym");
-    let folder_uri = format!("${{KIPRJMOD}}/libs/{library}.pretty");
+    let symbol_place = library_place("symbol_file", spec.symbol_file.as_deref(), library, "kicad_sym")?;
+    let folder_place = library_place("footprint_folder", spec.footprint_folder.as_deref(), library, "pretty")?;
+    let symbol_file = project.join(&symbol_place);
+    let folder = project.join(&folder_place);
+    let symbol_uri = format!("${{KIPRJMOD}}/{symbol_place}");
+    let folder_uri = format!("${{KIPRJMOD}}/{folder_place}");
     let (symbol_table, symbol_registered) = table_state(&project, "sym-lib-table", LibraryTableType::Symbol, library, &symbol_uri)?;
     let (folder_table, folder_registered) = table_state(&project, "fp-lib-table", LibraryTableType::Footprint, library, &folder_uri)?;
     if symbol_registered != folder_registered {
@@ -254,9 +270,9 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
     named.fpid = LibId { library: String::new(), item: footprint_name.to_string() };
     let mut writes = vec![
         FileWrite { path: folder.join(&footprint_file), bytes: write_footprint(&named).into_bytes() },
-        FileWrite { path: symbol_file, bytes: write_symbol_lib(&symbols).into_bytes() },
+        FileWrite { path: symbol_file.clone(), bytes: write_symbol_lib(&symbols).into_bytes() },
     ];
-    let rows = (!registered).then(|| staged_rows(&project, library, &symbol_uri, &folder_uri));
+    let rows = (!registered).then(|| staged_rows(&project, library, [(&symbol_uri, &symbol_file), (&folder_uri, &folder)]));
     if !registered {
         writes.push(table_write(&project, "sym-lib-table", symbol_table, library, symbol_uri));
         writes.push(table_write(&project, "fp-lib-table", folder_table, library, folder_uri));
@@ -266,8 +282,8 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
         library: library.to_string(),
         symbol_id: format!("{library}:{name}"),
         footprint_id: format!("{library}:{footprint_name}"),
-        symbol_file: format!("libs/{library}.kicad_sym"),
-        footprint_folder: format!("libs/{library}.pretty"),
+        symbol_file: symbol_place,
+        footprint_folder: folder_place,
         library_created: !registered,
         units: symbol.unit_count,
         verification: verify(Some(&symbol), Some(&footprint)),

@@ -47,11 +47,13 @@ kelvin.plugin	run a JavaScript plugin inside this script and use its result
 kelvin.board.opens	ratsnest gaps between unconnected pads with distances|remaining unconnected pad to pad gaps and open counts per net|what still needs routing with pad coordinates
 kelvin.board.pour	flood copper across a whole board on multiple layers|add and refill a ground plane or power pour along the board outline
 kelvin.board.outline	board edge polygons and cutouts and whether the outline is closed
-kelvin.board.setOutline	replace the board outline with a rectangle or polygon|change the size or shape of the board edge
+kelvin.board.holes	put mounting holes at given positions|move the mounting holes|screw holes
+kelvin.board.setOutline	replace the board outline with a rectangle or polygon|import the board outline from a DXF file|board shape from the enclosure drawing|change the size or shape of the board edge
 kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates
 kelvin.board.pours	copper zones belonging to one net
 kelvin.board.reroute	rip up and route again chosen nets or a class or a region|widen power traces and redo their copper keeping the pours
 kelvin.layout.place_group	put several parts in a row along a board edge or beside another part|arrange a group of parts by reference with spacing
+kelvin.layout.arrange	place parts automatically with short wires and connectors at the edge|improve the placement|rearrange the board|auto place all components
 kelvin.layout.decouple	bring bypass capacitors next to the power pins of a chip
 kelvin.layout.read	list the board as compact text with part positions classes and zones
 kelvin.converge	repair the board until nothing is open and no check fails|fix open connections and rule errors in one call with one undo step

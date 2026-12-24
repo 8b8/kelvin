@@ -28,10 +28,10 @@ const ROUTE: &str = r##"{ const done = kelvin.apply("board.autoroute", @ARGS@); 
 const POUR: &str = r##"out.push(kelvin.board.pour(@SPEC@));
 "##;
 
-const AUTOPLACE: &str = r##"{ const refs = @REFS@; const done = refs.length ? kelvin.apply("board.autoplace_selected", {ids: parts(refs).map(part => part.id)}) : kelvin.apply("board.autoplace_offboard", {}); out.push(done.output?.[0] ?? "autoplace"); }
+const AUTOPLACE: &str = r##"{ out.push(kelvin.layout.arrange(@ARGS@)); }
 "##;
 
-const STITCH: &str = r##"{ const done = kelvin.apply("board.stitch_vias", @ARGS@); out.push(done.output?.[0] ?? done); }
+const STITCH: &str = r##"{ const args = @ARGS@; const layers = new Set([...kelvin.find({kind: "zone", net: args.net, fields: ["layers", "keepout"], limit: 1000})].filter(zone => !zone.keepout).flatMap(zone => zone.layers.split(" "))); if (args.along !== "edge" && layers.size === 1) out.push("stitch " + args.net + ": nothing to do, its pour is on one layer"); else { const done = kelvin.apply("board.stitch_vias", args); out.push(done.output?.[0] ?? done); } }
 "##;
 
 const CHECK: &str = r##"out.push(kelvin.inspect({refill: true, layout: true}));
@@ -83,7 +83,7 @@ fn usage(verb: &str) -> &'static str {
         "reroute" => "reroute NETS|all|class:NAME|box:X1,Y1,X2,Y2 [max=seconds]",
         "converge" => "converge [max=iterations] [budget=seconds] [lock=REFS]",
         "read" => "read",
-        "autoplace" => "autoplace [REFS]: the parts named, or the parts off the outline",
+        "autoplace" => "autoplace [REFS|all] [gap=mm]: the parts named, or the parts off the outline",
         "stitch" => "stitch NET [along=edge|zone|area] [spacing=mm]",
         "check" => "check",
         "track" => "track layer=F.Cu [w=mm] X,Y X,Y [X,Y ...]; the net comes from the pad, via or track at the first point",
@@ -282,13 +282,18 @@ fn emit(statement: &Statement) -> Result<String, String> {
             Ok(fill(GROUP, &[("ARGS", args)]))
         }
         "autoplace" => {
-            statement.only(&[])?;
-            let refs = match statement.words.as_slice() {
-                [] => Vec::new(),
-                [list] => statement.list(list),
-                _ => return Err(statement.fail("name parts, comma separated, or nothing")),
-            };
-            Ok(fill(AUTOPLACE, &[("REFS", json!(refs))]))
+            statement.only(&["gap"])?;
+            let mut args = json!({});
+            match statement.words.as_slice() {
+                [] => {}
+                ["all"] => args["parts"] = json!("all"),
+                [list] => args["parts"] = json!(statement.list(list)),
+                _ => return Err(statement.fail("name parts, comma separated, all, or nothing")),
+            }
+            if let Some(gap) = statement.number("gap")? {
+                args["gap_mm"] = json!(gap);
+            }
+            Ok(fill(AUTOPLACE, &[("ARGS", args)]))
         }
         "stitch" => {
             statement.only(&["along", "spacing"])?;

@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, pin_one_dot, segment, shape};
+use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, pin_one_dot, rectangle, segment, shape};
 use super::super::{LIBRARY_NICKNAME, PartError, file_safe_name};
 use super::ipc::{Density, Fillets, LeadKind, Range, Row, bga_pad, fillets, round_to, row};
 use crate::geom::V2;
@@ -775,7 +775,14 @@ struct LandPad {
     shape: Option<String>,
 }
 
-pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &str, pin1_mark_mm: Option<&serde_json::Value>) -> Result<Footprint, PartError> {
+#[derive(Default)]
+pub(crate) struct Outline<'a> {
+    pub pin1_mark_mm: Option<&'a serde_json::Value>,
+    pub body_mm: Option<[f64; 2]>,
+    pub courtyard_mm: Option<f64>,
+}
+
+pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &str, outline: &Outline) -> Result<Footprint, PartError> {
     let rows = pads.as_array().filter(|rows| (1..=MOST_PADS).contains(&rows.len()))
         .ok_or_else(|| bad(format!("give 1 to {MOST_PADS} pads")))?;
     let mut footprint = Footprint::new();
@@ -809,7 +816,17 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
         }
         footprint.pads.push(made);
     }
-    if let Some(value) = pin1_mark_mm {
+    if let Some([w, h]) = outline.body_mm {
+        if !(0.05..=MOST_MM).contains(&w) || !(0.05..=MOST_MM).contains(&h) {
+            return Err(bad("body_mm is the width and height of the part body in mm".to_owned()));
+        }
+        footprint.drawings.push(Drawing::Shape(rectangle(point(-w / 2.0, -h / 2.0), point(w / 2.0, h / 2.0), F_FAB, mm_to_iu(FAB_WIDTH_MM))));
+    }
+    let margin = outline.courtyard_mm.unwrap_or(0.25);
+    if !(0.0..=10.0).contains(&margin) {
+        return Err(bad("courtyard_mm is the margin around the body and pads, 0 to 10 mm".to_owned()));
+    }
+    if let Some(value) = outline.pin1_mark_mm {
         let fail = |why: &str| bad(format!("pin1_mark_mm: {why}"));
         let [x, y] = <[f64; 2]>::deserialize(value).map_err(|e| fail(&e.to_string()))?;
         if x.abs() > MOST_MM || y.abs() > MOST_MM {
@@ -821,6 +838,6 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
         let dot = pin_one_dot(&footprint, point(x, y)).ok_or_else(|| fail("the 0.3 mm dot needs 0.1 mm of clearance from every pad mask opening; move it outward"))?;
         footprint.drawings.push(Drawing::Shape(dot));
     }
-    finish(&mut footprint, name, description, "", 0.25, &mut Vec::new());
+    finish(&mut footprint, name, description, "", margin, &mut Vec::new());
     Ok(footprint)
 }

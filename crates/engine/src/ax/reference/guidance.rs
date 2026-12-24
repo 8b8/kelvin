@@ -105,8 +105,8 @@ pub(super) type Choices = &'static [(&'static str, &'static str)];
 pub(super) const INTENT_SCORE: usize = 5000;
 
 const INTENTS: [(&str, &[&str]); 5] = [
-    ("place|placement|autoplace|auto place|autoplacement|auto placement|place parts|place components|place footprints|arrange parts|arrange footprints|floorplan", &["board.autoplace_offboard", "board.autoplace_selected", "kelvin.build", "board.place_footprints"]),
-    ("layout|lay out|board layout|layout board|layout the board|lay out the board", &["kelvin.build", "board.autoplace_offboard", "board.autoroute"]),
+    ("place|placement|autoplace|auto place|autoplacement|auto placement|place parts|place components|place footprints|arrange parts|arrange footprints|floorplan", &["kelvin.layout.arrange", "board.arrange", "kelvin.build", "board.place_footprints"]),
+    ("layout|lay out|board layout|layout board|layout the board|lay out the board", &["kelvin.build", "kelvin.layout.arrange", "board.autoroute"]),
     ("route|routing|autoroute|auto route|autorouter|route board|route all|route nets|route traces|finish routing|finish route|complete routing", &["board.autoroute", "board.stitch_vias", "kelvin.board.pour", "board.route_diff_pair", "board.unroute_selected"]),
     ("pour|pours|ground pour|ground plane|copper pour|power plane|plane", &["kelvin.board.pour", "zone.fill", "board.stitch_vias", "board.add_zone"]),
     ("stitch|stitching|via stitching|stitch vias|stitching vias", &["board.stitch_vias", "kelvin.board.pour", "board.add_via"]),

@@ -2,10 +2,10 @@
 ((layouts) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "fields", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked"];
+  const KEYS = ["ref", "id", "value", "footprint", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked"];
   const TAKES = {
-    symbol: ["fields", "flags", "pos", "angle"],
-    part: ["fields", "flags", "pos", "angle", "layer", "locked"],
+    symbol: ["fields", "flags", "pos", "angle", "pins"],
+    part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins"],
     track: ["width", "layer", "net", "locked"],
     via: ["width", "net", "locked", "pos"],
     zone: ["net", "layer", "locked"],
@@ -62,6 +62,10 @@
       }
     }
     if (Object.keys(fields).length) set.fields = fields;
+    if (entry.pins !== undefined) {
+      if (!entry.pins || typeof entry.pins !== "object" || Array.isArray(entry.pins) || !Object.values(entry.pins).every((net) => net === null || (typeof net === "string" && net.trim()))) note('pins is an object from pin number or name to net, such as {1: "GND", EN: "+3V3", 7: null}');
+      else set.pins = entry.pins;
+    }
     for (const [key, [attribute, sense]] of Object.entries(FLAGS)) {
       if (entry[key] === undefined) continue;
       if (typeof entry[key] !== "boolean") note(`${key} is true or false`);
@@ -212,6 +216,8 @@
     const known = symbols.some((row) => row.set.fields) ? new Map(k.query("symbol.fields").rows.map((row) => [row.id, row.fields])) : new Map();
     const follow = new Set();
     let swap = false;
+    const wires = {};
+    const rewired = new Set();
     const groups = new Map();
     const group = (command, args, id) => {
       const key = command + JSON.stringify(args);
@@ -219,9 +225,10 @@
       groups.get(key).ids.push(id);
     };
     for (const row of plan.values()) {
-      const { fields, flags, pos, angle, layer, net, width, locked } = row.set;
+      const { fields, flags, pos, angle, layer, net, width, locked, pins } = row.set;
       if (row.kind === "symbol") {
         const held = known.get(row.id);
+        for (const [number, wired] of Object.entries(pins ?? {})) wires[`${row.name}.${number}`] = wired;
         for (const [name, t] of Object.entries(fields ?? {})) {
           if (t === null) {
             if (held && own(held, name)) singles.push({ command: "symbol.field_delete", args: { id: row.id, field: name } });
@@ -238,6 +245,8 @@
           else singles.push({ command: "item.set", args: { id: row.id, property: "Orientation", value: String(angle) } });
         }
       } else if (row.kind === "part") {
+        if (pins && !drawn.has(row.name)) problems.push({ at: row.at, why: `${row.name} is on the board only; set the net of a pad with {ref: "${row.name}.1", net}` });
+        else if (pins) rewired.add(row.name), follow.add(row.name);
         if (fields) {
           let table;
           try {
@@ -305,10 +314,11 @@
     const calls = [...singles];
     const listed = { "symbol.set_fields": "edits", "item.set_attribute": "ids" };
     for (const { command, args, ids } of groups.values()) calls.push({ command, args: { [listed[command] ?? "selection"]: ids, ...args } });
+    if (Object.keys(wires).length) calls.push({ command: "pin.connect", args: { pins: wires } });
     if (follow.size) calls.push({ command: "board.update_from_schematic", args: { references: [...follow], replace_footprints: swap } });
     if (!calls.length) return { patched: 0, names: [] };
     const { reroute = true, ...how } = options ?? {};
-    const shifted = reroute && !how.preview ? [...plan.values()].filter((row) => row.kind === "part" && ["pos", "angle", "layer"].some((key) => own(row.set, key))).map((row) => row.name) : [];
+    const shifted = reroute && !how.preview ? [...plan.values()].filter((row) => row.kind === "part" && (["pos", "angle", "layer"].some((key) => own(row.set, key)) || rewired.has(row.name) || row.set.fields?.Footprint !== undefined)).map((row) => row.name) : [];
     const seats = shifted.length ? layouts().padRows(shifted) : [];
     const reply = k.apply(calls, options === undefined ? undefined : how);
     const routes = shifted.length ? layouts().follow(shifted, seats) : undefined;

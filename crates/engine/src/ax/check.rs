@@ -838,7 +838,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
     Report { check, scope, coverage: None, revision, errors, warnings, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, incomplete: None, note: None, took_ms: Some(started.elapsed().as_millis() as u64), next_from, rules, spots, next }
 }
 
-fn about_libraries(code: &str) -> bool {
+pub fn about_libraries(code: &str) -> bool {
     matches!(code, "lib_footprint_issues" | "lib_footprint_mismatch" | "lib_symbol_issues" | "lib_symbol_mismatch" | "footprint_link_issues")
 }
 

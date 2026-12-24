@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
-use kelvin_engine::ax::toon;
+use kelvin_engine::ax::{about_libraries, toon};
 use kelvin_engine::core::{Diff, ItemChange, autoroute_digest};
 use serde_json::{Map, Value, json};
 
@@ -183,6 +183,41 @@ fn fold_briefs(value: &mut Value) -> bool {
     }
 }
 
+fn is_review(map: &Map<String, Value>) -> bool {
+    ["errors", "warnings", "rules", "violations", "unconnected", "parity"].iter().all(|key| map.contains_key(*key))
+}
+
+fn review_row(violation: &Value) -> Value {
+    let on: Vec<&str> = violation["items"].as_array().into_iter().flatten().filter_map(|item| item["text"].as_str()).collect();
+    let mut row = json!({"rule": violation["rule"], "severity": violation["severity"], "at": violation["at"], "on": on.join(" | "), "text": violation["text"]});
+    row.as_object_mut().expect("a row is an object").retain(|_, value| !value.is_null() && *value != "");
+    row
+}
+
+fn slim_reviews(value: &mut Value) {
+    match value {
+        Value::Object(map) if is_review(map) => {
+            for key in ["coverage", "ignored_rules"] {
+                map.remove(key);
+            }
+            for key in ["violations", "unconnected", "parity"] {
+                if let Some(Value::Array(rows)) = map.get_mut(key) {
+                    rows.retain(|row| row["severity"] == "error" || !row["rule"].as_str().is_some_and(about_libraries));
+                    *rows = rows.iter().map(review_row).collect();
+                }
+            }
+            map.retain(|_, value| *value != json!([]) && *value != json!(0) || value.is_null());
+            for key in ["errors", "warnings"] {
+                map.entry(key).or_insert(json!(0));
+            }
+        }
+        Value::Object(map) if map.contains_key("rule") && map.contains_key("severity") && map["items"].is_array() => *value = review_row(value),
+        Value::Object(map) => map.values_mut().for_each(slim_reviews),
+        Value::Array(items) => items.iter_mut().for_each(slim_reviews),
+        _ => {}
+    }
+}
+
 fn compacted(value: &Value, routes: &[&Value], outcome: &Outcome, out: &mut Map<String, Value>) {
     if is_brief(value) {
         let (bytes, _) = measure(&value["details"], 0);
@@ -201,6 +236,7 @@ fn compacted(value: &Value, routes: &[&Value], outcome: &Outcome, out: &mut Map<
     }
     let (bytes, _) = measure(value, 0);
     let mut slim = value.clone();
+    slim_reviews(&mut slim);
     let nested = fold_briefs(&mut slim);
     if !nested && fits(&slim, REPLY_RESULT_BYTES) {
         out.insert("result".into(), slim);

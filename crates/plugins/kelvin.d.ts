@@ -171,7 +171,7 @@ interface LabelLayout {
 }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
-  value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean;
+  value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean;
 }
 /**
  * One part with its schematic and board halves together. value, footprint, fields, dnp, in_bom, on_board, x, y, rot, side and locked can be assigned;
@@ -587,11 +587,12 @@ declare namespace kelvin {
      * Create a library symbol and linked footprint together in registered project libraries. Existing names are refused. Supply one pin per pad or separate numbered pads. Pin types include passive, input, output, power_in and power_out. Front SMD unless drill_mm is set. Pad defaults can be overridden per pin. Shape defaults to rect for SMD and circle or oval for drilled pads. Fab outline and courtyard follow pad bounds. Compare to the mechanical drawing.
      * Instead of pad coordinates, use package in mm (connector, dip, chip, soic, sot, qfp, qfn, bga). Sizes accept an optional _mm suffix. Use type or kind once. Connector counts across rows. For dual in-line use dip with pins, pitch, row_spacing, body, pad and drill. Pin 1 is top left, last pin top right. Number every pin or supply them in package order, including the exposed pad last. Use pin_type for a list of names. BGA skips missing balls.
      * register:true checks the pair and writes files immediately. Give library:"Local" for manual pads or package dimensions in libs/Local.kicad_sym and libs/Local.pretty. The two nicknames must match. Omit library for a package in kelvin-parts. Use brief:true for project-relative paths and picture:true for a preview image. A do preview shows the pair without writing unless picture:false.
+     * With manual pads, body_mm [w, h] draws the part body around the origin and courtyard_mm is the courtyard's margin around body and pads (default 0.25). symbol_file and footprint_folder write to those exact project paths.
      * When giving a separate pads list, put all pad geometry there. Use side on pins for the symbol layout. pin_type defaults the electrical type of pins without a type. With existing libraries, brief:true keeps the counts and ids. picture:true shows symbol unit 1 and the linked footprint from the open editors in the same call.
      * Defaults: reference "U", description "", footprint_library and footprint_name follow library and name, register false.
      * Example: return kelvin.lib.create({register: true, library: "Local", name: "Contact", reference: "J", pins: [{number: 1, name: "SIG", type: "passive", at_mm: [0, 0], size_mm: [2, 1]}]})
      */
-    function create(spec: { library?: string; register?: boolean; brief?: boolean; picture?: boolean; pin1_mark_mm?: [number,number]; package?: ({ type: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; kind?: never } | { kind: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; type?: never }) & { [dimension: string]: unknown }; pin_type?: string; name: string; reference?: string; description?: string; footprint_library?: string; footprint_name?: string; pad?: { size_mm?: [number,number]; drill_mm?: number; shape?: "rect" | "circle" | "oval" | "roundrect" }; pins: (string | { number?: string | number; name?: string; type?: string; side?: "left" | "right" | "top" | "bottom"; unit?: number; group?: string; at_mm?: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string })[]; pads?: { number: string | number; at_mm: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string }[] }): { symbol: string; footprint: string; pins: number; picture?:string; pads?: number; outline?: string; courtyard_mm?: number; package?: string } | {symbol_id: string; footprint_id: string; verification: object; written: string[]; notes: string[]; library?: string; library_created?: boolean; symbol_file?: string; footprint_folder?: string};
+    function create(spec: { library?: string; register?: boolean; brief?: boolean; picture?: boolean; body_mm?: [number, number]; courtyard_mm?: number; symbol_file?: string; footprint_folder?: string; pin1_mark_mm?: [number,number]; package?: ({ type: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; kind?: never } | { kind: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; type?: never }) & { [dimension: string]: unknown }; pin_type?: string; name: string; reference?: string; description?: string; footprint_library?: string; footprint_name?: string; pad?: { size_mm?: [number,number]; drill_mm?: number; shape?: "rect" | "circle" | "oval" | "roundrect" }; pins: (string | { number?: string | number; name?: string; type?: string; side?: "left" | "right" | "top" | "bottom"; unit?: number; group?: string; at_mm?: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string })[]; pads?: { number: string | number; at_mm: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string }[] }): { symbol: string; footprint: string; pins: number; picture?:string; pads?: number; outline?: string; courtyard_mm?: number; package?: string } | {symbol_id: string; footprint_id: string; verification: object; written: string[]; notes: string[]; library?: string; library_created?: boolean; symbol_file?: string; footprint_folder?: string};
 
     /**
      * Library symbols or footprints that match text, best first, with total and hits (id, description, pins or pads, footprint).
@@ -664,12 +665,14 @@ declare namespace kelvin {
   /**
    * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
    * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
-   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol; name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle.
+   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle.
+   * pins rewires a part on the schematic, the board follows and the changed nets are routed: a net name connects the pin, null leaves it unconnected.
+   * Example: return kelvin.patch({J2: {pins: {1: "GND", 2: "+5V"}}})
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
    * Example: return kelvin.patch("R1,R2", {fields: {MPN: "RC0603FR-0710KL"}, dnp: true})
    */
-  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean }): { patched: number; names: string[]; preview?: Applied };
-  function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean }): { patched: number; names: string[]; preview?: Applied };
+  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; routes?: Record<string, unknown>; preview?: Applied };
+  function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; routes?: Record<string, unknown>; preview?: Applied };
 
   /**
    * Every part of the design as a plain array, sheet and board together, in reference order. Give a reference pattern or an object of row values to narrow it.
@@ -687,7 +690,7 @@ declare namespace kelvin {
   function bom(options?: string[] | { columns?: string[]; group_by?: string[]; dnp?: boolean; path?: string }): Record<string, string | number>[] | { file: string; lines: number; rows: Record<string, string | number>[] };
 
   /**
-   * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. Design files are refused.
+   * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. The text of a .kicad_sym library or of a .kicad_mod footprint in a .pretty folder is checked and written as KiCad writes it, and the reply lists its pins or pads. Boards and schematics are refused.
    * Example: return kelvin.write("answer.json", {tracks: kelvin.find("track").length})
    * Example: return kelvin.write("out/nets.csv", kelvin.find("net"))
    */
@@ -704,6 +707,20 @@ declare namespace kelvin {
    * Example: return kelvin.files()
    */
   function files(path?: string): string[];
+
+  /**
+   * What differs between two versions of the design, item by item, for board and schematic: change is a sentence, details are the changed properties. A version is a file or folder of the project, or a commit, branch or tag. Without to, from is compared with the saved files.
+   * Example: return kelvin.diff("rev-a/board.kicad_pcb", "rev-b/board.kicad_pcb").board.changes
+   * Example: return kelvin.diff("HEAD~1")
+   */
+  function diff(from: string, to?: string): Record<"board" | "schematic", { summary: string; counts: Record<string, number>; total: number; changes: { status: string; category: string; name: string; change: string; details?: string[]; area_mm?: number[]; sheet?: string; motion?: { dx_mm: number; dy_mm: number; rotation_deg: number; flipped: boolean } }[] } | "not in both versions">;
+
+  /**
+   * Voltage lost in the copper, crowded copper and warm spots, solved on the board's real copper. power names where power comes in, with volts. The text says what was assumed; fields such as pins, vias, paths, worst and hottest hold the numbers.
+   * heat defaults to false.
+   * Example: return kelvin.xray({power: {J1: 12}, heat: true}).text
+   */
+  function xray(options?: { power?: Record<string, number | null> | string | string[]; heat?: boolean }): { text: string; readonly [field: string]: unknown };
 
   /**
    * Try 1–8 copper alternatives in order. Keep the first that passes refill, connectivity and DRC checks. Each takes 1–64 calls to board.add_track, board.add_via or item.delete on unlocked copper. preview keeps nothing. accepted is a zero-based index or null.
@@ -819,13 +836,22 @@ declare namespace kelvin {
     function reroute(options: { nets?: string[]; classes?: string[]; box?: [number, number, number, number]; all?: boolean; class?: { name: string; track_mm?: number; clearance_mm?: number; via_mm?: number; via_drill_mm?: number; nets?: string[] }; suspend_zones?: boolean; refill?: boolean; fix_thermals?: boolean; max_seconds?: number }): { ripped: number; routed: number; vias: number; failed?: { net: string; from?: string; to?: string; kind: string; why?: string }[]; refilled?: string[]; solid_pads?: string[]; opens_before: number; opens?: number } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; opens_added?: number; hint: string };
 
     /**
+     * Puts mounting holes at these centres in mm: holes already on the board move there and take the new size, missing ones are added, and others stay and are named in not_in_the_list. size is M2, M2.5, M3, M4, M5 or M6 (default M3); with drill_mm the smallest size that fits is used. The courtyard keeps parts clear of the screw head.
+     * Example: return kelvin.board.holes({at_mm: [[103.5, 103.5], [136.5, 103.5]], size: "M3"})
+     */
+    function holes(spec: { at_mm: [number, number][]; size?: string | number; drill_mm?: number } | [number, number][]): { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] };
+
+    /**
      * Replaces the board outline (the Edge.Cuts shapes on the board) with one rectangle or polygon in mm, in one undo step:
      * {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, optional width in mm (default: the current Edge.Cuts width).
      * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. An outline that leaves a
      * footprint courtyard outside is refused unless allow_cut: true.
      * Defaults: keep_cutouts and allow_cut false. radius takes only 0; rounded corners are not supported yet.
+     * With dxf the edge comes from that layer of a DXF file, arcs and cutouts included, and holes names the layer whose circles become mounting holes. The outline keeps the present top left corner unless at_mm gives one; dxf_origin_mm is where the file's 0,0 landed (its y axis points up). Parts left outside are listed.
      * Example: return kelvin.board.setOutline({rect: [100, 100, 130, 145]})
+     * Example: return kelvin.board.setOutline({dxf: "case.dxf", layer: "OUTLINE", holes: "HOLES"})
      */
+    function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
     function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number };
 
     /**
@@ -913,6 +939,11 @@ declare namespace kelvin {
      * Example: return kelvin.layout.place_group({parts: ["J1"], edge: "W"})
      */
     place_group(options: { parts: string[]; edge?: "N" | "S" | "E" | "W" | "top" | "bottom" | "left" | "right"; anchor?: string; side?: "N" | "S" | "E" | "W" | "top" | "bottom" | "left" | "right"; at?: [number, number]; spacing_mm?: number; align?: "start" | "center" | "end"; rotate?: number; order?: "ratsnest" | "given"; unroute?: boolean }): { placed: { ref: string; from_mm: [number, number]; to_mm: [number, number]; orientation: number }[]; left?: { what: string; why: string; at: [number, number]; fix: string }[]; unrouted?: number; opens?: number; warning?: string; unchecked?: string } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; hint: string };
+    /**
+     * Finds good positions and angles for parts: connectors at the board edge, bypass capacitors at their supply pin, short wires, few crossings, room to route. Without parts it takes the ones outside the outline, or all unlocked ones when none is outside; parts: "all" takes every unlocked part. The others stay. Tracks and vias of moved parts are removed: route afterwards.
+     * Example: return kelvin.layout.arrange({parts: ["U1", "C1", "C2"]})
+     */
+    arrange(options?: { parts?: string[] | "all"; gap_mm?: number }): { placed: number; wire_mm: [number, number]; crossings: [number, number]; no_room?: string[]; unrouted?: number; next?: string };
     /**
      * Moves decoupling capacitors beside the power pins of one part. Each capacitor takes the net it shares with the part that is not ground, goes to the nearest free spot beside the nearest pin of that net that no earlier capacitor took, and turns so its pads face the part's power and ground pins. Capacitors on the back stay on the back. via_fanout:true also adds a ground via and a short track beside each capacitor's ground pad when one fits without a new DRC error.
      * The reply lists the capacitors that moved (ref, pin, from_mm, to_mm, dist_mm) and in left each one farther than max_dist_mm (default 3) from its pin. A call that would add a DRC error is rolled back.

@@ -221,7 +221,7 @@ fn corners(bounds: &Box2I) -> (V2, V2) {
     (V2::new(bounds.left(), bounds.top()), V2::new(bounds.right(), bounds.bottom()))
 }
 
-fn pad_box(footprint: &Footprint) -> (V2, V2) {
+pub(super) fn pad_box(footprint: &Footprint) -> (V2, V2) {
     let mut bounds: Option<Box2I> = None;
     for pad in &footprint.pads {
         merge(&mut bounds, pad_bounds(pad));
@@ -244,7 +244,7 @@ fn outline_box(shape: &Shape) -> Box2I {
     bare.bounding_box(MAX_ERROR)
 }
 
-fn body_box(footprint: &Footprint) -> Option<(V2, V2)> {
+pub(super) fn body_box(footprint: &Footprint) -> Option<(V2, V2)> {
     let mut bounds: Option<Box2I> = None;
     for drawing in &footprint.drawings {
         if let Drawing::Shape(shape) = drawing
