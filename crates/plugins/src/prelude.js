@@ -1169,7 +1169,10 @@
     read: path => designs().read(path),
     files: path => designs().files(path),
     bom: options => designs().bom(options),
-    diff: (from, to) => call("diff", {from, ...(to === undefined ? {} : {to})}),
+    diff: (from, to, options) => {
+      const [other, given] = typeof to === "object" && to !== null ? [undefined, to] : [to, options];
+      return call("diff", {from, ...(other === undefined ? {} : {to: other}), ...(given?.detail ? {detail: true} : {})});
+    },
     xray: options => {
       const {power = {}, ...rest} = options ?? {};
       const pairs = typeof power === "string" ? [power] : power;

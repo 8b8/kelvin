@@ -48,7 +48,7 @@ pub(super) struct Nets<'a> {
 }
 
 impl<'a> Nets<'a> {
-    fn new(before: &'a Board, after: &'a Board) -> Nets<'a> {
+    pub(super) fn new(before: &'a Board, after: &'a Board) -> Nets<'a> {
         let codes = after.nets.iter().enumerate().map(|(code, name)| (name.as_str(), code as i32)).collect();
         Nets { before, codes, renames: BTreeMap::new() }
     }
@@ -147,7 +147,7 @@ pub(super) fn track_net(item: &BoardTrack) -> i32 {
     }
 }
 
-fn via_width(via: &Via) -> i32 {
+pub(super) fn via_width(via: &Via) -> i32 {
     via.width(via.padstack.drill.start)
 }
 
@@ -365,7 +365,7 @@ fn fill_square_mm(zone: &Zone, layer: PcbLayerId) -> f64 {
         .sum()
 }
 
-fn zone_name(board: &Board, zone: &Zone) -> String {
+pub(super) fn zone_name(board: &Board, zone: &Zone) -> String {
     if !zone.name.is_empty() {
         zone.name.clone()
     } else if zone.is_rule_area {
@@ -395,7 +395,7 @@ fn same_zone_settings(old: &Zone, new: &Zone) -> bool {
     strip(old) == strip(new)
 }
 
-fn zone_properties(boards: &Boards, was: &Zone, old: &Zone, new: &Zone) -> Vec<Property> {
+pub(super) fn zone_properties(boards: &Boards, was: &Zone, old: &Zone, new: &Zone) -> Vec<Property> {
     let mut properties = Vec::new();
     let mut add = |name: &str, before: String, after: String| {
         if before != after {
@@ -575,7 +575,7 @@ fn drawing_kind(drawing: &Drawing) -> ItemKind {
     }
 }
 
-fn drawing_text(drawing: &Drawing) -> Option<&str> {
+pub(super) fn drawing_text(drawing: &Drawing) -> Option<&str> {
     match drawing {
         Drawing::Text(text) => Some(&text.base.text),
         Drawing::TextBox(textbox) => Some(&textbox.text.text),
