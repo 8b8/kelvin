@@ -8,6 +8,7 @@ Branch `040-router-escape`, box `kelvin-c-2`. The brief: `~/kelvin-build/briefs/
 | --- | --- | --- |
 | Escapes of a whole chip | `crates/engine/src/core/pcb_escape` | `board.escape` |
 | Pairs, all at once | `crates/engine/src/core/pcb_pair` | `board.route_pairs` |
+| Equal lengths | `crates/engine/src/core/pcb_lengths` | `board.match_lengths` |
 
 The core calls `pcb_escape::plan::Planner::new(..).plan(footprint)` and `pcb_pair::plan::plan(..)`.
 
@@ -30,7 +31,7 @@ Escapes laid as fixed copper before the old router, open connections after refil
 
 | Board | Links joined | Coupled | Vias | Time |
 | --- | --- | --- | --- | --- |
-| cm5 | 38 of 38 | 0.81 | 25 | 2 to 5 s |
+| cm5 | 36 of 36 | 0.81 | 24 | 3 s |
 | vme | 51 of 55 | 0.91 | | 33 to 48 s |
 | thor | 198 of 198 | 0.89 | 151 | 39 to 41 s |
 | zynq7035 | 110 of 111 | 0.89 | 107 | 88 to 105 s |
@@ -39,16 +40,43 @@ The four of vme that stay open cannot meet the length rule of their nets. KiCad 
 
 ### Pairs in `pcb autoroute`
 
-`mesh` keeps a pair as fixed copper. An open end of a pair must be joined at that end (`stubs.rs`, `web.rs`). `hunt.rs` drops only the pair nearest to a net that stays open, keeps the finished copper (`warm.rs`), and plans the dropped pairs again on the finished board. "Beside" is the share of the length of the pairs that runs next to the mate; the human's share is in brackets.
+`mesh` keeps a pair as fixed copper. An open end of a pair must be joined at that end (`stubs.rs`, `web.rs`). When a net stays open, `ways.rs` searches its cheapest way on the board without pairs, where the ground of a pair costs a toll, and `hunt.rs` drops only the pairs that this way crosses. It keeps the finished copper (`warm.rs`) and plans the dropped pairs again on the finished board. "Beside" is the share of the length of the pairs that runs next to the mate; the human's share is in brackets.
 
-| Board | Open | Beside | Time |
-| --- | --- | --- | --- |
-| cm5 | 0 | 0.89 to 0.95 (0.89) | 83 s |
-| Tiny Tapeout | 0 | 0.90 (0.90) | 41 s |
-| onair | 1 | 0.78 (0.78) | 40 s |
-| qa6039 | 0 | 0.81 (0.76) | 6 s |
-| pcb-designs | 0 | 0.77 (0.80) | 6 s |
-| openairscope | 0 | 0.76 (0.85) | 86 s |
+| Board | Open | Beside | Limit | Build |
+| --- | --- | --- | --- | --- |
+| cm5 | 0 | 0.85 (0.89) | 300 s | before the merge of core 4ccd6a658e |
+| cm5 | 0 | 0.57 (0.89) | 300 s | 78493ce998 |
+| Tiny Tapeout | 0 | 0.90 (0.90) | 300 s | 29742f79e1 |
+| onair | 0 | 0.78 (0.78) | 300 s | 78493ce998 |
+| RoyalBlue | 0 | 0.69 | 300 s | 78493ce998 |
+| qa6039 | 0 | 0.81 (0.76) | 300 s | before the merge |
+| pcb-designs | 0 | 0.77 (0.80) | 300 s | before the merge |
+| openairscope | 0 | 0.76 (0.85) | 300 s | 29742f79e1 |
+| sisu | 28 | 0.76 (0.80) | 300 s | 78493ce998 |
+| thor | 6 | 0.83 (0.91) | 1,200 s | before the merge |
+| vme | about 420 | 0.83 | 1,200 s | before the merge |
+
+The two rows at 78493ce998 for cm5 and onair also held an experiment in `nets.rs` that is not in the commit.
+
+### Equal lengths
+
+`board.match_lengths` reads the net chains of a KiCad 11 board, finds series parts by itself on other boards, and counts the way across a part from pad to pad. Two bytes of vme's bus as declared chains: KiCad 11.0.0-rc1 finds 13 length errors before and 1 after, and measures the same lengths as Kelvin on all 16 signals. The last one is boxed in.
+
+### Blockers of `astra-release-review.md`
+
+Each input was built and seen to fail first (`rel.py`, `rel.sh`, `km.sh` in `~/esc` on the box).
+
+| Finding | Before | After |
+| --- | --- | --- |
+| F, arc of a locked group, pad on its middle | arc replaced, pad cut off | left alone, reported too long |
+| G, run of 2,000 arcs | the server ends on a failed allocation | 1,200.012 mm for 1,200, 0.4 s, 110 MB |
+| H, stop during the pair search, 900 mm board | 2.5 s | 0.01 s |
+| H as written, 200 mm board | no fault, the flood ends in 0.2 s | same |
+| K, 20 mm pair under a 10 mm maximum | laid as routed | refused with the reason |
+| K, 20 mm signal under a 10 mm maximum | reported matched | reported too long |
+| M, cutouts in both planes | 2 dangling ground vias | none; with solid planes still 2, clean in KiCad |
+| own, 1,200 mm board, 8 layers, 0.1 mm pairs | the server ends on a failed allocation | refused with the reason, 70 MB |
+| own (as B), via limit or uncoupled limit on a pair | laid with a new error | refused with the reason |
 
 ### Lanes
 
@@ -66,6 +94,10 @@ The polish charges 40 % more for a step without a neighbour and 3 steps for a co
 - Closing the pads of a pair whose end is open, by clearing their grid points: works only for a pair with one open end. The rule in `Web` covers both.
 - A coupled link between the two rows of a USB-C connector: refused. The polarity turns there, single tracks join them better.
 - A harvest while pairs are in: three times 16 s on cm5, no result. Now only after half of the time.
+
+- Tracks that hang only on a via of the mesh's own pour as extra terminals: RoyalBlue unchanged, KiCad finds it whole without it. Left out.
+- Blind and buried vias: no board of the corpus needs them. RoyalBlue's 183 all go from F.Cu to B.Cu.
+- Exits priced again for each leg: 96.5 % of the time on vme's ground net. Priced once for each net: first round 207 s to 15 s, same copper.
 
 ## Advice, taken or not
 
