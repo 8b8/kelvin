@@ -29,7 +29,7 @@ fn apply_route_offset(point_to_offset: &mut V2, ref_point: V2, offset_amount: i3
 fn track_length(track: &Track) -> f64 {
     match track.mid {
         Some(mid) => ShapeArc::new(track.start, mid, track.end, 0).length(),
-        None => (track.end - track.start).euclidean_norm() as f64,
+        None => f64::from((track.end - track.start).euclidean_norm()),
     }
 }
 
@@ -37,7 +37,7 @@ impl CadstarPcbArchiveLoader {
     fn route_code_width(&self, route_code_id: &str) -> i64 {
         match self.a.assignments.codedefs.base.route_codes.get(route_code_id) {
             Some(rc) if rc.optimal_width > 0 => rc.optimal_width,
-            _ => DEFAULT_TRACK_WIDTH as i64 / self.a.kicad_unit_multiplier as i64,
+            _ => i64::from(DEFAULT_TRACK_WIDTH) / i64::from(self.a.kicad_unit_multiplier),
         }
     }
 
@@ -129,7 +129,7 @@ impl CadstarPcbArchiveLoader {
                 end_size /= self.a.kicad_unit_multiplier;
                 if !connection.unrouted {
                     let default_width = self.route_code_width(&connection.base.route_code_id);
-                    self.load_net_tracks(&net.base.id, &connection.route, default_width, start_size as i64, end_size as i64);
+                    self.load_net_tracks(&net.base.id, &connection.route, default_width, i64::from(start_size), i64::from(end_size));
                 }
             }
         }
@@ -205,7 +205,7 @@ impl CadstarPcbArchiveLoader {
             self.error(format!(
                 "The CADSTAR via code '{}' has different shape from a circle defined. KiCad only supports circular vias so this via type has been changed to be a via with circular shape of {:.2} mm diameter.",
                 cs_via_code.name,
-                width as f64 / 1e6
+                f64::from(width) / 1e6
             ));
         }
         via.padstack.copper_layer_mut(F_CU).shape.size = V2::new(width, width);
@@ -349,7 +349,7 @@ impl CadstarPcbArchiveLoader {
         }
         self.num_nets += 1;
         let code = self.num_nets;
-        let key = (cs_net.base.route_code_id.clone(), cs_net.base.net_class_id.clone(), cs_net.base.spacing_class_id.clone());
+        let key = (cs_net.base.route_code_id.clone(), cs_net.base.net_class_id.clone(), cs_net.base.spacing_class_id);
         let class_name = self.net_class_of(&key);
         self.net_settings.set_netclass_pattern_assignment(&new_name, &class_name);
         self.board.nets.push(new_name);

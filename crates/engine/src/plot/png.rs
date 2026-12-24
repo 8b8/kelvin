@@ -33,9 +33,9 @@ fn unfiltered_rows(idat: &[u8], stride: usize, bpp: usize, height: usize) -> Res
         let previous = if y > 0 { &done[(y - 1) * stride..] } else { &[][..] };
         let current = &mut rest[..stride];
         for x in 0..stride {
-            let a = if x >= bpp { current[x - bpp] as i32 } else { 0 };
-            let b = if y > 0 { previous[x] as i32 } else { 0 };
-            let c = if x >= bpp && y > 0 { previous[x - bpp] as i32 } else { 0 };
+            let a = if x >= bpp { i32::from(current[x - bpp]) } else { 0 };
+            let b = if y > 0 { i32::from(previous[x]) } else { 0 };
+            let c = if x >= bpp && y > 0 { i32::from(previous[x - bpp]) } else { 0 };
             let predictor = match filter {
                 0 => 0,
                 1 => a,
@@ -48,7 +48,7 @@ fn unfiltered_rows(idat: &[u8], stride: usize, bpp: usize, height: usize) -> Res
                 }
                 _ => return Err(PngError::Unsupported("filter")),
             };
-            current[x] = (line[x] as i32 + predictor) as u8;
+            current[x] = (i32::from(line[x]) + predictor) as u8;
         }
     }
     Ok(rows)
@@ -86,7 +86,7 @@ pub fn decode(data: &[u8]) -> Result<PlotImage, PngError> {
                     bit_depth: chunk[8],
                     color_type: chunk[9],
                     interlace: chunk[12],
-                })
+                });
             }
             b"PLTE" => palette = chunk.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
             b"tRNS" => transparency = chunk.to_vec(),
@@ -117,11 +117,11 @@ pub fn decode(data: &[u8]) -> Result<PlotImage, PngError> {
     let sample = |row: &[u8], index: usize| -> u16 {
         match header.bit_depth {
             16 => u16::from_be_bytes([row[index * 2], row[index * 2 + 1]]),
-            8 => row[index] as u16,
+            8 => u16::from(row[index]),
             depth => {
                 let depth = depth as usize;
                 let bit = index * depth;
-                ((row[bit / 8] >> (8 - depth - bit % 8)) & ((1 << depth) - 1) as u8) as u16
+                u16::from((row[bit / 8] >> (8 - depth - bit % 8)) & ((1 << depth) - 1) as u8)
             }
         }
     };
@@ -129,7 +129,7 @@ pub fn decode(data: &[u8]) -> Result<PlotImage, PngError> {
         match header.bit_depth {
             16 => (value >> 8) as u8,
             8 => value as u8,
-            depth => (value as u32 * 255 / ((1u32 << depth) - 1)) as u8,
+            depth => (u32::from(value) * 255 / ((1u32 << depth) - 1)) as u8,
         }
     };
     let mut rgba = Vec::with_capacity(header.width * header.height * 4);

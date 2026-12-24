@@ -22,11 +22,11 @@ pub struct Barrel {
 impl Barrel {
     pub fn wall_distance(&self, x: f64, y: f64) -> f64 {
         let (a, b) = self.ends;
-        let (ax, ay, bx, by) = (a.x as f64, a.y as f64, b.x as f64, b.y as f64);
+        let (ax, ay, bx, by) = (f64::from(a.x), f64::from(a.y), f64::from(b.x), f64::from(b.y));
         let (dx, dy) = (bx - ax, by - ay);
         let length = dx * dx + dy * dy;
         let along = if length > 0.0 { (((x - ax) * dx + (y - ay) * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
-        ((x - ax - along * dx).hypot(y - ay - along * dy) - self.radius as f64).abs()
+        ((x - ax - along * dx).hypot(y - ay - along * dy) - f64::from(self.radius)).abs()
     }
 }
 
@@ -41,8 +41,8 @@ fn drill_slot(pos: V2, size: V2, shape: DrillShape, pad: &Pad) -> (V2, V2, i32) 
 }
 
 fn perimeter_mm(ends: (V2, V2), radius: i32, plating_mm: f64) -> f64 {
-    let length = ((ends.1.x - ends.0.x) as f64).hypot((ends.1.y - ends.0.y) as f64) * 1e-6;
-    std::f64::consts::PI * (2.0 * radius as f64 * 1e-6 + plating_mm) + 2.0 * length
+    let length = f64::from(ends.1.x - ends.0.x).hypot(f64::from(ends.1.y - ends.0.y)) * 1e-6;
+    std::f64::consts::PI * (2.0 * f64::from(radius) * 1e-6 + plating_mm) + 2.0 * length
 }
 
 fn pad_copper_layers(board: &Board, pad: &Pad) -> Vec<PcbLayerId> {
@@ -52,7 +52,7 @@ fn pad_copper_layers(board: &Board, pad: &Pad) -> Vec<PcbLayerId> {
 pub fn barrels_of(board: &Board, net: i32, plating_mm: f64) -> Vec<Barrel> {
     let stack = board.enabled_layers.cu_stack();
     let mut barrels = Vec::new();
-    for item in board.tracks.iter() {
+    for item in &board.tracks {
         let BoardTrack::Via(via) = item else { continue };
         if via.net != net {
             continue;

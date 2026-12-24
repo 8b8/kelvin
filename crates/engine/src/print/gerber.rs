@@ -156,7 +156,7 @@ pub fn plot_pdf(layers: &[PrintLayer], pages: &[GerbviewPage], colors: &[Color4d
             (f64::from(page.center.y) - f64::from(page.paper_iu.1) / (2.0 * page.scale)).round() as i32,
         );
         plotter.set_viewport(offset, IUS_PER_DECIMIL, page.scale, page.mirror);
-        let name = std::path::Path::new(&page.file_name).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| page.file_name.clone());
+        let name = std::path::Path::new(&page.file_name).file_name().map_or_else(|| page.file_name.clone(), |name| name.to_string_lossy().into_owned());
         if index == 0 {
             plotter.start_plot_named(&page.number.to_string(), &name);
         } else {

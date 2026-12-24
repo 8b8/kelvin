@@ -26,10 +26,10 @@ pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
             }
             let bbox = shape.base.bounding_box(max_error);
             let distance_to = |target: &Box2I| reach(shape, max_error, &bbox, target);
-            if !filter.keeps_area(&distance_to) {
+            if !filter.keeps_area(distance_to) {
                 return None;
             }
-            let distance = filter.keep(&bbox, &distance_to)?;
+            let distance = filter.keep(&bbox, distance_to)?;
             let (points, more) = shape_numbers(shape);
             let ends = path_ends(shape);
             let loose = if shape.layer == EDGE_CUTS { ends.map_or_else(Vec::new, |ends| outline.loose(shape.uuid, ends)) } else { Vec::new() };

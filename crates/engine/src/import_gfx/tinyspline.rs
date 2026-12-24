@@ -325,7 +325,7 @@ impl BSpline {
         if !knots_equal(tmp.knots[0], u_min) {
             let (split, k) = tmp.split(u_min)?;
             tmp = split;
-            let resize = deg as i64 * -1 + (deg as i64 * 2 - k as i64);
+            let resize = -(deg as i64) + (deg as i64 * 2 - k as i64);
             tmp = tmp.resize(resize as i32, false)?;
         }
         let mut num_knots = tmp.knots.len();

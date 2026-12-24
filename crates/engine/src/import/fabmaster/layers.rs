@@ -126,7 +126,7 @@ impl Fabmaster {
                     pad.bottom = true;
                 }
             }
-            if w > i32::MAX as f64 || h > i32::MAX as f64 {
+            if w > f64::from(i32::MAX) || h > f64::from(i32::MAX) {
                 self.log.error(&format!("Invalid pad size in row {at}."));
                 continue;
             }
@@ -225,7 +225,7 @@ impl Fabmaster {
         let mut layer_order: Vec<(i32, Bytes)> = Vec::new();
         let mut next_user_layer = USER_1.0;
         let mut warnings = Vec::new();
-        for (key, layer) in self.layers.iter_mut() {
+        for (key, layer) in &mut self.layers {
             layer.layerid = UNSELECTED_LAYER;
             let name = layer.name.as_slice();
             let back = contains(name, b"B");

@@ -13,7 +13,7 @@ const DETRAND_TABLE: [u8; 256] = [
 
 fn detrand(x: i32, y: i32) -> i32 {
     let mut z = ((0x04b3e375u32.wrapping_mul(x as u32)) ^ (y as u32)).wrapping_mul(0x05a8ef93);
-    z = (DETRAND_TABLE[(z & 0xff) as usize] ^ DETRAND_TABLE[((z >> 8) & 0xff) as usize] ^ DETRAND_TABLE[((z >> 16) & 0xff) as usize] ^ DETRAND_TABLE[((z >> 24) & 0xff) as usize]) as u32;
+    z = u32::from(DETRAND_TABLE[(z & 0xff) as usize] ^ DETRAND_TABLE[((z >> 8) & 0xff) as usize] ^ DETRAND_TABLE[((z >> 16) & 0xff) as usize] ^ DETRAND_TABLE[((z >> 24) & 0xff) as usize]);
     z as i32
 }
 
@@ -93,7 +93,7 @@ fn findpath(bm: &Bitmap, x0: i32, y0: i32, sign: Sign, turnpolicy: TurnPolicy) -
         pt.push((x, y));
         x += dirx;
         y += diry;
-        area = area.wrapping_add((x as u64).wrapping_mul(diry as i64 as u64));
+        area = area.wrapping_add((x as u64).wrapping_mul(i64::from(diry) as u64));
         if x == x0 && y == y0 {
             break;
         }

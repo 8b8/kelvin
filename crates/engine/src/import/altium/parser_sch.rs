@@ -216,7 +216,7 @@ pub fn read_record(props: &Props) -> i32 {
 }
 
 pub fn altium_to_kicad_unit(val: i32, frac: i32) -> i32 {
-    let int_limit = (i32::MAX - 10) as f64 / 2.54;
+    let int_limit = f64::from(i32::MAX - 10) / 2.54;
     let dbase = f64::from(10_i32.wrapping_mul(mils_to_iu(f64::from(val))));
     let dfrac = f64::from(mils_to_iu(f64::from(frac))) / 10000.0;
     ki_round(((dbase + dfrac) / 10.0).clamp(-int_limit, int_limit)).wrapping_mul(10)

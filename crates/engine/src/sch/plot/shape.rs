@@ -52,14 +52,14 @@ pub fn fill_t(kind: FillType) -> FillT {
 }
 
 pub fn bezier_points(start: V2, c1: V2, c2: V2, end: V2) -> Vec<V2> {
-    let points = [start, c1, c2, end].map(|v| font::V2D::new(v.x as f64, v.y as f64)).to_vec();
-    font::bezier::flatten(points, SCH_MAX_ERROR as f64).iter().map(|v| V2::new(ki_round(v.x), ki_round(v.y))).collect()
+    let points = [start, c1, c2, end].map(|v| font::V2D::new(f64::from(v.x), f64::from(v.y))).to_vec();
+    font::bezier::flatten(points, f64::from(SCH_MAX_ERROR)).iter().map(|v| V2::new(ki_round(v.x), ki_round(v.y))).collect()
 }
 
 pub fn dim(color: &mut Color4d, ctx: &PlotContext, color_mode: bool) {
     let bg = ctx.render.plot_background(color_mode);
     color.desaturate();
-    *color = color.mix(&bg, 0.5f32 as f64);
+    *color = color.mix(&bg, f64::from(0.5f32));
 }
 
 pub fn plot_shape(plotter: &mut dyn Plotter, shape: &Shape, background: bool, ctx: &PlotContext, frame: &Frame, body_style: i32) {
@@ -128,7 +128,7 @@ pub fn plot_shape(plotter: &mut dyn Plotter, shape: &Shape, background: bool, ct
     match shape.kind {
         ShapeKind::Arc => {
             let mid = frame.point(shape.arc_mid());
-            let d = |v: V2| V2D::new(v.x as f64, v.y as f64);
+            let d = |v: V2| V2D::new(f64::from(v.x), f64::from(v.y));
             plotter.arc_3pt(d(start), d(mid), d(end), fill, pen_size);
         }
         ShapeKind::Circle => {

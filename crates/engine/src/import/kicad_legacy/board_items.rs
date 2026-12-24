@@ -190,9 +190,9 @@ impl LegacyBoard {
         while let Some(mut line) = self.read_line() {
             if line.testline("$endCOTATION") {
                 let (crossbar_start, crossbar_end) = (cross_bar_f, cross_bar_o);
-                let height = (crossbar_start.x as f64 - dim.start.x as f64, crossbar_start.y as f64 - dim.start.y as f64);
+                let height = (f64::from(crossbar_start.x) - f64::from(dim.start.x), f64::from(crossbar_start.y) - f64::from(dim.start.y));
                 let cross_bar =
-                    (crossbar_end.x as f64 - crossbar_start.x as f64, crossbar_end.y as f64 - crossbar_start.y as f64);
+                    (f64::from(crossbar_end.x) - f64::from(crossbar_start.x), f64::from(crossbar_end.y) - f64::from(crossbar_start.y));
                 let norm = height.0.hypot(height.1);
                 let value = if height.0 * cross_bar.1 - height.1 * cross_bar.0 > 0.0 { -norm } else { norm };
                 if let DimensionKind::Aligned { extension_height, .. } = dim.kind {

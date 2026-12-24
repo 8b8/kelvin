@@ -411,7 +411,7 @@ impl SchParser {
         pin.length = k_pin_len;
         pin.position = self.rel_pos_sym(pin_pos);
         let number_len = wx_len(&pin_number);
-        if pin.number_text_size as i64 * number_len as i64 > i64::from(k_pin_len) {
+        if i64::from(pin.number_text_size) * number_len as i64 > i64::from(k_pin_len) {
             pin.number_text_size = (k_pin_len as u64 / number_len as u64) as i32;
         }
         if !name_visible {
@@ -473,7 +473,7 @@ impl SchParser {
         text.h_align = h_align(halign);
         text.visible = visible;
         self.set_text_style(text, angle, fontname, pt_size, text_str.contains('\n'));
-        text.pos = text.pos + baseline_offset(text.size.y, EdaAngle(text.angle), baseline_align);
+        text.pos += baseline_offset(text.size.y, EdaAngle(text.angle), baseline_align);
         if let Some(item) = added {
             symbol.items.push(LibItem::Text(item));
         }
@@ -651,7 +651,7 @@ impl SchParser {
                     item.text.h_align = h_align(halign);
                     let pt_size = if font_size.ends_with("pt") { convert(font_size.split('p').next().unwrap_or(""))? } else { 7.0 };
                     self.set_text_style(&mut item.text, angle, fontname, pt_size, multiline);
-                    item.text.pos = item.text.pos + baseline_offset(item.text.size.y, EdaAngle(item.text.angle), baseline_align);
+                    item.text.pos += baseline_offset(item.text.size.y, EdaAngle(item.text.angle), baseline_align);
                     created.push(Created::Item(SchItem::Text(item)));
                 }
                 "I" => {
@@ -873,27 +873,27 @@ fn set_symbol_position(symbol: &mut Symbol, position: V2) {
 }
 
 fn move_symbol(symbol: &mut Symbol, offset: V2) {
-    symbol.position = symbol.position + offset;
+    symbol.position += offset;
     for field in &mut symbol.fields {
-        field.text.pos = field.text.pos + offset;
+        field.text.pos += offset;
     }
 }
 
 fn move_item(item: &mut SchItem, offset: V2) {
     match item {
         SchItem::Line(line) => {
-            line.start = line.start + offset;
-            line.end = line.end + offset;
+            line.start += offset;
+            line.end += offset;
         }
         SchItem::Label(label) => {
-            label.text.pos = label.text.pos + offset;
+            label.text.pos += offset;
             for field in &mut label.fields {
-                field.text.pos = field.text.pos + offset;
+                field.text.pos += offset;
             }
         }
-        SchItem::NoConnect(no_connect) => no_connect.position = no_connect.position + offset,
-        SchItem::Junction(junction) => junction.position = junction.position + offset,
-        SchItem::Text(text) => text.text.pos = text.text.pos + offset,
+        SchItem::NoConnect(no_connect) => no_connect.position += offset,
+        SchItem::Junction(junction) => junction.position += offset,
+        SchItem::Text(text) => text.text.pos += offset,
         SchItem::Shape(shape) => shape_move(shape, offset),
         _ => unreachable!("ParseSchematic makes no other item"),
     }

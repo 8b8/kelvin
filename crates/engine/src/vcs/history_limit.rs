@@ -68,7 +68,7 @@ pub(super) fn dir_size(path: &Path) -> u64 {
         .flatten()
         .map(|entry| match entry.file_type() {
             Ok(kind) if kind.is_dir() => dir_size(&entry.path()),
-            Ok(kind) if kind.is_file() => entry.metadata().map(|meta| meta.len()).unwrap_or(0),
+            Ok(kind) if kind.is_file() => entry.metadata().map_or(0, |meta| meta.len()),
             _ => 0,
         })
         .sum()

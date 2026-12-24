@@ -417,7 +417,7 @@ fn is_digits(text: &str) -> bool {
 }
 
 fn to_long(digits: &str) -> i64 {
-    digits.parse::<i32>().map(i64::from).unwrap_or(0)
+    digits.parse::<i32>().map_or(0, i64::from)
 }
 
 pub fn parse_bus_vector(bus: &str) -> Option<(String, Vec<String>)> {

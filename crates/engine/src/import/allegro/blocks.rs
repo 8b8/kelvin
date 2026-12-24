@@ -436,7 +436,7 @@ impl BlockParser<'_, '_> {
                     s.skip(3)?;
                     let payload = total_bytes - 3;
                     s.skip_u32(payload / 4)?;
-                    if payload % 4 > 0 {
+                    if !payload.is_multiple_of(4) {
                         s.skip(payload % 4)?;
                     }
                 }

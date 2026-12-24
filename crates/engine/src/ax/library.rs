@@ -736,7 +736,7 @@ pub fn pick(manager: &LibraryManager, need: &str) -> Result<Pick, AxError> {
         return Err(miss(manager, "symbol", &symbol, LibraryKind::Symbol, symbol.rsplit(':').next().unwrap_or(&symbol)));
     }
     if !footprint.is_empty() && !footprint_exists(manager, &footprint) {
-        let text = package.clone().unwrap_or_else(|| symbol.clone());
+        let text = package.unwrap_or_else(|| symbol.clone());
         return Err(miss(manager, "footprint", &footprint, LibraryKind::Footprint, &text));
     }
     let consumed = |index: usize| -> bool {

@@ -25,7 +25,7 @@ use super::parser_sch::{
 };
 use super::props_utils::Props;
 use super::sch_helpers::set_text_positioning;
-use super::sch_loader::{Harness, HarnessPort, SchLoader, Sev};
+use super::sch_loader::{HarnessPort, SchLoader, Sev};
 
 fn wire_line(layer: LineLayer, start: V2, end: V2, width: i32) -> SchItem {
     SchItem::Line(Line { layer, start, end, stroke: Stroke::new(width, LineStyle::Default), uuid: Kiid::random() })
@@ -279,7 +279,7 @@ impl SchLoader<'_> {
             entry_side::BOTTOM => V2::new(pos.x + place, pos.y + size.y),
             _ => V2::new(pos.x, pos.y + place),
         };
-        let harness = self.harnesses.entry(self.harness_entry_parent).or_insert_with(Harness::default);
+        let harness = self.harnesses.entry(self.harness_entry_parent).or_default();
         harness.location = pos;
         harness.size = size;
         harness.entry.location = location;
@@ -327,7 +327,7 @@ impl SchLoader<'_> {
         let elem = AschHarnessType::new(props);
         let parent = self.harness_entry_parent;
         match self.harnesses.get_mut(&parent) {
-            Some(harness) => harness.name = elem.text.clone(),
+            Some(harness) => harness.name = elem.text,
             None => self.message(format!("Harness type's parent ({parent}) not found."), Sev::Debug),
         }
     }

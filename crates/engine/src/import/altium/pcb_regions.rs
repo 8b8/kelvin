@@ -404,7 +404,7 @@ impl AltiumPcb<'_> {
         pad.pos = anchor_pos;
         pad.net = self.get_net_code(elem.net)?;
         pad.set_orientation(ANGLE_0);
-        let mut shape_polys = poly_set.clone();
+        let mut shape_polys = poly_set;
         shape_polys.move_by(V2::new(-anchor_pos.x, -anchor_pos.y));
         add_primitive_poly(&mut pad, F_CU, &shape_polys, 0, true);
         if let Some(info) = self

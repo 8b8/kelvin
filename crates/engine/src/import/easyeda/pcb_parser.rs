@@ -272,7 +272,7 @@ impl PcbParser {
         let default_accuracy = ShapeArc::default_accuracy_for_pcb();
 
         if let Some(footprint) = container.footprint() {
-            let package = param_map.get("package").map(String::as_str).unwrap_or("");
+            let package = param_map.get("package").map_or("", String::as_str);
             footprint.fpid = easyeda_to_kicad_lib_id("", package);
         }
 

@@ -113,8 +113,8 @@ fn update_rectangle(rect: &mut Shape, edited: Edited, points: &mut EditPoints) {
         Edited::Point(RECT_CENTER) => {
             let old_center = V2::new(rect.start.x + (rect.end.x - rect.start.x) / 2, rect.start.y + (rect.end.y - rect.start.y) / 2);
             let move_vector = points.points[RECT_CENTER] - old_center;
-            rect.start = rect.start + move_vector;
-            rect.end = rect.end + move_vector;
+            rect.start += move_vector;
+            rect.end += move_vector;
         }
         Edited::Point(RECT_RADIUS) => {
             let (top_left, bot_right) = (points.points[RECT_TOP_LEFT], points.points[RECT_BOT_RIGHT]);
@@ -260,7 +260,7 @@ pub fn move_sheet_point(sheet: &mut Sheet, edited: Edited, to: V2, settings: &Dr
         let delta = new_position - sheet.position;
         sheet.position = new_position;
         for field in &mut sheet.fields {
-            field.text.pos = field.text.pos + delta;
+            field.text.pos += delta;
         }
     }
     if sheet.size != new_size {

@@ -738,7 +738,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
                 continue;
             }
             let mut matched = false;
-            for row in rows.iter_mut() {
+            for row in &mut rows {
                 let row_reference = row.refs[0];
                 if Self::unit_match(reference, &self.references[row_reference]) || (self.grouping_enabled && self.group_match(index, row_reference)) {
                     matched = true;
@@ -756,7 +756,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
 
     fn sort(&mut self) {
         let mut rows = std::mem::take(&mut self.rows);
-        for row in rows.iter_mut() {
+        for row in &mut rows {
             let references = &self.references;
             std_sort::sort_by(&mut row.refs, |&l, &r| str_num_cmp_ignore_case(&references[l].ref_and_number(), &references[r].ref_and_number()).is_lt());
         }
@@ -789,7 +789,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
     }
 
     pub fn apply_bom_preset(&mut self, preset: &BomPreset) {
-        for column in self.columns.iter_mut() {
+        for column in &mut self.columns {
             column.show = false;
             column.group = false;
         }

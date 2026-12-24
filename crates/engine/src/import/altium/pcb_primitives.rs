@@ -33,7 +33,7 @@ pub fn arc_shape(elem: &AArc6) -> Shape {
     } else {
         let mut included = EdaAngle(elem.endangle - elem.startangle);
         let start_angle = EdaAngle(elem.endangle);
-        let radius = elem.radius as f64;
+        let radius = f64::from(elem.radius);
         let start_offset = V2::new(ki_round(start_angle.cos() * radius), -ki_round(start_angle.sin() * radius));
         shape.base.arc_center = elem.center;
         shape.base.start = elem.center + start_offset;
@@ -313,7 +313,7 @@ impl AltiumPcb<'_> {
         let sweep_degrees = elem.endangle - elem.startangle;
         let mut included = crate::geom::eda_angle::EdaAngle::degrees(sweep_degrees);
         let start_angle = EdaAngle(elem.endangle);
-        let radius = elem.radius as f64;
+        let radius = f64::from(elem.radius);
         let start_offset = V2::new(ki_round(start_angle.cos() * radius), -ki_round(start_angle.sin() * radius));
         let netcode = self.get_net_code(elem.net)?;
         let add_arc = |pcb: &mut AltiumPcb, start: V2, angle: crate::geom::eda_angle::EdaAngle| {

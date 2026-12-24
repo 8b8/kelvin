@@ -87,7 +87,7 @@ impl Ipc2581Writer<'_> {
             }
         }
         let mut nets: Vec<(&str, i32)> = board.nets.iter().enumerate().map(|(code, name)| (name.as_str(), code as i32)).collect();
-        nets.sort();
+        nets.sort_unstable();
         for &layer in &layers {
             let layer_node = self.append_node(step, "LayerFeature");
             let layer_ref = self.layer_name_map.entry(layer).or_default().clone();
@@ -380,7 +380,7 @@ impl Ipc2581Writer<'_> {
                 let hole = self.append_node(set, "Hole");
                 self.add_attribute(hole, "name", &format!("H{hole_count}"));
                 hole_count += 1;
-                let diameter = self.float_val(self.scale * diameter as f64);
+                let diameter = self.float_val(self.scale * f64::from(diameter));
                 self.add_attribute(hole, "diameter", &diameter);
                 self.add_attribute(hole, "platingStatus", plating);
                 self.add_attribute(hole, "plusTol", "0.0");
@@ -431,12 +431,12 @@ impl Ipc2581Writer<'_> {
             let set = self.append_node(layer_node, "Set");
             for &index in vias {
                 let BoardTrack::Via(via) = &board.tracks[index] else { continue };
-                let radius = if hole { ki_round(via.drill_value(&self.board.legacy, self.board.net_name(via.net)) as f64 / 2.0) } else { ki_round(via.width(first) as f64 / 2.0) };
+                let radius = if hole { ki_round(f64::from(via.drill_value(&self.board.legacy, self.board.net_name(via.net))) / 2.0) } else { ki_round(f64::from(via.width(first)) / 2.0) };
                 let shape = circle_shape(crate::geom::V2::ZERO, crate::geom::V2::new(radius, 0));
                 let pad = self.append_node(set, "Pad");
                 let flash = self.via_flash(index);
                 self.add_padstack_for_via(pad, via, &flash);
-                self.add_location_node(pad, via.pos.x as f64, via.pos.y as f64);
+                self.add_location_node(pad, f64::from(via.pos.x), f64::from(via.pos.y));
                 self.add_shape(pad, &shape, None, false);
             }
         }

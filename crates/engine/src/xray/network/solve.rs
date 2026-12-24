@@ -192,7 +192,7 @@ impl Network {
         while !waiting.is_empty() {
             stop.check()?;
             let ready = |root: &u32| supplied[root].iter().flat_map(|&number| &self.supplies[number].returns).all(|&back| !waiting.contains(&component[self.pin_dof(back) as usize]));
-            let root = match waiting.iter().position(|root| ready(root)) {
+            let root = match waiting.iter().position(ready) {
                 Some(index) => waiting.remove(index),
                 None => waiting.remove(0),
             };
@@ -236,7 +236,7 @@ impl Network {
                 if !entry.returns.is_empty() && entry.returns.iter().all(|&pin| !volts[0][self.pin_dof(pin) as usize].is_finite()) {
                     notes.push(format!("The ground of the supply at {} is not solved, so it is taken as 0 V.", entry.supply.pins[0]));
                 }
-                for volts in volts.iter_mut() {
+                for volts in &mut volts {
                     let back: Vec<f64> = entry.returns.iter().map(|&pin| volts[self.pin_dof(pin) as usize]).filter(|volts| volts.is_finite()).collect();
                     let value = entry.supply.volts + if back.is_empty() { 0.0 } else { back.iter().sum::<f64>() / back.len() as f64 };
                     for &pin in &entry.pins {

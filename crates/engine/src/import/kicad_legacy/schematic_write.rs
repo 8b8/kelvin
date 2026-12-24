@@ -145,7 +145,7 @@ pub fn save_schematic_file(path: &Path, screen: &Screen) -> Result<(), IoError> 
 }
 
 fn save_symbol(out: &mut String, symbol: &Symbol) {
-    let reference_text = symbol.fields.iter().find(|field| field.id == FieldId::Reference).map(|field| field.text.text.as_str()).unwrap_or("");
+    let reference_text = symbol.fields.iter().find(|field| field.id == FieldId::Reference).map_or("", |field| field.text.text.as_str());
     let name1 = match symbol.instances.first() {
         Some(instance) => to_utf_tilda_text(&instance.reference),
         None if reference_text.is_empty() => to_utf_tilda_text(&symbol.prefix),

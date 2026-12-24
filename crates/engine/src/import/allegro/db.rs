@@ -67,7 +67,7 @@ fn read_objects(stream: &mut FileStream, board: &mut RawBoard, x27_end: usize) -
                 }
                 if next_byte > 0x00 && next_byte <= 0x3E {
                     let mut block_start = scan_pos;
-                    if block_start % 4 != 0 {
+                    if !block_start.is_multiple_of(4) {
                         block_start -= block_start % 4;
                     }
                     stream.seek(block_start)?;

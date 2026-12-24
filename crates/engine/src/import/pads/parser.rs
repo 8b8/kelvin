@@ -63,7 +63,7 @@ fn expand_shortcut_pattern(pattern: &str, log: &mut PadsLog) -> Vec<String> {
         return vec![pattern.to_string()];
     }
     const MAX_EXPANSION: i64 = 10000;
-    if (end as i64 - start as i64).abs() > MAX_EXPANSION {
+    if (i64::from(end) - i64::from(start)).abs() > MAX_EXPANSION {
         log.push((format!("PADS Import: shortcut range {{{start}-{end}}} exceeds limit, skipped"), Severity::Warning));
         return vec![pattern.to_string()];
     }
@@ -433,8 +433,8 @@ impl Parser {
                 if part.is_range {
                     for base in &results {
                         let step: i64 = if part.start <= part.end { 1 } else { -1 };
-                        let mut i = part.start as i64;
-                        while if step > 0 { i <= part.end as i64 } else { i >= part.end as i64 } {
+                        let mut i = i64::from(part.start);
+                        while if step > 0 { i <= i64::from(part.end) } else { i >= i64::from(part.end) } {
                             new_results.push(format!("{base}{}{i}", part.prefix));
                             i += step;
                         }

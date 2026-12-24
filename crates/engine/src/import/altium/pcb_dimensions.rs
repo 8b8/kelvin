@@ -41,7 +41,7 @@ fn set_dimension_units(dimension: &mut Dimension, unit: AltiumUnit) {
 
 fn set_bold_thickness(text: &mut Text, bold: bool) {
     if bold {
-        text.base.stroke_width = (text.base.stroke_width as f64 * BOLD_FACTOR) as i32;
+        text.base.stroke_width = (f64::from(text.base.stroke_width) * BOLD_FACTOR) as i32;
     }
 }
 
@@ -79,7 +79,7 @@ impl AltiumPcb<'_> {
                 return Err(AltiumError("Invalid dimension.  This should never happen.".into()));
             };
             height = direction.euclidean_norm();
-            let cross = direction.x as i64 * reference_diff.y as i64 - direction.y as i64 * reference_diff.x as i64;
+            let cross = i64::from(direction.x) * i64::from(reference_diff.y) - i64::from(direction.y) * i64::from(reference_diff.x);
             if cross > 0 {
                 height = -height;
             }
@@ -144,8 +144,8 @@ impl AltiumPcb<'_> {
         let base = &dimension.text.base;
         let item = TextItem { shown_text: base.text.clone(), draw_pos: base.pos, attributes: attributes(base, base.angle) };
         let text_box = item.text_box(-1, &Metrics::DEFAULT);
-        let y_adjust = (text_box.pos.y as i64 + text_box.height / 2) as i32 - base.pos.y;
-        dimension.text.base.pos = dimension.text.base.pos + V2::new(0, y_adjust + elem.textgap as i32);
+        let y_adjust = (i64::from(text_box.pos.y) + text_box.height / 2) as i32 - base.pos.y;
+        dimension.text.base.pos += V2::new(0, y_adjust + elem.textgap as i32);
         dimension.text.base.v_align = VAlign::Center;
         self.radial_dimensions.push(self.board.drawings.len());
         self.board.drawings.push(Drawing::Dimension(Box::new(dimension)));
@@ -164,8 +164,8 @@ impl AltiumPcb<'_> {
             if elem.reference_point.len() >= 2 {
                 let dir_vec = elem.reference_point[1] - reference_point0;
                 if dir_vec.x != 0 || dir_vec.y != 0 {
-                    let scaling = dir_vec.euclidean_norm() as f64 / elem.arrowsize as f64;
-                    let arr_vec = V2::new(ki_round(dir_vec.x as f64 / scaling), ki_round(dir_vec.y as f64 / scaling));
+                    let scaling = f64::from(dir_vec.euclidean_norm()) / f64::from(elem.arrowsize);
+                    let arr_vec = V2::new(ki_round(f64::from(dir_vec.x) / scaling), ki_round(f64::from(dir_vec.y) / scaling));
                     let arr_vec = rotate_point(arr_vec, EdaAngle(20.0));
                     self.board.drawings.push(Drawing::Shape(segment(klayer, width, reference_point0, reference_point0 + arr_vec)));
                     let arr_vec = rotate_point(arr_vec, EdaAngle(-40.0));

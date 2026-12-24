@@ -83,7 +83,7 @@ pub fn simulate(
         if command_to_sim_type(&sch_command) != SimType::Tran {
             return Err(SimError("You must run a TRAN simulation first; its results will be used for the fast Fourier transform.".to_string()));
         }
-        (sch_command.clone(), command.split('\n').map(str::to_string).collect())
+        (sch_command, command.split('\n').map(str::to_string).collect())
     } else {
         (command.clone(), Vec::new())
     };

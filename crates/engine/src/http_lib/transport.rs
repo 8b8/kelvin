@@ -463,7 +463,7 @@ fn request(url: &str, request_headers: &[(String, String)], mut post: Option<&[u
         if follow_redirects && matches!(status, 301 | 302 | 303 | 307 | 308) {
             if let Some((_, location)) = headers.iter().find(|(name, _)| name == "location") {
                 current = parsed.resolve(location);
-                if matches!(status, 301 | 302 | 303) {
+                if matches!(status, 301..=303) {
                     post = None;
                 }
                 continue;

@@ -345,7 +345,7 @@ impl SchLoader<'_> {
                 let mut points = poly_points.clone();
                 points.push(poly_points[0]);
                 let mut shape = poly(points);
-                shape.fill.color = color_of(fill_color.clone());
+                shape.fill.color = color_of(fill_color);
                 shape.fill.kind = fill_kind;
                 shape.stroke.width = -1;
                 self.append(SchItem::Shape(shape));

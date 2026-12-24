@@ -227,7 +227,7 @@ impl Parser {
                 "TIMESTAMP" => {
                     let mut timestamp = 0;
                     ss.i32(&mut timestamp);
-                    self.reuse_blocks.get_mut(&key).expect("the block exists").timestamp = timestamp as i64;
+                    self.reuse_blocks.get_mut(&key).expect("the block exists").timestamp = i64::from(timestamp);
                 }
                 "PART_NAMING" => {
                     self.reuse_blocks.get_mut(&key).expect("the block exists").part_naming = strip_one_space(ss.rest());

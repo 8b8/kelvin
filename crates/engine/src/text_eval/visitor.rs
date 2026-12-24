@@ -79,7 +79,7 @@ impl EvalVisitor<'_> {
     fn evaluate_function(&self, name: &str, args: &[Node]) -> Result<Value, String> {
         if args.is_empty() {
             match name {
-                "today" => return Ok(Value::Number(date::current_days() as f64)),
+                "today" => return Ok(Value::Number(f64::from(date::current_days()))),
                 "now" => return Ok(Value::Number(date::current_timestamp())),
                 "random" => return Ok(Value::Number(random_unit())),
                 _ => {}
@@ -109,7 +109,7 @@ impl EvalVisitor<'_> {
             "datestring" if argc == 1 => {
                 let date_text = to_string(&values[0]);
                 return match date::parse_date(&date_text) {
-                    Some(days) => Ok(Value::Number(days as f64)),
+                    Some(days) => Ok(Value::Number(f64::from(days))),
                     None => Err(format!("Invalid date format: {date_text}")),
                 };
             }
@@ -172,7 +172,7 @@ impl EvalVisitor<'_> {
             "sum" if argc >= 1 => number(numbers.iter().fold(0.0, |sum, n| sum + n)),
             "round" if argc >= 1 => {
                 let precision = if argc > 1 { numbers[1] as i32 } else { 0 };
-                let multiplier = 10f64.powf(precision as f64);
+                let multiplier = 10f64.powf(f64::from(precision));
                 number((numbers[0] * multiplier).round() / multiplier)
             }
             "sqrt" if argc == 1 && numbers[0] < 0.0 => Err("Square root of negative number".to_string()),

@@ -65,7 +65,7 @@ fn convert_texts6_to_eda_text_settings(elem: &AText6, text: &mut EdaText) {
         if is_outline_font_name(&elem.fontname) {
             text.font_name = elem.fontname.clone();
             let scale = if elem.fontname.contains("Arial") { 0.63 } else { 0.5 };
-            let size = (elem.height as f64 * scale) as i32;
+            let size = (f64::from(elem.height) * scale) as i32;
             text.set_text_size(V2::new(size, size));
         } else {
             text.font_name.clear();
@@ -134,8 +134,8 @@ fn helper_set_text_alignment_and_pos(elem: &AText6, text: &mut EdaText, shown: &
     };
     text.h_align = h_align;
     text.v_align = v_align;
-    let y = kposition.y as f64;
-    let (char_width, char_height) = (text.size.x as f64, text.size.y as f64);
+    let y = f64::from(kposition.y);
+    let (char_width, char_height) = (f64::from(text.size.x), f64::from(text.size.y));
     kposition.y = if is_stroke(text) {
         match v_align {
             VAlign::Top => (y - char_height * 0.0407) as i32,

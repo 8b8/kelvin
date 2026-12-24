@@ -33,7 +33,7 @@ fn arc_mid_point(start: V2, end: V2, center: V2, clockwise: bool) -> V2 {
         angle += ANGLE_360;
     }
     if !clockwise && angle > GeomAngle::degrees(0.0) {
-        angle = angle - ANGLE_360;
+        angle -= ANGLE_360;
     }
     let mut mid = start;
     rotate_point_around(&mut mid, center, -angle / 2.0);
@@ -249,7 +249,7 @@ impl Builder<'_> {
         for segment_block in self.walk(graphic.segment_ptr, block.key) {
             match segment_block.block_type {
                 0x01 => shapes.push(self.build_arc(data_as!(segment_block, Arc), layer)),
-                0x15 | 0x16 | 0x17 => shapes.push(self.build_line_segment(data_as!(segment_block, Segment), layer)),
+                0x15..=0x17 => shapes.push(self.build_line_segment(data_as!(segment_block, Segment), layer)),
                 _ => {}
             }
         }

@@ -45,7 +45,7 @@ pub fn wx_split(text: &str, separator: char) -> Vec<String> {
 }
 
 pub fn at(parts: &[String], index: usize) -> &str {
-    parts.get(index).map(String::as_str).unwrap_or("")
+    parts.get(index).map_or("", String::as_str)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -193,9 +193,9 @@ impl ParserBase {
                 let control: Vec<crate::font::V2D> = [prev_pt, pt1, pt2, pt3]
                     .iter()
                     .map(|&p| self.rel_pos_i(p))
-                    .map(|p| crate::font::V2D { x: p.x as f64, y: p.y as f64 })
+                    .map(|p| crate::font::V2D { x: f64::from(p.x), y: f64::from(p.y) })
                     .collect();
-                let points: Vec<V2> = flatten(control, max_error as f64).into_iter().map(|p| V2::new(ki_round(p.x), ki_round(p.y))).collect();
+                let points: Vec<V2> = flatten(control, f64::from(max_error)).into_iter().map(|p| V2::new(ki_round(p.x), ki_round(p.y))).collect();
                 chain.append_chain(&ShapeLineChain::from_points(&points, false));
                 prev_pt = pt3;
             }
@@ -228,7 +228,7 @@ pub fn to_v2(value: V2D) -> V2 {
 }
 
 pub fn transform_text_to_baseline(text: &mut EdaText, baseline_align: &str) {
-    text.pos = text.pos + baseline_offset(text.size.y, text.angle, baseline_align);
+    text.pos += baseline_offset(text.size.y, text.angle, baseline_align);
 }
 
 pub fn baseline_offset(size_y: i32, angle: EdaAngle, baseline_align: &str) -> V2 {

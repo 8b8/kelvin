@@ -236,7 +236,7 @@ impl<'n, 'a> XmlExporter<'n, 'a> {
                     }
                 }
                 if !variant_names.is_empty() {
-                    self.add_symbol_variants(comp, s, sheet, &variant_names);
+                    self.add_symbol_variants(comp, s, sheet, variant_names);
                 }
                 if let Some(lib) = lib {
                     if !lib.keywords.is_empty() {

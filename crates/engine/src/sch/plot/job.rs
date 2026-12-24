@@ -235,7 +235,7 @@ fn session_for(job: &ExportSchPlot, root_file: PathBuf, project: Option<Project>
     }
     let variant = schematic.variants.get_current_variant().to_string();
 
-    let mut manager = SettingsManager::new(settings_dir.clone().unwrap_or_default());
+    let mut manager = SettingsManager::new(settings_dir.unwrap_or_default());
     manager.stock_colors_path = crate::project::env_vars::stock_data_dir().map(|dir| dir.join("colors"));
     manager.load_all_color_settings();
     let colors = manager.get_color_settings(&plot.theme).values.clone();

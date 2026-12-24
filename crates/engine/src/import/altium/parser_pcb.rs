@@ -388,8 +388,8 @@ fn wx_to_ulong(text: &str) -> Option<u64> {
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let value = digits.parse::<u32>().ok()? as u64;
-    Some(if negative { (value as u32).wrapping_neg() as u64 } else { value })
+    let value = u64::from(digits.parse::<u32>().ok()?);
+    Some(if negative { u64::from((value as u32).wrapping_neg()) } else { value })
 }
 
 pub fn altium_mechkind_from_name(name: &str, log: &mut Log) -> i32 {

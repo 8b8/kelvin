@@ -211,11 +211,11 @@ fn series_value(series: usize, index: usize) -> u16 {
 
 fn normalize(value: f64) -> (i32, f64) {
     let decade = value.log10().floor() as i32;
-    (decade, value / 10f64.powf(decade as f64) * 100.0)
+    (decade, value / 10f64.powf(f64::from(decade)) * 100.0)
 }
 
 fn scale(value: u16, decade: i32) -> f64 {
-    (value as f64 / 100.0) * 10f64.powf(decade as f64)
+    (f64::from(value) / 100.0) * 10f64.powf(f64::from(decade))
 }
 
 pub fn find_nearest(value: f64, series: &str) -> Option<f64> {
@@ -228,7 +228,7 @@ pub fn find_nearest(value: f64, series: &str) -> Option<f64> {
     let mut nearest = 100;
     for i in 0..series {
         let candidate = series_value(series, i);
-        let diff = (normalized - candidate as f64).abs();
+        let diff = (normalized - f64::from(candidate)).abs();
         if diff < min_diff {
             min_diff = diff;
             nearest = candidate;
@@ -245,7 +245,7 @@ pub fn find_up(value: f64, series: &str) -> Option<f64> {
     let (decade, normalized) = normalize(value);
     for i in 0..series {
         let candidate = series_value(series, i);
-        if candidate as f64 > normalized {
+        if f64::from(candidate) > normalized {
             return Some(scale(candidate, decade));
         }
     }
@@ -260,7 +260,7 @@ pub fn find_down(value: f64, series: &str) -> Option<f64> {
     let (decade, normalized) = normalize(value);
     for i in (0..series).rev() {
         let candidate = series_value(series, i);
-        if (candidate as f64) < normalized {
+        if f64::from(candidate) < normalized {
             return Some(scale(candidate, decade));
         }
     }

@@ -128,7 +128,7 @@ fn trace(geo: &Geo, view: &Viewport, mut mark: impl FnMut(i64, i64)) {
 }
 
 fn hairline(image: &GerberImage, view: &Viewport) -> Vec<u8> {
-    let (width, height) = ((view.width / SAMPLES) as i64, (view.height / SAMPLES) as i64);
+    let (width, height) = (i64::from(view.width / SAMPLES), i64::from(view.height / SAMPLES));
     let coarse = Viewport { pitch: view.pitch * f64::from(SAMPLES), width: width as u32, height: height as u32, ..*view };
     let mut line = vec![0u8; (width * height) as usize];
     for item in &image.items {

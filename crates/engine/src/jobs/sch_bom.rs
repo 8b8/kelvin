@@ -24,7 +24,7 @@ fn export_bom(job: &ExportSchBom, reporter: &mut Reporter) -> i32 {
     let outcome = netlist::with_variant_netlist(Path::new(&job.filename), &job.variant_names, |netlist| Ok(build_bom(job, netlist, reporter)));
     outcome.unwrap_or_else(|error| {
         if error.starts_with("Kelvin ") {
-            reporter.report(&format!("{error}\n"), Severity::Error);
+            reporter.report(format!("{error}\n"), Severity::Error);
         }
         reporter.report("Failed to load schematic\n", Severity::Error);
         ERR_INVALID_INPUT_FILE

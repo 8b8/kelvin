@@ -44,7 +44,7 @@ fn is_sep(c: u8) -> bool {
     is_space(c) || c == b'(' || c == b')'
 }
 
-impl<'a> Lexer<'a> {
+impl Lexer<'_> {
     fn read_line(&mut self) -> bool {
         if self.rest.is_empty() {
             return false;
@@ -179,8 +179,8 @@ fn from_cp1251(text: &[u8]) -> String {
         .take_while(|&&b| b != 0)
         .map(|&b| match b {
             0..=0x7f => b as char,
-            0x80..=0xbf => char::from_u32(CP1251_HIGH[b as usize - 0x80] as u32).expect("a code point"),
-            _ => char::from_u32(0x0410 + (b as u32 - 0xc0)).expect("a Cyrillic letter"),
+            0x80..=0xbf => char::from_u32(u32::from(CP1251_HIGH[b as usize - 0x80])).expect("a code point"),
+            _ => char::from_u32(0x0410 + (u32::from(b) - 0xc0)).expect("a Cyrillic letter"),
         })
         .collect()
 }

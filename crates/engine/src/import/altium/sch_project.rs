@@ -141,7 +141,7 @@ fn reachable_screens(screens: &[LoadedScreen], targets: &HashMap<Kiid, usize>, r
     kept
 }
 
-fn variant_entries<'a>(variants: &'a [ProjectVariant], by_unique_id: bool) -> BTreeMap<&'a str, Vec<(&'a str, &'a VariantEntry)>> {
+fn variant_entries(variants: &[ProjectVariant], by_unique_id: bool) -> BTreeMap<&str, Vec<(&str, &VariantEntry)>> {
     let mut lookup: BTreeMap<&str, Vec<(&str, &VariantEntry)>> = BTreeMap::new();
     for variant in variants {
         for entry in &variant.variations {

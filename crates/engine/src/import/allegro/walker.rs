@@ -26,7 +26,7 @@ fn next_of(block: &Block, next: WalkNext) -> Result<u32, String> {
     }
 }
 
-pub fn walk<'a>(db: &'a RawBoard, head: u32, tail: u32, next: WalkNext) -> Result<Vec<&'a Block>, String> {
+pub fn walk(db: &RawBoard, head: u32, tail: u32, next: WalkNext) -> Result<Vec<&Block>, String> {
     let mut blocks = Vec::new();
     let Some(mut block) = db.object_by_key(head) else { return Ok(blocks) };
     let mut current = head;

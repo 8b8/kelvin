@@ -268,7 +268,7 @@ impl SchLoad<'_> {
                         let mut terminal_pos_offset = symbol_terminal.position.v2() - lib_sym_def.base.origin.v2();
                         let mut rotate = self.l.get_angle(sym.orient_angle);
                         if sym.mirror {
-                            rotate = rotate + EdaAngle::degrees(180.0);
+                            rotate += EdaAngle::degrees(180.0);
                         }
                         rotate_point(&mut terminal_pos_offset, -rotate);
                         let mut net_label = Label::new(LabelKind::Global);
@@ -436,7 +436,7 @@ pub(super) fn set_label_position(label: &mut Label, position: V2) {
     let offset = position - label.text.pos;
     label.text.pos = position;
     for field in &mut label.fields {
-        field.text.pos = field.text.pos + offset;
+        field.text.pos += offset;
     }
 }
 
@@ -447,7 +447,7 @@ fn get_part_definition_pin(part: &Part, gate_id: &str, terminal_id: i64) -> Defi
 pub(super) fn get_kicad_unit_number_from_gate(gate_id: &str) -> i32 {
     match gate_id.chars().next() {
         None => 1,
-        Some(first) => first.to_uppercase().next().map_or(first, |upper| upper) as i32 - 'A' as i32 + 1,
+        Some(first) => first.to_uppercase().next().unwrap_or(first) as i32 - 'A' as i32 + 1,
     }
 }
 

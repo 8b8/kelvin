@@ -195,7 +195,7 @@ impl ConnectionGraph<'_> {
                 if others.peek().is_none() && bus_line.is_some() {
                     connected = bus_line;
                 }
-                if let Some(bus) = others.filter(|&o| self.item(o).ty == ItemType::Bus).last() {
+                if let Some(bus) = others.filter(|&o| self.item(o).ty == ItemType::Bus).next_back() {
                     connected = Some(bus);
                 }
                 if connected.is_none() {

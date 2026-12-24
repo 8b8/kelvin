@@ -339,7 +339,7 @@ pub fn load_symbol_from_part(
             }
         }
         if let Some(mut source) = original {
-            source.source_lib_id = symbol_id.clone().unwrap_or_default();
+            source.source_lib_id = symbol_id.unwrap_or_default();
             source.name = symbol_name.to_string();
             source.lib_id.item_name = symbol_name.to_string();
             source.lib_id.lib_nickname = nickname.clone();

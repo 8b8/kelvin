@@ -389,7 +389,7 @@ impl Pairing<'_, '_> {
         if let (Some(from), Some(to)) = (position(was), position(is))
             && from != to
         {
-            let mut moved = old.clone();
+            let mut moved = old;
             move_item(&mut moved, to - from);
             if moved == new {
                 change.status = Status::Moved;

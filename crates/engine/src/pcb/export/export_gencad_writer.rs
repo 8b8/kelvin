@@ -78,7 +78,7 @@ fn d(value: f64) -> String {
 }
 
 fn scaled(value: i32) -> String {
-    d(value as f64 / SCALE_FACTOR)
+    d(f64::from(value) / SCALE_FACTOR)
 }
 
 fn gencad_layer_name(cu_count: i32, id: PcbLayerId) -> String {
@@ -189,11 +189,11 @@ struct GencadExporter<'a> {
 
 impl GencadExporter<'_> {
     fn map_x_to(&self, x: i32) -> String {
-        d((x - self.options.offset.x) as f64 / SCALE_FACTOR)
+        d(f64::from(x - self.options.offset.x) / SCALE_FACTOR)
     }
 
     fn map_y_to(&self, y: i32) -> String {
-        d((self.options.offset.y - y) as f64 / SCALE_FACTOR)
+        d(f64::from(self.options.offset.y - y) / SCALE_FACTOR)
     }
 
     fn shape_name(&self, index: usize) -> String {
@@ -236,7 +236,7 @@ impl GencadExporter<'_> {
         let (dx, dy) = (size.x / 2, size.y / 2);
         match pad.shape(F_CU) {
             PadShape::Circle => {
-                let _ = write!(out, " ROUND {drill}\nCIRCLE {} {} {}\n", scaled(off.x), scaled(-off.y), d(size.x as f64 / (SCALE_FACTOR * 2.0)));
+                let _ = write!(out, " ROUND {drill}\nCIRCLE {} {} {}\n", scaled(off.x), scaled(-off.y), d(f64::from(size.x) / (SCALE_FACTOR * 2.0)));
             }
             PadShape::Rectangle => {
                 let _ = write!(
@@ -244,8 +244,8 @@ impl GencadExporter<'_> {
                     " RECTANGULAR {drill}\nRECTANGLE {} {} {} {}\n",
                     scaled(-dx + off.x),
                     scaled(-dy - off.y),
-                    d(dx as f64 / (SCALE_FACTOR / 2.0)),
-                    d(dy as f64 / (SCALE_FACTOR / 2.0))
+                    d(f64::from(dx) / (SCALE_FACTOR / 2.0)),
+                    d(f64::from(dy) / (SCALE_FACTOR / 2.0))
                 );
             }
             shape @ (PadShape::RoundRect | PadShape::Oval) => {
@@ -352,7 +352,7 @@ impl GencadExporter<'_> {
                 drill,
                 fmt_mask(via_layer_set(self.board, via).and(master_layermask)),
                 scaled(drill),
-                d(via_width(via) as f64 / (SCALE_FACTOR * 2.0))
+                d(f64::from(via_width(via)) / (SCALE_FACTOR * 2.0))
             );
         }
         let mut padstacks: Vec<(usize, usize)> = Vec::new();
@@ -430,7 +430,7 @@ impl GencadExporter<'_> {
                     let _ = writeln!(out, "LINE {} {} {} {}", scaled(start.x), scaled(-end.y), scaled(start.x), scaled(-start.y));
                 }
                 ShapeType::Circle => {
-                    let (dx, dy) = ((end.x as f64) - (start.x as f64), (end.y as f64) - (start.y as f64));
+                    let (dx, dy) = (f64::from(end.x) - f64::from(start.x), f64::from(end.y) - f64::from(start.y));
                     let radius = ki_round(dx.hypot(dy));
                     let _ = writeln!(out, "CIRCLE {} {} {}", scaled(start.x), scaled(-start.y), scaled(radius));
                 }
@@ -675,8 +675,8 @@ impl GencadExporter<'_> {
                             self.out += &line;
                         }
                         Some(mid) => {
-                            let start_end = ((end.x as i64) - (start.x as i64), (end.y as i64) - (start.y as i64));
-                            let start_mid = ((mid.x as i64) - (start.x as i64), (mid.y as i64) - (start.y as i64));
+                            let start_end = (i64::from(end.x) - i64::from(start.x), i64::from(end.y) - i64::from(start.y));
+                            let start_mid = (i64::from(mid.x) - i64::from(start.x), i64::from(mid.y) - i64::from(start.y));
                             if start_end.0 * start_mid.1 - start_end.1 * start_mid.0 < 0 {
                                 std::mem::swap(&mut start, &mut end);
                             }

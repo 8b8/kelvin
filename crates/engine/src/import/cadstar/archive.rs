@@ -179,7 +179,7 @@ pub fn to_long(text: &str) -> Option<i64> {
     }
     let magnitude: i128 = digits.parse().ok()?;
     let value = if negative { -magnitude } else { magnitude };
-    if value < i32::MIN as i128 || value > i32::MAX as i128 {
+    if value < i128::from(i32::MIN) || value > i128::from(i32::MAX) {
         return None;
     }
     Some(value as i64)

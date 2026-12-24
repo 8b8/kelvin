@@ -76,7 +76,7 @@ fn user_cache_path() -> PathBuf {
         Some(dir) => PathBuf::from(dir),
         None if cfg!(windows) => PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()),
         None if cfg!(target_os = "macos") => home().join("Library/Caches"),
-        None => std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")),
+        None => std::env::var_os("XDG_CACHE_HOME").map_or_else(|| home().join(".cache"), PathBuf::from),
     };
     base.join(if cfg!(any(windows, target_os = "macos")) { "KiCad" } else { "kicad" }).join("10.0")
 }

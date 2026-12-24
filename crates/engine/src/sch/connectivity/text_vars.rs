@@ -44,7 +44,7 @@ pub fn lib_symbol_text(lib: &LibSymbol, text: &str, depth: i32) -> String {
     resolve_text_vars(text, Some(&resolver), &mut depth)
 }
 
-impl<'a> Design<'a> {
+impl Design<'_> {
     pub fn field_shown_text(&self, text: &str, sheet: usize) -> String {
         restore_escaped_markers(&self.path_text(text, sheet, 0))
     }

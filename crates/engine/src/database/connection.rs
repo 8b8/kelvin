@@ -140,7 +140,7 @@ fn sqlite_catalog(conn: &Connection, table: &str) -> Result<Option<Catalog>, Str
 
 fn sqlite_query(conn: &Connection, query: &str, parameter: Option<&str>) -> Result<Vec<Row>, String> {
     let mut statement = conn.prepare(query).map_err(|error| error.to_string())?;
-    let names: Vec<String> = statement.column_names().into_iter().map(String::from).collect();
+    let names: Vec<String> = statement.column_names().map(String::from).collect();
     let declared: Vec<i32> = statement.columns().map(|column| column.decl_type().map_or(SQL_VARCHAR, sql_type_of_declared)).collect();
     let mut rows = match parameter {
         Some(value) => statement.query([value]),
@@ -352,9 +352,7 @@ impl DatabaseConnection {
     }
 
     pub fn select_one(&mut self, table: &str, where_clause: (&str, &str)) -> Option<Row> {
-        if self.conn.is_none() {
-            return None;
-        }
+        self.conn.as_ref()?;
         let table_name = self.tables.get_key_value(table)?.0.clone();
         let (where_column, where_value) = where_clause;
 

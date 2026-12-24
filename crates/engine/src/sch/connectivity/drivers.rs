@@ -13,7 +13,7 @@ use super::connection::escape_net_name;
 use super::graph::{ConnectionGraph, Priority, SgId, wx_less};
 use super::items::{ItemId, ItemType, default_net_name};
 
-impl<'a> ConnectionGraph<'a> {
+impl ConnectionGraph<'_> {
     pub fn driver_priority(&self, driver: Option<ItemId>) -> Priority {
         let Some(driver) = driver else { return Priority::None };
         let item = self.item(driver);

@@ -208,8 +208,7 @@ pub fn sim_tuner(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
             .iter()
             .find(|(item, _)| item.ref_name == reference)
             .and_then(|(_, model)| model.get_tuner_param())
-            .map(|param| SpiceValue::parse(&value::to_spice(&param.value)).to_double())
-            .unwrap_or(tuner.min);
+            .map_or(tuner.min, |param| SpiceValue::parse(&value::to_spice(&param.value)).to_double());
         Ok(json!({ "reference": reference, "value": value, "min": tuner.min, "max": tuner.max }))
     })
     .map_err(CommandError::Refused)

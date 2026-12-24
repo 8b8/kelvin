@@ -65,7 +65,7 @@ fn leading_int(text: &[u8]) -> Option<(i64, usize)> {
 }
 
 pub fn read_int(text: &[u8]) -> i32 {
-    leading_int(text).map_or(0, |(value, _)| value.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
+    leading_int(text).map_or(0, |(value, _)| value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
 }
 
 pub fn scan_ints(text: &[u8], values: &mut [i32]) -> usize {

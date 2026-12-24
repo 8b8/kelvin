@@ -256,7 +256,7 @@ impl PadsSchParser {
                 "TEXTSIZE" => {
                     iss.i32(&mut p.text_h);
                     iss.i32(&mut p.text_w);
-                    p.text_size = p.text_h as f64;
+                    p.text_size = f64::from(p.text_h);
                 }
                 "PINNAMESIZE" => {
                     iss.i32(&mut p.pin_name_h);
@@ -367,7 +367,7 @@ impl PadsSchParser {
             iss.i32(&mut item.height);
             iss.i32(&mut item.width_factor);
             iss.i32(&mut item.attr_flag);
-            item.position = Point { x: x as f64, y: y as f64 };
+            item.position = Point { x: f64::from(x), y: f64::from(y) };
             if let Some(name) = quoted_name(&iss.rest()) {
                 item.font_name = name;
             }
@@ -406,7 +406,7 @@ impl PadsSchParser {
                 iss.i32(&mut item.param2);
                 if keyword == "LINES" {
                     item.name = name;
-                    item.origin = Point { x: x as f64, y: y as f64 };
+                    item.origin = Point { x: f64::from(x), y: f64::from(y) };
                     item.sheet_number = self.current_sheet;
                     i += 1;
 
@@ -449,7 +449,7 @@ impl PadsSchParser {
                             tiss.i32(&mut text.justification);
                             tiss.i32(&mut text.height);
                             tiss.i32(&mut text.width_factor);
-                            text.position = Point { x: tx as f64, y: ty as f64 };
+                            text.position = Point { x: f64::from(tx), y: f64::from(ty) };
                             if let Some(name) = quoted_name(&tiss.rest()) {
                                 text.font_name = name;
                             }
@@ -646,7 +646,7 @@ pub(super) fn parse_symbol_def(lines: &[String], start_line: usize, symbol: &mut
         aiss.i32(&mut attr.justification);
         aiss.i32(&mut attr.height);
         aiss.i32(&mut attr.width);
-        attr.position = Point { x: x as f64, y: y as f64 };
+        attr.position = Point { x: f64::from(x), y: f64::from(y) };
         if let Some(name) = quoted_name(&aiss.rest()) {
             attr.font_name = name;
         }
@@ -691,9 +691,9 @@ pub(super) fn parse_symbol_def(lines: &[String], start_line: usize, symbol: &mut
         let (mut height, mut width) = (0, 0);
         tiss.i32(&mut height);
         tiss.i32(&mut width);
-        text.size = height as f64;
+        text.size = f64::from(height);
         text.width_factor = width;
-        text.position = Point { x: tx as f64, y: ty as f64 };
+        text.position = Point { x: f64::from(tx), y: f64::from(ty) };
         idx += 1;
         if idx < lines.len() {
             text.content = lines[idx].clone();
@@ -730,8 +730,8 @@ pub(super) fn parse_symbol_def(lines: &[String], start_line: usize, symbol: &mut
             tiss.i32(&mut pin.pl_angle);
             tiss.i32(&mut pin.pl_just);
             tiss.word(&mut pin.pin_decal_name);
-            pin.position = Point { x: tx as f64, y: ty as f64 };
-            pin.rotation = angle as f64;
+            pin.position = Point { x: f64::from(tx), y: f64::from(ty) };
+            pin.rotation = f64::from(angle);
 
             if matches!(pin.pin_decal_name.as_str(), "PINB" | "PINORB" | "PCLKB" | "PINIEB" | "PINCLKB") {
                 pin.inverted = true;
@@ -764,8 +764,8 @@ pub(super) fn parse_symbol_def(lines: &[String], start_line: usize, symbol: &mut
                 piss.i32(&mut pin.pl_off_angle);
                 piss.i32(&mut pin.pl_off_just);
                 piss.i32(&mut pin.p_flags);
-                pin.pn_offset = Point { x: px1 as f64, y: py1 as f64 };
-                pin.pl_offset = Point { x: px2 as f64, y: py2 as f64 };
+                pin.pn_offset = Point { x: f64::from(px1), y: f64::from(py1) };
+                pin.pl_offset = Point { x: f64::from(px2), y: f64::from(py2) };
                 if pin.p_flags & 128 != 0 {
                     pin.name = String::new();
                 }
@@ -867,7 +867,7 @@ pub(super) fn parse_graphic_primitive(lines: &[String], start_line: usize, graph
     iss.i32(&mut line_width);
     iss.i32(&mut line_style);
 
-    graphic.line_width = line_width as f64;
+    graphic.line_width = f64::from(line_width);
     graphic.line_style = line_style;
 
     match type_str.as_str() {

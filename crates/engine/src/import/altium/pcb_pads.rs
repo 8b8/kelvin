@@ -54,7 +54,7 @@ fn set_copper_geometry(ps: &mut Padstack, elem: &APad6, layer: PcbLayerId, altiu
     let entry = elem
         .size_and_shape
         .as_deref()
-        .filter(|_| altium_idx >= 0 && altium_idx < ALTIUM_PADSTACK_IDX_COUNT)
+        .filter(|_| (0..ALTIUM_PADSTACK_IDX_COUNT).contains(&altium_idx))
         .map(|sizes| (sizes, altium_idx as usize));
     ps.set_size(size, layer);
     if let Some((sizes, idx)) = entry && elem.holesize != 0 {
@@ -66,7 +66,7 @@ fn set_copper_geometry(ps: &mut Padstack, elem: &APad6, layer: PcbLayerId, altiu
         pad_shape::CIRCLE => match entry {
             Some((sizes, idx)) if sizes.alt_shape[idx] == pad_shape_alt::ROUNDRECT => {
                 props.shape = PadShape::RoundRect;
-                props.round_rect_radius_ratio = sizes.cornerradius[idx] as f64 / 200.0;
+                props.round_rect_radius_ratio = f64::from(sizes.cornerradius[idx]) / 200.0;
             }
             _ if size.x == size.y => props.shape = PadShape::Circle,
             _ => props.shape = PadShape::Oval,
@@ -113,7 +113,7 @@ fn helper_parse_pad6_non_copper(elem: &APad6, layer: PcbLayerId, max_error: i32)
         pad_shape::CIRCLE => {
             let roundrect = elem.size_and_shape.as_deref().filter(|sizes| sizes.alt_shape[0] == pad_shape_alt::ROUNDRECT);
             if let Some(sizes) = roundrect {
-                let cornerradius = sizes.cornerradius[0] as i32;
+                let cornerradius = i32::from(sizes.cornerradius[0]);
                 let offset = (size.x.min(size.y) * cornerradius) / 200;
                 shape.set_layer(layer);
                 shape.base.stroke = Stroke::new(offset * 2, LineStyle::Solid);

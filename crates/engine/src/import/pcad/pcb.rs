@@ -136,7 +136,7 @@ impl PcadPcb {
         let position = |node: usize| {
             let (mut x, mut y) = (0, 0);
             set_position(&doc.content(node), &units, &mut x, &mut y, PCB);
-            (x as f64, y as f64)
+            (f64::from(x), f64::from(y))
         };
         let mut pcad_layer = 0;
         let mut at = doc.children(design);

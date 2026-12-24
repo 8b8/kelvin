@@ -225,11 +225,11 @@ impl SchLoad<'_> {
         let grids = &self.l.a.assignments.grids;
         let mut grid = grids.screen_grid.param1 as i32;
         if grids.screen_grid.type_ == GridType::FractionalGrid {
-            grid = (grid as i64 / grids.screen_grid.param2) as i32;
-        } else if grids.screen_grid.param2 > grid as i64 {
+            grid = (i64::from(grid) / grids.screen_grid.param2) as i32;
+        } else if grids.screen_grid.param2 > i64::from(grid) {
             grid = grids.screen_grid.param2 as i32;
         }
-        let grid = self.l.get_kicad_length(grid as i64);
+        let grid = self.l.get_kicad_length(i64::from(grid));
         if grid == 0 {
             return Err(IoError("Integer division by zero".to_string()));
         }
@@ -241,8 +241,8 @@ impl SchLoad<'_> {
         let size = sheet_bounding_box.size();
         let mut target_sheet_size = V2::new(size.x as i32, size.y as i32);
         let longest_side = target_sheet_size.x.max(target_sheet_size.y);
-        let margin = round_to_nearest_grid((longest_side as f64 * 0.03) as i32);
-        target_sheet_size = target_sheet_size + V2::new(margin * 2, margin * 2);
+        let margin = round_to_nearest_grid((f64::from(longest_side) * 0.03) as i32);
+        target_sheet_size += V2::new(margin * 2, margin * 2);
 
         let screen = &mut self.screens[screen_index].screen;
         let (width_mils, height_mils) = set_page_size(screen, i64::from(target_sheet_size.x), i64::from(target_sheet_size.y));

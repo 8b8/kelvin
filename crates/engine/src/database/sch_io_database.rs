@@ -377,7 +377,7 @@ pub fn load_symbol_from_row(
         }
 
         if let Some(mut source) = original {
-            source.source_lib_id = symbol_id.clone().unwrap_or_default();
+            source.source_lib_id = symbol_id.unwrap_or_default();
             symbol = Some(source);
         }
         if let Some(key) = guard_key {

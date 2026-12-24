@@ -213,7 +213,7 @@ fn plate(board: &Board, setup: &Setup, options: &ThermalOptions, dc: &DcResult) 
             down[pair][index] += COPPER_W_PER_MK * section / slab(pair);
         }
     };
-    for item in board.tracks.iter() {
+    for item in &board.tracks {
         let BoardTrack::Via(via) = item else { continue };
         if let (Some(a), Some(b)) = (depth(via.padstack.drill.start), depth(via.padstack.drill.end)) {
             barrel((via.pos.x, via.pos.y), via.padstack.drill.size.x, a.min(b), a.max(b));

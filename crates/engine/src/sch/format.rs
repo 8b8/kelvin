@@ -7,7 +7,7 @@ pub fn ki_round(value: f64) -> i32 {
     if value.is_nan() {
         return 0;
     }
-    value.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32
+    value.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
 pub fn mils_to_iu(mils: f64) -> i32 {
@@ -15,7 +15,7 @@ pub fn mils_to_iu(mils: f64) -> i32 {
 }
 
 pub fn format_iu(value: i32) -> String {
-    let eng_units = value as f64 / IU_PER_MM;
+    let eng_units = f64::from(value) / IU_PER_MM;
     if eng_units != 0.0 && eng_units.abs() <= 0.0001 {
         return strip_fraction_zeros(format!("{eng_units:.10}"));
     }

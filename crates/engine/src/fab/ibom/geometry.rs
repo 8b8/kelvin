@@ -47,7 +47,7 @@ pub fn outline_box(board: &Board, footprint: &Footprint) -> [i64; 8] {
         all
     });
     let (left, top, right, bottom) = match bounds {
-        Some(bounds) => (bounds.x() as f64, bounds.y() as f64, bounds.x() as f64 + bounds.width() as f64, bounds.y() as f64 + bounds.height() as f64),
+        Some(bounds) => (f64::from(bounds.x()), f64::from(bounds.y()), f64::from(bounds.x()) + bounds.width() as f64, f64::from(bounds.y()) + bounds.height() as f64),
         None => {
             let (x, y) = (f64::from(footprint.pos.x), f64::from(footprint.pos.y));
             (x - 5e5, y - 5e5, x + 5e5, y + 5e5)
@@ -171,7 +171,7 @@ pub fn tracks(board: &Board) -> Value {
         B_CU => Some(1),
         _ => None,
     };
-    for item in board.tracks.iter() {
+    for item in &board.tracks {
         match item {
             BoardTrack::Track(track) => {
                 let Some(side) = side(track.layer) else { continue };

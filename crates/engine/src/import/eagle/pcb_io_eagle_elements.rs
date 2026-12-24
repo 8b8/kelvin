@@ -209,7 +209,7 @@ impl PcbIoEagle {
                 continue;
             }
             let padstack = &mut pad.padstack;
-            let drill = padstack.drill.size.x as f64;
+            let drill = f64::from(padstack.drill.size.x);
             if rules.rl_min_pad_top != 0.0 && padstack.layer_set.contains(F_CU) {
                 let adjusted = (drill + rules.rl_min_pad_top * 2.0) as i32;
                 if padstack.copper_layer(F_CU).shape.size.x < adjusted {
@@ -309,7 +309,7 @@ fn orient_fp_text(text: &mut Text, e: &Eelement, attr: Option<&Eattr>, def_angle
             }
             let ratio = a.ratio.unwrap_or(8.0);
             let fontz = text.base.size;
-            let thickness = ki_round(fontz.y as f64 * ratio / 100.0);
+            let thickness = ki_round(f64::from(fontz.y) * ratio / 100.0);
             text.base.stroke_width = thickness;
             if let Some(size) = a.size {
                 text.base.set_text_size(PcbIoEagle::kicad_fontsize(size, thickness));

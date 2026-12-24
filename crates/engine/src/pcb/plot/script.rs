@@ -149,7 +149,7 @@ fn format_number(format: PlotFormat) -> i32 {
     }
 }
 
-fn argument<'a>(args: &'a [Value], index: usize) -> Result<&'a Value, String> {
+fn argument(args: &[Value], index: usize) -> Result<&Value, String> {
     args.get(index).ok_or_else(|| format!("argument {} is missing", index + 1))
 }
 
@@ -187,7 +187,7 @@ pub fn plotter_op(out: &mut dyn Plotter, name: &str, args: &[Value]) -> Result<V
         "BezierCurve" => out.bezier_curve(point(arg(0)?)?, point(arg(1)?)?, point(arg(2)?)?, point(arg(3)?)?, integer(arg(4)?)?, integer(arg(5)?)?),
         "PenTo" => {
             let plume = text(arg(1)?)?.bytes().next().ok_or("the pen state is empty")?;
-            out.pen_to(point(arg(0)?)?, plume)
+            out.pen_to(point(arg(0)?)?, plume);
         }
         "MoveTo" => out.move_to(point(arg(0)?)?),
         "LineTo" => out.line_to(point(arg(0)?)?),
@@ -207,7 +207,7 @@ pub fn plotter_op(out: &mut dyn Plotter, name: &str, args: &[Value]) -> Result<V
         "FlashPadTrapez" => {
             let corners = points(arg(1)?)?;
             let corners: [V2; 4] = corners.try_into().map_err(|_| "a trapezoid pad has four corners".to_string())?;
-            out.flash_pad_trapez(point(arg(0)?)?, &corners, angle(arg(2)?)?, None)
+            out.flash_pad_trapez(point(arg(0)?)?, &corners, angle(arg(2)?)?, None);
         }
         "FlashRegularPolygon" => out.flash_regular_polygon(point(arg(0)?)?, integer(arg(1)?)?, integer(arg(2)?)?, angle(arg(3)?)?, None),
         "Marker" => out.marker(point(arg(0)?)?, integer(arg(1)?)?, integer(arg(2)?)? as u32),
@@ -226,7 +226,7 @@ pub fn plotter_op(out: &mut dyn Plotter, name: &str, args: &[Value]) -> Result<V
                 font: None,
                 metrics: &Metrics::DEFAULT,
             };
-            out.text(point(arg(0)?)?, &color(arg(1)?)?, text(arg(2)?)?, &spec, None)
+            out.text(point(arg(0)?)?, &color(arg(1)?)?, text(arg(2)?)?, &spec, None);
         }
         "AddLineToHeader" => out.add_line_to_header(text(arg(0)?)?),
         "ClearHeaderLinesList" => out.base_mut().header_extra_lines.clear(),

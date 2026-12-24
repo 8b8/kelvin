@@ -111,7 +111,7 @@ impl Copper {
         match self {
             Copper::Box(bounds) => {
                 let (left, top) = (i64::from(bounds.x()), i64::from(bounds.y()));
-                let (right, bottom) = (left + i64::from(bounds.width()), top + i64::from(bounds.height()));
+                let (right, bottom) = (left + bounds.width(), top + bounds.height());
                 let dx = (left - i64::from(point.x)).max(i64::from(point.x) - right).max(0);
                 let dy = (top - i64::from(point.y)).max(i64::from(point.y) - bottom).max(0);
                 (dx as f64).hypot(dy as f64)
@@ -164,7 +164,7 @@ impl<'a> Obstacles<'a> {
                 copper.push((Copper::Box(pad_bbox(pad, board.design.max_error)), pad.net));
             }
         }
-        for item in board.tracks.iter() {
+        for item in &board.tracks {
             match item {
                 BoardTrack::Track(track) => match track.mid {
                     Some(mid) => {

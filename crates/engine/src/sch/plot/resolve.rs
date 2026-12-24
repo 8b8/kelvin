@@ -243,7 +243,7 @@ impl PlotContext<'_> {
     }
 
     pub fn symbol_unit(&self, symbol: &Symbol) -> i32 {
-        symbol.instance(self.instance_path()).map(|instance| instance.unit).unwrap_or(symbol.unit)
+        symbol.instance(self.instance_path()).map_or(symbol.unit, |instance| instance.unit)
     }
 
     pub fn sub_reference(&self, symbol: &Symbol, unit: i32, add_separator: bool) -> String {
@@ -278,7 +278,7 @@ impl PlotContext<'_> {
     }
 
     pub fn symbol_dnp(&self, symbol: &Symbol) -> bool {
-        self.symbol_variant(symbol).map(|variant| variant.dnp).unwrap_or(symbol.dnp)
+        self.symbol_variant(symbol).map_or(symbol.dnp, |variant| variant.dnp)
     }
 
     fn symbol_operating_point(&self, symbol: &Symbol, pin: &str, depth: i32) -> String {

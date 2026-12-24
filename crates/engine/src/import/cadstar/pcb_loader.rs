@@ -129,10 +129,10 @@ impl CadstarPcbArchiveLoader {
 
     pub fn load(&mut self) -> Result<()> {
         let design_limit = self.a.assignments.technology.settings.design_limit;
-        let multiplier = self.a.kicad_unit_multiplier as i64;
+        let multiplier = i64::from(self.a.kicad_unit_multiplier);
         let design_size_x = design_limit.x * multiplier;
         let design_size_y = design_limit.y * multiplier;
-        let max_design_size = i32::MAX as i64;
+        let max_design_size = i64::from(i32::MAX);
         if design_size_x > max_design_size || design_size_y > max_design_size {
             let mm = |v: i64| v as f64 / 1e6;
             return Err(IoError(format!(
@@ -505,7 +505,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn get_kicad_length(&self, cadstar_length: i64) -> i32 {
-        (cadstar_length * self.a.kicad_unit_multiplier as i64) as i32
+        (cadstar_length * i64::from(self.a.kicad_unit_multiplier)) as i32
     }
 
     pub(super) fn get_angle_tenth_degree(&self, cadstar_angle: i64) -> f64 {
@@ -520,7 +520,7 @@ impl CadstarPcbArchiveLoader {
         if self.a.header.format.version > 8 {
             EdaAngle(cadstar_angle as f64 / 1000.0)
         } else {
-            EdaAngle(cadstar_angle as i32 as f64 / 10.0)
+            EdaAngle(f64::from(cadstar_angle as i32) / 10.0)
         }
     }
 
@@ -624,14 +624,14 @@ impl CadstarPcbArchiveLoader {
                 self.warning(format!(
                     "The CADSTAR Hatching code '{}' has different line widths for each hatch. KiCad only supports one width for the hatching. The imported hatching uses the width defined in the first hatch definition, i.e. {:.2} mm.",
                     hcode.name,
-                    self.get_kicad_length(h0.line_width) as f64 / 1e6
+                    f64::from(self.get_kicad_length(h0.line_width)) / 1e6
                 ));
             }
             if h0.step != h1.step {
                 self.warning(format!(
                     "The CADSTAR Hatching code '{}' has different step sizes for each hatch. KiCad only supports one step size for the hatching. The imported hatching uses the step size defined in the first hatching definition, i.e. {:.2} mm.",
                     hcode.name,
-                    self.get_kicad_length(h0.step) as f64 / 1e6
+                    f64::from(self.get_kicad_length(h0.step)) / 1e6
                 ));
             }
             if (h0.orient_angle - h1.orient_angle).abs() != 90000 {
@@ -647,7 +647,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn get_kicad_copper_layer_id(&self, layer_num: i64) -> PcbLayerId {
-        if layer_num == self.num_copper_layers as i64 {
+        if layer_num == i64::from(self.num_copper_layers) {
             return B_CU;
         }
         match layer_num {

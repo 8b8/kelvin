@@ -116,7 +116,7 @@ impl<'a> Builder<'a> {
         }
         let db = self.db;
         let Some(block) = db.object_by_key(key) else {
-            self.warn(&format!("Could not find expected block with key {:#010x} and type {:#04x}", key, block_type));
+            self.warn(&format!("Could not find expected block with key {key:#010x} and type {block_type:#04x}"));
             return None;
         };
         if block.block_type != block_type {

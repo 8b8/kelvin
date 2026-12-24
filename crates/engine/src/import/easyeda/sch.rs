@@ -218,7 +218,7 @@ pub fn new_sub_sheet(title: &str, file_name: &str, page_number: usize) -> Sheet 
     let delta = position - sheet.position;
     sheet.position = position;
     for field in &mut sheet.fields {
-        field.text.pos = field.text.pos + delta;
+        field.text.pos += delta;
         match field.id {
             FieldId::SheetName => field.set_text(title),
             FieldId::SheetFilename => field.set_text(file_name),

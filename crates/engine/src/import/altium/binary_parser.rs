@@ -278,7 +278,7 @@ impl AltiumBinaryParser {
     }
 
     pub fn read_kicad_unit(&mut self) -> i32 {
-        convert_to_kicad_unit(self.read_i32() as f64)
+        convert_to_kicad_unit(f64::from(self.read_i32()))
     }
 
     pub fn read_kicad_unit_x(&mut self) -> i32 {

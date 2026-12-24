@@ -97,7 +97,7 @@ impl AltiumPcb<'_> {
         let mut primitive_index = 0;
         while parser.get_remaining_bytes() >= 4 {
             let record_type = parser.peek_u8();
-            match record_type as i32 {
+            match i32::from(record_type) {
                 record::ARC => {
                     let arc = AArc6::read(&mut parser)?;
                     self.note_layer(&mut drawn_copper, arc.layer);
@@ -244,7 +244,7 @@ fn fold_region_pads(footprint: &mut Footprint) {
                 continue;
             }
             let delta = named_pad.pos - region_pad.pos;
-            let dist_sq = delta.x as i64 * delta.x as i64 + delta.y as i64 * delta.y as i64;
+            let dist_sq = i64::from(delta.x) * i64::from(delta.x) + i64::from(delta.y) * i64::from(delta.y);
             if dist_sq < best_dist_sq {
                 best_dist_sq = dist_sq;
                 best_named = Some(named_index);

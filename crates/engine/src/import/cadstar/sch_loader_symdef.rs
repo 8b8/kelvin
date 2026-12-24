@@ -199,7 +199,7 @@ impl CadstarSchArchiveLoader {
         let Some(text_code) = self.a.assignments.codedefs.base.text_codes.get(text_code_id) else {
             return;
         };
-        let text_height = ki_round(self.get_kicad_length(text_code.height) as f64 * TXT_HEIGHT_RATIO);
+        let text_height = ki_round(f64::from(self.get_kicad_length(text_code.height)) * TXT_HEIGHT_RATIO);
         let mut text_width = self.get_kicad_length(text_code.width);
         if text_width == 0 {
             text_width = self.get_kicad_length(2 * text_code.height / 3);
@@ -321,7 +321,7 @@ fn fix_text_position_no_alignment(text: &mut EdaText) {
     if text.text.ends_with('\n') {
         num_extra_lines -= 1;
     }
-    text.pos = text.pos + position_offset * num_extra_lines;
+    text.pos += position_offset * num_extra_lines;
 }
 
 pub(super) fn spin_style_of(orientation: EdaAngle) -> SpinStyle {

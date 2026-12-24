@@ -54,7 +54,7 @@ pub struct Line {
     pub placed: Vec<Placed>,
 }
 
-fn shown<'a>(all: &'a [Part]) -> Vec<&'a Part> {
+fn shown(all: &[Part]) -> Vec<&Part> {
     all.iter().filter(|part| part.has_pads || !part.excluded_from_bom).collect()
 }
 

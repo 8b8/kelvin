@@ -136,7 +136,7 @@ pub(super) fn set_zone_layer(zone: &mut Zone, layer: PcbLayerId) {
 
 impl PcbIoPads<'_> {
     pub(super) fn scale_size(&self, val: f64) -> i32 {
-        self.unit_converter.to_nanometers_size(val).clamp(i32::MIN as i64, i32::MAX as i64) as i32
+        self.unit_converter.to_nanometers_size(val).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
     }
 
     pub(super) fn decal_unit_scale(&self, units: &str) -> f64 {
@@ -156,7 +156,7 @@ impl PcbIoPads<'_> {
         let origin_nm = (origin * self.scale_factor).round() as i64;
         let val_nm = (val * self.scale_factor).round() as i64;
         let result = if is_x { val_nm - origin_nm } else { origin_nm - val_nm };
-        result.clamp(i32::MIN as i64, i32::MAX as i64) as i32
+        result.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
     }
 
     pub(super) fn get_mapped_layer(&self, pads_layer: i32) -> PcbLayerId {
@@ -197,8 +197,8 @@ impl PcbIoPads<'_> {
             const NUM_SEGS: i32 = 36;
 
             for i in 0..NUM_SEGS {
-                let angle = 2.0 * std::f64::consts::PI * i as f64 / NUM_SEGS as f64;
-                chain.append_xy(center.x + ki_round(radius as f64 * angle.cos()), center.y + ki_round(radius as f64 * angle.sin()));
+                let angle = 2.0 * std::f64::consts::PI * f64::from(i) / f64::from(NUM_SEGS);
+                chain.append_xy(center.x + ki_round(f64::from(radius) * angle.cos()), center.y + ki_round(f64::from(radius) * angle.sin()));
             }
 
             return;
@@ -286,9 +286,8 @@ impl PcbIoPads<'_> {
         };
 
         for pads_info in &pads_layer_infos {
-            let layer_type;
 
-            if pads_info.layer_type != pads::PadsLayerFunction::Unknown && pads_info.layer_type != pads::PadsLayerFunction::Unassigned {
+            let layer_type = if pads_info.layer_type != pads::PadsLayerFunction::Unknown && pads_info.layer_type != pads::PadsLayerFunction::Unassigned {
                 let mut converted = convert_layer_type(pads_info.layer_type);
 
                 let lower_name = pads_info.name.to_ascii_lowercase();
@@ -309,10 +308,10 @@ impl PcbIoPads<'_> {
                         converted = PadsLayerType::CopperBottom;
                     }
                 }
-                layer_type = converted;
+                converted
             } else {
-                layer_type = self.layer_mapper.get_layer_type(pads_info.number);
-            }
+                self.layer_mapper.get_layer_type(pads_info.number)
+            };
 
             self.layer_infos.push(PadsLayerInfo { pads_layer_num: pads_info.number, name: pads_info.name.clone(), layer_type });
         }
@@ -485,8 +484,8 @@ impl PcbIoPads<'_> {
             text.base.text = convert_text(&pads_text.content);
 
             let scaled_size = self.scale_size(pads_text.height);
-            let char_height = (scaled_size as f64 * PADS_PCB_TEXT_HEIGHT_SCALE) as i32;
-            let char_width = (scaled_size as f64 * PADS_PCB_TEXT_WIDTH_SCALE) as i32;
+            let char_height = (f64::from(scaled_size) * PADS_PCB_TEXT_HEIGHT_SCALE) as i32;
+            let char_width = (f64::from(scaled_size) * PADS_PCB_TEXT_WIDTH_SCALE) as i32;
             text.base.set_text_size(V2 { x: char_width, y: char_height });
 
             if pads_text.width > 0.0 {
@@ -607,8 +606,8 @@ impl PcbIoPads<'_> {
 
             if dim.text_height > 0.0 {
                 let scaled_size = self.scale_size(dim.text_height);
-                let char_height = (scaled_size as f64 * PADS_PCB_TEXT_HEIGHT_SCALE) as i32;
-                let char_width = (scaled_size as f64 * PADS_PCB_TEXT_WIDTH_SCALE) as i32;
+                let char_height = (f64::from(scaled_size) * PADS_PCB_TEXT_HEIGHT_SCALE) as i32;
+                let char_width = (f64::from(scaled_size) * PADS_PCB_TEXT_WIDTH_SCALE) as i32;
                 dimension.text.base.set_text_size(V2 { x: char_width, y: char_height });
 
                 if dim.text_width > 0.0 {

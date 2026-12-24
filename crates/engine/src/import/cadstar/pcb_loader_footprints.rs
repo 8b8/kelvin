@@ -67,7 +67,7 @@ fn mirror_chain_y(chain: &mut LineChain, centre_y: i32) {
 }
 
 fn flip_zone(board: &Board, zone: &mut Zone, centre: V2) {
-    for chain in zone.outline.iter_mut() {
+    for chain in &mut zone.outline {
         mirror_chain_y(chain, centre.y);
     }
     let fills = std::mem::take(&mut zone.fills);
@@ -377,7 +377,7 @@ impl CadstarPcbArchiveLoader {
         }
         let mut pad_offset = V2::ZERO;
         let mut drill_offset = V2::ZERO;
-        let cs_shape = cs_padcode.shape.clone();
+        let cs_shape = cs_padcode.shape;
         let size = self.get_kicad_length(cs_shape.size);
         let long_size = self.get_kicad_length(cs_shape.size + cs_shape.left_length + cs_shape.right_length);
         let length_offset = self.get_kicad_length(cs_shape.left_length / 2 - cs_shape.right_length / 2);
@@ -397,7 +397,7 @@ impl CadstarPcbArchiveLoader {
                     pad_offset.x = length_offset;
                 }
                 PadShapeType::Diamond => {
-                    let size_of_square = (size as f64 * 2.0_f64.sqrt()) as i32;
+                    let size_of_square = (f64::from(size) * 2.0_f64.sqrt()) as i32;
                     props.shape = PadShape::Rectangle;
                     props.chamfered_rect_ratio = 0.5;
                     props.size = V2::new(size_of_square, size_of_square);
@@ -424,7 +424,7 @@ impl CadstarPcbArchiveLoader {
                     let radius = self.get_kicad_length(cs_shape.internal_feature);
                     let min_r = props.size.x.min(props.size.y);
                     if min_r > 0 {
-                        props.round_rect_radius_ratio = radius as f64 / min_r as f64;
+                        props.round_rect_radius_ratio = f64::from(radius) / f64::from(min_r);
                     }
                     props.size = V2::new(long_size, size);
                     pad_offset.x = length_offset;
@@ -499,7 +499,7 @@ impl CadstarPcbArchiveLoader {
         pad.set_orientation(pad_orientation + self.get_angle(cs_padcode.slot_orientation));
         if !self.padcodes_tested.contains(&cs_padcode.id) && !error_msg.is_empty() {
             self.error(format!("The CADSTAR pad definition '{}' has import errors: {error_msg}", cs_padcode.name));
-            self.padcodes_tested.insert(cs_padcode.id.clone());
+            self.padcodes_tested.insert(cs_padcode.id);
         }
         pad
     }
@@ -536,7 +536,7 @@ impl CadstarPcbArchiveLoader {
                         cs_pad.pad_code_id = pad_ex.pad_code.clone();
                     }
                     if pad_ex.override_exits {
-                        cs_pad.exits = pad_ex.exits.clone();
+                        cs_pad.exits = pad_ex.exits;
                     }
                     if pad_ex.override_orientation {
                         cs_pad.orient_angle = pad_ex.orient_angle;
@@ -653,7 +653,7 @@ fn add_primitive_poly(pad: &mut Pad, poly: &ShapePolySet) {
         let mut item = Shape::new(ShapeType::Poly);
         item.base.fill = FillType::FilledShape;
         let outline = poly_no_hole.coutline(ii);
-        let points: Vec<V2> = (0..outline.point_count()).map(|i| outline.cpoint(i as i32)).collect();
+        let points: Vec<V2> = (0..outline.point_count()).map(|i| outline.cpoint(i)).collect();
         let mut chain = LineChain::default();
         for point in points {
             chain.append(point);

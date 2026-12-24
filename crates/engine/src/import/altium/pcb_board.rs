@@ -79,7 +79,7 @@ fn rotate_point_f64(x: &mut f64, y: &mut f64, angle: EdaAngle) {
 }
 
 fn iu_to_mm(value: i32) -> f64 {
-    value as f64 / 1e6
+    f64::from(value) / 1e6
 }
 
 fn is_layer_name_courtyard(name: &str) -> bool {
@@ -168,7 +168,7 @@ impl AltiumPcb<'_> {
             layerid = elem.stackup[layerid - 1].next_id;
             layercount += 1;
         }
-        let kicad_layercount = if layercount % 2 == 0 { layercount } else { layercount + 1 };
+        let kicad_layercount = if layercount.is_multiple_of(2) { layercount } else { layercount + 1 };
         self.set_copper_layer_count(kicad_layercount as i32);
 
         let mut stackup = crate::pcb::board_stackup::build_default_stackup_list(self.board);
@@ -430,14 +430,14 @@ impl AltiumPcb<'_> {
             if line_chain.is_arc_start(i as usize) {
                 let arc = line_chain.arc(line_chain.arc_index(i as usize) as usize);
                 let mut shape = Shape::new(ShapeType::Arc);
-                shape.base.stroke = stroke.clone();
+                shape.base.stroke = stroke;
                 shape.set_layer(EDGE_CUTS);
                 shape.base.set_arc_geometry(arc.p0(), arc.arc_mid(), arc.p1());
                 self.board.drawings.push(Drawing::Shape(shape));
             } else {
                 let seg = line_chain.segment(i);
                 let mut shape = Shape::new(ShapeType::Segment);
-                shape.base.stroke = stroke.clone();
+                shape.base.stroke = stroke;
                 shape.set_layer(EDGE_CUTS);
                 shape.base.start = seg.a;
                 shape.base.end = seg.b;
@@ -599,8 +599,8 @@ impl AltiumPcb<'_> {
             let filename = Self::helper_embed_model(footprint, &model_data.modelname, &model_data.data);
             let fp_position = footprint.pos;
             let mut offset = [
-                iu_to_mm(ki_round(elem.model_position[0] - fp_position.x as f64)),
-                -iu_to_mm(ki_round(elem.model_position[1] - fp_position.y as f64)),
+                iu_to_mm(ki_round(elem.model_position[0] - f64::from(fp_position.x))),
+                -iu_to_mm(ki_round(elem.model_position[1] - f64::from(fp_position.y))),
                 iu_to_mm(ki_round(elem.model_position[2])),
             ];
             let mut orientation = footprint.orient;

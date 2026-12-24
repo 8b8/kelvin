@@ -243,7 +243,7 @@ impl LtspiceSchematic {
         let mut root = Some(root);
         for element_name in &unique_asc_name_keys {
             let file = project_dir.join(self.get_schematic_file_name(element_name));
-            let screen = if *element_name == root_element_name { root.take().unwrap_or_else(Screen::new) } else { Screen::new() };
+            let screen = if *element_name == root_element_name { root.take().unwrap_or_default() } else { Screen::new() };
             screen_by_key.insert(element_name.clone(), screens.len());
             screens.push(LoadedScreen { file, screen: screen.into() });
         }

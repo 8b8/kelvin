@@ -432,8 +432,8 @@ impl Session {
                 "DL_COMPONENT" | "PLACE_COMPONENT" => receive_component(job, params, &payload, place, max_bytes),
                 "DL_SYMBOL" => receive_symbol(job, params, &payload, &[]),
                 "DL_FOOTPRINT" => receive_footprint(job, params, &payload).map(|_| None),
-                "DL_3DMODEL" => receive_3d_model(job, params, &payload).map(|_| None),
-                _ => receive_spice_model(job, params, &payload).map(|_| None),
+                "DL_3DMODEL" => receive_3d_model(job, params, &payload).map(|()| None),
+                _ => receive_spice_model(job, params, &payload).map(|()| None),
             }
         };
         match result {

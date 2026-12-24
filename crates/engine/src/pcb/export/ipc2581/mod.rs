@@ -118,7 +118,7 @@ fn acceptable_in_version_b(c: char) -> bool {
     c.is_ascii_alphanumeric() || "_\\-.+><".contains(c)
 }
 
-impl<'a> Ipc2581Writer<'a> {
+impl Ipc2581Writer<'_> {
     fn sanitize_id(&self, text: &str) -> String {
         if self.version == 'C' {
             return text.replace(':', "_");
@@ -182,8 +182,8 @@ impl<'a> Ipc2581Writer<'a> {
 
     fn add_xy(&mut self, node: NodeId, point: V2, names: Option<(&str, &str)>) {
         let (x_name, y_name) = names.unwrap_or(("x", "y"));
-        let x = self.float_val(self.scale * point.x as f64);
-        let y = self.float_val(-self.scale * point.y as f64);
+        let x = self.float_val(self.scale * f64::from(point.x));
+        let y = self.float_val(-self.scale * f64::from(point.y));
         self.add_attribute(node, x_name, &x);
         self.add_attribute(node, y_name, &y);
     }

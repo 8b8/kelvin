@@ -159,13 +159,13 @@ impl CadstarPcbArchiveLoader {
                         let height_vector = crossbar_start - dimension.start;
                         let height = if orthogonal {
                             if horizontal {
-                                height_vector.y as f64
+                                f64::from(height_vector.y)
                             } else {
-                                height_vector.x as f64
+                                f64::from(height_vector.x)
                             }
                         } else {
-                            let angle = EdaAngle::from_vector(crossbar_vector.x as f64, crossbar_vector.y as f64) + ANGLE_90;
-                            height_vector.x as f64 * angle.cos() + height_vector.y as f64 * angle.sin()
+                            let angle = EdaAngle::from_vector(f64::from(crossbar_vector.x), f64::from(crossbar_vector.y)) + ANGLE_90;
+                            f64::from(height_vector.x) * angle.cos() + f64::from(height_vector.y) * angle.sin()
                         };
                         match &mut dimension.kind {
                             DimensionKind::Aligned { height: h, extension_height } | DimensionKind::Orthogonal { height: h, extension_height, .. } => {
@@ -210,7 +210,7 @@ impl CadstarPcbArchiveLoader {
                         let length = cs_dim.line.leader_line_length as f64;
                         let end_offset = V2::new((length * ang_rad.cos() * orient_x) as i32, (length * ang_rad.sin() * orient_y) as i32);
                         let end_point = end.v2() + end_offset;
-                        let txt_point = V2::new((end_point.x as f64 + cs_dim.line.leader_line_extension_length as f64 * orient_x) as i32, end_point.y);
+                        let txt_point = V2::new((f64::from(end_point.x) + cs_dim.line.leader_line_extension_length as f64 * orient_x) as i32, end_point.y);
                         leader_dim.end = self.get_kicad_point(end_point);
                         leader_dim.text.base.pos = self.get_kicad_point(txt_point);
                         leader_dim.override_text = Some(parse_text_fields(&cs_dim.text.text, &mut self.a.context));
@@ -380,7 +380,7 @@ impl CadstarPcbArchiveLoader {
             }
             let mut min_island_area: i64 = -1;
             if pouring.min_disjoint_copper != super::archive::UNDEFINED_VALUE {
-                let l = self.get_kicad_length(pouring.min_disjoint_copper) as i64;
+                let l = i64::from(self.get_kicad_length(pouring.min_disjoint_copper));
                 min_island_area = l * l;
                 zone.island_removal_mode = IslandRemovalMode::Area;
             } else {
@@ -407,8 +407,8 @@ impl CadstarPcbArchiveLoader {
                 if spoke_width < min_thickness {
                     self.warning(format!(
                         "The CADSTAR template '{name}' has thermal reliefs in the original design but the spoke width ({:.2} mm) is thinner than the minimum thickness of the zone ({:.2} mm). KiCad requires the minimum thickness of the zone to be preserved. Therefore the minimum thickness has been applied as the new spoke width and will be applied next time the zones are filled.",
-                        self.get_kicad_length(spoke_width as i64) as f64 / 1e6,
-                        self.get_kicad_length(min_thickness as i64) as f64 / 1e6
+                        self.get_kicad_length(i64::from(spoke_width)) as f64 / 1e6,
+                        self.get_kicad_length(i64::from(min_thickness)) as f64 / 1e6
                     ));
                     spoke_width = min_thickness;
                 }

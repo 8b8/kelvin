@@ -554,7 +554,7 @@ pub fn fill_footprint_model_info(footprint: &mut Footprint, model_uuid: &str, mo
 }
 
 fn get_def<'a>(map: &'a std::collections::BTreeMap<String, String>, key: &str, default: &'a str) -> &'a str {
-    map.get(key).map(String::as_str).unwrap_or(default)
+    map.get(key).map_or(default, String::as_str)
 }
 
 pub fn fill_shapes(poly_data_list: &Value, layer: PcbLayerId, in_fill: bool) -> Result<(Vec<Shape>, Option<Group>), IoError> {

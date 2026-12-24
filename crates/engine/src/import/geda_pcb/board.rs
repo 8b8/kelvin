@@ -181,7 +181,7 @@ pub(super) fn element_pad(board: &Board, parameters: &[String], conv_unit: f64, 
     pad.set_orientation(EdaAngle::from_radians(-angle));
     let mut pad_pos = V2::new(x1.wrapping_add(x2) / 2, y1.wrapping_add(y2) / 2);
     pad.padstack.set_size(V2::new(delta.euclidean_norm().wrapping_add(width), width), F_CU);
-    pad_pos = pad_pos + footprint.pos;
+    pad_pos += footprint.pos;
     pad.pos = pad_pos;
     if !test_flags(&parameters[count - 2], 0x0100, "square") {
         let size = pad.padstack.copper_layer(F_CU).shape.size;
@@ -203,18 +203,17 @@ pub(super) fn element_pin(board: &Board, parameters: &[String], conv_unit: f64, 
     let mut pad_pos = V2::new(parse_int(&parameters[2], conv_unit)?, parse_int(&parameters[3], conv_unit)?);
     let pad_size = parse_int(&parameters[4], conv_unit)?;
     pad.padstack.set_size(V2::new(pad_size, pad_size), F_CU);
-    let drill_size;
-    if count == 12 {
+    let drill_size = if count == 12 {
         let clearance = parse_int(&parameters[5], conv_unit)?;
         pad.padstack.copper_layer_mut(F_CU).clearance = Some(clearance / 2);
         let mask_margin = parse_int(&parameters[6], conv_unit)?;
         set_local_solder_mask_margin(&mut pad, mask_margin.wrapping_sub(pad_size) / 2);
-        drill_size = parse_int(&parameters[7], conv_unit)?;
+        parse_int(&parameters[7], conv_unit)?
     } else {
-        drill_size = parse_int(&parameters[5], conv_unit)?;
-    }
+        parse_int(&parameters[5], conv_unit)?
+    };
     pad.padstack.drill.size = V2::new(drill_size, drill_size);
-    pad_pos = pad_pos + footprint.pos;
+    pad_pos += footprint.pos;
     pad.pos = pad_pos;
     let props = &mut pad.padstack.copper_layer_mut(F_CU).shape;
     if props.shape == PadShape::Circle && props.size.x != props.size.y {

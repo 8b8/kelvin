@@ -173,7 +173,7 @@ fn best_in_family(database: &fontdb::Database, family: &str, bold: bool, italic:
             continue;
         }
         for style in face_styles(database, face) {
-            let style_score = if pattern_styles.is_empty() || style.names.iter().any(|name| pattern_styles.contains(&normalised(name).as_str())) { 0 } else { 1 };
+            let style_score = u32::from(!(pattern_styles.is_empty() || style.names.iter().any(|name| pattern_styles.contains(&normalised(name).as_str()))));
             let score = (style_score, (slant(face.style) - 0).abs(), (fc_weight(style.weight) - 80).abs());
             if best.as_ref().is_none_or(|current| score < current.score) {
                 best = Some(Candidate { id: face.id, style, score });

@@ -161,7 +161,7 @@ impl CadstarSchArchiveLoader {
                 if delta.x == delta.y || (delta.x < 0 && delta.x == -delta.y) || (delta.x > 0 && delta.x == 1 - delta.y) {
                     direction = V2::new(-direction.y, direction.x);
                 }
-                delta = delta + direction;
+                delta += direction;
                 pin.position = sym_center + delta * spacing;
                 pin.length = 0;
                 pin.shape = PinShape::Line;
@@ -187,7 +187,7 @@ impl CadstarSchArchiveLoader {
     }
 
     pub(super) fn get_kicad_length(&self, cadstar_length: i64) -> i32 {
-        let divider = self.a.kicad_unit_divider as i64;
+        let divider = i64::from(self.a.kicad_unit_divider);
         let absmod = (cadstar_length % divider).abs();
         let offset = if absmod >= divider / 2 { cadstar_length.signum() } else { 0 };
         (cadstar_length / divider + offset) as i32
@@ -212,8 +212,8 @@ impl CadstarSchArchiveLoader {
 
     pub(super) fn get_kicad_library_point(&self, cadstar_point: V2, cadstar_centre: V2) -> V2 {
         V2::new(
-            self.get_kicad_length(cadstar_point.x as i64 - cadstar_centre.x as i64),
-            -self.get_kicad_length(cadstar_point.y as i64 - cadstar_centre.y as i64),
+            self.get_kicad_length(i64::from(cadstar_point.x) - i64::from(cadstar_centre.x)),
+            -self.get_kicad_length(i64::from(cadstar_point.y) - i64::from(cadstar_centre.y)),
         )
     }
 
@@ -241,7 +241,7 @@ impl CadstarSchArchiveLoader {
     }
 
     pub(super) fn get_text_height_from_text_code(&self, text_code_id: &str) -> i32 {
-        ki_round(self.get_kicad_length(self.get_text_code(text_code_id).height) as f64 * TXT_HEIGHT_RATIO)
+        ki_round(f64::from(self.get_kicad_length(self.get_text_code(text_code_id).height)) * TXT_HEIGHT_RATIO)
     }
 
     pub(super) fn get_attribute_name(&self, attribute_id: &str) -> String {

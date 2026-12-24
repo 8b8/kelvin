@@ -241,7 +241,7 @@ mod manager {
             let mut native = 0i32;
             let mut message = Text::zeroed(1024);
             let mut length = 0i16;
-            let code = unsafe { SQLGetDiagRecW(handle_type, handle, record, state.as_mut_ptr(), &mut native, message.as_mut_ptr(), message.characters() as i16, &mut length) };
+            let code = unsafe { SQLGetDiagRecW(handle_type, handle, record, state.as_mut_ptr(), &raw mut native, message.as_mut_ptr(), message.characters() as i16, &raw mut length) };
             if !succeeded(code) {
                 break;
             }
@@ -267,7 +267,7 @@ mod manager {
     impl Statement {
         fn new(dbc: Handle) -> Result<Statement, String> {
             let mut handle = null_mut();
-            check(unsafe { SQLAllocHandle(SQL_HANDLE_STMT, dbc, &mut handle) }, SQL_HANDLE_DBC, dbc)?;
+            check(unsafe { SQLAllocHandle(SQL_HANDLE_STMT, dbc, &raw mut handle) }, SQL_HANDLE_DBC, dbc)?;
             Ok(Statement { handle })
         }
 
@@ -286,12 +286,12 @@ mod manager {
 
         fn columns(&self) -> Result<Vec<(String, i16)>, String> {
             let mut count = 0i16;
-            self.checked(unsafe { SQLNumResultCols(self.handle, &mut count) })?;
+            self.checked(unsafe { SQLNumResultCols(self.handle, &raw mut count) })?;
             let mut columns = Vec::new();
             for column in 1..=count.max(0) as u16 {
                 let mut name = Text::zeroed(256);
                 let (mut length, mut data_type, mut size, mut decimals, mut nullable) = (0i16, 0i16, 0usize, 0i16, 0i16);
-                self.checked(unsafe { SQLDescribeColW(self.handle, column, name.as_mut_ptr(), name.characters() as i16, &mut length, &mut data_type, &mut size, &mut decimals, &mut nullable) })?;
+                self.checked(unsafe { SQLDescribeColW(self.handle, column, name.as_mut_ptr(), name.characters() as i16, &raw mut length, &raw mut data_type, &raw mut size, &raw mut decimals, &raw mut nullable) })?;
                 columns.push((decode(&name.bytes((length.max(0) as usize).min(name.characters() - 1)), unit()), data_type));
             }
             Ok(columns)
@@ -302,7 +302,7 @@ mod manager {
             loop {
                 let mut buffer = Text::zeroed(2048);
                 let mut indicator = 0isize;
-                let code = unsafe { SQLGetData(self.handle, column, SQL_C_WCHAR, buffer.as_mut_ptr().cast(), (buffer.characters() * unit()) as isize, &mut indicator) };
+                let code = unsafe { SQLGetData(self.handle, column, SQL_C_WCHAR, buffer.as_mut_ptr().cast(), (buffer.characters() * unit()) as isize, &raw mut indicator) };
                 if code == SQL_NO_DATA {
                     break;
                 }
@@ -323,14 +323,14 @@ mod manager {
         fn double(&self, column: u16) -> Result<Option<f64>, String> {
             let mut value = 0f64;
             let mut indicator = 0isize;
-            self.checked(unsafe { SQLGetData(self.handle, column, SQL_C_DOUBLE, (&mut value as *mut f64).cast(), 8, &mut indicator) })?;
+            self.checked(unsafe { SQLGetData(self.handle, column, SQL_C_DOUBLE, (&raw mut value).cast(), 8, &raw mut indicator) })?;
             Ok((indicator != SQL_NULL_DATA).then_some(value))
         }
 
         fn integer(&self, column: u16) -> Result<i32, String> {
             let mut value = 0i32;
             let mut indicator = 0isize;
-            self.checked(unsafe { SQLGetData(self.handle, column, SQL_C_LONG, (&mut value as *mut i32).cast(), 4, &mut indicator) })?;
+            self.checked(unsafe { SQLGetData(self.handle, column, SQL_C_LONG, (&raw mut value).cast(), 4, &raw mut indicator) })?;
             Ok(value)
         }
 
@@ -383,7 +383,7 @@ mod manager {
             manager()?;
             let _lock = locked();
             let mut env = null_mut();
-            let code = unsafe { SQLAllocHandle(SQL_HANDLE_ENV, null_mut(), &mut env) };
+            let code = unsafe { SQLAllocHandle(SQL_HANDLE_ENV, null_mut(), &raw mut env) };
             if !succeeded(code) {
                 return Err("The ODBC manager did not allocate an environment".to_string());
             }
@@ -392,7 +392,7 @@ mod manager {
                 return Err(message);
             }
             let mut dbc = null_mut();
-            if let Err(message) = check(unsafe { SQLAllocHandle(SQL_HANDLE_DBC, env, &mut dbc) }, SQL_HANDLE_ENV, env) {
+            if let Err(message) = check(unsafe { SQLAllocHandle(SQL_HANDLE_DBC, env, &raw mut dbc) }, SQL_HANDLE_ENV, env) {
                 unsafe { SQLFreeHandle(SQL_HANDLE_ENV, env) };
                 return Err(message);
             }
@@ -406,7 +406,7 @@ mod manager {
                 let text = wide(connection_string);
                 let mut output = Text::zeroed(1024);
                 let mut length = 0i16;
-                unsafe { SQLDriverConnectW(dbc, null_mut(), text.as_ptr(), SQL_NTS, output.as_mut_ptr(), output.characters() as i16, &mut length, SQL_DRIVER_NOPROMPT) }
+                unsafe { SQLDriverConnectW(dbc, null_mut(), text.as_ptr(), SQL_NTS, output.as_mut_ptr(), output.characters() as i16, &raw mut length, SQL_DRIVER_NOPROMPT) }
             };
             if let Err(message) = check(code, SQL_HANDLE_DBC, dbc) {
                 unsafe {
@@ -455,7 +455,7 @@ mod manager {
         pub fn quote_char(&self) -> Option<char> {
             let mut buffer = Text::zeroed(16);
             let mut length = 0i16;
-            let code = unsafe { SQLGetInfoW(self.dbc, SQL_IDENTIFIER_QUOTE_CHAR, buffer.as_mut_ptr().cast(), (buffer.characters() * unit()) as i16, &mut length) };
+            let code = unsafe { SQLGetInfoW(self.dbc, SQL_IDENTIFIER_QUOTE_CHAR, buffer.as_mut_ptr().cast(), (buffer.characters() * unit()) as i16, &raw mut length) };
             if !succeeded(code) || length <= 0 {
                 return None;
             }
@@ -474,13 +474,13 @@ mod manager {
                     let mut bytes: Vec<u8> = if ascii { value.as_bytes().to_vec() } else { encode(value, unit()) };
                     let mut indicator = bytes.len() as isize;
                     let (mut described_type, mut described_size, mut described_scale, mut nullable) = (0i16, 0usize, 0i16, 0i16);
-                    let described = succeeded(unsafe { SQLDescribeParam(statement.handle, 1, &mut described_type, &mut described_size, &mut described_scale, &mut nullable) });
+                    let described = succeeded(unsafe { SQLDescribeParam(statement.handle, 1, &raw mut described_type, &raw mut described_size, &raw mut described_scale, &raw mut nullable) });
                     let (c_type, sql_type, size, scale) = match (ascii, described) {
                         (true, true) => (SQL_C_CHAR, described_type, described_size, described_scale),
                         (true, false) => (SQL_C_CHAR, SQL_VARCHAR, bytes.len().max(1), 0),
                         (false, _) => (SQL_C_WCHAR, SQL_WVARCHAR, 255 * unit(), 0),
                     };
-                    statement.checked(unsafe { SQLBindParameter(statement.handle, 1, SQL_PARAM_INPUT, c_type, sql_type, size, scale, bytes.as_mut_ptr().cast(), bytes.len() as isize, &mut indicator) })?;
+                    statement.checked(unsafe { SQLBindParameter(statement.handle, 1, SQL_PARAM_INPUT, c_type, sql_type, size, scale, bytes.as_mut_ptr().cast(), bytes.len() as isize, &raw mut indicator) })?;
                     statement.checked(unsafe { SQLExecute(statement.handle) })?;
                 }
             }

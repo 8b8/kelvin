@@ -42,8 +42,8 @@ pub(super) fn dpara(p0: DPoint, p1: DPoint, p2: DPoint) -> f64 {
 }
 
 pub(super) fn ddenom(p0: DPoint, p2: DPoint) -> f64 {
-    let ry = sign_f(p2.x - p0.x) as f64;
-    let rx = -(sign_f(p2.y - p0.y) as f64);
+    let ry = f64::from(sign_f(p2.x - p0.x));
+    let rx = -f64::from(sign_f(p2.y - p0.y));
     ry * (p2.x - p0.x) - rx * (p2.y - p0.y)
 }
 
@@ -73,13 +73,13 @@ fn pointslope(pp: &PrivPath, i: i32, j: i32) -> (DPoint, DPoint) {
     }
     let sums = &pp.sums;
     let (ju, iu, nu) = ((j + 1) as usize, i as usize, n as usize);
-    let rf = r as f64;
+    let rf = f64::from(r);
     let x = sums[ju].x - sums[iu].x + rf * sums[nu].x;
     let y = sums[ju].y - sums[iu].y + rf * sums[nu].y;
     let x2 = sums[ju].x2 - sums[iu].x2 + rf * sums[nu].x2;
     let xy = sums[ju].xy - sums[iu].xy + rf * sums[nu].xy;
     let y2 = sums[ju].y2 - sums[iu].y2 + rf * sums[nu].y2;
-    let k = (j + 1 - i + r * n) as f64;
+    let k = f64::from(j + 1 - i + r * n);
     let ctr = DPoint { x: x / k, y: y / k };
     let mut a = (x2 - x * x / k) / k;
     let b = (xy - x * y / k) / k;
@@ -131,8 +131,8 @@ fn calc_sums(pp: &mut PrivPath) {
     pp.y0 = pp.pt[0].1;
     pp.sums = vec![Sums::default(); n + 1];
     for i in 0..n {
-        let x = (pp.pt[i].0 - pp.x0) as f64;
-        let y = (pp.pt[i].1 - pp.y0) as f64;
+        let x = f64::from(pp.pt[i].0 - pp.x0);
+        let y = f64::from(pp.pt[i].1 - pp.y0);
         let prev = pp.sums[i];
         pp.sums[i + 1] = Sums { x: prev.x + x, y: prev.y + y, x2: prev.x2 + x * x, xy: prev.xy + x * y, y2: prev.y2 + y * y };
     }
@@ -140,7 +140,7 @@ fn calc_sums(pp: &mut PrivPath) {
 
 fn calc_lon(pp: &mut PrivPath) {
     let n = pp.pt.len() as i32;
-    let pt: Vec<(i64, i64)> = pp.pt.iter().map(|&(x, y)| (x as i64, y as i64)).collect();
+    let pt: Vec<(i64, i64)> = pp.pt.iter().map(|&(x, y)| (i64::from(x), i64::from(y))).collect();
     let nu = n as usize;
     let mut pivk = vec![0i32; nu];
     let mut nc = vec![0i32; nu];
@@ -241,20 +241,20 @@ fn penalty3(pp: &PrivPath, i: i32, j: i32) -> f64 {
         x2 = sums[ju].x2 - sums[iu].x2;
         xy = sums[ju].xy - sums[iu].xy;
         y2 = sums[ju].y2 - sums[iu].y2;
-        k = (j + 1 - i) as f64;
+        k = f64::from(j + 1 - i);
     } else {
         x = sums[ju].x - sums[iu].x + sums[nu].x;
         y = sums[ju].y - sums[iu].y + sums[nu].y;
         x2 = sums[ju].x2 - sums[iu].x2 + sums[nu].x2;
         xy = sums[ju].xy - sums[iu].xy + sums[nu].xy;
         y2 = sums[ju].y2 - sums[iu].y2 + sums[nu].y2;
-        k = (j + 1 - i + n) as f64;
+        k = f64::from(j + 1 - i + n);
     }
     let ju = j as usize;
-    let px = (pt[iu].0 + pt[ju].0) as f64 / 2.0 - pt[0].0 as f64;
-    let py = (pt[iu].1 + pt[ju].1) as f64 / 2.0 - pt[0].1 as f64;
-    let ey = (pt[ju].0 - pt[iu].0) as f64;
-    let ex = -((pt[ju].1 - pt[iu].1) as f64);
+    let px = f64::from(pt[iu].0 + pt[ju].0) / 2.0 - f64::from(pt[0].0);
+    let py = f64::from(pt[iu].1 + pt[ju].1) / 2.0 - f64::from(pt[0].1);
+    let ey = f64::from(pt[ju].0 - pt[iu].0);
+    let ex = -f64::from(pt[ju].1 - pt[iu].1);
     let a = (x2 - 2.0 * x * px) / k + px * px;
     let b = (xy - x * py - y * px) / k + px * py;
     let c = (y2 - 2.0 * y * py) / k + py * py;
@@ -360,7 +360,7 @@ fn adjust_vertices(pp: &mut PrivPath) {
         }
     }
     for i in 0..m {
-        let s = DPoint { x: (pp.pt[pp.po[i as usize] as usize].0 - x0) as f64, y: (pp.pt[pp.po[i as usize] as usize].1 - y0) as f64 };
+        let s = DPoint { x: f64::from(pp.pt[pp.po[i as usize] as usize].0 - x0), y: f64::from(pp.pt[pp.po[i as usize] as usize].1 - y0) };
         let j = mod_n(i - 1, m) as usize;
         let mut qq: QuadForm = [[0.0; 3]; 3];
         for l in 0..3 {
@@ -398,7 +398,7 @@ fn adjust_vertices(pp: &mut PrivPath) {
         let dx = (w.x - s.x).abs();
         let dy = (w.y - s.y).abs();
         if dx <= 0.5 && dy <= 0.5 {
-            pp.curve.vertex[i as usize] = DPoint { x: w.x + x0 as f64, y: w.y + y0 as f64 };
+            pp.curve.vertex[i as usize] = DPoint { x: w.x + f64::from(x0), y: w.y + f64::from(y0) };
             continue;
         }
         let mut min = quadform(&qq, s);
@@ -406,7 +406,7 @@ fn adjust_vertices(pp: &mut PrivPath) {
         let mut ymin = s.y;
         if qq[0][0] != 0.0 {
             for z in 0..2 {
-                w.y = s.y - 0.5 + z as f64;
+                w.y = s.y - 0.5 + f64::from(z);
                 w.x = -(qq[0][1] * w.y + qq[0][2]) / qq[0][0];
                 let dx = (w.x - s.x).abs();
                 let cand = quadform(&qq, w);
@@ -419,7 +419,7 @@ fn adjust_vertices(pp: &mut PrivPath) {
         }
         if qq[1][1] != 0.0 {
             for z in 0..2 {
-                w.x = s.x - 0.5 + z as f64;
+                w.x = s.x - 0.5 + f64::from(z);
                 w.y = -(qq[1][0] * w.x + qq[1][2]) / qq[1][1];
                 let dy = (w.y - s.y).abs();
                 let cand = quadform(&qq, w);
@@ -432,8 +432,8 @@ fn adjust_vertices(pp: &mut PrivPath) {
         }
         for l in 0..2 {
             for k in 0..2 {
-                w.x = s.x - 0.5 + l as f64;
-                w.y = s.y - 0.5 + k as f64;
+                w.x = s.x - 0.5 + f64::from(l);
+                w.y = s.y - 0.5 + f64::from(k);
                 let cand = quadform(&qq, w);
                 if cand < min {
                     min = cand;
@@ -442,7 +442,7 @@ fn adjust_vertices(pp: &mut PrivPath) {
                 }
             }
         }
-        pp.curve.vertex[i as usize] = DPoint { x: xmin + x0 as f64, y: ymin + y0 as f64 };
+        pp.curve.vertex[i as usize] = DPoint { x: xmin + f64::from(x0), y: ymin + f64::from(y0) };
     }
 }
 

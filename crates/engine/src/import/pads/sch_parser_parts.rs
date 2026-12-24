@@ -156,7 +156,7 @@ impl PadsSchParser {
                 iss.i32(&mut opc.rotation);
                 iss.i32(&mut opc.flags1);
                 iss.i32(&mut opc.flags2);
-                opc.position = Point { x: x as f64, y: y as f64 };
+                opc.position = Point { x: f64::from(x), y: f64::from(y) };
                 opc.source_sheet = self.current_sheet;
                 self.off_page_connectors.push(opc);
             }
@@ -177,7 +177,7 @@ impl PadsSchParser {
                 let (mut x, mut y) = (0, 0);
                 iss.i32(&mut x);
                 iss.i32(&mut y);
-                dot.position = Point { x: x as f64, y: y as f64 };
+                dot.position = Point { x: f64::from(x), y: f64::from(y) };
                 dot.sheet_number = self.current_sheet;
                 self.tied_dots.push(dot);
             }
@@ -504,13 +504,13 @@ fn parse_part_placement(lines: &[String], start_line: usize, part: &mut PartPlac
     part.reference = refdes.clone();
     part.part_type = part_type.clone();
     part.symbol_name = part_type;
-    part.position = Point { x: x as f64, y: y as f64 };
+    part.position = Point { x: f64::from(x), y: f64::from(y) };
     part.rotation = match angle_code {
         0 => 0.0,
         1 => 90.0,
         2 => 180.0,
         3 => 270.0,
-        other => other as f64,
+        other => f64::from(other),
     };
     part.mirror_flags = mirror_flag;
 
@@ -562,7 +562,7 @@ fn parse_part_placement(lines: &[String], start_line: usize, part: &mut PartPlac
     if let Some(sep_pos) = sep_pos && sep_pos + 1 < refdes.len() {
         let gate_letter = refdes.as_bytes()[sep_pos + 1];
         if gate_letter.is_ascii_alphabetic() && part.gate_index == 0 {
-            part.gate_index = gate_letter.to_ascii_uppercase() as i32 - b'A' as i32;
+            part.gate_index = i32::from(gate_letter.to_ascii_uppercase()) - i32::from(b'A');
             part.gate_number = part.gate_index + 1;
         }
     }
@@ -642,12 +642,12 @@ fn parse_part_fonts_and_attributes(lines: &[String], i: &mut usize, part: &mut P
         aiss.i32(&mut h);
         aiss.i32(&mut w);
         aiss.i32(&mut vis);
-        attr.position = Point { x: ax as f64, y: ay as f64 };
-        attr.rotation = angle as f64;
+        attr.position = Point { x: f64::from(ax), y: f64::from(ay) };
+        attr.rotation = f64::from(angle);
         attr.justification = disp;
         attr.height = h;
         attr.width = w;
-        attr.size = h as f64;
+        attr.size = f64::from(h);
         attr.visibility = vis;
         attr.visible = vis == 0;
         if let Some(name) = quoted_name(&aiss.rest()) {

@@ -137,7 +137,7 @@ fn bad(message: impl Into<String>) -> PartError {
 }
 
 fn number(value: f64) -> String {
-    let text = format!("{:.3}", value);
+    let text = format!("{value:.3}");
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
@@ -230,7 +230,7 @@ pub fn paste_windows(at: V2, size: [f64; 2]) -> Vec<Pad> {
     for x in offsets(cells[0], cell[0]) {
         for y in offsets(cells[1], cell[1]) {
             let mut made = pad("", (round_to(x, 0.001), round_to(y, 0.001)), window, PadShape::RoundRect, Lset::of(&[F_PASTE]));
-            made.pos = made.pos + at;
+            made.pos += at;
             windows.push(made);
         }
     }
@@ -356,10 +356,10 @@ fn per_side(pins: usize, pins_x: Option<usize>) -> Result<(usize, usize), PartEr
     }
     let nx = match pins_x {
         Some(nx) => nx,
-        None if pins % 4 == 0 => pins / 4,
+        None if pins.is_multiple_of(4) => pins / 4,
         None => return Err(bad("package.pins does not divide into four equal sides; set package.pins_x")),
     };
-    if nx == 0 || pins % 2 != 0 || nx >= pins / 2 {
+    if nx == 0 || !pins.is_multiple_of(2) || nx >= pins / 2 {
         return Err(bad("package.pins_x does not fit package.pins"));
     }
     Ok((nx, pins / 2 - nx))
@@ -688,8 +688,8 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let shift = point(centre.0, centre.1);
             for drawing in &mut footprint.drawings {
                 if let Drawing::Shape(shape) = drawing {
-                    shape.base.start = shape.base.start + shift;
-                    shape.base.end = shape.base.end + shift;
+                    shape.base.start += shift;
+                    shape.base.end += shift;
                 }
             }
             dot(footprint, ((centre.0 - x).min(-w / 2.0) - 0.35, 0.0), 0.12);

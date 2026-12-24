@@ -137,7 +137,7 @@ fn read_into(tree: &List, unfinished: Option<&List>, syntax: Option<sexpr::Parse
             "arc" | "circle" | "rectangle" | "bezier" => screen.items.push(SchItem::Shape(s.parse_sch_shape(item)?)),
             "rule_area" => screen.items.push(SchItem::RuleArea(s.parse_rule_area(item)?)),
             "netclass_flag" | "text" | "label" | "global_label" | "hierarchical_label" | "directive_label" => {
-                screen.items.push(s.parse_sch_text(item)?)
+                screen.items.push(s.parse_sch_text(item)?);
             }
             "text_box" => screen.items.push(SchItem::TextBox(s.parse_text_box(item, false)?)),
             "table" => screen.items.push(SchItem::Table(s.parse_table(item)?)),
@@ -194,7 +194,7 @@ pub fn update_local_lib_symbol_links(screen: &mut Screen) {
 
 pub fn fixup_embedded_data(screen: &mut Screen, schematic_files: &crate::pcb::embedded::EmbeddedFiles) {
     for symbol in screen.lib_symbols.values_mut() {
-        for (name, file) in symbol.embedded_files.iter_mut() {
+        for (name, file) in &mut symbol.embedded_files {
             if let Some(source) = schematic_files.get(name) {
                 file.compressed_encoded_data = source.compressed_encoded_data.clone();
                 file.data_hash = source.data_hash.clone();
@@ -370,7 +370,7 @@ impl SchReader {
                     let delta = position - symbol.position;
                     symbol.position = position;
                     for field in &mut symbol.fields {
-                        field.text.pos = field.text.pos + delta;
+                        field.text.pos += delta;
                     }
                     let transform = match f64_arg(child, 2)? as i32 {
                         0 => Transform::IDENTITY,

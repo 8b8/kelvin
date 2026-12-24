@@ -155,7 +155,7 @@ pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, 
 
     if is_single_sheet {
         let sheet_num = *sheet_numbers.iter().next().expect("one sheet number");
-        loader.screens[0].screen.page = page_info.clone();
+        loader.screens[0].screen.page = page_info;
         loader.contexts.insert(sheet_num, SheetContext { screen: 0, path: root_path.clone() });
     } else {
         let total_sheets = sheet_numbers.len() as i32;
@@ -182,7 +182,7 @@ pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, 
 
             let screen_index = loader.screens.len();
             let mut screen = Screen::new();
-            screen.page = page_info.clone();
+            screen.page = page_info;
             loader.screens.push(LoadedScreen { file: project_dir.join(&sheet_filename), screen: screen.into() });
             loader.sheet_screens.push(Vec::new());
             loader.screens[0].screen.items.push(SchItem::Sheet(sheet));

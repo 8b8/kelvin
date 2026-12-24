@@ -80,7 +80,7 @@ impl<'a> FileStream<'a> {
         };
         let text = self.data[self.pos..self.pos + length].to_vec();
         self.pos += length + 1;
-        if round_to_next_u32 && self.pos % 4 != 0 {
+        if round_to_next_u32 && !self.pos.is_multiple_of(4) {
             self.skip(4 - self.pos % 4)?;
         }
         Ok(text)
@@ -93,7 +93,7 @@ impl<'a> FileStream<'a> {
         let raw = &self.data[self.pos..self.pos + length];
         let text = raw.iter().position(|&byte| byte == 0).map_or(raw, |end| &raw[..end]).to_vec();
         self.pos += length;
-        if round_to_next_u32 && self.pos % 4 != 0 {
+        if round_to_next_u32 && !self.pos.is_multiple_of(4) {
             self.skip(4 - self.pos % 4)?;
         }
         Ok(text)

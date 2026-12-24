@@ -44,7 +44,7 @@ impl Fabmaster {
         let radius = scaled(&data.graphic_data7, scale);
         let width = scaled(&data.graphic_data8, scale);
         let clockwise = data.graphic_data9 != b"COUNTERCLOCKWISE";
-        let vector = |p: V2| EdaAngle::from_vector((p.x - center.x) as f64, (p.y - center.y) as f64);
+        let vector = |p: V2| EdaAngle::from_vector(f64::from(p.x - center.x), f64::from(p.y - center.y));
         let startangle = vector(start).normalized();
         let endangle = vector(end).normalized();
         let mut angle = endangle - startangle;
@@ -185,7 +185,7 @@ impl Fabmaster {
             (scaled(toks[2], scale), scaled(toks[3], scale), read_double(toks[4]) != 0.0, scaled(toks[7], scale))
         };
         let mut text = GraphicItem::new(GraphicShape::Text(GraphicText {
-            rotation: ki_round(read_double(&data.graphic_data3)) as f64,
+            rotation: f64::from(ki_round(read_double(&data.graphic_data3))),
             mirror: data.graphic_data4 == b"YES",
             orient,
             height,

@@ -351,7 +351,7 @@ pub(super) fn staged_version(root: &Path) -> Result<String, Fault> {
             return bad(format!("the app is {identifier}, not Kelvin"));
         }
     }
-    installed_version(root).or_else(|error| bad(error))
+    installed_version(root).or_else(bad)
 }
 
 #[cfg(any(target_os = "macos", test))]

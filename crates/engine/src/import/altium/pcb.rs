@@ -198,12 +198,12 @@ pub fn shape_line_chain_from_altium_vertices(vertices: &[AltiumVertice]) -> Shap
             angle.normalize();
             let start_radiant = vertex.startangle.to_radians();
             let end_radiant = vertex.endangle.to_radians();
-            let radius = vertex.radius as f64;
+            let radius = f64::from(vertex.radius);
             let arc_start_offset = V2 { x: ki_round(start_radiant.cos() * radius), y: ki_round(-start_radiant.sin() * radius) };
             let arc_end_offset = V2 { x: ki_round(end_radiant.cos() * radius), y: ki_round(-end_radiant.sin() * radius) };
             let arc_start = vertex.center + arc_start_offset;
             let arc_end = vertex.center + arc_end_offset;
-            let is_short = arc_start.distance(arc_end) < mm_to_iu(0.001) as f64 || angle.as_degrees() < 0.2;
+            let is_short = arc_start.distance(arc_end) < f64::from(mm_to_iu(0.001)) || angle.as_degrees() < 0.2;
             if arc_start.distance(vertex.position) < arc_end.distance(vertex.position) {
                 if !is_short {
                     line.append_arc(&GeomArc::from_center(vertex.center, arc_start, -angle, 0));
@@ -536,7 +536,7 @@ impl<'a> AltiumPcb<'a> {
                     let Some(mid) = arc.mid else { continue };
                     let center = calc_arc_center(arc.start, mid, arc.end);
                     if center == position {
-                        radius = ki_round((arc.start - center).euclidean_norm() as f64);
+                        radius = ki_round(f64::from((arc.start - center).euclidean_norm()));
                         break;
                     }
                 }
@@ -554,8 +554,8 @@ impl<'a> AltiumPcb<'a> {
 
     fn center_board(&mut self) {
         let bbox = board_edges_bbox(self.board);
-        let w = (IU_PER_MILS * self.board.page.width_mils) as i32 as i64;
-        let h = (IU_PER_MILS * self.board.page.height_mils) as i32 as i64;
+        let w = i64::from((IU_PER_MILS * self.board.page.width_mils) as i32);
+        let h = i64::from((IU_PER_MILS * self.board.page.height_mils) as i32);
         let desired_x = ((w - bbox.width()) / 2) as i32;
         let desired_y = ((h - bbox.height()) / 2) as i32;
         let delta = V2 { x: desired_x - bbox.x(), y: desired_y - bbox.y() };

@@ -685,8 +685,8 @@ pub(super) fn rollback(replaced: &[(PathBuf, Option<PathBuf>)], backup: &Path, c
     let mut failure = None;
     for (to, saved) in replaced.iter().rev() {
         let project = backup.parent().expect("restore backups belong to a project");
-        let result = check_restore_path(project, to).and_then(|_| match saved {
-            Some(path) => check_restore_path(project, path).and_then(|_| crate::atomic_file::copy(path, to)),
+        let result = check_restore_path(project, to).and_then(|()| match saved {
+            Some(path) => check_restore_path(project, path).and_then(|()| crate::atomic_file::copy(path, to)),
             None => std::fs::remove_file(to).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }),
         });
         if let Err(error) = result {

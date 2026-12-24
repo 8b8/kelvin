@@ -393,8 +393,8 @@ impl LegacyBoard {
                 let height = line.strtok(None, &mut save);
                 let orient = line.strtok(None, &mut save);
                 if page.page_type == PageSizeType::User && let (Some(w), Some(h)) = (width, height) {
-                    page.set_width_mils(line.int_parse(w).0 as f64);
-                    page.set_height_mils(line.int_parse(h).0 as f64);
+                    page.set_width_mils(f64::from(line.int_parse(w).0));
+                    page.set_height_mils(f64::from(line.int_parse(h).0));
                 }
                 if orient.is_some_and(|o| line.c_str(o) == b"portrait") {
                     page.set_portrait(true);
@@ -611,7 +611,7 @@ impl LegacyBoard {
                             self.board.nets.len() as i32 - 1
                         }
                     };
-                    if self.net_codes.len() as i64 <= net_code as i64 {
+                    if self.net_codes.len() as i64 <= i64::from(net_code) {
                         self.net_codes.resize(net_code as usize + 1, 0);
                     }
                     self.net_codes[net_code as usize] = new_code;

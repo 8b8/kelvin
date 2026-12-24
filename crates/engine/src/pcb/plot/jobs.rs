@@ -520,8 +520,8 @@ fn job_export_gerbers(job: &ExportPcbGerbers, reporter: &mut Reporter) -> i32 {
     let mut jobfile_writer = GerberJobfileWriter::new(board, &loaded.file, loaded.project.as_ref(), loaded.plot_connectivity());
     let date = DateTime::now();
     let ctx = loaded.plot_board(&job.plot.variant);
-    let sheet_name = job.base.var_overrides.get("SHEETNAME").map(String::as_str).unwrap_or("");
-    let sheet_path = job.base.var_overrides.get("SHEETPATH").map(String::as_str).unwrap_or("");
+    let sheet_name = job.base.var_overrides.get("SHEETNAME").map_or("", String::as_str);
+    let sheet_path = job.base.var_overrides.get("SHEETPATH").map_or("", String::as_str);
     let page = PlotPage { sheet_name, sheet_path, page_name: "1", page_number: "", page_count: 1 };
     let mut exit_code = OK;
     let mut plans = Vec::new();

@@ -76,7 +76,7 @@ settings_struct! {
         param drawing_default_repeat_offset_y: i32 = Param::new("drawing.default_repeat_offset_y", 100),
         param drawing_default_wire_thickness: i32 = Param::new("drawing.default_wire_thickness", 6),
         param drawing_default_text_size: i32 = Param::new("drawing.default_text_size", 50),
-        param drawing_field_names: String = Param::new("drawing.field_names", "".to_string()),
+        param drawing_field_names: String = Param::new("drawing.field_names", String::new()),
         param drawing_line_mode: i32 = Param::new("drawing.line_mode", 1),
         param editing_arc_edit_mode: i32 = Param::new("editing.arc_edit_mode", 0),
         param drawing_auto_start_wires: bool = Param::new("drawing.auto_start_wires", true),
@@ -107,7 +107,7 @@ settings_struct! {
         param annotation_scope: i32 = Param::new("annotation.scope", 0).limits(0, 2),
         param annotation_options: i32 = Param::new("annotation.options", 0).limits(0, 2),
         param annotation_messages_filter: i32 = Param::new("annotation.messages_filter", -1),
-        param bom_selected_plugin: String = Param::new("bom.selected_plugin", "".to_string()),
+        param bom_selected_plugin: String = Param::new("bom.selected_plugin", String::new()),
         param bom_plugins: Value = Lambda::new("bom.plugins", default_bom_plugins(), Value::clone, bom_plugins_from_json),
         param netlist_plugins: Value = Lambda::new("netlist.plugins", Value::Array(Vec::new()), Value::clone, netlist_plugins_from_json),
         param page_settings_export_paper: bool = Param::new("page_settings.export_paper", false),
@@ -125,7 +125,7 @@ settings_struct! {
         param page_settings_export_comment8: bool = Param::new("page_settings.export_comment8", false),
         param page_settings_export_comment9: bool = Param::new("page_settings.export_comment9", false),
         param field_editor_field_widths: BTreeMap<String, i32> = Param::new("field_editor.field_widths", BTreeMap::<String, i32>::new()).clear_unknown_keys(),
-        param field_editor_export_filename: String = Param::new("field_editor.export_filename", "".to_string()),
+        param field_editor_export_filename: String = Param::new("field_editor.export_filename", String::new()),
         param field_editor_selection_mode: i32 = Param::new("field_editor.selection_mode", 0),
         param field_editor_sash_pos: i32 = Param::new("field_editor.sash_pos", 400),
         param field_editor_variant_sash_pos: i32 = Param::new("field_editor.variant_sash_pos", 500),
@@ -155,7 +155,7 @@ settings_struct! {
         param lib_view_lib_list_width: i32 = Param::new("lib_view.lib_list_width", 150),
         param lib_view_cmp_list_width: i32 = Param::new("lib_view.cmp_list_width", 150),
         param lib_view_show_pin_electrical_type: bool = Param::new("lib_view.show_pin_electrical_type", true),
-        param system_last_symbol_lib_dir: String = Param::new("system.last_symbol_lib_dir", "".to_string()),
+        param system_last_symbol_lib_dir: String = Param::new("system.last_symbol_lib_dir", String::new()),
     }
 }
 

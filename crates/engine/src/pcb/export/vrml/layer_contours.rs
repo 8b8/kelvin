@@ -42,9 +42,9 @@ pub(crate) fn transform_pads_to_poly_set(
         match layer {
             F_MASK | B_MASK => {
                 let expansion = pad.solder_mask_expansion(board, Some(footprint), layer);
-                clearance = clearance + V2::new(expansion, expansion);
+                clearance += V2::new(expansion, expansion);
             }
-            F_PASTE | B_PASTE => clearance = clearance + pad.solder_paste_margin(board, Some(footprint), layer),
+            F_PASTE | B_PASTE => clearance += pad.solder_paste_margin(board, Some(footprint), layer),
             _ => {}
         }
         if (clearance.x < 0 || clearance.x != clearance.y) && pad.shape(layer) != PadShape::Custom {

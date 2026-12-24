@@ -415,7 +415,7 @@ impl SchIoGeda {
             if sym_dir.is_dir() {
                 self.scan_symbol_dir(&sym_dir, 0);
             }
-            let parent_dir = sch_dir.parent().map(Path::to_path_buf).unwrap_or_else(|| sch_dir.clone());
+            let parent_dir = sch_dir.parent().map_or_else(|| sch_dir.clone(), Path::to_path_buf);
             let parent_sym_dir = parent_dir.join("sym");
             if parent_sym_dir.is_dir() {
                 self.scan_symbol_dir(&parent_sym_dir, 0);

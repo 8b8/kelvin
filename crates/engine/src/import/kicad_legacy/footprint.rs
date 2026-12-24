@@ -39,15 +39,15 @@ fn set_fp_position(fp: &mut Footprint, pos: V2) {
     let delta = pos - fp.pos;
     fp.pos = pos;
     for field in &mut fp.fields {
-        field.text.base.pos = field.text.base.pos + delta;
+        field.text.base.pos += delta;
     }
     for pad in &mut fp.pads {
-        pad.pos = pad.pos + delta;
+        pad.pos += delta;
     }
     for drawing in &mut fp.drawings {
         match drawing {
             Drawing::Shape(shape) => shape.base.move_by(delta),
-            Drawing::Text(text) => text.base.pos = text.base.pos + delta,
+            Drawing::Text(text) => text.base.pos += delta,
             _ => {}
         }
     }
@@ -108,7 +108,7 @@ impl LegacyBoard {
                 match slot {
                     TextSlot::Field(index) => fp.fields[index].text = text,
                     TextSlot::Text if !text.base.visible => {
-                        fp.fields.push(Field { text, id: FieldId::User, ordinal: FieldId::User as i32, name: String::new() })
+                        fp.fields.push(Field { text, id: FieldId::User, ordinal: FieldId::User as i32, name: String::new() });
                     }
                     TextSlot::Text => fp.drawings.push(Drawing::Text(Box::new(text))),
                 }
@@ -133,7 +133,7 @@ impl LegacyBoard {
                 }
                 set_fp_position(&mut fp, V2 { x: pos_x, y: pos_y });
                 fp.layer = layer;
-                set_fp_orientation(&mut fp, EdaAngle(orient as f64 / 10.0));
+                set_fp_orientation(&mut fp, EdaAngle(f64::from(orient) / 10.0));
                 fp.uuid = kiid_at(&line, uuid);
             } else if line.testline("Sc") {
                 let mut save = 0;

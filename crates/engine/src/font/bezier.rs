@@ -113,12 +113,12 @@ impl Bezier {
         let a0 = approx_int(x0);
         let a2 = approx_int(x2);
         let count = (0.5 * (a2 - a0).abs() * (scale / max_error).sqrt()).ceil();
-        let n = if count.is_finite() && count < i32::MAX as f64 { count as i32 } else { 0 };
+        let n = if count.is_finite() && count < f64::from(i32::MAX) { count as i32 } else { 0 };
         let v0 = approx_inv_int(a0);
         let v2 = approx_inv_int(a2);
         output.push(p[0]);
         for ii in 0..n {
-            let u = approx_inv_int(a0 + (a2 - a0) * ii as f64 / n as f64);
+            let u = approx_inv_int(a0 + (a2 - a0) * f64::from(ii) / f64::from(n));
             let t = (u - v0) / (v2 - v0);
             output.push(self.eval(t));
         }
