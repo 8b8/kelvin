@@ -23,9 +23,9 @@ impl Strand {
 
     pub(super) fn pieces(&self, world: &World, net: i32) -> Vec<Piece> {
         let style = &world.style;
-        let track = |layer: usize, pair: &[V2]| Piece { layer: Some(layer), net, a: pair[0], b: pair[1], radius: style.widths[layer] / 2, gap: style.clearance };
+        let track = |layer: usize, pair: &[V2]| Piece { layer: Some(layer), net, a: pair[0], b: pair[1], radius: style.widths[layer] / 2, gap: 0 };
         let tracks = self.lines.iter().flat_map(|(layer, line)| line.windows(2).map(move |pair| track(*layer, pair)));
-        let vias = self.vias().map(|at| Piece { layer: None, net, a: at, b: at, radius: style.rules.via / 2, gap: style.rules.via_gap() });
+        let vias = self.vias().map(|at| Piece { layer: None, net, a: at, b: at, radius: style.rules.via / 2, gap: style.rules.ring_gap() });
         tracks.chain(vias).collect()
     }
 }

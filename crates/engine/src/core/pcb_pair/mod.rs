@@ -1,5 +1,6 @@
 mod both;
 mod chips;
+mod classes;
 mod command;
 mod ends;
 mod even;

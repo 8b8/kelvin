@@ -14,11 +14,12 @@ use super::super::pcb_escape::frame::Frame;
 use super::super::pcb_escape::laid::{Refused, push_track, refused, through_via};
 use super::super::pcb_escape::lattice::{Block, SHUT};
 use super::super::pcb_escape::outline::{Bounds, Outline, point_to_segment};
-use super::super::pcb_escape::walls::Walls;
+use super::super::pcb_escape::walls::{Near, Walls};
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_escape::problem::{Rules, Wall, apart};
 use super::super::pcb_route_spec::{NOWHERE, Sizes, Spec};
 use super::chips::Exits;
+use super::classes::Classes;
 use super::ends::Points;
 use super::gate::Link;
 use super::lengths::needs;
@@ -66,14 +67,20 @@ fn copper(duo: &Duo, style: &Style, layers: &[PcbLayerId], nets: [i32; 2]) -> Ve
     found
 }
 
-pub(super) fn sizes_of(spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], net: i32, places: [V2; 2]) -> Style {
+pub(super) fn sizes_of(spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], net: i32, places: [V2; 2], (class, aparts): (usize, Vec<i32>)) -> Style {
     let mut widest = |layer: PcbLayerId, size: fn(&Sizes) -> i32| [places[0], places[1], NOWHERE].into_iter().map(|at| size(&spec.sizes(net, layer, at))).max().unwrap_or_default();
-    let clearance = layers.iter().map(|&layer| widest(layer, |sizes| sizes.clearance)).max().unwrap_or_default();
     let widths: Vec<i32> = layers.iter().map(|&layer| widest(layer, |sizes| sizes.width)).collect();
     let gaps = layers.iter().map(|&layer| widest(layer, |sizes| sizes.pair_gap.unwrap_or(sizes.clearance))).collect();
     let drill = widest(layers[0], |sizes| sizes.via_drill);
-    let rules = Rules { width: widths[0], clearance, via: widest(layers[0], |sizes| sizes.via_diameter), drill, hole_gap: design.hole_to_hole_min, hole_clearance: design.hole_clearance };
-    Style { widths, gaps, clearance, rules }
+    let via = widest(layers[0], |sizes| sizes.via_diameter);
+    let clearance = aparts[class];
+    let rules = Rules { width: widths[0], clearance, via, drill, hole_gap: design.hole_to_hole_min, hole_clearance: design.hole_clearance };
+    Style { widths, gaps, clearance, rules, class, aparts }
+}
+
+pub(super) fn clearance_near(spec: &mut Spec, layers: &[PcbLayerId], net: i32, near: Near) -> i32 {
+    let on = layers.iter().enumerate().filter(|(index, _)| near.layers >> index & 1 == 1);
+    on.map(|(_, &layer)| spec.clearance_to(net, layer, near.at, (near.net, near.beside))).max().unwrap_or_default()
 }
 
 struct Planned {
@@ -84,26 +91,28 @@ struct Planned {
 
 fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], couples: &[[i32; 2]], exits: &Exits) -> Planned {
     let points = Points::of(board, &couples.iter().flatten().copied().collect(), layers, exits);
-    let mut styles: Vec<Style> = Vec::new();
+    let mut styles: Vec<(Style, i32)> = Vec::new();
     let (mut links, mut style_of) = (Vec::new(), Vec::new());
+    let classes = Classes::of(spec, layers, couples);
     for link in couples.iter().flat_map(|&nets| points.links(nets)) {
-        let style = sizes_of(spec, design, layers, link.nets[0], [link.ends[0].at[0], link.ends[1].at[0]]);
+        let class = classes.row(spec, link.nets[0]);
+        let style = sizes_of(spec, design, layers, link.nets[0], [link.ends[0].at[0], link.ends[1].at[0]], class);
         if (0..layers.len()).any(|layer| style.half(layer) > WIDEST_HALF) {
             continue;
         }
-        style_of.push(styles.iter().position(|known| *known == style).unwrap_or(styles.len()));
+        style_of.push(styles.iter().position(|(known, _)| *known == style).unwrap_or(styles.len()));
         if style_of.last() == Some(&styles.len()) {
-            styles.push(style);
+            styles.push((style, link.nets[0]));
         }
         links.push(link);
     }
     let bbox = update_board_outline(board).bbox(0);
     let area = Bounds::of([bbox.origin(), bbox.end()]).expect("two points");
-    let finest = styles.iter().map(|style| style.pitch(0) / CELLS_ACROSS).min().unwrap_or(COARSEST).clamp(FINEST, COARSEST);
+    let finest = styles.iter().map(|(style, _)| style.pitch(0) / CELLS_ACROSS).min().unwrap_or(COARSEST).clamp(FINEST, COARSEST);
     let grid = Grid::over(area, finest);
     let mut worlds = Vec::new();
-    for style in styles {
-        let gap = |net: i32| if net > 0 { spec.sizes(net, layers[0], links[0].ends[0].at[0]).clearance.max(style.clearance) } else { style.clearance };
+    for (style, net) in styles {
+        let gap = |near: Near| clearance_near(spec, layers, net, near);
         let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
         worlds.push(World::new(grid, style, walls));
     }

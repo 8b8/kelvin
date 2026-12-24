@@ -77,9 +77,10 @@ impl<'a> Weaver<'a> {
 
     fn take(&mut self, link: usize) -> Option<Laid> {
         let laid = self.laid[link].take()?;
+        let (class, widest) = self.reach(link);
         for piece in &laid.pieces {
-            self.worlds.iter_mut().for_each(|world| world.crowd_with(piece, false));
-            self.index.take(piece.outline().bounds().grown(piece.gap), link as u32);
+            self.worlds.iter_mut().for_each(|world| world.crowd_with((piece, class), false));
+            self.index.take(piece.outline().bounds().grown(widest), link as u32);
         }
         Some(laid)
     }
@@ -87,21 +88,35 @@ impl<'a> Weaver<'a> {
     fn lay(&mut self, link: usize, duo: Duo) {
         let world = &self.worlds[self.style_of[link]];
         let pieces: Vec<Piece> = (0..2).flat_map(|side| duo.strands[side].pieces(world, self.links[link].nets[side])).collect();
+        let (class, widest) = self.reach(link);
         for piece in &pieces {
-            self.worlds.iter_mut().for_each(|world| world.crowd_with(piece, true));
-            self.index.put(piece.outline().bounds().grown(piece.gap), link as u32);
+            self.worlds.iter_mut().for_each(|world| world.crowd_with((piece, class), true));
+            self.index.put(piece.outline().bounds().grown(widest), link as u32);
         }
         self.laid[link] = Some(Laid { duo, pieces });
     }
 
+    fn reach(&self, link: usize) -> (usize, i32) {
+        let style = &self.worlds[self.style_of[link]].style;
+        (style.class, style.widest_apart())
+    }
+
+    fn clashes(&self, link: usize, piece: &Piece, other: usize) -> bool {
+        let gap = self.worlds[self.style_of[link]].style.aparts[self.reach(other).0];
+        self.laid[other].as_ref().is_some_and(|other| other.pieces.iter().any(|other| clash(piece, other, gap)))
+    }
+
+    fn is_taken(&self, link: usize, piece: &Piece) -> bool {
+        self.index.near(piece.outline().bounds()).any(|other| self.clashes(link, piece, other as usize))
+    }
+
     fn tolls(&self, link: usize, gates: &[Gate], price: Price) -> Vec<u64> {
         let world = &self.worlds[self.style_of[link]];
-        let clashes = |piece: &Piece| self.index.near(piece.outline().bounds()).any(|other| self.laid[other as usize].as_ref().is_some_and(|other| other.pieces.iter().any(|other| clash(piece, other))));
         let toll = |gate: &Gate| {
             let layer = usize::from(gate.spot.layer);
             let legs = gate.legs.iter().zip(self.links[link].nets);
-            let pieces = legs.flat_map(|(leg, net)| leg.windows(2).map(move |pair| Piece { layer: Some(layer), net, a: pair[0], b: pair[1], radius: world.style.widths[layer] / 2, gap: world.style.clearance }));
-            price.of(pieces.filter(clashes).count() as u64 * GATE_TOLL).unwrap_or(BARRED)
+            let pieces = legs.flat_map(|(leg, net)| leg.windows(2).map(move |pair| Piece { layer: Some(layer), net, a: pair[0], b: pair[1], radius: world.style.widths[layer] / 2, gap: 0 }));
+            price.of(pieces.filter(|piece| self.is_taken(link, piece)).count() as u64 * GATE_TOLL).unwrap_or(BARRED)
         };
         gates.iter().map(toll).collect()
     }
@@ -148,7 +163,7 @@ impl<'a> Weaver<'a> {
         let mut found = Vec::new();
         for piece in &laid.pieces {
             for other in self.index.near(piece.outline().bounds()).map(|other| other as usize).filter(|&other| other != link) {
-                if !found.contains(&other) && self.laid[other].as_ref().is_some_and(|other| other.pieces.iter().any(|other| clash(piece, other))) {
+                if !found.contains(&other) && self.clashes(link, piece, other) {
                     found.push(other);
                 }
             }
@@ -382,8 +397,7 @@ impl<'a> Weaver<'a> {
         for link in 0..self.links.len() {
             let Some(Laid { mut duo, .. }) = self.take(link) else { continue };
             let world = &self.worlds[self.style_of[link]];
-            let taken = |piece: &Piece| self.index.near(piece.outline().bounds()).any(|other| self.laid[other as usize].as_ref().is_some_and(|other| other.pieces.iter().any(|other| clash(piece, other))));
-            even(world, &mut duo, (self.links[link].nets, self.leads(link)), |piece| world.clear(piece) && !taken(piece));
+            even(world, &mut duo, (self.links[link].nets, self.leads(link)), |piece| world.clear(piece) && !self.is_taken(link, piece));
             self.lay(link, duo);
         }
     }
@@ -413,12 +427,12 @@ fn nearest(world: &World, route: &Route, at: V2) -> usize {
 
 fn tangled(world: &World, one: &Piece, other: &Piece) -> bool {
     let gap = one.layer.map_or(world.style.clearance, |layer| world.style.gaps[layer]).min(world.style.clearance);
-    clash(&Piece { gap, ..one.clone() }, &Piece { gap, ..other.clone() })
+    clash(one, other, gap)
 }
 
-fn clash(one: &Piece, other: &Piece) -> bool {
+fn clash(one: &Piece, other: &Piece, gap: i32) -> bool {
     let meet = one.layer.is_none() || other.layer.is_none() || one.layer == other.layer;
-    let far = other.radius + one.gap.max(other.gap);
+    let far = other.radius + gap.max(one.gap).max(other.gap);
     let reach = far + one.radius;
     let beyond = |a: i32, b: i32, c: i32, d: i32| a.max(b) + reach < c.min(d) || c.max(d) + reach < a.min(b);
     if !meet || one.net == other.net || beyond(one.a.x, one.b.x, other.a.x, other.b.x) || beyond(one.a.y, one.b.y, other.a.y, other.b.y) {

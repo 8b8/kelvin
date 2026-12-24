@@ -80,7 +80,7 @@ struct Maker<'a> {
 
 impl Maker<'_> {
     fn piece(&self, layer: usize, side: usize, a: V2, b: V2) -> Piece {
-        Piece { layer: Some(layer), net: self.nets[side], a, b, radius: self.world.style.widths[layer] / 2, gap: self.world.style.clearance }
+        Piece { layer: Some(layer), net: self.nets[side], a, b, radius: self.world.style.widths[layer] / 2, gap: 0 }
     }
 
     fn lead(&self, spot: Spot) -> Option<Spot> {

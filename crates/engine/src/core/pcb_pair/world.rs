@@ -93,17 +93,17 @@ impl World {
     }
 
     pub(super) fn clear(&self, piece: &Piece) -> bool {
-        let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius + piece.gap);
+        let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius);
         self.index.near(area).map(|item| &self.walls[item as usize]).all(|wall| {
             let touches = piece.layer.map_or(wall.vias, |layer| wall.layers >> layer & 1 == 1);
-            let ring = if piece.layer.is_none() && wall.layers != 0 && wall.block.gap > 0 { self.style.rules.via_gap() } else { 0 };
+            let ring = if piece.layer.is_none() && wall.layers != 0 && wall.block.gap > 0 { self.style.rules.ring_gap() } else { 0 };
             !touches || wall.block.net == piece.net || wall.block.outline.distance(piece.a, piece.b) >= f64::from(piece.radius + wall.block.gap.max(ring))
         })
     }
 
     pub(super) fn holds_via(&self, at: V2, net: i32) -> bool {
         let free = self.grid.nearest(at).is_some_and(|cell| !self.no_via[cell]);
-        free && self.clear(&Piece { layer: None, net, a: at, b: at, radius: self.style.rules.via / 2, gap: self.style.rules.via_gap() })
+        free && self.clear(&Piece { layer: None, net, a: at, b: at, radius: self.style.rules.via / 2, gap: self.style.rules.ring_gap() })
     }
 
     pub(super) fn may_dive(&self, low: (i32, i32), wide: i32) -> bool {
@@ -113,10 +113,10 @@ impl World {
         cells.any(|cell| (0..4).any(|way| free(cell, way, far) && free(cell, way, -far)))
     }
 
-    pub(super) fn crowd_with(&mut self, piece: &Piece, add: bool) {
+    pub(super) fn crowd_with(&mut self, (piece, class): (&Piece, usize), add: bool) {
         let outline = piece.outline();
         let grid = self.grid;
-        let gap = piece.gap.max(self.style.clearance);
+        let gap = piece.gap.max(self.style.aparts[class]);
         let layers = self.layers();
         let mut stamp = |on: usize, far: i32| {
             let far = reach(&grid, far + gap);

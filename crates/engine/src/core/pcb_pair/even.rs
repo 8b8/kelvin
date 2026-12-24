@@ -79,7 +79,7 @@ pub(super) fn even(world: &World, duo: &mut Duo, (nets, leads): ([i32; 2], [f64;
                 let high = (missing / gain / count).max(SMALLEST * width).min(missing / gain);
                 let shape = bump(moved(a, way, from), way, run.out, high, FLAT * width);
                 let ends = from + 2.0 * high + 2.0 * FLAT * width;
-                let piece = |pair: &[V2]| Piece { layer: Some(*layer), net: nets[short], a: pair[0], b: pair[1], radius: world.style.widths[*layer] / 2, gap: world.style.clearance };
+                let piece = |pair: &[V2]| Piece { layer: Some(*layer), net: nets[short], a: pair[0], b: pair[1], radius: world.style.widths[*layer] / 2, gap: 0 };
                 (ends <= length && shape.windows(2).all(|pair| fits(&piece(pair)))).then_some((shape, ends))
             };
             let Some((shape, ends)) = HEIGHTS.into_iter().find_map(shape_of) else {

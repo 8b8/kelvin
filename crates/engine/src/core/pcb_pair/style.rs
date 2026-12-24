@@ -6,6 +6,8 @@ pub(super) struct Style {
     pub(super) gaps: Vec<i32>,
     pub(super) clearance: i32,
     pub(super) rules: Rules,
+    pub(super) class: usize,
+    pub(super) aparts: Vec<i32>,
 }
 
 impl Style {
@@ -20,6 +22,10 @@ impl Style {
     pub(super) fn via_pitch(&self) -> i32 {
         let widest = (0..self.widths.len()).map(|layer| self.pitch(layer)).max().unwrap_or_default();
         self.rules.via_step().max(widest)
+    }
+
+    pub(super) fn widest_apart(&self) -> i32 {
+        self.aparts.iter().copied().max().unwrap_or_default().max(self.rules.ring_gap())
     }
 
     pub(super) fn via_ring(&self) -> i32 {

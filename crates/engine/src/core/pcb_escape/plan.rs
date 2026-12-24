@@ -20,7 +20,7 @@ use super::outline::Outline;
 use super::problem::{Pin, Problem, Rules, SURFACE, Wall, Want, is_array};
 use super::sites::{assign, is_crowded};
 use super::solve::{Full, Solution, Way, solve};
-use super::walls::{Walls, pad_outline};
+use super::walls::{Near, Walls, pad_outline};
 
 const REPAIRS: usize = 3;
 const WIDER: i32 = 4;
@@ -236,7 +236,7 @@ impl<'a> Planner<'a> {
         let area = problem.pads().grown(problem.margin + pitch);
         let (spec, frame, surface) = (&mut self.spec, chip.frame, chip.layers[SURFACE]);
         let middle = frame.board(problem.middle());
-        let gap = |net: i32| if net > 0 { spec.sizes(net, surface, middle).clearance.max(rules.clearance) } else { rules.clearance };
+        let gap = |near: Near| if near.net > 0 { spec.sizes(near.net, surface, middle).clearance.max(rules.clearance) } else { rules.clearance };
         let walls = Walls::new(&self.board, &self.design, frame, area, &chip.layers, rules);
         let own: HashSet<u32> = chip.pads.iter().copied().collect();
         problem.walls = walls.collect(|footprint, pad| footprint == chip.footprint && own.contains(&(pad as u32)), gap);

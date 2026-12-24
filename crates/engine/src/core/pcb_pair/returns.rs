@@ -14,11 +14,11 @@ use super::super::pcb_escape::frame::Frame;
 use super::super::pcb_escape::laid::{refused, through_via};
 use super::super::pcb_escape::outline::{Bounds, Outline};
 use super::super::pcb_escape::problem::apart;
-use super::super::pcb_escape::walls::Walls;
+use super::super::pcb_escape::walls::{Near, Walls};
 use super::super::pcb_route::RouterInputs;
-use super::super::pcb_route_spec::Spec;
+use super::super::pcb_route_spec::{Beside, Spec};
 use super::grid::Grid;
-use super::plan::{couples, sizes_of};
+use super::plan::{clearance_near, couples, sizes_of};
 use super::world::World;
 
 const STEP: i32 = 100_000;
@@ -73,8 +73,12 @@ fn beside(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: 
             let Some(b) = of(n).min_by_key(|b| (b.x - a.x).unsigned_abs().max((b.y - a.y).unsigned_abs())) else { continue };
             let Some(net) = ground(&planes, a) else { continue };
             let world = worlds.entry(net).or_insert_with(|| {
-                let style = sizes_of(spec, design, layers, net, [a, b]);
-                let gap = |other: i32| if other > 0 { spec.sizes(other, layers[0], a).clearance.max(style.clearance) } else { style.clearance };
+                let style = {
+                    let near = Near { net: p, at: a, beside: Beside::Track, layers: 1 };
+                    let apart = clearance_near(spec, layers, net, near);
+                    sizes_of(spec, design, layers, net, [a, b], (0, vec![apart]))
+                };
+                let gap = |near: Near| clearance_near(spec, layers, net, near);
                 let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
                 World::new(Grid::over(area, STEP), style, walls)
             });

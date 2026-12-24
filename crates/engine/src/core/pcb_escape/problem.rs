@@ -43,7 +43,11 @@ impl Rules {
     }
 
     pub(crate) fn via_gap(&self) -> i32 {
-        self.clearance.max(self.hole_clearance - (self.via - self.drill) / 2)
+        self.clearance.max(self.ring_gap())
+    }
+
+    pub(crate) fn ring_gap(&self) -> i32 {
+        self.hole_clearance - (self.via - self.drill) / 2
     }
 }
 
