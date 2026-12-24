@@ -38,6 +38,14 @@ Second unseen set (hold-b, five tasks, one run, all passed): 0.2.3 6,025,472 tok
 
 KiCad with its own tools passed 4 of 6. The sets hold-c and hold-d wait unseen. Lanes on Sonnet 5.6 medium: `024-ax-access`, `024-ax-copper`, `024-ax-diff`.
 
+Unseen set hold-h (five tasks, two runs, all passed): t34 894,763 tokens, 0.2.3 2,985,649. Set hold-e, t33: 2,534,719 (0.2.3 3,711,169). The set hold-g waits sealed. Work goes on in `024-tokens`; lanes `024-sch-drawing`, `024-gerber-read`, `024-live-tokens`, `024-live-speed` (Sonnet 5.6 medium) branch from it.
+
+## Started on 24 December (the owner's order of that morning)
+
+- The router program (Opus 5.6 medium lanes `040-router-core`, `-escape`, `-hand`, `-arena`; advisors Gemini 4 Neon and Astra 6.3). Briefs `~/kelvin-build/briefs/040-router-*.md`, base branch `040-router`, advice in `~/kelvin-build/040/advice/`, results in `~/kelvin-build/040/arena/results/`.
+- Rust at the level of the best projects (Opus 5.6 low lanes `024-rust-io`, `-pcb`, `-ui`), measured by `~/kelvin-build/024/rustbar.py`. Brief `024-rust-common.md`.
+- Pull request 76 (3D view on AMD GPUs) is merged: the same pictures as before on Intel, NVIDIA and the software renderer, no AMD machine here to try.
+
 ## Waits for the owner
 
 - The MCP registry entry of 0.2.3: `mcp-publisher login github`, then `mcp-publisher publish server.json` in the release folder.
