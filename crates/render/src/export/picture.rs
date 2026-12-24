@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use kelvin_engine::pcb::export::Reporter;
+use kelvin_engine::pcb::item::Drawing;
+use kelvin_engine::pcb::layer::F_SILKS;
 use kelvin_engine::pcb::model3d::viewer::board_adapter::RANGE_SCALE_3D;
 
 use crate::model3d::camera::{ProjectionType, TrackBall, View3dType};
@@ -68,11 +70,18 @@ impl Composition {
         let sign = if edge > 0.0 { -1.0 } else { 1.0 };
         let azimuth = (16.0 + 16.0 * short / x.max(y)).min(36.0);
         let elevation = if placed.data.is_empty() { 55.0 } else { 33.0 + (tall / short * 41.0).min(17.0) };
-        let front = if ports > 0.0 { quarter + 180.0 } else { quarter };
+        let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
+            let Drawing::Text(text) = drawing else { return None };
+            (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
+                (text.base.angle.as_radians() + f64::from(quarter).to_radians()).cos()
+            })
+        }).sum();
+        let reverse = if labels.abs() > 1.5 { labels < 0.0 } else { ports > 0.0 };
+        let front = if reverse { quarter + 180.0 } else { quarter };
         let (turn, tilt) = match self {
             Self::Hero => (front + sign * azimuth, elevation - 90.0),
             Self::Macro => (quarter + sign * 32.0, -66.0),
-            Self::Editorial => (quarter, 0.0),
+            Self::Editorial => (front, 0.0),
         };
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
         let tangent = 18.0 / (115.0 * aspect.max(1.0));
