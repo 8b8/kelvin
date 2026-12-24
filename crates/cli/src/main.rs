@@ -21,6 +21,10 @@ use kelvin_ax::access::{Level, asked_level};
 #[global_allocator]
 static ALLOCATOR: kelvin_engine::kprobe::Counting = kelvin_engine::kprobe::Counting;
 
+#[cfg(all(target_os = "linux", not(feature = "mem-probe")))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn leveled(given: &[String]) -> (Vec<String>, Option<Level>, String) {
     let (mut words, mut flag) = (Vec::new(), None);
     let mut rest = given.iter();
