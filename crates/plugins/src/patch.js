@@ -397,6 +397,14 @@
     const listed = { "symbol.set_fields": "edits", "item.set_attribute": "ids" };
     for (const { command, args, ids } of groups.values()) calls.push({ command, args: { [listed[command] ?? "selection"]: ids, ...args } });
     if (Object.keys(wires).length) calls.push({ command: "pin.connect", args: { pins: wires } });
+    const twins = [];
+    if (symbols.length) {
+      const shared = new Set(symbols.map((row) => row.id));
+      const rows = [...k.find({ kind: "symbol", fields: ["ref", "id"], limit: 1000000 })].filter((row) => shared.has(row.id) && !drawn.has(row.ref));
+      const seated = new Set(rows.length ? k.find({ kind: "part", fields: ["ref"], limit: 1000000 }).map((row) => row.ref) : []);
+      twins.push(...new Set(rows.map((row) => row.ref).filter((ref) => seated.has(ref))));
+      twins.forEach((ref) => follow.add(ref));
+    }
     if (follow.size) calls.push({ command: "board.update_from_schematic", args: { references: [...follow], replace_footprints: swap } });
     if (!calls.length && !swaps.size) return { patched: 0, names: [] };
     const whole = [...plan.values()].filter((row) => row.kind === "part" && (["pos", "angle", "layer"].some((key) => own(row.set, key)) || row.set.fields?.Footprint !== undefined)).map((row) => row.name);
@@ -405,7 +413,7 @@
     const reply = calls.length && k.apply(calls, options === undefined ? undefined : how);
     const routes = shifted.length ? layouts().follow(shifted, seats) : undefined;
     const names = [...new Set([...plan.values()].map((row) => row.name))];
-    return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(routes ? { routes } : {}), ...(Object.keys(lost).length ? { pins_gone: lost } : {}), ...(options?.preview ? { preview: reply } : {}) };
+    return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(twins.length ? { same_symbol_also: twins } : {}), ...(routes ? { routes } : {}), ...(Object.keys(lost).length ? { pins_gone: lost } : {}), ...(options?.preview ? { preview: reply } : {}) };
   };
 
   return { patch };

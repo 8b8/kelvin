@@ -81,6 +81,8 @@ const TERMS: &[(&str, &str)] = &[
     ("net.rename", "rename net|change net name|change net called"),
     ("board.tidy_silkscreen", "tidy silkscreen|fix silkscreen|fix label|tidy label|fix reference"),
     ("schematic.annotate", "annotate"),
+    ("reference.rename", "rename part|rename @ref|change designator|change reference designator|rename reference|renumber part"),
+    ("board.rename_nets", "rename net on the board|rename net of a board without schematic"),
     ("board.ratsnest", "show unrouted|show unconnected|count unrouted|count unconnected"),
     ("library.search", "search library|search symbol library"),
     ("library.list", "show library|show footprint library|show symbol library"),

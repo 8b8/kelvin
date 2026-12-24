@@ -319,7 +319,7 @@ fn install<'js>(ctx: &Ctx<'js>, wires: Arc<OnceLock<Wires>>) -> rquickjs::Result
     globals.set("__kelvinHost", host)?;
     globals.set("__kelvinLog", log)?;
     globals.set("__kelvinScriptBytes", crate::report::REPLY_RESULT_BYTES)?;
-    for (name, source) in [("__loadBuild", include_str!("build.js")), ("__loadSetup", include_str!("setup.js")), ("__loadInspect", include_str!("inspect.js")), ("__loadLayout", include_str!("layout.js")), ("__loadPatch", include_str!("patch.js")), ("__loadDesign", include_str!("design.js"))] {
+    for (name, source) in [("__loadBuild", include_str!("build.js")), ("__loadSetup", include_str!("setup.js")), ("__loadInspect", include_str!("inspect.js")), ("__loadLayout", include_str!("layout.js")), ("__loadPatch", include_str!("patch.js")), ("__loadDesign", include_str!("design.js")), ("__loadTune", include_str!("tune.js"))] {
         globals.set(name, Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
             let mut options = EvalOptions::default();
             options.filename = Some(PRELUDE_NAME.to_string());

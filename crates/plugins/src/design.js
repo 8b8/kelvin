@@ -2,6 +2,7 @@
 (() => {
   const k = globalThis.kelvin;
   const PLAIN = ["Reference", "Value", "Footprint"];
+  const own = (held, name) => Object.prototype.hasOwnProperty.call(held, name);
   const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
   const natural = (a, b) => {
     const [, x, m] = a.match(/^(\D*)(\d*)/);
@@ -9,7 +10,7 @@
     return x < y ? -1 : x > y ? 1 : Number(m) - Number(n) || (a < b ? -1 : a > b ? 1 : 0);
   };
 
-  return ({ call, bad, edit, hide }) => {
+  return ({ call, bad, edit, relabel, hide }) => {
     const fieldsOf = (held, set) => new Proxy(held, {
       set: (target, name, text) => {
         if (typeof name === "string" && target[name] !== text) set({ [name]: text === undefined ? null : text });
@@ -40,7 +41,7 @@
       const board = boardRows();
       const symbols = new Map();
       let wired;
-      const netsOf = (ref) => {
+      const netsOf = (ref, now) => {
         if (!wired) {
           wired = new Map();
           const note = (ref, pin, net) => { (wired.get(ref) ?? wired.set(ref, {}).get(ref))[pin] = net ?? null; };
@@ -49,27 +50,32 @@
         }
         return new Proxy(wired.get(ref) ?? {}, {
           set: (held, pin, net) => {
-            edit({ ref, pins: { [pin]: net ?? null } });
+            edit({ ref: now(), pins: { [pin]: net ?? null } });
             held[pin] = net ?? null;
             return true;
           },
         });
       };
       const made = new Map();
-      const add = (ref, given) => {
+      const add = (first, given) => {
+        let ref = first;
         const { fields, flags, seat, ...rest } = given;
         const seated = (change) => edit({ id: seat.id, ...change });
         const set = (name, value) => edit({ ref, [name]: value });
         const row = {};
         const live = (name, value, enumerable) => Object.defineProperty(row, name, { enumerable, configurable: true, get: () => value, set: (next) => { if (next !== value) set(name, value = next); } });
-        const fixed = (name, value, enumerable) => Object.defineProperty(row, name, { enumerable, get: () => value, set: () => { throw bad("kelvin.parts", `${name} of ${ref} cannot be assigned`, "value, footprint, symbol, fields, pins, dnp, in_bom, on_board, in_pos, x, y, rot, side and locked can"); } });
-        fixed("ref", ref, true);
+        const fixed = (name, value, enumerable) => Object.defineProperty(row, name, { enumerable, get: () => value, set: () => { throw bad("kelvin.parts", `${name} of ${ref} cannot be assigned`, "ref, value, footprint, symbol, fields, pins, dnp, in_bom, on_board, in_pos, x, y, rot, side and locked can"); } });
+        let label = ref;
+        Object.defineProperty(row, "ref", { enumerable: true, configurable: true, get: () => label, set: (next) => {
+          label = String(next);
+          relabel(ref, label, () => { ref = label; });
+        } });
         live("value", rest.value, true);
         live("footprint", rest.footprint, true);
         const extra = Object.keys(fields).length > 0;
         fixed("fields", fieldsOf(fields, (change) => edit({ ref, fields: change })), extra);
         for (const [name, on] of Object.entries(flags)) live(name, on, name === "dnp" ? on : !on);
-        if (rest.symbol || seat) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(ref) });
+        if (rest.symbol || seat) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(first, () => ref) });
         if (rest.symbol) live("symbol", rest.symbol, false);
         else fixed("symbol", undefined, false);
         fixed("sheet", rest.sheet, false);
@@ -89,7 +95,7 @@
           for (const name of ["x1", "y1", "x2", "y2"]) fixed(name, seat[name], false);
           fixed("id", seat.id, false);
         }
-        made.set(ref, row);
+        made.set(first, row);
       };
       if (k.documents().some((one) => one.kind === "schematic")) {
         const libs = new Map(call("find", { kind: "symbol", fields: ["ref", "lib", "sheet"], limit: 1000000 }).symbols.map((row) => [row.ref, row]));
@@ -189,6 +195,69 @@
       }));
     };
 
+    const RENAME = 'kelvin.rename({SDA: "I2C_SDA", R14: "R1", R1: "R14"})';
+    const last = (net) => net.slice(net.lastIndexOf("/") + 1);
+    const rename = (names, ...more) => {
+      const target = "kelvin.rename";
+      if (!isObject(names) || !Object.keys(names).length || more.length) throw bad(target, "give one object from old to new name, for nets, parts or both", RENAME);
+      const { board, schematic } = call("summary");
+      const read = (kind, fields) => k.find({ kind, fields, limit: 1000000 });
+      const refs = new Set([...(board ? read("part", ["ref"]) : []), ...(schematic ? read("symbol", ["ref"]) : [])].map((row) => row.ref));
+      const classes = () => new Map(read("net", ["net", "class"]).map((row) => [row.net, row.class]));
+      const held = classes();
+      const parts = {}, nets = {};
+      for (const [old, given] of Object.entries(names)) {
+        if (typeof given !== "string" || !given) throw bad(target, `the new name of ${old} is ${JSON.stringify(given)}; expected text`, RENAME);
+        if (refs.has(old)) {
+          if (given !== old) parts[old] = given;
+          continue;
+        }
+        const close = held.has(old) ? [old] : [...held.keys()].filter((net) => last(net) === last(old));
+        if (close.length !== 1) throw bad(target, close.length ? `${old} is ${close.length} nets: ${close.slice(0, 6).join(", ")}` : `there is no part or net ${old}`, "name a net as kelvin.find(\"net\") prints it");
+        if (close[0] !== given && last(close[0]) !== given) nets[close[0]] = given;
+      }
+      const wired = () => new Map((schematic ? read("pin", ["ref", "number", "net"]) : []).map((row) => [`${row.ref}.${row.number}`, row.net ?? ""]));
+      const before = wired();
+      if (schematic) {
+        const calls = [], after = [];
+        const spare = (net, at) => `RENAME_${at}_${last(net).replace(/\W/g, "")}`;
+        const ahead = Object.keys(nets);
+        ahead.forEach((net, at) => {
+          const to = nets[net];
+          if (/^Net-\(/.test(net)) return after.push({ command: "label.add", args: { text: last(to), at: [...before].find(([, on]) => on === net)[0].replace(/\.([^.]*)$/, ":$1") } });
+          const clash = ahead.slice(at + 1).some((other) => other === to || last(other) === last(to));
+          if (!clash) return calls.push({ command: "net.rename", args: { from: net, to } });
+          calls.push({ command: "net.rename", args: { from: net, to: spare(net, at) } });
+          after.push({ command: "net.rename", args: { from: net.slice(0, net.lastIndexOf("/") + 1) + spare(net, at), to } });
+        });
+        if (Object.keys(parts).length) after.push({ command: "reference.rename", args: { names: parts } });
+        if (calls.length || after.length) k.apply([...calls, ...after]);
+      } else if (Object.keys(parts).length) k.apply("reference.rename", { names: parts });
+      const moved = schematic ? {} : { ...nets };
+      if (schematic) {
+        const now = wired();
+        for (const [pin, net] of before) {
+          const dot = pin.lastIndexOf(".");
+          const next = now.get(`${parts[pin.slice(0, dot)] ?? pin.slice(0, dot)}${pin.slice(dot)}`);
+          if (net && next && next !== net) moved[net] = next;
+        }
+      }
+      if (board) {
+        const on = new Set(k.nets().map((row) => row.name));
+        for (const net of on) {
+          const [, head, ref, tail] = net.match(/^(Net-\(|unconnected-\()([^-]+)(-.*)$/) ?? [];
+          if (own(parts, ref) && !own(moved, net) && (!schematic || head[0] === "u")) moved[net] = head + parts[ref] + tail;
+        }
+        const wanted = Object.fromEntries(Object.entries(moved).filter(([net]) => on.has(net)));
+        if (Object.keys(wanted).length) k.apply("board.rename_nets", { names: wanted });
+      }
+      const now = classes();
+      const plain = (net) => (held.get(net) ?? "").split(",").filter((name) => name && name !== "Default");
+      const lost = Object.entries(moved).filter(([net, to]) => plain(net).some((name) => !(now.get(to) ?? "").split(",").includes(name)));
+      if (lost.length) k.setup({ net_classes: { patterns: lost.flatMap(([net, to]) => plain(net).map((netclass) => ({ pattern: to, netclass }))) } });
+      return { ...(Object.keys(parts).length ? { parts } : {}), ...(Object.keys(moved).length ? { nets: moved } : {}), ...(lost.length ? { kept_class: Object.fromEntries(lost.map(([net, to]) => [to, plain(net).join(",")])) } : {}) };
+    };
+
     const WIRING = 'kelvin.wiring({"U1.3": "SDA", "C4.1": "+5V"}, {fix: true}) or kelvin.wiring("pins.csv")';
     const COLUMNS_OF = [["ref", "reference", "refdes", "designator", "part", "component"], ["pin", "pad", "number", "pin number", "pin_number", "terminal"], ["net", "signal", "net name", "net_name", "netname"]];
     const split = (line, separator) => [...line.matchAll(new RegExp(`(?:^|${separator})(?:"((?:[^"]|"")*)"|([^${separator}]*))`, "g"))].map((one) => (one[1] === undefined ? one[2] : one[1].replace(/""/g, '"')).trim());
@@ -275,6 +344,6 @@
       return call("file_write", { path, text });
     };
 
-    return { parts, bom, variants, wiring, write, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
+    return { parts, bom, variants, rename, wiring, write, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
   };
 })();

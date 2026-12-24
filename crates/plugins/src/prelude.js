@@ -37,6 +37,8 @@
   const loadPatch = globalThis.__loadPatch;
   const patcher = lazy(() => loadPatch()(layouts));
   const designer = lazy(globalThis.__loadDesign);
+  const loadTune = globalThis.__loadTune;
+  const tuner = lazy(() => loadTune()({ bad }));
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
   delete globalThis.__loadBuild;
@@ -45,6 +47,7 @@
   delete globalThis.__loadLayout;
   delete globalThis.__loadPatch;
   delete globalThis.__loadDesign;
+  delete globalThis.__loadTune;
 
   class KelvinError extends Error {
     constructor(failure) {
@@ -67,13 +70,19 @@
     if (at) for (const [key, value] of Object.entries(change)) at[key] = ["fields", "pins"].includes(key) ? { ...at[key], ...value } : value;
     else waiting.push(change);
   };
+  let renaming = new Map();
+  const relabel = (old, to, done) => renaming.set(old, { to, done });
   const settle = () => {
-    if (!waiting.length) return;
+    if (!waiting.length && !renaming.size) return;
     const edits = waiting;
+    const names = renaming;
     waiting = [];
-    patcher().patch(edits);
+    renaming = new Map();
+    if (edits.length) patcher().patch(edits);
+    if (names.size) designs().rename(Object.fromEntries([...names].map(([old, { to }]) => [old, to])));
+    for (const { done } of names.values()) done();
   };
-  const designs = lazy(() => designer()({ call, bad, edit, hide }));
+  const designs = lazy(() => designer()({ call, bad, edit, relabel, hide }));
 
   const call = (op, args) => {
     settle();
@@ -267,8 +276,8 @@
     const namedManual = 'kelvin.lib.create({library:"Local",register:true,name:"Header",reference:"J",pad:{size_mm:[1.6,1.6],drill_mm:0.8},pins:[{number:1,type:"passive",at_mm:[0,0]}]})';
     const namedPackage = 'kelvin.lib.create({library:"Local",register:true,name:"Probe",reference:"J",package:{type:"connector",rows:1,columns:2,pitch:2.54,body:[5.08,2.54],pad:[1.7,1.7],drill:1},pin_type:"passive",pins:["A","B"]})';
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw bad("kelvin.lib.create", "expected a part object", manual);
-    const { library, name, description = "", reference = "U", footprint_library = library, footprint_name = name, pad = {}, pins, pads, package: dimensions, pin_type, register = false, picture, brief, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, ...extra } = spec;
-    const allowed = ["library", "name", "description", "reference", "footprint_library", "footprint_name", "pad", "pins", "pads", "package", "pin_type", "register", "picture", "brief", "pin1_mark_mm", "body_mm", "courtyard_mm", "symbol_file", "footprint_folder"];
+    const { library, name, description = "", reference = "U", footprint_library = library, footprint_name = name, pad = {}, pins, pads, package: dimensions, pin_type, register = false, picture, brief, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, holes = [], ...extra } = spec;
+    const allowed = ["library", "name", "description", "reference", "footprint_library", "footprint_name", "pad", "pins", "pads", "package", "pin_type", "register", "picture", "brief", "pin1_mark_mm", "body_mm", "courtyard_mm", "symbol_file", "footprint_folder", "holes"];
     const problems = [];
     const flag = (at, why, reason = "invalid_value", options) => problems.push({ path: at, reason, why, allowed: options });
     for (const key of Object.keys(extra)) flag(key, `unknown part field ${key}`, "unknown_key", allowed);
@@ -297,6 +306,8 @@
     if (!pad || typeof pad !== "object" || Array.isArray(pad) || Object.keys(pad).some((key) => !["size_mm", "drill_mm", "shape"].includes(key))) flag("pad", "pad sets defaults for size_mm, drill_mm and shape");
     if (pads !== undefined && !Array.isArray(pads)) flag("pads", "pads must be a list of numbered pads");
     if (dimensions !== undefined && (pads !== undefined || spec.pad !== undefined)) flag("package", "package generates all pads. Omit pad and pads.");
+    if (!Array.isArray(holes) || holes.some((hole) => !Array.isArray(hole?.at_mm) || !(hole.drill_mm > 0))) flag("holes", "holes lists the plain holes, such as locating pegs: [{at_mm:[3,0],drill_mm:1.1}]");
+    if (dimensions !== undefined && holes.length) flag("holes", "holes go with manual pads: give at_mm and size_mm on each pin instead of package");
     if (dimensions !== undefined && pin1_mark_mm !== undefined) flag("pin1_mark_mm", "pin1_mark_mm goes with manual pads; a package draws its own pin 1 mark");
     if (pin_type !== undefined && (typeof pin_type !== "string" || !pin_type.trim())) flag("pin_type", "pin_type must be an electrical pin type such as passive");
     const layout = [];
@@ -331,6 +342,7 @@
     if (pads !== undefined) {
       for (const row of pads) layout.push({ ...pad, ...row });
     }
+    layout.push(...holes.map(({ at_mm, drill_mm }) => ({ at_mm, drill_mm })));
     if (body?.type === "chip" && (reference === "LED" || reference === "D")) body = { ...body, polarized: true };
     if (body?.type === "dip" && contacts.length === body.pins && contacts.every((p) => p.side === undefined && !p.group && (p.unit ?? 1) === 1 && p.number === undefined)) {
       const half = contacts.length / 2;
@@ -484,6 +496,7 @@
         if (kind === "hole" && ["size", "width", "diameter", "dia"].includes(name)) return ["drill"];
         if (kind === "pad" && name === "size") return ["w", "h"];
         if (kind === "part" && name === "layer") return ["side"];
+        if (kind === "net" && name === "name") return ["net"];
         return [name];
       });
       if (kind === "pad" && !filter.fields.includes("pad") && !filter.fields.includes("*")) filter.fields.unshift("pad");
@@ -539,6 +552,7 @@
       hide(value, { ...(kind === "pin" ? {} : { name }), number, [numbered === "pin" ? "pad" : "pin"]: number, reference: ref });
     }
     if ((kind === "part" || kind === "symbol" || kind === "power") && value.ref !== undefined) hide(value, { reference: value.ref });
+    if (kind === "net" && value.net !== undefined) hide(value, { name: value.net });
     if ((kind === "text" || kind === "field" && value.on === "board") && value.id) {
       for (const [key, [property, sent]] of Object.entries(textWrites)) {
         if (!own(value, key)) continue;
@@ -1008,11 +1022,52 @@
   const addedId = (applied) => applied?.diff?.added?.find((one) => one && typeof one.id === "string")?.id;
 
   const drillOf = { "M2": 2.2, "M2.5": 2.7, "M3": 3.2, "M4": 4.3, "M5": 5.3, "M6": 6.4 };
+  const cutHoles = (list) => {
+    const target = "kelvin.board.holes";
+    const hint = 'kelvin.board.holes([{at_mm: [20, 30], drill_mm: 7.2}, {at_mm: [40, 5], slot_mm: [5.2, 3.2], angle: 0}])';
+    const pair = (value, name) => {
+      if (!Array.isArray(value) || value.length !== 2) throw bad(target, `${name} is ${shown(value)}; expected two numbers in mm`, hint);
+      return value.map((one) => finite(target, one));
+    };
+    const cuts = list.map((one) => {
+      const { at_mm, drill_mm, slot_mm, size, angle = 0, ...rest } = Array.isArray(one) ? { at_mm: one, size: "M3" } : (one ?? {});
+      if (Object.keys(rest).length) throw bad(target, `a hole has no option ${Object.keys(rest)[0]}`, hint);
+      const [x, y] = pair(at_mm, "at_mm");
+      const drill = drill_mm ?? drillOf[typeof size === "number" ? `M${size}` : size];
+      if (slot_mm === undefined && !(drill > 0)) throw bad(target, `the hole at ${x}, ${y} needs drill_mm, slot_mm or size (${Object.keys(drillOf).join(", ")})`, hint);
+      const [w, h] = slot_mm === undefined ? [drill, drill].map((one) => finite(target, one)) : pair(slot_mm, "slot_mm");
+      return { x, y, w, h, angle: finite(target, angle) };
+    });
+    const centres = new Map(find({ kind: "part", fields: ["ref", "id", "x", "y"], limit: 1000000 }).map((part) => [part.ref, part]));
+    const wired = new Set();
+    const pads = new Map();
+    for (const pad of find({ kind: "pad", fields: ["ref", "net"], limit: 1000000 })) {
+      pads.set(pad.ref, (pads.get(pad.ref) ?? 0) + 1);
+      if (pad.net) wired.add(pad.ref);
+    }
+    const old = cuts.flatMap(({ x, y }) => [...centres.values()].filter((part) => pads.get(part.ref) === 1 && !wired.has(part.ref) && Math.hypot(part.x - x, part.y - y) < 0.001));
+    if (old.length) apply("item.delete", { ids: [...new Set(old.map((part) => part.id))] });
+    const free = new Set(old.map((part) => part.ref));
+    let number = 0;
+    const text = cuts.map(({ x, y, w, h, angle }) => {
+      do number += 1; while (centres.has(`H${number}`) && !free.has(`H${number}`));
+      const round = w === h;
+      const name = round ? `Hole_${w}mm` : `Slot_${w}x${h}mm`;
+      const field = (key, value, dy) => `(property "${key}" "${value}" (at 0 ${dy} 0) (layer "${key === "Reference" ? "F.SilkS" : "F.Fab"}") (hide yes) (effects (font (size 1 1) (thickness 0.15))))`;
+      return `(footprint "${name}" (layer "F.Cu") (at ${x} ${y} ${angle}) (attr exclude_from_pos_files exclude_from_bom board_only) ${field("Reference", `H${number}`, -(h / 2 + 1))} ${field("Value", name, h / 2 + 1)} (pad "" np_thru_hole ${round ? "circle" : "oval"} (at 0 0 ${angle}) (size ${w} ${h}) (drill ${round ? w : `oval ${w} ${h}`}) (layers "*.Cu" "*.Mask")))`;
+    });
+    apply("item.add", { document: documents().find((one) => one.kind === "board").document, text: text.join("\n") });
+    return { holes: cuts.length, ...(old.length ? { replaced: old.length } : {}) };
+  };
   const setHoles = (given) => {
     const target = "kelvin.board.holes";
     const hint = 'kelvin.board.holes({at_mm: [[103.5, 103.5], [136.5, 103.5]], size: "M3"})';
     const spec = Array.isArray(given) ? { at_mm: given } : given;
     if (typeof spec !== "object" || spec === null || !Array.isArray(spec.at_mm)) throw bad(target, "at_mm says where the hole centres are", hint);
+    if (Array.isArray(given) ? given.some((one) => !Array.isArray(one)) : spec.slot_mm !== undefined || (spec.drill_mm !== undefined && !Object.values(drillOf).some((drill) => Math.abs(drill - spec.drill_mm) < 0.051))) {
+      const { at_mm, ...all } = spec;
+      return cutHoles(Array.isArray(given) ? given : at_mm.map((at) => ({ at_mm: at, ...all })));
+    }
     const wrong = Object.keys(spec).find((key) => !["at_mm", "size", "drill_mm"].includes(key));
     if (wrong) throw bad(target, `it has no option ${wrong}`, hint);
     const points = spec.at_mm.map((point) => {
@@ -1036,7 +1091,8 @@
     const holes = [];
     const moves = [];
     const places = [];
-    const resized = [];
+    const resized = held.filter((part) => at.some(([x, y]) => Math.hypot(part.x * 1e6 - x, part.y * 1e6 - y) < 1000) && Math.abs(bores.get(part.ref)[0] - (drill ?? drillOf[size])) > 0.3).map((part) => part.ref);
+    holes.push(...resized);
     let number = 1;
     for (const [x, y] of fresh) {
       stale.sort((a, b) => Math.hypot(a.x * 1e6 - x, a.y * 1e6 - y) - Math.hypot(b.x * 1e6 - x, b.y * 1e6 - y));
@@ -1242,6 +1298,7 @@
     bom: options => designs().bom(options),
     variants: (...given) => designs().variants(...given),
     wiring: (...given) => designs().wiring(...given),
+    rename: (...given) => designs().rename(...given),
     diff: (from, to, options) => {
       const [other, given] = typeof to === "object" && to !== null ? [undefined, to] : [to, options];
       return call("diff", {from, ...(other === undefined ? {} : {to: other}), ...(given?.detail ? {detail: true} : {})});
@@ -1323,6 +1380,7 @@
       reroute: options => layouts().reroute(options, layoutDeps()),
       setOutline,
       holes: setHoles,
+      tune: options => tuner()(options),
       text: given => layouts().text(given),
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),

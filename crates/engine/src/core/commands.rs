@@ -145,6 +145,8 @@ pub static COMMANDS: &[CommandDef] = &[
     sch_sheet::SHEET_SAVE_COPY,
     sch_label::LABEL_CONVERT,
     sch_net_rename::NET_RENAME,
+    super::reference_rename::REFERENCE_RENAME,
+    super::reference_rename::RENAME_NETS,
     sch_justify::TEXT_JUSTIFY,
     sch_global_edit::SCH_EDIT_TEXT_AND_GRAPHICS,
     sch_increment::TEXT_INCREMENT,

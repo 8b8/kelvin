@@ -57,7 +57,7 @@ kelvin.plugin	run a JavaScript plugin inside this script and use its result
 kelvin.board.opens	ratsnest gaps between unconnected pads with distances|remaining unconnected pad to pad gaps and open counts per net|what still needs routing with pad coordinates
 kelvin.board.pour	flood copper across a whole board on multiple layers|add and refill a ground plane or power pour along the board outline
 kelvin.board.outline	board edge polygons and cutouts and whether the outline is closed
-kelvin.board.holes	put mounting holes at given positions|move the mounting holes|screw holes
+kelvin.board.holes	put mounting holes at given positions|move the mounting holes|screw holes|cut a round hole or slot of an exact size|non-plated hole for a shaft or button
 kelvin.board.setOutline	replace the board outline with a rectangle or polygon|import the board outline from a DXF file|board shape from the enclosure drawing|change the size or shape of the board edge
 kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates
 kelvin.board.pours	copper zones belonging to one net
@@ -95,3 +95,5 @@ kelvin.build	make a connected schematic and first board from parts and nets in o
 kelvin.log	print a debug line in the script run log
 kelvin.variants	build variants with different values or parts not fitted for each customer|assembly variants from one schematic
 kelvin.wiring	compare the board against a wanted netlist or pin list|check every pin is on the right net|move a pad to another net and reroute it
+kelvin.rename	rename nets and parts everywhere at once|change reference designators|renumber parts and keep tracks|swap the names of two parts
+kelvin.board.tune	match track lengths of a bus|length matching|add serpentine meanders to a track|measure the routed length between two pads|tune skew of a differential pair

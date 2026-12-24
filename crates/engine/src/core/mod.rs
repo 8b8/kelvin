@@ -301,6 +301,7 @@ mod project_import_sch;
 mod project_pcm;
 pub mod queries;
 pub mod sch_align;
+mod reference_rename;
 pub mod sch_annotate;
 pub mod sch_bus;
 pub mod sch_change_symbols;

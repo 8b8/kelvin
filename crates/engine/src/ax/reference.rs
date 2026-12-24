@@ -392,7 +392,7 @@ enum Access {
 }
 
 const PROJECT_READS: [&str; 4] = ["project.templates", "project.recent", "project.tree", "project.rescue_candidates"];
-const SCRIPT_WRITES: [&str; 27] = ["kelvin.variants", "kelvin.wiring", "kelvin.spacing", "kelvin.board.autoroute", "kelvin.board.reroute", "kelvin.converge", "kelvin.layout.place_group", "kelvin.layout.decouple", "kelvin.board.holes", "kelvin.board.text", "kelvin.layout.arrange", "kelvin.patch", "kelvin.blender.open", "kelvin.tryCopper", "kelvin.tryLabels", "kelvin.board.pour", "kelvin.lib.create", "kelvin.setup", "kelvin.apply", "kelvin.build", "kelvin.attempt", "kelvin.export", "kelvin.panel.write", "kelvin.parts.import", "kelvin.parts.create", "kelvin.board.setOutline", "kelvin.shape"];
+const SCRIPT_WRITES: [&str; 29] = ["kelvin.rename", "kelvin.board.tune", "kelvin.variants", "kelvin.wiring", "kelvin.spacing", "kelvin.board.autoroute", "kelvin.board.reroute", "kelvin.converge", "kelvin.layout.place_group", "kelvin.layout.decouple", "kelvin.board.holes", "kelvin.board.text", "kelvin.layout.arrange", "kelvin.patch", "kelvin.blender.open", "kelvin.tryCopper", "kelvin.tryLabels", "kelvin.board.pour", "kelvin.lib.create", "kelvin.setup", "kelvin.apply", "kelvin.build", "kelvin.attempt", "kelvin.export", "kelvin.panel.write", "kelvin.parts.import", "kelvin.parts.create", "kelvin.board.setOutline", "kelvin.shape"];
 
 fn access(name: &str) -> Option<Access> {
     let under = |group: &str| name.strip_prefix(group).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
@@ -687,7 +687,7 @@ pub struct OperationGuide {
     pub returns: Option<&'static str>,
 }
 
-const EXAMPLES: [(&str, &str, &str); 13] = [
+const EXAMPLES: [(&str, &str, &str); 14] = [
     (
         "kelvin.lib.create",
         r#"return kelvin.lib.create({library:"Local", name:"Header", reference:"J", package:{type:"connector", rows:1, columns:3, pitch:2.54, body:[7.62,2.54], pad:[1.6,1.6], drill:0.8}, pins:[{number:1, name:"SIG", type:"passive"}, {number:2, name:"PWR", type:"passive"}, {number:3, name:"GND", type:"passive"}]})"#,
@@ -720,6 +720,7 @@ const EXAMPLES: [(&str, &str, &str); 13] = [
     ("zone.fill", r#"kelvin.apply("zone.fill", {})"#, "Refills every zone by the project's rules."),
     ("board_item.lock", r#"kelvin.apply("board_item.lock", {ids: ["R1"], mode: "lock"})"#, "mode is lock, unlock or toggle, and toggle when left out: pass it."),
     ("board.tidy_silkscreen", r#"kelvin.apply("board.tidy_silkscreen", {refs: ["R1"]})"#, "Moves them; apply: false only reports the places. Locked and hidden labels never move."),
+    ("reference.rename", r#"kelvin.apply("reference.rename", {names: {R14: "R1", R1: "R2"}})"#, "Renames the symbol and its footprint together. Every name changes at once, so parts can swap names."),
     ("net.rename", "", "Renames on every sheet in one undo step; merge: true, default false, joins a net that already has the new name."),
 ];
 

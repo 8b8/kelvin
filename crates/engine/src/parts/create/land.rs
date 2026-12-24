@@ -752,10 +752,10 @@ pub(crate) fn package_land(name: &str, package: &serde_json::Value, description:
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LandPad {
-    #[serde(deserialize_with = "super::text_or_number")]
+    #[serde(default, deserialize_with = "super::text_or_number")]
     number: String,
     at_mm: [f64; 2],
-    size_mm: [f64; 2],
+    size_mm: Option<[f64; 2]>,
     drill_mm: Option<f64>,
     shape: Option<String>,
 }
@@ -775,10 +775,11 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
         let fail = |why: &str| bad(format!("pads[{index}]: {why}"));
         let spec: LandPad = serde_json::from_value(row.clone()).map_err(|e| fail(&e.to_string()))?;
         let [x, y] = spec.at_mm;
-        let [w, h] = spec.size_mm;
         let number = spec.number.trim();
-        if number.is_empty() {
-            return Err(fail("give a nonempty pad number"));
+        let peg = spec.drill_mm.filter(|_| number.is_empty() && spec.size_mm.is_none());
+        let [w, h] = spec.size_mm.or(peg.map(|drill| [drill, drill])).ok_or_else(|| fail("give size_mm"))?;
+        if number.is_empty() && peg.is_none() {
+            return Err(fail("give a pad number; a plain hole has only at_mm and drill_mm"));
         }
         if w < 0.000001 || h < 0.000001 || x.abs() + w / 2.0 > MOST_MM || y.abs() + h / 2.0 > MOST_MM {
             return Err(fail("use positive pad sizes and keep the footprint within ±500 mm of its origin"));
@@ -793,7 +794,10 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
             _ => return Err(fail("shape must be rect, roundrect, circle or oval")),
         };
         let mut made = pad(number, (x, y), (w, h), shape, smd_mask());
-        if let Some(drill) = spec.drill_mm {
+        if let Some(drill) = peg {
+            plate(&mut made, drill);
+            made.set_attribute(PadAttrib::Npth);
+        } else if let Some(drill) = spec.drill_mm {
             if drill < 0.000001 || drill >= w.min(h) || mm_to_iu(drill) >= mm_to_iu(w.min(h)) {
                 return Err(fail("drill_mm must be positive and smaller than both pad dimensions"));
             }

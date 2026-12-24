@@ -101,6 +101,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "board.exchange_footprints" => applied!("output:[{report:[{severity,message}],left?:[{what,why,fix}]}]"),
         "board.update_from_schematic" => applied!("output:[{report:[{severity,message,kind?,reference?}]}]"),
         "board.import_netlist" => planned!("output:[{report:[{severity,message,kind?,reference?}]}]"),
+        "reference.rename" | "board.rename_nets" => applied!("output:[{renamed:{[old]:new}}]"),
         "net.rename" => applied!(
             "output:[{from,to,changed:[{sheet,kind,at:[x,y] mm,id}],more?:number,warnings:[{text,reason,sheet?,kind?,at?,id?}],left:[{sheet,kind,at,id,what,why,fix}],joined?:{with,pads},next?}]"
         ),

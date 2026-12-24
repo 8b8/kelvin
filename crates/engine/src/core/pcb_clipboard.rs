@@ -347,7 +347,7 @@ pub(super) fn paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     Ok(())
 }
 
-fn set_reference(footprint: &mut Footprint, reference: &str) {
+pub(super) fn set_reference(footprint: &mut Footprint, reference: &str) {
     for field in footprint.fields.iter_mut().filter(|field| field.id == crate::pcb::text::FieldId::Reference) {
         field.text.base.text = reference.to_string();
     }

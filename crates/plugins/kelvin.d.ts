@@ -181,7 +181,7 @@ interface KelvinPatch {
  * A printed row leaves out what is ordinary: positions, sheet, symbol, units and flags at their usual value.
  */
 interface KelvinPart {
-  readonly ref: string; value: string; footprint: string; fields: Record<string, string>; dnp: boolean; in_bom?: boolean; on_board?: boolean;
+  ref: string; value: string; footprint: string; fields: Record<string, string>; dnp: boolean; in_bom?: boolean; on_board?: boolean;
   symbol?: string; pins?: Record<string, string | null>; readonly sheet?: string; readonly units?: number; readonly placed: boolean;
   x?: number; y?: number; rot?: number; side?: string; locked?: boolean; readonly x1?: number; readonly y1?: number; readonly x2?: number; readonly y2?: number; readonly id?: string;
 }
@@ -595,13 +595,13 @@ declare namespace kelvin {
   namespace lib {
     /**
      * Makes a library symbol and its linked footprint together. register: true writes <library>.kicad_sym and <library>.pretty at once and adds them to the project's tables; with no project it writes them into this folder. An existing name is refused.
-     * Pads: give each pin at_mm and size_mm (drill_mm makes it through-hole), or give package with its dimensions in mm: connector rows, columns, pitch, body, pad, drill; dip pins, pitch, row_spacing, body, pad, drill; soic, sot and qfp pins, pitch, body, span, lead_length, lead_width; qfn the same without body; exposed_pad on soic, qfp and qfn; bga rows, columns, pitch, body, ball, depopulated; chip length, width, terminal. A size takes a number or [minimum, maximum]. pad sets the defaults for all pins; pads lists the pads apart from the pins.
+     * Pads: give each pin at_mm and size_mm (drill_mm makes it through-hole), or give package with its dimensions in mm: connector rows, columns, pitch, body, pad, drill; dip pins, pitch, row_spacing, body, pad, drill; soic, sot and qfp pins, pitch, body, span, lead_length, lead_width; qfn the same without body; exposed_pad on soic, qfp and qfn; bga rows, columns, pitch, body, ball, depopulated; chip length, width, terminal. A size takes a number or [minimum, maximum]. pad sets the defaults for all pins; pads lists the pads apart from the pins; holes adds plain holes such as locating pegs.
      * A package numbers its pads from the top left, down and around; a connector across its rows, a BGA by its balls; the exposed pad comes last. Pin types: passive, input, output, bidirectional, tri_state, power_in, power_out, open_collector, open_emitter, no_connect; pin_type sets one for all. ~{NAME} draws a bar. side places a pin on the symbol.
      * body_mm [w, h] draws the body, courtyard_mm is the margin around body and pads (default 0.25), pin1_mark_mm puts a silkscreen dot. The reply lists the pads, body and courtyard as drawn and compares pins with pads. picture: true shows both.
      * Defaults: reference "U", footprint_library and footprint_name follow library and name.
      * Example: return kelvin.lib.create({register: true, library: "Local", name: "Contact", reference: "J", body_mm: [4, 2], pins: [{number: 1, name: "SIG", type: "passive", side: "left", at_mm: [-1, 0], size_mm: [1, 1]}, {number: 2, name: "GND", type: "passive", side: "right", at_mm: [1, 0], size_mm: [1, 1]}]})
      */
-    function create(spec: { library?: string; register?: boolean; brief?: boolean; picture?: boolean; body_mm?: [number, number]; courtyard_mm?: number; symbol_file?: string; footprint_folder?: string; pin1_mark_mm?: [number,number]; package?: ({ type: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; kind?: never } | { kind: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; type?: never }) & { [dimension: string]: unknown }; pin_type?: string; name: string; reference?: string; description?: string; footprint_library?: string; footprint_name?: string; pad?: { size_mm?: [number,number]; drill_mm?: number; shape?: "rect" | "circle" | "oval" | "roundrect" }; pins: (string | { number?: string | number; name?: string; type?: string; side?: "left" | "right" | "top" | "bottom"; unit?: number; group?: string; at_mm?: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string })[]; pads?: { number: string | number; at_mm: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string }[] }): { symbol: string; footprint: string; pins: number; picture?:string; pads?: number; outline?: string; courtyard_mm?: number; package?: string } | {symbol_id: string; footprint_id: string; verification: object; written: string[]; notes: string[]; library?: string; library_created?: boolean; symbol_file?: string; footprint_folder?: string; drawn?: string};
+    function create(spec: { library?: string; register?: boolean; brief?: boolean; picture?: boolean; body_mm?: [number, number]; courtyard_mm?: number; symbol_file?: string; footprint_folder?: string; pin1_mark_mm?: [number,number]; package?: ({ type: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; kind?: never } | { kind: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; type?: never }) & { [dimension: string]: unknown }; pin_type?: string; name: string; reference?: string; description?: string; footprint_library?: string; footprint_name?: string; pad?: { size_mm?: [number,number]; drill_mm?: number; shape?: "rect" | "circle" | "oval" | "roundrect" }; pins: (string | { number?: string | number; name?: string; type?: string; side?: "left" | "right" | "top" | "bottom"; unit?: number; group?: string; at_mm?: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string })[]; pads?: { number: string | number; at_mm: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string }[]; holes?: { at_mm: [number,number]; drill_mm: number }[] }): { symbol: string; footprint: string; pins: number; picture?:string; pads?: number; outline?: string; courtyard_mm?: number; package?: string } | {symbol_id: string; footprint_id: string; verification: object; written: string[]; notes: string[]; library?: string; library_created?: boolean; symbol_file?: string; footprint_folder?: string; drawn?: string};
 
     /**
      * Library symbols or footprints that match text, best first, with total and hits (id, description, pins or pads, footprint).
@@ -705,6 +705,12 @@ declare namespace kelvin {
    */
   function variants(): string[];
   function variants(changes: Record<string, Record<string, { value?: string; footprint?: string; fields?: Record<string, string>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; in_pos?: boolean }>>): Record<string, Record<string, "not fitted" | Record<string, string | boolean>>>;
+
+  /**
+   * Rename nets, parts or both, on every sheet and the board in one call; all names change at once, so two can swap. A part keeps its place and tracks, every unit and board footprint follows, and a net keeps its tracks, zones and net class. An automatic net such as Net-(U1-CAP) gets a label with its new name. The reply lists every net whose name changed, also those named after a renamed part.
+   * Example: return kelvin.rename({SDA: "I2C_SDA", R14: "R1", R1: "R14"})
+   */
+  function rename(names: Record<string, string>): { parts?: Record<string, string>; nets?: Record<string, string>; kept_class?: Record<string, string> };
 
   /**
    * Compare the net of every pin and pad with a wanted list: a CSV file of the project with the columns ref, pin, net, rows [ref, pin, net], or an object. The reply names each pin on another net, each missing pin and each connected pin that the list leaves out.
@@ -876,10 +882,22 @@ declare namespace kelvin {
     function reroute(options: { nets?: string[]; classes?: string[]; box?: [number, number, number, number]; all?: boolean; class?: { name: string; track_mm?: number; clearance_mm?: number; via_mm?: number; via_drill_mm?: number; nets?: string[] }; width_mm?: number; suspend_zones?: boolean; refill?: boolean; fix_thermals?: boolean; max_seconds?: number }): { ripped: number; routed: number; vias: number; failed?: { net: string; from?: string; to?: string; kind: string; why?: string }[]; refilled?: string[]; widths_mm?: Record<string, number>; high_voltage?: string; solid_pads?: string[]; opens_before: number; opens?: number } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; opens_added?: number; hint: string };
 
     /**
-     * Puts mounting holes at these centres in mm: holes already on the board move there and take the new size, missing ones are added, and others stay and are named in not_in_the_list. size is M2, M2.5, M3, M4, M5 or M6 (default M3); with drill_mm the smallest size that fits is used. The courtyard keeps parts clear of the screw head.
+     * Puts mounting holes at these centres in mm: holes already on the board move there and take the new size, missing ones are added, and others stay and are named in not_in_the_list. size is M2, M2.5, M3, M4, M5 or M6 (default M3); the courtyard keeps parts clear of the screw head.
+     * A list of holes, or a drill_mm that is no screw size, makes plain non-plated holes and slots of exactly that size, each centred on its at_mm; a hole already at that centre is replaced. slot_mm is [length, width], turned by angle.
      * Example: return kelvin.board.holes({at_mm: [[103.5, 103.5], [136.5, 103.5]], size: "M3"})
+     * Example: return kelvin.board.holes([{at_mm: [20, 30], drill_mm: 7.2}, {at_mm: [40, 3], slot_mm: [5.2, 3.2]}])
      */
+    function holes(spec: { at_mm: [number, number]; drill_mm?: number; slot_mm?: [number, number]; size?: string | number; angle?: number }[]): { holes: number; replaced?: number };
     function holes(spec: { at_mm: [number, number][]; size?: string | number; drill_mm?: number } | [number, number][]): { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] };
+
+    /**
+     * Matches track lengths: folds are added to the shorter nets until every net is as long as the longest, measured along the track from pad centre to pad centre. target_mm sets the length instead. Nets named as a pair (+/-, P/N) that are both in the list are folded together. A net with more than two pads is measured between its two pads furthest apart along the track; between names the two parts or pins to use. The folds keep the clearance rules and gap_mm between themselves (default two track widths).
+     * lengths_mm gives the length, or [before, after] where it changed. fold_gap_mm is the bare board between folds. not_matched names nets without room for enough folds. dry_run only measures.
+     * Defaults: within_mm 0.1, dry_run false.
+     * Example: return kelvin.board.tune({nets: ["MCLK", "BCLK", "DATA"], within_mm: 0.25, gap_mm: 0.25})
+     * Example: return kelvin.board.tune({nets: ["DQ0", "DQ1"], between: ["U1", "U2"], dry_run: true}).lengths_mm
+     */
+    function tune(options: { nets: string[]; within_mm?: number; target_mm?: number; between?: [string | string[], string | string[]]; gap_mm?: number; dry_run?: boolean }): { target_mm: number; lengths_mm: Record<string, number | [number, number]>; fold_gap_mm?: number; measured?: Record<string, string>; not_matched?: string[]; why?: string };
 
     /**
      * Replaces the board outline (the Edge.Cuts shapes on the board) with one rectangle or polygon in mm, in one undo step:

@@ -415,7 +415,10 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
     let mut created = String::new();
     let mut retried_create = false;
     if create {
-        let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
+        let Some(mut path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
+        if let Some(name) = path.strip_suffix(".kicad_pcb").or_else(|| path.strip_suffix(".kicad_sch")) {
+            path = format!("{name}.kicad_pro");
+        }
         let (key, no_action) = do_tool::validate_create(&args)?;
         let before = key.as_deref().map(|key| session.keys.created(key, &path, &args)).transpose()?.flatten();
         let digest = match before {
