@@ -145,6 +145,6 @@ fn removal(gate: &mut Gate, shared: &Arc<Mutex<Option<ApiServer>>>, document: &c
     gate.send("SetBoardEnabledLayers (a layer with items removed)", removing, ok(token, &expected));
     gate.send("GetSelection (cleared by the removal)", get_selection, ok(token, &cmd::SelectionResponse { items: Vec::new() }));
 
-    let left: BTreeSet<Kiid> = with_server(shared, |api| api.engine.design().board.as_ref().expect("a board").1.drawings.iter().map(|drawing| drawing.uuid()).collect());
+    let left: BTreeSet<Kiid> = with_server(shared, |api| api.engine.design().board.as_ref().expect("a board").1.drawings.iter().map(kelvin_engine::pcb::item::Drawing::uuid).collect());
     gate.tally.check(gate.name, "the drawings after removing a layer", left == kept, || format!("{} drawings left, expected {}", left.len(), kept.len()));
 }

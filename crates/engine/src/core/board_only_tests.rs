@@ -111,39 +111,51 @@ fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or_default().chars().take(110).collect()
 }
 
-fn sweep(fixtures: Vec<Fixture>, open: impl Fn(&Fixture) -> Engine, some_item: impl Fn(&Engine) -> String) -> Vec<String> {
+const WORKERS: usize = 8;
+
+fn own_copy(fixture: &Fixture) -> Fixture {
+    let folder = crate::test_ref::scratch("board-only-worker");
+    for entry in fs::read_dir(fixture.board.parent().unwrap()).unwrap().map(Result::unwrap).filter(|entry| entry.path().is_file()) {
+        fs::copy(entry.path(), folder.join(entry.file_name())).unwrap();
+    }
+    let moved = |path: &Path| folder.join(path.file_name().unwrap());
+    Fixture { name: fixture.name.clone(), board: moved(&fixture.board), open: moved(&fixture.open) }
+}
+
+fn sweep(fixtures: Vec<Fixture>, open: impl Fn(&Fixture) -> Engine + Sync, some_item: impl Fn(&Engine) -> String + Sync) -> Vec<String> {
+    let shares: Vec<(Fixture, usize)> = fixtures.iter().flat_map(|fixture| (0..WORKERS).map(|worker| (own_copy(fixture), worker))).collect();
+    let mut panics: Vec<String> = std::thread::scope(|scope| {
+        let running: Vec<_> = shares.iter().map(|(fixture, worker)| scope.spawn(|| sweep_share(fixture, *worker, &open, &some_item))).collect();
+        running.into_iter().flat_map(|share| share.join().unwrap()).collect()
+    });
+    panics.sort();
+    panics.dedup();
+    panics
+}
+
+fn sweep_share(fixture: &Fixture, worker: usize, open: impl Fn(&Fixture) -> Engine, some_item: impl Fn(&Engine) -> String) -> Vec<String> {
     let mut panics = Vec::new();
-    for fixture in fixtures {
-        let scratch = fixture.board.parent().unwrap().to_path_buf();
-        let engine = open(&fixture);
-        let id = some_item(&engine);
-        for def in QUERIES.iter().chain(super::vcs::VCS_QUERIES).filter(|def| !reaches_the_network(def.effects)) {
-            for args in argument_sets(def.args, &id, &scratch) {
-                if let Some(text) = panicked_query(&engine, def.name, &args) {
-                    panics.push(format!("query {} on {}: {}", def.name, fixture.name, first_line(&text)));
-                    break;
-                }
-            }
+    let scratch = fixture.board.parent().unwrap();
+    let mut engine = open(fixture);
+    let id = some_item(&engine);
+    for def in QUERIES.iter().chain(super::vcs::VCS_QUERIES).skip(worker).step_by(WORKERS).filter(|def| !reaches_the_network(def.effects)) {
+        let text = argument_sets(def.args, &id, scratch).iter().find_map(|args| panicked_query(&engine, def.name, args));
+        if let Some(text) = text {
+            panics.push(format!("query {} on {}: {}", def.name, fixture.name, first_line(&text)));
         }
-        let mut engine = open(&fixture);
-        for def in COMMANDS {
-            if reaches_the_network(def.effects) {
-                continue;
+    }
+    for def in COMMANDS.iter().skip(worker).step_by(WORKERS).filter(|def| !reaches_the_network(def.effects)) {
+        for args in argument_sets(def.args, &id, scratch) {
+            let (panicked, changed) = panicked_command(&mut engine, def.name, &args);
+            if changed && engine.undo().is_none() {
+                engine = open(fixture);
             }
-            for args in argument_sets(def.args, &id, &scratch) {
-                let (panicked, changed) = panicked_command(&mut engine, def.name, &args);
-                if changed && engine.undo().is_none() {
-                    engine = open(&fixture);
-                }
-                if let Some(text) = panicked {
-                    panics.push(format!("command {} on {}: {}", def.name, fixture.name, first_line(&text)));
-                    break;
-                }
+            if let Some(text) = panicked {
+                panics.push(format!("command {} on {}: {}", def.name, fixture.name, first_line(&text)));
+                break;
             }
         }
     }
-    panics.sort();
-    panics.dedup();
     panics
 }
 

@@ -44,7 +44,7 @@ fn pads_of(board: &Board, ids: &[Kiid]) -> Vec<ItemRef> {
         let whole = ids.contains(&holder.uuid);
         for (pad, item) in (0..).zip(holder.pads.iter()) {
             if whole || ids.contains(&item.uuid) {
-                pads.push(ItemRef::Pad { footprint: footprint, pad: pad });
+                pads.push(ItemRef::Pad { footprint, pad });
             }
         }
     }

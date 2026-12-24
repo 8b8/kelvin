@@ -141,7 +141,7 @@ fn bad(message: impl Into<String>) -> PartError {
 }
 
 fn number(value: f64) -> String {
-    let text = format!("{:.3}", value);
+    let text = format!("{value:.3}");
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
@@ -151,6 +151,10 @@ fn checked(name: &str, range: Range) -> Result<Range, PartError> {
 
 fn positive(name: &str, value: f64) -> Result<f64, PartError> {
     if (0.000001..=MOST_MM).contains(&value) { Ok(value) } else { Err(bad(format!("package.{name} must be a positive size of at most {MOST_MM} mm"))) }
+}
+
+fn both_positive(name: &str, [width, height]: [f64; 2]) -> Result<[f64; 2], PartError> {
+    Ok([positive(name, width)?, positive(name, height)?])
 }
 
 fn spanned(count: usize, pitch: f64) -> Result<(), PartError> {
@@ -228,13 +232,15 @@ fn offsets(count: usize, pitch: f64) -> impl DoubleEndedIterator<Item = f64> + E
 
 pub fn paste_windows(at: V2, size: [f64; 2]) -> Vec<Pad> {
     let cells = size.map(|side| (side / PASTE_CELL_MM).ceil().max(1.0) as usize);
-    let cell = [size[0] / cells[0] as f64, size[1] / cells[1] as f64];
-    let window = (round_to(cell[0] * PASTE_FILL, 0.01), round_to(cell[1] * PASTE_FILL, 0.01));
+    let [columns, rows] = cells;
+    let [width, height] = size;
+    let (across, down) = (width / columns as f64, height / rows as f64);
+    let window = (round_to(across * PASTE_FILL, 0.01), round_to(down * PASTE_FILL, 0.01));
     let mut windows = Vec::new();
-    for x in offsets(cells[0], cell[0]) {
-        for y in offsets(cells[1], cell[1]) {
+    for x in offsets(columns, across) {
+        for y in offsets(rows, down) {
             let mut made = pad("", (round_to(x, 0.001), round_to(y, 0.001)), window, PadShape::RoundRect, Lset::of(&[F_PASTE]));
-            made.pos = made.pos + at;
+            made.pos += at;
             windows.push(made);
         }
     }
@@ -251,11 +257,11 @@ fn thermal_pads(pin: &str, exposed: Exposed) -> Result<Vec<Pad>, PartError> {
     let Some((columns, rows, drill)) = exposed.vias else { return Ok(Vec::new()) };
     let drill = positive("thermal_vias drill", drill)?;
     let ring = round_to(drill + VIA_ANNULUS_MM, 0.01);
-    let size = exposed.size;
+    let [width, height] = exposed.size;
     let step = |count: usize, side: f64| if count > 1 { (side - ring) / (count as f64 - 1.0) } else { 0.0 };
-    let (across, down) = (step(columns, size[0]), step(rows, size[1]));
+    let (across, down) = (step(columns, width), step(rows, height));
     let crowded = |count: usize, pitch: f64, side: f64| side < ring || (count > 1 && pitch < ring + VIA_GAP_MM);
-    if columns == 0 || rows == 0 || columns > 64 || rows > 64 || crowded(columns, across, size[0]) || crowded(rows, down, size[1]) {
+    if columns == 0 || rows == 0 || columns > 64 || rows > 64 || crowded(columns, across, width) || crowded(rows, down, height) {
         return Err(bad(format!("package.thermal_vias is [columns, rows, drill]; {columns} by {rows} vias of {} mm drill do not fit the exposed pad", number(drill))));
     }
     let mut made = Vec::new();
@@ -268,7 +274,7 @@ fn thermal_pads(pin: &str, exposed: Exposed) -> Result<Vec<Pad>, PartError> {
             made.push(via);
         }
     }
-    made.push(pad(pin, (0.0, 0.0), (size[0], size[1]), PadShape::Rectangle, Lset::of(&[B_CU])));
+    made.push(pad(pin, (0.0, 0.0), (width, height), PadShape::Rectangle, Lset::of(&[B_CU])));
     Ok(made)
 }
 
@@ -360,10 +366,10 @@ fn per_side(pins: usize, pins_x: Option<usize>) -> Result<(usize, usize), PartEr
     }
     let nx = match pins_x {
         Some(nx) => nx,
-        None if pins % 4 == 0 => pins / 4,
+        None if pins.is_multiple_of(4) => pins / 4,
         None => return Err(bad("package.pins does not divide into four equal sides; set package.pins_x")),
     };
-    if nx == 0 || pins % 2 != 0 || nx >= pins / 2 {
+    if nx == 0 || !pins.is_multiple_of(2) || nx >= pins / 2 {
         return Err(bad("package.pins_x does not fit package.pins"));
     }
     Ok((nx, pins / 2 - nx))
@@ -461,10 +467,10 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let pitch = positive("pitch", *pitch)?;
             let limits = gull(*density, pitch);
             let found = gull_row(*land, *span, *lead_length, *lead_width, limits)?;
-            let found = sizes_ok(clear_of_exposed(found, exposed_pad.map(|size| size[0]), notes)?, pitch)?;
+            let found = sizes_ok(clear_of_exposed(found, exposed_pad.map(|[width, _]| width), notes)?, pitch)?;
             spanned(*pins / 2, pitch)?;
             dual(footprint, *pins, pitch, found);
-            let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
+            let [bw, bl] = both_positive("body", *body)?;
             fab_body(footprint, bw, bl, true);
             let rows_reach = ((*pins / 2) as f64 - 1.0) / 2.0 * pitch + found.width / 2.0;
             let edge = (bl / 2.0 + SILK_OFFSET_MM).max(rows_reach + 0.2);
@@ -491,7 +497,7 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             for (index, (side, step)) in places.iter().enumerate() {
                 footprint.pads.push(lead_pad(index + 1, (side * x, step * pitch), (found.length(), found.width)));
             }
-            let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
+            let [bw, bl] = both_positive("body", *body)?;
             fab_body(footprint, bw, bl, true);
             let edge = (bl / 2.0 + SILK_OFFSET_MM).max(pitch + found.width / 2.0 + 0.2);
             end_silk(footprint, bw, edge);
@@ -506,12 +512,12 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let counts = per_side(*pins, *pins_x)?;
             let (terminal, width) = (checked("lead_length", *lead_length)?, checked("lead_width", *lead_width)?);
             let across = row(checked("span", *span)?, terminal, width, limits);
-            let across = sizes_ok(clear_of_exposed(across, exposed_pad.map(|size| size[0]), notes)?, pitch)?;
+            let across = sizes_ok(clear_of_exposed(across, exposed_pad.map(|[width, _]| width), notes)?, pitch)?;
             let down = row(checked("span_y", span_y.unwrap_or(*span))?, terminal, width, limits);
-            let down = sizes_ok(clear_of_exposed(down, exposed_pad.map(|size| size[1]), notes)?, pitch)?;
+            let down = sizes_ok(clear_of_exposed(down, exposed_pad.map(|[_, height]| height), notes)?, pitch)?;
             corners_clear(counts, pitch, across, down)?;
             quad(footprint, counts, pitch, across, down);
-            let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
+            let [bw, bl] = both_positive("body", *body)?;
             fab_body(footprint, bw, bl, true);
             corner_silk(footprint, bw, bl, 0.6);
             let first = -((counts.1 as f64 - 1.0) / 2.0 * pitch) - across.width / 2.0;
@@ -530,7 +536,7 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let (sx, sy) = (checked("span", *span)?, checked("span_y", span_y.unwrap_or(*span))?);
             let (terminal, width) = (checked("lead_length", *lead_length)?, checked("lead_width", *lead_width)?);
             let across = row(sx, terminal, width, limits);
-            let across = sizes_ok(clear_of_exposed(across, exposed_pad.map(|size| size[0]), notes)?, pitch)?;
+            let across = sizes_ok(clear_of_exposed(across, exposed_pad.map(|[width, _]| width), notes)?, pitch)?;
             let rows_reach = if two_sided {
                 if *pins < 4 || pins % 2 != 0 || *pins > MOST_PADS {
                     return Err(bad("package.pins of a two-sided package must be an even number of 4 or more"));
@@ -541,7 +547,7 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             } else {
                 let counts = per_side(*pins, *pins_x)?;
                 let down = row(sy, terminal, width, limits);
-                let down = sizes_ok(clear_of_exposed(down, exposed_pad.map(|size| size[1]), notes)?, pitch)?;
+                let down = sizes_ok(clear_of_exposed(down, exposed_pad.map(|[_, height]| height), notes)?, pitch)?;
                 corners_clear(counts, pitch, across, down)?;
                 quad(footprint, counts, pitch, across, down);
                 (counts.1 as f64 - 1.0) / 2.0 * pitch + across.width / 2.0
@@ -574,7 +580,7 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             }
             spanned(*rows, pitch)?;
             spanned(*columns, pitch)?;
-            let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
+            let [bw, bl] = both_positive("body", *body)?;
             let mut unknown = depopulated.clone();
             let mut count = 0;
             for (r, y) in offsets(*rows, pitch).enumerate() {
@@ -598,8 +604,8 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let (x, y) = (bw / 2.0 + SILK_OFFSET_MM, bl / 2.0 + SILK_OFFSET_MM);
             let cut = (bw.min(bl) / 8.0).min(1.0);
             let outline = [(-x + cut, -y), (x, -y), (x, y), (-x, y), (-x, -y + cut), (-x + cut, -y)];
-            for pair in outline.windows(2) {
-                line(footprint, pair[0], pair[1], F_SILKS, SILK_WIDTH_MM);
+            for &[start, end] in outline.array_windows() {
+                line(footprint, start, end, F_SILKS, SILK_WIDTH_MM);
             }
             dot(footprint, (-x - 0.25, -y - 0.25), 0.15);
             let name = format!(
@@ -647,8 +653,8 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             }
             let pitch = positive("pitch", *pitch)?;
             let down = positive("row_pitch", row_pitch.unwrap_or(pitch))?;
-            let (w, h) = (positive("pad", size[0])?, positive("pad", size[1])?);
-            let (bw, bl) = (positive("body", body[0])?, positive("body", body[1])?);
+            let [w, h] = both_positive("pad", *size)?;
+            let [bw, bl] = both_positive("body", *body)?;
             if columns > 1 && mm_to_iu(w) >= mm_to_iu(pitch) {
                 return Err(bad(format!("package.pad is {} mm wide at a package.pitch of {} mm, so columns touch; make the pad width smaller than the pitch", number(w), number(pitch))));
             }
@@ -686,14 +692,14 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             fab_body(footprint, bw, bl, true);
             let (x, y) = (bw / 2.0 + SILK_OFFSET_MM, bl / 2.0 + SILK_OFFSET_MM);
             let outline = [(-x, -y), (x, -y), (x, y), (-x, y), (-x, -y)];
-            for pair in outline.windows(2) {
-                line(footprint, pair[0], pair[1], F_SILKS, SILK_WIDTH_MM);
+            for &[start, end] in outline.array_windows() {
+                line(footprint, start, end, F_SILKS, SILK_WIDTH_MM);
             }
             let shift = point(centre.0, centre.1);
             for drawing in &mut footprint.drawings {
                 if let Drawing::Shape(shape) = drawing {
-                    shape.base.start = shape.base.start + shift;
-                    shape.base.end = shape.base.end + shift;
+                    shape.base.start += shift;
+                    shape.base.end += shift;
                 }
             }
             dot(footprint, ((centre.0 - x).min(-w / 2.0) - 0.35, 0.0), 0.12);
@@ -714,8 +720,7 @@ pub fn land_pattern(package: &Package, reference: &str, notes: &mut Vec<String>)
     if let Package::Soic { exposed_pad, thermal_vias, .. } | Package::Qfp { exposed_pad, thermal_vias, .. } | Package::Qfn { exposed_pad, thermal_vias, .. } = package {
         match exposed_pad {
             Some(size) => {
-                positive("exposed_pad", size[0])?;
-                positive("exposed_pad", size[1])?;
+                both_positive("exposed_pad", *size)?;
             }
             None if thermal_vias.is_some() => return Err(bad("package.thermal_vias needs package.exposed_pad")),
             None => {}

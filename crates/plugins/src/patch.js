@@ -1,19 +1,17 @@
 "use strict";
-((layouts) => {
+((layouts, fields, library, rowsOfKind) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "drill", "label"];
+  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "drill", "label", "unit", "models", "shape", "number", "type", "w", "h", "mask", "paste", "mask_mm", "paste_mm"];
   const TAKES = {
-    symbol: ["symbol", "fields", "flags", "pos", "angle", "pins"],
-    part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins", "label"],
-    track: ["width", "layer", "net", "locked"],
-    via: ["width", "net", "locked", "pos"],
-    zone: ["net", "layer", "locked"],
-    pad: ["net", "pos", "angle", "size", "drill"],
-    text: ["text", "pos", "angle", "size", "layer", "locked"],
+    symbol: ["symbol", "fields", "flags", "pos", "angle", "pins", "unit"],
+    part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins", "label", "models"],
+    pad: ["net", "pos", "angle", "size", "drill", "shape", "number", "type", "w", "h", "mask", "paste", "mask_mm", "paste_mm"],
   };
   const SET = { shown: "Visible", text: "Text", size: ["Width", "Height"], angle: "Orientation", layer: "Layer", locked: "Locked" };
+  const SIDES = { both: ["F", "B"], front: ["F"], back: ["B"], none: [] };
   const PAD = /^[^\s.:]+[.:][^\s.:]+$/;
+  const ID = /^(id:)?(#[0-9a-fA-F]{4,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
   const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
   const matcher = (pattern) => new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$");
@@ -169,6 +167,31 @@
       const given = [entry.size].flat();
       if (given.length > 2 || !given.every((v) => finite(v) && v > 0)) note("size is the letter height of a text, or the size of a pad as a number or [width, height], in mm");
       else set.size = Array.isArray(entry.size) ? entry.size.map(k.mm) : k.mm(entry.size);
+    }
+    if (entry.unit !== undefined) {
+      if (!Number.isInteger(entry.unit) || entry.unit < 1) note("unit is 1, 2, ...");
+      else set.unit = entry.unit;
+    }
+    if (entry.models !== undefined) set.models = [].concat(entry.models).filter(Boolean).map((one) => typeof one === "string" ? { filename: one } : one);
+    for (const key of ["shape", "number", "type"]) {
+      if (entry[key] === undefined) continue;
+      if (typeof entry[key] !== "string") note(`${key} is text`);
+      else set[key] = entry[key];
+    }
+    for (const key of ["w", "h"]) {
+      if (entry[key] === undefined) continue;
+      if (!finite(entry[key]) || entry[key] <= 0) note(`${key} is a positive number in mm`);
+      else set[key] = entry[key];
+    }
+    for (const key of ["mask", "paste"]) {
+      if (entry[key] === undefined) continue;
+      if (!own(SIDES, entry[key])) note(`${key} is ${Object.keys(SIDES).join(", ")}: the sides where the solder ${key} is open`);
+      else set[key] = entry[key];
+    }
+    for (const key of ["mask_mm", "paste_mm"]) {
+      if (entry[key] === undefined) continue;
+      if (entry[key] !== null && !finite(entry[key])) note(`${key} is the margin around the pad in mm, or null for the board's value`);
+      else set[key] = entry[key];
     }
     if (entry.drill !== undefined) {
       const given = [entry.drill].flat();
@@ -335,14 +358,14 @@
     return { removed: [...gone], ...(joined ? { joined_again: cut } : {}), ...(copper ? { tracks_removed: copper } : {}) };
   };
 
-  const patch = (first, second, third) => {
+  const patchParts = (first, second, third) => {
     const nulls = second === null ? [].concat(first) : first && typeof first === "object" && !Array.isArray(first) ? Object.keys(first).filter((ref) => first[ref] === null && !KEYS.includes(ref)) : [];
     if (nulls.length) {
       const rest = second === null ? {} : Object.fromEntries(Object.entries(first).filter(([, change]) => change !== null));
       const how = second === null ? third : second;
       if (how?.preview) throw refuse([{ at: nulls.join(", "), why: "a removal has no preview; use do with preview: true" }]);
       const done = removed(nulls);
-      return Object.keys(rest).length ? { ...done, ...patch(rest, second) } : done;
+      return Object.keys(rest).length ? { ...done, ...patchParts(rest, second) } : done;
     }
     const named = (typeof first === "string" || (Array.isArray(first) && first.length > 0 && first.every((one) => typeof one === "string"))) && second && typeof second === "object";
     const isMap = first && typeof first === "object" && !Array.isArray(first) && Object.keys(first).length > 0
@@ -402,6 +425,11 @@
     let swap = false;
     const wires = {};
     const touched = new Set();
+    let tech;
+    const techOf = (id) => {
+      tech ??= new Map([...k.find({ kind: "pad", ref: [...new Set([...plan.values()].filter((one) => one.kind === "pad").map((one) => one.name))], fields: ["id", "tech"], limit: 1000000 })].map((pad) => [pad.id, pad.tech.split(" ").filter(Boolean)]));
+      return tech.get(id) ?? [];
+    };
     const groups = new Map();
     const group = (command, args, id) => {
       const key = command + JSON.stringify(args);
@@ -427,6 +455,7 @@
         }
         for (const [number, wired] of Object.entries(pins ?? {})) wires[`${row.name}.${number}`] = wired;
         if (row.extra) continue;
+        if (row.set.unit !== undefined) singles.push({ command: "symbol.set_unit", args: { id: row.id, unit: row.set.unit } });
         for (const [name, t] of Object.entries(fields ?? {})) {
           if (t === null) {
             if (held && own(held, name)) singles.push({ command: "symbol.field_delete", args: { id: row.id, field: name } });
@@ -503,28 +532,13 @@
         }
         if (locked !== undefined) args.locked = locked;
         if (Object.keys(args).length) singles.push({ command: "board.set_footprint_properties", args: { selection: [row.id], ...args } });
+        if (row.set.models) singles.push({ command: "board.set_footprint_models", args: { footprint: row.id, models: row.set.models } });
         if (label) {
           const name = label.field ?? "Reference";
           const field = k.query("board.footprint_field_table", { footprint: row.id }).fields.find((one) => one.name === name);
           if (field) put(field.id, label);
           else problems.push({ at: row.at, why: `${row.name} has no field ${name}` });
         }
-      } else if (row.kind === "text") {
-        put(row.id, row.set);
-      } else if (row.kind === "track" || row.kind === "via") {
-        const args = {};
-        if (width !== undefined) args[row.kind === "via" ? "diameter" : "width"] = width;
-        if (pos) [args.x, args.y] = pos;
-        if (layer !== undefined) args.layer = layer;
-        if (net !== undefined) args.net = net;
-        if (locked !== undefined) args.locked = locked;
-        group("board_item.set_track_via_properties", args, row.id);
-      } else if (row.kind === "zone") {
-        const args = {};
-        if (layer !== undefined) args.layers = [layer];
-        if (net !== undefined) args.net = net;
-        if (locked !== undefined) args.locked = locked;
-        group("board.edit_zone", args, row.id);
       } else if (row.kind === "pad") {
         const args = {};
         if (pos) [args.x, args.y] = pos;
@@ -532,7 +546,18 @@
         if (net !== undefined) args.net = net;
         if (net !== undefined || pos) touched.add(row.name);
         if (row.set.size !== undefined) [args.size_x, args.size_y = args.size_x] = [row.set.size].flat();
+        if (row.set.w !== undefined || row.set.h !== undefined) {
+          const held = new Map(k.query("item.properties", { id: row.id }).properties.map((one) => [one.name, one.value]));
+          const sideways = Math.round(held.get("Orientation") ?? 0) % 180 === 90;
+          for (const [key, axis] of [["w", sideways ? "size_y" : "size_x"], ["h", sideways ? "size_x" : "size_y"]]) if (row.set[key] !== undefined) args[axis] = k.mm(row.set[key]);
+        }
+        for (const key of ["shape", "number", "type"]) if (row.set[key] !== undefined) args[key] = key === "type" ? PAD_TYPES[row.set.type] ?? row.set.type : row.set[key];
         if (row.set.drill) Object.assign(args, { hole_x: row.set.drill[0], hole_shape: row.set.drill.length > 1 ? "oblong" : "round" }, row.set.drill.length > 1 ? { hole_y: row.set.drill[1] } : {});
+        for (const [key, name] of [["mask_mm", "solder_mask_margin"], ["paste_mm", "solder_paste_margin"]]) if (row.set[key] !== undefined) args[name] = row.set[key] === null ? null : k.mm(row.set[key]);
+        if (row.set.mask !== undefined || row.set.paste !== undefined) {
+          const other = techOf(row.id).filter((layer) => !(row.set.mask !== undefined && layer.endsWith(".Mask")) && !(row.set.paste !== undefined && layer.endsWith(".Paste")));
+          args.technical_layers = [...other, ...SIDES[row.set.mask ?? "none"].map((side) => `${side}.Mask`), ...SIDES[row.set.paste ?? "none"].map((side) => `${side}.Paste`)];
+        }
         group("board.set_pad_properties", args, row.id);
       }
     }
@@ -590,5 +615,190 @@
     return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(twins.length ? { same_symbol_also: twins } : {}), ...(apart.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}), ...(Object.keys(moved).length ? { pins_moved: moved } : {}), ...(Object.keys(lost).length ? { pins_gone: lost } : {}), ...(options?.preview ? { preview: reply } : {}) };
   };
 
-  return { patch, separate };
+  const PAD_TYPES = { pth: "through_hole", conn: "connector" };
+  const COMPUTED = {
+    part: { pads: "it counts the footprint's pads", x1: "set x and y", y1: "set x and y", x2: "set x and y", y2: "set x and y", id: "a part keeps its id", sheet_path: "move the symbol to the other sheet", courtyard: "change the footprint" },
+    symbol: { id: "a symbol keeps its id", sheet: "move it with kelvin.apply(\"item.move_to_sheet\", ...)" },
+    pad: { pad: "set number", ref: "a pad stays on its footprint", side: "set side of the part", layers: "set type or change the footprint in the library", id: "a pad keeps its id" },
+    pin: {},
+    hole: { plated: "set type of the pad", layers: "set type of the pad", type: "set type of the pad", pad: "set number of the pad", ref: "it stays on its footprint", id: "it keeps its id" },
+  };
+  const alias = (change) => {
+    if (!change || typeof change !== "object" || Array.isArray(change)) return change;
+    const out = {};
+    for (let [key, value] of Object.entries(change)) {
+      if (key === "position" || key === "at") key = "pos";
+      else if (key === "rotation" || key === "orientation") key = "angle";
+      else if (key === "width_mm") key = "width";
+      else if (key === "size_mm") key = "size";
+      else if (key === "lib") key = "symbol";
+      else if (key === "netname") key = "net";
+      if (key === "pos" && value && !Array.isArray(value)) value = [value.x, value.y];
+      out[key] = value;
+    }
+    return out;
+  };
+
+  const whole = (row, change) => (change.x === undefined) === (change.y === undefined) ? change : { x: row.x, y: row.y, ...change };
+
+  const all = (kind) => rowsOfKind(kind);
+  const keyOf = (row) => row.kind === "net" ? row.net : row.kind === "field" ? `${row.id} ${row.on} ${row.field} ${row.sheet}` : `${row.id}`;
+  const fresh = (row, cache) => {
+    let table = cache.get(row.kind);
+    if (!table) cache.set(row.kind, table = new Map(all(row.kind).map((one) => [keyOf({ ...one, kind: row.kind, id: one.id, on: one.on, field: one.field, sheet: one.sheet, net: one.net }), one])));
+    const found = table.get(keyOf(row));
+    return found && { ...found, ...{ kind: row.kind, id: found.id ?? row.id, on: found.on, field: found.field, sheet: found.sheet, net: found.net, ref: found.ref, name: found.name } };
+  };
+  const snapshot = (row) => ({ kind: row.__kind, id: row.id, on: row.on, field: row.field, sheet: row.sheet, net: row.net, ref: row.ref, number: row.number, source: row.source, document: row.__document, x: row.x, y: row.y });
+
+  const SCH_KINDS = { global_label: "label", hierarchical_label: "label", netclass_flag: "label", bus: "wire", text_box: "text", gr_text: "text", gr_text_box: "text", gr_line: "shape", segment: "track", arc: "track", footprint: "part", rule_area: "zone" };
+  const byId = (id, at, problems) => {
+    const plain = id.replace(/^id:/, "");
+    let kind, error;
+    try {
+      const found = k.item(plain);
+      kind = SCH_KINDS[found.kind] ?? found.kind;
+    } catch (failed) {
+      if (!(failed instanceof KelvinError)) throw failed;
+      error = failed.cause;
+    }
+    if (kind === "symbol") kind = all("power").some((one) => one.id === plain) ? "power" : "symbol";
+    for (const one of kind ? [kind] : ["sheet_pin", "junction", "wire", "label", "group", "field"]) {
+      const found = all(one).find((row) => row.id === plain);
+      if (found) return { ...found, kind: one, id: found.id, on: found.on, field: found.field, sheet: found.sheet, net: found.net, ref: found.ref, number: found.number, name: found.name };
+    }
+    problems.push({ at, why: `id ${id}: ${error ?? `a ${kind} cannot be changed`}` });
+    return undefined;
+  };
+
+  const classify = (first, second) => {
+    const isRow = (one) => one && typeof one === "object" && typeof one.__kind === "string";
+    const list = Array.isArray(first) ? first : [first];
+    if (list.length && list.every(isRow)) return list.map((row, at) => ({ row, change: second, at: list.length > 1 ? `rows[${at}]` : "patch" }));
+    if (list.length && list.every((one) => typeof one === "string" && (ID.test(one) || one.startsWith("#"))) && (second === null || typeof second === "object")) return list.map((id) => ({ id, change: second, at: id }));
+    if (Array.isArray(first) && first.every((one) => one && typeof one === "object" && typeof one.id === "string")) return first.map(({ id, ...change }, at) => ({ id, change, at: `edits[${at}]` }));
+    if (first && typeof first === "object" && !Array.isArray(first)) {
+      if (typeof first.id === "string") {
+        const { id, ...change } = first;
+        return [{ id, change, at: "patch" }];
+      }
+      const keys = Object.keys(first);
+      if (keys.length && keys.every((key) => ID.test(key) || key.startsWith("#"))) return keys.map((id) => ({ id, change: first[id], at: id }));
+    }
+    return undefined;
+  };
+
+  const assign = (entries, options) => {
+    if (options?.preview) throw refuse([{ at: "patch", why: "use do with preview: true to preview these edits" }]);
+    const problems = [], cache = new Map(), legacy = [], renames = {}, table = [];
+    for (const { row: given, id, change, at, taken } of entries) {
+      let row = taken ?? (given ? snapshot(given) : byId(id, at, problems));
+      if (!row) continue;
+      if (change === undefined || (change !== null && (typeof change !== "object" || Array.isArray(change)))) {
+        problems.push({ at, why: "say what to change, such as {layer: \"B.Cu\"}, or null to remove" });
+        continue;
+      }
+      let wanted = change === null ? null : { ...change };
+      for (const [key, why] of Object.entries(COMPUTED[row.kind] ?? {})) {
+        if (wanted && wanted[key] !== undefined) problems.push({ at, why: `${key} of a ${row.kind} is computed: ${why}` });
+      }
+      if (row.kind === "hole") row = { ...row, kind: row.source === "via" || row.source === undefined && !row.ref ? "via" : "pad" };
+      if (row.kind === "symbol" && wanted && !row.ref?.startsWith("#")) {
+        const placed = Object.fromEntries(Object.entries(alias(wanted)).filter(([key]) => ["x", "y", "rot", "angle", "pos"].includes(key)));
+        if (placed.pos) [placed.x, placed.y] = placed.pos;
+        if (placed.rot !== undefined) placed.angle = placed.rot;
+        delete placed.pos;
+        delete placed.rot;
+        if (Object.keys(placed).length) {
+          const now = fresh(row, cache);
+          if (now) table.push({ row: now, change: placed, at });
+          for (const key of ["x", "y", "rot", "angle", "pos", "position", "at", "rotation", "orientation"]) delete wanted[key];
+          if (!Object.keys(wanted).length) continue;
+        }
+      }
+      if (["part", "symbol"].includes(row.kind) && !row.ref?.startsWith("#")) {
+        if (wanted && wanted.ref !== undefined) {
+          if (wanted.ref !== row.ref) renames[row.ref] = wanted.ref;
+          delete wanted.ref;
+        }
+        if (wanted === null) legacy.push([row.ref, null]);
+        else if (Object.keys(wanted).length) legacy.push([row.ref, whole(row, alias(wanted))]);
+        continue;
+      }
+      if (row.kind === "pad") {
+        const number = row.number ?? row.pad?.slice(row.ref.length + 1);
+        if (wanted === null) problems.push({ at, why: "a pad leaves with its footprint; change the footprint in the library" });
+        else legacy.push([`${row.ref}.${number}`, whole(row, alias(wanted))]);
+        continue;
+      }
+      if (row.kind === "pin") {
+        const { net, ...rest } = wanted ?? {};
+        if (!wanted || Object.keys(rest).length) problems.push({ at, why: `only net of a pin changes here (null frees it); name, type and place come from the symbol: kelvin.patch(rows, {name}, {document: "Lib:Name"})` });
+        else legacy.push([row.ref, { pins: { [row.number]: net } }]);
+        continue;
+      }
+      const now = fresh(row, cache);
+      if (!now) problems.push({ at, why: `the ${row.kind} is no longer there; find it again` });
+      else table.push({ row: now, change: wanted === null ? null : wanted, at });
+    }
+    const calls = [], done = [];
+    const out = k.attempt(() => {
+      for (const { row, change, at } of table) {
+        try {
+          calls.push(...fields.calls(row, change));
+          done.push(row.ref || row.text || row.name || row.net || row.id);
+        } catch (error) {
+          if (!(error instanceof fields.Refusal) && !(error instanceof KelvinError)) throw error;
+          problems.push({ at, why: error instanceof fields.Refusal ? error.message : error.cause });
+        }
+      }
+      if (problems.length) throw refuse(problems);
+      const merged = {};
+      for (const [ref, change] of legacy) merged[ref] = change === null ? null : { ...merged[ref], ...change };
+      const parts = Object.keys(merged).length ? patchParts(merged) : undefined;
+      if (calls.length) k.apply(calls);
+      if (Object.keys(renames).length) k.rename(renames);
+      return parts;
+    });
+    if (!out.ok) throw out.error;
+    const parts = out.value;
+    const names = [...(parts?.names ?? []), ...done, ...Object.keys(renames)];
+    return { ...(parts ?? {}), patched: (parts?.patched ?? 0) + done.length, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names };
+  };
+
+  const REFERENCE = /^([^:\s]+:.+) (pad|pin) (\S+)$/;
+  const reference = (first, second, third) => {
+    const named = typeof first === "string" && REFERENCE.exec(first);
+    return named ? library().patch(named[3], second, { document: named[1] }) : library().patch(first, second, third);
+  };
+
+  const patch = (first, second, third) => {
+    const named = typeof second === "object" && second !== null && !Array.isArray(second);
+    if (second?.document !== undefined && third === undefined && !Array.isArray(first) && typeof first === "object" && first?.__kind === undefined) return library().patch(first, second);
+    if (third?.document !== undefined || [].concat(first).some((one) => one?.__document !== undefined) || typeof first === "string" && REFERENCE.test(first)) return reference(first, second, third);
+    const entries = classify(first, second);
+    if (entries) return assign(entries, second === null || named ? third : second);
+    if (typeof second === "object" && second && !Array.isArray(second)) {
+      const changed = alias(second);
+      if (changed.ref !== undefined && typeof first === "string") {
+        const { ref, ...rest } = changed;
+        const renamed = k.rename({ [first]: ref });
+        return Object.keys(rest).length ? patchParts(ref, rest, third) : renamed;
+      }
+      return patchParts(first, changed, third);
+    }
+    if (Array.isArray(first)) return patchParts(first.map((one) => alias(one)), second, third);
+    if (first && typeof first === "object") {
+      const map = Object.entries(first).every(([key, change]) => !KEYS.includes(key) && (change === null || typeof change === "object" && !Array.isArray(change)));
+      return patchParts(map ? Object.fromEntries(Object.entries(first).map(([key, change]) => [key, alias(change)])) : alias(first), second, third);
+    }
+    return patchParts(first, second, third);
+  };
+
+  return { patch, separate, held: (entries) => {
+    const inLibrary = entries.filter((entry) => entry.taken?.document !== undefined);
+    if (inLibrary.length) library().held(inLibrary);
+    const rest = entries.filter((entry) => !inLibrary.includes(entry));
+    return rest.length ? assign(rest) : undefined;
+  }, snapshot: (row) => snapshot(row) };
 })

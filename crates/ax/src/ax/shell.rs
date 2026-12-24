@@ -87,7 +87,7 @@ pub(super) const COMMANDS: [Command; 10] = [
         tool: "review",
         operand: Operand::None,
         flags: &[("checks", Flag::List), ("per-rule", Flag::Integer), ("from", Flag::Integer), ("box", Flag::Box), ("pin", Flag::Switch), ("fail-on", Flag::Text)],
-        what: "design review: power rails, decoupling, crystals, diff pairs, thermal reliefs; --pin drops review pins",
+        what: "design review: power rails, decoupling, crystals, diff pairs, thermal reliefs, solder mask openings, stray drawings; --pin drops review pins",
     },
     Command {
         name: "render",
@@ -325,7 +325,7 @@ pub(super) fn parse_flags(command: Option<&Command>, words: &[String]) -> Result
             Some((flag, value)) => (flag, Some(value.to_owned())),
             None => (flag, None),
         };
-        let mut value = |name: &str| inline.clone().or_else(|| words.next().cloned()).ok_or_else(|| format!("--{name} needs a value"));
+        let value = |name: &str| inline.or_else(|| words.next().cloned()).ok_or_else(|| format!("--{name} needs a value"));
         match flag {
             "project" => parsed.project = Some(value("project")?),
             "json" => parsed.json = true,
@@ -383,7 +383,7 @@ fn command_help(command: &Command) -> String {
 }
 
 fn usage(message: &str, command: Option<&Command>, out: Out) -> i32 {
-    let mut help = command.map(command_help).unwrap_or_else(home_commands);
+    let mut help = command.map_or_else(home_commands, command_help);
     if let Some(command) = command
         && let Some(flag) = message.strip_prefix("unknown flag --")
         && let Some((name, _)) = command.flags.iter().find(|(name, _)| flag.starts_with(*name))
@@ -436,7 +436,7 @@ struct Row {
 fn rows() -> Vec<Row> {
     let mut rows = vec![Row { command: "kelvin ax".to_owned(), what: "the state of the project in this folder" }];
     rows.extend(COMMANDS.iter().map(|command| Row { command: format!("kelvin ax {}{}", command.name, operand_help(command.operand)), what: command.what }));
-    rows.push(Row { command: "kelvin ax setup --print".to_owned(), what: "a SKILL.md and the MCP registration for Claude Code, Codex, Droid and Cursor" });
+    rows.push(Row { command: "kelvin ax setup --print".to_owned(), what: "a SKILL.md and the MCP registration for Claude Code, Codex, Droid, OpenCode and Cursor" });
     rows
 }
 
@@ -909,7 +909,7 @@ fn setup(argv: &[String], out: Out) -> i32 {
         }
         return 0;
     }
-    let exe = std::env::current_exe().map(|path| kelvin_engine::update::stable_cli(&path).to_string_lossy().into_owned()).unwrap_or_else(|_| "kelvin".to_owned());
+    let exe = std::env::current_exe().map_or_else(|_| "kelvin".to_owned(), |path| kelvin_engine::update::stable_cli(&path).to_string_lossy().into_owned());
     match argv {
         [flag] if flag == "--print" => {
             match out.format {
@@ -940,8 +940,9 @@ const LEVEL_NOTE: &str = "project. For part downloads, Git writes, other program
 
 fn registration(exe: &str) -> String {
     format!(
-        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
-        json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } })
+        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nOpenCode (~/.config/opencode/opencode.json, skill in ~/.config/opencode/skills/kelvin/SKILL.md):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
+        json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } }),
+        json!({ "mcp": { "kelvin": { "type": "local", "command": [exe, "mcp"] } } })
     )
 }
 

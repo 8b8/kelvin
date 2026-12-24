@@ -10,20 +10,20 @@ use std::time::SystemTime;
 use rayon::prelude::*;
 
 use crate::geom::mmh3_hash::{Hash128, Mmh3Hash};
+use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
-use crate::pcb::shared::Shared;
 use crate::project::env_vars::Environment;
 use crate::project::pcm::user_cache_base;
-use crate::project::Project;
+use crate::project::{Project, EMBED_PREFIX};
 
 use super::discovery::{installed_model_dirs, library_relative, locate};
 use super::PluginManager;
-use super::resolver::FilenameResolver;
+use super::resolver::{FilenameResolver, ModelOrigin};
 use super::s3d_model::{S3dModel, SMaterial, SMesh};
 use super::stock;
 
 const CACHE_MAGIC: &[u8] = b"KELVIN-3DC\n";
-const CACHE_FORMAT_VERSION: u32 = 1;
+const CACHE_FORMAT_VERSION: u32 = 2;
 const SOURCE_HASH: &str = env!("KELVIN_ENGINE_SOURCE_HASH");
 
 struct CacheEntry {
@@ -104,33 +104,29 @@ impl ModelCache {
         &self.installed_dirs
     }
 
-    pub fn resolves_as_configured(&self, file_name: &str, base_path: &str) -> bool {
-        self.resolver.resolve_for_load(file_name, base_path).is_some()
+    pub fn resolves_as_configured(&self, file_name: &str, origin: &ModelOrigin) -> bool {
+        self.resolver.resolve_for_load(file_name, origin).is_some()
     }
 
-    pub fn resolve_loadable(&self, file_name: &str, base_path: &str) -> Option<PathBuf> {
-        locate_in(&self.resolver, &self.installed_dirs, &self.stock_names, file_name, base_path)
+    pub fn resolve_loadable(&self, file_name: &str, origin: &ModelOrigin) -> Option<PathBuf> {
+        locate_in(&self.resolver, &self.installed_dirs, &self.stock_names, file_name, origin)
     }
 
-    pub fn footprint_library_path(&self, footprint: &Footprint) -> String {
-        self.footprint_libraries
-            .iter()
-            .find(|(nickname, _)| *nickname == footprint.fpid.library)
-            .map(|(_, path)| path.to_string_lossy().into_owned())
-            .unwrap_or_default()
+    pub fn origin<'a>(&self, board: &'a Board, footprint: &'a Footprint) -> ModelOrigin<'a> {
+        ModelOrigin::of(board, footprint, &self.footprint_libraries)
     }
 
-    pub fn resolve(&self, file_name: &str, base_path: &str) -> Option<PathBuf> {
-        self.resolver.resolve_path(file_name, base_path)
+    pub fn resolve(&self, file_name: &str, origin: &ModelOrigin) -> Option<PathBuf> {
+        self.resolver.resolve_path(file_name, origin)
     }
 
-    pub fn not_found(&self, file_name: &str, base_path: &str) -> Option<String> {
+    pub fn not_found(&self, file_name: &str, origin: &ModelOrigin) -> Option<String> {
         let tried = self.resolver.expanded(file_name);
-        (!tried.starts_with("kicad-embed://") && self.resolve_loadable(file_name, base_path).is_none()).then(|| tried.replace('\\', "/"))
+        (!tried.starts_with(EMBED_PREFIX) && self.resolve_loadable(file_name, origin).is_none()).then(|| tried.replace('\\', "/"))
     }
 
-    pub fn get_model(&mut self, file_name: &str, base_path: &str) -> Option<&S3dModel> {
-        let full = self.resolve_loadable(file_name, base_path)?;
+    pub fn get_model(&mut self, file_name: &str, origin: &ModelOrigin) -> Option<&S3dModel> {
+        let full = self.resolve_loadable(file_name, origin)?;
         let mod_time = modified(&full);
         self.resolved_model(&full, mod_time)
     }
@@ -151,25 +147,26 @@ impl ModelCache {
         self.entries.get(full).is_none_or(|entry| entry.mod_time != mod_time)
     }
 
-    pub fn preload_footprints(&mut self, footprints: &[Shared<Footprint>]) {
-        let base_paths: Vec<String> = footprints.iter().map(|footprint| self.footprint_library_path(footprint)).collect();
-        let requests: Vec<(&str, &str)> = footprints
+    pub fn preload_footprints(&mut self, board: &Board) {
+        let origins: Vec<ModelOrigin> = board.footprints.iter().map(|footprint| self.origin(board, footprint)).collect();
+        let requests: Vec<(&str, &ModelOrigin)> = board
+            .footprints
             .iter()
-            .zip(&base_paths)
-            .flat_map(|(footprint, base_path)| footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).map(move |model| (model.filename.as_str(), base_path.as_str())))
+            .zip(&origins)
+            .flat_map(|(footprint, origin)| footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).map(move |model| (model.filename.as_str(), origin)))
             .collect();
         self.preload(&requests);
     }
 
-    pub fn preload(&mut self, requests: &[(&str, &str)]) {
+    pub fn preload(&mut self, requests: &[(&str, &ModelOrigin)]) {
         self.preload_resolved(requests);
     }
 
-    pub fn preload_resolved(&mut self, requests: &[(&str, &str)]) -> Vec<Option<(PathBuf, Option<SystemTime>)>> {
+    pub fn preload_resolved(&mut self, requests: &[(&str, &ModelOrigin)]) -> Vec<Option<(PathBuf, Option<SystemTime>)>> {
         let (resolver, installed_dirs, stock_names) = (&self.resolver, &self.installed_dirs, &self.stock_names);
         let resolved: Vec<Option<(PathBuf, Option<SystemTime>)>> = requests
             .par_iter()
-            .map(|(file_name, base_path)| locate_in(resolver, installed_dirs, stock_names, file_name, base_path).map(|full| {
+            .map(|(file_name, origin)| locate_in(resolver, installed_dirs, stock_names, file_name, origin).map(|full| {
                 let mod_time = modified(&full);
                 (full, mod_time)
             }))
@@ -189,9 +186,9 @@ impl ModelCache {
     }
 }
 
-fn locate_in(resolver: &FilenameResolver, installed_dirs: &[PathBuf], stock_names: &BTreeMap<String, String>, file_name: &str, base_path: &str) -> Option<PathBuf> {
+fn locate_in(resolver: &FilenameResolver, installed_dirs: &[PathBuf], stock_names: &BTreeMap<String, String>, file_name: &str, origin: &ModelOrigin) -> Option<PathBuf> {
     resolver
-        .resolve_for_load(file_name, base_path)
+        .resolve_for_load(file_name, origin)
         .or_else(|| locate(installed_dirs, file_name))
         .or_else(|| library_relative(file_name).is_none().then(|| stock_names.get(stock::file_name(file_name))).flatten().and_then(|relative| locate(installed_dirs, relative)))
 }
@@ -373,7 +370,12 @@ impl CacheReader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
+    use crate::import::common::embedded_files::compress_and_encode;
+    use crate::pcb::embedded::{EmbeddedFile, EmbeddedFileType, EmbeddedFiles};
+    use crate::pcb::shared::Shared;
+    use crate::jobs::ExportPcb3d;
+    use crate::pcb::export::vrml::board_vrml_text;
+    use crate::pcb::export::Reporter;
 
     const CUBE: &str = include_str!("step/cube.step");
 
@@ -392,20 +394,55 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_model_file_is_read_again() {
-        let dir = crate::test_ref::scratch("changed");
-        let model_file = dir.join("model.step");
-        let cache_dir = dir.join("3d");
-        fs::write(&model_file, CUBE).expect("the model is written");
-        let first = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the cube loads");
-        let scaled = CUBE.replace("10.", "20.");
-        assert_ne!(scaled, CUBE);
-        fs::write(&model_file, &scaled).expect("the model is changed");
-        let second = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the changed cube loads");
-        assert_ne!(first, second);
-        assert_eq!(Some(second), load_source(&mut PluginManager::default(), &model_file));
-        assert_eq!(fs::read_dir(&cache_dir).expect("the cache folder exists").count(), 2);
-        let _ = fs::remove_dir_all(&dir);
+    fn a_changed_file_is_read_again_and_an_embedded_model_loads_until_it_is_removed() {
+        {
+            let dir = crate::test_ref::scratch("changed");
+            let model_file = dir.join("model.step");
+            let cache_dir = dir.join("3d");
+            fs::write(&model_file, CUBE).expect("the model is written");
+            let first = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the cube loads");
+            let scaled = CUBE.replace("10.", "20.");
+            assert_ne!(scaled, CUBE);
+            fs::write(&model_file, &scaled).expect("the model is changed");
+            let second = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the changed cube loads");
+            assert_ne!(first, second);
+            assert_eq!(Some(second), load_source(&mut PluginManager::default(), &model_file));
+            assert_eq!(fs::read_dir(&cache_dir).expect("the cache folder exists").count(), 2);
+            let _ = fs::remove_dir_all(&dir);
+        }
+        {
+            let link = "kicad-embed://body.step";
+            let attach = |files: &mut EmbeddedFiles, text: &str| {
+                let (compressed_encoded_data, data_hash) = compress_and_encode(text.as_bytes());
+                files.insert("body.step".into(), EmbeddedFile { name: "body.step".into(), file_type: EmbeddedFileType::Model, compressed_encoded_data, data_hash });
+            };
+            let bare = crate::pcb::parse_footprint(&format!("(footprint \"A\" (layer \"F.Cu\") (model \"{link}\"))")).expect("the footprint parses");
+            let [mut cube, mut shell] = [bare.clone(), bare.clone()];
+            let large = CUBE.replace("10.", "20.");
+            let bodies = [CUBE, include_str!("step/toroid_shell.step"), &large];
+            attach(&mut cube.embedded_files, bodies[0]);
+            attach(&mut shell.embedded_files, bodies[1]);
+            let mut board = Board::default();
+            attach(&mut board.embedded_files, bodies[2]);
+            board.footprints = vec![cube.into(), shell.into(), bare.into()];
+            let mut cache = ModelCache::new(None, Path::new(""));
+            let file = crate::test_ref::scratch("embedded").join("body.step");
+            for (footprint, body) in board.footprints.iter().zip(bodies) {
+                fs::write(&file, body).expect("the model is written");
+                let origin = cache.origin(&board, footprint);
+                assert_eq!(cache.get_model(link, &origin).cloned(), load_source(&mut PluginManager::default(), &file), "a footprint shows its own file, else the file of the board");
+            }
+            let shapes = |board: &Board| {
+                let job = ExportPcb3d { vrml_model_dir: String::new(), ..ExportPcb3d::default() };
+                let text = board_vrml_text(board, Path::new("embedded.kicad_pcb"), None, &job, Path::new("embedded.wrl"), false, &mut Reporter::default()).expect("an export").expect("a scene");
+                text.matches("Shape {").count()
+            };
+            let of = |footprints: &[Shared<Footprint>]| shapes(&Board { footprints: footprints.to_vec(), ..board.clone() });
+            let empty = of(&[]);
+            assert_eq!(of(&board.footprints) - empty, board.footprints.iter().map(|one| of(std::slice::from_ref(one)) - empty).sum::<usize>(), "the VRML export holds the model of each footprint");
+            board.embedded_files.clear();
+            assert!(cache.get_model(link, &cache.origin(&board, &board.footprints[2])).is_none(), "a removed attachment stops resolving");
+        }
     }
 
     #[test]

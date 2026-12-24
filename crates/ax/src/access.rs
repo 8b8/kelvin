@@ -5,6 +5,7 @@ pub use kelvin_plugins::Level;
 pub use kelvin_plugins::project_needs;
 pub use kelvin_plugins::conflicts::note as conflict_note;
 use kelvin_plugins::{Failure, level_for, operation};
+use serde::Deserialize;
 use serde_json::Value;
 
 const PIN: &str = ".kelvin/agent-level";
@@ -115,7 +116,7 @@ impl Access {
             "render" if args["save"].is_string() => self.level.require(Level::Project, "render save"),
             "edit" => {
                 let Some(engine) = engine else { return Ok(()) };
-                let Ok(mut calls) = serde_json::from_value::<Vec<Call>>(args["calls"].clone()) else { return Ok(()) };
+                let Ok(mut calls) = Vec::<Call>::deserialize(&args["calls"]) else { return Ok(()) };
                 self.calls(engine, &mut calls, args["preview"] == true)?;
                 args["calls"] = serde_json::to_value(&calls).expect("calls serialize");
                 Ok(())

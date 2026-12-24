@@ -85,7 +85,7 @@ fn optional(kind: ValueKind) -> bool {
 }
 
 fn integer(kind: ValueKind, iu: i64) -> Result<Value, String> {
-    let bad = || NOT_A_VALUE.to_owned();
+    let bad = || NOT_A_VALUE;
     Ok(match kind {
         ValueKind::Long => Value::Long(iu),
         ValueKind::Uint => Value::Uint(u32::try_from(iu).map_err(|_| bad())?),

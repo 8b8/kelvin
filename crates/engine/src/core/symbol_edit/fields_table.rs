@@ -366,7 +366,7 @@ impl Model {
                     _ => field.set_text(text),
                 }
             }
-            self.lib.symbols[index].fields.retain(|field| field.id.is_mandatory() || cells.contains_key(&field.display_name()));
+            self.lib.symbols[index].fields.retain(|field| field.id.is_mandatory() || cells.contains_key(field.display_name().as_ref()));
         }
     }
 

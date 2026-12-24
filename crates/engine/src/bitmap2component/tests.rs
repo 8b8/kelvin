@@ -1,5 +1,5 @@
 use super::image::{ImageSize, SizeUnit, SourceImage, format_output_size, stated_density};
-use super::potrace::{Bitmap, Params, Sign, Tag, trace};
+use super::potrace::{Bitmap, Params, Segment, Sign, trace};
 use super::{OutputFormat, convert_bitmap};
 
 const ART: [&str; 26] = [
@@ -195,14 +195,16 @@ fn assert_trace_equals(bitmap: &Bitmap, reference: &[Expected]) {
     for path in &paths {
         let expected = reference.iter().find(|expected| expected.area == path.area).expect("a reference path of this area");
         assert_eq!(path.sign == Sign::Plus, expected.plus);
-        assert_eq!(path.curve.tag.len(), expected.segments.len());
-        for (index, (corner, values)) in expected.segments.iter().enumerate() {
-            assert_eq!(path.curve.tag[index] == Tag::Corner, *corner, "segment {index}");
-            let c = path.curve.c[index];
-            let got = [c[0].x, c[0].y, c[1].x, c[1].y, c[2].x, c[2].y];
-            let skip = if *corner { 2 } else { 0 };
-            for k in skip..6 {
-                assert!((got[k] - values[k]).abs() < 1e-9, "segment {index} value {k}: {} against {}", got[k], values[k]);
+        assert_eq!(path.curve.len(), expected.segments.len());
+        for (index, (segment, (corner, values))) in path.curve.iter().zip(expected.segments).enumerate() {
+            let points = match *segment {
+                Segment::Corner { vertex, end } => vec![vertex, end],
+                Segment::Curveto { control1, control2, end } => vec![control1, control2, end],
+            };
+            assert_eq!(points.len() == 2, *corner, "segment {index}");
+            let got = points.iter().flat_map(|point| [point.x, point.y]);
+            for (got, value) in got.zip(&values[6 - 2 * points.len()..]) {
+                assert!((got - value).abs() < 1e-9, "segment {index}: {got} against {value}");
             }
         }
     }

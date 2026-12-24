@@ -78,7 +78,7 @@ pub fn screen_items<'a>(screen: &'a Screen, ids: &[Kiid], sheet_path: &KiidPath)
             _ => Vec::new(),
         }
     });
-    let inside: Vec<Picked<'a>> = inside.collect();
+    let inside = inside;
     let top: Vec<Picked<'a>> = screen
         .items
         .iter()
@@ -214,7 +214,7 @@ pub fn groups(items: &[Picked], count: usize, board: Option<&Board>, origin: Opt
         }
     }
     let candidates = properties::properties(kinds[0]).into_iter().map(|listed| listed.prop);
-    let common: Vec<&'static Prop> = candidates.filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS)).collect();
+    let common = candidates.filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS));
     let mut shown: Vec<(&'static str, Property)> = Vec::new();
     for prop in common {
         if shown.iter().any(|(_, p)| p.name == prop.name) {
@@ -234,7 +234,7 @@ pub fn groups(items: &[Picked], count: usize, board: Option<&Board>, origin: Opt
         }
     }
     if let [Picked { item: ItemRef::PcbTable(_), .. }] = items {
-        for (_, prop) in shown.iter_mut() {
+        for (_, prop) in &mut shown {
             prop.label = match prop.name.as_str() {
                 "Position X" => Some("Table origin X".into()),
                 "Position Y" => Some("Table origin Y".into()),
@@ -395,9 +395,9 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
             });
             let alternates = lib_pin.filter(|lib_pin| !lib_pin.alternates.is_empty());
             let shown = match alternates {
-                Some(lib_pin) if pin.alt.is_empty() => lib_pin.name.clone(),
-                Some(_) => pin.alt.clone(),
-                None => pin.base_name.clone(),
+                Some(lib_pin) if pin.alt.is_empty() => &lib_pin.name,
+                Some(_) => &pin.alt,
+                None => &pin.base_name,
             };
             let mut reason = lib_pin.map(|lib_pin| format!("Electrical type: {}. Graphic style: {}.", pin_type_text(lib_pin.kind), pin_shape_text(lib_pin.shape)));
             if let Some(lib_pin) = alternates {
@@ -413,7 +413,7 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
 }
 
 fn fields_of(item: &ItemRef) -> Option<Vec<(String, String)>> {
-    let schematic = |fields: &[kelvin_engine::sch::field::Field], parent| fields.iter().filter(|f| !f.private).map(|f| (f.canonical_name(parent), f.text.text.clone())).collect();
+    let schematic = |fields: &[kelvin_engine::sch::field::Field], parent| fields.iter().filter(|f| !f.private).map(|f| (f.canonical_name(parent).to_owned(), f.text.text.clone())).collect();
     Some(match item {
         ItemRef::Footprint(footprint) => footprint.fields.iter().map(|f| (f.name(), f.text.base.text.clone())).collect(),
         ItemRef::SchSymbol(symbol) => schematic(&symbol.fields, FieldParent::Symbol),

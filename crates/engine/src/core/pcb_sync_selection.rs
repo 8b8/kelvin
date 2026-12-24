@@ -70,7 +70,7 @@ fn sync_selection(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         match pad {
             None => {
                 selection.select(&scope, Candidate::Item(BoardRef::Footprint(footprint)));
-                pads.extend(indices(&footprint.pads).map(|pad| ItemRef::Pad { footprint: index as u32, pad: pad }));
+                pads.extend(indices(&footprint.pads).map(|pad| ItemRef::Pad { footprint: index as u32, pad }));
             }
             Some(pad) => {
                 selection.select(&scope, Candidate::Pad(footprint, &footprint.pads[pad]));

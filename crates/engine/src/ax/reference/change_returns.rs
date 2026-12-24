@@ -69,6 +69,8 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "clipboard.paste" => applied!("output?:[{document}?|{pasted:id[],skipped:number,cells?:number}]"),
         "circuit.paste" => applied!("output:[{document}?,{symbols:number,footprints:number,tracks:number,left_out:number,references:string[],connections:[{change,net,groups:string[][]}],connection_summary,update:{report:[{severity,kind,message,reference?}]}}]"),
         "project.create" => applied!("output:[{written:string[]}]"),
+        "schematic.create" => applied!("output:[{document,file}]"),
+        "board.link_symbols" => applied!("output:[{linked:number,renamed_nets:number}]"),
 
         "board.autoroute" => applied!(
             "output:[{routed,connections,vias,length_nm,elapsed_ms,failed:[{net,from_name,to_name,at,to,reason}],not_tried:[{net,from_name,to_name,reason}],not_tried_count,skipped,narrowed,warnings:[{code,count,items}],stopped,cancelled,run_id?,held?,continue_id?,continue_max_seconds?,board_opens?,net_opens?,board_copper?,retry?,repair?,pairs?,dfm?,intent?,preset} | {plan_only:true,connections,nets,layers,pairs,skipped,blocking,preset,...},{zones,refused:string[],warnings?}?]"
@@ -153,6 +155,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "symbol.update" => applied!("output:[{messages:[{severity,message}],changed:number}]"),
         "symbol.update_from_editor" => applied!("output:[{changed:string[]}]"),
         "symbol.set_footprint_defaults" => applied!("output:[{defaults,count:number}]"),
+        "schematic.tidy" => applied!("output:[{arranged:number,wires:number,labels:number,power_symbols:number,paper,left:string[]}]"),
         "symbol.add_power_flag" => applied!("output:[{net,flag_id,angle,document}]"),
         "symbol_library.apply_fields_table" => applied!("output:[{created:string[],changed:string[]}]"),
         "pin.connect" => applied!("output:[{connected:[{pin,net,by}],removed:number}]"),
@@ -202,7 +205,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "vcs.remote" => git!("{origin:url}"),
         "vcs.fetch" => git!("{remote}"),
         "vcs.pull" | "vcs.rebase" => git_outcome!(),
-        "vcs.push" => git!("{result,success,message,upstream}"),
+        "vcs.push" => git!("{result,success,message,upstream,replaceable}"),
         "vcs.reset_to_upstream" => git!("{head,reloaded:true}"),
         "vcs.history_snapshot" => git!("{committed,head}"),
         "vcs.history_restore" => git!("{head,reloaded:true}"),

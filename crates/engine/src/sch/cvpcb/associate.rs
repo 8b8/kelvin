@@ -2,6 +2,7 @@
 // SetFootprintFilter's list), cvpcb/auto_associate.cpp (AutomaticFootprintMatching), cvpcb/cvpcb_association.h, and
 // cvpcb/tools/cvpcb_association_tool.cpp (the selection arguments of the tools).
 
+use crate::io_error::IoError;
 use crate::sch::erc::library::wildcard_match;
 
 use super::LibId;
@@ -62,7 +63,7 @@ impl Assignments {
         !self.redo.is_empty()
     }
 
-    pub fn associate_footprint(&mut self, association: &Association, new_entry: bool, add_undo_item: bool) -> Result<(), String> {
+    pub fn associate_footprint(&mut self, association: &Association, new_entry: bool, add_undo_item: bool) -> Result<(), IoError> {
         if self.netlist.components.is_empty() {
             return Ok(());
         }
@@ -70,7 +71,7 @@ impl Assignments {
         let fpid = association.new_footprint.clone();
         let old_fpid = symbol.fpid.clone();
         if !fpid.is_empty() && !fpid.is_valid() {
-            return Err(format!("'{}' is not a valid footprint.", fpid.format()));
+            return Err(IoError::new(format!("'{}' is not a valid footprint.", fpid.format())));
         }
         let id = symbol.kiids.first().cloned();
         for candidate in &mut self.netlist.components {
@@ -266,7 +267,7 @@ mod library_tests {
             scope: crate::library::tables::LibraryScopeName::Project,
             table: std::path::PathBuf::new(),
         };
-        let libraries = [crate::library::footprint::FootprintLibrary::load(&row).map(std::sync::Arc::new).map_err(|error| error.to_string())];
+        let libraries = [crate::library::footprint::FootprintLibrary::load(&row).map(std::sync::Arc::new).map_err(|error| IoError::new(error.to_string()))];
         let component = |reference: &str, filters: &[&str], id: &str| Component {
             reference: reference.to_string(),
             value: "1u".to_string(),

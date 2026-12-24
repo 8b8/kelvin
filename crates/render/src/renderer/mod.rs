@@ -7,7 +7,7 @@ use kelvin_engine::geom::V2;
 
 use crate::camera::{Camera, View};
 use crate::encode::{GpuPrim, GpuTri, KIND_EDGE, KIND_SEGMENT};
-use crate::scene::{Look, PlacedImage, Scene};
+use crate::scene::{LayerId, Look, PlacedImage, Scene};
 
 mod buffers;
 #[cfg(test)]
@@ -157,7 +157,7 @@ pub struct Renderer {
     share: f32,
     exact_due: bool,
     still_frames: u32,
-    damage: Option<Vec<(u32, (V2, V2))>>,
+    damage: Option<Vec<(LayerId, (V2, V2))>>,
     slices_key: Option<Vec<u8>>,
     channels: Vec<usize>,
     #[cfg(test)]
@@ -182,7 +182,7 @@ struct Pending {
     camera: Camera,
     channels: Vec<usize>,
     culled: Vec<bool>,
-    damage: Vec<(u32, (V2, V2))>,
+    damage: Vec<(LayerId, (V2, V2))>,
     left: f64,
     total: f64,
     bands: u32,
@@ -838,8 +838,8 @@ fn warp(board: &Board, now: &Camera, used: (u32, u32), mirror: bool) -> [f32; 4]
     let offset = |axis: usize, sign: f64, have: u32, need: u32| {
         f64::from(have) / 2.0 - f64::from(need) / 2.0 * k + sign * (now.center[axis] - board.camera.center[axis]) * board.camera.pixels_per_nm
     };
-    let t = [offset(0, side, board.used.0, used.0), offset(1, 1.0, board.used.1, used.1)];
-    [k as f32, t[0] as f32, t[1] as f32, if k == 1.0 { 1.0 } else { 0.0 }]
+    let [tx, ty] = [offset(0, side, board.used.0, used.0), offset(1, 1.0, board.used.1, used.1)];
+    [k as f32, tx as f32, ty as f32, if k == 1.0 { 1.0 } else { 0.0 }]
 }
 
 fn target_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &wgpu::ShaderModule, name: &str, format: wgpu::TextureFormat, constants: &[(&str, f64)]) -> wgpu::RenderPipeline {

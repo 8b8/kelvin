@@ -83,6 +83,8 @@ pub struct CheckArgs {
     pub identities: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub saved: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -329,7 +331,7 @@ pub struct CheckJob {
 }
 
 enum Run {
-    Board { input: DrcInput, board: Arc<Board>, items: Arc<BoardItems>, netlist: Option<std::thread::JoinHandle<Result<Netlist, CommandError>>> },
+    Board { input: DrcInput, board: Arc<Board>, items: Arc<BoardItems>, netlist: Option<std::thread::JoinHandle<Result<Netlist, CommandError>>>, every: bool },
     Region { input: Input, region: Region },
     Erc(Box<LoadedSchematic>),
 }
@@ -412,7 +414,7 @@ impl Ax<'_> {
                             unmatched_parity = Some(NETLIST_FAILED);
                         }
                     }
-                    Run::Board { input, board, items: self.engine.board_items(), netlist }
+                    Run::Board { input, board, items: self.engine.board_items(), netlist, every: args.every }
                 }
                 Some(region) => {
                     self.prepare_check();
@@ -548,9 +550,9 @@ impl CheckJob {
         ENGINE_RUNS.set(ENGINE_RUNS.get() + 1);
         let did_not_finish = |check, why| Report { scope: scope.clone(), revision, unread: Some(why), took_ms: Some(started.elapsed().as_millis() as u64), ..Report::of_nothing(check) };
         let (check, found, capped, lists) = match run {
-            Run::Board { input, board, items, netlist } => {
+            Run::Board { input, board, items, netlist, every } => {
                 let items = Sought::with_map(board.clone(), items);
-                let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: identity.is_some(), refill: false, parity: netlist.is_some() };
+                let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: identity.is_some(), refill: false, parity: netlist.is_some(), every };
                 let base = slots.live.take();
                 let (pending, made) = (std::sync::Mutex::new(netlist), std::sync::OnceLock::new());
                 let netlist = || {
@@ -730,7 +732,7 @@ fn item_at(items: &Sought, uuid: &Kiid, at: V2, board: &Board, names: &Names) ->
 
 fn squared_gap(bbox: Box2I, at: V2) -> i64 {
     let gap = |low: i64, high: i64, at: i64| (low - at).max(at - high).max(0);
-    let (dx, dy) = (gap(bbox.left() as i64, bbox.right() as i64, at.x as i64), gap(bbox.top() as i64, bbox.bottom() as i64, at.y as i64));
+    let (dx, dy) = (gap(i64::from(bbox.left()), i64::from(bbox.right()), i64::from(at.x)), gap(i64::from(bbox.top()), i64::from(bbox.bottom()), i64::from(at.y)));
     dx * dx + dy * dy
 }
 

@@ -162,7 +162,7 @@ fn findings(engine: &Engine, check: Check) -> Result<Findings, Failure> {
     let mut found = Findings::new();
     for page in ["violations", "unconnected"] {
         for violation in report[page].as_array().into_iter().flatten() {
-            let text = |key: &str| violation[key].as_str().unwrap_or_default().to_string();
+            let text = |key: &str| violation[key].as_str().unwrap_or_default().to_owned();
             let items: Vec<&str> = violation["items"].as_array().into_iter().flatten().filter_map(|item| item["text"].as_str()).collect();
             let described = format!("{} [{}]", text("text"), items.join("; "));
             *found.entry((text("rule"), text("severity"), described)).or_default() += 1;
@@ -196,7 +196,7 @@ fn delta(before: &Findings, after: &Findings) -> Delta {
     };
     let new = beyond(after, before);
     Delta {
-        rules: rules.into_iter().map(|((rule, severity), (before, after))| RuleCount { rule: rule.to_string(), severity: severity.to_string(), before, after }).collect(),
+        rules: rules.into_iter().map(|((rule, severity), (before, after))| RuleCount { rule: rule.to_owned(), severity: severity.to_owned(), before, after }).collect(),
         new_total: new.iter().map(|(_, count)| count).sum(),
         fixed_total: beyond(before, after).iter().map(|(_, count)| count).sum(),
         new: new.into_iter().take(NEW_LISTED).map(|(text, _)| text).collect(),

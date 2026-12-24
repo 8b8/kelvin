@@ -100,11 +100,11 @@ pub(super) fn selected_items(board: &Board, ids: &[Kiid]) -> Result<Vec<ItemRef>
     let mut items = Vec::new();
     for &id in ids {
         if let Some((footprint, owner)) = board.footprints.iter().enumerate().find(|(_, footprint)| footprint.uuid == id) {
-            items.extend(indices(&owner.pads).map(|pad| ItemRef::Pad { footprint: footprint as u32, pad: pad }));
+            items.extend(indices(&owner.pads).map(|pad| ItemRef::Pad { footprint: footprint as u32, pad }));
             continue;
         }
         let pad = (0..).zip(board.footprints.iter()).find_map(|(footprint, owner)| {
-            owner.pads.iter().position(|pad| pad.uuid == id).map(|pad| ItemRef::Pad { footprint: footprint, pad: pad as u32 })
+            owner.pads.iter().position(|pad| pad.uuid == id).map(|pad| ItemRef::Pad { footprint, pad: pad as u32 })
         });
         let track = board.tracks.iter().position(|track| match track {
             BoardTrack::Track(track) => track.uuid == id,

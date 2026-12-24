@@ -15,7 +15,7 @@ use super::incremental_tests::{Run, apply, corpus, corpus_with_schematic, in_ord
 const HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n";
 
 pub(super) fn wanted() -> Wanted {
-    Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false }
+    Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false, every: false }
 }
 
 pub(super) fn synthetic(name: &str, items: &str) -> PathBuf {

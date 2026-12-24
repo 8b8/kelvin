@@ -41,6 +41,26 @@ pub static COMMANDS: &[CommandDef] = &[
         run: super::sch_project::create,
     },
     CommandDef {
+        name: "schematic.create",
+        effects: &[],
+        title: "Create an empty schematic beside the board",
+        description: "Adds an empty root sheet named after the project, or after the board file, to a design that has a board and \
+                      no schematic; the next save writes it. Refuses when a schematic is open or a file of that name exists.",
+        args: &[],
+        kicad_actions: &[],
+        run: super::sch_new::create,
+    },
+    CommandDef {
+        name: "board.link_symbols",
+        effects: &[],
+        title: "Link footprints to their symbols",
+        description: "Writes into each footprint the link to the symbol of the same reference on the root sheet: the symbol path, \
+                      sheet name, sheet file and footprint filters. It changes no net, field, position or copper.",
+        args: &[],
+        kicad_actions: &[],
+        run: super::pcb_from_board::link_symbols,
+    },
+    CommandDef {
         name: "item.add",
         effects: &[],
         title: "Add items",
@@ -98,6 +118,7 @@ pub static COMMANDS: &[CommandDef] = &[
     },
     sch_create::SYMBOL_PLACE,
     super::sch_power_flag::ADD_POWER_FLAG,
+    super::sch_tidy::SCHEMATIC_TIDY,
     sch_create::WIRE_ADD,
     sch_create::BUS_ADD,
     sch_create::LINE_ADD,

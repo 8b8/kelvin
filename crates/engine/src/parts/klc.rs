@@ -184,7 +184,7 @@ fn quarters_for(footprint: &Footprint, layout: Layout) -> Option<u8> {
 
 fn translate(footprint: &mut Footprint, shift: V2) {
     for pad in &mut footprint.pads {
-        pad.pos = pad.pos + shift;
+        pad.pos += shift;
     }
     for zone in &mut footprint.zones {
         for chain in &mut zone.outline {
@@ -199,7 +199,7 @@ fn translate(footprint: &mut Footprint, shift: V2) {
     for drawing in &mut footprint.drawings {
         match drawing {
             Drawing::Shape(shape) => shape.base.move_by(shift),
-            Drawing::Text(text) => text.base.pos = text.base.pos + shift,
+            Drawing::Text(text) => text.base.pos += shift,
             _ => {}
         }
     }
@@ -367,7 +367,7 @@ pub fn clear_holes(footprint: &mut Footprint, notes: &mut Vec<String>) {
                     let (width, height) = (moved.high.0 - moved.low.0, moved.high.1 - moved.low.1);
                     let (whole_width, whole_height) = (rect.high.0 - rect.low.0, rect.high.1 - rect.low.1);
                     let kept = width >= whole_width * (1.0 - MOST_TRIMMED) && height >= whole_height * (1.0 - MOST_TRIMMED);
-                    (kept && holes.iter().all(|&hole| moved.gap(hole) >= f64::from(mm_to_iu(HOLE_CLEARANCE_MM)))).then(|| (whole_width * whole_height - width * height, moved))
+                    (kept && holes.iter().all(|&hole| moved.gap(hole) >= f64::from(mm_to_iu(HOLE_CLEARANCE_MM)))).then_some((whole_width * whole_height - width * height, moved))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0))
         });

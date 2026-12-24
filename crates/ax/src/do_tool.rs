@@ -19,7 +19,7 @@ mod revision;
 mod setup;
 mod text;
 mod unsaved;
-use feedback::{compact, next_hints, rank};
+use feedback::{compact, next_hints, rank, without_parity};
 pub use dsl::{LAYOUT_EXAMPLE, declared_classes};
 pub use text::SCRIPT;
 pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, settle, validate_create};
@@ -39,6 +39,7 @@ pub fn instructions(attached: bool) -> String {
 }
 
 const LISTED: usize = 1_000;
+const EVERY_LISTED: usize = 20_000;
 const SAME_PLACE_MM: f64 = 1.0;
 
 pub type Inner<S> = fn(&mut S, &str, Value) -> Result<Answer, String>;
@@ -119,12 +120,35 @@ fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
     })
 }
 
-fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool) -> Result<Value, String> {
-    let mut args = json!({ "erc": erc, "per_rule": LISTED, "identities": true });
+fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool, every: bool) -> Result<Value, String> {
+    let mut args = json!({ "erc": erc, "per_rule": if every { EVERY_LISTED } else { LISTED }, "identities": true });
     if saved {
         args["saved"] = json!(true);
     }
+    if every {
+        args["every"] = json!(true);
+    }
     inner(state, "check", with_json(args)).and_then(as_json)
+}
+
+fn capped(report: &Value) -> bool {
+    report["rules"].as_array().into_iter().flatten().any(|group| group["capped"] == true)
+}
+
+fn checked_pair<S>(state: &mut S, inner: Inner<S>, erc: bool) -> Result<(Value, Result<Value, String>), String> {
+    let mut every = false;
+    loop {
+        let before = check(state, inner, erc, true, every)?;
+        if let Some(why) = before["unread"].as_str() {
+            return Err(format!("the saved files could not be read: {why}"));
+        }
+        let after = check(state, inner, erc, false, every);
+        if !erc && !every && (capped(&before) || after.as_ref().is_ok_and(capped)) {
+            every = true;
+            continue;
+        }
+        return Ok((before, after));
+    }
 }
 
 fn breaks_parity(verdict: &Value, unsaved: &[String]) -> bool {
@@ -311,7 +335,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         Some(Action::Setup) => Some(setup::run(state, inner, &args, keys.local, &why)?),
         Some(Action::Code(code)) => {
             let mut request = json!({"code":code, "preview":preview, "snapshot":snapshot});
-            if keys.local { request["keep_build"] = json!(true); }
+            request["keep_build"] = json!(true);
             Some(inner(state, "execute", with_why(with_json(request), &why))?)
         }
         Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview, &why)? {
@@ -339,6 +363,11 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         object.remove("ok");
     }
     let declared = (matches!(action, Some(Action::Setup)) || keys.local && matches!(action, Some(Action::Code(_)))).then(|| reply.as_object_mut()?.remove("declared_rules")).flatten();
+    let only_rules = reply.as_object_mut().and_then(|reply| reply.remove("only_rules")).is_some();
+    let old_fills = reply.as_object_mut().and_then(|reply| reply.remove("old_fills")).is_some();
+    if matches!(action, Some(Action::Code(_))) {
+        keys.old_fills = old_fills;
+    }
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && (save || applied && verify != Verify::Off);
     let facts = checks.then(|| facts_of(state, inner));
@@ -375,19 +404,23 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                 if !gated && (!(verify == asked || (verify == Verify::All && present)) || erc && verify == Verify::All && only_the_board_is_unsaved(&facts.unsaved)) {
                     continue;
                 }
-                let before = check(state, inner, erc, true).and_then(|report| match report["unread"].as_str() {
-                    Some(why) => Err(format!("the saved files could not be read: {why}")),
-                    None => Ok(report),
-                });
-                let verdict = match before.map(|before| (before, check(state, inner, erc, false))) {
+                let verdict = match checked_pair(state, inner, erc) {
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
                         let mut verdict = delta(&before, &after);
-                        gate_holds(&mut holds, &before, &after, &verdict);
-                        if breaks_parity(&verdict, &facts.unsaved) {
+                        let first_schematic = !erc && before["coverage"]["parity"] == "no_schematic";
+                        let copper_as_saved = !erc && saving::only_rules_changed(only_rules, &facts.unsaved);
+                        let mut gated = if first_schematic { without_parity(&verdict) } else { verdict.clone() };
+                        if copper_as_saved && saving::keep_only_opens(&mut gated) {
+                            verdict["copper"] = json!("unchanged; it breaks the new rules at these places");
+                        }
+                        gate_holds(&mut holds, &before, &after, &gated);
+                        if !first_schematic && breaks_parity(&verdict, &facts.unsaved) {
                             holds.entry(Held::Parity).or_default();
                         }
-                        if !erc && after["coverage"]["zones"] == "may_be_stale" {
+                        if !erc && keys.old_fills && after["coverage"]["zones"] == "may_be_stale" {
+                            verdict["old_fills"] = json!("pours filled before this edit are saved as they were; zone.fill_dirty refills them");
+                        } else if !erc && !copper_as_saved && after["coverage"]["zones"] == "may_be_stale" {
                             let why = "DRC used stale copper. Refill the affected pours with zone.fill_selected or use zone.fill_dirty to include unfilled zones. Resolve any refill warnings before saving.";
                             holds.entry(Held::NotChecked).or_default().push(why.into());
                             verdict["not_checked"] = json!(why);

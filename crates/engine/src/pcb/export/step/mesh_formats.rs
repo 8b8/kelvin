@@ -80,7 +80,7 @@ pub fn write_ply(bodies: &[Body], origin: V2, name: &OutputName<'_>, generator: 
 }
 
 fn pad_to_four(bytes: &mut Vec<u8>, filler: u8) {
-    while bytes.len() % 4 != 0 {
+    while !bytes.len().is_multiple_of(4) {
         bytes.push(filler);
     }
 }

@@ -28,7 +28,7 @@ pub(crate) fn connect(handle: &AppHandle<State>) {
     let stored = handle.clone();
     handle.update_if(move |s, _| {
         if s.native_menu.handle.is_none() {
-            s.native_menu.handle = Some(stored.clone());
+            s.native_menu.handle = Some(stored);
         }
         false
     });
@@ -104,7 +104,8 @@ fn walk(s: &State, rows: &[Row], path: &mut Vec<String>, out: &mut Vec<MenuItem<
                 if path.len() == 1 && path[0] == s.tr("Edit") && a_standard_edit_row(pick) {
                     continue;
                 }
-                let shortcut = equivalent(s, pick);
+                let leaves_its_key_to_window_close = disabled.is_some() && matches!(pick, Pick::Run(Target::Command(Action::CloseProject)));
+                let shortcut = equivalent(s, pick).filter(|_| !leaves_its_key_to_window_close);
                 let pick = pick.clone();
                 let mut item = MenuItem::new(label.clone(), noop)
                     .id(format!("m{next}"))
@@ -165,7 +166,7 @@ fn signature(s: &State, rows: &[Row]) -> u64 {
 }
 
 pub(crate) fn refresh(s: &mut State) {
-    let Some(handle) = s.native_menu.handle.clone() else { return };
+    let Some(handle) = &s.native_menu.handle else { return };
     if !cfg!(target_os = "macos") && !rune::is_headless() {
         return;
     }
@@ -204,5 +205,9 @@ mod tests {
             .filter(|(keys, _)| SYSTEM_EDIT_KEYS.iter().any(|key| Shortcut::parse_on(key, KeyPlatform::Mac).unwrap().to_string() == *keys))
             .map(|(keys, title)| format!("{title} {keys}")).collect();
         assert!(taken.is_empty(), "{taken:?}");
+        let mut start = State::blank();
+        start.manager.shown = true;
+        let close = items(&start).into_iter().find(|item| item.title() == "Close Project").unwrap();
+        assert!(!close.is_enabled() && close.equivalent().is_none(), "with no project open Close Project is grey and leaves Cmd+W to Window > Close");
     }
 }

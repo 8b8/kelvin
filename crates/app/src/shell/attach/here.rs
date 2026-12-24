@@ -1,8 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kelvin_engine::core::Author;
+use kelvin_engine::core::design::DocId;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::footprint::Footprint;
+use kelvin_engine::sch::field::FieldId;
+use kelvin_engine::sch::screen::SchItem;
 
 use super::{State, View};
 use crate::shell::model::{Units, field_length};
@@ -15,6 +18,7 @@ const PINS_SAID: usize = 8;
 struct Row {
     at: Option<(i32, i32, i64, bool)>,
     value: String,
+    drawn: String,
     footprint: String,
 }
 
@@ -55,14 +59,30 @@ impl State {
         self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.footprints.iter().map(|one| (one.reference(), &**one)).collect()).unwrap_or_default()
     }
 
+    fn drawn_values(&self) -> HashMap<Kiid, &str> {
+        let Some(design) = self.engine.as_ref().map(|engine| engine.design()) else { return HashMap::new() };
+        design
+            .schematic
+            .iter()
+            .flat_map(|schematic| &schematic.hierarchy)
+            .flat_map(|sheet| &design.screen(DocId::Screen(sheet.screen)).items)
+            .filter_map(|item| match item {
+                SchItem::Symbol(symbol) => symbol.fields.iter().find(|field| field.id == FieldId::Value).map(|field| (symbol.uuid, field.text.text.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn snapshot(&self) -> Snapshot {
         let footprints = self.footprints_by_reference();
+        let drawn = self.drawn_values();
         self.doc
             .components
             .iter()
             .map(|part| {
                 let at = footprints.get(part.reference.as_str()).map(|fp| (fp.pos.x, fp.pos.y, (fp.orient.degrees() * 1000.0).round() as i64, fp.layer == kelvin_engine::pcb::layer::B_CU));
-                (part.reference.clone(), Row { at, value: part.value.clone(), footprint: part.footprint.clone() })
+                let drawn = part.symbols.first().and_then(|symbol| drawn.get(&symbol.id)).map_or_else(|| part.value.clone(), |value| (*value).to_owned());
+                (part.reference.clone(), Row { at, value: part.value.clone(), drawn, footprint: part.footprint.clone() })
             })
             .collect()
     }
@@ -105,7 +125,7 @@ impl State {
         if let Some(fp) = footprints.get(reference) {
             line.push_str(&format!(" at {},{} rot {}", mm(fp.pos.x), mm(fp.pos.y), fp.orient.degrees().round()));
             let board = self.engine.as_ref()?.design().pcb();
-            let pins: Vec<String> = fp.pads.iter().filter(|pad| !pad.number.is_empty() && pad.net > 0).take(PINS_SAID).map(|pad| format!("{}={}", pad.number, board.net_name(pad.net))).collect();
+            let pins: Vec<String> = fp.pads.iter().filter(|pad| !pad.number.is_empty() && pad.net > 0 && !board.net_name(pad.net).starts_with("unconnected-(")).take(PINS_SAID).map(|pad| format!("{}={}", pad.number, board.net_name(pad.net))).collect();
             if !pins.is_empty() {
                 line.push_str(&format!(" pins {}", pins.join(" ")));
             }
@@ -191,6 +211,8 @@ impl State {
                     }
                     if a.value != b.value {
                         rest.push(format!("{reference} value {}>{}", a.value, b.value));
+                    } else if a.drawn != b.drawn {
+                        rest.push(format!("{reference} schematic value {}>{}", a.drawn, b.drawn));
                     }
                     if a.footprint != b.footprint {
                         rest.push(format!("{reference} footprint {}>{}", a.footprint, b.footprint));

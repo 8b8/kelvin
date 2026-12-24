@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use super::copper::{Layer, arc_points, geo_set, length_nm, nm};
+use super::copper::{Layer, arc_points, fits_a_board, geo_set, length_nm, nm};
 use super::image::{ApertureKind, DrawItem, GerberImage, Shape};
 use super::raster::Geo;
 use super::x2::{NET_COMPONENT, NET_NET, NET_PAD, NetAttributes};
 use super::{ExcellonDefaults, GerberError, find_known_gerbers_loaded, read_excellon, read_gerber, zip_entries};
 use crate::geom::V2;
+use crate::io_error::IoError;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::pcb::layer::{B_CU, B_MASK, ECO1_USER, EDGE_CUTS, F_CU, F_MASK, PcbLayerId};
 
@@ -124,6 +125,7 @@ pub struct Circuit {
     pub graphics: Vec<FabFile>,
     pub drill_files: Vec<String>,
     pub unknown: Vec<String>,
+    pub warnings: Vec<String>,
     pub outline: Option<(V2, V2)>,
     pub extent: Option<(V2, V2)>,
     pub holes: Vec<DrillHole>,
@@ -146,7 +148,7 @@ impl Circuit {
     }
 }
 
-fn entries(path: &Path) -> Result<Vec<(String, Vec<u8>)>, GerberError> {
+fn entries(path: &Path) -> Result<(Vec<(String, Vec<u8>)>, Vec<String>), GerberError> {
     if path.is_dir() {
         let mut files = Vec::new();
         for entry in std::fs::read_dir(path)? {
@@ -157,15 +159,19 @@ fn entries(path: &Path) -> Result<Vec<(String, Vec<u8>)>, GerberError> {
             }
         }
         files.sort_by(|a, b| a.0.cmp(&b.0));
-        return Ok(files);
+        return Ok((files, Vec::new()));
     }
+    let mut warnings = Vec::new();
     let mut files: Vec<(String, Vec<u8>)> = zip_entries(&std::fs::read(path)?)?
         .into_iter()
-        .map(|entry| (entry.name.rsplit(['/', '\\']).next().unwrap_or_default().to_owned(), entry.data))
+        .map(|entry| {
+            warnings.extend(entry.warning);
+            (entry.name.rsplit(['/', '\\']).next().unwrap_or_default().to_owned(), entry.data)
+        })
         .filter(|(name, _)| !name.is_empty() && !name.starts_with('.'))
         .collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(files)
+    Ok((files, warnings))
 }
 
 fn has(bytes: &[u8], text: &[u8]) -> bool {
@@ -183,7 +189,7 @@ fn is_gerber_text(bytes: &[u8]) -> bool {
 
 pub fn is_fabrication_set(path: &Path) -> bool {
     let zip = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
-    (path.is_dir() || zip && path.is_file()) && entries(path).is_ok_and(|files| files.iter().any(|(_, bytes)| has(bytes, b"%FS")))
+    (path.is_dir() || zip && path.is_file()) && entries(path).is_ok_and(|(files, _)| files.iter().any(|(_, bytes)| has(bytes, b"%FS")))
 }
 
 fn guessed_layer(name: &str) -> Option<PcbLayerId> {
@@ -374,20 +380,22 @@ struct Read {
     graphics: Vec<FabFile>,
     drills: Vec<DrillSource>,
     unknown: Vec<String>,
+    warnings: Vec<String>,
 }
 
 fn sort_files(path: &Path) -> Result<Read, GerberError> {
     let mut gerbers: Vec<(String, GerberImage)> = Vec::new();
-    let mut read = Read { copper: Vec::new(), graphics: Vec::new(), drills: Vec::new(), unknown: Vec::new() };
-    for (name, bytes) in entries(path)? {
+    let (files, warnings) = entries(path)?;
+    let mut read = Read { copper: Vec::new(), graphics: Vec::new(), drills: Vec::new(), unknown: Vec::new(), warnings };
+    for (name, bytes) in files {
         if name.to_ascii_lowercase().ends_with(".gbrjob") {
             continue;
         }
         if is_drill_text(&name, &bytes) {
-            let image = read_excellon(&bytes, ExcellonDefaults::default());
+            let image = read_excellon(&bytes, ExcellonDefaults::default())?;
             read.drills.push(DrillSource { functions: tool_functions(&bytes), name, image });
         } else if is_gerber_text(&bytes) {
-            let image = read_gerber(&bytes);
+            let image = read_gerber(&bytes)?;
             if image.file_function.as_ref().is_some_and(|f| f.is_drill_file()) {
                 read.drills.push(DrillSource { functions: BTreeMap::new(), name, image });
             } else {
@@ -419,7 +427,13 @@ fn sort_files(path: &Path) -> Result<Read, GerberError> {
             continue;
         }
         let file = FabFile { name, layer: PcbLayerId(layer), image };
-        if file.layer.is_copper() { read.copper.push(file) } else { read.graphics.push(file) }
+        if !file.layer.is_copper() {
+            read.graphics.push(file);
+        } else if file.image.items.iter().filter_map(|item| file.image.prepare(item)).all(|geo| fits_a_board(&geo)) {
+            read.copper.push(file);
+        } else {
+            return Err(GerberError::Refused(IoError::new(format!("The copper of {} reaches further than a board can", file.name))));
+        }
     }
     let order = |layer: PcbLayerId| match layer {
         F_CU => 0,
@@ -532,7 +546,7 @@ fn is_via(hole: &DrillHole, lands: &[&Land], opened: bool, any_mask: bool) -> bo
 }
 
 pub fn read_circuit(path: &Path) -> Result<Circuit, GerberError> {
-    let Read { copper, graphics, drills, mut unknown } = sort_files(path)?;
+    let Read { copper, graphics, drills, mut unknown, warnings } = sort_files(path)?;
     if copper.is_empty() && drills.is_empty() && graphics.is_empty() {
         return Err(GerberError::Archive(format!("{} holds no Gerber or drill file that Kelvin reads", path.display())));
     }
@@ -696,6 +710,7 @@ pub fn read_circuit(path: &Path) -> Result<Circuit, GerberError> {
         copper,
         graphics,
         unknown,
+        warnings,
         outline,
         extent,
         holes,

@@ -149,7 +149,7 @@ impl PcbHandler {
         let nets = nets_by_name(board)
             .into_iter()
             .filter(|(_, name)| settings.as_ref().is_none_or(|settings| in_net_classes(settings, name, &filter)))
-            .map(|(code, name)| bt::Net { code: Some(bt::NetCode { value: code }), name: name.to_string() })
+            .map(|(code, name)| bt::Net { code: Some(bt::NetCode { value: code }), name: name.to_owned() })
             .collect();
         Ok(bc::NetsResponse { nets })
     }
@@ -353,7 +353,7 @@ impl PcbHandler {
             "comment8": block.comment8,
             "comment9": block.comment9,
         });
-        apply_as(engine, client, &[Call { command: "board.set_title_block".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
+        apply_as(engine, client, &[Call { command: "board.set_title_block".to_owned(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }
 
     pub(super) fn handle_kelvin_command(&self, engine: &mut Engine, client: &str, request: &bc::KelvinCommand) -> Result<(), ApiResponseStatus> {
@@ -371,7 +371,7 @@ impl PcbHandler {
         };
         let origin = unpack_vector2(request.origin.as_ref(), "origin")?;
         let args = serde_json::json!({ "type": kind, "point": [origin.x, origin.y] });
-        apply_as(engine, client, &[Call { command: "board.set_origin".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
+        apply_as(engine, client, &[Call { command: "board.set_origin".to_owned(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }
 
     pub(super) fn handle_save_document(&self, engine: &mut Engine, request: &cmd::SaveDocument) -> Result<(), ApiResponseStatus> {

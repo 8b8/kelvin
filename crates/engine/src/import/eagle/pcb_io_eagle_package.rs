@@ -113,7 +113,7 @@ impl PcbIoEagle {
                 props.chamfered_rect_positions = RECT_CHAMFER_ALL;
                 props.chamfered_rect_ratio = 1.0 - std::f64::consts::FRAC_1_SQRT_2;
             }
-            Some(PAD_LONG) | Some(PAD_OFFSET) => props.shape = PadShape::Oval,
+            Some(PAD_LONG | PAD_OFFSET) => props.shape = PadShape::Oval,
             Some(PAD_SQUARE) => props.shape = PadShape::Rectangle,
             _ => {}
         }
@@ -123,7 +123,7 @@ impl PcbIoEagle {
                 pad.padstack.set_size(V2 { x: diameter, y: diameter }, F_CU);
             }
             _ => {
-                let drillz = pad.padstack.drill.size.x as f64;
+                let drillz = f64::from(pad.padstack.drill.size.x);
                 let annulus = eagle_clamp(rules.rl_min_pad_top, drillz * rules.rv_pad_top, rules.rl_max_pad_top);
                 let diameter = ki_round(drillz + 2.0 * annulus);
                 pad.padstack.set_size(V2 { x: diameter, y: diameter }, F_CU);
@@ -134,7 +134,7 @@ impl PcbIoEagle {
             size.x = (size.x * (100 + rules.ps_elongation_long)) / 100;
             pad.padstack.set_size(size, F_CU);
             if e.shape == Some(PAD_OFFSET) {
-                let offset = ki_round((size.x - size.y) as f64 / 2.0);
+                let offset = ki_round(f64::from(size.x - size.y) / 2.0);
                 pad.padstack.copper_layer_mut(F_CU).shape.offset = V2 { x: offset, y: 0 };
             }
         }
@@ -180,7 +180,7 @@ impl PcbIoEagle {
         item.base.pos = Self::point(t.x, t.y);
         item.layer = layer;
         let ratio = t.ratio.unwrap_or(8.0);
-        let thickness = ki_round(t.size.to_pcb_units() as f64 * ratio / 100.0);
+        let thickness = ki_round(f64::from(t.size.to_pcb_units()) * ratio / 100.0);
         item.base.stroke_width = thickness;
         item.base.set_text_size(Self::kicad_fontsize(t.size, thickness));
         let align = t.align.unwrap_or(BOTTOM_LEFT);
@@ -240,13 +240,13 @@ impl PcbIoEagle {
                 let end = Self::point(v2.x, v2.y);
                 let center = convert_arc_center(start, end, curve).map_err(EagleError::Io)?;
                 let angle = curve.to_radians();
-                let end_angle = ((end.y - center.y) as f64).atan2((end.x - center.x) as f64);
-                let mut radius = (((center.x - start.x) as f64).powi(2) + ((center.y - start.y) as f64).powi(2)).sqrt();
+                let end_angle = f64::from(end.y - center.y).atan2(f64::from(end.x - center.x));
+                let mut radius = (f64::from(center.x - start.x).powi(2) + f64::from(center.y - start.y).powi(2)).sqrt();
                 if ki_round(radius) == 0 {
                     radius = 1.0;
                 }
                 let seg_count = arc_to_segment_count(ki_round(radius), ARC_HIGH_DEF, EdaAngle(curve));
-                let delta = angle / seg_count as f64;
+                let delta = angle / f64::from(seg_count);
                 let mut a = end_angle + angle;
                 while (a - end_angle).abs() > delta.abs() {
                     pts.push(V2 { x: ki_round(radius * a.cos()), y: ki_round(radius * a.sin()) } + center);
@@ -354,11 +354,11 @@ impl PcbIoEagle {
             pad.padstack.layer_set = Lset::of(&[B_CU, B_PASTE, B_MASK]);
         }
         let min_pad_size = pad_size.x.min(pad_size.y);
-        let round_radius = eagle_clamp(rules.sr_min_roundness * 2, (min_pad_size as f64 * rules.sr_roundness) as i32, rules.sr_max_roundness * 2);
+        let round_radius = eagle_clamp(rules.sr_min_roundness * 2, (f64::from(min_pad_size) * rules.sr_roundness) as i32, rules.sr_max_roundness * 2);
         if e.roundness.is_some() || round_radius > 0 {
-            let mut round_ratio = round_radius as f64 / min_pad_size as f64 / 2.0;
+            let mut round_ratio = f64::from(round_radius) / f64::from(min_pad_size) / 2.0;
             if let Some(roundness) = e.roundness {
-                round_ratio = (roundness as f64 / 200.0).max(round_ratio);
+                round_ratio = (f64::from(roundness) / 200.0).max(round_ratio);
             }
             let props = &mut pad.padstack.copper_layer_mut(F_CU).shape;
             props.shape = PadShape::RoundRect;
@@ -368,7 +368,7 @@ impl PcbIoEagle {
             pad.set_orientation(EdaAngle(rot.degrees));
         }
         pad.padstack.set_thermal_spoke_angle(ANGLE_0, F_CU);
-        let cream = eagle_clamp(rules.ml_min_cream_frame, (rules.mv_cream_frame * min_pad_size as f64) as i32, rules.ml_max_cream_frame);
+        let cream = eagle_clamp(rules.ml_min_cream_frame, (rules.mv_cream_frame * f64::from(min_pad_size)) as i32, rules.ml_max_cream_frame);
         pad.padstack.solder_paste_margin = Some(-cream);
         if e.common.stop == Some(false) {
             if layer == F_CU {
@@ -398,7 +398,7 @@ impl PcbIoEagle {
         let pad_pos = Self::point(eagle_pad.x, eagle_pad.y);
         let size = pad.size(F_CU);
         pad.padstack.solder_mask_margin =
-            Some(eagle_clamp(rules.ml_min_stop_frame, (rules.mv_stop_frame * size.x.min(size.y) as f64) as i32, rules.ml_max_stop_frame));
+            Some(eagle_clamp(rules.ml_min_stop_frame, (rules.mv_stop_frame * f64::from(size.x.min(size.y))) as i32, rules.ml_max_stop_frame));
         if eagle_pad.thermals == Some(false) {
             pad.padstack.copper_layer_mut(F_CU).zone_connection = Some(ZONE_CONNECTION_FULL);
         }

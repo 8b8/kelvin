@@ -43,7 +43,8 @@ pub(super) const PLACE_FOOTPRINT: CommandDef = CommandDef {
         ArgDef::new("near", ArgKind::Json, "Instead of `at` (give exactly one): a pad such as \"U7:3\", a part such as \"U7\", or [x, y] in nanometres or with units such as [\"50mm\",\"20mm\"]. The footprint goes to the nearest free spot there, on that part's side unless `side` is given; without `orientation`, a footprint that shares two nets with that part is also turned to face them. Omit when giving at."),
         ArgDef::new("reference", ArgKind::Text, "The reference designator, such as C12; one already on the board that ends in a digit is refused. Omit to keep the library's, such as REF**."),
         ArgDef::new("value", ArgKind::Text, "The value, such as 100nF. Omit to keep the library footprint's value."),
-        ArgDef::new("nets", ArgKind::Json, "Pad nets as {\"pad number\": \"net name\"}, such as {\"1\":\"VCC\",\"2\":\"GND\"}; every net must be on the board already. Omit to leave all pads without a net."),
+        ArgDef::new("nets", ArgKind::Json, "Pad nets as {\"pad number\": \"net name\"}, such as {\"1\":\"VCC\",\"2\":\"GND\"}; every net must be on the board already unless new_nets is true. Omit to leave all pads without a net."),
+        ArgDef::new("new_nets", ArgKind::Bool, "True to add the nets of `nets` that the board lacks, with exactly the names given."),
         ArgDef::new("orientation", ArgKind::Number, "The orientation in degrees, counterclockwise. Omit for 0, or with near to let Kelvin turn a part that shares two nets."),
         ArgDef::new("side", ArgKind::Text, "The side of the board. Omit for front, or with near for the side of the target part.").values(&["front", "back"]),
         ArgDef::new("board_only", ArgKind::Bool, "True for a part that has no symbol, such as a fiducial, logo or tooling hole: the checks then expect none, and the BOM and placement files leave it out."),
@@ -142,6 +143,21 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
 }
 
 fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    if args.opt_bool("new_nets") == Some(true)
+        && let Some(asked) = args.opt_json("nets").and_then(|nets| nets.as_object())
+    {
+        commit.design().loaded_board()?;
+        let mut nets = commit.design().pcb().nets.clone();
+        let known = nets.len();
+        for name in asked.values().filter_map(|name| name.as_str()).filter(|name| !name.is_empty()) {
+            if super::pcb_net_query::named_net(commit.design().pcb(), name).is_none() && !nets[known..].iter().any(|new| new == name) {
+                nets.push(name.to_owned());
+            }
+        }
+        if nets.len() > known {
+            commit.set_nets(nets);
+        }
+    }
     let design = commit.design();
     let (at, near) = match (args.opt_point("at"), args.opt_json("near").filter(|near| !near.is_null())) {
         (Some([x, y]), None) => (V2::new(coordinate(x)?, coordinate(y)?), None),

@@ -288,7 +288,7 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
         ),
         _ => return None,
     };
-    let sentence = text(lead.to_owned()).font(ty::BODY).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(lead.to_owned());
+    let sentence = text(lead).font(ty::BODY).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(lead);
     let strip = row().key(key).h(ROW).gap(12.0).items_center().child(sentence).children(buttons);
     Some(strip.pin(Some(frame.sidebar + crate::theme::step::S6), Some(BAR_H), Some(frame.inspector + crate::theme::step::S6), None))
 }

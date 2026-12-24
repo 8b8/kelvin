@@ -62,6 +62,7 @@ pub struct Wanted {
     pub report_all_track_errors: bool,
     pub refill: bool,
     pub parity: bool,
+    pub every: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -413,6 +414,9 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
         return Err(Refused::Rules(error.to_string()));
     }
     checker.share_run_caches(caches.clone());
+    if wanted.every {
+        checker.report_every_error();
+    }
     drop(loading);
     let reach = reach(&checker, &expr);
     let exclusions = effective_exclusions(&expr);

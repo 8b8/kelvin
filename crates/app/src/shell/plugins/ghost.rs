@@ -169,7 +169,7 @@ fn short(value: &Value) -> String {
 
 pub(super) fn result_lines(report: &Value) -> Vec<String> {
     let mut lines: Vec<String> = match &report["result"] {
-        Value::Null => report["logs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect(),
+        Value::Null => report["logs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
         Value::Object(map) => map.iter().map(|(key, value)| format!("{}: {}", key.replace('_', " "), short(value))).collect(),
         other => vec![short(other)],
     };
@@ -272,15 +272,20 @@ impl State {
         } else if let Some(engine) = self.engine.as_mut() {
             engine.set_agent_run(Some(session * 2));
         }
+        let untouched = self.engine.as_ref().is_some_and(|engine| !engine.is_current(&parked) && engine.untouched_since(&parked));
+        let commit = move |engine: &mut kelvin_engine::core::Engine| {
+            let applied = engine.commit_parked(parked, &label, author.clone()).map_err(|cause| if untouched { format!("{cause}; {}", kelvin_ax::attach::UNTOUCHED) } else { cause });
+            (applied, label)
+        };
         if self.may_go_away() {
             self.send_away(Preview::None, None, move |engine| {
-                let applied = engine.commit_parked(parked, &label, author);
+                let (applied, label) = commit(engine);
                 Returned::Settled(Box::new(Settled { applied, label, report, reply, named, session, author_name, auto }))
             });
             return;
         }
         let Some(engine) = self.engine.as_mut() else { return };
-        let applied = engine.commit_parked(parked, &label, author);
+        let (applied, label) = commit(engine);
         self.settled(Settled { applied, label, report, reply, named, session, author_name, auto });
     }
 
@@ -329,10 +334,12 @@ impl State {
         if engine.is_current(&change.parked) {
             return false;
         }
+        let untouched = engine.untouched_since(&change.parked);
         let Some(Pending { change: Change::Parked(change), reply, .. }) = self.agents.pending.take() else { return false };
         self.doc.agent.proposal = None;
         if let Some(reply) = reply {
-            let _ = reply.send(Err("the user changed the design, so the proposal was dropped; run it again".into()));
+            let rerun = if untouched { format!("; {}", kelvin_ax::attach::UNTOUCHED) } else { String::new() };
+            let _ = reply.send(Err(format!("the user changed the design, so the proposal was dropped; run it again{rerun}")));
         }
         self.say(Kind::Info, "Proposal dropped", format!("The design changed. Run {} again.", change.label));
         self.refresh(BoardChange::Whole);

@@ -342,9 +342,9 @@ fn board_layer_name(layer: i32) -> &'static str {
 }
 
 impl Preferences {
-    fn swatch_color(&self, file: File, path: &str, default: &[f64; 4]) -> Color4d {
+    fn swatch_color(&self, file: File, path: &str, &[default_r, default_g, default_b, default_a]: &[f64; 4]) -> Color4d {
         self.json(file, path).and_then(Color4d::from_json).filter(|color| *color != Color4d::UNSPECIFIED)
-            .unwrap_or_else(|| Color4d::new(default[0], default[1], default[2], default[3]))
+            .unwrap_or_else(|| Color4d::new(default_r, default_g, default_b, default_a))
     }
 
     pub fn footprint_theme_name(&self) -> String {
@@ -827,7 +827,7 @@ impl State {
     pub fn preferences_edited(&mut self, page: usize, row: usize) {
         let preferences = panel(self);
         let file = PAGES[page].file;
-        let text = preferences.edits[page][row].text.trim().to_owned();
+        let text = preferences.edits[page][row].text.trim();
         preferences.invalid.retain(|bad| *bad != (page, row));
         match &PAGES[page].rows[row] {
             Row::Text(_, path) => preferences.put(file, path, Value::String(preferences.edits[page][row].text.clone())),
@@ -963,6 +963,7 @@ impl State {
             if let Some(engine) = self.engine.as_mut() {
                 engine.set_global_field_templates(&self.ui.eeschema.drawing_field_names);
             }
+            self.rebuild_sheet();
         }
         if preferences.touched[File::Pcbnew as usize] {
             self.ui.pcbnew = Box::new(preferences.pcbnew.values.clone());

@@ -35,7 +35,7 @@ pub fn run(args: &[String]) -> Outcome {
         }
         match FLAGS.iter().find(|(flag, _, _)| flag == arg) {
             Some(&(_, option, value)) => {
-                options.insert(option.to_string(), Value::Bool(value));
+                options.insert(option.to_owned(), Value::Bool(value));
             }
             None if arg.starts_with('-') || board.is_some() => return Outcome::failed(1, format!("unknown argument {arg}\n{USAGE}")),
             None => board = Some(arg),
@@ -47,7 +47,7 @@ pub fn run(args: &[String]) -> Outcome {
         Ok(opened) => opened,
         Err(outcome) => return outcome,
     };
-    let call = Call { command: "board.update_from_schematic".to_string(), args: Value::Object(options) };
+    let call = Call { command: "board.update_from_schematic".to_owned(), args: Value::Object(options) };
     let report = match gate::board_edit(&mut engine, call) {
         Ok(report) => report,
         Err(error) => return Outcome::failed(1, error),
@@ -63,7 +63,7 @@ pub fn run(args: &[String]) -> Outcome {
         }
     }
     if !dry_run && engine.modified().contains(&DocId::Board) {
-        let held = if errors { Some("the report has errors".to_string()) } else { gate::holds(&mut engine).err() };
+        let held = if errors { Some("the report has errors".to_owned()) } else { gate::holds(&mut engine).err() };
         if let Some(why) = &held {
             if !force {
                 return Outcome { code: 1, stdout, stderr: format!("nothing was written: {why}\n--force saves it anyway\n"), ..Outcome::default() };

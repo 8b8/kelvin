@@ -74,7 +74,7 @@ fn close(a: (f64, f64), b: (f64, f64)) -> bool {
 }
 
 fn copper_layer(fields: &BTreeMap<String, String>, expected: &Expected) -> Result<(), String> {
-    let layer = fields.get("L").map(String::as_str).unwrap_or("");
+    let layer = fields.get("L").map_or("", String::as_str);
     if expected.copper_names.contains(layer) { Ok(()) } else { Err(format!("{layer} is not a copper layer of the board")) }
 }
 

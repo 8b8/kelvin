@@ -260,7 +260,7 @@ fn incremental_checks_after_random_edits_equal_full_checks() {
     let seed = env_number("KELVIN_EDIT_SEED", 0x2545_f491_4f6c_dd1d);
     let only = std::env::var("KELVIN_EDIT_BOARD").ok();
     let scale = env_number("KELVIN_EDIT_PERCENT", 100) as usize;
-    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: env_number("KELVIN_ALL_TRACK_ERRORS", 0) == 1, refill: env_number("KELVIN_REFILL", 1) == 1, parity: false };
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: env_number("KELVIN_ALL_TRACK_ERRORS", 0) == 1, refill: env_number("KELVIN_REFILL", 1) == 1, parity: false, every: false };
     let mut mismatches = 0;
     let mut edits = 0;
     for (folder, stem, count) in BOARDS {
@@ -278,7 +278,7 @@ fn incremental_checks_after_random_edits_equal_full_checks() {
 #[test]
 fn a_change_on_disk_to_an_input_outside_the_board_forces_a_full_check_equal_to_the_reference() {
     use super::incremental::Fallback;
-    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false, parity: false };
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false, parity: false, every: false };
     let path = corpus("qa/data/pcbnew", "multinetclasses_drc");
     let dir = path.parent().unwrap().to_path_buf();
     let project_path = path.with_extension("kicad_pro");
@@ -331,7 +331,7 @@ fn connection_width_rows(run: &Run) -> Vec<&String> {
 
 #[test]
 fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of_that_net() {
-    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false };
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false, every: false };
     let far = "5fd40a5e-8558-46fc-9321-fcda035db40b";
     let edits = [
         ("deleted", json!({ "command": "item.delete", "args": { "ids": [format!("id:{far}")] } })),
@@ -355,7 +355,7 @@ fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of
 
 #[test]
 fn a_track_beside_a_neck_that_changes_net_brings_the_rule_that_finds_the_neck() {
-    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false };
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false, every: false };
     let path = corpus("qa/data/pcbnew", "connection_width_rules");
     let text = without_neck(&std::fs::read_to_string(&path).unwrap(), "(net 1)").replace("(start 112.7252 78.5622)", "(start 112.7302 78.5622)");
     let first = text.find("  (segment ").expect("the corpus board has tracks");

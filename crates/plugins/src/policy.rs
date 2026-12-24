@@ -454,6 +454,24 @@ pub fn similar(name: &str, limit: usize, command: Option<bool>) -> Vec<&'static 
     scored.into_iter().take(limit).map(|(_, name)| name).collect()
 }
 
+pub(crate) fn plan_hint(name: &str) -> String {
+    let args = operation(name)
+        .and_then(|op| op.args.iter().find(|def| def.required).map(|def| def.name))
+        .map_or_else(|| "{...}".to_owned(), |arg| format!("{{{arg}: ...}}"));
+    format!("run it as a plan step: do {{plan: [{{command: {name:?}, args: {args}}}]}}")
+}
+
+pub(crate) fn no_file_read(op: &Operation, args: &Value, target: &str) -> Result<(), Failure> {
+    match read_argument(op, args) {
+        Some(arg) => {
+            let required = op.args.iter().any(|def| def.name == arg && def.required);
+            let hint = if required { plan_hint(op.name) } else { format!("leave `{arg}` out") };
+            Err(Failure::new("not allowed in a script", target, format!("`{arg}` names a file, and scripts have no file system"), hint))
+        }
+        None => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

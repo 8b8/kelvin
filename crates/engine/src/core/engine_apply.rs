@@ -154,7 +154,7 @@ impl Engine {
         if parts && self.parts_library_has_unsaved_edits() {
             return Err(format!("the library {} has unsaved edits; save or revert it first", crate::parts::LIBRARY_NICKNAME));
         }
-        crate::design_block::apply(files).map_err(|error| error.0)?;
+        crate::design_block::apply(files)?;
         self.disk.renote(files.iter().filter_map(|op| match op {
             FileOp::Write { path, .. } | FileOp::WriteText { path, .. } => Some(path.as_path()),
             _ => None,
@@ -412,6 +412,11 @@ impl Engine {
             matches!(picker, Picker::New { doc: DocId::Footprint(index), .. } if self.design.library_footprints[*index].on_disk.is_some())
         };
         self.modified.extend(pickers.iter().filter(|picker| !loaded(picker)).filter_map(Picker::doc));
+        if pickers.iter().any(|picker| matches!(picker, Picker::Schematic { .. })) {
+            self.modified.insert(DocId::Screen(0));
+            let design = &self.design;
+            self.modified.retain(|&doc| design.holds_document(doc));
+        }
         self.drc_rules_modified |= pickers.iter().any(Picker::is_drc_rules);
         self.project_modified |= pickers.iter().any(Picker::changes_project);
     }

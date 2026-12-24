@@ -406,8 +406,12 @@
     }), target);
   };
 
-  const SPACING_HINT = 'kelvin.spacing([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains to each other", between: ["MAINS_*", "MAINS_*"], mm: 2.5}, {name: "mains width", nets: "MAINS_*", width_mm: 1.5}])';
-  const SPACING_RULE = /^\(rule "[^"]*"\n  \(constraint (?:clearance|creepage|track_width) \(min [\d.]+mm\)\)\n  \(condition "[^"\n]*"\)\)/;
+  const SPACING_HINT = 'kelvin.rules([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains", nets: ["MAINS_*"], vias: false, layers: ["F.Cu", "B.Cu"], edge_mm: 5, width_mm: 1.5}])';
+  const SPACING_RULE = /^\(rule "[^"]*"\n  \(constraint [^\n]*\)\n  \(condition "[^"\n]*"\)\)/;
+  const NET_RULES = {
+    width_mm: "track_width", via_mm: "via_diameter", drill_mm: "hole_size", edge_mm: "edge_clearance", length_mm: "length",
+    vias: "via_count", layers: "disallow",
+  };
   const netGroup = (target, key, value) => {
     const list = names(target, key, [].concat(value), SPACING_HINT);
     const [not, yes] = [list.filter((one) => one.startsWith("!")).map((one) => one.slice(1)), list.filter((one) => !one.startsWith("!"))];
@@ -421,61 +425,129 @@
     return { list: [...list].sort().join(), nets, test };
   };
   const few = (nets) => (nets.length > 6 ? `${nets.slice(0, 5).join(", ")} and ${nets.length - 5} more` : nets.join(", "));
-  const tried = ({ name, size, width, creepage, sides: [a, b] }) => {
-    const from = a.nets[0], to = b?.nets.find((net) => net !== from);
-    if (creepage || !from || (b && !to)) return {};
-    const caught = (step) => {
-      let hits = [];
-      k.attempt(() => {
-        const lay = (net, y, wide) => {
-          const { added } = k.apply("board.add_track", { layer: "F.Cu", start: [k.mm(1000), k.mm(y)], end: [k.mm(1002), k.mm(y)], width: k.mm(wide) }).diff;
-          k.apply("board_item.set_track_via_properties", { selection: added.map(({ id }) => id), net });
-        };
-        lay(from, 1000, width ? size + step : 4);
-        if (b) lay(to, 1000 + 4 + size + step, 4);
-        hits = k.drc.local({ box: [995, 990, 1010, 1015 + size] }).rules.flatMap((row) => row.violations).filter((one) => one.detail.includes(`'${name}'`));
-        return false;
+  const probe = (name, lay) => {
+    let hits = [];
+    k.attempt(() => {
+      lay((net, y, wide, layer = "F.Cu") => {
+        const { added } = k.apply("board.add_track", { layer, start: [k.mm(1000), k.mm(y)], end: [k.mm(1002), k.mm(y)], width: k.mm(wide) }).diff;
+        k.apply("board_item.set_track_via_properties", { selection: added.map(({ id }) => id), net });
       });
-      return hits.length > 0;
-    };
-    const [under, over] = [Math.round(size * 1000 - 10) / 1000, Math.round(size * 1000 + 10) / 1000];
-    return caught(-0.01) && !caught(0.01) ? { tested: `a trial track ${width ? "" : "at "}${under} mm is reported, one ${width ? "of" : "at"} ${over} mm is not` } : { untested: "a trial track did not trip this rule; another rule of the project may be stricter" };
+      hits = k.drc.local({ box: [900, 900, 1100, 1100] }).rules.flatMap((row) => row.violations).filter((one) => one.detail.includes(`'${name}'`));
+      return false;
+    });
+    return hits.length > 0;
   };
-  const spacing = (given) => {
-    const target = "kelvin.spacing";
+  const UNTESTED = "a trial track did not trip this rule; another rule of the project may be stricter";
+  const tried = ({ name, kind, size, creepage, other, sides: [a, b] }, rivals) => {
+    const from = a.nets[0];
+    const others = (b?.nets ?? []).filter((net) => net !== from);
+    const claimed = rivals.filter((one) => one.name !== name).flatMap(({ sides: [c, d] }) => (d.nets.length < c.nets.length ? d : c).nets);
+    const to = others.find((net) => !claimed.includes(net)) ?? others[0];
+    if (creepage || !from || (b && !to)) return {};
+    if (kind === "layers") return probe(name, (lay) => lay(from, 1000, 4, other[0])) ? { tested: `a trial track on ${other[0]} is reported` } : { untested: UNTESTED };
+    if (kind === "vias" && size === 0) {
+      const via = (lay) => {
+        const { added } = k.apply("board.add_via", { at: [k.mm(1000), k.mm(1000)], allow_drc_violations: true }).diff;
+        k.apply("board_item.set_track_via_properties", { selection: added.map(({ id }) => id), net: from });
+      };
+      return probe(name, via) ? { tested: "a trial via is reported" } : { untested: UNTESTED };
+    }
+    const width = kind === "width_mm";
+    if (!width && kind !== "mm" || !(size > 0)) return {};
+    const caught = (step) => probe(name, (lay) => {
+      lay(from, 1000, width ? size + step : 4);
+      if (b) lay(to, 1000 + 4 + size + step, 4);
+    });
+    const [under, over] = [Math.round(size * 1000 - 10) / 1000, Math.round(size * 1000 + 10) / 1000];
+    return caught(-0.01) && !caught(0.01) ? { tested: `a trial track ${width ? "" : "at "}${under} mm is reported, one ${width ? "of" : "at"} ${over} mm is not` } : { untested: UNTESTED };
+  };
+  const within = (inner, outer) => inner.every((net) => outer.includes(net));
+  const exceptionOf = (one, wide) => {
+    const [[a, b], [c, d]] = [one, wide].map((rule) => rule.sides.map((side) => side.nets));
+    return within(a, c) && within(b, d) || within(a, d) && within(b, c);
+  };
+  const strictestLast = (rules) => {
+    const order = [];
+    for (const rule of [...rules].sort((one, two) => one.kind === "mm" && two.kind === "mm" ? one.size - two.size : 0)) {
+      const wider = rule.kind === "mm" ? order.findIndex((held) => held.kind === "mm" && held.size < rule.size && exceptionOf(held, rule)) : -1;
+      if (wider < 0) order.push(rule);
+      else order.splice(wider, 0, rule);
+    }
+    return order;
+  };
+  const spacing = (given, more, keepPours) => {
+    const target = "kelvin.rules";
+    const { refill = true } = options(target, more, ["refill"], SPACING_HINT);
     let text = k.query("drc_rules", {}).text || "(version 1)\n";
-    const wanted = [].concat(given ?? []).map((one, at) => {
-      const { between, mm, nets, width_mm, creepage = false, name = `spacing ${at + 1}` } = options(target, one, ["name", "between", "mm", "creepage", "nets", "width_mm"], SPACING_HINT);
-      const width = width_mm !== undefined;
-      if (width ? nets === undefined || between !== undefined : !Array.isArray(between) || between.length !== 2) throw refuse(target, width ? "a width rule takes nets and width_mm" : `between is ${shown(between)}; expected two nets or two lists of nets`, SPACING_HINT);
-      const size = width ? number(target, "width_mm", width_mm, SPACING_HINT) : number(target, "mm", mm, SPACING_HINT);
-      if (!(size > 0)) throw refuse(target, "a distance must be above 0", SPACING_HINT);
+    const taken = (name) => {
       if (/["\\\n]/.test(name)) throw refuse(target, "name takes no quotes, backslashes or line breaks", SPACING_HINT);
       const from = text.indexOf(`(rule "${name}"`);
       const own = from < 0 ? null : SPACING_RULE.exec(text.slice(from));
       if (own) text = `${text.slice(0, from).trimEnd()}\n${text.slice(from + own[0].length)}`;
       if (text.includes(`(rule "${name}"`)) throw refuse(target, `the rules file already has another rule named ${name}`, "give another name, or change the text with drc_rules.set");
-      return { name, size, width, creepage, sides: (width ? [nets] : between).map((side) => netGroup(target, width ? "nets" : "between", side)) };
-    });
-    if (!wanted.length) throw refuse(target, "give one or more spacings", SPACING_HINT);
+      return name;
+    };
+    const copper = k.layers().layers.filter((layer) => layer.copper).map((layer) => layer.name);
+    const limit = (key, value) => {
+      const pair = Array.isArray(value);
+      const [low, high] = pair ? value : [value];
+      if (pair && value.length !== 2) throw refuse(target, `${key} is a least value or [least, most]`, SPACING_HINT);
+      for (const one of [low, high]) if (one !== undefined && one !== null && !(number(target, key, one, SPACING_HINT) > 0)) throw refuse(target, "a distance must be above 0", SPACING_HINT);
+      return { size: low, limits: [low == null ? "" : ` (min ${low}mm)`, high == null ? "" : ` (max ${high}mm)`].join("") };
+    };
+    const ofNets = (one, name) => {
+      const { nets, name: _, ...asked } = options(target, one, ["name", "nets", ...Object.keys(NET_RULES)], SPACING_HINT);
+      const keys = Object.keys(asked).filter((key) => asked[key] !== undefined);
+      if (nets === undefined || !keys.length) throw refuse(target, `nets goes with one or more of ${Object.keys(NET_RULES).join(", ")}`, SPACING_HINT);
+      const side = netGroup(target, "nets", nets);
+      return keys.map((key) => {
+        const row = { name: taken(keys.length > 1 ? `${name} ${key.replace(/_mm$/, "")}` : name), kind: key, sides: [side] };
+        const value = asked[key];
+        if (key === "layers") {
+          const allowed = names(target, key, [].concat(value), SPACING_HINT);
+          const unknown = allowed.find((layer) => !copper.includes(layer));
+          if (unknown) throw refuse(target, `${unknown} is not a copper layer of this board`, `layers lists the copper layers these nets may use: ${copper.join(", ")}`);
+          const other = copper.filter((layer) => !allowed.includes(layer));
+          if (!other.length) throw refuse(target, "layers names every copper layer, so nothing is forbidden", "leave layers out");
+          return { ...row, size: allowed, other, constraint: "disallow track zone graphic", also: ` && (${other.map((layer) => `A.existsOnLayer('${layer}')`).join(" || ")})` };
+        }
+        if (key === "vias") {
+          const most = value === false ? 0 : value;
+          if (!Number.isInteger(most) || most < 0) throw refuse(target, "vias is false for none, or the most vias a net may have", SPACING_HINT);
+          return { ...row, size: most, constraint: most ? `via_count (max ${most})` : "disallow via" };
+        }
+        const { size, limits } = limit(key, value);
+        return { ...row, size, value, constraint: `${NET_RULES[key]}${limits}` };
+      });
+    };
+    const wanted = strictestLast([].concat(given ?? []).flatMap((one, at) => {
+      const name = one?.name ?? `rule ${at + 1}`;
+      if (one?.between === undefined) return ofNets(one, name);
+      const { between, mm, creepage = false } = options(target, one, ["name", "between", "mm", "creepage"], SPACING_HINT);
+      if (!Array.isArray(between) || between.length !== 2) throw refuse(target, `between is ${shown(between)}; expected two nets or two lists of nets`, SPACING_HINT);
+      if (!(number(target, "mm", mm, SPACING_HINT) > 0)) throw refuse(target, "a distance must be above 0", SPACING_HINT);
+      return [{ name: taken(name), kind: "mm", size: mm, creepage, constraint: `${creepage ? "creepage" : "clearance"} (min ${mm}mm)`, sides: between.map((side) => netGroup(target, "between", side)) }];
+    }));
+    if (!wanted.length) throw refuse(target, "give one or more rules", SPACING_HINT);
     for (const { name, sides: [a, b] } of wanted) {
       const both = b && a.list !== b.list && a.nets.find((net) => b.nets.includes(net));
       if (both) throw refuse(target, `${both} is on both sides of ${name}`, SPACING_HINT);
     }
-    const rules = wanted.map(({ name, size, width, creepage, sides }) => `(rule "${name}"\n  (constraint ${width ? "track_width" : creepage ? "creepage" : "clearance"} (min ${size}mm))\n  (condition "${sides.map((side, at) => side.test("AB"[at])).join(" && ")}"))\n`);
+    if (refill === false) keepPours();
+    const rules = wanted.map(({ name, constraint, also = "", sides }) => `(rule "${name}"\n  (constraint ${constraint})\n  (condition "${sides.map((side, at) => side.test("AB"[at])).join(" && ")}${also}"))\n`);
     k.apply("drc_rules.set", { text: `${text.trimEnd()}\n\n${rules.join("\n")}` });
     const broken = k.drc.local({}).rules.flatMap((row) => row.violations).filter((one) => wanted.some(({ name }) => one.detail.includes(`'${name}'`)));
     const now = wanted.map((rule) => {
-      const { name, size, width, sides: [a, b] } = rule;
+      const { name, kind, size, value = size, sides: [a, b] } = rule;
       let least;
-      for (const from of width ? [] : a.nets) for (const to of a.nets.length * b.nets.length > 400 ? [] : b.nets) {
+      for (const from of b ? a.nets : []) for (const to of a.nets.length * b.nets.length > 400 ? [] : b.nets) {
         if (from === to) continue;
         const found = k.attempt(() => k.measure(from, to));
         if (found.ok && (!least || found.value.gap_mm < least.gap_mm)) least = found.value;
       }
       const violations = broken.filter((one) => one.detail.includes(`'${name}'`)).length;
       const patterns = `${a.list}${b?.list ?? ""}`.includes("*");
-      return { name, [width ? "width_mm" : "mm"]: size, ok: !violations, violations, nets: b ? [a.nets, b.nets].map((nets) => few(nets)) : few(a.nets), ...(patterns ? { new_nets: "covered by name" } : {}), ...(least ? { smallest_mm: least.gap_mm, between: `${least.a.text} | ${least.b.text}`, at: least.from } : {}), ...tried(rule) };
+      return { name, [kind]: value, ok: !violations, violations, nets: b ? [a.nets, b.nets].map((nets) => few(nets)) : few(a.nets), ...(patterns ? { new_nets: "covered by name" } : {}), ...(least ? { smallest_mm: least.gap_mm, between: `${least.a.text} | ${least.b.text}`, at: least.from } : {}), ...tried(rule, wanted.filter((one) => one.kind === "mm")) };
     });
     if (!broken.length) return { rules: now };
     const reroute = new Set();
@@ -513,8 +585,19 @@
     }
     return found;
   };
+  const dangling = () => (k.apply("board.cleanup_tracks_and_vias", { dangling_tracks: true, dangling_vias: true, dry_run: true }).output?.[0]?.report ?? []).flatMap((row) => row.items);
+  const trim = (stood, failed) => {
+    const spared = new Set(failed);
+    for (let round = 0; round < 100; round++) {
+      const rows = new Map(["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net"], limit: 1000000 })]).map((row) => [row.id, row.net]));
+      const fresh = dangling().filter((id) => !stood.has(id) && !spared.has(rows.get(id)));
+      if (!fresh.length) return;
+      k.apply("item.delete", { ids: fresh });
+    }
+  };
+
   const follow = (refs, before) => {
-    const copper = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: kind === "via" ? ["id", "net", "x", "y", "size", "layers"] : ["id", "net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })]);
+    const copper =["track", "via"].flatMap((kind) => [...k.find({ kind, fields: kind === "via" ? ["id", "net", "x", "y", "size", "layers"] : ["id", "net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })]);
     if (!copper.length) return undefined;
     const pads = padRows();
     const moved = new Set(padRows(refs).map((pad) => pad.name));
@@ -564,6 +647,7 @@
       return { failed, high_voltage: runs.map((run) => run.high_voltage).find(Boolean) };
     };
     const stood = k.board.opens({ limit: 0 }).nets;
+    const loose = new Set(dangling());
     if (gone.size) k.apply("item.delete", { ids: [...gone].map((row) => row.id) });
     const poured = new Set(pourNets().map((row) => row.net));
     const signals = nets.filter((net) => !poured.has(net));
@@ -577,6 +661,7 @@
       routed = { ...again, ...routed, failed: [...routed.failed, ...again.failed] };
       k.apply("zone.fill", {});
     }
+    trim(loose, routed.failed.map((row) => row.net));
     k.apply("board.tidy_silkscreen", { refs: [...new Set(padRows(refs).map((pad) => pad.ref))], rotate: true, apply: true });
     const open = routed.failed.map((row) => ({ net: row.net, from: row.from, to: row.to, why: row.why }));
     return { rerouted: nets, ...(open.length ? { open } : {}), ...(routed.high_voltage ? { high_voltage: routed.high_voltage } : {}) };

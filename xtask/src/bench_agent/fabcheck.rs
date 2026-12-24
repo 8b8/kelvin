@@ -86,7 +86,7 @@ fn break_outline(text: &str) -> Option<String> {
             let Some(x_at) = target.find('X') else { return None };
             let Some(y_at) = target[x_at..].find('Y').map(|at| x_at + at) else { return None };
             let value: i64 = target[x_at + 1..y_at].trim().parse().ok()?;
-            let mut out: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
+            let mut out: Vec<String> = lines.iter().map(std::string::ToString::to_string).collect();
             out[end] = format!("{}{}{}", &target[..x_at + 1], value + 1_000_000, &target[y_at..]);
             return Some(out.join("\n") + "\n");
         }
