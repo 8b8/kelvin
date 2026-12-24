@@ -40,6 +40,7 @@ mod field;
 mod ghost;
 mod meter;
 mod optimize;
+mod pair;
 mod parts;
 mod ribbon;
 
@@ -487,7 +488,7 @@ impl RouterTool {
             }
             state.mouse = at;
             update_end_item(iface, router, state);
-            router.settle_parts(&RoutePatience::default());
+            router.settle(&RoutePatience::default());
             router.fix_route(state.end_snap, state.end_item, false, force_commit)
         });
         self.commit_and_finish();

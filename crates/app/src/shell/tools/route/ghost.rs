@@ -21,13 +21,14 @@ pub(super) fn seek(s: &mut State) {
         return;
     };
     let Some(engine) = s.engine.as_mut() else { return };
-    if dragging && !engine.route_unfinished() {
+    let unfinished = engine.route_unfinished();
+    if dragging && !unfinished {
         return;
     }
     let Some(loan) = engine.lend_route_tool() else { return };
-    send(s, waker, (loan, vec![(if dragging { "route.settle" } else { "route.ghost" }, json!({}))]));
+    send(s, waker, (loan, vec![(if unfinished { "route.settle" } else { "route.ghost" }, json!({}))]));
     if let Some(r) = route(s) {
-        (r.seeking, r.sought) = (!dragging, true);
+        (r.seeking, r.sought) = (!unfinished, dragging || !unfinished);
     }
 }
 

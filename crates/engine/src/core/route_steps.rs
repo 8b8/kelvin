@@ -392,6 +392,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
             ArgDef::new("layer", ArgKind::Text, "The active copper layer, such as F.Cu.").default("\"F.Cu\""),
             ArgDef::new("free_angle", ArgKind::Bool, "Drag a joint with no limit on the angle of the tracks it joins.").default("false"),
             ArgDef::new("warp_cursor", ArgKind::Bool, "Start the drag of a single footprint at its anchor, as the setting Move Warps Cursor does.").default("false"),
+            ArgDef::new("pair", ArgKind::Bool, "When the one item is a track or via of a differential pair, drag the track or via of the other net beside it too, so that the gap stays.").default("false"),
             ArgDef::new("mode", ArgKind::Text, "The router mode.").default("\"walkaround\"").values(&["walkaround", "shove", "mark_obstacles"]),
         ],
         kicad_actions: &["pcbnew.InteractiveRouter.InlineDrag", "pcbnew.InteractiveRouter.Drag45Degree", "pcbnew.InteractiveRouter.DragFreeAngle"],
@@ -433,12 +434,12 @@ pub static ROUTE_STEPS: &[StepDef] = &[
     },
     StepDef {
         name: "route.settle",
-        title: "Finish the last move of a drag",
-        description: "Finishes a `route.move` of dragged footprints that stopped at its limit of work and left the last possible place. Does nothing after a move that was complete. `route.drag_fix` does the same before it commits.",
+        title: "Finish the last move",
+        description: "Finishes a `route.move` of dragged footprints or of a ribbon that stopped at its limit of work and left the last possible place. Does nothing after a move that was complete. `route.drag_fix` does the same before it commits; `route.fix` lays a ribbon as it is, so call this first.",
         args: &[],
         kicad_actions: &[],
         run: |tool, board, _| {
-            tool.settle_parts();
+            tool.settle();
             Ok(part_words(tool, board))
         },
     },
@@ -784,8 +785,11 @@ fn start_ribbon(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Opt
 fn drag(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<String>, CommandError> {
     let at = point(args, "at")?;
     let layer = copper_layer(board, args.text("layer"))?;
-    let items = args.ids("items");
+    let mut items = args.ids("items").to_vec();
     no_route_in_progress(tool)?;
+    if items.len() == 1 && args.bool("pair") {
+        items.extend(tool.other_of_pair(items[0], at));
+    }
     if items.len() > 1 {
         let selected: std::collections::BTreeSet<_> = items.iter().copied().collect();
         let mut vias = board.tracks.iter().filter_map(|track| match track {

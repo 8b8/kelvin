@@ -432,7 +432,7 @@ pub fn drag(s: &mut State, point: [f32; 2], free_angle: bool) -> bool {
                     r.drag_footprints = footprints;
                     r.drag_origin = anchor.unwrap_or(at);
                 }
-                step(s, "route.drag", json!({ "at": self::at(s, at), "items": items, "layer": layer, "free_angle": free_angle, "mode": mode, "warp_cursor": warp }))
+                step(s, "route.drag", json!({ "at": self::at(s, at), "items": items, "layer": layer, "free_angle": free_angle, "mode": mode, "warp_cursor": warp, "pair": !free_angle }))
             }
             _ => false,
         }

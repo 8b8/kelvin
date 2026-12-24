@@ -45,7 +45,10 @@ fn uncrossed(paths: &[&[V2]], pitch: i32) -> Vec<usize> {
 impl RibbonPlacer {
     pub(super) fn threaded(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Loom, plan: &Plan) -> Option<Shown> {
         let mut plan = plan.clone();
-        let paths = self.thread(ctx.world, loom, &mut plan)?;
+        loom.search.allow(self.allowed.get(), &self.patience);
+        let paths = self.thread(ctx.world, loom, &mut plan);
+        self.allowed.set(loom.search.unspent());
+        let paths = paths?;
         let threaded = Plan { paths: self.tidied(ctx, &plan, &paths), ..plan };
         let heads = self.clear(ctx.world, self.stop().node, &threaded, ANY_T)?;
         Some(Shown::new(threaded, None, self.stop().node, heads))

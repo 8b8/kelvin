@@ -41,6 +41,10 @@ impl Search {
         (self.effort, self.patience) = (effort, patience.clone());
     }
 
+    pub(in crate::router) fn unspent(&self) -> usize {
+        self.effort
+    }
+
     pub(in crate::router) fn path(&mut self, grid: &Grid, crowd: &Crowd<'_>, owner: u8, from: V2, to: V2, course: &[V2]) -> Option<Vec<V2>> {
         let (start, goal) = (grid.cell(from)?, grid.cell(to)?);
         let (ends, sheet) = ([grid.split(start), grid.split(goal)], crowd.sheet);

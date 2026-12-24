@@ -1,7 +1,9 @@
+use std::cell::Cell;
+
 use super::super::maze::Patience;
 use super::super::pns_algo_base::AlgoCtx;
 use super::super::pns_line::Line;
-use super::{Aim, From, Reach, RibbonPlacer};
+use super::{Aim, From, Reach, RibbonPlacer, HOMEWARD_EFFORT};
 
 impl RibbonPlacer {
     pub(in crate::router) fn find_ghost(&mut self, ctx: &mut AlgoCtx<'_, '_>, patience: &Patience) {
@@ -9,10 +11,11 @@ impl RibbonPlacer {
         let strands = self.strands.clone();
         let loom = self.loom.take();
         self.strands = shown.order.iter().map(|strand| strands[*strand].clone()).collect();
+        (self.patience, self.allowed) = (patience.clone(), Cell::new(HOMEWARD_EFFORT));
         let node = self.with_heads(ctx.world, &shown);
         self.push_stop(ctx.world, node, From::Scattered(shown.heads.iter().map(|head| (head.clast_point(), Reach::default())).collect()));
         let mut found = self.ghost_loom.take().filter(|(order, stops, _)| *order == shown.order && *stops == self.stops.len()).map(|(_, _, loom)| loom);
-        shown.ghost = self.homeward(ctx, &mut found, patience).map(|ghost| ghost.heads);
+        shown.ghost = self.homeward(ctx, &mut found).map(|ghost| ghost.heads);
         self.ghost_loom = found.map(|loom| (shown.order.clone(), self.stops.len(), loom));
         self.stops.pop();
         ctx.world.kill_children(node);

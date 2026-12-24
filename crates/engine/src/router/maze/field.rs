@@ -20,6 +20,7 @@ pub(in crate::router) struct Field {
     waiting: Queue,
     toward: (i32, i32, usize),
     goal: V2,
+    spent: usize,
 }
 
 pub(in crate::router) struct Leg {
@@ -34,11 +35,15 @@ impl Field {
         let states = count * sheets.len();
         let start = grid.cell(goal)?;
         let layers = 0..sheets.len();
-        let mut field = Field { grid, sheets, drops, reached: vec![UNSEEN; states], came: vec![HERE; states], waiting: Queue::default(), toward: (x, y, toward.1), goal };
+        let mut field = Field { grid, sheets, drops, reached: vec![UNSEEN; states], came: vec![HERE; states], waiting: Queue::default(), toward: (x, y, toward.1), goal, spent: 0 };
         for layer in layers.filter(|layer| goal_layers(*layer)) {
             field.offer(layer * count + start, 0, HERE);
         }
         Some(field)
+    }
+
+    pub(in crate::router) fn spent(&self) -> usize {
+        self.spent
     }
 
     pub(in crate::router) fn is_shut_in(&self) -> bool {
@@ -74,6 +79,7 @@ impl Field {
                 continue;
             }
             spent += 1;
+            self.spent += 1;
             let came = self.came[state];
             self.came[state] |= CLOSED;
             let (layer, cell) = (state / count, state % count);
@@ -111,9 +117,9 @@ impl Field {
         self.grown_to(&[state], effort, patience).then(|| self.read_back(state, from))
     }
 
-    pub(in crate::router) fn way_from_any(&mut self, doors: &[V2], effort: usize) -> Option<Vec<V2>> {
+    pub(in crate::router) fn way_from_any(&mut self, doors: &[V2], effort: usize, patience: &Patience) -> Option<Vec<V2>> {
         let states: Vec<usize> = doors.iter().filter_map(|door| self.grid.cell(*door)).filter(|cell| self.open(0, *cell)).collect();
-        if !self.grown_to(&states, effort, &Patience::default()) {
+        if !self.grown_to(&states, effort, patience) {
             return None;
         }
         let nearest = states.into_iter().filter(|state| self.came[*state] & CLOSED != 0).min_by_key(|state| self.reached[*state])?;

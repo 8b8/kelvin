@@ -55,6 +55,7 @@ fn points(board: &Board, args: &Args, name: &str) -> Result<Vec<V2>, CommandErro
 fn along(tool: &mut RouterTool, board: &Board, path: &[V2], vias: &[V2]) -> Result<(), CommandError> {
     for &point in path {
         tool.move_to(point);
+        tool.settle();
         if vias.contains(&point) {
             tool.layer_event(LayerEvent::Via { via_type: ViaType::Through, select_layer: None }).map_err(|failure| refusal(board, &failure, failure.blocking))?;
         }

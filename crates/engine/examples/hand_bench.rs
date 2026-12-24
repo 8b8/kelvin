@@ -78,7 +78,8 @@ impl Replay {
                 }
                 step.routing
             }
-            Err(_) => {
+            Err(error) => {
+                *self.blocked.entry(format!("{name}: {error}")).or_default() += 1;
                 self.refused += 1;
                 false
             }
@@ -203,7 +204,7 @@ fn trace(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<
         .collect();
     engine.apply_batch(&[Call { command: "item.delete".into(), args: json!({ "ids": ids }) }]).map_err(|e| format!("delete: {}", e.error))?;
     for path in &paths {
-        let layer = |layer: PcbLayerId| engine.design().pcb().layer_name(layer).to_string();
+        let layer = |layer: PcbLayerId| engine.design().pcb().layer_name(layer);
         let names: Vec<String> = path.points.iter().map(|point| layer(point.layer)).collect();
         if !replay.step(engine, "route.start", json!({ "at": at(path.points[0].at), "net": path.net, "layer": names[0], "mode": options.mode }), String::new) {
             continue;
@@ -276,6 +277,35 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
         }
         if options.save.is_some() {
             replay.step(engine, "route.drag_fix", json!({ "at": at(V2::new(pos.x + options.radius as i32, pos.y)) }), String::new);
+        } else {
+            replay.step(engine, "route.cancel", json!({}), String::new);
+        }
+    }
+    Ok(())
+}
+
+fn pair(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
+    let board = engine.design().pcb();
+    let paired = |net: i32| board.net_name(net).ends_with(['P', 'N', '+', '-']);
+    let mut tracks: Vec<_> = board.tracks.iter().filter_map(|track| if let BoardTrack::Track(track) = track { Some(track) } else { None }).filter(|track| paired(track.net)).collect();
+    tracks.sort_by_key(|track| (std::cmp::Reverse((track.end - track.start).squared_euclidean_norm()), track.uuid));
+    let mut seen = BTreeSet::new();
+    let tracks: Vec<_> = tracks.into_iter().filter(|track| seen.insert(track.net)).take(options.paths).map(|track| (track.uuid, track.start + (track.end - track.start) / 2.0, track.layer)).collect();
+    for (uuid, middle, layer) in tracks {
+        let board_layer = layer;
+        let layer = engine.design().pcb().layer_name(layer);
+        if !replay.step(engine, "route.drag", json!({ "at": at(middle), "items": [uuid.to_string()], "layer": layer, "mode": options.mode, "pair": true }), String::new) {
+            continue;
+        }
+        for step in 0..60 {
+            let far = options.radius * (f64::from(step) / 30.0 * std::f64::consts::PI).sin();
+            replay.step(engine, "route.move", json!({ "at": at(middle + V2::new((far * 0.6) as i32, far as i32)) }), || format!("{uuid} step {step}"));
+            if step == 15 {
+                draw(engine, board_layer.0, &format!("pair-{}", &uuid.to_string()[..8]), options, &[middle]);
+            }
+        }
+        if options.save.is_some() {
+            replay.step(engine, "route.drag_fix", json!({ "at": at(middle + V2::new((options.radius * 0.3) as i32, (options.radius * 0.5) as i32)) }), String::new);
         } else {
             replay.step(engine, "route.cancel", json!({}), String::new);
         }
@@ -390,6 +420,12 @@ fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result
         let shown_at = [path.len() / 4, path.len() / 2, path.len() * 3 / 4, path.len() - 1];
         for (step, point) in path.into_iter().enumerate() {
             replay.step(engine, "route.move", json!({ "at": at(point) }), || format!("net {first} and {last} step {step}"));
+            if step % 10 == 9 && engine.route_unfinished() {
+                let started = Instant::now();
+                let settled = engine.route_step("route.settle", &json!({}));
+                replay.ghosts.push(started.elapsed().as_secs_f64() * 1000.0);
+                replay.shown += usize::from(settled.is_ok_and(|step| step.note.is_none()));
+            }
             ghostly = options.ghost && replay.ghost(engine);
             if shown_at.contains(&step) {
                 draw(engine, 0, &format!("ribbon-{first}-{step:04}"), options, &pads);
@@ -444,6 +480,7 @@ fn bench(options: &Options) -> Result<Value, String> {
         match options.gesture.as_str() {
             "trace" => trace(&mut engine, options, &mut replay)?,
             "ribbon" => ribbon(&mut engine, options, &mut replay)?,
+            "pair" => pair(&mut engine, options, &mut replay)?,
             "part" => part(&mut engine, options, &mut replay)?,
             other => return Err(format!("unknown gesture {other}")),
         }
@@ -483,7 +520,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part|ribbon] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--bare] [--save FILE] [--draw DIR] [--digest] [--worst N]");
+            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part|ribbon|pair] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--bare] [--save FILE] [--draw DIR] [--digest] [--worst N]");
             ExitCode::FAILURE
         }
     }

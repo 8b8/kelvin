@@ -75,7 +75,16 @@ impl<'r> Router<'r> {
         started
     }
 
-    pub fn settle_parts(&mut self, patience: &Patience) {
+    pub fn settle(&mut self, patience: &Patience) {
+        if let Some(Placer::Ribbon(ribbon)) = &mut self.placer {
+            if ribbon.is_unfinished() {
+                ribbon.settle(&mut algo_ctx!(self), patience);
+                let (node, traces) = (ribbon.current_node(), ribbon.traces());
+                self.iface.erase_view();
+                self.update_view(node, &traces, false);
+            }
+            return;
+        }
         let Some(DragAlgo::Part(dragger)) = &mut self.dragger else { return };
         if !dragger.is_unfinished() {
             return;

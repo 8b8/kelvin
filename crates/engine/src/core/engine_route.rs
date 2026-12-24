@@ -176,7 +176,7 @@ impl Engine {
     }
 
     pub fn route_unfinished(&mut self) -> bool {
-        self.route.tool.as_mut().is_some_and(|tool| tool.has_unfinished_parts())
+        self.route.tool.as_mut().is_some_and(|tool| tool.is_unfinished())
     }
 
     pub fn route_part_could_move(&mut self) -> bool {

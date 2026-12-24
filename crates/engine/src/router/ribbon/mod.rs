@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 
@@ -34,7 +36,8 @@ use ways::{ways, Bends};
 const TURN: f64 = std::f64::consts::SQRT_2 - 1.0;
 const WAYS_TRIED: usize = 48;
 const WALKS_TRIED: usize = 3;
-const EFFORT: usize = 300_000;
+const IN_HAND: usize = 60_000;
+const AT_REST: usize = 6_000_000;
 const HOMEWARD_EFFORT: usize = 2_000_000;
 const FAR: f64 = 1_000_000.0;
 const TRY_AGAIN: f64 = 1_000_000.0;
@@ -145,6 +148,9 @@ pub struct RibbonPlacer {
     knots: Vec<Knot>,
     gave_up: Option<V2>,
     loose: Vec<Knot>,
+    allowed: Cell<usize>,
+    patience: Patience,
+    unfinished: bool,
     ghost_loom: Option<(Vec<usize>, usize, Loom)>,
 }
 
@@ -197,6 +203,9 @@ impl RibbonPlacer {
             knots: Vec::new(),
             gave_up: None,
             loose: Vec::new(),
+            allowed: Cell::new(0),
+            patience: Patience::default(),
+            unfinished: false,
             ghost_loom: None,
         }
     }
@@ -227,7 +236,7 @@ impl RibbonPlacer {
     }
 
     pub fn blocked(&self) -> Option<RibbonBlocked> {
-        self.blocked
+        self.blocked.filter(|_| !self.unfinished)
     }
 
     pub fn set_sizes(&mut self, sizes: Vec<StrandSize>) {
@@ -421,7 +430,7 @@ impl RibbonPlacer {
         let found = match straight {
             Err(why) if aim == Aim::Targets => {
                 let onwards = self.woven_from_knots(ctx, to, aim);
-                return onwards.or_else(|| self.homeward(ctx, loom, &Patience::default())).ok_or(why);
+                return onwards.or_else(|| self.homeward(ctx, loom)).ok_or(why);
             }
             Err(RibbonBlocked::NoRoom) if aim == Aim::Cursor => Vec::new(),
             found => found?,
@@ -442,7 +451,7 @@ impl RibbonPlacer {
         }
         let shown = self.woven(ctx, loom, to, aim, &found);
         if aim == Aim::Cursor {
-            self.gave_up = shown.is_err().then_some(to);
+            self.gave_up = (shown.is_err() && !self.is_spent()).then_some(to);
         }
         shown
     }
@@ -467,7 +476,6 @@ impl RibbonPlacer {
             *loom = self.loom(ctx.world, to);
         }
         let holds = loom.as_mut().ok_or(RibbonBlocked::NoRoom)?;
-        holds.search.allow(EFFORT, &Patience::default());
         let at = if aim == Aim::Cursor { holds.nearest_open(to).ok_or(RibbonBlocked::NoRoom)? } else { to };
         let beside = (i64::from(at.x) - i64::from(to.x)).abs().max((i64::from(at.y) - i64::from(to.y)).abs()) > i64::from(holds.grid.pitch());
         let nearby = if beside { self.ways(ctx.world, at, aim).unwrap_or_default() } else { found.to_vec() };
@@ -476,7 +484,6 @@ impl RibbonPlacer {
         {
             return Ok(shown);
         }
-        holds.search.allow(EFFORT, &Patience::default());
         for way in nearby.iter().take(WALKS_TRIED) {
             let split = if aim == Aim::Cursor { self.split(ctx.world, holds, way) } else { Some(way.clone()) };
             let Some(plan) = split.and_then(|way| self.plan(&way, aim)) else { continue };
@@ -487,12 +494,12 @@ impl RibbonPlacer {
         let last = match aim {
             Aim::Cursor if self.stops.len() > 1 => self.gathering(ctx, holds, at),
             Aim::Cursor => None,
-            _ => self.homeward(ctx, loom, &Patience::default()),
+            _ => self.homeward(ctx, loom),
         };
         last.ok_or(RibbonBlocked::NoRoom)
     }
 
-    fn homeward(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>, patience: &Patience) -> Option<Shown> {
+    fn homeward(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>) -> Option<Shown> {
         let targets: Vec<Target> = self.strands.iter().map(|strand| strand.target).collect::<Option<_>>()?;
         if targets.iter().any(|target| !target.layers.overlaps_layer(self.layer)) {
             return None;
@@ -505,7 +512,6 @@ impl RibbonPlacer {
         let end = Frame { origin: middle, heading: Heading::nearest(starts[starts.len() / 2], middle) };
         let paths = starts.iter().zip(&targets).map(|(start, target)| vec![*start, target.at]).collect();
         let loom = loom.as_mut()?;
-        loom.search.allow(HOMEWARD_EFFORT, patience);
         self.threaded(ctx, loom, &Plan { order: (0..self.strands.len()).collect(), paths, end, flush: false, aim: Aim::Targets })
     }
 
@@ -569,8 +575,36 @@ impl RibbonPlacer {
         nearest < 600_000.0
     }
 
+    pub(in crate::router) fn is_unfinished(&self) -> bool {
+        self.unfinished
+    }
+
+    pub(in crate::router) fn settle(&mut self, ctx: &mut AlgoCtx<'_, '_>, patience: &Patience) {
+        self.patience = patience.clone();
+        self.allowed.set(AT_REST);
+        self.gave_up = None;
+        self.reach(ctx, self.cursor);
+        self.unfinished = patience.is_out();
+    }
+
+    fn is_spent(&self) -> bool {
+        self.allowed.get() == 0 || self.patience.is_out()
+    }
+
+    fn spend(&self, effort: usize) {
+        self.allowed.set(self.allowed.get().saturating_sub(effort));
+    }
+
     pub fn move_to(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
         self.cursor = p;
+        self.patience = Patience::default();
+        self.allowed.set(IN_HAND);
+        let shown = self.reach(ctx, p);
+        self.unfinished = self.is_spent();
+        shown
+    }
+
+    fn reach(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
         if self.placing_via {
             return self.show(ctx, p, Aim::Vias);
         }
@@ -618,6 +652,8 @@ impl RibbonPlacer {
     }
 
     pub fn finish(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
+        self.patience = Patience::default();
+        self.allowed.set(HOMEWARD_EFFORT);
         self.show(ctx, self.cursor, Aim::Targets) && self.fix_route(ctx)
     }
 

@@ -1,14 +1,13 @@
 use crate::geom::box2::Box2I;
 use crate::geom::V2;
 
-use super::super::maze::{Field, Patience, FREE, TAKEN};
+use super::super::maze::{Field, FREE, TAKEN};
 use super::super::pns_algo_base::AlgoCtx;
 use super::super::pns_node::World;
 use super::frame::{Frame, Heading, Lanes};
 use super::loom::Loom;
 use super::{Aim, From, Plan, RibbonPlacer, Shown};
 
-const EFFORT: usize = 400_000;
 const AWAY: [f64; 4] = [0.0, 1.0, 2.0, 4.0];
 
 fn turns(path: &[V2], leaving: Heading) -> Vec<u8> {
@@ -46,14 +45,15 @@ impl RibbonPlacer {
         let outside = (0..).map(|step| f64::from(step) * width / 4.0).map_while(|distance| along(&spine, distance).map(|at| (distance, at))).find(|(_, at)| !pads.contains(*at));
         let fronts = outside.into_iter().flat_map(|(first, _)| AWAY.map(|away| first + away * width));
         for front in fronts.map_while(|distance| along(&spine, distance)) {
+            if self.is_spent() {
+                return None;
+            }
             let Some(mut near) = self.loom(ctx.world, front) else { continue };
-            near.search.allow(EFFORT, &Patience::default());
             let plan = self.gathered(ctx.world, &near, front).and_then(|(plan, _)| plan);
             if let Some(shown) = plan.and_then(|plan| self.threaded(ctx, &mut near, &plan)) {
                 return Some(shown);
             }
         }
-        loom.search.allow(EFFORT, &Patience::default());
         plan.and_then(|plan| self.threaded(ctx, loom, &plan))
     }
 
@@ -65,11 +65,13 @@ impl RibbonPlacer {
         let mut tree = Field::new(loom.grid.clone(), vec![open], drops, origin, |_| true, (starts[starts.len() / 2], 0))?;
         let mut home = |strand: usize| {
             let doors: Vec<V2> = Heading::all().filter_map(|leaving| loom.door(strand, starts[strand], leaving)).collect();
-            let mut points = tree.way_from_any(&doors, EFFORT)?;
+            let mut points = tree.way_from_any(&doors, self.allowed.get(), &self.patience)?;
             points.insert(0, starts[strand]);
             Some(points)
         };
-        let paths: Vec<Vec<V2>> = (0..starts.len()).map(&mut home).collect::<Option<_>>()?;
+        let paths: Option<Vec<Vec<V2>>> = (0..starts.len()).map(&mut home).collect();
+        self.spend(tree.spent());
+        let paths = paths?;
         let arrivals = paths.iter().filter(|path| path.len() > 1).map(|path| Heading::nearest(path[path.len() - 2], path[path.len() - 1]));
         let mut arriving = [0usize; 8];
         arrivals.for_each(|heading| arriving[heading.index()] += 1);
