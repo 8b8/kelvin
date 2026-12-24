@@ -98,7 +98,7 @@ Old binary: `~/024/kelvin-head` (0560e1d877). New: `~/024/kelvin-new` (b0092acef
 | coldfire (holdout) | 506.0 | 488.0 | 1.04x | 420/420 | 182/182 | 6268.3/6268.3 |
 | CM5 (holdout) | 657.5 | 188.5 | 3.5x | 165/176 | 78/131 | 1480.0/2017.7 |
 | video (holdout) | over 3600 (stopped) | 2505.6 | over 1.4x | -/1177 | -/745 | -/25613.9 |
-| tiny_tapeout (holdout) | running | | | | | |
+| tiny_tapeout (holdout) | over 3600 (stopped) | 2655.4 | over 1.36x | -/295 | -/173 | -/4517.2 |
 
 Sequential runs, earlier the same day (box quieter): StickHub 143.8 to 44.5 s (3.2x), multichannel 115.2 to 28.0 s (4.1x), pic_programmer 14.3 to 6.7 s (2.1x). The box varies by 20 to 40 % between hours; side by side runs share the load.
 

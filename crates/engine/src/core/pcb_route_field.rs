@@ -589,12 +589,14 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
         if expanded > BUDGET || (expanded & 0xFFF == 0 && request.job.cancelled()) {
             return None;
         }
+        let (lx, ly) = (x.rem_euclid(TILE), y.rem_euclid(TILE));
         for direction in 0..8u8 {
-            let (nx, ny) = (x + DX[direction as usize], y + DY[direction as usize]);
+            let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
+            let (nx, ny) = (x + dx, y + dy);
             if nx < window.0 || nx > window.1 || ny < window.2 || ny > window.3 {
                 continue;
             }
-            let (next_tile, next_slot) = field.at(layer, nx, ny);
+            let (next_tile, next_slot) = if (0..TILE).contains(&(lx + dx)) && (0..TILE).contains(&(ly + dy)) { (tile, (slot as i32 + dy * TILE + dx) as usize) } else { field.at(layer, nx, ny) };
             let next = &mut field.tiles[next_tile][next_slot];
             let next_worst = worst.max(badness(next.slack));
             if next_worst < next.cost {
