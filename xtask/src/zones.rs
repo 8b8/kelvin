@@ -22,7 +22,7 @@ const OPEN_ZONE_MAX_DISTANCE: f64 = 2.0;
 
 const OPEN_ZONES: [(&str, &str); 0] = [];
 
-fn zone_boards(filter: Option<&str>) -> Vec<(PathBuf, String)> {
+pub(crate) fn zone_boards(filter: Option<&str>) -> Vec<(PathBuf, String)> {
     let mut boards: Vec<(u64, PathBuf, String)> = Vec::new();
     for (path, shown) in crate::corpus_cases(&["kicad_pcb"], filter) {
         let Ok(bytes) = fs::read(&path) else { continue };

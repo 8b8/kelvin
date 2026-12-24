@@ -130,6 +130,7 @@ mod vcs;
 mod text_vars;
 mod sync;
 mod kernel_fuzz;
+mod refill_diff;
 mod zones;
 mod zones_attack;
 mod api;
@@ -353,6 +354,7 @@ fn run() -> ExitCode {
         ["zones-digest", rest @ ..] if rest.len() <= 1 => zones::digest(rest),
         ["zones-incremental", rest @ ..] if rest.len() <= 1 => zones::incremental(rest),
         ["zones-attack", rest @ ..] => zones_attack::run(rest),
+        ["refill-diff", rest @ ..] => refill_diff::run(rest),
         ["kernel-diff", rest @ ..] if rest.len() <= 1 => zones::kernel_diff(rest),
         ["kernel-fuzz", rest @ ..] if rest.len() <= 3 => kernel_fuzz::run(rest),
         ["sync-compare", rest @ ..] if rest.len() <= 1 => sync::compare(rest),
