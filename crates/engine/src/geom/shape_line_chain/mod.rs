@@ -516,10 +516,9 @@ impl ShapeLineChain {
     }
 
     pub fn clear_arcs(&mut self) {
-        let mut arc_index = self.arcs.len() as isize - 1;
-        while arc_index >= 0 {
-            self.convert_arc(arc_index);
-            arc_index -= 1;
+        if !self.arcs.is_empty() {
+            self.arcs.clear();
+            self.shapes = PointShapes::plain(self.shapes.len());
         }
     }
 

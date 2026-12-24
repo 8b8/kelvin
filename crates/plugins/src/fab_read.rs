@@ -68,6 +68,9 @@ fn facts(circuit: &Circuit, shown: Shown) -> Value {
     put(&mut out, "layers", layers);
     put(&mut out, "drill_files", circuit.drill_files.clone());
     put(&mut out, "unknown", circuit.unknown.clone());
+    if !circuit.warnings.is_empty() {
+        put(&mut out, "warnings", circuit.warnings.clone());
+    }
     put(
         &mut out,
         "counts",

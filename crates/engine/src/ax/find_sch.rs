@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::core::Engine;
 use crate::geom::V2;
@@ -10,6 +11,7 @@ use crate::pcb::layer::PcbLayerId;
 use crate::sch::label::{SpinStyle, spin_style};
 use crate::sch::connectivity::connection::NO_NET;
 use crate::sch::connectivity::items::transform_coordinate;
+use crate::sch::connectivity::xref::PinNets;
 use crate::sch::items::LineLayer;
 use crate::sch::field::FieldId;
 use crate::sch::label::LabelKind;
@@ -116,6 +118,16 @@ fn netlisted<T>(engine: &Engine, read: impl FnOnce(&Netlist) -> T) -> Result<T, 
     with_loaded(&loaded, |netlist| Ok(read(netlist))).map_err(|error| AxError::new(Fault::Refused, None, error, "the schematic nets could not be read; open it again"))
 }
 
+fn pin_nets(engine: &Engine) -> Result<Arc<PinNets>, AxError> {
+    let cache = &engine.ax_cache().pin_nets;
+    let revision = engine.revision();
+    if let Some(nets) = cache.peek(revision) {
+        return Ok(nets);
+    }
+    let nets = netlisted(engine, |netlist| netlist.design.pin_nets.get().cloned().unwrap_or_default())?;
+    Ok(cache.get(revision, || nets))
+}
+
 fn wire_nets(netlist: &Netlist) -> HashMap<(usize, Kiid), String> {
     let schematic = &netlist.loaded.schematic;
     let graph = &netlist.graph;
@@ -178,7 +190,7 @@ fn designator_of<'a>(symbol: &'a crate::sch::symbol::Symbol, path: &crate::sch::
 pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
     let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
     let filter = sch_filter(engine, names, query)?;
-    let nets = netlisted(engine, |netlist| netlist.design.pin_nets.get().cloned().unwrap_or_default())?;
+    let nets = pin_nets(engine)?;
     let reference = query.reference.as_deref().map(Glob);
     let name_glob = query.name.as_deref().map(Glob);
     let mut found = Vec::new();
@@ -373,6 +385,12 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
     let reference = query.reference.as_deref().map(Glob);
     let text_glob = query.text.as_deref().map(Glob);
     let field_glob = query.field.as_deref().map(Glob);
+    let positional = query.near.is_some() || query.radius.is_some() || query.area.is_some();
+    let place = match (&design.board, positional) {
+        (_, false) => None,
+        (Some((_, board)), true) => Some((super::find::filter(engine, board, names, query, super::find::Kind::Text)?, 1_000_000.0, 1)),
+        (None, true) => Some((sch_filter(engine, names, query)?, 10_000.0, 100)),
+    };
     let mut found = Vec::new();
     let mut push = |held: FieldRow| {
         if layer.is_some() && layer != held.layer {
@@ -380,6 +398,13 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
         }
         if reference.is_some_and(|glob| !glob.matches(held.reference)) || text_glob.is_some_and(|glob| !glob.matches(held.text)) || field_glob.is_some_and(|glob| !glob.matches(held.field)) {
             return;
+        }
+        let mut distance = None;
+        if let Some((filter, per_mm, nm)) = &place {
+            let at = V2::new((held.at[0] * per_mm).round() as i32, (held.at[1] * per_mm).round() as i32);
+            let bbox = Box2I::by_corners(at, at);
+            let Some(gap) = filter.keep(&bbox, |target| target.distance_box(&bbox)) else { return };
+            distance = gap.map(|gap| gap * nm);
         }
         let row = vec![
             ("on", Cell::Text(if held.layer.is_some() { "board" } else { "schematic" }.to_owned())),
@@ -399,7 +424,7 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             ("italic", Cell::Flag(held.italic)),
             ("locked", Cell::Flag(held.locked)),
         ];
-        found.push(Candidate { distance: None, uuid: held.uuid, part: None, net: None, row });
+        found.push(Candidate { distance, uuid: held.uuid, part: None, net: None, row });
     };
     if let Some(board) = text_board {
         for drawing in &board.drawings {
@@ -409,7 +434,7 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             return Ok(found);
         }
     }
-    if let Some(schematic) = &design.schematic {
+    if let Some(schematic) = design.schematic.as_ref().filter(|_| !positional || design.board.is_none()) {
         let at = |pos: V2| [sch_mm(i64::from(pos.x)), sch_mm(i64::from(pos.y))];
         for (sheet, path) in schematic.hierarchy.iter().enumerate() {
             let sheet = names.sheet(sheet);

@@ -1401,7 +1401,7 @@ fn key_beside_rebuild(s: &State, ev: &KeyEvent, tx: &Tx) -> bool {
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.end_intro() {
+    if s.end_intro() || leaving::close_key(s, ev, tx) {
         return true;
     }
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {

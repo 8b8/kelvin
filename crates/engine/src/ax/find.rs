@@ -120,8 +120,8 @@ impl Kind {
             Kind::Pin => &["ref", "net", "name", "near", "box"],
             Kind::Label | Kind::Wire => &["net", "near", "box"],
             Kind::Sheet => &[],
-            Kind::Field => &["ref", "text", "field"],
-            Kind::Text => &["text", "layer"],
+            Kind::Field => &["ref", "text", "field", "near", "box"],
+            Kind::Text => &["text", "layer", "near", "box"],
             Kind::Junction => &["near", "box"],
             Kind::SheetPin => &["text", "near", "box"],
             Kind::Group => &["name"],
@@ -612,7 +612,7 @@ impl Query {
     }
 }
 
-fn filter<'a>(engine: &Engine, board: &Board, names: &Names, query: &'a Query, kind: Kind) -> Result<Filter<'a>, AxError> {
+pub(super) fn filter<'a>(engine: &Engine, board: &Board, names: &Names, query: &'a Query, kind: Kind) -> Result<Filter<'a>, AxError> {
     let area = query.area.map(|[x1, y1, x2, y2]| Box2I::by_corners(V2::new(nm(x1.min(x2)), nm(y1.min(y2))), V2::new(nm(x1.max(x2)), nm(y1.max(y2)))));
     let near = query.reach()?.map(|(place, radius)| Ok((target(engine, board, names, place)?, i64::from(nm(radius))))).transpose()?;
     let layer = query.layer.as_deref().map(|name| layer(board, name)).transpose()?;

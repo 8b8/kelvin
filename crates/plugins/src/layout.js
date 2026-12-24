@@ -585,8 +585,19 @@
     }
     return found;
   };
+  const dangling = () => (k.apply("board.cleanup_tracks_and_vias", { dangling_tracks: true, dangling_vias: true, dry_run: true }).output?.[0]?.report ?? []).flatMap((row) => row.items);
+  const trim = (stood, failed) => {
+    const spared = new Set(failed);
+    for (let round = 0; round < 100; round++) {
+      const rows = new Map(["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net"], limit: 1000000 })]).map((row) => [row.id, row.net]));
+      const fresh = dangling().filter((id) => !stood.has(id) && !spared.has(rows.get(id)));
+      if (!fresh.length) return;
+      k.apply("item.delete", { ids: fresh });
+    }
+  };
+
   const follow = (refs, before) => {
-    const copper = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: kind === "via" ? ["id", "net", "x", "y", "size", "layers"] : ["id", "net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })]);
+    const copper =["track", "via"].flatMap((kind) => [...k.find({ kind, fields: kind === "via" ? ["id", "net", "x", "y", "size", "layers"] : ["id", "net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })]);
     if (!copper.length) return undefined;
     const pads = padRows();
     const moved = new Set(padRows(refs).map((pad) => pad.name));
@@ -636,6 +647,7 @@
       return { failed, high_voltage: runs.map((run) => run.high_voltage).find(Boolean) };
     };
     const stood = k.board.opens({ limit: 0 }).nets;
+    const loose = new Set(dangling());
     if (gone.size) k.apply("item.delete", { ids: [...gone].map((row) => row.id) });
     const poured = new Set(pourNets().map((row) => row.net));
     const signals = nets.filter((net) => !poured.has(net));
@@ -649,6 +661,7 @@
       routed = { ...again, ...routed, failed: [...routed.failed, ...again.failed] };
       k.apply("zone.fill", {});
     }
+    trim(loose, routed.failed.map((row) => row.net));
     k.apply("board.tidy_silkscreen", { refs: [...new Set(padRows(refs).map((pad) => pad.ref))], rotate: true, apply: true });
     const open = routed.failed.map((row) => ({ net: row.net, from: row.from, to: row.to, why: row.why }));
     return { rerouted: nets, ...(open.length ? { open } : {}), ...(routed.high_voltage ? { high_voltage: routed.high_voltage } : {}) };

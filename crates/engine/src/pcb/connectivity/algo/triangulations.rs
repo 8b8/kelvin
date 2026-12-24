@@ -69,13 +69,13 @@ pub(crate) fn zone_fill_poly_set(board: &Board, zone: usize, layer: PcbLayerId) 
 fn zone_fill_entry(board: &Board, zone: usize, layer: PcbLayerId, threads: Threads) -> (Arc<ShapePolySet>, ZoneLayers) {
     let outlines = board.zones[zone].fills.get(&layer).map_or(&[][..], |fill| &fill.outlines[..]);
     let cache = &board.zone_triangulations.entries;
-    let (cached, twin) = {
+    let twin = {
         let entries = cache.read().expect("no thread panics while it holds the zone triangulations");
-        (entries.get(&(zone, layer)).filter(|(poly, _)| same_outlines(poly, outlines)).cloned(), layer_twin(&entries, zone, layer, outlines))
+        if let Some(entry) = entries.get(&(zone, layer)).filter(|(poly, _)| same_outlines(poly, outlines)) {
+            return entry.clone();
+        }
+        layer_twin(&entries, zone, layer, outlines)
     };
-    if let Some(entry) = cached {
-        return entry;
-    }
     let poly = twin.unwrap_or_else(|| {
         let mut poly = board.zones[zone].fill_poly_set(layer);
         poly.cache_triangulation_memo(true, false, threads, board.zone_triangulations.fill_memo().upgrade().as_deref());

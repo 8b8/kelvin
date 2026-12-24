@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kelvin_ax::access::{Access, Level};
 use kelvin_ax::attach::{DEFAULT_PORT, TOKEN_VAR, token_file, tool_name};
-use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
+use kelvin_ax::ax::{self, Reply, SCRIPTED, Syntax, TOOLS, Views};
 use kelvin_ax::claim::{self, Claim};
 use kelvin_ax::codemode;
 use kelvin_ax::do_tool;
@@ -175,13 +175,17 @@ pub(crate) fn agent_call(session: &mut Session, tool: &str, mut args: Value) -> 
     ax::call(session.engine.as_mut(), &mut session.views, if tool == "search" { session.docs.get_or_init(codemode::docs) } else { &[] }, tool, args, session.syntax).map(output_of)
 }
 
-pub(crate) fn agent_open(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+    opened_by(session, args, ax::open)
+}
+
+pub(crate) fn opened_by(session: &mut Session, mut args: Value, open: fn(Value, Syntax) -> Result<(Engine, Reply), String>) -> Result<ToolOutput, String> {
     let path = args["path"].as_str().map(PathBuf::from).map(|path| ax::design_file(&path).unwrap_or(path));
     if let Some(chosen) = &path {
         args["path"] = json!(chosen);
     }
     let syntax = session.syntax;
-    session.open_claimed(path, || ax::open(args, syntax)).map(output_of)
+    session.open_claimed(path, || open(args, syntax)).map(output_of)
 }
 
 pub(crate) fn agent_create(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {

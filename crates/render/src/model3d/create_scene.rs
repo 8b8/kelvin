@@ -10,6 +10,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::footprint_hull::transform_hole_to_polygon;
 use kelvin_engine::pcb::layer::*;
 use kelvin_engine::pcb::model3d::cache::ModelCache;
+use kelvin_engine::pcb::model3d::resolver::model_key;
 use kelvin_engine::pcb::model3d::viewer::board_adapter::BoardAdapter;
 use kelvin_engine::pcb::model3d::viewer::brd_items::has_hole;
 use kelvin_engine::pcb::model3d::viewer::object_2d::{convert_polygon_to_triangles, Object2d, RoundSegment2d, Sfvec2f};
@@ -380,13 +381,14 @@ pub fn load_3d_models(adapter: &BoardAdapter, cache: &mut ModelCache) -> BTreeMa
     }
     let material_mode = MaterialMode::from_setting(render.render_material_mode);
     for footprint in &adapter.board.footprints {
-        let footprint_base_path = cache.footprint_library_path(footprint);
+        let origin = cache.origin(&adapter.board, footprint);
         for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-            if models.contains_key(&model.filename) {
+            let key = model_key(&adapter.board, footprint, &model.filename);
+            if models.contains_key(key) {
                 continue;
             }
-            if let Some(loaded) = cache.get_model(&model.filename, &footprint_base_path) {
-                models.insert(model.filename.clone(), Model3d::new(loaded, material_mode));
+            if let Some(loaded) = cache.get_model(&model.filename, &origin) {
+                models.insert(key.to_owned(), Model3d::new(loaded, material_mode));
             }
         }
     }

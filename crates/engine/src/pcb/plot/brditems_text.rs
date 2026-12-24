@@ -83,7 +83,7 @@ fn outline_glyphs(text: &EdaText, font: &Font, shown: &str, rotation: EdaAngle) 
         .iter()
         .map(|glyph| match glyph {
             Glyph::Outline(outline) => DrawnGlyph::Outline(glyph_poly_set(outline)),
-            Glyph::Stroke(_) => DrawnGlyph::Stroke(glyph.stroke_segments().iter().map(|s| (s.start, s.end)).collect()),
+            Glyph::Stroke(_) => DrawnGlyph::Stroke(glyph.stroke_segments().map(|s| (s.start, s.end)).collect()),
         })
         .collect()
 }

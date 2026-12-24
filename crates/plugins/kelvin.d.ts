@@ -255,11 +255,14 @@ interface KelvinExport {
    */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size?: [number, number]; bytes?: number; would_write?: string };
   /**
-   * The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png.
-   * Defaults: side "top", width 1600, angled false, picture false. In a preview the reply is only would_write.
-   * Example: return kelvin.export.render3d({side: "bottom"})
+   * Studio writes a whole-board product PNG and a hero close-up at 1600 × 900 and 96 samples by default.
+   * Set shot for one image or reference for a close-up of a visible part. Use side or angled for a manual view.
+   * Width 200 to 4000, height 1 to 4000, samples 1 to 4096, fill 50 to 95 percent (default 78).
+   * Set dress_parts to false to omit bevels, textures, bands and component labels. Set picture to show the primary PNG.
+   * Preview returns would_write and, for a pair, would_write_hero.
+   * Example: return kelvin.export.render3d({reference: "U3"})
    */
-  render3d(options?: { side?: "top" | "bottom"; file?: string; width?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { finish?: "as-built" | "black"; glow?: boolean; reference?: string; shot?: "product" | "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; hero?: string; would_write_hero?: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**
@@ -525,7 +528,7 @@ declare namespace kelvin {
    * Agent edits refill affected pours before this read. refill:false reads existing fills. refill:true checks a copy with all board pours refilled. Defaults: parity and all_track_errors false, severities ["error", "warning"]. units only sets the units in item texts (default "mm"); at and item coordinates are mm.
    * Example: return kelvin.drc()
    */
-  function drc(options?: { parity?: boolean; all_track_errors?: boolean; refill?: boolean; units?: "mm" | "mils" | "in"; severities?: ("error" | "warning" | "exclusion")[] }): Report;
+  function drc(options?: { parity?: boolean; all_track_errors?: boolean; parts?: string[]; refill?: boolean; units?: "mm" | "mils" | "in"; severities?: ("error" | "warning" | "exclusion")[] }): Report;
   namespace drc {
     /**
      * DRC of one area: box [x1, y1, x2, y2] in mm, the area around near, or the items of parts. Groups violations by rule, positions in mm.
@@ -565,7 +568,7 @@ declare namespace kelvin {
    * Defaults: severities ["error", "warning"], units "mm" (in item texts), show_all_errors false. at is in mm.
    * Example: return kelvin.erc()
    */
-  function erc(options?: { severities?: ("error" | "warning" | "exclusion")[]; units?: "mm" | "mils" | "in"; show_all_errors?: boolean }): Report;
+  function erc(options?: { parts?: string[]; severities?: ("error" | "warning" | "exclusion")[]; units?: "mm" | "mils" | "in"; show_all_errors?: boolean }): Report;
 
   /**
    * The design rules of the open project in mm: board minima, net classes with the nets in each, the patterns that assign them,
@@ -1149,7 +1152,7 @@ declare namespace kelvin {
      * detail:"summary" leaves out holes, nets and pads. kelvin.import({file: folder}) makes an editable board of the same files.
      * Example: const b = kelvin.fab.read("gerbers"); return b.nets.filter(n => n.pads.length > 1).length
      */
-    function read(options: string | { folder: string; detail?: "full" | "summary" }): { size_mm?: [number, number]; outline?: { x1: number; y1: number; x2: number; y2: number }; copper: string[]; layers: Record<string, string>; drill_files: string[]; unknown: string[]; counts: { holes: number; pads: number; vias: number; nets: number; copper_islands_without_pad: number }; drills: { drill: number; slot?: [number, number]; plated: boolean; count: number }[]; holes: { x: number; y: number; drill: number; plated: boolean; slot?: [number, number] }[]; nets: { net: number; name?: string; pads: number[]; pins?: string[] }[]; pads: { x: number; y: number; w: number; h: number; shape: "round" | "rect" | "oval" | "other"; side: "top" | "bottom" | "through" | "inner"; drill?: number; net: number; name?: string; ref?: string; pin?: string; via?: boolean }[] };
+    function read(options: string | { folder: string; detail?: "full" | "summary" }): { size_mm?: [number, number]; outline?: { x1: number; y1: number; x2: number; y2: number }; copper: string[]; layers: Record<string, string>; drill_files: string[]; unknown: string[]; warnings?: string[]; counts: { holes: number; pads: number; vias: number; nets: number; copper_islands_without_pad: number }; drills: { drill: number; slot?: [number, number]; plated: boolean; count: number }[]; holes: { x: number; y: number; drill: number; plated: boolean; slot?: [number, number] }[]; nets: { net: number; name?: string; pads: number[]; pins?: string[] }[]; pads: { x: number; y: number; w: number; h: number; shape: "round" | "rect" | "oval" | "other"; side: "top" | "bottom" | "through" | "inner"; drill?: number; net: number; name?: string; ref?: string; pin?: string; via?: boolean }[] };
   }
 
   /**

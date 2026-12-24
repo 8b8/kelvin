@@ -458,6 +458,9 @@ fn reported(outcome: &Outcome, shown: impl Fn(&Value, &mut Map<String, Value>), 
     }
     if !outcome.diff.is_empty() {
         out.insert("changes".into(), changes(&outcome.diff));
+        if outcome.outputs.old_fills {
+            out.insert("old_fills".into(), json!(true));
+        }
         if outcome.outputs.only_rules {
             out.insert("only_rules".into(), json!(true));
         }

@@ -49,6 +49,7 @@ pub struct CameraFrustum {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackBall {
     pub projection_type: ProjectionType,
+    pub perspective_angle: f32,
     pub interpolation_mode: CameraInterpolation,
     pub window_size: [i32; 2],
     pub last_position: [i32; 2],
@@ -145,6 +146,7 @@ impl TrackBall {
     pub fn new(initial_distance: f32) -> TrackBall {
         let mut camera = TrackBall {
             projection_type: ProjectionType::Perspective,
+            perspective_angle: 45.0,
             interpolation_mode: CameraInterpolation::Bezier,
             window_size: [0, 0],
             last_position: [0, 0],
@@ -374,7 +376,7 @@ impl TrackBall {
         match self.projection_type {
             ProjectionType::Perspective => {
                 self.frustum.near_d = 0.10;
-                self.frustum.angle = 45.0;
+                self.frustum.angle = self.perspective_angle;
                 self.projection_matrix =
                     glm::perspective(self.frustum.angle.to_radians(), self.frustum.ratio, self.frustum.near_d, self.frustum.far_d);
                 self.frustum.tang = (self.frustum.angle.to_radians() * 0.5).tan();

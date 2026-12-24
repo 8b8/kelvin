@@ -67,8 +67,11 @@ impl State {
         if given.is_empty() { self.selected_references() } else { given.to_vec() }
     }
 
-    fn agent_execute(&mut self, session: u64, args: ExecuteArgs, out: Out, reply: &Answer) -> Result<(), String> {
+    fn agent_execute(&mut self, session: u64, args: ExecuteArgs, mut out: Out, reply: &Answer) -> Result<(), String> {
         self.agent_busy()?;
+        if args.keep_build {
+            out.syntax = kelvin_ax::ax::Syntax::Do;
+        }
         let author = self.author_of(session);
         let mut script = Script::agent(args.code, Caller::Attached(self.level_of(session)));
         script.shell_docs = Some(kelvin_ax::codemode::external_docs);

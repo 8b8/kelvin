@@ -259,9 +259,10 @@ impl Engine {
         let project = self.project.as_ref().map(|project| &project.file);
         let mut damaged = pcb_zone_damage::damaged_within_reach(&self.design, project, edits.clone());
         damaged.extend(pcb_zone_damage::settings_damage(&self.design, project, edits));
+        let damaging = board.zones.iter().any(|zone| holds_pour(zone) && damaged.contains(&zone.uuid));
         let targets: Vec<u32> = (0u32..)
             .zip(board.zones.iter())
-            .filter(|(_, zone)| holds_pour(zone) && damaged.contains(&zone.uuid))
+            .filter(|(_, zone)| holds_pour(zone) && (damaged.contains(&zone.uuid) || damaging && self.dirty_zones.contains(&zone.uuid)))
             .map(|(at, _)| at)
             .collect();
         if targets.is_empty() {
@@ -428,6 +429,13 @@ impl Engine {
         self.snap_index.forget_after(self.revision);
         self.board_children.forget_after(self.revision);
         draft
+    }
+
+    pub fn untouched_since(&self, parked: &Parked) -> bool {
+        let after = self.edits_after(parked.revision);
+        let mine: Option<BTreeSet<Kiid>> = parked.draft.pickers.iter().filter(|picker| !matches!(picker, Picker::Nets { .. })).filter(|picker| picker.kind() != Some("zone")).map(|picker| picker.target().map(|(_, id)| id)).collect();
+        let Some(mine) = mine.filter(|_| after.complete) else { return false };
+        after.notes.iter().all(|note| note.changed == note.items.len() && note.items.iter().all(|change| Kiid::parse(&change.id).is_some_and(|id| !mine.contains(&id))))
     }
 
     pub fn inspect_parked<R>(&mut self, parked: &mut Parked, look: impl FnOnce(&Design, &Diff) -> R) -> Result<R, Stale> {

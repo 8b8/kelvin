@@ -15,7 +15,7 @@ use crate::pcb::footprint::{Footprint, FP_SMD, FP_THROUGH_HOLE};
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::{B_CU, EDGE_CUTS};
 use crate::pcb::model3d::idf_outlines::{read_component_outline, CompOutline, CompType};
-use crate::pcb::model3d::resolver::FilenameResolver;
+use crate::pcb::model3d::resolver::{FilenameResolver, ModelOrigin};
 use crate::pcb::pad::PadAttrib;
 use crate::pcb::padstack::DrillShape;
 use crate::pcb::shape::ShapeType;
@@ -368,16 +368,11 @@ fn idf_export_footprint(board: &Board, footprint: &Footprint, idf: &mut Idf3Boar
 }
 
 fn idf_export_models(board: &Board, footprint: &Footprint, idf: &mut Idf3Board, models: &IdfModels) -> Result<(), ExportError> {
-    let base_path = models
-        .footprint_libraries
-        .iter()
-        .find(|(nickname, _)| *nickname == footprint.fpid.library)
-        .map(|(_, path)| path.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let origin = ModelOrigin::of(board, footprint, models.footprint_libraries);
     let (dx, dy) = (idf.user_x_off, idf.user_y_off);
     let mut ref_des = String::new();
     for model in footprint.models.iter().filter(|model| model.show) {
-        let Some(idf_file) = models.resolver.resolve_path(&model.filename, &base_path) else { continue };
+        let Some(idf_file) = models.resolver.resolve_path(&model.filename, &origin) else { continue };
         let extension = idf_file.extension().and_then(|e| e.to_str()).unwrap_or("");
         if extension != "idf" && extension != "IDF" {
             continue;

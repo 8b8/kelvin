@@ -73,6 +73,10 @@ pub fn crc32(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |c, &b| table[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8))
 }
 
+pub fn checksum_warning(name: &str, checksum: u32, data: &[u8], what: &str) -> Option<String> {
+    (crc32(data) != checksum).then(|| format!("The checksum of the zip entry {name} is wrong, so the {what} may be damaged"))
+}
+
 pub struct ZipWriter<W: Write> {
     writer: W,
     central: Vec<u8>,

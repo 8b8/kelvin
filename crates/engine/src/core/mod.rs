@@ -4,7 +4,7 @@ pub mod checks;
 mod zone_fill_job;
 pub use zone_fill_job::ZoneFillInput;
 mod pcb_route_auto_job;
-pub use self::{pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
+pub use self::{item_properties::Positions, pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;

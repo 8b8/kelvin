@@ -33,15 +33,12 @@ pub struct Segment {
 }
 
 impl Glyph {
-    pub fn stroke_segments(&self) -> Vec<Segment> {
-        let Glyph::Stroke(glyph) = self else {
-            return Vec::new();
+    pub fn stroke_segments(&self) -> impl Iterator<Item = Segment> + '_ {
+        let strokes = match self {
+            Glyph::Stroke(glyph) => glyph.strokes.as_slice(),
+            Glyph::Outline(_) => &[],
         };
-        glyph
-            .strokes
-            .iter()
-            .flat_map(|stroke| stroke.array_windows().map(|[start, end]| Segment { start: start.to_v2(), end: end.to_v2() }))
-            .collect()
+        strokes.iter().flat_map(|stroke| stroke.array_windows().map(|[start, end]| Segment { start: start.to_v2(), end: end.to_v2() }))
     }
 }
 
