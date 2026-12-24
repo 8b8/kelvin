@@ -156,7 +156,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         if abs(geo.z) < 0.5 {
             let fibre = sin(39.27 * mm.z) * (0.7 + 0.3 * cos(dot(mm.xy, vec2f(11.0, 8.0))));
             let milling = sin(dot(mm.xy, vec2f(89.0, 71.0)));
-            let cut = mix(core, vec3f(0.41, 0.35, 0.17), 0.58) * (1.0 + fleck * 0.09 + 0.055 * fibre + 0.025 * milling);
+            let cut = mix(core, vec3f(0.41, 0.35, 0.17), 0.58) * (1.0 + fleck * 0.09 + 0.135 * fibre + 0.048 * milling);
             return Material(n, geo, cut, vec3f(0.04), 0.68);
         }
         let side = select(1u, 0u, local.z > 0.0);
@@ -173,7 +173,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
         let transmittance = pow(max(dye, vec3f(0.001)), vec3f(path * mix(0.79, 0.55, copper)));
         let under = mix(core, vec3f(0.932, 0.623, 0.522), copper);
-        let mask = dye * 0.59 + transmittance * under * 0.46;
+        let fabric = weave.x * weave.y * 0.035 + fleck * 0.018;
+        let mask = (dye * 0.59 + transmittance * under * 0.46) * (1.0 + fabric);
         let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * 0.86, ink);
         let metal = copper * opening;
         let rough = mix(mix(f.sky.w, 0.62, max(ink, opening)), f.finish.w, metal);
@@ -181,10 +182,10 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     }
     let params = unpack4x8unorm(tri.material);
     let area = length(cross(tri.b - tri.a, tri.c - tri.a));
-    let distances = weights * area / max(vec3f(1e-7), vec3f(length(tri.c - tri.b), length(tri.a - tri.c), length(tri.b - tri.a)));
+    let altitudes = area / max(vec3f(1e-7), vec3f(length(tri.c - tri.b), length(tri.a - tri.c), length(tri.b - tri.a)));
     var rounded = n;
     for (var k = 0u; k < 3u; k++) {
-        let bevel = 1.0 - smoothstep(0.0, mix(0.075, 0.032, params.y), distances[k]);
+        let bevel = 1.0 - smoothstep(0.0, min(mix(0.075, 0.032, params.y), altitudes[k] * 0.25), weights[k] * altitudes[k]);
         if tri.edge[k] != 0u && bevel > 0.0 {
             var other = normalize(normals * unpack4x8snorm(tri.edge[k]).xyz);
             if dot(normals * cross(tri.b - tri.a, tri.c - tri.a), geo) < 0.0 { other = -other; }

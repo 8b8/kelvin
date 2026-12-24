@@ -67,8 +67,11 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32) -> Vec<
         p.normal = p.normal.map(|x| x / coverage);
         p.light[3] = alpha;
         p.color[3] = (p.color[3] - luminance(p.light).powi(2)).max(0.0) / (coverage - 1.0).max(1.0);
-        for c in &mut p.color[..3] {
-            *c = c.sqrt();
+        let reflectance = luminance(p.color) + 0.025;
+        p.color[3] /= reflectance * reflectance;
+        for k in 0..3 {
+            p.light[k] /= reflectance;
+            p.color[k] = p.color[k].sqrt();
         }
     });
     let mut scratch = vec![[0.0; 4]; image.len()];
@@ -83,7 +86,8 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32) -> Vec<
     let mut out = vec![0; image.len() * 4];
     out.par_chunks_exact_mut(4).enumerate().for_each(|(i, pixel)| {
         let p = image[i];
-        let rgb = [0, 1, 2].map(|k| (p.light[k] * 1.12 - 0.003).max(0.0));
+        let reflectance = luminance(p.color.map(|c| c * c)) + 0.025;
+        let rgb = [0, 1, 2].map(|k| (p.light[k] * reflectance * 1.12 - 0.003).max(0.0));
         let peak = rgb[0].max(rgb[1]).max(rgb[2]);
         let shoulder = (peak - 0.54).max(0.0);
         let compressed = peak - shoulder + 0.45 * shoulder / (0.45 + shoulder);
