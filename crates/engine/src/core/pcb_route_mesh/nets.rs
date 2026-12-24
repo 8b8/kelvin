@@ -14,6 +14,7 @@ use super::ground::Cover;
 use super::halo::{Piece, Span};
 use super::lattice::Lattice;
 use super::search::Bounds;
+use super::stubs::Stub;
 use super::walls::{OPEN, SHUT, Walls};
 
 const PAD_REACH: i32 = 6;
@@ -27,6 +28,7 @@ pub(super) struct Terminal {
 
 #[derive(Clone)]
 pub(super) struct Path {
+    pub(super) stubs: Vec<usize>,
     pub(super) nodes: Vec<u32>,
     pub(super) thin: Vec<bool>,
 }
@@ -49,6 +51,7 @@ pub(super) struct Net {
     pub(super) zones: BTreeMap<u32, usize>,
     pub(super) cover: Option<Cover>,
     pub(super) detached: Vec<(PcbLayerId, V2)>,
+    pub(super) stubs: Vec<Stub>,
     pub(super) paths: Vec<Path>,
     pub(super) halo: Vec<Vec<Span>>,
 }
@@ -79,13 +82,14 @@ impl Forest {
 pub(super) struct Part {
     pub(super) root: usize,
     pub(super) nodes: Vec<u32>,
+    pub(super) stubs: Vec<usize>,
     pub(super) bounds: Bounds,
     pub(super) grounded: bool,
 }
 
 impl Net {
-    pub(super) fn unset(code: i32, style: usize, allowed: u32, poured: bool) -> Net {
-        Net { code, style, allowed, poured, terminals: Vec::new(), groups: 0, zones: BTreeMap::new(), cover: None, detached: Vec::new(), paths: Vec::new(), halo: Vec::new() }
+    pub(super) fn unset(code: i32, style: usize, allowed: u32, poured: bool, stubs: Vec<Stub>) -> Net {
+        Net { code, style, allowed, poured, terminals: Vec::new(), groups: 0, zones: BTreeMap::new(), cover: None, detached: Vec::new(), stubs, paths: Vec::new(), halo: Vec::new() }
     }
 
     pub(super) fn bounds(&self, lattice: &Lattice) -> Option<Bounds> {
@@ -97,7 +101,7 @@ impl Net {
     }
 
     pub(super) fn pieces(&self, lattice: &Lattice) -> Vec<Piece> {
-        self.paths.iter().flat_map(|path| path.pieces(lattice)).collect()
+        self.paths.iter().flat_map(|path| path.pieces(lattice).into_iter().chain(path.stubs.iter().flat_map(|&stub| self.stubs[stub].pieces(lattice)))).collect()
     }
 
     fn joined(&self, lattice: &Lattice, paths: &[Path], without: Option<usize>) -> Forest {
@@ -111,6 +115,9 @@ impl Net {
         }
         for (index, path) in paths.iter().enumerate().filter(|&(index, _)| Some(index) != without) {
             let own = self.groups + index;
+            for terminal in path.stubs.iter().flat_map(|&stub| self.terminals.iter().filter(move |terminal| terminal.item == self.stubs[stub].item)) {
+                forest.join(terminal.group, own);
+            }
             let mut last = None;
             path.reached(lattice, |node| {
                 let first = *owner.entry(node).or_insert(own);
@@ -137,9 +144,16 @@ impl Net {
             let root = forest.root(terminal.group);
             for &node in &terminal.nodes {
                 let (_, x, y) = lattice.split(node);
-                let part = parts.entry(root).or_insert_with(|| Part { root, nodes: Vec::new(), bounds: Bounds::at(x, y), grounded: false });
+                let part = parts.entry(root).or_insert_with(|| Part { root, nodes: Vec::new(), stubs: Vec::new(), bounds: Bounds::at(x, y), grounded: false });
                 part.bounds = part.bounds.with(Bounds::at(x, y));
                 part.nodes.push(node);
+            }
+            for (index, stub) in self.stubs.iter().enumerate().filter(|(_, stub)| stub.item == terminal.item) {
+                let (_, x, y) = lattice.split(stub.node);
+                if let Some(part) = parts.get_mut(&root) {
+                    part.bounds = part.bounds.with(Bounds::at(x, y));
+                    part.stubs.push(index);
+                }
             }
         }
         for (index, path) in paths.iter().enumerate() {
@@ -203,8 +217,9 @@ impl Path {
     }
 
     pub(super) fn pieces(&self, lattice: &Lattice) -> Vec<Piece> {
-        let mut pieces: Vec<Piece> = self.runs(lattice).into_iter().map(|Run { layer, a, b, thin }| Piece::Track { layer, a, b, thin }).collect();
-        pieces.extend(self.vias(lattice).map(|at| Piece::Via { at }));
+        let spot = |(x, y): (i32, i32)| (f64::from(x), f64::from(y));
+        let mut pieces: Vec<Piece> = self.runs(lattice).into_iter().map(|Run { layer, a, b, thin }| Piece::Track { layer, a: spot(a), b: spot(b), thin }).collect();
+        pieces.extend(self.vias(lattice).map(|at| Piece::Via { at: spot(at) }));
         pieces
     }
 }

@@ -1,0 +1,142 @@
+use crate::geom::V2;
+use crate::geom::seg::Seg;
+use crate::pcb::board::Board;
+use crate::pcb::board_connected_item::ItemRef;
+use crate::pcb::pad::Pad;
+use crate::router::pns_kicad_iface::net_handle;
+use crate::router::router_tool::{FieldProbe, RouterTool};
+
+use super::super::pcb_route_auto::{PAD_ERROR, layers_of};
+use super::halo::Piece;
+use super::lattice::Lattice;
+use super::search::STEP;
+use super::style::Style;
+use super::walls::{OPEN, SHUT, Walls};
+
+const BEYOND: i32 = 1_500_000;
+
+#[derive(Clone)]
+pub(super) struct Stub {
+    pub(super) item: ItemRef,
+    pub(super) layer: usize,
+    pub(super) node: u32,
+    pub(super) points: Vec<V2>,
+    pub(super) thin: bool,
+    pub(super) beside: Vec<[u32; 2]>,
+    pub(super) cost: u32,
+}
+
+impl Stub {
+    pub(super) fn pieces(&self, lattice: &Lattice) -> impl Iterator<Item = Piece> + '_ {
+        let spots: Vec<(f64, f64)> = self.points.iter().map(|&at| lattice.exact(at)).collect();
+        (1..spots.len()).map(move |end| Piece::Track { layer: self.layer, a: spots[end - 1], b: spots[end], thin: self.thin })
+    }
+}
+
+pub(super) struct Surveyor<'a> {
+    pub(super) lattice: &'a Lattice,
+    pub(super) tool: &'a mut RouterTool,
+    pub(super) board: &'a Board,
+}
+
+struct Ray<'p> {
+    pad: &'p Pad,
+    item: ItemRef,
+    layer: usize,
+    toward: (f64, f64),
+}
+
+impl Surveyor<'_> {
+    pub(super) fn stubs(&mut self, net: i32, style: &Style, walls: &Walls) -> Vec<Stub> {
+        let board = self.board;
+        let mut stubs = Vec::new();
+        for (footprint, part) in board.footprints.iter().enumerate() {
+            for (index, pad) in part.pads.iter().enumerate().filter(|(_, pad)| pad.net == net && pad.hit_test(pad.pos, 0, PAD_ERROR)) {
+                let item = ItemRef::Pad { footprint: footprint as u32, pad: index as u32 };
+                let turn = pad.padstack.orientation.as_radians();
+                let (sin, cos) = turn.sin_cos();
+                let length = pad.bounding_radius(PAD_ERROR) + BEYOND;
+                for layer in layers_of(board, item).into_iter().filter_map(|layer| self.lattice.layer_index(layer)) {
+                    for toward in [(cos, -sin), (-cos, sin), (sin, cos), (-sin, -cos)] {
+                        self.along(&Ray { pad, item, layer, toward }, length, style, walls, &mut stubs);
+                    }
+                }
+            }
+        }
+        stubs
+    }
+
+    fn along(&mut self, ray: &Ray<'_>, length: i32, style: &Style, walls: &Walls, stubs: &mut Vec<Stub>) {
+        let lattice = self.lattice;
+        let net = u16::try_from(ray.pad.net).unwrap_or(SHUT);
+        let open = |along: f64| {
+            let (x, y) = lattice.nearest(ray.at(along));
+            let wall = walls.narrowest()[lattice.node(ray.layer, x, y) as usize];
+            wall == OPEN || wall == net
+        };
+        let mut clear = None;
+        let mut was_open = true;
+        for step in 0..=length / lattice.pitch {
+            let along = f64::from(step * lattice.pitch);
+            let is_open = open(along);
+            if is_open && !was_open {
+                let clear = *clear.get_or_insert_with(|| self.clear(ray, length, style));
+                let found = [false, true].into_iter().filter(|&thin| !thin || style.necks()).find(|&thin| clear[usize::from(thin)] >= along);
+                let Some(thin) = found else { return };
+                stubs.push(ray.stub(lattice, along, thin));
+            }
+            was_open = is_open;
+        }
+    }
+
+    fn clear(&mut self, ray: &Ray<'_>, length: i32, style: &Style) -> [f64; 2] {
+        [false, true].map(|thin| {
+            if thin && !style.necks() {
+                return 0.0;
+            }
+            let probe = FieldProbe::Track { layer: self.lattice.layers[ray.layer], width: style.width_at(ray.layer, thin) };
+            let mut free = f64::from(length);
+            self.tool.visit_obstacle_items(net_handle(ray.pad.net), None, None, probe, ray.pad.pos, length, &mut |shape, reach, _, _| {
+                let hits = |along: f64| shape.collide_seg(&Seg::new(ray.pad.pos, ray.at(along)), reach, None, None);
+                if !hits(free) {
+                    return;
+                }
+                let (mut low, mut high) = (0.0, free);
+                while high - low > 1_000.0 {
+                    let middle = (low + high) / 2.0;
+                    if hits(middle) { high = middle } else { low = middle }
+                }
+                free = low;
+            });
+            free
+        })
+    }
+}
+
+impl Ray<'_> {
+    fn at(&self, along: f64) -> V2 {
+        V2::new(self.pad.pos.x + (self.toward.0 * along).round() as i32, self.pad.pos.y + (self.toward.1 * along).round() as i32)
+    }
+
+    fn stub(&self, lattice: &Lattice, along: f64, thin: bool) -> Stub {
+        let (x, y) = lattice.nearest(self.at(along));
+        let end = lattice.place(x, y);
+        let (dx, dy) = (f64::from(end.x - self.pad.pos.x), f64::from(end.y - self.pad.pos.y));
+        let ahead = dx * self.toward.0 + dy * self.toward.1;
+        let aside = (dx * self.toward.1 - dy * self.toward.0).abs();
+        let mut points = vec![self.pad.pos, self.at((ahead - aside).max(0.0)), end];
+        points.dedup();
+        let steps = (along / f64::from(lattice.pitch)) as i32;
+        let beside = (0..=steps).map(|step| self.beside(lattice, self.at(f64::from(step * lattice.pitch)))).collect();
+        Stub { item: self.item, layer: self.layer, node: lattice.node(self.layer, x, y), points, thin, beside, cost: steps as u32 * STEP }
+    }
+
+    fn beside(&self, lattice: &Lattice, at: V2) -> [u32; 2] {
+        let (x, y) = lattice.nearest(at);
+        let spot = lattice.place(x, y);
+        let side = |along: i32, from: i32| if along >= from { 1 } else { -1 };
+        let (ox, oy) = if self.toward.0.abs() > self.toward.1.abs() { (x, y + side(at.y, spot.y)) } else { (x + side(at.x, spot.x), y) };
+        let first = lattice.node(self.layer, x, y);
+        [first, if lattice.holds(ox, oy) { lattice.node(self.layer, ox, oy) } else { first }]
+    }
+}

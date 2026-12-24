@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use rayon::prelude::*;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::geom::V2;
 use crate::pcb::layer::PcbLayerId;
@@ -114,7 +115,11 @@ impl<'a> Mesh<'a> {
         let [wide, thin] = self.seen_by(net.style);
         let flat = path.nodes.iter().zip(&path.thin).filter(|&(&node, &narrow)| if narrow { thin[node as usize] > 1 } else { wide[node as usize] > 1 }).map(|(&node, _)| node as usize);
         let vias = path.vias(self.lattice).map(|(x, y)| self.lattice.nodes() + self.lattice.spot(x, y)).filter(|&at| wide[at] > 1);
-        flat.chain(vias).collect()
+        let stubs = path.stubs.iter().map(|&stub| &net.stubs[stub]).flat_map(|stub| {
+            let crowd = if stub.thin { thin } else { wide };
+            stub.beside.iter().filter(|&&[a, b]| crowd[a as usize].min(crowd[b as usize]) > 1).flat_map(|pair| pair.map(|node| node as usize))
+        });
+        flat.chain(vias).chain(stubs).collect()
     }
 
     fn seen_by(&self, style: usize) -> [&[u8]; 2] {
@@ -143,9 +148,9 @@ impl<'a> Mesh<'a> {
         let nearest = others.iter().min_by_key(|part| (part.bounds.apart(source.bounds), part.root))?.bounds;
         let all = others.iter().map(|part| part.bounds).reduce(Bounds::with)?;
         let grounded = others.iter().any(|part| part.grounded);
-        let mut sources = source.nodes.clone();
+        let mut sources: Vec<(u32, u32)> = source.nodes.iter().map(|&node| (node, 0)).collect();
         if source.grounded && let Some(cover) = &net.cover {
-            sources.extend(cover.nodes(lattice, |group| roots[group] == source.root));
+            sources.extend(cover.nodes(lattice, |group| roots[group] == source.root).map(|node| (node, 0)));
         }
         let lands = |node: u32| {
             grounded && net.cover.as_ref().and_then(|cover| cover.group(lattice, node)).is_some_and(|group| {
@@ -168,13 +173,33 @@ impl<'a> Mesh<'a> {
             present,
             via_cost: self.via_cost,
         };
+        let ways = |stubs: &mut dyn Iterator<Item = usize>| {
+            let mut ways: FxHashMap<u32, (u32, usize)> = FxHashMap::default();
+            for stub in stubs {
+                let way = (terrain.through(&net.stubs[stub]), stub);
+                ways.entry(net.stubs[stub].node).and_modify(|known| *known = way.min(*known)).or_insert(way);
+            }
+            ways
+        };
+        let out = ways(&mut source.stubs.iter().copied());
+        let into = ways(&mut others.iter().flat_map(|part| part.stubs.iter().copied()));
+        let plain = [sources.iter().map(|&(node, _)| node).collect::<FxHashSet<u32>>(), goals.iter().copied().collect()];
+        let mut exits: Vec<(u32, u32)> = out.iter().map(|(&node, &(cost, _))| (node, cost)).collect();
+        exits.sort_unstable();
+        sources.extend(exits);
+        let doors: FxHashMap<u32, u32> = into.iter().map(|(&node, &(cost, _))| (node, cost)).collect();
         let both = source.bounds.with(nearest);
         let whole = Bounds { low: (0, 0), high: (lattice.nx as i32 - 1, lattice.ny as i32 - 1) };
         let windows = [both.grown(NEAR_WINDOW.max(both.span() / 3)), both.grown((4 * NEAR_WINDOW).max(both.span())), whole];
         windows.into_iter().map(|window| window.within(lattice)).find_map(|window| {
-            let errand = Errand { sources: &sources, goals: &goals, toward: (!grounded).then_some(all), window, lands: &lands, via_clear: &via_clear };
+            let errand = Errand { sources: &sources, goals: &goals, doors: &doors, toward: (!grounded).then_some(all), window, lands: &lands, via_clear: &via_clear };
             scratch.find(&terrain, &errand)
-        }).filter(|nodes| nodes.len() > 1).map(|nodes| Path { thin: nodes.iter().map(|&node| terrain.narrows(node)).collect(), nodes })
+        }).map(|nodes| {
+            let (first, last) = (nodes[0], nodes[nodes.len() - 1]);
+            let start = out.get(&first).filter(|_| !plain[0].contains(&first));
+            let end = into.get(&last).filter(|_| !plain[1].contains(&last) && !lands(last));
+            (start.into_iter().chain(end).map(|&(_, stub)| stub).collect::<Vec<usize>>(), nodes)
+        }).filter(|(stubs, nodes)| nodes.len() > 1 || !stubs.is_empty()).map(|(stubs, nodes)| Path { stubs, thin: nodes.iter().map(|&node| terrain.narrows(node)).collect(), nodes })
     }
 
     fn batch(&self, queue: &mut Vec<usize>, spread: bool, sore: bool) -> Vec<(usize, Vec<bool>)> {

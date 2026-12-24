@@ -5,8 +5,8 @@ const EPSILON: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Piece {
-    Track { layer: usize, a: (i32, i32), b: (i32, i32), thin: bool },
-    Via { at: (i32, i32) },
+    Track { layer: usize, a: (f64, f64), b: (f64, f64), thin: bool },
+    Via { at: (f64, f64) },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,10 +43,8 @@ struct Raster<'a> {
 }
 
 impl Raster<'_> {
-    fn capsule(&mut self, plane: usize, a: (i32, i32), b: (i32, i32), radius: f64) {
-        let (ax, ay, bx, by) = (f64::from(a.0), f64::from(a.1), f64::from(b.0), f64::from(b.1));
-        let reach = radius.ceil() as i32;
-        let (low, high) = ((a.1.min(b.1) - reach).max(0), (a.1.max(b.1) + reach).min(self.lattice.ny as i32 - 1));
+    fn capsule(&mut self, plane: usize, (ax, ay): (f64, f64), (bx, by): (f64, f64), radius: f64) {
+        let (low, high) = (((ay.min(by) - radius).ceil() as i32).max(0), ((ay.max(by) + radius).floor() as i32).min(self.lattice.ny as i32 - 1));
         let (dx, dy) = (bx - ax, by - ay);
         let length = dx.hypot(dy);
         for y in low..=high {

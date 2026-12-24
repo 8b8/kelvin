@@ -28,6 +28,7 @@ mod negotiate;
 mod nets;
 mod openings;
 mod search;
+mod stubs;
 mod style;
 mod walls;
 
@@ -222,8 +223,11 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     let mut mason = Mason { ties: walls::Ties::of(base), lattice: &lattice, tool: &mut tool, board: base, spec };
     let walls: Vec<_> = styles.iter().zip(&members).map(|(style, nets)| mason.build(style, nets)).collect();
     eprintln!("MESH walls at {:.1} s", clock.elapsed().as_secs_f64());
+    let mut surveyor = stubs::Surveyor { lattice: &lattice, tool: &mut tool, board: base };
+    let stubs: Vec<_> = starts.keys().map(|&code| surveyor.stubs(code, &styles[style_of[&code]], &walls[style_of[&code]])).collect();
+    eprintln!("MESH stubs {} at {:.1} s", stubs.iter().map(Vec::len).sum::<usize>(), clock.elapsed().as_secs_f64());
     let every: BTreeSet<i32> = base.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| zone.net).collect();
-    let nets = starts.keys().map(|&code| Net::unset(code, style_of[&code], lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index), every.contains(&code))).collect();
+    let nets = starts.keys().zip(stubs).map(|(&code, stubs)| Net::unset(code, style_of[&code], lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index), every.contains(&code), stubs)).collect();
     let mut mesh = Mesh::new(&lattice, styles, walls, nets, layer_costs(plan, &lattice), (knob("VIAL", VIA_LENGTH as u32) / pitch as u32) * search::STEP, &Gaps::of(base, inputs.project_file()));
     let room = mesh.styles.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
     openings::price_openings(base, &lattice, room, OPENING, &mut mesh.history);

@@ -1,5 +1,8 @@
+use rustc_hash::FxHashMap;
+
 use super::heap::RadixHeap;
 use super::lattice::{DX, DY, Lattice, TILE_NODES};
+use super::stubs::Stub;
 use super::walls::{OPEN, Walls};
 
 pub(super) const STEP: u32 = 100;
@@ -67,8 +70,9 @@ pub(super) struct Terrain<'a> {
 }
 
 pub(super) struct Errand<'a> {
-    pub(super) sources: &'a [u32],
+    pub(super) sources: &'a [(u32, u32)],
     pub(super) goals: &'a [u32],
+    pub(super) doors: &'a FxHashMap<u32, u32>,
     pub(super) toward: Option<Bounds>,
     pub(super) window: Bounds,
     pub(super) lands: &'a dyn Fn(u32) -> bool,
@@ -76,6 +80,8 @@ pub(super) struct Errand<'a> {
 }
 
 const GOAL: u8 = 1;
+const DOOR: u8 = 2;
+const THROUGH: u32 = 1 << 31;
 
 #[derive(Clone, Copy)]
 struct Cell {
@@ -144,19 +150,30 @@ impl Scratch {
             window.holds(x, y).then(|| (node, left(x, y)))
         };
         for (goal, _) in errand.goals.iter().copied().filter_map(inside) {
-            self.cell(goal).mark = GOAL;
+            self.cell(goal).mark |= GOAL;
         }
-        for (source, left) in errand.sources.iter().copied().filter_map(inside) {
-            self.improve(source, 0, START, left);
+        for (door, _) in errand.doors.keys().copied().filter_map(inside) {
+            self.cell(door).mark |= DOOR;
+        }
+        for &(source, cost) in errand.sources {
+            if let Some((source, left)) = inside(source) {
+                self.improve(source, cost, START, left);
+            }
         }
         while let Some((key, node)) = self.heap.pop() {
+            if node & THROUGH != 0 {
+                return Some(self.trace(lattice, node ^ THROUGH));
+            }
             let (layer, x, y) = lattice.split(node);
             let Cell { cost, from, mark } = *self.cell(node);
             if key > cost.saturating_add(left(x, y)) {
                 continue;
             }
-            if mark == GOAL || (errand.lands)(node) {
+            if mark & GOAL != 0 || (errand.lands)(node) {
                 return Some(self.trace(lattice, node));
+            }
+            if mark & DOOR != 0 {
+                self.heap.push(cost.saturating_add(errand.doors[&node]), node | THROUGH);
             }
             self.expanded += 1;
             if terrain.allowed >> layer & 1 == 1 {
@@ -199,7 +216,7 @@ impl Scratch {
         let cost = cost.saturating_add(terrain.via_cost + terrain.pressure(terrain.crowd[0], lattice.nodes() + spot));
         for other in (0..lattice.layers.len()).filter(|&other| other != layer) {
             let node = lattice.node(other, x, y);
-            let goal = self.cell(node).mark == GOAL || (errand.lands)(node);
+            let goal = self.cell(node).mark != 0 || (errand.lands)(node);
             if goal || (terrain.allowed >> other & 1 == 1 && terrain.ground(node).is_some()) {
                 self.improve(node, cost, 8 + layer as u8, left);
             }
@@ -229,6 +246,11 @@ impl Terrain<'_> {
 
     fn pressure(&self, crowd: &[u8], at: usize) -> u32 {
         self.present * u32::from(crowd[at]).min(MANY) + u32::from(self.history[at])
+    }
+
+    pub(super) fn through(&self, stub: &Stub) -> u32 {
+        let crowd = self.crowd[usize::from(stub.thin)];
+        stub.beside.iter().map(|&[a, b]| self.pressure(crowd, a as usize).min(self.pressure(crowd, b as usize))).fold(stub.cost, u32::saturating_add)
     }
 
     fn wide(&self, at: usize) -> Option<u32> {

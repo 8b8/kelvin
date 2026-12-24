@@ -67,6 +67,11 @@ impl Lattice {
         })
     }
 
+    pub(super) fn exact(&self, at: V2) -> (f64, f64) {
+        let along = |at: i32, from: i32| f64::from(at - from) / f64::from(self.pitch);
+        (along(at.x, self.origin.x), along(at.y, self.origin.y))
+    }
+
     pub(super) fn holds(&self, x: i32, y: i32) -> bool {
         x >= 0 && y >= 0 && (x as usize) < self.nx && (y as usize) < self.ny
     }

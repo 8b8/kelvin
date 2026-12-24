@@ -32,6 +32,9 @@ fn copper(mesh: &Mesh<'_>, net: &Net, path: &Path) -> Vec<BoardTrack> {
     let lattice = mesh.lattice;
     let place = |(x, y): (i32, i32)| lattice.place(x, y);
     let mut items: Vec<BoardTrack> = path.runs(lattice).into_iter().map(|run| track(net, mesh, run.layer, place(run.a), place(run.b), run.thin)).collect();
+    for stub in path.stubs.iter().map(|&stub| &net.stubs[stub]) {
+        items.extend(stub.points.windows(2).map(|ends| track(net, mesh, stub.layer, ends[0], ends[1], stub.thin)));
+    }
     let style = &mesh.styles[net.style];
     items.extend(path.vias(lattice).map(|(x, y)| through(lattice.place(x, y), net.code, style.via, style.drill)));
     items
