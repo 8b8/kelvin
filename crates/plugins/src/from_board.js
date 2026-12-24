@@ -12,7 +12,17 @@
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const prefixOf = (ref) => (/^[A-Za-z]+/.exec(ref) ?? [""])[0].toUpperCase();
   const itemName = (id) => id.slice(id.indexOf(":") + 1);
-  const isNet = (net) => Boolean(net) && !net.startsWith("unconnected-(");
+  const unconnected = (net) => net.startsWith("unconnected-(");
+
+  const sharedNets = (rows) => {
+    const pins = new Map();
+    for (const row of rows) {
+      for (const pad of row.pads) {
+        if (pad.net) pins.set(pad.net, (pins.get(pad.net) ?? new Set()).add(`${row.ref} ${pad.number}`));
+      }
+    }
+    return new Set([...pins].filter(([, held]) => held.size > 1).map(([net]) => net));
+  };
 
   const symbolNumbers = new Map();
   const numbersOf = (symbol) => {
@@ -125,7 +135,9 @@
     const taken = new Set();
     const parts = [];
     const rows = k.query("board.footprint_pins");
-    const fromASchematic = rows.some((row) => row.pads.some((pad) => pad.net.startsWith("unconnected-(")));
+    const fromASchematic = rows.some((row) => row.pads.some((pad) => unconnected(pad.net)));
+    const shared = sharedNets(rows);
+    const isNet = (net) => Boolean(net) && (!unconnected(net) || shared.has(net));
     for (const row of rows) {
       const copper = row.pads.filter((pad) => pad.copper && pad.number !== "");
       const netted = new Set(copper.filter((pad) => pad.net).map((pad) => pad.number));
@@ -143,7 +155,7 @@
         continue;
       }
       taken.add(row.ref);
-      parts.push({ ...row, pads, numbers: [...new Set(pads.map((pad) => pad.number))].sort(natural) });
+      parts.push({ ...row, pads: pads.map((pad) => (isNet(pad.net) ? pad : { ...pad, net: "" })), numbers: [...new Set(pads.map((pad) => pad.number))].sort(natural) });
     }
     return parts;
   };
@@ -181,7 +193,7 @@
     const nets = new Map();
     for (const part of parts) {
       for (const number of part.numbers) {
-        const held = [...new Set(part.pads.filter((pad) => pad.number === number).map((pad) => pad.net).filter(isNet))];
+        const held = [...new Set(part.pads.filter((pad) => pad.number === number).map((pad) => pad.net).filter(Boolean))];
         if (held.length > 1) skipped.push({ ref: part.ref, why: `pads ${number} are on ${held.join(" and ")}; the pin is on ${held[0]}` });
         if (!held.length) continue;
         if (!nets.has(held[0])) nets.set(held[0], []);
@@ -197,7 +209,7 @@
       return label;
     };
     for (const [name, pins] of nets) {
-      if (name.startsWith("Net-(") && !link) {
+      if (unconnected(name) || (name.startsWith("Net-(") && !link)) {
         const [first] = [...pins].sort((a, b) => natural(a.ref, b.ref) || natural(a.token, b.token));
         info.set(name, { label: unused(`${first.ref}_${first.token}`), global });
         renamed += 1;

@@ -265,11 +265,17 @@ fn relinked(board: &Board, updated: &Board) -> Result<(Vec<String>, Vec<Footprin
     let mut nets = board.nets.clone();
     let mut named: BTreeMap<i32, &str> = BTreeMap::new();
     let mut footprints = Vec::new();
+    let mut pins: BTreeMap<i32, BTreeSet<(Kiid, &str)>> = BTreeMap::new();
+    for footprint in &board.footprints {
+        for pad in &footprint.pads {
+            pins.entry(pad.net).or_default().insert((footprint.uuid, pad.number.as_str()));
+        }
+    }
     for (old, new) in board.footprints.iter().zip(&updated.footprints) {
         let mut footprint = Footprint::clone(new);
         for (pad, was) in footprint.pads.iter_mut().zip(&old.pads) {
             let (name, wanted) = (board.net_name(was.net), updated.net_name(pad.net));
-            pad.net = if name != wanted && !wanted.is_empty() && (name.is_empty() || name.starts_with("unconnected-(")) {
+            pad.net = if name != wanted && !wanted.is_empty() && (name.is_empty() || name.starts_with("unconnected-(") && pins[&was.net].len() == 1) {
                 let at = nets.iter().position(|net| net == wanted).unwrap_or_else(|| {
                     nets.push(wanted.to_string());
                     nets.len() - 1
