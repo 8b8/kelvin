@@ -37,7 +37,11 @@ Severities: a copper fault that the project ignores is raised to KiCad's default
 - **Blind pages told which was the original** (lock shadows and teardrops). Removed.
 - **Freerouting did not get the zone rules of boards with named copper layers** (26 of the 54 prepared inputs; vme: "applied to 0 of 134 planes"): the DSN carries the user's layer names, as KiCad's does, and Freerouting looks for `F.Cu`. The arena exports with the standard names. Runs before this fix are thrown away.
 - **Freerouting saw clashes between pads that KiCad accepts** (thor 339, cm5 40, tinytapeout 17), refused to escape those parts and lost time. Two causes. A DSN from KiCad has no drill sizes, so Freerouting takes 45 % of a pad's width as its hole, also for surface pads, and keeps the board's hole clearance round it; the arena now marks surface pads as undrilled with Freerouting's own `freerouting_drill_diameter`. And a DSN cannot carry a footprint's own clearance; the arena hands it over as a `.kicad_dru` rule (`memberOfFootprint`). After both: thor 0, cm5 0, tinytapeout 4, which are the 4 that KiCad reports too.
-- **Our SES import lost the class drill.** A via with the class's own drill is saved with 0.3 mm. That gave Freerouting 5 false drill errors on sonde; the arena writes the class's drill. The product has the same fault: `kelvin do` with `board.import_specctra_session` on the demo pic saves `(size 1.6) (drill 0.3)` where class and session say 0.6. Reported in `requests.md`, not fixed here.
+- **Our SES import lost the class drill.** A via with the class's own drill is saved with 0.3 mm. That gave Freerouting 5 false drill errors on sonde; the arena writes the class's drill. The product has the same fault: `kelvin do` with `board.import_specctra_session` on the demo pic saves `(size 1.6) (drill 0.3)` where class and session say 0.6. Reported in `requests.md`; the orchestrator fixed it on `024-tokens` (07c2135f7a).
+- **More of KiCad's rules reach Freerouting** after its first whole run: KiCad's default minimums when the project names none (qa5102, qa22475 got tracks under 0.2 mm), the wide clearance of a drilled hole without copper (cm5, qa25101, qa5102: its keepout circle is made as wide), and drawn copper with a net (onair: handed over as an obstacle). New errors after that: cm5 34 to 4, qa5102 12 to 1, qa25101 4 to 1. What a DSN still cannot say: solder mask bridges, thermal spokes, track widths by layer (vme's rules), pairs and lengths.
+- **A re-judge of a run without routed boards gave zeros.** It is refused now.
+- **Two routers were compared on different nets.** `compare` now counts vias and length only on the nets that both runs closed.
+- qa8909 had no Kelvin result because the command line could not answer the question about high voltage. `kelvin pcb autoroute` has `--confirm-hv` and `--not-hv`; the arena answers `--not-hv`, so both routers work by the project's rules.
 - Design rules that Freerouting cannot read are listed in the record (`rules_unread`) and counted in the notes. It applies a clearance rule wherever it may match, so such a rule can only make it stricter.
 
 ## Board sets
@@ -60,4 +64,13 @@ These runs are older than the fixes of the export above. "Both" is the arena's s
 
 ## State
 
-See `~/kelvin-build/040/arena/results/` for tables.
+Tables in `~/kelvin-build/040/arena/results/`. Set `core`, 1200 s, 4 cores each, shared box:
+
+| Run | Finished | Mean done | Open | New errors |
+| --- | --- | --- | --- | --- |
+| Kelvin 44464a067b | 1 of 21 | 67.3 % | 7,222 | 8 |
+| Freerouting 2.6.0, first whole run, rules incomplete | 4 of 21 | 90.2 % | 4,308 | 334 |
+
+Running on the box (`~/arena/tools/queue6.sh`): Kelvin on `open` (900 s, 2 cores), Freerouting on `core` with all rules, Freerouting on `open`, Kelvin on `loop` with 1, 1, 4 and 16 cores.
+
+Left: those tables, the blind pack from the two core runs, a Freerouting run without fan-out on thor and vme (its fan-out used 975 s of 1200 s on thor), `sealed` when the orchestrator asks. Not checked: `xtask` on Windows.
