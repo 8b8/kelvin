@@ -23,6 +23,7 @@ use super::ends::Points;
 use super::gate::Link;
 use super::lengths::needs;
 use super::pace::Pace;
+use super::rules::breaking;
 use super::grid::Grid;
 use super::style::Style;
 use super::trace::Duo;
@@ -197,9 +198,12 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
         Ok(Laid { loose, copper, lengths, coupled: duo.coupled, vias: duo.strands[0].vias().count() })
     };
     let mut found: Vec<Result<Laid, &'static str>> = (0..links.len()).map(laid).collect();
-    let kept: Vec<Vec<BoardTrack>> = found.iter().map(|laid| laid.as_ref().map_or_else(|_| Vec::new(), |laid| laid.copper.clone())).collect();
-    for link in refused_of(&kept)? {
+    let kept_of = |found: &[Result<Laid, &'static str>]| -> Vec<Vec<BoardTrack>> { found.iter().map(|laid| laid.as_ref().map_or_else(|_| Vec::new(), |laid| laid.copper.clone())).collect() };
+    for link in refused_of(&kept_of(&found))? {
         found[link] = Err("the copper would break a rule of the board");
+    }
+    for link in breaking(&board, inputs, &design, (&spec, &links), &kept_of(&found), job) {
+        found[link] = Err("no way was found that meets the pair rules of its nets");
     }
     let mut copper = exits.copper;
     for (link, laid) in links.iter().zip(&mut found) {

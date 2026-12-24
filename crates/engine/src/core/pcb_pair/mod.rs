@@ -11,6 +11,7 @@ mod lengths;
 mod pace;
 mod plan;
 mod returns;
+mod rules;
 mod seek;
 mod seen;
 mod stretch;
