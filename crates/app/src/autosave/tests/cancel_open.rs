@@ -40,16 +40,13 @@ fn a_changed_board_invalidates_both_answers_without_losing_the_schematic_draft()
     let head = history.head_hash();
     let board = directory.join(BOARD);
     let modified = board.metadata().unwrap().modified().unwrap();
-    for (index, reply) in [Some(Reply::Yes), Some(Reply::No), None].into_iter().enumerate() {
+    for (index, reply) in [Reply::Yes, Reply::No].into_iter().enumerate() {
         let (mut s, ended) = asked_on_open(&directory);
         assert!(s.confirm.is_open());
         let outside = format!("{}\n; external edit {index}\n", std::fs::read_to_string(&board).unwrap());
         std::fs::write(&board, &outside).unwrap();
         std::fs::File::options().write(true).open(&board).unwrap().set_modified(modified).unwrap();
-        match reply {
-            Some(button) => answer(&mut s, button),
-            None => press_enter(&mut s),
-        }
+        answer(&mut s, reply);
         assert_eq!(std::fs::read_to_string(&board).unwrap(), outside);
         assert_eq!(schematic(&directory), saved);
         assert_eq!(ended.get(), Some(true));

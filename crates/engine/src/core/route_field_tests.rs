@@ -182,10 +182,18 @@ fn field_tiles_are_kept_only_when_no_clearance_rule_reads_more_than_the_tile_key
     for (index, condition) in ["A.NetClass == 'Default'", "A.NetName == 'N'", "A.Type == 'Via'", "A.Layer == 'F.Cu'", "A.inDiffPair('*')"].iter().enumerate() {
         assert!(reused(&format!("reuse-{index}"), "clearance", condition), "{condition}");
     }
-    for (index, constraint) in ["clearance", "hole_clearance", "hole_to_hole", "edge_clearance", "physical_clearance", "physical_hole_clearance"].iter().enumerate() {
-        for (other, condition) in ["A.insideArea('x')", "A.intersectsCourtyard('U1')", "A.Width > 0.1mm"].iter().enumerate() {
-            assert!(!reused(&format!("noreuse-{index}-{other}"), constraint, condition), "{constraint} {condition}");
-        }
+    let refused = [
+        ("clearance", "A.insideArea('x')"),
+        ("clearance", "A.intersectsCourtyard('U1')"),
+        ("clearance", "A.Width > 0.1mm"),
+        ("hole_clearance", "A.insideArea('x')"),
+        ("hole_to_hole", "A.insideArea('x')"),
+        ("edge_clearance", "A.insideArea('x')"),
+        ("physical_clearance", "A.insideArea('x')"),
+        ("physical_hole_clearance", "A.insideArea('x')"),
+    ];
+    for (index, (constraint, condition)) in refused.into_iter().enumerate() {
+        assert!(!reused(&format!("noreuse-{index}"), constraint, condition), "{constraint} {condition}");
     }
 }
 

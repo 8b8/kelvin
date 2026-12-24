@@ -92,6 +92,8 @@ Put the sentence from step 1 in the commit message, one for each new test. A tes
 
 The number of tests in each crate may not grow: `cargo xtask test-bar` fails when a count differs from its line in `xtask/checks/test-count.txt`. A new test takes the place of a weaker one, and a deletion lowers the line. Only the orchestrator raises a line, at the merge, for a test whose sentence holds.
 
+The tests in `xtask/checks/good-tests.txt` have each caught a real fault, named on their line. `test-bar` fails when one of them goes. When a test catches a real fault for the first time, add its line in the commit that fixes the fault.
+
 Before a test is committed, its author breaks the behaviour it names (one changed line in the code under test) and sees it fail, then restores the code. A test that still passes is deleted or rewritten.
 
 No test of these kinds: one that restates the code (a setter then its getter, a constant against itself, a list against the list it was built from); one whose asserts would pass if the function under test returned nothing useful (only `is_some`, `!is_empty`, `contains` of a word, no panic); one that repeats a gate on corpus files; one that drives a dialog or button and checks the state that its handler sets when the engine command behind it is tested; one written to close a row or to fill an audit list.

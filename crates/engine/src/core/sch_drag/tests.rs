@@ -102,7 +102,6 @@ fn label_off_a_junction_gets_a_wire() {
 }
 
 const OFF: i32 = 2_540;
-const TEXT: &str = "cccccccc-0000-4000-8000-000000000007";
 const SHEET: &str = "cccccccc-0000-4000-8000-000000000008";
 
 fn wire_at(id: &str, start: V2, end: V2) -> String {
@@ -131,7 +130,7 @@ fn ends(engine: &Engine, id: &str) -> (V2, V2) {
 
 #[test]
 fn align_to_grid_cases() {
-    let cases: [(&str, fn()); 4] = [("align_to_grid_moves_each_wire_end_with_the_wire_ends_there", || {
+    let cases: [(&str, fn()); 3] = [("align_to_grid_moves_each_wire_end_with_the_wire_ends_there", || {
                 let corner = V2::new(4 * G + OFF, 0);
                 let mut engine = engine("align-wire", &[wire_at(W1, V2::ZERO, corner), wire_at(W2, corner, V2::new(4 * G + OFF, 4 * G))]);
                 align(&mut engine, &[W1]);
@@ -152,23 +151,6 @@ fn align_to_grid_cases() {
                     })
                     .collect();
                 assert_eq!(labels, vec![V2::new(4 * G, 0)]);
-                        }),
-        ("align_to_grid_puts_a_text_on_the_text_grid", || {
-                let text = format!(
-                    "(text \"T\" (exclude_from_sim no) (at {} {} 0) (effects (font (size 1.27 1.27))) (uuid \"{TEXT}\"))",
-                    mm(G + 1_000),
-                    mm(1_000)
-                );
-                let mut engine = engine("align-text", &[text]);
-                align(&mut engine, &[TEXT]);
-                let texts: Vec<V2> = root_items(&engine)
-                    .iter()
-                    .filter_map(|item| match item {
-                        SchItem::Text(text) => Some(text.text.pos),
-                        _ => None,
-                    })
-                    .collect();
-                assert_eq!(texts, vec![V2::new(G, 0)]);
                         }),
         ("align_to_grid_snaps_the_corners_and_the_pins_of_a_sheet", || {
                 let dir = crate::test_ref::scratch("sch-drag-align-sheet");

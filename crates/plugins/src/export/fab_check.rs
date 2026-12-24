@@ -780,7 +780,7 @@ mod tests {
     #[test]
     fn a_fab_house_package_is_read_from_its_gerbers_folder() {
         let mut engine = seeded("fab-check-house");
-        value(go(&mut engine, "return kelvin.fab({folder: 'fab', house: 'jlcpcb', drc: false, refill: false})", Mode::Apply));
+        value(go(&mut engine, "return kelvin.fab({folder: 'fab', house: 'jlcpcb', drc: false, refill: false, view3d: false})", Mode::Apply));
         let reply = value(go(&mut engine, "return kelvin.fab.check({folder: 'fab', all_files: true})", Mode::Apply));
         assert_eq!(reply["problems"], json!([]), "{reply:#}");
         let drilled: u64 = reply["files"].as_array().expect("files").iter().filter_map(|one| one["total"].as_u64()).sum();
@@ -793,7 +793,7 @@ mod tests {
         use std::fs;
 
         let mut engine = seeded("fab-check-archive");
-        value(go(&mut engine, "return kelvin.fab({folder:'fab',house:'jlcpcb',drc:false,refill:false})", Mode::Apply));
+        value(go(&mut engine, "return kelvin.fab({folder:'fab',house:'jlcpcb',drc:false,refill:false,view3d:false})", Mode::Apply));
         let dir = engine.design().dir.clone();
         let zip = dir.join("fab/t-jlcpcb-gerbers.zip");
         let report = dir.join("fab/t-jlcpcb-report.json");
@@ -882,7 +882,7 @@ mod tests {
     #[test]
     fn an_edit_is_unsaved_and_its_undo_matches_the_saved_board_again() {
         let mut engine = seeded("fab-check-undo");
-        value(go(&mut engine, "return kelvin.fab({folder:'fab',house:'jlcpcb',drc:false,refill:false})", Mode::Apply));
+        value(go(&mut engine, "return kelvin.fab({folder:'fab',house:'jlcpcb',drc:false,refill:false,view3d:false})", Mode::Apply));
         edit(&mut engine, "board.set_page_settings", json!({ "title": "edited" }));
         let edited = checked(&mut engine);
         assert_eq!(checks(&edited), ["unsaved_design", "revision_unchecked"], "{edited:#}");

@@ -169,7 +169,7 @@ fn crit_length_window_is_refused_and_named() {
 
 #[test]
 fn crit_via_count_rule_is_kept() {
-    let items = [pad(1, (10.0, 10.0), "A"), smd(2, (30.0, 10.0), "A", "B.Cu", 1.0)].concat();
+    let items = [outline(6.0, 6.0, 22.0, 14.0), pad(1, (10.0, 10.0), "A"), smd(2, (18.0, 10.0), "A", "B.Cu", 1.0)].concat();
     let rules = "(version 1)\n(rule \"novia\" (constraint via_count (max 0)))\n";
     let (output, new) = rule_case("via-count", &items, rules, "{}", json!({}));
     assert!(new.is_empty(), "{new:?} {output}");
@@ -177,8 +177,8 @@ fn crit_via_count_rule_is_kept() {
 
 #[test]
 fn crit_other_rules_are_kept() {
-    let items = [pad(1, (10.0, 10.0), "A"), pad(2, (30.0, 10.0), "A")].concat();
-    let vias = [pad(1, (10.0, 10.0), "A"), smd(2, (30.0, 10.0), "A", "B.Cu", 1.0)].concat();
+    let items = [outline(6.0, 6.0, 22.0, 14.0), pad(1, (10.0, 10.0), "A"), pad(2, (18.0, 10.0), "A")].concat();
+    let vias = [outline(6.0, 6.0, 22.0, 14.0), pad(1, (10.0, 10.0), "A"), smd(2, (18.0, 10.0), "A", "B.Cu", 1.0)].concat();
     let cases: [(&str, &str, &str); 5] = [
         ("width-max", &items, "(version 1)\n(rule \"thin\" (constraint track_width (max 0.15mm)))\n"),
         ("via-diameter", &vias, "(version 1)\n(rule \"bigvia\" (constraint via_diameter (min 1.0mm)))\n"),

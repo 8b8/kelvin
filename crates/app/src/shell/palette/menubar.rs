@@ -1034,7 +1034,4 @@ pub use search::groups;
 mod focus; mod paths; mod languages;
 use {languages::language_rows, super::super::language};
 mod search;
-#[cfg(test)]
-pub(crate) use paths::bar_picks;
 pub(super) use paths::path_of;
-

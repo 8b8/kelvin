@@ -118,7 +118,7 @@ fn a_forced_shutdown_installs_nothing_while_a_parked_tab_has_unsaved_work_that_w
         open_here(&mut s, &copy_demo("pic_programmer", tag));
         set_field(&mut s, "R1", "Value", "unsaved");
         park_and_add(&mut s);
-        open_here(&mut s, &copy_demo("video", tag));
+        open_here(&mut s, &copy_demo("ecc83", tag));
         s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
         s
     };
@@ -140,7 +140,6 @@ fn a_forced_shutdown_installs_nothing_while_a_parked_tab_has_unsaved_work_that_w
 #[test]
 fn a_cancelled_quit_forgets_what_it_asked_and_what_the_user_answered() {
     let mut s = State::blank();
-    open_here(&mut s, &copy_demo("pic_programmer", "forget-quit"));
     park_and_add(&mut s);
     s.workspace.tabs[0].asked = true;
     answer(&mut s, 0);
@@ -155,7 +154,7 @@ fn an_edit_made_after_a_tab_was_answered_makes_it_unresolved_again_keeps_its_rec
     open_here(&mut s, &copy_demo("pic_programmer", "after-answer"));
     set_field(&mut s, "R1", "Value", "first");
     park_and_add(&mut s);
-    open_here(&mut s, &copy_demo("video", "after-answer"));
+    open_here(&mut s, &copy_demo("ecc83", "after-answer"));
     s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
     s.workspace.tabs[0].asked = true;
     answer(&mut s, 0);

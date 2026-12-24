@@ -11,6 +11,7 @@ pub fn run() -> ExitCode {
     let entries = allow_entries(&root, "test-bar.txt");
     let mut problems = evaluate(&files, &entries);
     problems.extend(off_budget(&files, &allow_entries(&root, "test-count.txt")));
+    problems.extend(lost_catchers(&files, &allow_entries(&root, "good-tests.txt")));
     report("test-bar", &problems, "")
 }
 
@@ -45,6 +46,14 @@ fn off_budget(files: &[(String, String)], budget: &[(String, String)]) -> Vec<St
             std::cmp::Ordering::Less => Some(format!("{area}: {count} tests, {} allowed: lower its line in xtask/checks/test-count.txt to {count}", allowed(area))),
             std::cmp::Ordering::Equal => None,
         })
+        .collect()
+}
+
+fn lost_catchers(files: &[(String, String)], good: &[(String, String)]) -> Vec<String> {
+    let present: HashSet<String> = files.iter().flat_map(|(path, source)| tests_of(source).into_iter().map(move |test| format!("{path}::{}", test.name))).collect();
+    good.iter()
+        .filter(|(key, _)| !present.contains(key))
+        .map(|(key, caught)| format!("{key}: a test that caught a real fault is gone ({caught}): bring it back, or change its line in xtask/checks/good-tests.txt and say why in the commit"))
         .collect()
 }
 

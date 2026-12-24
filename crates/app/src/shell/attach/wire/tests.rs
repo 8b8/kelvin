@@ -113,7 +113,7 @@ fn a_client_that_never_finishes_its_hello_is_dropped_and_an_attached_one_may_idl
     let mut trickle = silent.try_clone().unwrap();
     let writer = std::thread::spawn(move || {
         while trickle.write_all(b" ").is_ok() && started.elapsed() < WAIT * 4 {
-            std::thread::sleep(Duration::from_millis(500));
+            std::thread::sleep(Duration::from_millis(100));
         }
     });
     assert!(closed(&mut silent));

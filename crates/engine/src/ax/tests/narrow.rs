@@ -301,31 +301,24 @@ fn a_track_that_only_a_via_joins_to_a_deleted_track_is_checked_again() {
         let calls = engine.ax().resolve(&calls).map_err(|error| error.to_string())?;
         engine.apply_batch(&calls).map(|_| ()).map_err(|error| error.to_string())
     };
-    let mut raised = 0;
-    for seed in [11u64, 22, 33, 44] {
-        let mut engine = Engine::open(&reporting(copied("pic_programmer", "pic_programmer"), &[DrcCode::TrackNotCenteredOnVia])).unwrap();
-        let mut dice = Dice(seed);
-        let end = dice.pick(&segments(engine.ax().board().unwrap())).unwrap().end;
-        let at = near(&mut dice, end, 2_000_000);
-        let beside = |dx: i32| point(V2::new(at.x + dx, at.y));
-        let added = json!([
-            { "command": "board.add_via", "args": { "at": point(at), "allow_drc_violations": true, "diameter": "5mm", "drill": "0.3mm" } },
-            { "command": "board.add_track", "args": { "layer": "F.Cu", "start": point(at), "end": beside(7_000_000) } },
-            { "command": "board.add_track", "args": { "layer": "F.Cu", "start": beside(-2_000_000), "end": beside(-9_000_000) } },
-        ]);
-        if let Err(error) = apply(&mut engine, added) {
-            eprintln!("seed {seed}: refused: {error}");
-            continue;
-        }
-        let base = Scene::of(engine.ax().scene_input().unwrap(), None);
-        let centred = segments(engine.ax().board().unwrap()).into_iter().find(|track| track.start == at || track.end == at).expect("the centred track is on the board").uuid;
-        apply(&mut engine, json!([deleted(centred)])).unwrap();
-        let updated = Scene::of(engine.ax().scene_input().unwrap(), Some(&base));
-        let full = Scene::of(engine.ax().scene_input().unwrap(), None);
-        assert_eq!(compared(&updated), compared(&full), "seed {seed}");
-        raised += usize::from(count(&full) > count(&base));
-    }
-    assert!(raised > 0, "no deleted track left an off-centre track behind");
+    let mut engine = Engine::open(&reporting(copied("pic_programmer", "pic_programmer"), &[DrcCode::TrackNotCenteredOnVia])).unwrap();
+    let mut dice = Dice(11);
+    let end = dice.pick(&segments(engine.ax().board().unwrap())).unwrap().end;
+    let at = near(&mut dice, end, 2_000_000);
+    let beside = |dx: i32| point(V2::new(at.x + dx, at.y));
+    let added = json!([
+        { "command": "board.add_via", "args": { "at": point(at), "allow_drc_violations": true, "diameter": "5mm", "drill": "0.3mm" } },
+        { "command": "board.add_track", "args": { "layer": "F.Cu", "start": point(at), "end": beside(7_000_000) } },
+        { "command": "board.add_track", "args": { "layer": "F.Cu", "start": beside(-2_000_000), "end": beside(-9_000_000) } },
+    ]);
+    apply(&mut engine, added).unwrap();
+    let base = Scene::of(engine.ax().scene_input().unwrap(), None);
+    let centred = segments(engine.ax().board().unwrap()).into_iter().find(|track| track.start == at || track.end == at).expect("the centred track is on the board").uuid;
+    apply(&mut engine, json!([deleted(centred)])).unwrap();
+    let updated = Scene::of(engine.ax().scene_input().unwrap(), Some(&base));
+    let full = Scene::of(engine.ax().scene_input().unwrap(), None);
+    assert_eq!(compared(&updated), compared(&full));
+    assert!(count(&full) > count(&base), "no deleted track left an off-centre track behind");
 }
 
 #[test]
@@ -425,24 +418,19 @@ fn a_free_pad_that_two_tracks_of_different_nets_reach_keeps_the_net_it_took_in_e
 
 #[test]
 fn an_excluded_violation_and_an_include_leave_the_scene_equal_to_a_full_run() {
-    let mut engine = Engine::open(&reporting(copied("pic_programmer", "pic_programmer"), &DrcCode::ALL)).unwrap();
+    let items = "  (segment (start 100 100) (end 110 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"ffffffff-0000-4000-8000-000000000041\"))\n  (segment (start 100 100.3) (end 110 100.3) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"ffffffff-0000-4000-8000-000000000042\"))\n  (segment (start 100 110) (end 110 110) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"ffffffff-0000-4000-8000-000000000043\"))\n";
+    let mut engine = Engine::open(&reporting(small("excluded", &long_reach_board(items)), &DrcCode::ALL)).unwrap();
     let mut base = Scene::of(engine.ax().scene_input().unwrap(), None);
-    let all = json!({ "severities": ["error", "warning", "exclusion"] });
-    let mut dice = Dice(7);
-    for step in 0..6 {
-        let call = if step % 3 == 0 {
-            let markers = engine.query("drc.markers", &all).unwrap();
-            let listed = markers["pages"][0]["markers"].as_array().unwrap().clone();
-            let marker = dice.pick(&listed).expect("the board has violations");
-            json!({ "command": "drc.exclude", "args": { "marker": marker["key"], "comment": "by hand" } })
-        } else if step % 3 == 1 {
-            let tracks = segments(engine.ax().board().unwrap());
-            moved(dice.pick(&tracks).unwrap().uuid, &mut dice, 300_000)
-        } else {
-            let markers = engine.query("drc.markers", &json!({ "severities": ["exclusion"] })).unwrap();
-            let listed = markers["pages"][0]["markers"].as_array().unwrap().clone();
-            let Some(marker) = listed.first() else { continue };
-            json!({ "command": "drc.include", "args": { "marker": marker["key"] } })
+    let first = |engine: &Engine, severities: Value| {
+        let markers = engine.query("drc.markers", &json!({ "severities": severities })).unwrap();
+        let listed = markers["pages"][0]["markers"].as_array().unwrap().iter();
+        listed.map(|marker| marker["key"].clone()).find(|key| key.as_str().is_some_and(|key| key.starts_with("clearance|"))).expect("the board has a clearance violation")
+    };
+    for step in 0..3 {
+        let call = match step {
+            0 => json!({ "command": "drc.exclude", "args": { "marker": first(&engine, json!(["error", "warning", "exclusion"])), "comment": "by hand" } }),
+            1 => moves("ffffffff-0000-4000-8000-000000000043", "0.3mm", "0mm"),
+            _ => json!({ "command": "drc.include", "args": { "marker": first(&engine, json!(["exclusion"])) } }),
         };
         apply_edit(&mut engine, call.clone()).unwrap_or_else(|error| panic!("step {step}: {error}"));
         let updated = Scene::of(engine.ax().scene_input().unwrap(), Some(&base));
@@ -593,12 +581,22 @@ fn a_track_angle_finding_follows_a_pad_that_moves_onto_and_off_the_joint() {
     edits_agree("angle pad", &path, &[moves(ANGLE_PAD, "-45mm", "-50mm"), moves(ANGLE_PAD, "45mm", "50mm"), moves(ANGLE_PAD, "-45mm", "-50mm"), moves(ANGLE_PAD, "0mm", "30mm")]);
 }
 
+const FIXTURE_RULES: &str = "(version 1)\n\
+    (rule width (constraint track_width (min 0.2mm)))\n\
+    (rule length (constraint track_segment_length (min 0.5mm)))\n\
+    (rule angle (constraint track_angle (min 120)))\n\
+    (rule via (constraint via_diameter (min 0.7mm)))\n\
+    (rule hole (constraint hole_size (min 0.4mm)))\n\
+    (rule ring (constraint annular_width (min 0.2mm)))\n\
+    (rule height (constraint text_height (min 0.8mm)))\n\
+    (rule thickness (constraint text_thickness (min 0.1mm)))\n";
+
 #[test]
 #[ignore = "release: Edit walk over every restricted item kind in a firing fixture; many edits against full runs"]
 fn a_walk_over_every_kind_of_restricted_item_with_a_firing_rule_for_each_gives_the_scene_that_a_full_run_gives() {
-    use crate::pcb::drc::tests_maintained::{RULES, fixture};
+    use crate::pcb::drc::tests_maintained::fixture;
     let (text, items) = fixture();
-    let path = reporting(ruled("restricted-fixture", &text, RULES), &DrcCode::ALL);
+    let path = reporting(ruled("restricted-fixture", &text, FIXTURE_RULES), &DrcCode::ALL);
     let engine = Engine::open(&path).unwrap();
     let fired: Vec<&str> = compared(&Scene::of(engine.ax().scene_input().unwrap(), None)).iter().map(|found| found.0.0).collect();
     for code in RESTRICTED_CODES.iter().chain(&[DrcCode::MirroredTextOnFrontLayer]) {

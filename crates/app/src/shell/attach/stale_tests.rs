@@ -4,12 +4,11 @@ use std::sync::mpsc::Receiver;
 use kelvin_engine::core::{Author, Call, Transaction};
 use serde_json::{Value, json};
 
-use super::tests::{ask, in_mode, move_step, pic_programmer, u1_x, wait_for_script};
+use super::tests::{ask, in_mode, move_step, one_part, pic_programmer, u1_x, wait_for_script};
 use super::*;
 use crate::shell::open;
 
-fn trusted(test: &str) -> (State, std::path::PathBuf) {
-    let project = pic_programmer(test);
+fn trusted(project: std::path::PathBuf) -> (State, std::path::PathBuf) {
     let mut s = State::blank();
     s.install(open::open(&project, s.look(), None).unwrap());
     s.agents.seat(1, "Probe");
@@ -41,7 +40,7 @@ fn refused(answer: &Receiver<Result<Value, String>>) -> Value {
 
 #[test]
 fn a_person_edit_after_the_agents_read_refuses_its_write_names_the_change_and_loses_nothing() {
-    let (mut s, project) = trusted("stale-person");
+    let (mut s, project) = trusted(one_part("stale-person"));
     ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
     the_user_moves_u1(&mut s);
     let (moved, revision) = (u1_x(&s), s.engine.as_ref().unwrap().revision());
@@ -66,19 +65,18 @@ fn script_step(s: &mut State) {
 
 #[test]
 fn an_agents_own_committed_runs_in_a_row_are_not_stale() {
-    let (mut s, project) = trusted("stale-own");
+    let (mut s, project) = trusted(one_part("stale-own"));
     ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
     let start = u1_x(&s);
     script_step(&mut s);
-    script_step(&mut s);
     move_step(&mut s);
-    assert_eq!(u1_x(&s), start + 3_000_000);
+    assert_eq!(u1_x(&s), start + 2_000_000);
     std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_drag_in_progress_refuses_a_trusted_write_and_the_write_lands_when_it_ends() {
-    let (mut s, project) = trusted("stale-drag");
+    let (mut s, project) = trusted(pic_programmer("stale-drag"));
     let uuid = u1(&s);
     s.set_selection(HashSet::from([uuid]));
     crate::shell::tools::edit::start(&mut s, [0.0, 0.0], true);

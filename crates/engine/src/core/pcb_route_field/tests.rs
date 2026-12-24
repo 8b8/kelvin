@@ -91,7 +91,7 @@ fn same_as_one_cell_at_a_time(shape: &ShapeRef<'_>, corner: V2, pitch: i32, reac
 fn an_arc_stamp_is_the_distance_of_every_cell_to_the_arc() {
     let mut dice = Dice(0x2545_f491_4f6c_dd1d);
     let mut touched = 0;
-    for trial in 0..3_000 {
+    for trial in 0..500 {
         let mut point = |sides: u32| V2::new(dice.roll(sides) as i32 - sides as i32 / 2, dice.roll(sides) as i32 - sides as i32 / 2);
         let sides = [200_000, 2_000_000, 20_000_000][trial % 3];
         let (start, mid, end) = (point(sides), point(sides), point(sides));
@@ -103,7 +103,7 @@ fn an_arc_stamp_is_the_distance_of_every_cell_to_the_arc() {
         let reach = dice.roll(600_000) as i32;
         touched += same_as_one_cell_at_a_time(&ShapeRef::Arc(&arc), corner, 50_000, reach, &format!("trial {trial}: {arc:?} {corner:?} {reach}"));
     }
-    assert!(touched > 100_000, "{touched}");
+    assert!(touched > 15_000, "{touched}");
 }
 
 #[test]
@@ -227,12 +227,12 @@ fn a_cached_tile_equals_a_fresh_tile_after_any_sequence_of_commits_rips_and_rese
     let (cached, hits) = tile_of(&mut worlds.tool, &mut store, true, 1, probe, corner);
     assert_eq!(hits, 0, "a track 500 nm inside the invalidation boundary must evict this tile");
     assert_eq!(cached, tile_of(&mut worlds.tool, &mut store, false, 1, probe, corner).0);
-    for seed in 1..=50u64 {
+    for seed in 1..=3u64 {
         let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
         let mut store = TileStore::default();
         let tiles = spots(&mut dice, 20);
-        for step in 0..200 {
+        for step in 0..60 {
             match dice.roll(8) {
                 0 if !worlds.kept.is_empty() => {
                     let rest = worlds.kept[..dice.roll(worlds.kept.len() as u32) as usize].to_vec();

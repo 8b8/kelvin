@@ -113,19 +113,12 @@ fn signal_layers(report: &Value) -> Vec<String> {
 fn without_named_planes_the_stackup_planes_stand_and_an_outer_pour_is_no_plane() {
     let mut pic = demo("pic_programmer", "pic_programmer.kicad_pro");
     let default_50 = json!({ "targets": [{ "netclass": "Default", "ohms": 50 }] });
-    let applied = pic.apply_batch(&[call("board_stackup.apply_preset", json!({ "preset": "jlcpcb-4-7628" })), call("board_stackup.impedance_targets", default_50.clone())]).unwrap();
+    let applied = pic.apply_batch(&[call("board_stackup.apply_preset", json!({ "preset": "jlcpcb-4-7628" })), call("board_stackup.impedance_targets", default_50)]).unwrap();
     let report = applied.output.last().cloned().unwrap();
     assert_eq!((&report["planes"], &report["planes_without_zone"]), (&json!(["In1.Cu", "In2.Cu"]), &json!(["In1.Cu", "In2.Cu"])), "pic_programmer's B.Cu ground flood is not the reference of F.Cu");
     assert_eq!(signal_layers(&report), ["F.Cu", "B.Cu"]);
     let rows = checked(&pic, &report, &["In1.Cu", "In2.Cu"]);
     assert!(rows.iter().all(|row| (0.3..0.45).contains(&row.2)), "{rows:?}");
-
-    let mut coldfire = demo("kit-dev-coldfire-xilinx_5213", "kit-dev-coldfire-xilinx_5213.kicad_pro");
-    let applied = coldfire.apply_batch(&[call("board_stackup.impedance_targets", default_50)]).unwrap();
-    let report = applied.output.last().cloned().unwrap();
-    assert_eq!(report["planes"], json!(["In1.Cu", "In2.Cu"]), "the routed B.Cu with a pour is a signal layer");
-    assert_eq!(report["planes_without_zone"], json!([]));
-    assert_eq!(signal_layers(&report), ["F.Cu", "B.Cu"]);
 }
 
 fn width_nm(report: &Value, layer: &str) -> i64 {

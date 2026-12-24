@@ -17,7 +17,7 @@ fn every_command_and_handled_action_is_reachable() {
     let commands = COMMANDS
         .iter()
         .filter(|def| def.name != "board.inject_marker" && Dialog::of_command(def.name).is_none())
-        .flat_map(|def| [(def.title.to_owned(), Target::Engine(def.name)), (def.name.to_owned(), Target::Engine(def.name))]);
+        .map(|def| (def.title.to_owned(), Target::Engine(def.name)));
     for dialog in crate::dialogs::pcb::DIALOGS {
         let by_properties = COMMANDS.iter().any(|def| def.name == dialog.command && def.kicad_actions.contains(&"pcbnew.InteractiveEdit.properties"));
         let by_query = kelvin_engine::core::find_query(dialog.command).is_some() && s.keymap.binds.iter().any(|b| b.id == "pcbnew.InteractiveSelection.FilterSelection");
@@ -29,15 +29,18 @@ fn every_command_and_handled_action_is_reachable() {
     let mut editing_sheet = State::blank();
     crate::shell::drawing_sheet_editor::open(&mut editing_sheet, &sheet).expect("the drawing sheet opens");
     let _ = std::fs::remove_file(&sheet);
-    let views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
+    let mut views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
     for (label, target) in rows.into_iter().chain(commands) {
         s.ui.ai = target != Target::Command(Action::TurnAiOn);
         let label = crate::shell::chrome::ellipsis(&label);
-        let reached = views.into_iter().any(|(view, manager)| {
+        let reached = views.iter().position(|&(view, manager)| {
             s.ui.view = view;
             s.manager.shown = manager;
             finds(&mut s, &label, &target)
         });
-        assert!(reached || finds(&mut editing_sheet, &label, &target), "{label} is not reachable from the palette");
+        if let Some(at) = reached {
+            views[..=at].rotate_right(1);
+        }
+        assert!(reached.is_some() || finds(&mut editing_sheet, &label, &target), "{label} is not reachable from the palette");
     }
 }

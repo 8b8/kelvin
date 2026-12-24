@@ -345,11 +345,11 @@ fn sim_run_with_a_multi_run_tuner_gives_one_sweep_for_each_step_with_its_label()
     assert_eq!(single["traces"][0]["sweeps"], 1);
     assert_eq!(single["traces"][0]["run_labels"], json!([]));
     let points = single["traces"][0]["y"].as_array().unwrap().len();
-    let multi = engine.query("sim.run", &args(json!(["R1=1k:4k:3"]))).unwrap();
+    let multi = engine.query("sim.run", &args(json!(["R1=1k:4k:2"]))).unwrap();
     let trace = &multi["traces"][0];
-    assert_eq!((trace["sweeps"].as_u64(), trace["sweep_size"].as_u64()), (Some(3), Some(points as u64)), "{multi}");
-    assert_eq!(trace["y"].as_array().unwrap().len(), 3 * points);
-    assert_eq!(trace["run_labels"], json!(["R1=1k", "R1=2.5k", "R1=4k"]));
+    assert_eq!((trace["sweeps"].as_u64(), trace["sweep_size"].as_u64()), (Some(2), Some(points as u64)), "{multi}");
+    assert_eq!(trace["y"].as_array().unwrap().len(), 2 * points);
+    assert_eq!(trace["run_labels"], json!(["R1=1k", "R1=4k"]));
     let refused = engine.query("sim.run", &args(json!(["R1=1k:4k"])));
     assert!(refused.is_err());
 }

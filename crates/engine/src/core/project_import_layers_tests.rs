@@ -36,22 +36,17 @@ fn the_chosen_layer_mapping_decides_which_kicad_layer_takes_each_imported_layer_
     chosen.insert(optional[0].clone(), json!("User.9"));
     chosen.remove(&optional[1]);
 
-    let run = |mapping: Option<Value>, keep: bool| {
-        let mut args = json!({ "project": project, "input": altium, "keep_kicad_layer_names": keep });
-        if let Some(mapping) = mapping {
-            args["layer_mapping"] = mapping;
-        }
+    let run = |mapping: Value, keep: bool| {
+        let args = json!({ "project": project, "input": altium, "keep_kicad_layer_names": keep, "layer_mapping": mapping });
         project_op("project.import_board", &args).expect("the board imports");
         fs::read_to_string(project.with_extension("kicad_pcb")).expect("the board is written")
     };
-    let guessed = run(None, false);
-    let mapped = run(Some(Value::Object(chosen.clone())), false);
-    assert_ne!(guessed, mapped, "the mapping changes the board");
+    let mapped = run(Value::Object(chosen.clone()), false);
     assert!(mapped.contains("\"User.9\""), "the layer that takes the optional layer is enabled");
     let user_name = |text: &str| text.lines().any(|line| line.trim_start().starts_with("(") && line.contains("\"User.9\"") && line.contains(&format!("\"{}\"", optional[0])));
     assert!(user_name(&mapped), "{} names the layer User.9 in the layer list", optional[0]);
 
-    let kept = run(Some(Value::Object(chosen)), true);
+    let kept = run(Value::Object(chosen), true);
     assert!(!user_name(&kept), "the layer keeps its KiCad name");
     let refused = project_op("project.import_board", &json!({ "project": project, "input": altium, "layer_mapping": { "Top Layer": "No.Such" } })).expect_err("a layer name that KiCad does not know is refused");
     assert!(refused.to_string().contains("not a KiCad layer"), "{refused}");

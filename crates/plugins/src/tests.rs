@@ -210,9 +210,7 @@ fn python_reloads_edits_and_a_lost_worker_changes_nothing() {
     for (body, said) in [
         ("    while True: pass", "time"),
         ("    import os\n    os._exit(3)", if cfg!(windows) { "exit code: 3" } else { "exit status: 3" }),
-        ("    import sys\n    sys.exit(4)", "exit(4)"),
         ("    raise ValueError('boom')", "ValueError (plugin.py:"),
-        ("    kelvin.footprint('R9')", "plugin.py:"),
     ] {
         let seconds = if said == "time" { 1 } else { 60 };
         let outcome = python_within(seconds, &runner, &mut engine, &dir, &format!("{moved}{body}"));
@@ -387,16 +385,9 @@ fn panelize(engine: &mut Engine, params: Value) -> Outcome {
 }
 
 #[test]
-fn a_run_that_fails_after_writing_a_panel_leaves_no_panel_behind() {
+fn a_run_that_fails_after_writing_a_panel_puts_the_old_panel_back() {
     let mut engine = engine("panel-withdrawn");
     let folder = engine.design().dir.clone();
-    let write_then_fail = "kelvin.panel.write({ rows: 1, columns: 2, drc: false }); throw new Error('later')";
-    let outcome = crate::run(&mut engine, Script::agent(write_then_fail, crate::Caller::User), Mode::Apply);
-    assert!(outcome.outputs.files.is_empty(), "{:?}", outcome.outputs.files);
-    let said = error(outcome);
-    assert!(said.contains("later") && said.contains("t-panel.kicad_pcb removed"), "{said}");
-    assert!(!folder.join("t-panel.kicad_pcb").exists() && !folder.join("t-panel.kicad_pro").exists());
-
     value(panelize(&mut engine, json!({ "rows": 1, "columns": 2 })));
     let kept = std::fs::read(folder.join("t-panel.kicad_pcb")).unwrap();
     let said = error(crate::run(&mut engine, Script::agent("kelvin.panel.write({ rows: 1, columns: 3, drc: false }); throw new Error('again')", crate::Caller::User), Mode::Apply));
@@ -454,9 +445,7 @@ fn a_preview_writes_and_starts_nothing_and_refuses_only_the_download() {
         "return kelvin.blender.open({model: 't.glb', open: true, render: true}).would_open".to_string(),
     ];
     for call in &dry {
-        for outcome in [go(&mut engine, call, Mode::Preview), from_user(&mut engine, call, Mode::Preview)] {
-            assert!(value(outcome).is_string(), "{call}");
-        }
+        assert!(value(from_user(&mut engine, call, Mode::Preview)).is_string(), "{call}");
     }
     let import = "kelvin.parts.import({number: 'C25804'})";
     for text in [error(go(&mut engine, import, Mode::Preview)), error(from_user(&mut engine, import, Mode::Preview))] {

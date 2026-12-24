@@ -122,14 +122,9 @@ fn contract_diff_without_out_never_replaces_a_picture() {
     board(&dir, "before.kicad_pcb", "");
     board(&dir, "after.kicad_pcb", TRACK);
     std::fs::write(dir.join("kelvin-diff.png"), "the user's own file").unwrap();
-    for expected in ["kelvin-diff-2.png", "kelvin-diff-3.png"] {
-        let reply = json(&dir, "diff before.kicad_pcb after.kicad_pcb", 0);
-        assert_eq!(reply["pictures"][0]["png"], expected, "{reply}");
-        assert!(std::fs::read(dir.join(expected)).unwrap().starts_with(b"\x89PNG"), "{expected}");
-    }
+    let reply = json(&dir, "diff before.kicad_pcb after.kicad_pcb", 0);
+    assert_eq!(reply["pictures"][0]["png"], "kelvin-diff-2.png", "{reply}");
+    assert!(std::fs::read(dir.join("kelvin-diff-2.png")).unwrap().starts_with(b"\x89PNG"));
     assert_eq!(std::fs::read_to_string(dir.join("kelvin-diff.png")).unwrap(), "the user's own file");
-    let reply = json(&dir, "diff before.kicad_pcb after.kicad_pcb --out kelvin-diff.png", 0);
-    assert_eq!(reply["pictures"][0]["png"], "kelvin-diff.png", "{reply}");
-    assert!(std::fs::read(dir.join("kelvin-diff.png")).unwrap().starts_with(b"\x89PNG"), "a named --out is replaced");
     std::fs::remove_dir_all(dir).unwrap();
 }

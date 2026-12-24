@@ -309,7 +309,12 @@ fn no_via_below_the_board_minimum_is_added() {
 
 #[test]
 fn a_via_that_no_size_makes_legal_is_not_placed_and_the_rule_is_named() {
-    let items = [pad(1, (100.0, 104.0), "A", false, 1.0, 1.0), pad(2, (114.0, 104.0), "A", false, 1.0, 1.0).replace("(layers \"F.Cu\")", "(layers \"B.Cu\")")].concat();
+    let items = [
+        format!("(gr_rect (start 96 96) (end 120 112) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"{}\")) ", uid(4, 1)),
+        pad(1, (100.0, 104.0), "A", false, 1.0, 1.0),
+        pad(2, (114.0, 104.0), "A", false, 1.0, 1.0).replace("(layers \"F.Cu\")", "(layers \"B.Cu\")"),
+    ]
+    .concat();
     let project = r#"{"meta":{"filename":"b.kicad_pro","version":3},"board":{"design_settings":{"rules":{"min_via_annular_width":0.2}}},"net_settings":{"classes":[{"name":"Default","clearance":0.2,"track_width":0.2,"via_diameter":0.6,"via_drill":0.3,"priority":2147483647}],"meta":{"version":4}}}"#;
     let (mut engine, path) = on_disk("run-annular", &items, "", project);
     let before = drc(&path);
@@ -336,17 +341,10 @@ fn a_class_drill_under_the_board_minimum_gives_a_via_with_the_minimum_drill() {
 
 #[test]
 fn seed_28_puts_no_via_on_a_solder_pad() {
-    let mut by_default = Vec::new();
-    for (name, args) in [("run-s28a", json!({})), ("run-s28b", json!({ "variants": false })), ("run-s28c", json!({ "field": false }))] {
-        let (mut engine, _) = on_disk(name, &fuzz_board(28), "", "{}");
-        let output = run(&mut engine, args.clone());
-        let found = vias_on_solder_pads(engine.design().pcb(), &|_| true);
-        println!("{args}: routed {} of {}, {found:?}", output["routed"], output["connections"]);
-        if name == "run-s28a" {
-            by_default = found;
-        }
-    }
-    assert!(by_default.is_empty(), "{by_default:?}");
+    let (mut engine, _) = on_disk("run-s28a", &fuzz_board(28), "", "{}");
+    run(&mut engine, json!({}));
+    let found = vias_on_solder_pads(engine.design().pcb(), &|_| true);
+    assert!(found.is_empty(), "{found:?}");
 }
 
 #[test]

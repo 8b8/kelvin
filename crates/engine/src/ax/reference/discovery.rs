@@ -278,7 +278,7 @@ pub(super) fn intents(query: &str) -> Intents {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{engine_docs, search};
+    use super::super::{Doc, SearchIndex, engine_docs, merged};
     use super::*;
     use crate::core::{COMMANDS, PROJECT_OPS, QUERIES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES};
 
@@ -417,9 +417,11 @@ mod tests {
     #[test]
     fn needs_said_in_a_users_words_reach_an_operation_that_does_them() {
         let docs = engine_docs();
+        let pool: Vec<&Doc> = docs.iter().collect();
+        let mut index = SearchIndex::default();
         let (mut first, mut fifth, mut missed) = (0, 0, Vec::new());
         for (need, accept) in NEEDS {
-            let (_, found) = search(&docs, need, 5, 0);
+            let found: Vec<&Doc> = merged(&index.needs(&pool, need, |_, _| true)).into_iter().take(5).collect();
             let accepted = |name: &str| accept.split(' ').any(|want| want == name);
             first += usize::from(found.first().is_some_and(|doc| accepted(&doc.name)));
             if found.iter().any(|doc| accepted(&doc.name)) {

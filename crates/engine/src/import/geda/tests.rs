@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::import::eagle::sch_io_eagle::page_size_iu;
 use crate::sch::field::FieldId;
 use crate::sch::items::LineLayer;
 use crate::sch::label::LabelKind;
@@ -11,7 +10,6 @@ use crate::sch::lib_symbol::{LibItem, PowerKind};
 use crate::sch::screen::{SchItem, Screen};
 use crate::sch::symbol::Symbol;
 
-use super::sch_post::content_bbox;
 use super::{load_schematic_file, LoadedGeda};
 
 fn data_path(relative: &str) -> PathBuf {
@@ -78,10 +76,6 @@ fn count_symbols(screen: &Screen) -> usize {
     symbols(screen).len()
 }
 
-fn texts(screen: &Screen) -> Vec<&crate::sch::text::Text> {
-    screen.items.iter().filter_map(|item| if let SchItem::Text(text) = item { Some(text) } else { None }).collect()
-}
-
 fn global_labels(screen: &Screen) -> Vec<&crate::sch::label::Label> {
     screen
         .items
@@ -145,183 +139,139 @@ fn geda_minimal() {
 
 #[test]
 fn geda_ayab() {
-    let cases: &[(&str, fn())] = &[
-        ("ayab_schematic_load", || {
     let loaded = load("/io/geda/ayab/ayab_rs.sch");
     let screen = root(&loaded);
-    assert_eq!(count_symbols(screen), 127);
-    assert_eq!(count_lines(screen, LineLayer::Wire), 355);
-}),
-        ("ayab_symbol_attributes", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let screen = root(&loaded);
-    let expected: BTreeMap<&str, &str> = BTreeMap::from([
-        ("U1", "METROMINI"),
-        ("U4", ""),
-        ("U2", ""),
-        ("R1", "5k"),
-        ("R2", "62"),
-        ("R3", "320"),
-        ("C1", "1 uF"),
-        ("C2", "0.1 uF"),
-        ("C3", "22 uF 16V"),
-        ("D1", ""),
-        ("L1", "AT-1224-TWT-5V-2-R"),
-        ("Q1", ""),
-        ("S1", ""),
-        ("RN1", "1k"),
-        ("J1", ""),
-    ]);
-    let mut found = BTreeSet::new();
-    for symbol in symbols(screen) {
-        let name = reference(symbol);
-        if let Some(value) = expected.get(name.as_str()) {
-            found.insert(name.clone());
-            if !value.is_empty() {
-                assert_eq!(field_text(symbol, FieldId::Value), *value, "{name} value mismatch");
+
+    {
+        assert_eq!(count_symbols(screen), 127);
+        assert_eq!(count_lines(screen, LineLayer::Wire), 355);
+    }
+
+    {
+        let expected: BTreeMap<&str, &str> = BTreeMap::from([
+            ("U1", "METROMINI"),
+            ("U4", ""),
+            ("U2", ""),
+            ("R1", "5k"),
+            ("R2", "62"),
+            ("R3", "320"),
+            ("C1", "1 uF"),
+            ("C2", "0.1 uF"),
+            ("C3", "22 uF 16V"),
+            ("D1", ""),
+            ("L1", "AT-1224-TWT-5V-2-R"),
+            ("Q1", ""),
+            ("S1", ""),
+            ("RN1", "1k"),
+            ("J1", ""),
+        ]);
+        let mut found = BTreeSet::new();
+        for symbol in symbols(screen) {
+            let name = reference(symbol);
+            if let Some(value) = expected.get(name.as_str()) {
+                found.insert(name.clone());
+                if !value.is_empty() {
+                    assert_eq!(field_text(symbol, FieldId::Value), *value, "{name} value mismatch");
+                }
+            }
+        }
+        for name in expected.keys() {
+            assert!(found.contains(*name), "{name} symbol not found");
+        }
+    }
+
+    {
+        let expected = BTreeMap::from([
+            ("U1", "MetroMini"),
+            ("R1", "0805_reflow_solder_2"),
+            ("C2", "0603_reflow_solder"),
+            ("D1", "DO214AA_HSMB"),
+            ("S1", "TYCO_FSMJSM"),
+            ("L1", "buzzer.fp"),
+            ("Q1", "SOT23_3"),
+            ("RN1", "ResArray_1206x4_YC164"),
+        ]);
+        for symbol in symbols(screen) {
+            if let Some(footprint) = expected.get(reference(symbol).as_str()) {
+                assert_eq!(field_text(symbol, FieldId::Footprint), *footprint, "{} footprint mismatch", reference(symbol));
             }
         }
     }
-    for name in expected.keys() {
-        assert!(found.contains(*name), "{name} symbol not found");
-    }
-}),
-        ("ayab_footprint_attributes", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let screen = root(&loaded);
-    let expected = BTreeMap::from([
-        ("U1", "MetroMini"),
-        ("R1", "0805_reflow_solder_2"),
-        ("C2", "0603_reflow_solder"),
-        ("D1", "DO214AA_HSMB"),
-        ("S1", "TYCO_FSMJSM"),
-        ("L1", "buzzer.fp"),
-        ("Q1", "SOT23_3"),
-        ("RN1", "ResArray_1206x4_YC164"),
-    ]);
-    for symbol in symbols(screen) {
-        if let Some(footprint) = expected.get(reference(symbol).as_str()) {
-            assert_eq!(field_text(symbol, FieldId::Footprint), *footprint, "{} footprint mismatch", reference(symbol));
+
+    {
+        let expected = BTreeMap::from([("U1", 28), ("D3", 2), ("D1", 2), ("S1", 4), ("Q1", 3), ("J1", 3)]);
+        for symbol in symbols(screen) {
+            if let Some(count) = expected.get(reference(symbol).as_str()) {
+                assert_eq!(lib_pin_count(screen, symbol), *count, "{} pin count mismatch", reference(symbol));
+            }
         }
     }
-}),
-        ("ayab_custom_symbols_loaded", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let screen = root(&loaded);
-    let expected = BTreeMap::from([("U1", 28), ("D3", 2), ("D1", 2), ("S1", 4), ("Q1", 3), ("J1", 3)]);
-    for symbol in symbols(screen) {
-        if let Some(count) = expected.get(reference(symbol).as_str()) {
-            assert_eq!(lib_pin_count(screen, symbol), *count, "{} pin count mismatch", reference(symbol));
+
+    {
+        let expected = BTreeMap::from([("R1", 2), ("C1", 2), ("C3", 2)]);
+        for symbol in symbols(screen) {
+            if let Some(count) = expected.get(reference(symbol).as_str()) {
+                assert_eq!(lib_pin_count(screen, symbol), *count, "{} pin count mismatch", reference(symbol));
+            }
         }
     }
-}),
-        ("ayab_stdlib_symbols_loaded", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let screen = root(&loaded);
-    let expected = BTreeMap::from([("R1", 2), ("C1", 2), ("C3", 2)]);
-    for symbol in symbols(screen) {
-        if let Some(count) = expected.get(reference(symbol).as_str()) {
-            assert_eq!(lib_pin_count(screen, symbol), *count, "{} pin count mismatch", reference(symbol));
+
+    {
+        let found: BTreeSet<String> = global_labels(screen).iter().map(|label| label.text.text.clone()).collect();
+        for net in ["5V", "GND", "SDA", "SCL", "RST", "BUZZ", "D5", "D6", "AREF", "ENCA", "ENCB", "ENCC", "EOLR", "EOLL"] {
+            assert!(found.contains(net), "Global label for net '{net}' not found");
         }
     }
-}),
-        ("ayab_global_labels_from_net_attributes", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let found: BTreeSet<String> = global_labels(root(&loaded)).iter().map(|label| label.text.text.clone()).collect();
-    for net in ["5V", "GND", "SDA", "SCL", "RST", "BUZZ", "D5", "D6", "AREF", "ENCA", "ENCB", "ENCC", "EOLR", "EOLL"] {
-        assert!(found.contains(net), "Global label for net '{net}' not found");
-    }
-}),
-        ("ayab_global_label_counts", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for label in global_labels(root(&loaded)) {
-        *counts.entry(label.text.text.clone()).or_default() += 1;
-    }
-    assert_eq!(counts["5V"], 7);
-    assert_eq!(counts["SCL"], 5);
-    assert_eq!(counts["SDA"], 5);
-    assert_eq!(counts["BUZZ"], 2);
-    assert_eq!(counts["RST"], 2);
-    assert_eq!(counts["GND"], 1);
-}),
-        ("ayab_power_symbols", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let screen = root(&loaded);
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut total = 0;
-    for symbol in symbols(screen) {
-        let lib = &screen.lib_symbols[&symbol.sch_symbol_library_name()];
-        if lib.power == PowerKind::Normal {
-            continue;
+
+    {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for label in global_labels(screen) {
+            *counts.entry(label.text.text.clone()).or_default() += 1;
         }
-        total += 1;
-        *counts.entry(field_text(symbol, FieldId::Value)).or_default() += 1;
-        assert!(reference(symbol).starts_with("#PWR"), "Power symbol ref should start with #PWR, got: {}", reference(symbol));
-        assert!(!field_visible(symbol, FieldId::Reference));
-        assert!(field_visible(symbol, FieldId::Value));
+        assert_eq!(counts["5V"], 7);
+        assert_eq!(counts["SCL"], 5);
+        assert_eq!(counts["SDA"], 5);
+        assert_eq!(counts["BUZZ"], 2);
+        assert_eq!(counts["RST"], 2);
+        assert_eq!(counts["GND"], 1);
     }
-    assert_eq!(total, 28);
-    assert_eq!(counts["GND"], 17);
-    assert_eq!(counts["5V"], 7);
-    assert_eq!(counts["9V"], 4);
-}),
-        ("ayab_all_refdes_unique", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for symbol in symbols(root(&loaded)) {
-        let name = reference(symbol);
-        if !name.is_empty() {
-            *counts.entry(name).or_default() += 1;
+
+    {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut total = 0;
+        for symbol in symbols(screen) {
+            let lib = &screen.lib_symbols[&symbol.sch_symbol_library_name()];
+            if lib.power == PowerKind::Normal {
+                continue;
+            }
+            total += 1;
+            *counts.entry(field_text(symbol, FieldId::Value)).or_default() += 1;
+            assert!(reference(symbol).starts_with("#PWR"), "Power symbol ref should start with #PWR, got: {}", reference(symbol));
+            assert!(!field_visible(symbol, FieldId::Reference));
+            assert!(field_visible(symbol, FieldId::Value));
+        }
+        assert_eq!(total, 28);
+        assert_eq!(counts["GND"], 17);
+        assert_eq!(counts["5V"], 7);
+        assert_eq!(counts["9V"], 4);
+    }
+
+    {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for symbol in symbols(screen) {
+            let name = reference(symbol);
+            if !name.is_empty() {
+                *counts.entry(name).or_default() += 1;
+            }
+        }
+        for (name, count) in counts {
+            assert_eq!(count, 1, "Refdes '{name}' appears {count} times (expected 1)");
         }
     }
-    for (name, count) in counts {
-        assert_eq!(count, 1, "Refdes '{name}' appears {count} times (expected 1)");
+
+    {
+        assert_eq!(count_where(screen, |item| matches!(item, SchItem::NoConnect(_))), 5);
     }
-}),
-        ("ayab_text_annotations", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let all = texts(root(&loaded));
-    assert_eq!(all.len(), 13);
-    assert!(all.iter().any(|text| text.text.text.contains("AYAB Interface")));
-    assert!(all.iter().any(|text| text.text.text.contains("Windell")));
-}),
-        ("ayab_total_global_label_count", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    assert_eq!(global_labels(root(&loaded)).len(), 45);
-}),
-        ("ayab_no_connects_created", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    assert_eq!(count_where(root(&loaded), |item| matches!(item, SchItem::NoConnect(_))), 5);
-}),
-        ("ayab_description_field_visibility", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let d3 = symbol_with_reference(root(&loaded), "D3").expect("D3 symbol not found");
-    assert_eq!(field_text(d3, FieldId::Description), "9V Power");
-    assert!(field_visible(d3, FieldId::Description));
-}),
-        ("ayab_bus_layer_fixed", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    assert_eq!(count_lines(root(&loaded), LineLayer::Notes), 0);
-}),
-        ("page_size_and_content_placement", || {
-    let loaded = load("/io/geda/ayab/ayab_rs.sch");
-    let screen = root(&loaded);
-    let page = page_size_iu(screen);
-    let width_mils = f64::from(page.x) / 254.0;
-    let height_mils = f64::from(page.y) / 254.0;
-    assert!(width_mils < 40000.0 && height_mils < 30000.0);
-    assert!(width_mils > 20000.0 && height_mils > 15000.0);
-    let bbox = content_bbox(screen);
-    assert!(bbox.width() > 0 && bbox.height() > 0);
-    let margin = 500 * 254;
-    assert!(i64::from(bbox.origin().x) >= -i64::from(margin));
-    assert!(i64::from(bbox.origin().y) >= -i64::from(margin));
-    assert!(i64::from(bbox.end().x) <= i64::from(page.x) + i64::from(margin));
-    assert!(i64::from(bbox.end().y) <= i64::from(page.y) + i64::from(margin));
-}),
-    ];
-    crate::test_ref::run_cases(cases);
 }
 
 #[test]

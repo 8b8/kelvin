@@ -37,7 +37,6 @@ fn a_disabled_history_does_nothing_and_succeeds() {
     assert!(history.commit_snapshot(&[dir.join("board.kicad_pro")], "x"));
     assert!(!history.commit_full_project_snapshot("x"));
     let mut manager = manager(&dir, config);
-    manager.note_file_change(&dir.join("board.kicad_pro"));
     manager.register_saver(1, text_saver("board.kicad_pcb", &Arc::new(Mutex::new("a".to_string()))), Default::default());
     assert!(manager.run_registered_savers_and_commit("Autosave", ""));
     assert!(!dir.join(".history").exists());

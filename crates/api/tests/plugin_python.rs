@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kelvin_api::plugin::{PluginActionScope, PluginManager};
 
@@ -8,6 +8,11 @@ fn schema_file() -> PathBuf {
     let path = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)")).join("kicad/api/schemas/api.v1.schema.json");
     assert!(path.is_file(), "the KiCad schema is at {path:?} under KELVIN_REF");
     path
+}
+
+fn alone() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -47,6 +52,7 @@ fn manager(root: &Path, python: &Path) -> PluginManager {
 
 #[test]
 fn a_python_plugin_becomes_ready_after_its_environment_jobs() {
+    let _turn = alone();
     let root = scratch("ready");
     let python = interpreter(&root, "python");
     let mut manager = manager(&root, &python);
@@ -98,6 +104,7 @@ fn a_python_plugin_becomes_ready_after_its_environment_jobs() {
 
 #[test]
 fn no_environment_job_starts_while_the_network_is_forbidden() {
+    let _turn = alone();
     kelvin_engine::offline::forbid_network();
     let root = scratch("offline");
     let python = interpreter(&root, "python");
@@ -117,6 +124,7 @@ fn no_environment_job_starts_while_the_network_is_forbidden() {
 
 #[test]
 fn an_action_that_prints_two_mebibytes_finishes() {
+    let _turn = alone();
     let root = scratch("flood");
     let python = interpreter(&root, "python");
     let mut manager = manager(&root, &python);
@@ -153,6 +161,7 @@ fn process_alive(pid: u32) -> bool {
 
 #[test]
 fn a_running_action_can_be_stopped() {
+    let _turn = alone();
     let root = scratch("stop");
     let python = interpreter(&root, "python");
     let mut manager = manager(&root, &python);

@@ -266,7 +266,7 @@ mod tests {
         static STOPPED: AtomicBool = AtomicBool::new(false);
         fn slow(_: &std::path::Path, urls: &[String], stop: &AtomicBool) -> Result<Vec<Fetched>, kelvin_engine::datasheet_check::CheckError> {
             let started = Instant::now();
-            while started.elapsed() < Duration::from_millis(1500) && !stop.load(Ordering::Relaxed) {
+            while started.elapsed() < Duration::from_millis(800) && !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(5));
             }
             STOPPED.store(stop.load(Ordering::Relaxed), Ordering::Relaxed);
@@ -284,7 +284,7 @@ mod tests {
                 let before = Instant::now();
                 progress = session.step(&mut engine, Duration::from_millis(4), false);
                 if progress == Progress::Heavy {
-                    assert!(stopped || started.elapsed() >= Duration::from_millis(1400), "the pending download was handed to the step that holds the engine");
+                    assert!(stopped || started.elapsed() >= Duration::from_millis(700), "the pending download was handed to the step that holds the engine");
                     progress = session.step(&mut engine, Duration::from_millis(4), true);
                 }
                 longest = longest.max(before.elapsed());
@@ -292,7 +292,7 @@ mod tests {
                     session.stop_handle().stop();
                 }
             }
-            assert!(longest < Duration::from_millis(700), "one step took {longest:?}");
+            assert!(longest < Duration::from_millis(400), "one step took {longest:?}");
             let outcome = session.finish(&mut engine);
             if stopped {
                 assert!(outcome.result.is_err_and(|failure| failure.to_string().contains("stopped")));

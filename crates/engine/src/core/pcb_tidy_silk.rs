@@ -513,15 +513,14 @@ mod tests {
 
     #[test]
     fn a_place_that_breaks_a_custom_rule_or_cannot_be_checked_is_not_taken() {
-        for (name, rules, why) in [
-            ("silk-wide-rule", "(version 1)\n(rule wide (constraint silk_clearance (min 3mm)))\n", "no free place"),
-            ("silk-broken-rule", "(version 1)\n(rule broken (constraint silk_clearance (min", "the custom design rules do not compile"),
-        ] {
-            let mut engine = ruled(name, rules);
-            let before = write_board(engine.design().pcb());
-            assert_eq!(run(&mut engine, json!({"apply": true})), json!({"moves": [], "stays": [{"reference": "R1", "why": why}]}), "{name}");
-            assert_eq!(write_board(engine.design().pcb()), before, "{name}");
-        }
+        let open = run(&mut ruled("silk-no-rule", "(version 1)\n"), json!({}))["moves"][0]["to"].clone();
+        let wide = run(&mut ruled("silk-wide-rule", "(version 1)\n(rule wide (constraint silk_clearance (min 0.7mm)))\n"), json!({"apply": true}));
+        assert_eq!(wide["moves"].as_array().unwrap().len(), 1, "{wide}");
+        assert_ne!(wide["moves"][0]["to"], open, "{wide}");
+        let mut engine = ruled("silk-broken-rule", "(version 1)\n(rule broken (constraint silk_clearance (min");
+        let before = write_board(engine.design().pcb());
+        assert_eq!(run(&mut engine, json!({"apply": true})), json!({"moves": [], "stays": [{"reference": "R1", "why": "the custom design rules do not compile"}]}));
+        assert_eq!(write_board(engine.design().pcb()), before);
     }
 
     #[test]

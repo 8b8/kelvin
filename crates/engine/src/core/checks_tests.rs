@@ -30,7 +30,10 @@ fn first_marker(markers: &Value) -> &Value {
 
 #[test]
 fn drc_exclusion_with_comment_undoes_and_saves() {
-    let (mut engine, dir) = open("drc-exclude");
+    let dir = crate::test_ref::scratch("checks-drc-exclude");
+    fs::copy(crate::test_ref::reference("kicad/demos/pic_programmer/pic_programmer.kicad_pro"), dir.join("pic_programmer.kicad_pro")).unwrap();
+    fs::write(dir.join("pic_programmer.kicad_pcb"), "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (5 \"F.SilkS\" user) (25 \"Edge.Cuts\" user)) (gr_rect (start 1 1) (end 250 200) (stroke (width 0.1) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"aaaaaaaa-0000-4000-8000-0000000000a1\")))\n").unwrap();
+    let mut engine = Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
     let all = json!({ "severities": ["error", "warning", "exclusion"] });
     add_small_silk(&mut engine);
     let before = engine.query("drc.markers", &all).unwrap();

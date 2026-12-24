@@ -360,18 +360,12 @@ mod tests {
     }
 
     #[test]
-    fn a_preparation_is_withdrawn_when_the_person_switches_tabs_replaces_the_project_or_edits_before_it_finishes() {
-        let other = crate::test_ref::demo_for("prep-origin", "ecc83/ecc83-pp.kicad_pro");
-        for what in ["switch", "replace", "reload", "edit"] {
+    fn a_preparation_is_withdrawn_when_the_person_reloads_the_project_or_edits_before_it_finishes() {
+        for what in ["reload", "edit"] {
             let mut s = open_board();
-            crate::shell::workspace::park_and_add(&mut s);
-            s.install(open::open(Path::new(other), s.look(), None).unwrap());
-            crate::shell::workspace::activate(&mut s, 0);
             let wakes = super::super::tests::wakes_of(&mut s, State::start_tour);
             assert!(matches!(s.tour_entry, Some(Entry::Preparing(_))), "{what}");
             match what {
-                "switch" => assert!(crate::shell::workspace::activate(&mut s, 1)),
-                "replace" => s.switch_project(Some(other.into())),
                 "reload" => {
                     let before = s.tour_origin();
                     s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());

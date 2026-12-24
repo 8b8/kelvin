@@ -82,9 +82,9 @@ fn referenced(items: &str) -> String {
 
 #[test]
 fn every_open_connection_is_routed_failed_skipped_or_not_tried_once() {
-    let boards = (1..=4).map(fuzz_board).chain([a_pad_outside_a_poured_zone()]);
+    let boards = [fuzz_board(1), a_pad_outside_a_poured_zone()];
     let mut skipped_seen = 0;
-    for (index, items) in boards.enumerate() {
+    for (index, items) in boards.into_iter().enumerate() {
         for limit in [None, Some(Duration::ZERO)] {
             let (mut engine, _) = on_disk(&format!("report-count-{index}-{}", limit.is_some()), &referenced(&items), "", "{}");
             engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();

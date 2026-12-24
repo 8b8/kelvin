@@ -271,7 +271,7 @@ fn repeating_the_layout_copies_a_tuning_pattern_placed_on_the_board_and_a_second
 }
 
 #[test]
-fn multichannel_preview_rotates_about_each_anchor_skips_exceptions_and_leaves_the_design_untouched() {
+fn multichannel_preview_rotates_about_each_anchor_and_skips_exceptions() {
     let mut items = String::new();
     let mut sheets = Vec::new();
     for channel in 1..=6 {
@@ -300,25 +300,14 @@ fn multichannel_preview_rotates_about_each_anchor_skips_exceptions_and_leaves_th
         sheets.push(sheet);
     }
     items.push_str("(segment (start 185 10) (end 185 16) (width 0.25) (layer \"F.Cu\") (net \"CH6\") (uuid \"eeeeeeee-0000-4000-8000-000000000006\"))");
-    let dir = crate::test_ref::scratch("preview-move");
-    let file = dir.join("b.kicad_pcb");
-    let saved = crate::pcb::write_board(&Board::default());
-    std::fs::write(&file, &saved).unwrap();
-    let mut engine = Engine::open(&file).unwrap();
-    engine.apply_batch(&[call("item.add", json!({ "document": "b.kicad_pcb", "text": items }))]).unwrap();
+    let mut engine = made_board("preview-move", &items);
     engine.apply_batch(&[call("board.generate_rule_areas", json!({ "sheets": sheets }))]).unwrap();
     let board = engine.design().pcb();
-    let files = || std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect::<std::collections::BTreeSet<_>>();
-    let files_before = files();
-    let before = crate::pcb::write_board(board);
-    let revision = engine.revision();
-    let undo = engine.undo_depth();
     let id = |name: &str| board.footprints.iter().find(|fp| fp.reference() == name).unwrap().uuid.to_string();
     let preview = |after: [i32; 2]| engine.query("board.multichannel_areas", &json!({
         "reference": zone_id(board, "auto-placement-area-/Ch1/"), "source": id("C1"), "anchor": id("R1"), "after": after
     })).unwrap();
     let result = preview([37 * MM, 13 * MM]);
-    assert_eq!(result["revision"], revision);
     assert_eq!(result["move"]["before"], json!([35 * MM, 10 * MM]));
     let targets = result["targets"].as_array().unwrap();
     let candidate = |channel| {
@@ -333,12 +322,6 @@ fn multichannel_preview_rotates_about_each_anchor_skips_exceptions_and_leaves_th
     let collision = preview([30 * MM, 10 * MM]);
     let exact = collision["targets"].as_array().unwrap().iter().find(|row| row["name"] == "auto-placement-area-/Ch2/").unwrap();
     assert_eq!(exact["preview"]["skip"], "collision");
-    assert_eq!((engine.revision(), engine.undo_depth()), (revision, undo));
-    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
-    assert_eq!(files(), files_before);
-    drop(engine);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

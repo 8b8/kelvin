@@ -56,16 +56,6 @@ pub(crate) fn fixture() -> (String, Vec<Kiid>) {
     (text, items)
 }
 
-pub(crate) const RULES: &str = "(version 1)\n\
-    (rule width (constraint track_width (min 0.2mm)))\n\
-    (rule length (constraint track_segment_length (min 0.5mm)))\n\
-    (rule angle (constraint track_angle (min 120)))\n\
-    (rule via (constraint via_diameter (min 0.7mm)))\n\
-    (rule hole (constraint hole_size (min 0.4mm)))\n\
-    (rule ring (constraint annular_width (min 0.2mm)))\n\
-    (rule height (constraint text_height (min 0.8mm)))\n\
-    (rule thickness (constraint text_thickness (min 0.1mm)))\n";
-
 fn clearance_text(rules: Option<&str>) -> Vec<(String, Option<String>)> {
     let text = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n  (segment (start 100 100) (end 110 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"bbbbbbbb-0000-4000-8000-000000000901\"))\n  (segment (start 100 100.35) (end 110 100.35) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"bbbbbbbb-0000-4000-8000-000000000902\"))\n)\n";
     let drc = DrcBoard::from_board(crate::pcb::parse_board(text).expect("the board parses"));

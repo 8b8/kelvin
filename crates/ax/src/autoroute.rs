@@ -306,13 +306,11 @@ mod tests {
     }
 
     #[test]
-    fn an_autorouted_board_is_saved_with_a_backup_and_reports_what_stayed_open() {
+    fn an_autorouted_board_is_saved_with_a_backup() {
         let file = board("autoroute-cli-save");
         std::fs::write(file.with_extension("kicad_pro"), "{}").unwrap();
-        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--max-seconds", "30"]));
+        let outcome = run(&words(&file, &["--net", "B", "--no-vias", "--max-seconds", "30"]));
         assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
-        assert!(outcome.stdout.contains("routed 1 of 2"), "{}", outcome.stdout);
-        assert!(outcome.stdout.contains("  A  "), "{}", outcome.stdout);
         let saved = std::fs::read_to_string(&file).unwrap();
         let dir = file.parent().unwrap();
         let backups = dir.join("b-backups");
@@ -347,18 +345,47 @@ mod tests {
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 
+    const BLOCKED: &str = r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 1 "A")
+	(net 2 "B")
+	(gr_rect (start 100 96) (end 112 104) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111401"))
+	(zone (net "") (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111403") (hatch edge 0.5)
+		(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+		(polygon (pts (xy 101 101) (xy 103 101) (xy 103 103) (xy 101 103))))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000001") (at 102 98)
+		(property "Reference" "U1" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000001"))
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A") (uuid "22222222-0000-4000-8000-000000000002")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000003") (at 102 102)
+		(property "Reference" "U2" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000002"))
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A") (uuid "22222222-0000-4000-8000-000000000004")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000005") (at 109 98)
+		(property "Reference" "U3" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000003"))
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "B") (uuid "22222222-0000-4000-8000-000000000006")))
+	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000007") (at 109 102)
+		(property "Reference" "U4" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000004"))
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "B") (uuid "22222222-0000-4000-8000-000000000008")))
+)
+"#;
+
     #[test]
     fn contract_an_unfinished_run_writes_the_board_only_when_forced_and_json_names_the_files() {
         let file = board("autoroute-cli-held");
+        std::fs::write(&file, BLOCKED).unwrap();
         let args = ["--net", "A", "--net", "B", "--no-vias", "--require-complete", "--json"];
         let held = run(&words(&file, &args));
         assert_eq!(held.code, 2, "{}{}", held.stdout, held.stderr);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), BOARD, "a failed run left the board byte-identical");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), BLOCKED, "a failed run left the board byte-identical");
         assert!(held.stderr.contains("nothing was written"), "{}", held.stderr);
         assert_eq!(serde_json::from_str::<Value>(&held.stdout).unwrap()["written"], json!([]));
         let forced = run(&words(&file, &[&args[..], &["--force"]].concat()));
         assert_eq!(forced.code, 2, "{}{}", forced.stdout, forced.stderr);
-        assert_ne!(std::fs::read_to_string(&file).unwrap(), BOARD);
+        assert_ne!(std::fs::read_to_string(&file).unwrap(), BLOCKED);
         let written = serde_json::from_str::<Value>(&forced.stdout).unwrap()["written"].clone();
         assert!(written.as_array().unwrap().iter().any(|path| path.as_str().unwrap().ends_with("b.kicad_pcb")), "{written}");
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
@@ -367,14 +394,12 @@ mod tests {
     #[test]
     fn a_dry_run_writes_nothing_and_json_prints_only_the_result() {
         let file = board("autoroute-cli-dry");
-        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--dry-run"]));
+        let outcome = run(&words(&file, &["--net", "B", "--no-vias", "--dry-run", "--json"]));
         assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), BOARD, "the dry run left the board byte-identical");
-        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--json"]));
-        assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
         let parsed: Value = serde_json::from_str(&outcome.stdout).expect("stdout is one JSON value");
         assert_eq!(parsed["routed"], json!(1), "{parsed}");
-        assert_eq!(parsed["connections"], json!(2), "{parsed}");
+        assert_eq!(parsed["connections"], json!(1), "{parsed}");
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 

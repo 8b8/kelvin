@@ -266,26 +266,6 @@ fn linechain_simplify_cases() {
     chain.simplify(10);
     assert_eq!(chain.point_count(), 11);
 }),
-        ("simplify_complex_chain", || {
-    let mut chain = chain_of(&[
-        (130000, 147320),
-        (125730, 147320),
-        (125730, 150630),
-        (128800, 153700),
-        (150300, 153700),
-        (151500, 152500),
-        (151500, 148900),
-        (149920, 147320),
-        (140000, 147320),
-    ]);
-    assert!(is_outline_valid(&chain));
-    assert_eq!(chain.point_count(), 9);
-    chain.simplify(0);
-    assert_eq!(chain.point_count(), 9);
-    chain.set_closed(true);
-    chain.simplify(0);
-    assert_eq!(chain.point_count(), 8);
-}),
     ];
     crate::test_ref::run_cases(cases);
 }

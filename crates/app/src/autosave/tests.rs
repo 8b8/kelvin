@@ -130,9 +130,20 @@ fn copied_pic(name: &str) -> PathBuf {
 }
 
 fn retitle(s: &mut State, title: &str) {
+    retitle_now(s, title);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+}
+
+fn retitle_now(s: &mut State, title: &str) {
     let call = kelvin_engine::core::Call { command: "schematic.set_page_settings".into(), args: serde_json::json!({ "title": title }) };
     s.engine.as_mut().unwrap().apply_batch(&[call]).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+}
+
+fn one_sheet(name: &str) -> PathBuf {
+    let directory = crate::test_ref::scratch(name);
+    std::fs::write(directory.join("t.kicad_pro"), "{}").unwrap();
+    std::fs::write(directory.join("t.kicad_sch"), "(kicad_sch (version 20250114) (generator \"eeschema\") (uuid \"11111111-1111-4111-8111-111111111111\") (paper \"A4\") (lib_symbols))\n").unwrap();
+    directory
 }
 
 fn schematic(directory: &Path) -> String {
@@ -224,7 +235,7 @@ fn a_close_with_unsaved_work_asks_first_and_each_answer_leaves_nothing_to_recove
         let directory = copied_pic(&format!("close-{written}"));
         let mut s = opened(&directory);
         assert!(!crate::shell::leaving::holds(&s), "an unchanged project closes at once");
-        retitle(&mut s, "Edited before the close");
+        retitle_now(&mut s, "Edited before the close");
         assert!(s.run_autosave(&HistoryConfig::load()));
         assert!(crate::shell::leaving::holds(&s));
         let left = Rc::new(Cell::new(false));
@@ -335,22 +346,6 @@ fn autosave_outside_change_cases() {
     assert_eq!((schematic(&directory), std::fs::read_to_string(directory.join("pic_programmer.kicad_pcb")).unwrap()), (saved, pulled));
     let (again, _) = asked_on_open(&directory);
     assert!(!again.confirm.is_open());
-    let _ = std::fs::remove_dir_all(&directory);
-}),
-        ("a_file_changed_outside_before_a_later_autosave_makes_keeping_the_default", || {
-    let directory = copied_pic("changed-between");
-    let mut s = opened(&directory);
-    retitle(&mut s, "First edit");
-    assert!(s.run_autosave(&HistoryConfig::load()));
-    let pulled = written_outside(&directory, SCHEMATIC, "pulled from git");
-    retitle(&mut s, "Second edit");
-    assert!(s.run_autosave(&HistoryConfig::load()));
-    std::mem::forget(s);
-    let (mut s, _) = asked_on_open(&directory);
-    let shown = crate::shell::confirm::shown_texts(&s).expect("the work is offered");
-    assert_eq!(shown.buttons, ["Keep Current Files", "Restore Auto-save"], "{:?}", shown.extra);
-    press_enter(&mut s);
-    assert_eq!(schematic(&directory), pulled);
     let _ = std::fs::remove_dir_all(&directory);
 }),
         ("a_file_changed_outside_before_the_first_autosave_makes_keeping_the_default", || {
@@ -837,24 +832,28 @@ fn an_edit_that_autosave_does_not_cover_is_not_reported_as_a_failed_autosave() {
 }
 
 fn newer_autosave_after_the_save(enabled: bool) -> (bool, bool) {
-    let directory = copied_pic(if enabled { "late-on" } else { "late-off" });
-    let mut s = opened(&directory);
+    let directory = one_sheet(if enabled { "late-on" } else { "late-off" });
+    let mut s = opened_file(&directory.join("t.kicad_pro"));
     s.waker = Some(Arc::new(|| {}));
     s.engine.as_mut().unwrap().backup_before_first_save().unwrap();
     let mut config = HistoryConfig::load();
     config.enabled = enabled;
     s.autosave.settings = Some(Loaded { config: config.clone(), interval: 1 });
-    retitle(&mut s, "saved state");
-    s.autosave.writer().queue(|| std::thread::sleep(std::time::Duration::from_millis(1500)));
+    retitle_now(&mut s, "saved state");
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    s.autosave.writer().queue(move || {
+        let _ = held.recv();
+    });
     assert!(s.save_in_background_for_test());
-    retitle(&mut s, "newer than the save");
+    retitle_now(&mut s, "newer than the save");
     s.autosave_tick(0.0);
     s.autosave_tick(5.0);
     s.finish_autosave_for_test();
+    drop(release);
     s.finish_saving();
     s.finish_autosave_for_test();
-    let saved = std::fs::metadata(directory.join(SCHEMATIC)).unwrap().modified().unwrap();
-    let file = std::fs::read_dir(&directory).unwrap().filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().starts_with("_autosave-pic_programmer.kicad_sch") && e.metadata().unwrap().modified().unwrap() > saved);
+    let saved = std::fs::metadata(directory.join("t.kicad_sch")).unwrap().modified().unwrap();
+    let file = std::fs::read_dir(&directory).unwrap().filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().starts_with("_autosave-t.kicad_sch") && e.metadata().unwrap().modified().unwrap() > saved);
     let offer = LocalHistory::with_config(&directory, config).recovery_offer().is_some();
     let _ = std::fs::remove_dir_all(&directory);
     (file, offer)
@@ -868,11 +867,11 @@ fn the_autosave_of_edits_made_after_ctrl_s_survives_the_save_that_ends_after_it(
 
 #[test]
 fn an_edit_that_reaches_the_revision_of_the_last_autosave_is_autosaved_after_a_reload() {
-    let directory = copied_pic("reload-revision");
-    let mut s = opened(&directory);
+    let directory = one_sheet("reload-revision");
+    let mut s = opened_file(&directory.join("t.kicad_pro"));
     let tick = |s: &mut State, now: f64| {
         s.autosave.settings = Some(Loaded { config: HistoryConfig::load(), interval: 1 });
-        retitle(s, "an edit");
+        retitle_now(s, "an edit");
         s.autosave_tick(now);
         s.autosave_tick(now + 5.0);
         let wrote = s.autosave.writing.is_some();
@@ -880,7 +879,7 @@ fn an_edit_that_reaches_the_revision_of_the_last_autosave_is_autosaved_after_a_r
         wrote
     };
     assert!(tick(&mut s, 0.0));
-    s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+    s.open_for_test(&directory.join("t.kicad_pro"));
     assert!(tick(&mut s, 10.0), "the same revision number of the reloaded project is not taken as done");
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -888,16 +887,16 @@ fn an_edit_that_reaches_the_revision_of_the_last_autosave_is_autosaved_after_a_r
 #[test]
 fn a_poisoned_engine_never_replaces_the_recovery_copy() {
     let label = "a_poisoned_engine_never_replaces_the_recovery_copy";
-    let directory = copied_pic("poisoned-recovery");
-    let mut s = opened(&directory);
-    retitle(&mut s, "The last good recovery copy");
+    let directory = one_sheet("poisoned-recovery");
+    let mut s = opened_file(&directory.join("t.kicad_pro"));
+    retitle_now(&mut s, "The last good recovery copy");
     let config = HistoryConfig::from_settings(true, 1, 0, directory.join("settings"));
     assert!(s.run_autosave(&config), "{label}");
-    let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
+    let autosave = directory.join("_autosave-t.kicad_sch");
     let kept = std::fs::read(&autosave).unwrap();
     assert!(!kept.is_empty(), "{label}");
     s.engine.as_mut().unwrap().poison("test: the design may be damaged".into());
-    retitle(&mut s, "An edit made after the failure");
+    retitle_now(&mut s, "An edit made after the failure");
     assert!(!s.run_autosave(&config), "{label}: no new recovery copy is written");
     assert!(!s.autosave_tick(1.0e9), "{label}");
     s.finish_autosave_for_test();

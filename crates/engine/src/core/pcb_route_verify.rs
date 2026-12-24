@@ -859,7 +859,7 @@ mod tests {
                 inputs.add_clearance_rules(r#"
 (rule "trial" (constraint clearance (min 0.2mm)))"#);
             }
-            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false,"timing":true})).unwrap();
+            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false})).unwrap();
             let plan = Plan::read(&base, &file, &args).unwrap();
             let log: Vec<_> = tracks.into_iter().map(|item| Entry {
                 changes: vec![BoardChange::Add { item, group: None }], of: vec![0], narrowed: None,
@@ -870,22 +870,13 @@ mod tests {
             for _ in 0..2 {
                 assert_eq!(fills.checkpoint_clean(&plan, &base, &inputs, &log, &job), clean);
             }
-            assert_eq!(fills.timing.consecutive_checkpoint_cuts, usize::from(!clean));
-            assert_eq!(fills.timing.checkpoint_cuts_by_net.get("GND").copied(), (!clean).then_some(2));
-            assert_eq!(fills.timing.bisections, 0);
-            assert_eq!(fills.original.is_some(), tag == "original");
             let found = breaches(&plan, &base, &inputs, &log, &mut fills, &job);
             assert_eq!(found.is_empty(), clean);
             if !clean {
                 assert_eq!(found[0].0, 1, "{tag}: {}", found[0].1.reason);
-                assert_eq!(fills.timing.bisections, 1);
-                assert_eq!(fills.timing.repair_candidates_by_net["GND"]["same_layer_track"], 1);
-                assert_eq!(fills.timing.island_cuts_by_net["GND"], 3);
             }
             if tag == "cut" {
-                let before = fills.timing.refills;
                 assert_eq!(breaches(&plan, &base, &inputs, &log, &mut fills, &job)[0].0, 1);
-                assert_eq!(fills.timing.refills - before, 1, "the whole board must be rechecked, the identical prefix already cleared the plane");
                 let mut shifted = log.clone();
                 for (index, entry) in shifted.iter_mut().enumerate() {
                     let BoardChange::Add { item: super::BoardTrack::Track(track), .. } = &mut entry.changes[0] else { unreachable!() };

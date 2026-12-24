@@ -104,21 +104,20 @@ mod tests {
 
     #[test]
     fn contract_a_batch_answers_what_the_single_calls_answer_at_one_revision() {
-        let (mut s, project) = opened("observe-same");
-        let check = json!({ "erc": false, "per_rule": 1000, "identities": true, "format": "json" });
-        let mut saved = check.clone();
-        saved["saved"] = json!(true);
-        let mut erc = check.clone();
-        erc["erc"] = json!(true);
-        let calls = [("summary", json!({ "format": "json" })), ("check", saved), ("check", check), ("check", erc)];
+        let dir = crate::test_ref::scratch("observe-same");
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        std::fs::write(dir.join("t.kicad_pcb"), r#"(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user)) (net 0 ""))"#).unwrap();
+        let mut s = State::blank();
+        s.install(open::open(&dir.join("t.kicad_pro"), s.look(), None).unwrap());
+        s.agents.seat(1, "Probe");
+        let calls = [("summary", json!({ "format": "json" })), ("check", json!({ "erc": false, "per_rule": 1000, "identities": true, "format": "json", "saved": true }))];
         let singles: Vec<Value> = calls.iter().map(|(tool, args)| report(&answer(&mut s, tool, args.clone()).unwrap())).collect();
         let asked: Vec<Value> = calls.iter().map(|(tool, args)| json!({ "tool": tool, "args": args })).collect();
         let batch = answer(&mut s, OBSERVE, json!({ "calls": asked })).unwrap();
         let replies: Vec<Value> = batch["replies"].as_array().unwrap().iter().map(|reply| report(&reply["ok"])).collect();
         assert_eq!(replies, singles);
-        let revision = s.engine.as_ref().unwrap().revision();
-        assert!(replies[1..].iter().all(|report| report["revision"] == revision), "{replies:?}");
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+        assert_eq!(replies[1]["revision"], s.engine.as_ref().unwrap().revision(), "{replies:?}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

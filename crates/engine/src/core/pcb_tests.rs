@@ -914,89 +914,41 @@ fn a_locked_group_saves_its_members_locked() {
 
 #[test]
 fn edit_text_graphics_scope_cases() {
-    let cases: [(&str, fn()); 4] = [("edit_text_and_graphics_sets_values_by_scope_and_filter_and_falls_back_to_the_layer_defaults", || {
-                let text = "(gr_text \"A\" (at 0 0) (layer \"F.SilkS\") (uuid \"cccccccc-0000-4000-8000-000000000031\") (effects (font (size 2 2) (thickness 0.3))))";
-                let other = "(gr_text \"B\" (at 5 5) (layer \"F.Fab\") (uuid \"cccccccc-0000-4000-8000-000000000032\") (effects (font (size 2 2) (thickness 0.3))))";
-                let line = "(gr_line (start 0 0) (end 5 0) (stroke (width 0.5) (type solid)) (layer \"F.SilkS\") (uuid \"cccccccc-0000-4000-8000-000000000033\"))";
-                let mut engine = board("global-edit", &footprint(""));
-                for item in [text, other, line] {
-                    engine.apply_batch(&[call("item.add", json!({ "document": "b.kicad_pcb", "text": item }))]).unwrap();
-                }
-                let size_of = |engine: &Engine, at: usize| match &engine.design().pcb().drawings[at] {
-                    Drawing::Text(text) => (text.base.size, text.base.stroke_width),
-                    other => panic!("not a text: {other:?}"),
-                };
-                let width_of = |engine: &Engine| match &engine.design().pcb().drawings[2] {
-                    Drawing::Shape(shape) => shape.base.stroke.width,
-                    other => panic!("not a shape: {other:?}"),
-                };
-                let reference = |engine: &Engine| the_footprint(engine).fields.iter().find(|field| field.id == crate::pcb::text::FieldId::Reference).map(|field| field.text.base.size).unwrap();
-                engine
-                    .apply_batch(&[call(
-                        "board.edit_text_and_graphics",
-                        json!({ "references": false, "values": false, "other_fields": false, "filter_layer": "F.SilkS", "text_width": 1_200_000, "thickness": 150_000, "line_width": 200_000 }),
-                    )])
-                    .unwrap();
-                assert_eq!(size_of(&engine, 0), (V2::new(1_200_000, 2_000_000), 150_000), "the silk text takes the width and the thickness");
-                assert_eq!(size_of(&engine, 1), (V2::new(2_000_000, 2_000_000), 300_000), "the fab text is outside the layer filter");
-                assert_eq!(width_of(&engine), 200_000);
-                assert_eq!(reference(&engine), V2::new(1_000_000, 1_000_000), "the reference is outside the scope");
-                engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "board_text": false, "filter_reference": "Q*", "text_height": 3_000_000 }))]).unwrap();
-                assert_eq!(reference(&engine), V2::new(1_000_000, 1_000_000), "no footprint matches Q*");
-                engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "board_text": false, "filter_reference": "R*", "text_height": 3_000_000, "bold": true }))]).unwrap();
-                assert_eq!(reference(&engine).y, 3_000_000);
-                assert!(engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "text_height": 10 }))]).is_err(), "a text height under the minimum is refused");
-                engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "action": "defaults", "references": false, "values": false, "other_fields": false }))]).unwrap();
-                assert_eq!(size_of(&engine, 0), (V2::new(1_000_000, 1_000_000), 100_000), "silk defaults of the board setup");
-                assert_eq!(size_of(&engine, 1), (V2::new(1_000_000, 1_000_000), 150_000), "fab defaults of the board setup");
-                assert_eq!(width_of(&engine), 100_000);
-                        }),
-        ("edit_text_and_graphics_sets_and_resets_the_text_size_of_a_text_box", || {
-                let text_box = "(gr_text_box \"T\" (start 0 0) (end 10 5) (layer \"F.SilkS\") (effects (font (size 2 2) (thickness 0.3))) (stroke (width 0.2) (type solid)) (uuid \"cccccccc-0000-4000-8000-000000000041\"))";
-                let mut engine = board("global-edit-box", &footprint(""));
-                engine.apply_batch(&[call("item.add", json!({ "document": "b.kicad_pcb", "text": text_box }))]).unwrap();
-                let size = |engine: &Engine| match &engine.design().pcb().drawings[0] {
-                    Drawing::TextBox(text_box) => text_box.text.size,
-                    other => panic!("not a text box: {other:?}"),
-                };
-                engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "references": false, "values": false, "other_fields": false, "text_width": 1_500_000, "text_height": 1_800_000 }))]).unwrap();
-                assert_eq!(size(&engine), V2::new(1_500_000, 1_800_000), "the text box takes the text size");
-                engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "action": "defaults", "references": false, "values": false, "other_fields": false }))]).unwrap();
-                assert_eq!(size(&engine), V2::new(1_000_000, 1_000_000), "the text box takes the silk default size of the board setup");
-                        }),
-        ("edit_text_and_graphics_sets_the_text_size_of_table_cells_with_the_board_text", || {
-                let mut engine = board("global-edit-table", &footprint(""));
-                let mm = |value: i32| value * 1_000_000;
-                engine.apply_batch(&[call("board.add_table", json!({ "layer": "F.SilkS", "start": [0, 0], "end": [mm(50), mm(12)] }))]).unwrap();
-                let sizes = |engine: &Engine| match engine.design().pcb().drawings.last().unwrap() {
-                    Drawing::Table(table) => table.cells.iter().map(|cell| cell.textbox.text.size).collect::<Vec<_>>(),
-                    other => panic!("not a table: {other:?}"),
-                };
-                let args = |board_text: bool| json!({ "references": false, "values": false, "other_fields": false, "board_text": board_text, "text_width": 1_400_000, "text_height": 1_600_000 });
-                engine.apply_batch(&[call("board.edit_text_and_graphics", args(false))]).unwrap();
-                assert!(sizes(&engine).iter().all(|size| *size != V2::new(1_400_000, 1_600_000)), "board text is out of the scope");
-                engine.apply_batch(&[call("board.edit_text_and_graphics", args(true))]).unwrap();
-                assert!(sizes(&engine).iter().all(|size| *size == V2::new(1_400_000, 1_600_000)), "{:?}", sizes(&engine));
-                        }),
-        ("edit_text_and_graphics_sets_the_text_size_of_barcodes_with_the_graphics_and_moves_them_to_a_layer", || {
-                let mut engine = board("global-edit-barcode", &footprint(""));
-                engine.apply_batch(&[call("board.add_barcode", json!({ "layer": "F.SilkS", "at": [0, 0], "text": "ABC" }))]).unwrap();
-                let barcode = |engine: &Engine| match engine.design().pcb().drawings.last().unwrap() {
-                    Drawing::Barcode(barcode) => (barcode.text_size, barcode.layer),
-                    other => panic!("not a barcode: {other:?}"),
-                };
-                let args = |graphics: bool| json!({ "references": false, "values": false, "other_fields": false, "board_graphics": graphics, "text_height": 2_200_000, "layer": "F.Fab" });
-                engine.apply_batch(&[call("board.edit_text_and_graphics", args(false))]).unwrap();
-                assert_ne!(barcode(&engine).0, 2_200_000, "board graphics are out of the scope");
-                engine.apply_batch(&[call("board.edit_text_and_graphics", args(true))]).unwrap();
-                let (size, layer) = barcode(&engine);
-                assert_eq!(size, 2_200_000);
-                assert_eq!(layer, crate::pcb::layer::F_FAB);
-                engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "action": "defaults", "references": false, "values": false, "other_fields": false }))]).unwrap();
-                assert_eq!(barcode(&engine).0, 1_000_000, "the barcode takes the fab default text height of the board setup");
-                        }),
-    ];
-    crate::test_ref::run_cases(&cases);
+    let text = "(gr_text \"A\" (at 0 0) (layer \"F.SilkS\") (uuid \"cccccccc-0000-4000-8000-000000000031\") (effects (font (size 2 2) (thickness 0.3))))";
+    let other = "(gr_text \"B\" (at 5 5) (layer \"F.Fab\") (uuid \"cccccccc-0000-4000-8000-000000000032\") (effects (font (size 2 2) (thickness 0.3))))";
+    let line = "(gr_line (start 0 0) (end 5 0) (stroke (width 0.5) (type solid)) (layer \"F.SilkS\") (uuid \"cccccccc-0000-4000-8000-000000000033\"))";
+    let mut engine = board("global-edit", &footprint(""));
+    for item in [text, other, line] {
+        engine.apply_batch(&[call("item.add", json!({ "document": "b.kicad_pcb", "text": item }))]).unwrap();
+    }
+    let size_of = |engine: &Engine, at: usize| match &engine.design().pcb().drawings[at] {
+        Drawing::Text(text) => (text.base.size, text.base.stroke_width),
+        other => panic!("not a text: {other:?}"),
+    };
+    let width_of = |engine: &Engine| match &engine.design().pcb().drawings[2] {
+        Drawing::Shape(shape) => shape.base.stroke.width,
+        other => panic!("not a shape: {other:?}"),
+    };
+    let reference = |engine: &Engine| the_footprint(engine).fields.iter().find(|field| field.id == crate::pcb::text::FieldId::Reference).map(|field| field.text.base.size).unwrap();
+    engine
+        .apply_batch(&[call(
+            "board.edit_text_and_graphics",
+            json!({ "references": false, "values": false, "other_fields": false, "filter_layer": "F.SilkS", "text_width": 1_200_000, "thickness": 150_000, "line_width": 200_000 }),
+        )])
+        .unwrap();
+    assert_eq!(size_of(&engine, 0), (V2::new(1_200_000, 2_000_000), 150_000), "the silk text takes the width and the thickness");
+    assert_eq!(size_of(&engine, 1), (V2::new(2_000_000, 2_000_000), 300_000), "the fab text is outside the layer filter");
+    assert_eq!(width_of(&engine), 200_000);
+    assert_eq!(reference(&engine), V2::new(1_000_000, 1_000_000), "the reference is outside the scope");
+    engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "board_text": false, "filter_reference": "Q*", "text_height": 3_000_000 }))]).unwrap();
+    assert_eq!(reference(&engine), V2::new(1_000_000, 1_000_000), "no footprint matches Q*");
+    engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "board_text": false, "filter_reference": "R*", "text_height": 3_000_000, "bold": true }))]).unwrap();
+    assert_eq!(reference(&engine).y, 3_000_000);
+    assert!(engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "text_height": 10 }))]).is_err(), "a text height under the minimum is refused");
+    engine.apply_batch(&[call("board.edit_text_and_graphics", json!({ "action": "defaults", "references": false, "values": false, "other_fields": false }))]).unwrap();
+    assert_eq!(size_of(&engine, 0), (V2::new(1_000_000, 1_000_000), 100_000), "silk defaults of the board setup");
+    assert_eq!(size_of(&engine, 1), (V2::new(1_000_000, 1_000_000), 150_000), "fab defaults of the board setup");
+    assert_eq!(width_of(&engine), 100_000);
 }
 
 #[test]

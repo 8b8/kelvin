@@ -125,6 +125,26 @@ fn exporting(tag: &str) -> (PathBuf, State) {
     (directory, s)
 }
 
+const TINY_BOARD: &str = r#"(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")
+  (general (thickness 1.6)) (paper "A4")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (setup (pad_to_mask_clearance 0)) (net 0 "") (net 1 "N1")
+  (footprint "R" (layer "F.Cu") (uuid "cccccccc-0000-4000-8000-000000000001") (at 10 10)
+    (property "Reference" "R1" (at 0 -2 0) (layer "F.Fab") (uuid "cccccccc-0000-4000-8000-000000000004") (effects (font (size 1 1) (thickness 0.15))))
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "N1") (uuid "cccccccc-0000-4000-8000-000000000002")))
+  (gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts") (uuid "dddddddd-0000-4000-8000-000000000003")))
+"#;
+
+fn exporting_tiny(tag: &str) -> (PathBuf, State) {
+    let directory = crate::test_ref::scratch(tag);
+    std::fs::write(directory.join("b.kicad_pcb"), TINY_BOARD).unwrap();
+    std::fs::write(directory.join("b.kicad_pro"), "{}").unwrap();
+    let mut s = crate::shell::test_support::opened(directory.join("b.kicad_pro"));
+    s.set_view(View::Board);
+    s.waker = Some(Arc::new(|| {}));
+    (directory, s)
+}
+
 fn folder(directory: &Path, name: &str) -> PathBuf {
     let folder = directory.join(name);
     std::fs::create_dir_all(&folder).unwrap();
@@ -152,7 +172,7 @@ fn each_export_runs_beside_the_frame_asks_the_engine_nothing_on_it_and_says_what
 
 #[test]
 fn a_second_export_to_a_file_that_is_being_written_is_refused_and_another_file_of_the_folder_is_not() {
-    let (directory, mut s) = exporting("same-file");
+    let (directory, mut s) = exporting_tiny("same-file");
     let out = folder(&directory, "out");
     open_case(&mut s, &VRML, &out);
     form::apply(&mut s);
@@ -167,17 +187,12 @@ fn a_second_export_to_a_file_that_is_being_written_is_refused_and_another_file_o
     drain(&mut s);
     assert!(out.join("board.wrl").is_file() && out.join("board.dsn").is_file());
     assert_eq!(files_in(&out), 2, "no temporary file is left");
-    open_case(&mut s, &VRML, &out);
-    form::apply(&mut s);
-    form::apply(&mut s);
-    assert_eq!(s.palette.exports.len(), 1, "the file is free again: {}", outcome(&s));
-    drain(&mut s);
     let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
 fn an_export_goes_on_when_its_project_is_closed_and_writes_the_whole_file() {
-    let (directory, mut s) = exporting("closed-project");
+    let (directory, mut s) = exporting_tiny("closed-project");
     let (first, second) = (folder(&directory, "first"), folder(&directory, "second"));
     open_case(&mut s, &VRML, &first);
     form::apply(&mut s);

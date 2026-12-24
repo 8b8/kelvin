@@ -467,8 +467,7 @@ mod tests {
         setup.version("0.2.1", None, "exit 0", "exit 2");
         std::fs::set_permissions(setup.root.join("app-0.2.1/bin/kelvin"), std::fs::Permissions::from_mode(0o644)).unwrap();
         setup.version("0.2.0", None, "exit 0", "exit 4");
-        let exclusive = std::fs::OpenOptions::new().create(true).read(true).write(true).truncate(false).open(layout::presence(&setup.state(), "0.3.0")).unwrap();
-        exclusive.lock().unwrap();
+        std::fs::create_dir(layout::presence(&setup.state(), "0.3.0")).unwrap();
         assert_eq!(start(&setup.root, Role::Cli, &[], &QUICK).unwrap(), 4);
         let _ = std::fs::remove_dir_all(&setup.root);
     }

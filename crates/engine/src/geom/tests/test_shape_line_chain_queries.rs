@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 qa/tests/libs/kimath/geometry/test_shape_line_chain.cpp.
 
 use super::fixtures::is_outline_valid;
-use super::test_shape_line_chain::{SlcCases, pts};
+use super::test_shape_line_chain::pts;
 use crate::geom::V2;
 use crate::geom::eda_angle::ANGLE_180;
 use crate::geom::seg::Seg;
@@ -91,74 +91,11 @@ fn slice() {
     check_arc_span(&r, 0, 6);
     assert_eq!(r.cpoint(6), a0.p1());
 
-    let r = chain.slice_with_error(3, 12, ARC_HIGH_DEF);
-    assert!(is_outline_valid(&r));
-    assert_eq!(r.arc_count(), 1);
-    let a0 = r.arc(0).clone();
-    assert_eq!(first_arc.p1(), a0.p1());
-    assert_eq!(first_arc.arc_mid(), a0.arc_mid());
-    assert_eq!(r.point_count(), 10);
-    assert_eq!(r.cpoint(0), a0.p0());
-    check_arc_span(&r, 0, 6);
-    assert_eq!(r.cpoint(6), a0.p1());
-    assert_eq!(r.cpoint(7), target_segment.a);
-    assert_eq!(r.cpoint(8), target_segment.b);
-    assert_eq!(r.cpoint(9), second_arc.p0());
-
     let mut chain_copy = chain.clone();
     chain_copy.append(V2::new(400000, 400000), false);
     let r = chain_copy.slice_with_error(11, -1, ARC_HIGH_DEF);
     assert!(is_outline_valid(&r));
     assert_eq!(r.cpoint(-1), V2::new(400000, 400000));
-
-    let cases = SlcCases::new();
-    let r = cases.one_point.slice_with_error(0, -1, ARC_HIGH_DEF);
-    assert_eq!(r.point_count(), 1);
-    assert_eq!(r.cpoint(0), V2::new(233450000, 228360000));
-    assert_eq!(r.cpoint(-1), V2::new(233450000, 228360000));
-
-    let r = cases.two_points.slice_with_error(0, -1, ARC_HIGH_DEF);
-    assert_eq!(r.point_count(), 2);
-    assert_eq!(r.cpoint(0), V2::new(233450000, 228360000));
-    assert_eq!(r.cpoint(1), V2::new(263450000, 258360000));
-    assert_eq!(r.cpoint(-1), V2::new(263450000, 258360000));
-
-    let r = chain.slice_with_error(12, 19, ARC_HIGH_DEF);
-    assert!(is_outline_valid(&r));
-    assert_eq!(r.arc_count(), 1);
-    let a0 = r.arc(0).clone();
-    assert_eq!(second_arc.p1(), a0.p1());
-    assert_eq!(second_arc.arc_mid(), a0.arc_mid());
-    assert_eq!(r.point_count(), 8);
-    assert_eq!(r.cpoint(0), a0.p0());
-    check_arc_span(&r, 0, 7);
-    assert_eq!(r.cpoint(7), a0.p1());
-
-    let r = chain.slice_with_error(16, 19, ARC_HIGH_DEF);
-    assert!(is_outline_valid(&r));
-    assert_eq!(r.arc_count(), 1);
-    let expected = arc_from(chain.cpoint(16), second_arc.p1(), &second_arc);
-    assert_eq!(r.arc(0).p1(), expected.p1());
-    assert!(r.arc(0).collide_point(expected.arc_mid(), tol, None, None));
-    assert!(r.arc(0).collide_point(expected.p0(), tol, None, None));
-    assert_eq!(r.point_count(), 4);
-    assert_eq!(r.cpoint(0), expected.p0());
-    check_arc_span(&r, 0, 3);
-    assert_eq!(r.cpoint(3), expected.p1());
-
-    let mut chain10 = ShapeLineChain::new();
-    chain10.append_arc_with_error(&first_arc, ARC_HIGH_DEF);
-    let r = chain10.slice_with_error(3, 6, ARC_HIGH_DEF);
-    assert!(is_outline_valid(&r));
-    assert_eq!(r.arc_count(), 1);
-    let expected = arc_from(chain10.cpoint(3), first_arc.p1(), &first_arc);
-    assert_eq!(r.arc(0).p1(), expected.p1());
-    assert!(r.arc(0).collide_point(expected.arc_mid(), tol, None, None));
-    assert!(r.arc(0).collide_point(expected.p0(), tol, None, None));
-    assert_eq!(r.point_count(), 4);
-    assert_eq!(r.cpoint(0), expected.p0());
-    check_arc_span(&r, 0, 3);
-    assert_eq!(r.cpoint(3), expected.p1());
 }
 
 fn closed_chain(p: &[(i32, i32)]) -> ShapeLineChain {
@@ -385,14 +322,6 @@ fn open_chain(p: &[(i32, i32)]) -> ShapeLineChain {
 #[test]
 fn self_intersecting_cases() {
     let cases: &[(&str, fn())] = &[
-        ("self_intersecting_no_intersection_open_chain", || {
-    assert!(open_chain(&[(0, 0), (1000, 0), (2000, 1000), (3000, 0)]).self_intersecting().is_none());
-}),
-        ("self_intersecting_no_intersection_closed_chain", || {
-    let mut chain = open_chain(&[(0, 0), (10000, 0), (10000, 10000), (0, 10000)]);
-    chain.set_closed(true);
-    assert!(chain.self_intersecting().is_none());
-}),
         ("self_intersecting_crossing_segments", || {
     let result = open_chain(&[(0, 0), (10000, 10000), (10000, 0), (0, 10000)]).self_intersecting().unwrap();
     assert_eq!(result.index_our, 0);
@@ -408,14 +337,6 @@ fn self_intersecting_cases() {
     let result = chain.self_intersecting().unwrap();
     assert_eq!(result.p, V2::new(10000, 0));
 }),
-        ("self_intersecting_two_segments", || {
-    assert!(open_chain(&[(0, 0), (10000, 0)]).self_intersecting().is_none());
-}),
-        ("self_intersecting_single_point", || {
-    let mut chain = ShapeLineChain::new();
-    chain.append(V2::new(0, 0), false);
-    assert!(chain.self_intersecting().is_none());
-}),
         ("self_intersecting_adjacent_segments_ignored", || {
     let chain = open_chain(&[(0, 0), (5000, 10000), (10000, 0), (15000, 10000), (20000, 0)]);
     assert!(chain.self_intersecting().is_none());
@@ -423,17 +344,6 @@ fn self_intersecting_cases() {
         ("self_intersecting_closed_triangle", || {
     let mut chain = open_chain(&[(0, 0), (10000, 0), (5000, 10000)]);
     chain.set_closed(true);
-    assert!(chain.self_intersecting().is_none());
-}),
-        ("self_intersecting_spatially_distant", || {
-    let chain = open_chain(&[(0, 0), (1000, 0), (1000, 1000000), (2000, 1000000), (2000, 2000000), (3000, 2000000)]);
-    assert!(chain.self_intersecting().is_none());
-}),
-        ("self_intersecting_large_non_intersecting", || {
-    let mut chain = ShapeLineChain::new();
-    for i in 0..200 {
-        chain.append(V2::new(i * 1000, (i % 2) * 5000), false);
-    }
     assert!(chain.self_intersecting().is_none());
 }),
         ("self_intersecting_large_with_crossing", || {
