@@ -1,10 +1,11 @@
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use faer::linalg::solvers::Solve;
-use faer::sparse::linalg::solvers::Llt;
-use faer::sparse::{SparseColMat, Triplet};
+use faer::sparse::linalg::solvers::{Llt, SymbolicLlt};
+use faer::sparse::{Argsort, Pair, SparseColMat, SymbolicSparseColMat, Triplet};
 
 use crate::pcb::layer::PcbLayerId;
 
@@ -29,6 +30,36 @@ pub(in crate::xray) struct Factored {
     pub(super) component: Vec<u32>,
     pub(in crate::xray) reused: usize,
     parts: Vec<Part>,
+}
+
+struct Shape {
+    symbolic: SymbolicSparseColMat<usize>,
+    argsort: Argsort<usize>,
+    cholesky: SymbolicLlt<usize>,
+}
+
+#[derive(Default)]
+pub(in crate::xray) struct Shapes(HashMap<u64, Shape>);
+
+impl Shapes {
+    fn factor(&mut self, size: usize, entries: &[Triplet<usize, usize, f64>]) -> Result<Llt<usize, f64>, XrayError> {
+        let unsolved = |error: &dyn std::fmt::Debug| XrayError::Solve(format!("{error:?}"));
+        let mut hasher = DefaultHasher::new();
+        size.hash(&mut hasher);
+        entries.iter().for_each(|entry| (entry.row, entry.col).hash(&mut hasher));
+        let shape = match self.0.entry(hasher.finish()) {
+            Entry::Occupied(found) => found.into_mut(),
+            Entry::Vacant(slot) => {
+                let pairs: Vec<Pair<usize, usize>> = entries.iter().map(|entry| Pair { row: entry.row, col: entry.col }).collect();
+                let (symbolic, argsort) = SymbolicSparseColMat::try_new_from_indices(size, size, &pairs).map_err(|error| unsolved(&error))?;
+                let cholesky = SymbolicLlt::try_new(symbolic.as_ref(), faer::Side::Lower).map_err(|error| unsolved(&error))?;
+                slot.insert(Shape { symbolic, argsort, cholesky })
+            }
+        };
+        let values: Vec<f64> = entries.iter().map(|entry| entry.val).collect();
+        let matrix = SparseColMat::new_from_argsort(shape.symbolic.clone(), &shape.argsort, &values).map_err(|error| unsolved(&error))?;
+        Llt::try_new_with_symbolic(shape.cholesky.clone(), matrix.as_ref(), faer::Side::Lower).map_err(|error| unsolved(&error))
+    }
 }
 
 pub(super) struct Solved {
@@ -123,7 +154,7 @@ impl Network {
         (stamps, segments, link_segments, triangles)
     }
 
-    pub(in crate::xray) fn factor(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop, earlier: Option<&Factored>) -> Result<Factored, XrayError> {
+    pub(in crate::xray) fn factor(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop, earlier: Option<&Factored>, shapes: &mut Shapes) -> Result<Factored, XrayError> {
         let kept: HashMap<u64, &Arc<Llt<usize, f64>>> = earlier.into_iter().flat_map(|factored| factored.parts.iter().filter_map(|part| part.factor.as_ref().map(|(key, factor)| (*key, factor)))).collect();
         let mut reused = 0;
         let (stamps, segments, link_segments, triangles) = self.assemble(celsius);
@@ -183,9 +214,7 @@ impl Network {
                 reused += 1;
                 Some((key, factor.clone()))
             } else {
-                let matrix = SparseColMat::<usize, f64>::try_new_from_triplets(free.len(), free.len(), &entries).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
-                let factor = matrix.sp_cholesky(faer::Side::Lower).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
-                Some((matrix_key(free.len(), &entries), Arc::new(factor)))
+                Some((matrix_key(free.len(), &entries), Arc::new(shapes.factor(free.len(), &entries)?)))
             };
             parts.push(Part { root, nodes, free, held, supplies: supplied[&root].clone(), boundary, factor });
         }

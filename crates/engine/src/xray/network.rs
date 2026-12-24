@@ -25,7 +25,7 @@ mod pieces;
 mod solve;
 
 pub use pieces::{Piece, PieceKind};
-pub(super) use solve::Factored;
+pub(super) use solve::{Factored, Shapes};
 
 const DEFAULT_COPPER_MM: f64 = 0.035;
 const PAD_TOLERANCE_IU: i32 = 1000;
@@ -352,7 +352,7 @@ fn track_places(board: &Board, patches: &[Patch]) -> Vec<TrackAt> {
 pub fn solve_dc(board: &Board, setup: &Setup) -> Result<DcResult, XrayError> {
     let celsius = setup.copper.temperature_c;
     let stop = Stop::default();
-    Network::build(board, setup, &stop, None)?.solve(&|_, _, _| celsius, &stop)
+    Network::build(board, setup, &stop, None)?.solve(&|_, _, _| celsius, &stop, &mut Shapes::default())
 }
 
 impl Network {
@@ -536,8 +536,8 @@ impl Network {
     Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, lines, zoned, mesh_seconds, join_seconds: started.elapsed().as_secs_f64(), reused_meshes })
     }
 
-    pub(super) fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop) -> Result<DcResult, XrayError> {
-        let factored = self.factor(celsius, stop, None)?;
+    pub(super) fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop, shapes: &mut Shapes) -> Result<DcResult, XrayError> {
+        let factored = self.factor(celsius, stop, None, shapes)?;
         self.result(&factored, celsius)
     }
 
