@@ -68,6 +68,7 @@ struct Slots {
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
+    saved: Mutex<Option<Arc<saved::Kept>>>,
 }
 
 #[derive(Debug, Default)]

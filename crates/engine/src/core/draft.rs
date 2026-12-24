@@ -272,6 +272,7 @@ impl Engine {
         let mut filled = Board::clone(board);
         crate::pcb::zone_fill::set_fill_memo_enabled(true);
         let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, path, project, &targets, progress, rules.text, &rules.name);
+        board.zone_triangulations.set_fill_memo(filled.zone_triangulations.fill_memo());
         if progress.is_cancelled() {
             return Err(refused(CommandError::Interrupted));
         }
