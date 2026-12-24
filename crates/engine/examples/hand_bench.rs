@@ -5,10 +5,12 @@ use std::time::Instant;
 
 use kelvin_engine::core::{Call, Engine};
 use kelvin_engine::geom::V2;
+use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::pad::PadAttrib;
 use kelvin_engine::pcb::track::BoardTrack;
+use kelvin_engine::router::pns_kicad_iface::PreviewShape;
 use kelvin_engine::router::{pns_counters, time_limit};
 use serde_json::{Value, json};
 
@@ -22,9 +24,11 @@ struct Options {
     step: f64,
     radius: f64,
     pads: usize,
+    strands: usize,
     repeat: usize,
     push_parts: bool,
     save: Option<PathBuf>,
+    draw: Option<PathBuf>,
     digest: bool,
     worst: usize,
 }
@@ -242,8 +246,118 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
     Ok(())
 }
 
+fn draw(engine: &Engine, layer: i32, name: &str, options: &Options) {
+    let Some(dir) = &options.draw else { return };
+    let preview = engine.route_preview().unwrap_or_default();
+    let points = |shape: &PreviewShape| match shape {
+        PreviewShape::Chain { points, .. } => points.clone(),
+        PreviewShape::Via { center, .. } => vec![*center],
+        PreviewShape::Solid { outlines } => outlines.concat(),
+    };
+    let all: Vec<V2> = preview.items.iter().flat_map(|item| points(&item.shape)).collect();
+    let span = |of: fn(&V2) -> i32| (all.iter().map(of).min().unwrap_or(0) - 2_000_000, all.iter().map(of).max().unwrap_or(0) + 2_000_000);
+    let ((left, right), (top, bottom)) = (span(|p| p.x), span(|p| p.y));
+    let mut svg = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='{left} {top} {} {}' width='1400'><rect x='{left}' y='{top}' width='100%' height='100%' fill='#fff'/>", right - left, bottom - top);
+    let chain = |points: &[V2], width: i32, color: &str| {
+        let path: Vec<String> = points.iter().map(|p| format!("{},{}", p.x, p.y)).collect();
+        format!("<polyline points='{}' fill='none' stroke='{color}' stroke-width='{width}' stroke-linecap='round' stroke-linejoin='round'/>", path.join(" "))
+    };
+    let board = engine.design().pcb();
+    for track in &board.tracks {
+        match track {
+            BoardTrack::Track(track) if !preview.hidden.contains(&track.uuid) => {
+                svg += &chain(&[track.start, track.end], track.width, if track.layer.0 == layer { "#b9c4d0" } else { "#eef0f3" });
+            }
+            BoardTrack::Via(via) if !preview.hidden.contains(&via.uuid) => svg += &format!("<circle cx='{}' cy='{}' r='300000' fill='#9aa6b2'/>", via.pos.x, via.pos.y),
+            _ => {}
+        }
+    }
+    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.padstack.layer_set.contains(PcbLayerId(layer))) {
+        let size = pad.padstack.copper_layer(PcbLayerId(0)).shape.size;
+        svg += &format!("<rect x='{}' y='{}' width='{}' height='{}' fill='#caa26a' transform='rotate({} {} {})'/>", pad.pos.x - size.x / 2, pad.pos.y - size.y / 2, size.x, size.y, -pad.padstack.orientation.degrees(), pad.pos.x, pad.pos.y);
+    }
+    for item in &preview.items {
+        match &item.shape {
+            PreviewShape::Chain { points, width } => svg += &chain(points, *width, if item.layer.0 != layer { "#2f6fde" } else { "#d2452f" }),
+            PreviewShape::Via { center, diameter, .. } => svg += &format!("<circle cx='{}' cy='{}' r='{}' fill='#333'/>", center.x, center.y, diameter / 2),
+            PreviewShape::Solid { outlines } => {
+                for outline in outlines {
+                    svg += &chain(outline, 30_000, "#7a4");
+                }
+            }
+        }
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(dir.join(format!("{name}.svg")), svg + "</svg>");
+}
+
+struct Bundle {
+    nets: Vec<i32>,
+    from: Vec<(Kiid, V2)>,
+    to: V2,
+}
+
+fn bundles(board: &Board, strands: usize) -> Vec<Bundle> {
+    let mut ends: BTreeMap<i32, Vec<(usize, &kelvin_engine::pcb::pad::Pad)>> = BTreeMap::new();
+    for (index, footprint) in board.footprints.iter().enumerate() {
+        footprint.pads.iter().filter(|pad| pad.net > 0).for_each(|pad| ends.entry(pad.net).or_default().push((index, pad)));
+    }
+    let mut between: BTreeMap<(usize, usize), Vec<(i32, Kiid, V2, V2)>> = BTreeMap::new();
+    for (net, pads) in ends {
+        let [(a, from), (b, to)] = pads[..] else { continue };
+        if a != b && [from, to].iter().all(|pad| pad.padstack.layer_set.contains(PcbLayerId(0))) {
+            between.entry((a, b)).or_default().push((net, from.uuid, from.pos, to.pos));
+        }
+    }
+    let middle = |points: Vec<V2>| V2::new((points.iter().map(|p| i64::from(p.x)).sum::<i64>() / points.len() as i64) as i32, (points.iter().map(|p| i64::from(p.y)).sum::<i64>() / points.len() as i64) as i32);
+    let mut found: Vec<Bundle> = between
+        .into_values()
+        .flat_map(|mut nets| {
+            nets.sort_by_key(|(_, _, from, _)| (from.x + from.y, from.x));
+            nets.chunks_exact(strands).map(|nets| Bundle { nets: nets.iter().map(|net| net.0).collect(), from: nets.iter().map(|net| (net.1, net.2)).collect(), to: middle(nets.iter().map(|net| net.3).collect()) }).collect::<Vec<_>>()
+        })
+        .collect();
+    found.sort_by_key(|bundle| bundle.nets.clone());
+    found
+}
+
+fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
+    let bundles: Vec<Bundle> = bundles(engine.design().pcb(), options.strands).into_iter().take(options.paths).collect();
+    for bundle in &bundles {
+        let tracks = engine.design().pcb().tracks.iter().filter(|track| match track {
+            BoardTrack::Track(track) => bundle.nets.contains(&track.net),
+            BoardTrack::Via(via) => bundle.nets.contains(&via.net),
+        });
+        let ids: Vec<String> = tracks.map(|track| track.uuid().to_string()).collect();
+        if !ids.is_empty() {
+            engine.apply_batch(&[Call { command: "item.delete".into(), args: json!({ "ids": ids }) }]).map_err(|e| format!("delete: {}", e.error))?;
+        }
+        let items: Vec<String> = bundle.from.iter().map(|(id, _)| id.to_string()).collect();
+        let start = bundle.from[bundle.from.len() / 2].1;
+        if !replay.step(engine, "route.start_ribbon", json!({ "at": at(start), "items": items, "mode": options.mode }), String::new) {
+            continue;
+        }
+        let mut walked = 0.0;
+        let (first, last) = (&bundle.nets[0], bundle.nets.len());
+        let path = hand_moves(start, bundle.to, options.step, &mut walked);
+        let shown_at = [path.len() / 4, path.len() / 2, path.len() * 3 / 4, path.len() - 1];
+        for (step, point) in path.into_iter().enumerate() {
+            replay.step(engine, "route.move", json!({ "at": at(point) }), || format!("net {first} and {last} step {step}"));
+            if shown_at.contains(&step) {
+                draw(engine, 0, &format!("ribbon-{first}-{step:04}"), options);
+            }
+        }
+        if replay.step(engine, "route.attempt_finish", json!({}), String::new) {
+            replay.step(engine, "route.cancel", json!({}), String::new);
+        } else {
+            replay.finished += 1;
+        }
+    }
+    Ok(())
+}
+
 fn parse(args: &[&str]) -> Result<Options, String> {
-    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, repeat: 3, push_parts: false, save: None, digest: false, worst: 5 };
+    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, strands: 8, repeat: 3, push_parts: false, save: None, draw: None, digest: false, worst: 5 };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = || iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{arg} needs a value"));
@@ -255,8 +369,10 @@ fn parse(args: &[&str]) -> Result<Options, String> {
             "--step" => options.step = value()?.parse::<f64>().map_err(|_| "--step is a length in mm")? * 1e6,
             "--radius" => options.radius = value()?.parse::<f64>().map_err(|_| "--radius is a length in mm")? * 1e6,
             "--pads" => options.pads = value()?.parse().map_err(|_| "--pads is a number")?,
+            "--strands" => options.strands = value()?.parse().map_err(|_| "--strands is a number")?,
             "--repeat" => options.repeat = value()?.parse().map_err(|_| "--repeat is a number")?,
             "--push-parts" => options.push_parts = true,
+            "--draw" => options.draw = Some(value()?.into()),
             "--save" => options.save = Some(value()?.into()),
             "--worst" => options.worst = value()?.parse().map_err(|_| "--worst is a number")?,
             "--digest" => options.digest = true,
@@ -277,6 +393,7 @@ fn bench(options: &Options) -> Result<Value, String> {
         let mut replay = Replay { digest: options.digest.then_some(0xcbf2_9ce4_8422_2325), moves: Vec::new(), refused: 0, blocked: BTreeMap::new(), finished: 0 };
         match options.gesture.as_str() {
             "trace" => trace(&mut engine, options, &mut replay)?,
+            "ribbon" => ribbon(&mut engine, options, &mut replay)?,
             "part" => part(&mut engine, options, &mut replay)?,
             other => return Err(format!("unknown gesture {other}")),
         }
@@ -311,7 +428,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--save FILE] [--digest] [--worst N]");
+            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part|ribbon] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--save FILE] [--draw DIR] [--digest] [--worst N]");
             ExitCode::FAILURE
         }
     }

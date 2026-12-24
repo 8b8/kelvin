@@ -12,6 +12,7 @@ use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
 use crate::project::layer_pairs::{LayerPair, LayerPairSettings};
 use crate::router::part_dragger::Blocked;
+use crate::router::ribbon::RibbonBlocked;
 use crate::router::pns_kicad_iface::{DiffPairSize, SizeChoice};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_via::ViaType;
@@ -348,6 +349,20 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         },
     },
     StepDef {
+        name: "route.start_ribbon",
+        title: "Start a ribbon of traces",
+        description: "Starts one trace for each net of the pads and vias `items` and of the `nets`, from the end nearest `at`. All follow route.move side by side in an order that keeps them from crossing, and turn together. route.fix fixes the ribbon at a point, route.place_via and route.switch_layer drop one via for each trace, and route.attempt_finish fans the ribbon out onto the pads at the other ends. The whole ribbon is one transaction.",
+        args: &[
+            AT,
+            ArgDef::new("items", ArgKind::Ids, "The ids of the pads and vias to start from. For two pads of one net, the one nearest `at` counts."),
+            ArgDef::new("nets", ArgKind::Texts, "Net names. Each net starts from its pad nearest `at`."),
+            ArgDef::new("layer", ArgKind::Text, "The active copper layer, such as F.Cu.").default("\"F.Cu\""),
+            ArgDef::new("mode", ArgKind::Text, "How obstacles are handled: walkaround leads the ribbon around them, shove may move other tracks and vias.").default("\"walkaround\"").values(&["walkaround", "shove"]),
+        ],
+        kicad_actions: &[],
+        run: start_ribbon,
+    },
+    StepDef {
         name: "route.drag",
         title: "Drag tracks",
         description: "Starts dragging the track segments, arcs and vias `items`, or the footprints `items`, as the drag of a track or a footprint does: the router                       starts at the point of them nearest `at`. A footprint drag takes the pads of the footprint as solids, so the tracks on them follow; a drag of footprints takes no other item, and the free angle does not change it. With one footprint, the drag starts at `at`, or at the anchor of the footprint when `warp_cursor` is set. A locked first item is unlocked for the drag. The steps route.move, route.drag_fix and route.cancel                       take the drag on.",
@@ -390,6 +405,13 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         run: |tool, board, args| {
             tool.push_parts(args.bool("push_parts"));
             tool.move_to(point(args, "at")?);
+            if let Some(blocked) = tool.ribbon_blocked() {
+                return Ok(Some(match blocked {
+                    RibbonBlocked::NoRoom => "The ribbon has no room here.".to_string(),
+                    RibbonBlocked::WrongLayer => "The pads at the other end are on another layer.".to_string(),
+                    RibbonBlocked::Crossing { swapped } => format!("The pads at the other end are in another order: {swapped} traces would cross."),
+                }));
+            }
             Ok(tool.drag_blocked_by().map(|blocked| match blocked {
                 Blocked::ByPart(uuid) => {
                     let part = board.footprints.iter().find(|footprint| footprint.uuid == uuid);
@@ -704,6 +726,17 @@ fn start(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<Str
         tool.change_sizes(|choice| choice.use_custom_sizes(width, via_diameter, via_drill));
     }
     Ok(None)
+}
+
+fn start_ribbon(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<String>, CommandError> {
+    let at = point(args, "at")?;
+    let layer = copper_layer(board, args.text("layer"))?;
+    let missing = |name: &String| super::pcb_net_query::missing_net(board, "nets", name);
+    let nets = args.opt_texts("nets").unwrap_or_default().iter().map(|name| board.find_net_by_name(name).ok_or_else(|| missing(name))).collect::<Result<Vec<i32>, _>>()?;
+    no_route_in_progress(tool)?;
+    tool.set_mode(mode(args.text("mode")));
+    tool.set_active_layer(layer);
+    tool.start_ribbon(at, args.opt_ids("items").unwrap_or_default(), &nets).map(|()| None).map_err(refusal)
 }
 
 fn drag(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<String>, CommandError> {

@@ -38,6 +38,7 @@ mod field;
 mod meter;
 mod optimize;
 mod parts;
+mod ribbon;
 
 use events::{idle_layer_event, prepare_interactive, update_end_item, on_track_via_size_changed, switch_layer_on_via_placement, update_sizes_after_router_event, handle_layer_switch, blocking_item};
 

@@ -10,6 +10,7 @@ use crate::geom::V2;
 use crate::settings::layer_ids::EDGE_CUTS;
 
 use super::part_dragger::PartDragger;
+use super::ribbon::RibbonPlacer;
 use super::pns_algo_base::AlgoCtx;
 use super::pns_component_dragger::ComponentDragger;
 use super::pns_diff_pair::DpPrimitivePair;
@@ -297,6 +298,27 @@ impl<'r> Router<'r> {
         }
     }
 
+    pub fn start_ribbon(&mut self, mut ribbon: RibbonPlacer) -> bool {
+        self.failure_reason.clear();
+        if let Some(resolver) = self.iface.get_rule_resolver() {
+            resolver.clear_caches();
+        }
+        ribbon.update_sizes(&self.sizes);
+        if !ribbon.start(&mut algo_ctx!(self)) {
+            return false;
+        }
+        self.placer = Some(Placer::Ribbon(ribbon));
+        self.state = RouterState::RouteTrack;
+        true
+    }
+
+    pub fn finish_ribbon(&mut self) -> bool {
+        match &mut self.placer {
+            Some(Placer::Ribbon(ribbon)) => ribbon.finish(&mut algo_ctx!(self)),
+            _ => false,
+        }
+    }
+
     pub fn start_dragging_parts(&mut self, p: V2, dragger: PartDragger) -> bool {
         self.leader_segments.clear();
         self.failure_reason.clear();
@@ -572,6 +594,9 @@ impl<'r> Router<'r> {
     }
 
     pub fn finish(&mut self) -> bool {
+        if matches!(self.placer, Some(Placer::Ribbon(_))) {
+            return self.finish_ribbon();
+        }
         if self.state != RouterState::RouteTrack || !self.current_trace_is_line() {
             return false;
         }
@@ -714,7 +739,7 @@ impl<'r> Router<'r> {
     fn update_view(&mut self, node: NodeId, current: &ItemSet, dragging: bool) {
         let mut removed = Vec::new();
 
-        let checked = matches!(self.dragger, Some(DragAlgo::Part(_)));
+        let checked = matches!(self.dragger, Some(DragAlgo::Part(_))) || matches!(self.placer, Some(Placer::Ribbon(_)));
         if !checked && (self.mode == RouterMode::RouteSingle || self.mode == RouterMode::RouteDiffPair) {
             self.mark_violations(node, current, &mut removed);
         }

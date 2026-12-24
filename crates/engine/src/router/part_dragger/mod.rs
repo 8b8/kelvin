@@ -24,6 +24,10 @@ mod tether;
 pub use push::PartBody;
 
 const WAYS_TRIED: usize = 14;
+const VIA_PUSHES: usize = 4;
+const TIDIED_BESIDE: usize = 3;
+const WALK_STRETCH: f64 = 2.0;
+const WALK_ROOM: f64 = 4e6;
 const VIA_ESCAPES: [(i32, i32); 8] = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)];
 
 #[derive(Clone)]
@@ -56,8 +60,20 @@ struct Attempt {
     node: NodeId,
     moved: Vec<ItemId>,
     rigid: Vec<Line>,
-    lines: Vec<Line>,
     waiting: Vec<Line>,
+}
+
+impl Attempt {
+    fn wait_with(&mut self, world: &mut World<'_>, line: Line) {
+        hold_ends(world, self.node, &line, true);
+        self.waiting.push(line);
+    }
+}
+
+fn hold_ends(world: &mut World<'_>, node: NodeId, line: &Line, hold: bool) {
+    for end in [line.cpoint(0), line.clast_point()] {
+        world.lock_joint(node, end, &ItemRef::from(line), hold);
+    }
 }
 
 pub struct PartDragger {
@@ -256,7 +272,7 @@ impl PartDragger {
     fn place(&self, ctx: &mut AlgoCtx<'_, '_>, top: NodeId, offsets: &[V2]) -> Result<(NodeId, ItemSet), Blocked> {
         let world = &mut *ctx.world;
         let moved = self.ride(world, top, offsets);
-        let mut attempt = Attempt { node: top, moved, rigid: Vec::new(), lines: Vec::new(), waiting: Vec::new() };
+        let mut attempt = Attempt { node: top, moved, rigid: Vec::new(), waiting: Vec::new() };
         let shift = |tether: &Tether| tether.ends.map(|end| end.map(|body| offsets[body]).filter(|offset| *offset != V2::ZERO));
         let moving = || self.tethers.iter().map(|tether| (tether, shift(tether))).filter(|(_, shift)| shift.iter().any(Option::is_some));
         for (tether, _) in moving() {
@@ -273,88 +289,104 @@ impl PartDragger {
             }
             match self.reroute(world, top, tether, shift) {
                 Ok(line) if line.segment_count() == 0 => {}
-                Ok(mut line) => {
-                    world.add_line(top, &mut line, false);
-                    attempt.lines.push(line);
-                }
-                Err(line) => attempt.waiting.push(line),
+                Ok(mut line) => world.add_line(top, &mut line, false),
+                Err(line) => attempt.wait_with(world, line),
             }
         }
 
-        let mut vias = Vec::new();
-        self.gather_pressed(world, &mut attempt, &mut vias)?;
-        let node = self.make_way(ctx, &attempt, &vias)?;
+        let pressed = self.pressed(world, &attempt)?;
+        self.push_vias(ctx, &mut attempt, pressed)?;
+        self.lift_traces(ctx.world, &mut attempt)?;
+        self.make_way(ctx, &mut attempt, top)?;
         let mut moved = ItemSet::new();
         attempt.moved.iter().for_each(|id| moved.add(*id));
-        Ok((node, moved))
+        Ok((attempt.node, moved))
     }
 
-    fn gather_pressed(&self, world: &mut World<'_>, attempt: &mut Attempt, vias: &mut Vec<(ViaHandle, V2)>) -> Result<(), Blocked> {
+    fn pressed(&self, world: &World<'_>, attempt: &Attempt) -> Result<BTreeSet<ItemId>, Blocked> {
         let mut pressed = BTreeSet::new();
         let solids = attempt.moved.iter().map(|id| world.item(*id));
         for item in solids.chain(attempt.rigid.iter().map(ItemRef::from)) {
             for hit in self.collisions(world, attempt.node, item).iter().filter_map(|obstacle| obstacle.item.stored()) {
-                pressed.insert(if world.item(hit).of_kind(HOLE_T) { ItemId(hit.0 - 1) } else { hit });
+                let hit = if world.item(hit).of_kind(HOLE_T) { ItemId(hit.0 - 1) } else { hit };
+                let item = world.item(hit);
+                let fixed = item.base().marker & MK_LOCKED != 0 || !item.of_kind(SEGMENT_T | ARC_T | VIA_T);
+                if fixed || attempt.moved.contains(&hit) {
+                    let owner = item.parent().map(|parent| Blocked::ByPart(parent.uuid));
+                    return Err(owner.unwrap_or(Blocked::ByCopper(item.board_item().map(|on_board| on_board.uuid))));
+                }
+                pressed.insert(hit);
             }
         }
-        let mut lifted = BTreeSet::new();
+        Ok(pressed)
+    }
+
+    fn push_vias(&self, ctx: &mut AlgoCtx<'_, '_>, attempt: &mut Attempt, pressed: BTreeSet<ItemId>) -> Result<(), Blocked> {
         for id in pressed {
-            if lifted.contains(&id) {
+            let Some(via) = ctx.world.item(id).as_via() else { continue };
+            let handle = ViaHandle::new(via.pos, via.base.layers, via.base.net);
+            if ctx.world.find_via_by_handle(attempt.node, &handle) != Some(id) {
                 continue;
             }
-            let item = world.item(id);
-            let owner = item.parent().map(|parent| Blocked::ByPart(parent.uuid));
-            let stuck = Err(owner.unwrap_or(Blocked::ByCopper(item.board_item().map(|on_board| on_board.uuid))));
-            if attempt.moved.contains(&id) || item.base().marker & MK_LOCKED != 0 {
-                return stuck;
-            }
-            if let Some(via) = item.as_via() {
-                let handle = ViaHandle::new(via.pos, via.base.layers, via.base.net);
-                let Some(to) = self.via_escape(world, attempt.node, via) else { return stuck };
-                vias.push((handle, to));
-            } else if item.of_kind(SEGMENT_T | ARC_T) {
-                let line = world.assemble_line(attempt.node, id);
-                if line.has_locked_segments(world) {
-                    return stuck;
-                }
-                attempt.lines.retain(|own| !own.links().iter().any(|link| line.contains_link(*link)));
-                lifted.extend(line.links().iter().copied());
-                world.remove_line(attempt.node, &mut line.clone());
-                let mut head = line;
-                head.clear_links();
-                attempt.waiting.push(head);
-            } else {
-                return stuck;
-            }
+            let pushed = self.via_escapes(ctx.world, attempt.node, via).into_iter().find_map(|to| {
+                let mut shove = Shove::new(attempt.node);
+                shove.add_heads_via(handle, to, SHP_SHOVE);
+                (shove.run(ctx) == ShoveStatus::Ok).then(|| shove.current_node())
+            });
+            attempt.node = pushed.ok_or(Blocked::NoRoom)?;
         }
         Ok(())
     }
 
-    fn via_escape(&self, world: &World<'_>, node: NodeId, via: &super::pns_via::Via) -> Option<V2> {
-        let step = via.diameter(via.base.layers.start()) / 4;
-        (1..=16).flat_map(|ring| VIA_ESCAPES.map(|(x, y)| V2::new(x * ring * step, y * ring * step))).find_map(|offset| {
-            let mut moved = via.clone_item();
-            moved.set_pos(via.pos + offset);
-            world.check_colliding(node, ItemRef::from(&moved), SOLID_T).is_none().then_some(moved.pos)
-        })
-    }
-
-    fn make_way(&self, ctx: &mut AlgoCtx<'_, '_>, attempt: &Attempt, vias: &[(ViaHandle, V2)]) -> Result<NodeId, Blocked> {
-        let mut node = attempt.node;
-        for (via, to) in vias {
-            let mut shove = Shove::new(node);
-            shove.add_heads_via(*via, *to, SHP_SHOVE);
-            if shove.run(ctx) != ShoveStatus::Ok {
+    fn lift_traces(&self, world: &mut World<'_>, attempt: &mut Attempt) -> Result<(), Blocked> {
+        let mut lifted = BTreeSet::new();
+        for id in self.pressed(world, attempt)? {
+            if world.item(id).of_kind(VIA_T) {
                 return Err(Blocked::NoRoom);
             }
-            node = shove.current_node();
+            if lifted.contains(&id) {
+                continue;
+            }
+            let mut line = world.assemble_line(attempt.node, id);
+            if line.has_locked_segments(world) {
+                return Err(Blocked::ByCopper(None));
+            }
+            lifted.extend(line.links().iter().copied());
+            world.remove_line(attempt.node, &mut line);
+            line.clear_links();
+            attempt.wait_with(world, line);
         }
-        let mut waiting = attempt.waiting.clone();
+        Ok(())
+    }
+
+    fn via_escapes(&self, world: &World<'_>, node: NodeId, via: &super::pns_via::Via) -> Vec<V2> {
+        let step = via.diameter(via.base.layers.start()) / 4;
+        let around = (1..=16).flat_map(|ring| VIA_ESCAPES.map(|(x, y)| V2::new(x * ring * step, y * ring * step)));
+        let mut pushing = Vec::new();
+        for offset in around {
+            let mut moved = via.clone_item();
+            moved.set_pos(via.pos + offset);
+            if world.check_colliding(node, ItemRef::from(&moved), SOLID_T).is_some() {
+                continue;
+            }
+            if world.check_colliding(node, ItemRef::from(&moved), ANY_T).is_none() {
+                pushing.insert(0, moved.pos);
+                break;
+            }
+            pushing.push(moved.pos);
+        }
+        pushing.truncate(VIA_PUSHES);
+        pushing
+    }
+
+    fn make_way(&self, ctx: &mut AlgoCtx<'_, '_>, attempt: &mut Attempt, top: NodeId) -> Result<(), Blocked> {
+        let mut waiting = std::mem::take(&mut attempt.waiting);
         while !waiting.is_empty() {
             let before = waiting.len();
-            waiting.retain(|line| match self.fit(ctx, node, line) {
+            waiting.retain(|line| match self.fit(ctx, attempt.node, line) {
                 Some(settled) => {
-                    node = settled;
+                    attempt.node = settled;
+                    hold_ends(ctx.world, settled, line, false);
                     false
                 }
                 None => true,
@@ -363,13 +395,13 @@ impl PartDragger {
                 return Err(Blocked::NoRoom);
             }
         }
-        if node != attempt.node {
-            let (_, added) = ctx.world.get_updated_items(node);
-            if added.iter().any(|id| !self.collisions(ctx.world, node, ctx.world.item(*id)).is_empty()) {
+        if attempt.node != top {
+            let (_, added) = ctx.world.get_updated_items(attempt.node);
+            if added.iter().any(|id| !self.collisions(ctx.world, attempt.node, ctx.world.item(*id)).is_empty()) {
                 return Err(Blocked::NoRoom);
             }
         }
-        Ok(node)
+        Ok(())
     }
 
     fn fit(&self, ctx: &mut AlgoCtx<'_, '_>, node: NodeId, line: &Line) -> Option<NodeId> {
@@ -388,6 +420,7 @@ impl PartDragger {
             let mut walkaround = Walkaround::new(node, ctx.settings);
             walkaround.set_allowed_policies(policies);
             walkaround.set_solids_only(solids_only);
+            walkaround.set_length_limit(true, WALK_STRETCH + WALK_ROOM / (line.line.length() as f64).max(1.0));
             let result = walkaround.route(ctx.world, ctx.settings, line);
             let done = policies.iter().map(|policy| *policy as usize).filter(|policy| result.status[*policy] == WalkaroundStatus::Done);
             done.map(|policy| result.lines[policy].clone()).min_by_key(|line| line.line.length())
@@ -396,7 +429,7 @@ impl PartDragger {
 
     fn walk(&self, ctx: &mut AlgoCtx<'_, '_>, node: NodeId, line: &Line) -> Option<NodeId> {
         let walked = self.walked(ctx, node, line, false)?;
-        self.lay(ctx, node, walked).then_some(node)
+        self.lay(ctx, node, line, walked).then_some(node)
     }
 
     fn shove(&self, ctx: &mut AlgoCtx<'_, '_>, node: NodeId, line: &Line) -> Option<NodeId> {
@@ -408,18 +441,34 @@ impl PartDragger {
         }
         let settled = shove.current_node();
         let head = if shove.heads_modified(0) { shove.get_modified_head(0) } else { head };
-        for end in [head.cpoint(0), head.clast_point()] {
-            ctx.world.lock_joint(settled, end, &ItemRef::from(&head), false);
-        }
-        self.lay(ctx, settled, head).then_some(settled)
+        self.lay(ctx, settled, line, head).then_some(settled)
     }
 
-    fn lay(&self, ctx: &mut AlgoCtx<'_, '_>, node: NodeId, mut line: Line) -> bool {
+    fn tidied(&self, ctx: &AlgoCtx<'_, '_>, node: NodeId, before: &Line, line: &Line) -> Line {
+        let (old, new) = (before.line.cpoints(), line.line.cpoints());
+        let kept = old.iter().zip(new).take_while(|(old, new)| old == new).count();
+        let kept_after = old.iter().rev().zip(new.iter().rev()).take_while(|(old, new)| old == new).count();
+        let from = kept.saturating_sub(TIDIED_BESIDE) as i32;
+        let to = (new.len() + TIDIED_BESIDE).saturating_sub(kept_after).min(new.len() - 1) as i32;
+        let mut tidy = line.clone();
+        if to - from < 2 || line.arc_count() > 0 {
+            return tidy;
+        }
+        tidy.set_shape(line.line.slice(from, to));
+        Optimizer::optimize_line(&mut tidy, MERGE_SEGMENTS | KEEP_TOPOLOGY, ctx.world, node, ctx.settings.get_corner_mode(), V2::ZERO);
+        let mut chain = line.line.slice(0, from);
+        chain.append_chain(&tidy.line);
+        chain.append_chain(&line.line.slice(to, -1));
+        chain.simplify2(true);
+        tidy.set_shape(chain);
+        tidy.clear_links();
+        tidy
+    }
+
+    fn lay(&self, ctx: &mut AlgoCtx<'_, '_>, node: NodeId, before: &Line, mut line: Line) -> bool {
         line.clear_links();
         line.remove_via();
-        let mut tidy = line.clone();
-        Optimizer::optimize_line(&mut tidy, MERGE_SEGMENTS | KEEP_TOPOLOGY, ctx.world, node, ctx.settings.get_corner_mode(), V2::ZERO);
-        tidy.clear_links();
+        let tidy = self.tidied(ctx, node, before, &line);
         let Some(mut laid) = [tidy, line].into_iter().find(|line| self.free(ctx.world, node, line, ANY_T)) else { return false };
         ctx.world.add_line(node, &mut laid, false);
         true
