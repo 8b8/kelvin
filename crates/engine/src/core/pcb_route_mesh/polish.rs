@@ -27,7 +27,7 @@ impl Mesh<'_> {
     fn score(&self, net: &Net, paths: &[Path]) -> Score {
         let vias = paths.iter().map(|path| path.vias(self.lattice).count()).sum();
         let length = paths.iter().map(|path| path.length(self.lattice)).sum();
-        (Web::of(net, self.lattice, paths).parts().len(), vias, length)
+        (Web::of(net, self.lattice, paths).open(), vias, length)
     }
 
     pub(super) fn vias(&self) -> usize {

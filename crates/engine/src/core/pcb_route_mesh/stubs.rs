@@ -10,7 +10,7 @@ use crate::router::router_tool::{FieldProbe, RouterTool};
 
 use super::super::job::Job;
 use super::super::pcb_route_auto::{PAD_ERROR, layers_of};
-use super::couples::Tips;
+use super::couples::Tip;
 use super::halo::Piece;
 use super::lattice::Lattice;
 use super::search::STEP;
@@ -34,6 +34,10 @@ pub(super) struct Stub {
 }
 
 impl Stub {
+    pub(super) fn tip(&self) -> Option<V2> {
+        matches!(self.item, ItemRef::Track(_)).then_some(self.points[0])
+    }
+
     pub(super) fn pieces(&self, lattice: &Lattice) -> impl Iterator<Item = Piece> + '_ {
         let spots: Vec<(f64, f64)> = self.points.iter().map(|&at| lattice.exact(at)).collect();
         (1..spots.len()).map(move |end| Piece::Track { layer: self.layer, a: spots[end - 1], b: spots[end], thin: self.thin })
@@ -43,7 +47,7 @@ impl Stub {
 pub(super) struct Surveyor<'a> {
     pub(super) lattice: &'a Lattice,
     pub(super) board: &'a Board,
-    pub(super) tips: BTreeMap<i32, Tips>,
+    pub(super) tips: BTreeMap<i32, Vec<Tip>>,
     pub(super) job: &'a Job,
 }
 
@@ -59,13 +63,9 @@ impl Surveyor<'_> {
     pub(super) fn stubs(&self, tool: &mut RouterTool, net: i32, style: &Style, walls: &Walls) -> Vec<Stub> {
         let board = self.board;
         let mut stubs = Vec::new();
-        let tips = self.tips.get(&net);
         for (footprint, part) in board.footprints.iter().enumerate() {
             for (index, pad) in part.pads.iter().enumerate().filter(|(_, pad)| pad.net == net && pad.hit_test(pad.pos, 0, PAD_ERROR)) {
                 let item = ItemRef::Pad { footprint: footprint as u32, pad: index as u32 };
-                if tips.is_some_and(|tips| tips.pads.contains(&item)) {
-                    continue;
-                }
                 let turn = pad.padstack.orientation.as_radians();
                 let (sin, cos) = turn.sin_cos();
                 let length = pad.bounding_radius(PAD_ERROR) + BEYOND;
@@ -78,7 +78,7 @@ impl Surveyor<'_> {
                 }
             }
         }
-        for tip in tips.into_iter().flat_map(|tips| &tips.ends) {
+        for tip in self.tips.get(&net).into_iter().flatten() {
             let Some(layer) = self.lattice.layer_index(tip.layer) else { continue };
             let ahead = f64::from(tip.at.y - tip.back.y).atan2(f64::from(tip.at.x - tip.back.x));
             let rays = TIP_TURNS.map(|turn| {

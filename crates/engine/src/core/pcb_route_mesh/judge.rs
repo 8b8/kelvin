@@ -91,7 +91,7 @@ impl<'a> Judge<'a> {
         judge
     }
 
-    fn with_copper(&self, laid: &[Laid]) -> Board {
+    pub(super) fn with_copper(&self, laid: &[Laid]) -> Board {
         let mut board = self.base.clone();
         laid.iter().for_each(|laid| apply_to_board(&mut board, &laid.changes));
         board
@@ -139,6 +139,10 @@ impl<'a> Judge<'a> {
             let every = mesh.lattice.layers.len();
             let layers = index.map_or(0..every + 1, |index| index..index + 1);
             let at = mesh.lattice.nearest(violation.position);
+            let ends_open = violation.code == DrcCode::DanglingTrack && self.base.tracks.iter().any(|item| self.couple_of.contains_key(&item.uuid()) && violation.items.contains(&item.uuid()) && mesh.is_open(item.net()));
+            if ends_open {
+                continue;
+            }
             if let Some(&own) = violation.items.iter().filter_map(|id| owner.get(id)).max() {
                 verdict.bad.insert(own);
                 verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
