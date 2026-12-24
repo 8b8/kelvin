@@ -42,13 +42,13 @@ The four of vme that stay open cannot meet the length rule of their nets. KiCad 
 
 `mesh` keeps a pair as fixed copper. An open end of a pair must be joined at that end (`stubs.rs`, `web.rs`). When a net stays open, `ways.rs` searches its cheapest way on the board without pairs, where the ground of a pair costs a toll, and `hunt.rs` drops only the pairs that this way crosses. It keeps the finished copper (`warm.rs`) and plans the dropped pairs again on the finished board. "Beside" is the share of the length of the pairs that runs next to the mate; the human's share is in brackets.
 
-| Board | Open | Beside | Limit | Build |
+| Board | Open | Beside | Time or limit | Build |
 | --- | --- | --- | --- | --- |
 | cm5 | 0 | 0.85 (0.89) | 300 s | before the merge of core 4ccd6a658e |
-| cm5 | 0 | 0.57 (0.89) | 300 s | 78493ce998 |
-| Tiny Tapeout | 0 | 0.90 (0.90) | 300 s | 29742f79e1 |
-| onair | 0 | 0.78 (0.78) | 300 s | 78493ce998 |
-| RoyalBlue | 0 | 0.69 | 300 s | 78493ce998 |
+| cm5 | 0 | 0.73 (0.89) | 52 s | 7649de492c |
+| Tiny Tapeout | 0 | 0.90 (0.90) | 41 s | 7649de492c |
+| onair | 0 | 0.78 (0.78) | 58 s | 7649de492c |
+| RoyalBlue | 0 | 0.69 | 15 s | 7649de492c |
 | qa6039 | 0 | 0.81 (0.76) | 300 s | before the merge |
 | pcb-designs | 0 | 0.77 (0.80) | 300 s | before the merge |
 | openairscope | 0 | 0.76 (0.85) | 300 s | 29742f79e1 |
@@ -56,7 +56,7 @@ The four of vme that stay open cannot meet the length rule of their nets. KiCad 
 | thor | 6 | 0.83 (0.91) | 1,200 s | before the merge |
 | vme | about 420 | 0.83 | 1,200 s | before the merge |
 
-The two rows at 78493ce998 for cm5 and onair also held an experiment in `nets.rs` that is not in the commit.
+The run of sisu also held an experiment in `nets.rs` that is not in the commit. cm5 drops more pairs since the merge; the cause is open.
 
 ### Equal lengths
 
