@@ -1,3 +1,4 @@
+import { program } from '../webgl';
 import { FRAG, VERT } from './shader';
 
 export type Manifest = {
@@ -118,7 +119,9 @@ export function setScrolling(on: boolean): void {
 }
 
 const later: (run: (deadline?: IdleDeadline) => void) => void =
-  'requestIdleCallback' in window ? (run) => requestIdleCallback(run, { timeout: 300 }) : (run) => setTimeout(() => run(), 16);
+  'requestIdleCallback' in window
+    ? (run) => requestIdleCallback(run, { timeout: 300 })
+    : (run) => setTimeout(() => run(), 16);
 
 function pump(deadline?: IdleDeadline): void {
   if (!uploads.length) {
@@ -155,7 +158,11 @@ class Gpu {
   directSlab: Slab | null = null;
 
   constructor() {
-    const gl = this.canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    const gl = this.canvas.getContext('webgl2', {
+      antialias: false,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
     if (!gl) throw new Error('webgl2');
     this.gl = gl;
     this.canvas.addEventListener('webglcontextlost', (e) => {
@@ -166,25 +173,14 @@ class Gpu {
     this.canvas.addEventListener('webglcontextrestored', () => {
       this.setup();
       this.alive = true;
-      for (const slab of slabs) if (!slab.parked) void slab.load();
+      for (const slab of slabs) if (!slab.parked) void slab.load().then(() => slab.invalidateFull());
     });
     this.setup();
   }
 
   private setup(): void {
     const gl = this.gl;
-    const sh = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-      return s;
-    };
-    const prog = gl.createProgram()!;
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link');
+    const prog = program(gl, VERT, FRAG);
     gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -201,7 +197,17 @@ class Gpu {
     gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, noise);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, buildNoiseTexture());
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      NOISE_SIZE,
+      NOISE_SIZE,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      buildNoiseTexture(),
+    );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -323,7 +329,10 @@ export class Slab {
     return this.fullDrawn;
   }
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly name: string) {
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    readonly name: string,
+  ) {
     this.gpu = shared();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d');
@@ -346,7 +355,8 @@ export class Slab {
     const parent = this.canvas.parentElement;
     if (!parent || this.gpu.directSlab === this) return;
     this.gpu.directSlab = this;
-    this.gpu.canvas.className = 'slab';
+    this.gpu.canvas.className = 'slab is-lit';
+    this.gpu.canvas.setAttribute('aria-hidden', 'true');
     parent.append(this.gpu.canvas);
   }
 
@@ -364,6 +374,7 @@ export class Slab {
   }
 
   invalidateFull(): void {
+    this.canvas.dispatchEvent(new Event('invalidate'));
     this.fullDrawn = false;
     this.dirty = true;
   }
@@ -496,9 +507,11 @@ export class Slab {
     if (r.width === 0) return;
     const inside = on && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
     if (!inside && this.ptrTarget[2] === 0 && this.ptr[2] <= 0.005) return;
-    const c = this.crop(r.width, r.height);
-    this.ptrTarget[0] = ((clientX - r.left) / r.width) * c[0] + c[2];
-    this.ptrTarget[1] = ((clientY - r.top) / r.height) * c[1] + c[3];
+    if (inside) {
+      const c = this.crop(r.width, r.height);
+      this.ptrTarget[0] = ((clientX - r.left) / r.width) * c[0] + c[2];
+      this.ptrTarget[1] = ((clientY - r.top) / r.height) * c[1] + c[3];
+    }
     this.ptrTarget[2] = inside ? 1 : 0;
     this.movedAt = performance.now();
   }
@@ -569,8 +582,12 @@ export class Slab {
       cv.height = ph;
       this.fullDrawn = false;
     }
-    for (let i = 0; i < 3; i++) this.ptr[i] += (this.ptrTarget[i] - this.ptr[i]) * (i === 2 ? 0.08 : 0.25);
-    if (this.ptrTarget[2] === 0 && this.ptr[2] < 0.005) this.ptr[2] = 0;
+    const dt = Math.max(0, Math.min(0.05, clock - this.drawnAt));
+    const settled = performance.now() - this.movedAt > 430;
+    for (let i = 0; i < 3; i++) {
+      const blend = settled ? 1 : 1 - Math.exp(-dt * (i === 2 ? 12 : 18));
+      this.ptr[i] += (this.ptrTarget[i] - this.ptr[i]) * blend;
+    }
 
     const c = this.crop(cw, ch);
     const m = this.manifest;
@@ -617,7 +634,7 @@ export class Slab {
     gl.uniform3fv(loc.uPtr, this.ptr);
     gl.uniform4fv(loc.uRail, this.rail);
     gl.uniform4f(loc.uFlags, this.isTimedHot() ? 1 : 0, this.railHot ? 1 : 0, 0, lod);
-    this.flowClock += Math.min(0.05, Math.max(0, clock - this.drawnAt));
+    this.flowClock += dt;
     this.drawnAt = clock;
     gl.uniform1f(loc.uClock, this.flowClock);
     gl.uniform1f(loc.uPx, k * this.scale);
@@ -629,7 +646,17 @@ export class Slab {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (!direct) {
       if (this.scale < 1 && sw > 2 && sh > 2) {
-        this.ctx.drawImage(this.gpu.canvas, 0.5, this.gpu.canvas.height - sh + 0.5, sw - 1, sh - 1, 0, vy0, pw, slicePx);
+        this.ctx.drawImage(
+          this.gpu.canvas,
+          0.5,
+          this.gpu.canvas.height - sh + 0.5,
+          sw - 1,
+          sh - 1,
+          0,
+          vy0,
+          pw,
+          slicePx,
+        );
       } else {
         this.ctx.drawImage(this.gpu.canvas, 0, this.gpu.canvas.height - sh, sw, sh, 0, vy0, pw, slicePx);
       }

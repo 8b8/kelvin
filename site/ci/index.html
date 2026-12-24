@@ -10,24 +10,7 @@
   </head>
   <body>
     <main id="doc" class="doc">
-      <h1>Run KiCad DRC and Gerber export in GitHub&nbsp;Actions</h1>
-      <p class="doc-lead">
-        To run KiCad DRC and Gerber export in GitHub Actions, download Kelvin's Linux build in one step and call it with the same subcommands as <code>kicad-cli</code>. One job runs <code>kelvin pcb drc</code>, <code>kelvin sch erc</code> and <code>kelvin pcb fab</code> on every push, with <strong>no KiCad install</strong> and no Docker image.
-      </p>
-      <div class="doc-cta">
-        <a class="btn btn--primary" href="#workflow">Get the workflow</a>
-        <a class="btn btn--secondary" href="/speed/">CLI benchmarks</a>
-      </div>
-
-      <dl class="spec">
-        <div><dt>whole job on a clean board</dt><dd>25<small>s</small></dd></div>
-        <div><dt>DRC exit code on a violation</dt><dd>5</dd></div>
-        <div><dt>Linux download, checked against SHA256SUMS</dt><dd>106.6<small>MB</small></dd></div>
-        <div><dt>apt packages, KiCad or <code>KICAD_*</code> variables needed</dt><dd>None</dd></div>
-        <div><dt>runner image tested</dt><dd>ubuntu-24.04</dd></div>
-        <div><dt>JLCPCB, PCBWay and OSH Park presets</dt><dd>3</dd></div>
-      </dl>
-
+      <h1>Check every push.</h1>
       <h2 id="workflow">The workflow</h2>
       <p>Save this as <code>.github/workflows/kelvin.yml</code> and change the board paths. It ran as written on a hosted <code>ubuntu-24.04</code> runner on December 18, 2026, with KiCad's PIC programmer demo as the board. The test repository is <a href="https://github.com/hridaya423/kelvin-ci-check">kelvin-ci-check</a>.</p>
       <div class="term doc-hero" data-name="workflow" data-copy>
@@ -92,6 +75,18 @@
       <div class="note">
         <p><strong>Use 0.2.1 or later.</strong> In Kelvin 0.2.0, <code>kelvin pcb fab</code> stalled during zone refill with two threads or fewer, and a hosted runner has two CPUs. 0.2.1 fixes it: on two CPUs the fab step of this workflow finished in about 20 s. If you pin 0.2.0, set <code>RAYON_NUM_THREADS: 4</code> on the fab step.</p>
       </div>
+
+      <p class="doc-summary">
+        To run KiCad DRC and Gerber export in GitHub Actions, download Kelvin's Linux build in one step and call it with the same subcommands as <code>kicad-cli</code>. One job runs <code>kelvin pcb drc</code>, <code>kelvin sch erc</code> and <code>kelvin pcb fab</code> on every push, with <strong>no KiCad install</strong> and no Docker image.
+      </p>
+      <dl class="spec">
+        <div><dt>whole job on a clean board</dt><dd>25<small>s</small></dd></div>
+        <div><dt>DRC exit code on a violation</dt><dd>5</dd></div>
+        <div><dt>Linux download, checked against SHA256SUMS</dt><dd>106.6<small>MB</small></dd></div>
+        <div><dt>apt packages, KiCad or <code>KICAD_*</code> variables needed</dt><dd>None</dd></div>
+        <div><dt>runner image tested</dt><dd>ubuntu-24.04</dd></div>
+        <div><dt>JLCPCB, PCBWay and OSH Park presets</dt><dd>3</dd></div>
+      </dl>
 
       <h2 id="steps">What each step does</h2>
       <dl class="tools">

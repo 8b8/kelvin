@@ -1,26 +1,25 @@
 # Kelvin site: progress
 
-Kelvin runs at [trykelvin.app](https://trykelvin.app/). Vercel builds the site from the `site` directory on `main`.
+Kelvin runs at [trykelvin.app](https://trykelvin.app/). Cloudflare Pages project `trykelvin` uses direct uploads. A push to `main` runs the site checks. To publish an approved build, run `pnpm build` in `site`, then `pnpm dlx wrangler@4 pages deploy dist --project-name trykelvin --branch main` from the same directory so Wrangler includes `functions/`.
 
 ## Run
 
 - `pnpm install`, `pnpm dev` (or `pnpm build` and `pnpm preview`). `?nointro` skips the intro.
-- `pnpm bake` rebuilds the slab data in `public/slabs/` from `bake/scenes.py` (needs python3 with numpy, scipy, Pillow). `python3 bake/scenes.py NAME ...` bakes single slabs. Run it after changing a number in `src/content/copy.json` or `src/content/every.json`: the speed bars, memory squares, the 140 wells and the CLI race are baked from those files.
+- `pnpm bake` rebuilds the slab data in `public/slabs/` from `bake/scenes.py` (needs python3 with numpy, scipy, Pillow). `python3 bake/scenes.py NAME ...` bakes single slabs. The current home page uses the intro, intro-m, everything and download slabs. The interactive benchmark charts read their data directly.
 - `dev-slab.html?name=NAME&t=30&hold=1:0.4&done=1:9&pulse=1:1.5` shows one slab without the page (dev server only).
 
-## Page order
+## Homepage and guides, 24 December 2026
 
-intro, top (hero), speed, every (all 140 jobs), memory, views, palette, agents, loop, cli, files, everything (features), import, open (source), faq, download, install block, footer.
+The local revision runs through the copper intro, animated PCB layout, speed and memory, agent tasks, six views of a board, command palette, file compatibility, open source, FAQ and downloads. The manual and the four guides share search and navigation.
 
-## How it is built
-
-- `src/content/copy.json`: every string and number (written by Gemini Neon; `alts` holds alternatives for headings). `every.json`: the 140 scoreboard rows from `docs/speed/scoreboard.json`, closest first. `palette.json`: real commands and shortcuts from `crates/engine/src/action/table.rs` and `crates/app/src/shell/keymap.rs`, parts from the royalblue54L_feather demo.
-- `src/ui/`, `src/styles/`: DOM and CSS. Each section is a 16:9 stage (hero 1600x1280) laid out in design units of a 1600-wide board; under 900 px wide it becomes a single column. `faq` and the install block are normal flow without a canvas.
-- `bake/slab.py`: draws tracks, wells, pads and the wordmark and writes six maps per slab: copper mask, lit relief of the ceramic (height field, cast shadows, ambient occlusion, lip highlight), distance field, arrival time with group id, and the copper surface normal (x and y).
-- `src/slab/shader.ts`, `engine.ts`: one WebGL2 fragment shader. Ceramic comes from the baked relief; copper is lit live from its normal map against a procedural studio environment that shifts with scroll position and the pointer; molten copper adds emission, ripples and glow. Uniform arrays per group: `uDone` (cooling start), `uHold` (held heat), `uPulse` (a heat pulse that travels along arrival time).
-- `src/slab/index.ts`: GSAP timelines and ScrollTrigger per slab. A slab further than about three viewports away gives up its WebGL context (`park`) and restores it when it comes near, so at most a few contexts are live.
-- DOM to slab events: `kelvin:fire {slab:'palette', group}` sends a pulse down one palette track; `kelvin:hold {slab:'everything', group, on}` heats the lead of the selected feature. The slab code toggles `.step.is-on` in `loop` and writes `.cli-time` in `cli`.
-- The six gallery images and routing preview in `public/shots/` come from Kelvin 0.2.0 on macOS. Capture the PIC programmer demo with `kelvin-app --snap` at 1280 × 800 and scale 2. The Board image also appears in the hero.
+- `src/main.ts` assembles the sections. Most layout and motion live in `src/styles/home.css`, `stage.css`, `performance.css`, `views.css` and `copper.css`. The six views use a sticky stage with scroll progress from `src/ui/pin.ts`. With reduced motion, tabs switch views without pinning or a wipe.
+- `src/board/programmer.svg` uses the traces, pads, zones and footprints of Jean-Pierre Charras’s KiCad PIC programmer demo. The opening motion follows DATA-RB7. Open `/bake/board.html` in the dev server to regenerate the three matching board images for the gallery. Save the WebP files in `public/board/`.
+- `src/slab/index.ts` runs one shared WebGL2 renderer. The intro draws directly to the screen. The final frame supplies the copper for the logo handoff. The other two canvases start on approach and stop requesting frames when the surface settles. The shader uses baked geometry, timing and normals with live lighting, grain and heat. Without WebGL, the file diagram uses the copper mask. Names, extensions and links are ordinary HTML.
+- `src/content/every.json` holds all 140 rows of `docs/speed/scoreboard.json`. Two lack a complete comparison. The homepage and `/speed/` share formatting and measurements from `src/ui/jobs.ts`. Both views sort by descending gain. They calculate peak memory savings from the original byte counts. Use `node scripts/measured.mjs --check` to check the data.
+- `src/docs/guide.ts` and `src/docs/figures.ts` enhance the manual and guides. `docs-chrome.ts` supplies the page list, search index and shared navigation.
+- The hero keeps “PCB design, reimagined.” The tagline in `src/content/copy.json` reads “Route by hand or by prompt. Check the whole board in seconds.”
+- `src/ui/everything.ts` displays 14 import sources and a separate row for the five native KiCad extensions. The desktop and phone versions of the copper traces share one texture set. Each view has seven pins per side. If the list changes, update `everything()` in `bake/scenes.py` and the row count in `src/styles/copper.css` together. Run `python3 bake/scenes.py everything` to rebuild the artwork. The import table comes from `docs/manual/from-kicad-and-altium.md`.
+- Chrome and WebKit checks covered the homepage and import guide at widths from 320 to 1440 pixels, including rotation, reduced motion and the WebGL fallback. The notes below describe earlier versions.
 
 ## Seen in headless Chrome (1440x900 and 390x844) on 2026-12-07
 

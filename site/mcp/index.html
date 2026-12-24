@@ -10,38 +10,14 @@
   </head>
   <body>
     <main id="doc" class="doc">
-      <h1>Let Claude Code, Codex, or Cursor edit a KiCad&nbsp;10 PCB</h1>
-      <p class="doc-lead">
-        To let Claude Code edit a KiCad PCB, connect it to Kelvin's built-in MCP server. It reads and writes KiCad 10 files without KiCad installed. <strong>Four tools</strong> let Claude Code, Codex, or Cursor inspect a board, propose edits on live copper, run DRC, and render PNGs.
-      </p>
-      <div class="doc-cta">
-        <a class="btn btn--primary" href="/#download">Download Kelvin</a>
-        <a class="btn btn--secondary" href="#connect">Connect a client</a>
-      </div>
-
-      <dl class="spec">
-        <div><dt>MCP version, over stdio</dt><dd>2025-06-18</dd></div>
-        <div><dt>tools by default, 690 with <code>--full-tools</code></dt><dd>4</dd></div>
-        <div><dt>for the whole <code>tools/list</code></dt><dd>3,776<small>bytes</small></dd></div>
-        <div><dt>fewer tokens on 8 measured tasks</dt><dd>56.3%</dd></div>
-        <div><dt>local port for live attach</dt><dd>47913</dd></div>
-        <div><dt>KiCad install needed</dt><dd>None</dd></div>
-      </dl>
-
-      <figure class="shot doc-hero">
-        <div class="shot-frame">
-          <img src="/docs/review.webp" width="1440" height="706" alt="A proposal from Claude in Kelvin's board editor: set U1 to do not populate, with Reject and Accept buttons" fetchpriority="high" />
-        </div>
-        <figcaption>A proposal from Claude in live attach mode. The edit waits on the board, with its field changes and DRC state, until you press Accept or Reject. One undo takes it back.</figcaption>
-      </figure>
-
-      <h2 id="connect">Connect an MCP client</h2>
-      <p>The setup command registers Kelvin in Claude Code, Codex, Cursor, or Droid. Any other MCP client takes the JSON config.</p>
+      <h1>Connect your agent.</h1>
+      <h2 id="connect" class="sr-only">Connect an MCP client</h2>
+      <p class="doc-lead">Choose your client for setup instructions.</p>
       <div class="doc-tabs" data-label="MCP client">
         <section class="tab-panel" id="client-claude" data-tab="Claude Code">
           <h3 class="tab-h">Claude Code</h3>
           <div class="term" data-name="setup claude-code">
-            <div class="term-head"><span>Terminal</span></div>
+            <div class="term-head"><span>macOS terminal</span></div>
             <pre><code><span class="p">$ </span><span class="cmd">/Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install claude-code</span></code></pre>
           </div>
           <p>Run it once. To register by hand instead, use <code>claude mcp add --scope user kelvin -- /Applications/Kelvin.app/Contents/MacOS/kelvin mcp</code>.</p>
@@ -49,7 +25,7 @@
         <section class="tab-panel" id="client-codex" data-tab="Codex">
           <h3 class="tab-h">Codex</h3>
           <div class="term" data-name="setup codex">
-            <div class="term-head"><span>Terminal</span></div>
+            <div class="term-head"><span>macOS terminal</span></div>
             <pre><code><span class="p">$ </span><span class="cmd">/Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install codex</span></code></pre>
           </div>
           <p>Run it once to register Kelvin in Codex. For Droid, use <code>--install droid</code>.</p>
@@ -58,7 +34,7 @@
         <section class="tab-panel" id="client-cursor" data-tab="Cursor">
           <h3 class="tab-h">Cursor</h3>
           <div class="term" data-name="setup cursor">
-            <div class="term-head"><span>Terminal</span></div>
+            <div class="term-head"><span>macOS terminal</span></div>
             <pre><code><span class="p">$ </span><span class="cmd">/Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install cursor</span></code></pre>
           </div>
           <p>Run it once to register Kelvin in Cursor.</p>
@@ -92,6 +68,25 @@
           </tbody>
         </table>
       </div>
+
+      <p class="doc-summary">
+        To let Claude Code edit a KiCad PCB, connect it to Kelvin's built-in MCP server. It reads and writes KiCad 10 files without KiCad installed. <strong>Four tools</strong> let Claude Code, Codex, or Cursor inspect a board, propose edits on live copper, run DRC, and render PNGs.
+      </p>
+      <dl class="spec">
+        <div><dt>MCP version, over stdio</dt><dd>2025-06-18</dd></div>
+        <div><dt>tools by default, 690 with <code>--full-tools</code></dt><dd>4</dd></div>
+        <div><dt>for the whole <code>tools/list</code></dt><dd>3,776<small>bytes</small></dd></div>
+        <div><dt>fewer tokens on 8 measured tasks</dt><dd>56.3%</dd></div>
+        <div><dt>local port for live attach</dt><dd>47913</dd></div>
+        <div><dt>KiCad install needed</dt><dd>None</dd></div>
+      </dl>
+
+      <figure class="shot doc-hero">
+        <div class="shot-frame">
+          <img src="/docs/review.webp" width="1440" height="706" alt="A proposal from Claude in Kelvin's board editor: set U1 to do not populate, with Reject and Accept buttons" fetchpriority="high" />
+        </div>
+        <figcaption>A proposal from Claude in live attach mode. The edit waits on the board, with its field changes and DRC state, until you press Accept or Reject. One undo takes it back.</figcaption>
+      </figure>
 
       <h2 id="modes">File mode and live attach</h2>
       <div class="split">

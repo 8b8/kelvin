@@ -10,15 +10,10 @@
   </head>
   <body>
     <main id="doc" class="doc">
-      <h1>Faster DRC, ERC and Gerber export than <span class="nowrap">kicad-cli</span></h1>
+      <h1>Speed and memory</h1>
       <p class="doc-lead">
         <code>kelvin</code> takes <code>kicad-cli</code> subcommands and beat <code>kicad-cli</code> 10.0.8 on <strong>all 138 comparable jobs</strong> across KiCad's demo boards. On the Jetson AGX Thor baseboard, DRC ran 21× faster and Gerber export 13× faster. Across 106 whole CLI processes measured on December 17, 2026, Kelvin finished <strong>9.3× faster</strong> at the median and used 81% less peak memory.
       </p>
-      <div class="doc-cta">
-        <a class="btn btn--primary" href="/#download">Download Kelvin</a>
-        <a class="btn btn--secondary" href="/ci/">Run it in CI</a>
-      </div>
-
       <dl class="spec">
         <div><dt>comparable jobs faster</dt><dd>138<small>of 138</small></dd></div>
         <div><dt>median speedup, whole processes</dt><dd>9.3×</dd></div>
@@ -112,22 +107,6 @@
       <div class="race" style="--race-ms: 900ms">
         <p class="race-key"><span>KiCad 10.0.8</span><span>Kelvin</span></p>
         <div class="race-row">
-          <p class="race-name">Idle, board open<small>Jetson AGX Thor</small></p>
-          <div class="race-bars">
-            <div class="race-lane" style="--w: 1"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">587 MB</span></div>
-            <div class="race-lane is-kelvin" style="--w: 0.4126"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">242 MB</span></div>
-          </div>
-          <p class="race-gain">−59%</p>
-        </div>
-        <div class="race-row">
-          <p class="race-name">DRC peak</p>
-          <div class="race-bars">
-            <div class="race-lane" style="--w: 1"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">2,493 MiB</span></div>
-            <div class="race-lane is-kelvin" style="--w: 0.1600"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">399 MiB</span></div>
-          </div>
-          <p class="race-gain">−84%</p>
-        </div>
-        <div class="race-row">
           <p class="race-name">ERC peak</p>
           <div class="race-bars">
             <div class="race-lane" style="--w: 1"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">2,267 MiB</span></div>
@@ -142,6 +121,22 @@
             <div class="race-lane is-kelvin" style="--w: 0.1353"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">97 MiB</span></div>
           </div>
           <p class="race-gain">−86%</p>
+        </div>
+        <div class="race-row">
+          <p class="race-name">DRC peak</p>
+          <div class="race-bars">
+            <div class="race-lane" style="--w: 1"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">2,493 MiB</span></div>
+            <div class="race-lane is-kelvin" style="--w: 0.1600"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">399 MiB</span></div>
+          </div>
+          <p class="race-gain">−84%</p>
+        </div>
+        <div class="race-row">
+          <p class="race-name">Idle, board open<small>Jetson AGX Thor</small></p>
+          <div class="race-bars">
+            <div class="race-lane" style="--w: 1"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">587 MB</span></div>
+            <div class="race-lane is-kelvin" style="--w: 0.4126"><div class="race-track"><i class="race-bar"></i></div><span class="race-val">242 MB</span></div>
+          </div>
+          <p class="race-gain">−59%</p>
         </div>
       </div>
 

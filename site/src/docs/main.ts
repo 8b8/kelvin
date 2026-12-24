@@ -6,7 +6,9 @@ import '../styles/sections.css';
 import '../styles/cta.css';
 import '../styles/polish.css';
 import '../styles/docs.css';
-import { fillStars, wireNav } from '../ui/nav';
+import { wireNav } from '../ui/nav';
+import { enhance } from './guide';
+import '../styles/guide.css';
 import { trackSections } from '../ui/seen';
 
 const page = location.pathname;
@@ -14,7 +16,7 @@ const track = (event: string, props: Record<string, unknown>) => window.posthog?
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 wireNav(document.getElementById('nav')!);
-fillStars(document.querySelector<HTMLAnchorElement>('.nav-star')!);
+enhance(page.replace(/index\.html$/, ''));
 
 function copyText(pre: HTMLPreElement): string {
   const cmds = [...pre.querySelectorAll('.cmd')];
@@ -93,9 +95,15 @@ for (const tabs of document.querySelectorAll<HTMLElement>('.doc-tabs')) {
   select(0);
 }
 
-const side = document.querySelector<HTMLElement>('.doc-side');
-const here = side?.querySelector<HTMLElement>('[aria-current]');
-if (side && here && side.scrollWidth > side.clientWidth) side.scrollLeft = here.offsetLeft - (side.clientWidth - here.offsetWidth) / 2;
+const side = document.getElementById('docs-index')!;
+if ('popover' in side) {
+  const mobile = matchMedia('(max-width: 899px)');
+  const menu = () => {
+    side.popover = mobile.matches ? 'auto' : null;
+  };
+  mobile.addEventListener('change', menu);
+  menu();
+}
 
 const toc = document.querySelector<HTMLElement>('.doc-toc');
 if (toc) {
@@ -113,7 +121,9 @@ if (toc) {
     if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) at = heads.length - 1;
     if (at === current) return;
     current = at;
-    links.forEach((a, i) => (i === at ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')));
+    links.forEach((a, i) =>
+      i === at ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current'),
+    );
     toc.classList.toggle('is-live', at >= 0);
     if (at < 0) return rail.style.setProperty('--toc-fill', '0');
     const a = links[at];

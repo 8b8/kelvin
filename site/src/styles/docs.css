@@ -953,17 +953,9 @@
   font-weight: 600;
 }
 
-.doc-pager-prev strong::before {
-  content: '← ';
-}
-
 .doc-pager-next {
   grid-column: 2;
   text-align: right;
-}
-
-.doc-pager-next strong::after {
-  content: ' →';
 }
 
 @media (hover: hover) and (pointer: fine) {

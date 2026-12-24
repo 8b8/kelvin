@@ -13,7 +13,7 @@ Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.c
 - A GPU canvas (wgpu) and a command palette that searches every command and every part on the board.
 - Push-and-shove router, built-in native Rust autorouter (background preview, per-net Keep/Discard, one-click undo; aimed at 2-layer boards and selected nets), zone fill, DRC and ERC, SPICE simulation with ngspice, 3D viewer, symbol and footprint editors, Gerber viewer, jobsets, Plugin and Content Manager, built-in git.
 - AI is optional. Designing, checking and exporting a board need no AI, no account and no internet connection; only features that fetch content (the Plugin and Content Manager, HTTP libraries, remote part search, git remotes) go online.
-- Importers for Altium, Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS and P-CAD.
+- Board and schematic imports from Allegro, Altium Designer, CADSTAR, CircuitMaker, CircuitStudio, EAGLE, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS, P-CAD and SolidWorks PCB. File types vary by tool. Kelvin saves imported designs in KiCad format.
 - The `kelvin` command accepts the command line of `kicad-cli`: `fp`, `jobset`, `pcb`, `sch`, `sym` and `version`.
 
 Kelvin is not KiCad, not a KiCad plugin, and not endorsed by the KiCad project. It is not a fork of KiCad's C++ code: it is a Rust port.

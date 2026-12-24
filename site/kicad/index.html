@@ -10,21 +10,16 @@
   </head>
   <body>
     <main id="doc" class="doc">
-      <h1>Kelvin vs KiCad 10: a faster editor for KiCad&nbsp;files</h1>
+      <h1>Kelvin and KiCad 10.</h1>
       <p class="doc-lead">
         Kelvin is a free Rust editor that opens and saves KiCad 10 projects (<code>.kicad_pro</code>, <code>.kicad_sch</code>, <code>.kicad_pcb</code>) as they are, and its command line beat <code>kicad-cli</code> on <strong>all 138 measured jobs</strong>. All six editors share one GPU window, under the same GPL-3.0-or-later licence as KiCad. You can go back to KiCad 10 at any time.
       </p>
-      <div class="doc-cta">
-        <a class="btn btn--primary" href="/#download">Download Kelvin</a>
-        <a class="btn btn--secondary" href="/speed/">See the benchmarks</a>
-      </div>
-
       <dl class="spec">
         <div><dt>KiCad 10 files re-saved byte-identical</dt><dd>767</dd></div>
         <div><dt>legacy files equal to <code>kicad-cli</code> upgrade</dt><dd>349</dd></div>
         <div><dt>CLI jobs faster than <code>kicad-cli</code></dt><dd>138<small>of 138</small></dd></div>
         <div><dt>editors in one GPU window</dt><dd>6</dd></div>
-        <div><dt>importers, Altium to P-CAD</dt><dd>11</dd></div>
+        <div><dt>design tools supported for import</dt><dd>14</dd></div>
         <div><dt>KiCad settings touched</dt><dd>None</dd></div>
       </dl>
 
@@ -50,7 +45,7 @@
             <tr><th scope="row">Routing</th><td>Push-and-shove; autorouting through external tools such as Freerouting</td><td>Ported push-and-shove, plus a built-in autorouter for 2-layer boards and selected nets</td></tr>
             <tr><th scope="row">CLI and CI</th><td><code>kicad-cli</code></td><td>Takes <code>kicad-cli</code> commands (<code>pcb</code>, <code>sch</code>, <code>fp</code>, <code>sym</code>, <code>jobset</code>), plus <code>fab</code> and <code>diff</code></td></tr>
             <tr><th scope="row">CLI speed and RAM</th><td>Baseline</td><td>Faster on 138 of 138 jobs; 9.3× at the median; 81% less peak RAM. Jetson Thor DRC: 29.0 s to 1.39 s. Idle with that board open: 587 MB to 242 MB.</td></tr>
-            <tr><th scope="row">Importers</th><td>Built-in importers</td><td>Altium, Allegro, CADSTAR, Eagle, EasyEDA, EasyEDA Pro, Fabmaster, gEDA, LTspice, PADS, P-CAD</td></tr>
+            <tr><th scope="row">Importers</th><td>Built-in importers</td><td><a href="/manual/from-kicad-and-altium/#import-a-board-or-schematic">Boards and schematics from 14 tools</a>, including Altium Designer, EAGLE, EasyEDA and LTspice</td></tr>
             <tr><th scope="row">AI and MCP</th><td>Community plugins and servers</td><td>Optional built-in <a href="/mcp/">4-tool MCP server</a> with live preview and undo</td></tr>
             <tr><th scope="row">Settings</th><td>KiCad's config folder</td><td>Its own folder; KiCad's settings stay untouched</td></tr>
           </tbody>

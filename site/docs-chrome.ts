@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import type { HtmlTagDescriptor, Plugin } from 'vite';
-import { ICONS } from './src/ui/os-icons';
 
 const SITE = 'https://trykelvin.app';
 const REPO = 'https://github.com/hridaya423/kelvin';
@@ -9,13 +8,15 @@ const SPONSOR = 'https://github.com/sponsors/hridaya423';
 
 type Doc = { href: string; label: string; sub: string; group: 'Manual' | 'Guides' };
 
-const MANUAL: Doc[] = (JSON.parse(readFileSync('src/content/manual.json', 'utf8')) as Omit<Doc, 'group'>[]).map((d) => ({ ...d, group: 'Manual' }));
+const MANUAL: Doc[] = (JSON.parse(readFileSync('src/content/manual.json', 'utf8')) as Omit<Doc, 'group'>[]).map(
+  (d) => ({ ...d, group: 'Manual' }),
+);
 
 export const DOCS: Doc[] = [
   ...MANUAL,
   { href: '/mcp/', label: 'MCP server', sub: 'Claude Code, Codex, Cursor', group: 'Guides' },
   { href: '/kicad/', label: 'Kelvin vs KiCad', sub: 'Files, parity, limits', group: 'Guides' },
-  { href: '/speed/', label: 'Speed benchmarks', sub: '138 timed jobs', group: 'Guides' },
+  { href: '/speed/', label: 'Speed and memory', sub: 'Timings and peak RAM', group: 'Guides' },
   { href: '/ci/', label: 'GitHub Actions', sub: 'DRC and fab on each push', group: 'Guides' },
 ];
 
@@ -30,9 +31,6 @@ const strip = (v: string) =>
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')
     .trim();
-const line = (d: string) =>
-  `<svg class="ico ico--line" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
-
 function wordmark(): string {
   const raw = readFileSync('public/brand/wordmark-banner.svg', 'utf8');
   const path = raw.match(/<path\b[^>]*>/)?.[0] ?? '';
@@ -41,24 +39,28 @@ function wordmark(): string {
   return `<svg viewBox="360 72 560 116" height="26" width="126" aria-hidden="true" focusable="false"><path transform="${transform}" fill="#c9744a" fill-rule="evenodd" d="${d}"/></svg>`;
 }
 
-function header(nav: { links: string[]; targets: string[]; cta: string; github: string; sponsor: string }): string {
-  const links = nav.links
-    .map((name, i) => {
-      const target = nav.targets[i];
-      const href = target.startsWith('/') ? target : `/#${target}`;
-      return `<a href="${href}"${target.startsWith('/') ? ' aria-current="page"' : ''}>${esc(name)}</a>`;
-    })
-    .join('');
+function header(path: string): string {
+  const entries = DOCS.flatMap((d) => {
+    const html = readFileSync('.' + d.href + 'index.html', 'utf8');
+    const heads = [...html.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)];
+    const title = d.href === '/manual/' ? 'Kelvin manual' : d.label;
+    return [
+      `<a href="${d.href}">${esc(title)} <small>${esc(d.sub)}</small></a>`,
+      ...heads.map(([, id, text]) => `<a href="${d.href}#${id}">${esc(strip(text))} <small>${esc(title)}</small></a>`),
+    ];
+  });
   return `<header id="nav">
 <a class="sr-only" href="#doc">Skip to content</a>
 <a class="nav-mark" id="nav-mark" href="/" aria-label="Kelvin home">${wordmark()}</a>
-<nav class="nav-links" aria-label="Site">${links}</nav>
-<div class="nav-actions">
-<a class="nav-pill nav-star" href="${REPO}">${line(ICONS.star)}<span class="nav-pill-name">${esc(nav.github)}</span><span class="nav-count"><span></span></span></a>
-<a class="nav-pill nav-heart" href="${SPONSOR}">${line(ICONS.heart)}<span class="nav-pill-name">${esc(nav.sponsor)}</span></a>
-<a class="btn btn--primary btn--sm" href="/#download">${esc(nav.cta)}</a>
-</div>
-</header>`;
+<a class="doc-brand" href="/manual/">${path.startsWith('/manual/') ? 'Manual' : 'Docs'}</a>
+<button class="docs-menu" popovertarget="docs-index">Docs</button>
+<button class="find-doc">Search docs</button>
+<a class="btn btn--primary btn--sm" href="/#download">Download</a>
+</header>
+<dialog id="search-docs" aria-label="Find a guide or topic">
+<form method="dialog"><input type="search" placeholder="Search the manual and guides" aria-label="Search documentation" autofocus><button>Close</button></form>
+<nav aria-label="Search results">${entries.join('')}<p hidden>No matching topics.</p></nav>
+</dialog>`;
 }
 
 function sidebar(path: string): string {
@@ -66,10 +68,11 @@ function sidebar(path: string): string {
     DOCS.filter((d) => d.group === group)
       .map(
         (d) =>
-          `<li><a href="${d.href}"${d.href === path ? ' aria-current="page"' : ''}><span class="doc-side-t">${esc(d.label)}</span><span class="doc-side-s">${esc(d.sub)}</span></a></li>`,
+          `<li><a href="${d.href}"${d.href === path ? ' aria-current="page"' : ''}><span class="doc-side-t">${esc(d.href === '/manual/' && !path.startsWith('/manual/') ? 'Manual overview' : d.label)}</span><span class="doc-side-s">${esc(d.sub)}</span></a></li>`,
       )
       .join('');
-  return `<nav class="doc-side" aria-label="Docs"><p class="doc-side-h">Manual</p><ol>${list('Manual')}</ol><p class="doc-side-h doc-side-h--next">Guides</p><ol>${list('Guides')}</ol></nav>`;
+  const compact = path.startsWith('/manual/') && path !== '/manual/' ? '' : ' compact';
+  return `<nav id="docs-index" class="doc-side${compact}" aria-label="Docs"><p class="doc-side-h">Manual</p><ol>${list('Manual')}</ol><p class="doc-side-h doc-side-h--next">Guides</p><ol>${list('Guides')}</ol></nav>`;
 }
 
 function toc(main: string): string {
@@ -101,7 +104,13 @@ function anchors(main: string): string {
 }
 
 function footer(note: string, legal: string): string {
-  const links = [...DOCS.filter((d) => d.group === 'Guides' || d.href === '/manual/').map((d) => `<a href="${d.href}">${esc(d.group === 'Manual' ? 'Manual' : d.label)}</a>`), '<a href="/llms.txt">llms.txt</a>', `<a href="${REPO}">GitHub</a>`].join('');
+  const links = [
+    ...DOCS.filter((d) => d.group === 'Guides' || d.href === '/manual/').map(
+      (d) => `<a href="${d.href}">${esc(d.group === 'Manual' ? 'Manual' : d.label)}</a>`,
+    ),
+    '<a href="/llms.txt">llms.txt</a>',
+    `<a href="${REPO}">GitHub</a>`,
+  ].join('');
   return `<footer class="legal doc-foot"><nav class="legal-guides" aria-label="Guides">${links}</nav><p>${esc(note)}</p><p>${esc(legal)}</p></footer>`;
 }
 
@@ -177,7 +186,7 @@ export function docsChrome(copyPath = 'src/content/copy.json'): Plugin {
         .replace(/<code>([^<]{28,})<\/code>/g, '<code class="long">$1</code>')
         .replace('</main>', `${pager(path)}</main>`);
       const body =
-        `${header(copy.nav)}<div class="doc-shell">${sidebar(path)}${main}${toc(raw)}</div>` +
+        `${header(path)}<div class="doc-shell">${sidebar(path)}${main}${toc(raw)}</div>` +
         footer('Kelvin is free software under GPL-3.0-or-later, made by hridaya423.', copy.legal);
       return {
         html: html.slice(0, open) + body + html.slice(close),

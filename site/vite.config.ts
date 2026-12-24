@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
-import { DOCS, docsChrome } from './docs-chrome';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { DOCS, docsChrome } from './docs-chrome.ts';
+import { staticContent } from './static-content.ts';
 
 const manualPages = (): { href: string; label: string; sub: string }[] => JSON.parse(readFileSync('src/content/manual.json', 'utf8'));
-import { staticContent } from './static-content';
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -26,16 +26,10 @@ function copyMeta(): Plugin {
           .replaceAll('{{date}}', TODAY),
         tags: [
           ...(display ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${display}`, crossorigin: '' }, injectTo: 'head' as const }] : []),
-          ...(ctx.path === '/index.html' ? introChunks(ctx.bundle) : []).map((href) => ({ tag: 'link', attrs: { rel: 'modulepreload', href: `/${href}` }, injectTo: 'head' as const })),
         ],
       };
     },
   };
-}
-
-function introChunks(bundle: Rollup.OutputBundle | undefined): string[] {
-  const slab = Object.values(bundle ?? {}).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/src/slab/index.ts'));
-  return slab?.type === 'chunk' ? [slab.fileName, ...slab.imports] : [];
 }
 
 function lastChanged(paths: string[]): string {
@@ -76,7 +70,7 @@ function crawlFiles(): Plugin {
 const pages = Object.fromEntries(
   [['main', 'index.html'], ...DOCS.map((d) => [d.href.slice(1, -1), `${d.href.slice(1)}index.html`])]
     .filter(([, file]) => existsSync(file))
-    .map(([name, file]) => [name, resolve(__dirname, file)]),
+    .map(([name, file]) => [name, resolve(import.meta.dirname, file)]),
 );
 
 export default defineConfig({
