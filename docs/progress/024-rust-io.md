@@ -94,3 +94,22 @@ No test was added: the count is capped, and each fault needs a damaged file that
 ## Not touched
 
 The save, history and recovery files of `vcs/` and the updater need the `verify-save-recovery` and `verify-update-launch` runs, so they got no rewrite. Three small edits are there: `core/save.rs` passes an `Option<&mut _>` on without `as_deref_mut`, `update/unpack.rs` passes `bad` instead of a closure, and two tests changed a literal and a borrow.
+
+## Round 3 (2026-12-24): the weakest code by measurement
+
+Tools on the MacBook in `~/kelvin-build/024/rust-io`: `smells.py` counts patterns by area, `prof.sh` counts allocations and takes the best user time of three runs, `prof.c` with `top.py` samples stacks by CPU time or by allocation. Numbers below are of the optimized build on `jetson-agx-thor-baseboard` (the largest demo board). Loading the board and writing its position file makes 0.57 M allocations; the rest is the work of each job.
+
+| Rank | Place | Count before | What is weak |
+| --- | --- | --- | --- |
+| 1 | `pcb/plot/start.rs`, `initialize_plotter` | 25 % of the CPU time and 26 % of the 18.4 M allocations of the Gerber export | the bounding box of the whole board, with every text laid out, once for each output file |
+| 2 | `plot/gerber.rs`, `emit_dcode` | 22 % of the allocations, 11 % of the time | a new `String` for each point |
+| 3 | `plot/gerber.rs`, `plot_text` | 19 % of the allocations, 8 % of the time | to read |
+| 4 | `plot/gerber_metadata.rs`, `format_net_attribute` | 13 % of the allocations | five strings for each item, also when nothing changed; UTF-16 and back for each name |
+| 5 | `pcb/export/ipc2581`, `add_xy` and `float_val` | 34 % of 14.5 M allocations | a new `String` for each coordinate, grown twice |
+| 6 | `pcb/export/hash_eda.rs`, `write_shape_key` | 15 % of the IPC-2581 allocations, 5 % of the time | the key grows from empty; two point lists for each shape |
+| 7 | `pcb/export/odb`, `add_system_attribute`, `gen_legal_entity_name` | 33 % of 7.4 M allocations | the name of the same attribute made legal for each stroke of each letter |
+| 8 | `geom/shape_poly_set/split.rs`, `CrossingChain::new` | 30 % of 22.9 M DRC allocations, 8 % of the time | a list for each chain |
+| 9 | `pcb/expr/functions.rs` | 20 % of the DRC allocations | a copy of each string argument, an `Arc` for each true or false |
+| 10 | `plot/pdf.rs`, `circle`, `pen_to`, `emit_set_rgb_color` | 18 % of 3.5 M allocations | a new `String` for each operator |
+
+By pattern (tests left out, areas of other lanes left out): `xtask` has 594 `Result<_, String>` and 28 index loops, `engine/core` 70 and 121, `app/shell` 130 and 11, `engine/geom` 115 index loops and 2,253 integer casts (most in ported Clipper code). `app/shell/actions.rs`, `run_unflashed`, is the longest function with 733 lines, one `match` with an arm for each action.
