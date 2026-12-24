@@ -26,6 +26,7 @@ pub struct Outputs {
     pub files: Vec<Written>,
     pub picture: Option<Vec<u8>>,
     pub asked_to_show: bool,
+    pub imported: Option<PathBuf>,
     pub changed: Vec<String>,
     pub(crate) unchanged_edit: Option<String>,
     pub build_failure: Option<BuildFailure>,

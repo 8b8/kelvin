@@ -1,6 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
-use kelvin_engine::core::{ArgDef, COMMANDS, Diff, Effect, Engine, FileArg, PROJECT_OPS, QUERIES, ReadScope, VCS_COMMANDS, VCS_QUERIES};
+use kelvin_engine::core::{ArgDef, COMMANDS, Diff, Effect, Engine, FileArg, PROJECT_OPS, QUERIES, ReadScope, VCS_COMMANDS, VCS_QUERIES, import_stays_inside};
+use kelvin_engine::project::create::new_project_file;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -340,7 +341,7 @@ pub fn inside_project(project: &Path, path: &Path) -> bool {
 
 fn project_level(name: &str) -> Level {
     match name {
-        "pcm.install" | "pcm.install_file" | "pcm.uninstall" | "pcm.pin" | "project.remember" | "project.forget" | "project.new" | "project.from_template" | "project.import" | "project.unarchive" => Level::All,
+        "pcm.install" | "pcm.install_file" | "pcm.uninstall" | "pcm.pin" | "project.remember" | "project.forget" | "project.new" | "project.from_template" | "project.unarchive" => Level::All,
         _ => Level::Project,
     }
 }
@@ -358,7 +359,25 @@ fn project_file_args(name: &str) -> &'static [&'static str] {
     }
 }
 
+pub(crate) fn boundary(project: &Path) -> Option<PathBuf> {
+    if !project.as_os_str().is_empty() {
+        return Some(project.to_path_buf());
+    }
+    let here = std::env::current_dir().ok()?;
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    (here.parent().is_some() && home.as_deref() != Some(here.as_path())).then_some(here)
+}
+
+fn import_needs(args: &Value, project: &Path) -> Level {
+    let (Some(input), Some(path), Some(limit)) = (args["input"].as_str(), args["path"].as_str(), boundary(project)) else { return Level::All };
+    let target = new_project_file(Path::new(path), args["create_folder"] == Value::Bool(true));
+    if import_stays_inside(Path::new(input), &target, &limit).is_ok() { Level::Project } else { Level::All }
+}
+
 pub fn project_needs(name: &str, args: &Value, project: &Path) -> Level {
+    if name == "project.import" {
+        return import_needs(args, project);
+    }
     let level = project_level(name);
     if level == Level::All {
         return level;
@@ -479,6 +498,12 @@ mod tests {
         assert_eq!(project_needs("project.tree", &json!({ "project": inner.join("p.kicad_pro"), "dir": "sub" }), &inner), Level::Project);
         assert_eq!(project_needs("project.templates", &json!({ "browsed": outer.display().to_string() }), &inner), Level::All);
         assert_eq!(project_needs("pcm.install", &json!({}), &inner), Level::All);
+        let import = |input: &Path, path: &Path| project_needs("project.import", &json!({ "format": "eagle", "input": input, "path": path }), &inner);
+        assert_eq!(import(&inner.join("a.brd"), &inner.join("a.kicad_pro")), Level::Project);
+        assert_eq!(import(&outer.join("a.brd"), &inner.join("a.kicad_pro")), Level::All);
+        assert_eq!(import(&inner.join("a.brd"), &inner.join("../outer.kicad_pro")), Level::All);
+        #[cfg(unix)]
+        assert_eq!(import(&inner.join("a.brd"), &inner.join("link/a.kicad_pro")), Level::All);
         assert!(inside_project(&inner, Path::new("${KIPRJMOD}/a.net")));
         std::fs::remove_dir_all(&dir).unwrap();
     }

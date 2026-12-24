@@ -266,6 +266,8 @@ impl Runner {
             reads,
             refill: false,
             app: None,
+            nothing_open: false,
+            folder: None,
         })
     }
 }

@@ -76,7 +76,7 @@ impl Session {
         self.keys.leave_project();
     }
 
-    fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
+    pub(crate) fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
         let access = self.entering(path.as_deref())?;
         let claim = path.as_deref().map(claim::take).transpose()?;
         let (engine, reply) = open()?;

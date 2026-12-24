@@ -48,6 +48,8 @@ pub struct Script {
     pub shell_docs: Option<fn() -> Vec<kelvin_engine::ax::Doc>>,
     pub refill: bool,
     pub app: Option<Value>,
+    pub nothing_open: bool,
+    pub folder: Option<std::path::PathBuf>,
 }
 
 impl Script {
@@ -69,6 +71,8 @@ impl Script {
             shell_docs: None,
             refill: true,
             app: None,
+            nothing_open: false,
+            folder: None,
         }
     }
 }
@@ -581,7 +585,7 @@ fn returned(text: &str, file: &str) -> Result<Option<Value>, Failure> {
 }
 
 fn engine_free(op: &str) -> bool {
-    matches!(op, "selection" | "plugins" | "commands" | "help" | "mark" | "release")
+    matches!(op, "selection" | "plugins" | "commands" | "help" | "mark" | "release" | "import")
 }
 
 #[derive(Deserialize)]

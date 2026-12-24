@@ -777,6 +777,14 @@ declare namespace kelvin {
    */
   function commands(): { commands: number; queries: number; groups: string; hint: string };
   /**
+   * Imports another tool's design (Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, legacy KiCad) into a new KiCad project and opens it. No design needs to be open. file is the schematic or the board; the other one is found beside it. to is the new .kicad_pro, default the file's name. sch_id picks one schematic of an EasyEDA Pro project. Source layers with no KiCad layer go to user layers, and notes says which and what could not be carried over. Existing files are kept unless overwrite is true. The new design is open from the next call.
+   * At level project the files must be inside the project folder; gEDA, LTspice and Altium schematics need level all.
+   * Example: return kelvin.import({file: "sensor.brd", to: "sensor-rev-e.kicad_pro"})
+   */
+  function importDesign(options: { file: string; to?: string; sch_id?: string; overwrite?: boolean }): { project: string; files: string[]; notes: string[]; design: any; next: string };
+  export { importDesign as import };
+
+  /**
    * Names and titles of the engine commands and queries whose name or text holds all words.
    * Example: return kelvin.commands("via")
    */

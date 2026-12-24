@@ -175,8 +175,18 @@ pub struct PcbIoEagle {
     pub(super) xpath: Xpath,
     pub(super) library_cache: bool,
     pub(super) auto_match_layers: bool,
+    pub(super) keep_unmapped_layers: bool,
+    pub(super) kept_layers: std::cell::RefCell<BTreeMap<i32, PcbLayerId>>,
     pub(super) log: WxLog,
     pub(super) file_name: String,
+}
+
+fn kept_layer(eagle_layer: i32) -> PcbLayerId {
+    match eagle_layer {
+        super::parser::layer::MEASURES => CMTS_USER,
+        super::parser::layer::MILLING => ECO1_USER,
+        _ => DWGS_USER,
+    }
 }
 
 impl PcbIoEagle {
@@ -201,6 +211,8 @@ impl PcbIoEagle {
             xpath: Xpath::default(),
             library_cache: false,
             auto_match_layers: false,
+            keep_unmapped_layers: false,
+            kept_layers: Default::default(),
             log: WxLog::default(),
             file_name: String::new(),
         }
@@ -224,7 +236,11 @@ impl PcbIoEagle {
     }
 
     pub(super) fn kicad_layer(&self, eagle_layer: i32) -> PcbLayerId {
-        self.layer_map.get(self.eagle_layer_name(eagle_layer)).copied().unwrap_or(UNDEFINED_LAYER)
+        let mapped = self.layer_map.get(self.eagle_layer_name(eagle_layer)).copied().unwrap_or(UNDEFINED_LAYER);
+        if self.keep_unmapped_layers && self.default_kicad_layer(eagle_layer, false) == UNSELECTED_LAYER {
+            self.kept_layers.borrow_mut().insert(eagle_layer, mapped);
+        }
+        mapped
     }
 
     pub(super) fn eagle_layer_name(&self, layer: i32) -> &str {
@@ -312,6 +328,13 @@ impl PcbIoEagle {
             }
             let id = self.default_kicad_layer(self.eagle_layer_id(&layer.name), false);
             map.entry(layer.name.clone()).or_insert(id);
+        }
+        if self.keep_unmapped_layers {
+            for (name, layer) in &mut map {
+                if *layer == UNSELECTED_LAYER {
+                    *layer = kept_layer(self.eagle_layers_ids.get(name).copied().unwrap_or(-1));
+                }
+            }
         }
         if self.auto_match_layers {
             map.retain(|_, id| *id != UNSELECTED_LAYER && *id != UNDEFINED_LAYER);
@@ -1025,4 +1048,4 @@ pub(super) fn append_circle_zone(zone: &mut Zone, center: V2, radius: i32, width
     }
 }
 
-pub use super::pcb_io_eagle_load::{can_read_board, check_header, load_board, load_board_with_templates};
+pub use super::pcb_io_eagle_load::{can_read_board, check_header, load_board, load_board_keeping_layers, load_board_with_templates};

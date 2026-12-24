@@ -232,6 +232,16 @@ fn is_open(session: &Session, asked: &str) -> bool {
     session.opened.as_deref().is_some_and(|opened| same_project(opened, &kelvin_ax::ax::design_file(Path::new(asked)).unwrap_or_else(|| asked.into())))
 }
 
+fn holds_no_design_yet(session: &mut Session, asked: &str) -> bool {
+    let folder = Path::new(asked);
+    let inside = std::env::current_dir().and_then(|here| here.canonicalize()).ok().zip(folder.canonicalize().ok()).is_some_and(|(here, folder)| folder.starts_with(here));
+    let empty = session.engine.is_none() && inside && folder.is_dir() && kelvin_ax::ax::designs_in(folder) == 0;
+    if empty {
+        session.plugins.folder = Some(folder.to_path_buf());
+    }
+    empty
+}
+
 fn deleted_project(session: &Session, asked: &Path) -> bool {
     let Some(opened) = session.opened.as_deref() else { return false };
     let project = kelvin_engine::project::create::new_project_file(asked, asked.extension().is_none());
@@ -443,6 +453,7 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
         }
     } else if let Some(path) = path
         && !is_open(session, &path)
+        && !(args["code"].is_string() && holds_no_design_yet(session, &path))
     {
         if session.has_unsaved() {
             return Err(UNSAVED.to_owned());

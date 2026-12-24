@@ -168,6 +168,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "commands" => "kelvin.commands",
         "intent" => "kelvin.intent",
         "help" => "kelvin.help",
+        "import" => "kelvin.import",
         "outline" => "kelvin.board.outline",
         "selection" => "kelvin.selection",
         "plugins" => "kelvin.plugins",
@@ -220,7 +221,7 @@ pub(crate) fn sdk_entry<'d>(docs: &'d [Doc], name: &str) -> Option<&'d Doc> {
 }
 
 pub fn docs() -> Vec<Doc> {
-    let mut docs = Vec::new();
+    let mut docs: Vec<Doc> = Vec::new();
     let mut scopes: Vec<Scope> = Vec::new();
     let mut interfaces: Vec<Interface> = Vec::new();
     let mut comment: Vec<&str> = Vec::new();
@@ -249,6 +250,10 @@ pub fn docs() -> Vec<Doc> {
             text.push(line);
             declared.push((held.name.to_string(), line));
             held.members.push((name, line, text.join(" ")));
+        } else if let Some((from, to)) = line.strip_prefix("export { ").and_then(|pair| pair.strip_suffix(" };")?.split_once(" as ")) {
+            let (from, to) = (path(&scopes, from), path(&scopes, to));
+            declared.iter_mut().filter(|(name, _)| *name == from).for_each(|(name, _)| name.clone_from(&to));
+            docs.iter_mut().filter(|doc| doc.name == from).for_each(|doc| doc.name.clone_from(&to));
         } else if keyword == "namespace" {
             scopes.push(Scope::Names(name));
         } else if keyword == "interface" && line.ends_with('{') {

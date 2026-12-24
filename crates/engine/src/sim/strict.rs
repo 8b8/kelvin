@@ -9,7 +9,6 @@ const DOTS: [&str; 39] = [
     "save", "print", "plot", "probe", "if", "elseif", "else", "endif", "csparam", "width", "endl",
 ];
 
-// `a` elements run the code model that their `.model` line names; these read and write no file.
 const CODE_MODELS: [&str; 41] = [
     "potentiometer", "gain", "summer", "mult", "divide", "limit", "climit", "ilimit", "slew", "hyst", "int", "d_dt", "s_xfer", "sine", "square", "triangle", "oneshot", "cmeter", "lmeter", "pwl", "aswitch", "pswitch",
     "adc_bridge", "dac_bridge", "d_buffer", "d_inverter", "d_and", "d_nand", "d_or", "d_nor", "d_xor", "d_xnor", "d_tristate", "d_dff", "d_jkff", "d_tff", "d_srff", "d_dlatch", "d_srlatch", "d_pullup", "d_pulldown",

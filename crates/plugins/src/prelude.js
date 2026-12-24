@@ -1298,6 +1298,7 @@
     plugin: (id, params) => call("plugin", { id, params: params ?? null }),
     commands: (filter) => call("commands", { filter: filter ?? "" }),
     help: (name) => call("help", { name }),
+    import: (options) => call("import", options ?? {}),
     log,
     build,
     setup: (patch) => settings().setup(patch),

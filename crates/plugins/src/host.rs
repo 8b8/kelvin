@@ -59,6 +59,8 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
+    nothing_open: bool,
+    folder: Option<std::path::PathBuf>,
     pub(crate) simulated: Option<Result<Value, Failure>>,
     pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
@@ -94,6 +96,8 @@ impl HostState {
             mode,
             by_user: false,
             attached: matches!(script.caller, Caller::Attached(_)),
+            nothing_open: script.nothing_open,
+            folder: script.folder.clone(),
             simulated: None,
             app: script.app.clone(),
             doubtful: false,
@@ -268,6 +272,7 @@ const WRITES_FILES: Need = Need::Of(Permission::FilesWrite);
 const OPENS_PROGRAMS: Need = Need::Of(Permission::ProgramsOpen);
 
 const NEEDS: &[(&str, &str, &[Need])] = &[
+    ("import", "kelvin.import", &[Need::Of(Permission::ProjectWrite), WRITES_FILES]),
     ("pads", "kelvin.pads", &[READS_BOARD]),
     ("properties", "kelvin.properties", &[Need::AnyRead]),
     ("routing", "kelvin.inspect", &[READS_BOARD]),
@@ -456,7 +461,20 @@ impl Host<'_> {
                 }
             }
         }
+        let engine_free = matches!(op, "commands" | "help" | "import" | "plugins" | "selection" | "mark" | "release");
+        if self.state.nothing_open && !engine_free {
+            return Err(Failure::new("no design", op, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}; another tool's files come in with kelvin.import({file: \"board.brd\", to: \"board.kicad_pro\"})"));
+        }
+        if self.state.outputs.imported.is_some() && !engine_free {
+            return Err(Failure::new("imported", op, "the imported design opens with your next call", "return the import report, then work on the new design"));
+        }
         match op {
+            "import" => {
+                if self.state.attached || self.state.mode == Mode::Preview {
+                    return Err(Failure::new("not allowed", "kelvin.import", "an import writes files at once: it does not run in a preview or in the running app", "run it without preview in a standalone session"));
+                }
+                crate::import::run(self.engine, permissions, self.state.folder.as_deref(), &mut self.state.outputs, parse(op, args)?)
+            }
             "query" => self.query(parse(op, args)?),
             "apply" => self.apply(parse(op, args)?),
             "try_copper" => self.try_candidates(try_copper::Trial::Copper, parse(op, args)?),
