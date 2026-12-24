@@ -4,22 +4,30 @@ use serde_json::json;
 use super::super::super::State;
 use super::super::Active;
 use super::loan::{lent, send};
-use super::{route, step};
+use super::{route, shown, step};
 
 pub(super) fn is_shown(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Route(r)) if r.routing && !r.dragging && !r.ghost.items.is_empty())
 }
 
 pub(super) fn seek(s: &mut State) {
-    let wanted = |r: &mut super::Route| r.routing && !r.dragging && !r.diff_pair && r.replay_at.is_none() && r.waiting.is_empty() && r.pending.is_none() && r.closing.is_none() && !r.sought && r.ghost.items.is_empty();
-    if lent(s) || s.loads_wait || s.tour.is_some() || !route(s).is_some_and(wanted) {
+    let wanted = |r: &mut super::Route| r.routing && !r.diff_pair && r.replay_at.is_none() && r.waiting.is_empty() && r.pending.is_none() && r.closing.is_none() && !r.sought && r.ghost.items.is_empty();
+    if lent(s) || s.tour.is_some() || !route(s).is_some_and(wanted) {
         return;
     }
-    let (Some(engine), Some(waker)) = (s.engine.as_mut(), s.waker.clone()) else { return };
+    let dragging = route(s).is_some_and(|r| r.dragging);
+    let Some(waker) = s.waker.clone().filter(|_| !s.loads_wait) else {
+        show_now(s, dragging);
+        return;
+    };
+    let Some(engine) = s.engine.as_mut() else { return };
+    if dragging && !engine.route_unfinished() {
+        return;
+    }
     let Some(loan) = engine.lend_route_tool() else { return };
-    send(s, waker, (loan, vec![("route.ghost", json!({}))]));
+    send(s, waker, (loan, vec![(if dragging { "route.settle" } else { "route.ghost" }, json!({}))]));
     if let Some(r) = route(s) {
-        (r.seeking, r.sought) = (true, true);
+        (r.seeking, r.sought) = (!dragging, true);
     }
 }
 
@@ -37,11 +45,22 @@ pub(super) fn take(s: &mut State) {
     }
 }
 
-pub(super) fn show_now(s: &mut State) {
+fn show_now(s: &mut State, dragging: bool) {
     let Some(engine) = s.engine.as_mut() else { return };
-    let found = engine.route_step("route.ghost", &json!({})).is_ok();
-    let ghost = if found { engine.route_ghost() } else { Preview::default() };
+    if dragging {
+        if engine.route_unfinished() {
+            let settled = engine.route_step("route.settle", &json!({}));
+            let preview = engine.route_preview().unwrap_or_default();
+            shown(s, "route.move", settled, preview);
+        }
+    } else {
+        let found = engine.route_step("route.ghost", &json!({})).is_ok();
+        let ghost = if found { engine.route_ghost() } else { Preview::default() };
+        if let Some(r) = route(s) {
+            r.ghost = ghost;
+        }
+    }
     if let Some(r) = route(s) {
-        r.ghost = ghost;
+        r.sought = true;
     }
 }

@@ -109,6 +109,7 @@ ds_preview.set	sample title block data for previewing the page frame
 ds_sheet.append	merge another .kicad_wks page layout file
 board.route	lay a copper trace from one pad to another|wire two points on the PCB
 board.route_diff_pair	lay a matched USB LVDS or ethernet pair together
+board.route_ribbon	run a whole bus of traces side by side along one path
 item.drag	move a schematic part keeping its wires attached|rubber band the connections
 wire.break	add a bend point in a wire and pull it
 wire.slice	cut a wire into two disconnected pieces

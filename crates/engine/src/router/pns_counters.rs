@@ -32,9 +32,10 @@ pub enum Counter {
     NsWalkaround,
     NsShove,
     NsOptimizer,
+    PlaceRuleChecks,
 }
 
-const NAMES: [(&str, Counter); 29] = [
+const NAMES: [(&str, Counter); 30] = [
     ("world_builds", Counter::WorldBuilds),
     ("board_clones", Counter::BoardClones),
     ("node_branches", Counter::NodeBranches),
@@ -64,10 +65,11 @@ const NAMES: [(&str, Counter); 29] = [
     ("ns_walkaround", Counter::NsWalkaround),
     ("ns_shove", Counter::NsShove),
     ("ns_optimizer", Counter::NsOptimizer),
+    ("place_rule_checks", Counter::PlaceRuleChecks),
 ];
 
 thread_local! {
-    static COUNTS: [Cell<u64>; 29] = const { [const { Cell::new(0) }; 29] };
+    static COUNTS: [Cell<u64>; 30] = const { [const { Cell::new(0) }; 30] };
 }
 
 pub fn bump(counter: Counter) {

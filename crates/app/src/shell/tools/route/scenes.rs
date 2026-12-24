@@ -85,7 +85,7 @@ pub fn scene(s: &mut State, kind: &str) {
         "pair" => scene_pair(s, &layer, mode),
         "drag" | "drag-free" => scene_drag(s, kind == "drag-free", mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
-        "ribbon" | "ribbon-ghost" => scene_ribbon(s, &layer, kind == "ribbon-ghost"),
+        "ribbon" => scene_ribbon(s, &layer),
         "ghost" => scene_ghost(s, &layer),
         "pad-exit" => scene_pad_exit(s, &layer, mode),
         _ => {
@@ -104,8 +104,12 @@ pub fn scene(s: &mut State, kind: &str) {
     }
 }
 
+fn on_top(pad: &kelvin_engine::pcb::pad::Pad) -> bool {
+    pad.padstack.layer_set.contains(kelvin_engine::pcb::layer::F_CU)
+}
+
 fn ends(board: &kelvin_engine::pcb::board::Board, net: i32) -> Vec<V2> {
-    board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).filter(|pad| pad.net == net).map(|pad| pad.pos).collect()
+    board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).filter(|pad| pad.net == net && on_top(pad)).map(|pad| pad.pos).collect()
 }
 
 fn unroute(s: &mut State, wanted: impl Fn(i32) -> bool) {
@@ -114,7 +118,10 @@ fn unroute(s: &mut State, wanted: impl Fn(i32) -> bool) {
         BoardTrack::Via(via) => via.net,
     };
     let tracks = s.board().map(|board| board.tracks.iter().filter(|track| wanted(net(track))).map(|track| track.uuid().to_string()).collect());
-    remove_tracks(s, tracks.unwrap_or_default());
+    let tracks: Vec<String> = tracks.unwrap_or_default();
+    if !tracks.is_empty() {
+        remove_tracks(s, tracks);
+    }
 }
 
 fn part_way(from: V2, to: V2) -> V2 {
@@ -123,66 +130,88 @@ fn part_way(from: V2, to: V2) -> V2 {
 
 fn scene_ghost(s: &mut State, layer: &str) {
     let span = |ends: &[V2]| f64::from(ends[1].x - ends[0].x).hypot(f64::from(ends[1].y - ends[0].y)) as i64;
-    let longest = s.board().and_then(|board| {
-        let nets: std::collections::BTreeSet<i32> = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).map(|pad| pad.net).filter(|net| *net > 0).collect();
-        nets.into_iter().map(|net| (net, ends(board, net))).filter(|(_, ends)| ends.len() == 2).max_by_key(|(_, ends)| span(ends))
-    });
-    let Some((net, ends)) = longest else {
-        eprintln!("kelvin: scene set-up route-ghost: no net joins two pads");
-        return;
-    };
-    unroute(s, |other| other == net);
-    let (start, head) = (ends[0], part_way(ends[0], ends[1]));
-    let mut area = kelvin_engine::geom::box2::Box2I::from_size(start, V2::ZERO);
-    area.merge_point(ends[1]);
-    frame_routes(s, area.inflated_by(4_000_000));
-    if step(s, "route.start", json!({ "at": [start.x, start.y], "layer": layer, "mode": "walkaround" })) {
+    let mut nets: Vec<(i32, Vec<V2>)> = Vec::new();
+    if let Some(board) = s.board() {
+        let named: std::collections::BTreeSet<i32> = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).map(|pad| pad.net).filter(|net| *net > 0).collect();
+        nets = named.into_iter().map(|net| (net, ends(board, net))).filter(|(_, ends)| ends.len() == 2).collect();
+    }
+    nets.sort_by_key(|(_, ends)| (span(ends) - 30_000_000).abs());
+    for (net, ends) in nets.into_iter().take(8) {
+        unroute(s, |other| other == net);
+        let (start, head) = (ends[0], part_way(ends[0], ends[1]));
+        let mut area = kelvin_engine::geom::box2::Box2I::from_size(start, V2::ZERO);
+        area.merge_point(ends[1]);
+        frame_routes(s, area.inflated_by(4_000_000));
+        if !step(s, "route.start", json!({ "at": [start.x, start.y], "layer": layer, "mode": "walkaround" })) {
+            continue;
+        }
         step(s, "route.move", json!({ "at": [head.x, head.y] }));
         if let Some(r) = route(s) {
             (r.cursor, r.start) = (Some((head, None)), Some(start));
         }
-        ghost::show_now(s);
+        if ghost::is_shown(s) {
+            return;
+        }
+        step(s, "route.cancel", json!({}));
     }
+    eprintln!("kelvin: scene set-up route-ghost: no net of two pads has a completion to show");
 }
 
-fn scene_ribbon(s: &mut State, layer: &str, with_ghost: bool) {
-    let shared = s.board().and_then(|board| {
-        let pairs = board.footprints.iter().enumerate().flat_map(|(index, from)| board.footprints[index + 1..].iter().map(move |to| (from, to)));
-        let shared = pairs.map(|(from, to)| {
-            let mut nets = std::collections::BTreeMap::new();
-            for pad in from.pads.iter().filter(|pad| pad.net > 0 && ends(board, pad.net).len() < 4) {
-                if let Some(other) = to.pads.iter().find(|other| other.net == pad.net) {
-                    nets.entry(pad.net).or_insert((pad.uuid, pad.pos, other.pos));
+fn scene_ribbon(s: &mut State, layer: &str) {
+    type Shared = std::collections::BTreeMap<i32, (Kiid, V2, V2)>;
+    let mut bundles: Vec<Shared> = Vec::new();
+    if let Some(board) = s.board() {
+        for (index, from) in board.footprints.iter().enumerate() {
+            for to in &board.footprints[index + 1..] {
+                let mut nets = Shared::new();
+                for pad in from.pads.iter().filter(|pad| pad.net > 0 && on_top(pad) && ends(board, pad.net).len() < 4) {
+                    if let Some(other) = to.pads.iter().find(|other| other.net == pad.net && on_top(other)) {
+                        nets.entry(pad.net).or_insert((pad.uuid, pad.pos, other.pos));
+                    }
+                }
+                if nets.len() > 2 {
+                    bundles.push(nets.into_iter().take(8).collect());
                 }
             }
-            nets
-        });
-        shared.max_by_key(|nets| nets.len()).filter(|nets| nets.len() > 2)
-    });
-    let Some(shared) = shared else {
-        eprintln!("kelvin: scene set-up route-ribbon: no two parts share three nets");
-        return;
-    };
-    unroute(s, |net| shared.contains_key(&net));
+        }
+    }
+    bundles.sort_by_key(|nets| std::cmp::Reverse(nets.len()));
     let middle = |points: Vec<V2>| V2::new((points.iter().map(|p| i64::from(p.x)).sum::<i64>() / points.len() as i64) as i32, (points.iter().map(|p| i64::from(p.y)).sum::<i64>() / points.len() as i64) as i32);
-    let (from, to) = (middle(shared.values().map(|(_, from, _)| *from).collect()), middle(shared.values().map(|(.., to)| *to).collect()));
-    let head = part_way(from, to);
-    let mut area = kelvin_engine::geom::box2::Box2I::from_size(from, V2::ZERO);
-    shared.values().for_each(|(_, from, to)| {
-        area.merge_point(*from);
-        area.merge_point(*to);
-    });
-    frame_routes(s, area.inflated_by(4_000_000));
-    let items: Vec<String> = shared.values().map(|(pad, ..)| pad.to_string()).collect();
-    if step(s, "route.start_ribbon", json!({ "at": [from.x, from.y], "items": items, "layer": layer, "mode": "walkaround" })) {
+    bundles.truncate(20);
+    let mut with_room = None;
+    let mut settles = false;
+    let mut waiting = std::collections::VecDeque::from(bundles);
+    while let Some(shared) = waiting.pop_front() {
+        unroute(s, |net| shared.contains_key(&net));
+        let (from, to) = (middle(shared.values().map(|(_, from, _)| *from).collect()), middle(shared.values().map(|(.., to)| *to).collect()));
+        let head = part_way(from, to);
+        let mut area = kelvin_engine::geom::box2::Box2I::from_size(from, V2::ZERO);
+        shared.values().for_each(|(_, from, to)| {
+            area.merge_point(*from);
+            area.merge_point(*to);
+        });
+        frame_routes(s, area.inflated_by(4_000_000));
+        let items: Vec<String> = shared.values().map(|(pad, ..)| pad.to_string()).collect();
+        if !step(s, "route.start_ribbon", json!({ "at": [from.x, from.y], "items": items, "layer": layer, "mode": "walkaround" })) {
+            continue;
+        }
         step(s, "route.move", json!({ "at": [head.x, head.y] }));
         if let Some(r) = route(s) {
             r.cursor = Some((head, None));
+            if r.blocked.is_none() && (settles || !r.ghost.items.is_empty()) {
+                return;
+            }
+            if r.blocked.is_none() {
+                with_room.get_or_insert(shared);
+            }
         }
-        if with_ghost {
-            ghost::show_now(s);
+        step(s, "route.cancel", json!({}));
+        if waiting.is_empty() && !settles {
+            settles = true;
+            waiting.extend(with_room.take());
         }
     }
+    eprintln!("kelvin: scene set-up route-ribbon: no bundle of two parts has room for a ribbon");
 }
 
 fn add_obstacles(s: &mut State, text: String, fill: bool) {

@@ -12,7 +12,6 @@ use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
 use crate::project::layer_pairs::{LayerPair, LayerPairSettings};
 use crate::router::part_dragger::Blocked;
-use crate::router::ribbon::RibbonBlocked;
 use crate::router::pns_kicad_iface::{DiffPairSize, SizeChoice};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_via::ViaType;
@@ -117,6 +116,17 @@ impl RouteLoan {
 
 fn discard(router: impl Send + 'static) {
     let _ = std::thread::Builder::new().name("kelvin-router-drop".into()).spawn(move || drop(router));
+}
+
+fn part_words(tool: &mut RouterTool, board: &Board) -> Option<String> {
+    tool.drag_blocked_by().map(|blocked| match blocked {
+        Blocked::ByPart(uuid) => {
+            let part = board.footprints.iter().find(|footprint| footprint.uuid == uuid);
+            part.map_or_else(|| "Another part is in the way here.".to_string(), |part| format!("{} is in the way here.", part.reference()))
+        }
+        Blocked::ByCopper(_) => "Locked copper or the board edge is in the way here.".to_string(),
+        Blocked::NoRoom => "The traces have no room here.".to_string(),
+    })
 }
 
 impl RouteSession {
@@ -416,20 +426,20 @@ pub static ROUTE_STEPS: &[StepDef] = &[
             tool.push_parts(args.bool("push_parts"));
             tool.move_to(point(args, "at")?);
             if let Some(blocked) = tool.ribbon_blocked() {
-                return Ok(Some(match blocked {
-                    RibbonBlocked::NoRoom => "The ribbon has no room here.".to_string(),
-                    RibbonBlocked::WrongLayer => "The pads at the other end are on another layer.".to_string(),
-                    RibbonBlocked::Crossing { swapped } => format!("The pads at the other end are in another order: {swapped} traces would cross."),
-                }));
+                return Ok(Some(format!("{blocked}.")));
             }
-            Ok(tool.drag_blocked_by().map(|blocked| match blocked {
-                Blocked::ByPart(uuid) => {
-                    let part = board.footprints.iter().find(|footprint| footprint.uuid == uuid);
-                    part.map_or_else(|| "Another part is in the way here.".to_string(), |part| format!("{} is in the way here.", part.reference()))
-                }
-                Blocked::ByCopper(_) => "Locked copper or the board edge is in the way here.".to_string(),
-                Blocked::NoRoom => "The traces have no room here.".to_string(),
-            }))
+            Ok(part_words(tool, board))
+        },
+    },
+    StepDef {
+        name: "route.settle",
+        title: "Finish the last move of a drag",
+        description: "Finishes a `route.move` of dragged footprints that stopped at its limit of work and left the last possible place. Does nothing after a move that was complete. `route.drag_fix` does the same before it commits.",
+        args: &[],
+        kicad_actions: &[],
+        run: |tool, board, _| {
+            tool.settle_parts();
+            Ok(part_words(tool, board))
         },
     },
     StepDef {

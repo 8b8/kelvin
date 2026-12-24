@@ -87,6 +87,16 @@ pub enum RibbonBlocked {
     Crossing { swapped: usize },
 }
 
+impl std::fmt::Display for RibbonBlocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RibbonBlocked::NoRoom => f.write_str("The ribbon has no room here"),
+            RibbonBlocked::WrongLayer => f.write_str("The pads at the other end are on another layer"),
+            RibbonBlocked::Crossing { swapped } => write!(f, "The pads at the other end are in another order: {swapped} traces would cross"),
+        }
+    }
+}
+
 struct Stop {
     node: NodeId,
     open: NodeId,

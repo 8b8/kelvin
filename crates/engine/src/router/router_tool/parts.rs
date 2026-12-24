@@ -60,6 +60,17 @@ impl RouterTool {
     }
 
     pub fn drag_blocked_by(&mut self) -> Option<Blocked> {
-        self.with(|_, router, _| router.part_dragger_mut().and_then(|dragger| dragger.blocked()))
+        self.with(|_, router, _| router.part_dragger_mut().filter(|dragger| !dragger.is_unfinished()).and_then(|dragger| dragger.blocked()))
+    }
+
+    pub fn has_unfinished_parts(&mut self) -> bool {
+        self.with(|_, router, _| router.part_dragger_mut().is_some_and(|dragger| dragger.is_unfinished()))
+    }
+
+    pub fn settle_parts(&mut self) {
+        self.with(|_, router, state| {
+            router.settle_parts(&state.patience);
+            state.moved_parts = router.part_dragger_mut().map(|dragger| dragger.offsets());
+        });
     }
 }

@@ -45,13 +45,17 @@ impl RouterTool {
                 world.all_items_in_net(World::ROOT, net, SOLID_T | VIA_T).into_iter().for_each(&mut offer);
             }
             if starts.len() < 2 {
-                return Err(RouteFailure::new("A ribbon needs pads of at least two nets.", at));
+                return Err(RouteFailure::new("A ribbon needs pads of at least two nets", at));
             }
             if starts.len() > MOST_STRANDS {
-                return Err(RouteFailure::new(format!("A ribbon holds at most {MOST_STRANDS} traces; {} are selected.", starts.len()), at));
+                return Err(RouteFailure::new(format!("A ribbon holds at most {MOST_STRANDS} traces; {} are selected", starts.len()), at));
             }
-            let layer = iface.get_pns_layer_from_board_layer(state.active_layer.0);
             let through = PnsLayerRange::new(iface.get_pns_layer_from_board_layer(F_CU.0), iface.get_pns_layer_from_board_layer(B_CU.0));
+            let active = iface.get_pns_layer_from_board_layer(state.active_layer.0);
+            let shared = |layer: &i32| starts.values().all(|(id, _)| world.item(*id).layers().overlaps_layer(*layer));
+            let Some(layer) = std::iter::once(active).chain(through.start()..=through.end()).find(shared) else {
+                return Err(RouteFailure::new("The selected pads share no copper layer", at));
+            };
             let topology = Topology::new(World::ROOT, Some(iface));
             let strands: Vec<Strand> = starts
                 .into_iter()
@@ -66,14 +70,12 @@ impl RouterTool {
                     Strand { net, start, reach: Reach::of(&item, start, layer), layers: item.layers(), size: strand_size(iface, router, layer, id, start), target }
                 })
                 .collect();
-            if let Some(off) = strands.iter().find(|strand| !strand.layers.overlaps_layer(layer)) {
-                return Err(RouteFailure::new("A selected pad is not on the active layer.", off.start));
-            }
             state.highlight = strands.iter().map(|strand| strand.net).collect();
+            state.active_layer = PcbLayerId(iface.get_board_layer_from_pns_layer(layer));
             state.original_active_layer = state.active_layer;
             (state.start_item, state.start_snap, state.end_item, state.end_snap) = (None, at, None, at);
             if !router.start_ribbon(RibbonPlacer::new(strands, layer, through)) {
-                return Err(RouteFailure::new("These pads cannot start a ribbon.", at));
+                return Err(RouteFailure::new("These pads cannot start a ribbon", at));
             }
             Ok(())
         })

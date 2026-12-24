@@ -1,6 +1,7 @@
 use super::*;
 
 const GHOST: f32 = 0.32;
+const GHOST_CORE: f32 = 1.5;
 
 fn color(s: &State, item: &PreviewItem, alpha: f32) -> Color {
     if item.collision {
@@ -28,11 +29,13 @@ fn quiet(s: &State, item: &PreviewItem) -> Shape {
     match &item.shape {
         PreviewShape::Chain { points, width } => {
             let points: Vec<[f32; 2]> = points.iter().map(|&p| to_screen(p)).collect();
-            Shape::new().stroke_with(points, false, (*width as f32 * scale).max(1.0), LineCap::Round, color(s, item, GHOST))
+            let body = Shape::new().stroke_with(points.clone(), false, (*width as f32 * scale).max(1.0), LineCap::Round, color(s, item, GHOST));
+            super::super::draw_marks::dashed(body, &points, false, GHOST_CORE, color(s, item, 1.0))
         }
         PreviewShape::Via { center, diameter, drill } => {
             let ring = (*diameter - *drill) as f32 / 2.0 * scale;
-            Shape::new().stroke_with(circle(to_screen(*center), (*diameter as f32 * scale - ring) / 2.0), true, ring.max(1.0), LineCap::Round, color(s, item, GHOST))
+            let body = Shape::new().stroke_with(circle(to_screen(*center), (*diameter as f32 * scale - ring) / 2.0), true, ring.max(1.0), LineCap::Round, color(s, item, GHOST));
+            body.stroke_with(circle(to_screen(*center), *diameter as f32 * scale / 2.0), true, GHOST_CORE, LineCap::Round, color(s, item, 1.0))
         }
         PreviewShape::Solid { .. } => Shape::new(),
     }

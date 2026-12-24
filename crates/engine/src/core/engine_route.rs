@@ -175,6 +175,10 @@ impl Engine {
         self.route.tool.as_mut().map(|tool| tool.ghost_preview()).unwrap_or_default()
     }
 
+    pub fn route_unfinished(&mut self) -> bool {
+        self.route.tool.as_mut().is_some_and(|tool| tool.has_unfinished_parts())
+    }
+
     pub fn route_meter(&mut self) -> Option<crate::router::router_tool::RouteMeter> {
         self.route.tool.as_mut().and_then(|tool| tool.meter())
     }

@@ -43,7 +43,7 @@ impl Grid {
         self.pitch
     }
 
-    pub(super) fn cells(&self) -> usize {
+    pub(in crate::router) fn cells(&self) -> usize {
         self.wide as usize * self.high as usize
     }
 
@@ -166,14 +166,18 @@ impl Grid {
 
     pub(in crate::router) fn sheet(&self, world: &World<'_>, node: NodeId, probe: &Line, owner: impl Fn(NetHandle) -> u8) -> Vec<u8> {
         let mut sheet = vec![FREE; self.cells()];
+        self.each_hull(world, node, probe, |obstacle, hull| self.cover(&mut sheet, hull, owner(obstacle.net())));
+        sheet
+    }
+
+    pub(in crate::router) fn each_hull(&self, world: &World<'_>, node: NodeId, probe: &Line, mut seen: impl FnMut(ItemRef<'_>, &[V2])) {
         let layer = probe.base.layers.start();
         for obstacle in self.obstacles(world, node, layer) {
             let clearance = world.get_clearance(obstacle, ItemRef::from(probe), false);
             if clearance >= 0 {
-                self.cover(&mut sheet, obstacle.hull(clearance, probe.width() - 2, layer, world.iface()).cpoints(), owner(obstacle.net()));
+                seen(obstacle, obstacle.hull(clearance, probe.width() - 2, layer, world.iface()).cpoints());
             }
         }
-        sheet
     }
 
     fn obstacles<'w>(&self, world: &'w World<'_>, node: NodeId, layer: i32) -> Vec<ItemRef<'w>> {

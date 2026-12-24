@@ -264,6 +264,15 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
             let radius = options.radius * f64::from(step) / 120.0;
             let point = V2::new(pos.x + (radius * turn.cos()) as i32, pos.y + (radius * turn.sin()) as i32);
             replay.step(engine, "route.move", json!({ "at": at(point), "push_parts": options.push_parts }), || format!("{uuid} ({pads} pads) step {step}"));
+            if engine.route_unfinished() {
+                *replay.blocked.entry("unfinished".to_string()).or_default() += 1;
+                if options.ghost {
+                    let started = Instant::now();
+                    let settled = engine.route_step("route.settle", &json!({}));
+                    replay.ghosts.push(started.elapsed().as_secs_f64() * 1000.0);
+                    replay.shown += usize::from(settled.is_ok_and(|step| step.note.is_none()));
+                }
+            }
         }
         if options.save.is_some() {
             replay.step(engine, "route.drag_fix", json!({ "at": at(V2::new(pos.x + options.radius as i32, pos.y)) }), String::new);

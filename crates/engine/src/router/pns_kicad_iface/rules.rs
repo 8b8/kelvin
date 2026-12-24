@@ -23,6 +23,7 @@ use crate::pcb::net_settings::NetSettings;
 use crate::pcb::track::{BoardTrack, Track, Via, ViaType};
 use crate::project::project_file::ProjectFile;
 use crate::kiid::Kiid;
+use crate::router::pns_counters::{self, Counter};
 use super::BoardChange;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,8 +110,8 @@ fn widest_clearance(board: &Board, design: &BoardDesignSettings, engine: &DrcEng
 impl BoardRules {
     pub fn new(board: &Board, project: Option<&ProjectFile>, rules: Option<&RulesText>) -> BoardRules {
         let _span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsRulesBuild);
-        crate::router::pns_counters::bump(crate::router::pns_counters::Counter::BoardClones);
-        crate::router::pns_counters::bump(crate::router::pns_counters::Counter::RulesBuilds);
+        pns_counters::bump(Counter::BoardClones);
+        pns_counters::bump(Counter::RulesBuilds);
         let settings_span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsRulesSettings);
         let mut board = board.clone();
         let design = BoardDesignSettings::load(project, &board);
@@ -344,6 +345,9 @@ impl BoardRules {
     pub fn eval(&self, ty: DrcConstraintType, a: Option<RuleItem>, b: Option<RuleItem>, layer: PcbLayerId) -> Constraint {
         let a = a.map(|a| self.resolve(a));
         let b = b.map(|b| self.resolve(b));
+        if self.engine.has_geometry_dependent_rules {
+            pns_counters::bump(Counter::PlaceRuleChecks);
+        }
         self.with(|expr| self.engine.eval_rules(expr, ty, a, b, layer))
     }
 }

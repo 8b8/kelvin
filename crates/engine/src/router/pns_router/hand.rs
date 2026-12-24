@@ -64,6 +64,12 @@ impl<'r> Router<'r> {
         started
     }
 
+    pub fn settle_parts(&mut self, patience: &Patience) {
+        if let Some(DragAlgo::Part(dragger)) = &mut self.dragger {
+            dragger.settle(&mut algo_ctx!(self), patience);
+        }
+    }
+
     pub fn part_dragger_mut(&mut self) -> Option<&mut PartDragger> {
         match &mut self.dragger {
             Some(DragAlgo::Part(dragger)) => Some(dragger),
