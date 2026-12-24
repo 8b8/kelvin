@@ -126,7 +126,7 @@ impl Draft {
                 synced: name.clone(),
                 name: TextEdit::new(&name),
                 differential: profile["type"] == "differential",
-                impedance: TextEdit::new(&format_g(profile["target_impedance"].as_f64().unwrap_or(0.0), 6)),
+                impedance: TextEdit::new(format_g(profile["target_impedance"].as_f64().unwrap_or(0.0), 6)),
                 time_domain: profile["enable_time_domain_tuning"].as_bool().unwrap_or(false),
                 via_delay: Length::of(Some(profile["via_prop_delay"].as_i64().unwrap_or(0)), delay_units(units), EdaDataType::LengthDelay),
                 tracks,

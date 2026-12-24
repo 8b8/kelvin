@@ -280,7 +280,7 @@ pub(crate) fn extract_status(engine: &kelvin_engine::core::Engine, target: &Targ
         _ => None,
     });
     let result = if let Some(source) = staged {
-        std::fs::copy(&source, path).map(|_| ()).map_err(|error| format!("Could not write '{}': {error}", path.display()))
+        std::fs::copy(source, path).map(|_| ()).map_err(|error| format!("Could not write '{}': {error}", path.display()))
     } else {
         match target {
             Target::Board => engine.extract_board_embedded_file(name, path),

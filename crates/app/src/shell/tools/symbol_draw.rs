@@ -309,7 +309,7 @@ fn preview(s: &State, draw: &Draw, cursor: V2) -> Shape {
     let width = (LINE_WIDTH * super::canvas(s).points_per_nm).max(2.0) as f32;
     let color = c.accent.alpha(0.8);
     let line = |shape: Shape, a: V2, b: V2| shape.line(screen(s, a), screen(s, b), width, LineCap::Round, color);
-    let world = |p: [f64; 2]| screen(s, V2::new(p[0].round() as i32, p[1].round() as i32));
+    let world = |[px, py]: [f64; 2]| screen(s, V2::new(px.round() as i32, py.round() as i32));
     let mut shape = Shape::new();
     let mut points = draw.points.clone();
     points.push(cursor);
@@ -330,8 +330,8 @@ fn preview(s: &State, draw: &Draw, cursor: V2) -> Shape {
             shape = shape.stroke_with(arc(*start, *mid, cursor).into_iter().map(world).collect::<Vec<_>>(), false, width, LineCap::Round, color);
         }
         (Kind::Arc | Kind::Bezier | Kind::Polyline | Kind::Polygon, [_, ..]) => {
-            for pair in points.windows(2) {
-                shape = line(shape, pair[0], pair[1]);
+            for &[a, b] in points.array_windows() {
+                shape = line(shape, a, b);
             }
         }
         (Kind::Pin, _) => {

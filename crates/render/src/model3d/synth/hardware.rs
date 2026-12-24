@@ -157,8 +157,8 @@ pub fn connector(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Optio
         if inner.width() > 0.2 && inner.height() > 0.2 {
             builder.boxed(palette::CAVITY, &Frame::IDENTITY, at_height(inner.min, tall * 0.4), at_height(inner.max, tall * 0.4 + 0.012));
         }
-        let contacts: Vec<&LocalPad> = local.electrical().collect();
-        for pad in &contacts {
+        let contacts = local.electrical();
+        for pad in contacts {
             let [at_x, at_y] = inner.nearest_inside(pad.at, 0.15);
             let thin = (pad.size()[0].min(pad.size()[1]) * 0.35).clamp(0.08, 0.5);
             builder.boxed(palette::GOLD, &Frame::IDENTITY, [at_x - thin / 2.0, at_y - thin / 2.0, tall * 0.4], [at_x + thin / 2.0, at_y + thin / 2.0, tall * 0.82]);

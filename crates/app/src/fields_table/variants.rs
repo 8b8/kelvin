@@ -214,7 +214,7 @@ impl State {
             }
             Err(error) => {
                 if let Some(entry) = table(self).variants.entry.as_mut() {
-                    entry.error = Some(error.to_string());
+                    entry.error = Some(error);
                 }
             }
         }

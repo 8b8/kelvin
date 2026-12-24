@@ -182,13 +182,13 @@ pub fn choice_label(column: usize, token: &str) -> String {
         (3, "non_logic") => Some("Non logic"),
         _ => None,
     };
-    named.map(str::to_owned).unwrap_or_else(|| {
+    named.map_or_else(|| {
         let mut words = token.replace('_', " ");
         if let Some(first) = words.get_mut(0..1) {
             first.make_ascii_uppercase();
         }
         words
-    })
+    }, str::to_owned)
 }
 
 pub(super) fn draft_of(pin: &Value, keep_original: bool) -> Draft {

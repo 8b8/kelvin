@@ -120,7 +120,7 @@ fn finding_row(s: &State, index: usize, v: &Violation, width: f32, c: &Colors) -
     let under_group = grouped_with_previous(s, index, v);
     let objects = subtitle(s, v);
     let measure = measure_of(&v.message);
-    let detail = measure.as_ref().map(|m| format!("{} of {} {}", m.actual, m.limit, m.bound.word())).unwrap_or_else(|| without_severity(&v.message).to_owned());
+    let detail = measure.as_ref().map_or_else(|| without_severity(&v.message).to_owned(), |m| format!("{} of {} {}", m.actual, m.limit, m.bound.word()));
     let (title, second) = if let Some(cliff) = super::price_cliffs::row_texts(v) {
         cliff
     } else if under_group && !objects.is_empty() {

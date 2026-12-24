@@ -410,12 +410,12 @@ impl Viewer3d {
         self.start_move(DEFAULT_MOVING_SPEED);
     }
 
-    fn click_navigator(&mut self, native: [i32; 2]) -> bool {
+    fn click_navigator(&mut self, [native_x, native_y]: [i32; 2]) -> bool {
         if !self.cfg.render_show_navigator || self.cfg.render_engine != 0 {
             return false;
         }
         const VIEW_TABLE: [View3dType; 6] = [View3dType::Right, View3dType::Left, View3dType::Back, View3dType::Front, View3dType::Top, View3dType::Bottom];
-        self.gizmo.handle_mouse_input(native[0], self.camera.window_size[1] - native[1]);
+        self.gizmo.handle_mouse_input(native_x, self.camera.window_size[1] - native_y);
         self.gizmo.update_selection(&self.camera.get_rotation_matrix());
         let clicked = self.gizmo.selected_gizmo_sphere();
         if let Some(index) = clicked {
@@ -437,14 +437,14 @@ impl Viewer3d {
 
     fn aim_at_model(&mut self, reference: &str) -> bool {
         let [width, height] = self.camera.window_size;
-        let centre = [width / 2, height / 2];
+        let [centre_x, centre_y] = [width / 2, height / 2];
         let mut nearest: Option<(i64, [i32; 2])> = None;
         for row in 1..30 {
             for column in 1..40 {
                 let at = [width * column / 40, height * row / 30];
                 self.camera.set_cur_mouse_position(at);
                 if self.item_under_pointer().is_some_and(|item| self.is_footprint_of(item, reference)) {
-                    let distance = i64::from(at[0] - centre[0]).pow(2) + i64::from(at[1] - centre[1]).pow(2);
+                    let distance = i64::from(at[0] - centre_x).pow(2) + i64::from(at[1] - centre_y).pow(2);
                     if nearest.is_none_or(|(best, _)| distance < best) {
                         nearest = Some((distance, at));
                     }

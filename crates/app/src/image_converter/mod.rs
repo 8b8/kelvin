@@ -352,7 +352,7 @@ impl State {
 
     pub fn image_converter_load_image(&mut self, path: &Path, image: SourceImage) {
         let converter = panel(self);
-        converter.aspect_ratio = image.width as f64 / image.height as f64;
+        converter.aspect_ratio = f64::from(image.width) / f64::from(image.height);
         converter.sx.set_original_dpi(image.dpi_x);
         converter.sx.set_original_size_pixels(image.width);
         converter.sy.set_original_dpi(image.dpi_y);

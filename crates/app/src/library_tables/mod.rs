@@ -143,7 +143,7 @@ fn stock_rows(kind: TableKind) -> Vec<LibraryTableRow> {
 fn global_side(kind: TableKind) -> Side {
     let path = user_settings_dir().map(|dir| dir.join(file_name(kind)));
     let user = path.as_ref().filter(|path| !session_only() && path.is_file()).and_then(|path| LibraryTable::read(path, table_type(kind)).ok());
-    let rows = user.map(|table| table.rows).unwrap_or_else(|| stock_rows(kind));
+    let rows = user.map_or_else(|| stock_rows(kind), |table| table.rows);
     Side { path, entries: rows.iter().map(entry_of).collect(), before: rows }
 }
 

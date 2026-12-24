@@ -202,7 +202,7 @@ fn thread(s: &State, line: Line) -> El {
         .table_font(ty::LABEL).table_outline(None).table_rules(c.rule).table_header_rule(c.edge).table_header_fill(c.panel).table_header_text(c.ink_muted).table_header_weight(500.0)
         .table_cell_padding(step::S2, step::S1H).table_min_column(64.0).table_flush_left(true).table_full_width(true);
     let turns = &s.agent_bar.conversation.turns;
-    let mixed = turns.windows(2).any(|pair| pair[0].agent != pair[1].agent);
+    let mixed = turns.array_windows().any(|[a, b]| a.agent != b.agent);
     let list = col().key("chat-thread").grow(1.0).min_h(0.0).min_w(0.0).px(step::S4).py(step::S4).gap(step::S6)
         .scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(EDGE_FADE).focusable(true).role("region").label("Conversation")
         .on_at_bottom(|s: &mut State, at| s.agent_bar.scrolled_up = !at)

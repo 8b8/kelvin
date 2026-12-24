@@ -33,7 +33,7 @@ impl VertexPane {
 
     pub(super) fn active_point(&self) -> Option<(usize, kelvin_engine::geom::V2)> {
         let (row, _) = self.cell.unwrap_or(self.active);
-        self.rows.get(row).map(|point| (row, kelvin_engine::geom::V2::new(point[0] as i32, point[1] as i32)))
+        self.rows.get(row).map(|&[point_x, point_y]| (row, kelvin_engine::geom::V2::new(point_x as i32, point_y as i32)))
     }
 }
 

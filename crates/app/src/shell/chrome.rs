@@ -273,10 +273,10 @@ pub fn pressable(e: El, c: &Colors) -> El {
 
 const RING_SIZE: f32 = 34.0;
 
-pub fn ring(c: &Colors, at: [f32; 2], t: f32) -> El {
+pub fn ring(c: &Colors, [at_x, at_y]: [f32; 2], t: f32) -> El {
     let (scale, opacity) = motion::ring_pose(t);
     el().key("violation-ring")
-        .pin(Some(at[0] - RING_SIZE / 2.0), Some(at[1] - RING_SIZE / 2.0), None, None)
+        .pin(Some(at_x - RING_SIZE / 2.0), Some(at_y - RING_SIZE / 2.0), None, None)
         .size(RING_SIZE, RING_SIZE)
         .radius(radius::FULL)
         .fill(c.warning.alpha(0.12))

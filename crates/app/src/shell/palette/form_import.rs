@@ -311,7 +311,7 @@ fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
     col().key("import-browse-panel")
         .w_full()
         .gap(4.0)
-        .child(cut(text(shown(dir)).font(ty::LABEL).color(c.ink_muted), &dir.display().to_string(), Cut::Middle))
+        .child(cut(text(shown(dir)).font(ty::LABEL).color(c.ink_muted), dir.display().to_string(), Cut::Middle))
         .child(crate::shell::chrome::scrolled(col().key("import-browse-list").w_full().h(LIST_H).px(4.0).py(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge)).children(rows))
 }
 

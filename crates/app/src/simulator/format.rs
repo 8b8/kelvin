@@ -55,7 +55,7 @@ impl Form {
         let range: String = format.chars().skip(1).collect();
         let (units, kind) = units_of(&range);
         let selected = if range.starts_with('~') { Some(0) } else { (1..RANGES.len()).find(|choice| choice_label(*choice, &units) == range) };
-        Form { row, cursor: None, digits: TextEdit::new(&precision.to_string()), range: selected, units, kind, precision }
+        Form { row, cursor: None, digits: TextEdit::new(precision.to_string()), range: selected, units, kind, precision }
     }
 
     pub fn format(&self) -> String {

@@ -86,7 +86,7 @@ pub fn open(s: &mut State) {
     let class = settings.effective_net_class(net.map_or("", |code| board.net_name(code)));
     let sizes = engine.route_sizes();
     let units = s.doc.cursor.units;
-    let shown = |nm: i32| TextEdit::new(&field_length(i64::from(nm), units));
+    let shown = |nm: i32| TextEdit::new(field_length(i64::from(nm), units));
     let nm = meter.map_or_else(|| sizes.current_track_width(&class), |m| m.width);
     let mut width = shown(nm);
     width.set_selection(0, width.text.len());

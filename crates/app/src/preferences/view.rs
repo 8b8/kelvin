@@ -629,14 +629,14 @@ fn swatch_key((page, index): (usize, usize)) -> String {
     format!("preferences-swatch-{page}-{index}")
 }
 
-pub fn picker_overlay(s: &State, window: [f32; 2]) -> Option<El> {
+pub fn picker_overlay(s: &State, [width, height]: [f32; 2]) -> Option<El> {
     let picker = s.ui.layer_picker.as_ref()?;
     if !matches!(picker.host, Host::Preference(..) | Host::Layer(_) | Host::FootprintLayer(_)) {
         return None;
     }
     s.preferences.as_ref()?;
-    let inset = (window[0] - WIDTH.min(window[0] - 2.0 * space::EDGE)) / 2.0 + 16.0;
-    let card = crate::shell::chrome::scrolled(col().key("preferences-picker").max_h(window[1] - space::EDGE * 2.0))
+    let inset = (width - WIDTH.min(width - 2.0 * space::EDGE)) / 2.0 + 16.0;
+    let card = crate::shell::chrome::scrolled(col().key("preferences-picker").max_h(height - space::EDGE * 2.0))
         .child(color::view(picker, &s.theme));
     Some(row().key("preferences-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .items_center().justify_end().pr(inset).modal(true, |s: &mut State| s.ui.layer_picker = None).child(card))

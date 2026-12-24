@@ -197,7 +197,7 @@ fn symbol_pin_links(symbol: &Symbol, lib: &LibSymbol) -> HashMap<usize, usize> {
             None => unassigned.push(k),
         }
     }
-    let mut reuse = (0..symbol.pins.len()).filter(|&i| !taken[i]).collect::<Vec<_>>().into_iter();
+    let mut reuse = (0..symbol.pins.len()).filter(|&i| !taken[i]);
     for k in unassigned {
         if let Some(i) = reuse.next() {
             links.insert(k, i);

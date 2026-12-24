@@ -21,8 +21,8 @@ const MARKS_APART_IU: f64 = 4e6;
 const OTHERS_APART_IU: f64 = 2e6;
 const MOST_OTHERS: usize = 2;
 
-fn apart(a: [i32; 2], b: [i32; 2]) -> f64 {
-    (f64::from(a[0]) - f64::from(b[0])).hypot(f64::from(a[1]) - f64::from(b[1]))
+fn apart([ax, ay]: [i32; 2], [bx, by]: [i32; 2]) -> f64 {
+    (f64::from(ax) - f64::from(bx)).hypot(f64::from(ay) - f64::from(by))
 }
 
 fn total_of(base: &Base, index: usize) -> f64 {
@@ -32,9 +32,9 @@ fn total_of(base: &Base, index: usize) -> f64 {
 
 fn on_screen(s: &State, at: [f64; 2]) -> Option<[f32; 2]> {
     let canvas = &s.canvases[BOARD];
-    let viewport = canvas.viewport();
+    let [width, height] = canvas.viewport();
     let [x, y] = canvas.screen_at(at);
-    (x >= 0.0 && y >= 0.0 && x <= viewport[0] && y <= viewport[1] - f64::from(crate::shell::frame::ABOVE_PALETTE)).then_some([x as f32, y as f32])
+    (x >= 0.0 && y >= 0.0 && x <= width && y <= height - f64::from(crate::shell::frame::ABOVE_PALETTE)).then_some([x as f32, y as f32])
 }
 
 struct Tag {
@@ -56,8 +56,8 @@ fn choice(s: &State, index: usize, candidate: &Candidate, chosen: bool) -> Optio
 
 fn drawn(s: &State, tags: Vec<Tag>) -> Vec<El> {
     let c = &s.theme.c;
-    let viewport = s.canvases[BOARD].viewport();
-    let room = [viewport[0] as f32, viewport[1] as f32 - crate::shell::frame::ABOVE_PALETTE];
+    let [width, height] = s.canvases[BOARD].viewport();
+    let room = [width as f32, height as f32 - crate::shell::frame::ABOVE_PALETTE];
     let wants: Vec<Want> = tags.iter().map(|tag| Want { at: tag.at, size: [tag.label.chars().count() as f32 * LETTER_W + 2.0 * step::S2, space::FIELD_H], below: tag.below }).collect();
     let areas = place(&wants, MARK, step::S1, room);
     let mut out: Vec<El> = tags

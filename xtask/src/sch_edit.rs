@@ -88,7 +88,7 @@ fn netlist_nets(text: &str) -> Result<Vec<(String, BTreeSet<String>)>, String> {
 fn missing_nets(nets: &[(String, BTreeSet<String>)], expected: &Value) -> Vec<String> {
     let mut missing = Vec::new();
     for want in expected.as_array().into_iter().flatten() {
-        let pins: BTreeSet<String> = want["pins"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        let pins: BTreeSet<String> = want["pins"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
         let name = want["name"].as_str();
         let found = nets.iter().find(|(_, net_pins)| *net_pins == pins);
         match (found, name) {
@@ -132,7 +132,7 @@ pub fn build() -> ExitCode {
 
 fn run_build() -> Result<bool, String> {
     let script: Value = serde_json::from_str(BUILD_SCRIPT).map_err(|error| format!("sch-build.json: {error}"))?;
-    let names = |key: &str| -> Vec<String> { script[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+    let names = |key: &str| -> Vec<String> { script[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() };
     let calls: Vec<Call> = serde_json::from_value(script["calls"].clone()).map_err(|error| format!("sch-build.json calls: {error}"))?;
     let dir = oracle_dir("sch-edit").join("build");
     if dir.exists() {
@@ -250,7 +250,7 @@ pub fn fuzz_calls(engine: &Engine, doc: DocId, ids: &[Kiid], below: &mut dyn FnM
         }
         22 => {
             let at = if below(2) == 0 { point(below) } else { Value::Null };
-            let copied = engine.query("clipboard.copy", &json!({ "ids": some })).ok().and_then(|copy| copy["text"].as_str().map(str::to_string));
+            let copied = engine.query("clipboard.copy", &json!({ "ids": some })).ok().and_then(|copy| copy["text"].as_str().map(str::to_owned));
             match (below(3), copied) {
                 (0, Some(text)) => {
                     let mode = [Value::Null, json!("unique"), json!("keep"), json!("remove")][below(4)].clone();
@@ -622,7 +622,7 @@ fn run_oracle(seed: u64, start: usize, count: usize) -> Result<bool, String> {
 fn oracle_projects(root: &Path) -> Result<Vec<OracleProject>, String> {
     let list = root.join("projects.txt");
     let names: Vec<String> = match fs::read_to_string(&list) {
-        Ok(text) => text.lines().map(str::to_string).collect(),
+        Ok(text) => text.lines().map(str::to_owned).collect(),
         Err(_) => select_projects(root, &list)?,
     };
     names.iter().map(|name| oracle_project(name)).collect()
@@ -790,7 +790,7 @@ fn anonymous_nets(root: &sexpr::List) -> Vec<String> {
     let mut nets: Vec<String> = root
         .child("nets")
         .into_iter()
-        .flat_map(|nets| nets.children())
+        .flat_map(kelvin_engine::sexpr::List::children)
         .filter(|net| net.name() == "net")
         .map(|net| {
             let mut parts: Vec<String> =

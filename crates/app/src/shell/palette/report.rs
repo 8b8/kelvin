@@ -301,8 +301,8 @@ fn drafted(report: &mut Report, done: Done) {
     let unusable = match done {
         Done::Answer(text) => match draft::parse_reply(&text) {
             Some(reply) => {
-                report.title = TextEdit::new(&report.identity.redact(&reply.title));
-                report.body = TextEdit::new(&report.identity.redact(&reply.body));
+                report.title = TextEdit::new(report.identity.redact(&reply.title));
+                report.body = TextEdit::new(report.identity.redact(&reply.body));
                 report.agent_draft = Some(AgentDraft { board: report.run_board, title: report.title.text.clone(), body: report.body.text.clone() });
                 report.notice = None;
                 None
@@ -313,7 +313,7 @@ fn drafted(report: &mut Report, done: Done) {
     };
     if let Some(notice) = unusable {
         if report.title.text.trim().is_empty() && report.body.text.trim().is_empty() {
-            report.title = TextEdit::new(&report.identity.redact(report.line.text.trim()));
+            report.title = TextEdit::new(report.identity.redact(report.line.text.trim()));
         }
         report.notice = Some(report.identity.redact(&notice));
     }

@@ -117,8 +117,8 @@ fn hull(marks: &[Mark]) -> Option<Box2I> {
             Mark::Stroke { a, b, width } => add(span(*a, *b).inflated_by(width / 2)),
             Mark::Disc { at, radius } => add(span(*at, *at).inflated_by(*radius)),
             Mark::Area(points) => {
-                for pair in points.windows(2) {
-                    add(span(pair[0], pair[1]));
+                for &[a, b] in points.array_windows() {
+                    add(span(a, b));
                 }
             }
             Mark::Frame(b) | Mark::Body(b) => add(*b),
@@ -144,7 +144,7 @@ pub fn pieces(board: &Board, ids: &HashSet<Kiid>) -> HashMap<Kiid, Piece> {
         let (marks, anchor) = match track {
             BoardTrack::Track(t) => {
                 let points = t.mid.map_or_else(|| vec![t.start, t.end], |mid| arc_points(t.start, mid, t.end));
-                (points.windows(2).map(|pair| Mark::Stroke { a: pair[0], b: pair[1], width: t.width }).collect::<Vec<_>>(), t.start)
+                (points.array_windows().map(|&[from, to]| Mark::Stroke { a: from, b: to, width: t.width }).collect::<Vec<_>>(), t.start)
             }
             BoardTrack::Via(v) => (vec![Mark::Disc { at: v.pos, radius: v.width(F_CU) / 2 }], v.pos),
         };
@@ -514,12 +514,12 @@ fn sheet_overlay(s: &State) -> Vec<El> {
     let (was_points, now_points) = (corners(was), corners(now));
     let mut shape = draw_marks::dashed(Shape::new(), &was_points, true, OUTLINE, c.ink_muted.alpha(0.9));
     let wire_ends = wire_ends_in(s, was);
-    for point in wire_ends {
+    for [point_x, point_y] in wire_ends {
         let square = vec![
-            [point[0] - 4.0, point[1] - 4.0],
-            [point[0] + 4.0, point[1] - 4.0],
-            [point[0] + 4.0, point[1] + 4.0],
-            [point[0] - 4.0, point[1] + 4.0],
+            [point_x - 4.0, point_y - 4.0],
+            [point_x + 4.0, point_y - 4.0],
+            [point_x + 4.0, point_y + 4.0],
+            [point_x - 4.0, point_y + 4.0],
         ];
         shape = shape.fill(square.clone(), c.accent).stroke_with(square, true, 1.5, LineCap::Round, c.panel);
     }
@@ -538,17 +538,17 @@ fn sheet_overlay(s: &State) -> Vec<El> {
     ]
 }
 
-fn badge(s: &State, key: String, at: [f32; 2], words: String) -> El {
+fn badge(s: &State, key: String, [at_x, at_y]: [f32; 2], words: String) -> El {
     let c = &s.theme.c;
     let [width, height] = s.canvases[s.ui.view.canvas()].viewport();
     let room = width as f32 - 2.0 * BADGE_EDGE;
     let floor = height as f32 - super::frame::ABOVE_PALETTE;
-    if room <= 0.0 || floor <= BADGE_EDGE || at[0] < 0.0 || at[0] > width as f32 || at[1] < 0.0 || at[1] > height as f32 {
+    if room <= 0.0 || floor <= BADGE_EDGE || at_x < 0.0 || at_x > width as f32 || at_y < 0.0 || at_y > height as f32 {
         return el();
     }
     let [_, _, w, h] = rune::memo::layout(&key).unwrap_or([0.0, 0.0, 8.0 * words.chars().count() as f32 + 8.0, 16.0]);
-    let x = if at[0] + 4.0 + w > room + BADGE_EDGE { at[0] - w - 4.0 } else { at[0] + 4.0 };
-    let y = if at[1] + 4.0 + h > floor { at[1] - h - 4.0 } else { at[1] + 4.0 };
+    let x = if at_x + 4.0 + w > room + BADGE_EDGE { at_x - w - 4.0 } else { at_x + 4.0 };
+    let y = if at_y + 4.0 + h > floor { at_y - h - 4.0 } else { at_y + 4.0 };
     el().key(key)
         .pin(Some(x.round().max(BADGE_EDGE)), Some(y.round().clamp(BADGE_EDGE, (floor - h).max(BADGE_EDGE))), None, None)
         .max_w(room)
@@ -612,7 +612,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     }
     if let Some(owned) = chosen_owners(s, ghost) {
         let ids = &ghost.ids;
-        let lit: Vec<&Piece> = ghost
+        let lit = ghost
             .added
             .iter()
             .zip(&ids.added)
@@ -620,8 +620,7 @@ pub fn overlay(s: &State) -> Vec<El> {
             .chain(ghost.changed.iter().map(|(_, now)| now).zip(&ids.changed))
             .chain(ghost.moved.iter().map(|(_, now)| now).zip(&ids.moved))
             .filter(|(_, id)| owned.contains(*id))
-            .map(|(piece, _)| piece)
-            .collect();
+            .map(|(piece, _)| piece);
         for piece in lit {
             match piece.marks.as_slice() {
                 [Mark::Stroke { a, b, width }] => {

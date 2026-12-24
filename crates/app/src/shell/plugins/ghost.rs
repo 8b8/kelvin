@@ -169,7 +169,7 @@ fn short(value: &Value) -> String {
 
 pub(super) fn result_lines(report: &Value) -> Vec<String> {
     let mut lines: Vec<String> = match &report["result"] {
-        Value::Null => report["logs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect(),
+        Value::Null => report["logs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
         Value::Object(map) => map.iter().map(|(key, value)| format!("{}: {}", key.replace('_', " "), short(value))).collect(),
         other => vec![short(other)],
     };

@@ -155,7 +155,7 @@ fn report_panel(form: &Form, c: &Colors) -> Option<El> {
     }
     if let Some(log) = form.export.as_ref().and_then(|export| export.log.as_ref()) {
         let title = form.export.as_ref().and_then(|export| export.spec.job).map_or("Report", |job| job.report);
-        let lines: Vec<El> = log.iter().map(|line| text(line.trim_end()).font(ty::LABEL).color(c.ink).wrap().w_full()).collect();
+        let lines = log.iter().map(|line| text(line.trim_end()).font(ty::LABEL).color(c.ink).wrap().w_full());
         let well = col().key("arg-messages").w_full().h(DIALOG_MESSAGES_H * 2.0).px(crate::theme::step::S2H).py(8.0).gap(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge);
         let well = crate::shell::chrome::scrolled(well).role("log").label(title).children(lines);
         return Some(col().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S1H).child(parts::section_heading(c, title)).child(well));

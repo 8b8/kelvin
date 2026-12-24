@@ -75,7 +75,7 @@ fn launch_command(run_dir: &Path, kelvin: &Path, model: &str, budget_usd: f64, e
     let env = json!({"KELVIN_AGENT_NAME": "Claude", "KELVIN_AGENT_RUN": run, "KELVIN_OFFLINE": "1"});
     let servers = json!({"mcpServers": {"kelvin": {"type": "stdio", "command": kelvin, "args": ["mcp", "--attach", endpoint.port.to_string()], "env": env}}});
     crate::bench_ax::write_json(&config, &servers)?;
-    let program = std::env::var_os("BENCH_AX_CLAUDE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("claude"));
+    let program = std::env::var_os("BENCH_AX_CLAUDE").map_or_else(|| PathBuf::from("claude"), PathBuf::from);
     let mut command = Command::new(program);
     command
         .current_dir(&work)

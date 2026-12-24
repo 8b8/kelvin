@@ -344,7 +344,7 @@ fn apply_editing_options(s: &State, command: &str, fields: &mut [Field]) {
             if let Some(at) = field("angle", fields)
                 && let Input::Text(edit) = &mut fields[at].input
             {
-                *edit = TextEdit::new(&field_angle(f64::from(decidegrees) / 10.0));
+                *edit = TextEdit::new(field_angle(f64::from(decidegrees) / 10.0));
             }
         }
         "board_item.set_vertices" => {
@@ -418,7 +418,7 @@ impl Form {
                 if ids && !selected.is_empty() && prefill == selected.join(", ") {
                     field.named = super::form_names::named_selection(s, &selected);
                     if let Input::Text(edit) = &mut field.input {
-                        *edit = TextEdit::new(&super::form_names::shown(&field.named));
+                        *edit = TextEdit::new(super::form_names::shown(&field.named));
                     }
                 } else if let Input::Text(edit) = &mut field.input {
                     *edit = TextEdit::new(&prefill);
@@ -679,7 +679,7 @@ impl Form {
             match (&mut f.input, saved.get(f.def.name)) {
                 (Input::Text(edit), Some(Value::Number(n))) if is_length => {
                     if let Some(nm) = n.as_i64() {
-                        *edit = TextEdit::new(&field_length(nm, units));
+                        *edit = TextEdit::new(field_length(nm, units));
                     }
                 }
                 (Input::Toggle(on), Some(Value::Bool(saved))) => *on = Some(*saved),

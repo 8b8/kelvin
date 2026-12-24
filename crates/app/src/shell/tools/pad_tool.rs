@@ -320,8 +320,8 @@ pub fn overlay(s: &State, tool: &PadTool) -> Vec<El> {
                     shape = draw(shape, &polygon, fill, ink);
                 }
                 if let Some(label) = numbered {
-                    let at = to_screen(pad.pos);
-                    labels.push(row().key(format!("pad-label-{}", pad.uuid)).px(5.0).h(16.0).items_center().radius(radius::KEYCAP).fill(c.accent).pin(Some(at[0] - 10.0), Some(at[1] - 30.0), None, None).child(text(label).font(ty::LABEL_STRONG).color(c.accent_ink)));
+                    let [at_x, at_y] = to_screen(pad.pos);
+                    labels.push(row().key(format!("pad-label-{}", pad.uuid)).px(5.0).h(16.0).items_center().radius(radius::KEYCAP).fill(c.accent).pin(Some(at_x - 10.0), Some(at_y - 30.0), None, None).child(text(label).font(ty::LABEL_STRONG).color(c.accent_ink)));
                 }
             }
         }

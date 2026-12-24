@@ -314,8 +314,8 @@ impl State {
 
     pub fn export_footprint_view_to(&mut self, path: &std::path::Path) {
         let canvas = &self.canvases[FOOTPRINT];
-        let viewport = canvas.viewport();
-        let size = (viewport[0].round() as u32, viewport[1].round() as u32);
+        let [width, height] = canvas.viewport();
+        let size = (width.round() as u32, height.round() as u32);
         if size.0 == 0 || size.1 == 0 {
             self.say(Kind::Refusal { near: None }, "Export View as PNG", "The view has no size yet.");
             return;
@@ -419,7 +419,7 @@ impl State {
             let design = engine.design();
             doc = design.documents().into_iter().find(|&candidate| matches!(candidate, DocId::Footprint(_)) && design.footprint(candidate).uuid == uuid);
             if let Some(found) = doc {
-                self.footprint_editor.open = Some(design.name(found).to_owned());
+                self.footprint_editor.open = Some(design.name(found));
             }
         }
         if let (Some(found), Some(engine)) = (doc, &self.engine) {

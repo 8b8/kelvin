@@ -284,7 +284,7 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
         }
         Prompt::Missing { file } => {
             let path = std::path::Path::new(file);
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| file.clone());
+            let name = path.file_name().map_or_else(|| file.clone(), |n| n.to_string_lossy().into_owned());
             let folder = path.parent().map(shown);
             let folder_line = folder.as_ref().filter(|line| !line.is_empty()).map_or_else(String::new, |line| format!("\nLast seen in {line}"));
             (

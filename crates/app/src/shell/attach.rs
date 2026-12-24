@@ -515,7 +515,7 @@ impl State {
 
     fn agent_tool(&mut self, session: u64, tool: &str, mut args: Value, reply: Answer) {
         let name = self.agent_name(session);
-        let author = Author::Agent { name: name.clone() };
+        let author = Author::Agent { name };
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         let answer = match tool {
             "open" | "edit" | "undo" => {

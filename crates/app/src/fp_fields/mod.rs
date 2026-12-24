@@ -332,7 +332,7 @@ impl State {
         let t = table(self);
         let last = match &t.board {
             Some(held) => (if held.back { "B.Fab" } else { "F.Fab" }).to_owned(),
-            None => t.rows.last().map(|draft| draft.cells[LAYER].clone()).unwrap_or_else(|| "F.Fab".to_owned()),
+            None => t.rows.last().map_or_else(|| "F.Fab".to_owned(), |draft| draft.cells[LAYER].clone()),
         };
         let shown = t.board.is_none().to_string();
         let number = t.rows.len() + 1 - t.mandatory_count();

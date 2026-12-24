@@ -150,8 +150,8 @@ pub fn cage(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()>
 }
 
 pub fn resistor_network(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()> {
-    let pads: Vec<&LocalPad> = through(local).collect();
-    let row = Rect::around(pads.iter().map(|pad| pad.at))?;
+    let pads = through(local);
+    let row = Rect::around(pads.map(|pad| pad.at))?;
     let along_x = row.width() >= row.height();
     let length = if along_x { row.width() } else { row.height() } + 2.2;
     builder.estimate();

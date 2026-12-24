@@ -215,7 +215,7 @@ pub(crate) fn select(s: &mut State, index: usize) {
         if let Value::Object(settings) = entry.job.to_settings() {
             options.extend(settings.into_iter().filter(|(key, _)| key != "description").map(|(key, value)| OptionField {
                 kind: kind_of(&entry.job, &entry.job_type, &key, &value),
-                edit: TextEdit::new(&shown(&value)),
+                edit: TextEdit::new(shown(&value)),
                 section: placement(&entry.job_type, &key).map(|(title, _)| title),
                 label: job_label(&entry.job_type, &key),
                 key,
@@ -259,7 +259,7 @@ fn commit(editor: &mut Editor, k: usize, value: Value) {
     let (Some(index), Some(field)) = (editor.selected, editor.options.get_mut(k)) else { return };
     field.value = value.clone();
     if !matches!(field.kind, Kind::Text | Kind::List) {
-        field.edit = TextEdit::new(&shown(&value));
+        field.edit = TextEdit::new(shown(&value));
     }
     let Some(entry) = editor.jobset.jobs.get_mut(index) else { return };
     if field.description {

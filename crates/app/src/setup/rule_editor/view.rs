@@ -368,7 +368,7 @@ fn condition_row(e: &RuleEditor, d: &Draft, index: usize, r: &RowDraft, layer: &
 }
 
 fn conditions(c: &Colors, e: &RuleEditor, d: &Draft, layer: &mut Vec<El>) -> El {
-    let rows: Vec<El> = d.rows.iter().enumerate().map(|(index, r)| condition_row(e, d, index, r, layer)).collect();
+    let rows = d.rows.iter().enumerate().map(|(index, r)| condition_row(e, d, index, r, layer));
     let add = (!d.read_only).then(|| {
         Button::new("Add condition")
             .icon(&icons::ADD)

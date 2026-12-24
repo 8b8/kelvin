@@ -123,7 +123,7 @@ impl Shared {
                 continue;
             }
             self.busy.insert(identifier.clone());
-            let job = |kind| Job { kind, identifier: identifier.clone(), plugin_path: plugin_path };
+            let job = |kind| Job { kind, identifier: identifier.clone(), plugin_path };
             if environment.join("pyvenv.cfg").is_file() {
                 let broken = !python::is_venv_usable(&environment);
                 let stale = python::is_venv_stale(&environment, &self.interpreter.to_string_lossy());

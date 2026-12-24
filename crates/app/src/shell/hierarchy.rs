@@ -55,7 +55,7 @@ pub(super) fn row_menu(s: &mut State, path: &str, at: [f32; 2]) {
         disabled: (!has_board).then_some("The project has no board"),
         checked: None,
     };
-    let all = |action: Action| Row::Item { label: s.action_name(action).to_owned(), keys: s.keymap.caps(action), pick: Pick::Run(Target::Command(action)), disabled: None, checked: None };
+    let all = |action: Action| Row::Item { label: s.action_name(action), keys: s.keymap.caps(action), pick: Pick::Run(Target::Command(action)), disabled: None, checked: None };
     let rows = vec![select, Row::Separator, all(Action::ExpandAll), all(Action::CollapseAll)];
     s.palette.menu = Some(Menu { at, rows, open: None, open_sub: None, clear: None, anchor: None });
 }

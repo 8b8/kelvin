@@ -156,10 +156,10 @@ fn focus_frame(s: &State, compare: &Compare) -> Option<El> {
         return None;
     }
     let marker = compare.marker(compare.focus?)?;
-    let a = s.compare_screen([f64::from(marker.lo.x), f64::from(marker.lo.y)]);
-    let b = s.compare_screen([f64::from(marker.hi.x), f64::from(marker.hi.y)]);
-    let (w, h) = ((b[0] - a[0]).max(18.0) + 16.0, (b[1] - a[1]).max(18.0) + 16.0);
-    let (cx, cy) = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
+    let [ax, ay] = s.compare_screen([f64::from(marker.lo.x), f64::from(marker.lo.y)]);
+    let [bx, by] = s.compare_screen([f64::from(marker.hi.x), f64::from(marker.hi.y)]);
+    let (w, h) = ((bx - ax).max(18.0) + 16.0, (by - ay).max(18.0) + 16.0);
+    let (cx, cy) = ((ax + bx) / 2.0, (ay + by) / 2.0);
     Some(el().key("compare-focus").a11y_hidden().absolute(cx - w / 2.0, cy - h / 2.0).w(w).h(h).radius(radius::ROW).border(2.0, tint(s, marker.status)))
 }
 
@@ -234,9 +234,9 @@ fn marked(s: &State, compare: &Compare) -> Vec<[f32; 4]> {
         .iter()
         .filter(|marker| marker.category == Category::Part || marker.category == Category::Routing)
         .map(|marker| {
-            let a = s.compare_screen([f64::from(marker.lo.x), f64::from(marker.lo.y)]);
-            let b = s.compare_screen([f64::from(marker.hi.x), f64::from(marker.hi.y)]);
-            [a[0] - 8.0, a[1] - 8.0, b[0] + 8.0, b[1] + 8.0]
+            let [ax, ay] = s.compare_screen([f64::from(marker.lo.x), f64::from(marker.lo.y)]);
+            let [bx, by] = s.compare_screen([f64::from(marker.hi.x), f64::from(marker.hi.y)]);
+            [ax - 8.0, ay - 8.0, bx + 8.0, by + 8.0]
         })
         .collect()
 }

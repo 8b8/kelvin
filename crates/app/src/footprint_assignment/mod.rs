@@ -196,7 +196,7 @@ impl State {
 
     pub fn fp_equ_toggle(&mut self) {
         let files = self.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.file.equivalence_files()).unwrap_or_default();
-        let substitutions = equ_paths::substitutions(self.engine.as_ref().map(|engine| engine.design().dir.as_path()).unwrap_or_else(|| std::path::Path::new("")));
+        let substitutions = equ_paths::substitutions(self.engine.as_ref().map_or_else(|| std::path::Path::new(""), |engine| engine.design().dir.as_path()));
         let assign = tool(self);
         assign.equ = if assign.equ.is_some() { None } else { Some(EquFiles { files, input: TextEdit::new(""), substitutions }) };
     }

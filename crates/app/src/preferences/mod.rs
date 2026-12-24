@@ -342,9 +342,9 @@ fn board_layer_name(layer: i32) -> &'static str {
 }
 
 impl Preferences {
-    fn swatch_color(&self, file: File, path: &str, default: &[f64; 4]) -> Color4d {
+    fn swatch_color(&self, file: File, path: &str, &[default_r, default_g, default_b, default_a]: &[f64; 4]) -> Color4d {
         self.json(file, path).and_then(Color4d::from_json).filter(|color| *color != Color4d::UNSPECIFIED)
-            .unwrap_or_else(|| Color4d::new(default[0], default[1], default[2], default[3]))
+            .unwrap_or_else(|| Color4d::new(default_r, default_g, default_b, default_a))
     }
 
     pub fn footprint_theme_name(&self) -> String {

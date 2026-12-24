@@ -162,7 +162,7 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 fn number_text(value: &Value) -> TextEdit {
-    TextEdit::new(&ui_double_2_str(value.as_f64().unwrap_or(0.0)))
+    TextEdit::new(ui_double_2_str(value.as_f64().unwrap_or(0.0)))
 }
 
 impl Draft {
@@ -700,8 +700,8 @@ fn choose_material(d: &mut Draft, i: usize, j: usize, name: &str, epsilon: f64, 
         .to_owned();
     }
     if has_epsilon {
-        sub.epsilon = TextEdit::new(&ui_double_2_str(epsilon));
-        sub.loss = TextEdit::new(&ui_double_2_str(loss));
+        sub.epsilon = TextEdit::new(ui_double_2_str(epsilon));
+        sub.loss = TextEdit::new(ui_double_2_str(loss));
     }
 }
 

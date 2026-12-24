@@ -100,9 +100,9 @@ fn units(kind: &str) -> &'static str {
 fn sweep(s: &State, c: &Colors, number: usize) -> Vec<El> {
     let f = form(s);
     let kind = f.choice(&format!("dc.type{number}")).to_owned();
-    let sources: Vec<(String, String)> = f.sources.get(&kind).into_iter().flatten().map(|name| (name.clone(), name.clone())).collect();
+    let sources = f.sources.get(&kind).into_iter().flatten().map(|name| (name.clone(), name.clone()));
     let current = f.choice(&format!("dc.source{number}")).to_owned();
-    let chips = row().gap(4.0).flex_wrap().children(sources.into_iter().map(|(value, shown)| {
+    let chips = row().gap(4.0).flex_wrap().children(sources.map(|(value, shown)| {
         let name = format!("dc.source{number}");
         let pressed = value.clone();
         pill(c, &format!("an-dc-source{number}-{value}"), &shown, current == value, move |s: &mut State| s.simulator_analysis_choose(&name, &pressed))

@@ -382,7 +382,7 @@ impl State {
             Some(relative) => format!("${{KIPRJMOD}}/{}", relative.to_string_lossy()),
             None => path.to_string_lossy().into_owned(),
         };
-        dialog.destination.replace_text(&chosen.replace('\\', "/"));
+        dialog.destination.replace_text(chosen.replace('\\', "/"));
         dialog.destination_error = None;
     }
 

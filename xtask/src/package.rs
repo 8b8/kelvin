@@ -124,7 +124,6 @@ pub fn run(args: &[&str]) -> ExitCode {
 }
 
 fn io(what: &str) -> impl FnOnce(std::io::Error) -> String {
-    let what = what.to_string();
     move |error| format!("{what}: {error}")
 }
 

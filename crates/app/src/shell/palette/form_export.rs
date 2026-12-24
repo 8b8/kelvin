@@ -262,7 +262,7 @@ fn follow_suffix(form: &mut Form, values: &Value) {
     }
     let path = export.path.text.trim();
     if !path.is_empty() {
-        export.path = TextEdit::new(&Path::new(path).with_extension(suffix).to_string_lossy().into_owned());
+        export.path = TextEdit::new(Path::new(path).with_extension(suffix).to_string_lossy().into_owned());
         export.replace = false;
     }
 }

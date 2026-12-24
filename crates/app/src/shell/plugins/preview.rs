@@ -247,14 +247,14 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
     for drawn in &preview.shapes {
         match drawn {
             Drawn::Circle { at, radius, tone, fill } => {
-                let centre = place(*at);
-                let edge = place([at[0] + radius, at[1]]);
-                let reach = (edge[0] - centre[0]).hypot(edge[1] - centre[1]).max(1.0);
+                let [centre_x, centre_y] = place(*at);
+                let [edge_x, edge_y] = place([at[0] + radius, at[1]]);
+                let reach = (edge_x - centre_x).hypot(edge_y - centre_y).max(1.0);
                 let sides = (reach as usize).clamp(8, 48);
                 let ring: Vec<[f32; 2]> = (0..sides)
                     .map(|side| {
                         let angle = side as f32 / sides as f32 * std::f32::consts::TAU;
-                        [centre[0] + reach * angle.cos(), centre[1] + reach * angle.sin()]
+                        [centre_x + reach * angle.cos(), centre_y + reach * angle.sin()]
                     })
                     .collect();
                 let ink = ink(*tone, c);

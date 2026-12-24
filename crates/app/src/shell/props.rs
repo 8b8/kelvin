@@ -78,7 +78,7 @@ pub fn screen_items<'a>(screen: &'a Screen, ids: &[Kiid], sheet_path: &KiidPath)
             _ => Vec::new(),
         }
     });
-    let inside: Vec<Picked<'a>> = inside.collect();
+    let inside = inside;
     let top: Vec<Picked<'a>> = screen
         .items
         .iter()
@@ -214,7 +214,7 @@ pub fn groups(items: &[Picked], count: usize, board: Option<&Board>, origin: Opt
         }
     }
     let candidates = properties::properties(kinds[0]).into_iter().map(|listed| listed.prop);
-    let common: Vec<&'static Prop> = candidates.filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS)).collect();
+    let common = candidates.filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS));
     let mut shown: Vec<(&'static str, Property)> = Vec::new();
     for prop in common {
         if shown.iter().any(|(_, p)| p.name == prop.name) {
@@ -234,7 +234,7 @@ pub fn groups(items: &[Picked], count: usize, board: Option<&Board>, origin: Opt
         }
     }
     if let [Picked { item: ItemRef::PcbTable(_), .. }] = items {
-        for (_, prop) in shown.iter_mut() {
+        for (_, prop) in &mut shown {
             prop.label = match prop.name.as_str() {
                 "Position X" => Some("Table origin X".into()),
                 "Position Y" => Some("Table origin Y".into()),

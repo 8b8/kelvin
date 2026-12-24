@@ -231,7 +231,7 @@ fn progress_block(s: &State, c: &Colors) -> Option<El> {
     let phase = running.progress.message();
     let phase = if phase.is_empty() { "Starting\u{2026}".to_owned() } else { phase };
     let fraction = running.progress.fraction().map(|f| f as f32);
-    let count = (running.phases > 0).then_some((fraction.map_or(0, |at| (at as f64 * running.phases as f64).round() as u64).min(running.phases), running.phases));
+    let count = (running.phases > 0).then_some((fraction.map_or(0, |at| (f64::from(at) * running.phases as f64).round() as u64).min(running.phases), running.phases));
     let elapsed = std::time::Duration::from_secs_f64((s.ui.now - running.started).max(0.0));
     Some(
         col().key("checks-progress")

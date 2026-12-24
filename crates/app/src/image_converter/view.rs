@@ -27,7 +27,7 @@ fn recent(s: &State, p: &ImageConverter, c: &Colors) -> Option<El> {
         return None;
     }
     let rows = s.image_converter_history.iter().enumerate().map(|(at, path)| {
-        let name = std::path::Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+        let name = std::path::Path::new(path).file_name().map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
         row().key(format!("image-recent-{at}"))
             .h(ROW_H)
             .px(space::ROW_PAD)

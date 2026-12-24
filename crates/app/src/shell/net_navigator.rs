@@ -380,7 +380,7 @@ pub fn view(s: &State) -> Option<El> {
     let navigator = s.net_navigator.as_ref()?;
     let c = &s.theme.c;
     let nodes = navigator.visible();
-    let rows: Vec<El> = nodes.iter().enumerate().map(|(i, node)| node_row(s, navigator, i, *node)).collect();
+    let rows = nodes.iter().enumerate().map(|(i, node)| node_row(s, navigator, i, *node));
     let list = col().px(4.0).pb(LIST_PAD).gap(ROW_GAP).children(rows);
     let list = if nodes.len() as f32 > VISIBLE_ROWS { crate::shell::chrome::scrolled(list.max_h((space::ROW_H + ROW_GAP) * VISIBLE_ROWS + LIST_PAD - ROW_GAP)) } else { list };
     Some(

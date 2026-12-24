@@ -320,7 +320,7 @@ impl Pcb {
             hairlines.push((start + V2::new(-len, len), start + V2::new(len, -len)));
         } else {
             hairlines.push((start, end));
-            let (dx, dy) = ((start.x - end.x) as f64, (start.y - end.y) as f64);
+            let (dx, dy) = (f64::from(start.x - end.x), f64::from(start.y - end.y));
             let length = dx.hypot(dy);
             let stop = V2::new((-dy * reach / length).round() as i32, (dx * reach / length).round() as i32);
             hairlines.push((start + stop, start - stop));

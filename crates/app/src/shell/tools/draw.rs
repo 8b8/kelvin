@@ -994,8 +994,8 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     }
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     if d.kind == Kind::TextBox && vector != V2::ZERO {
-        let centre = to_screen(V2::new((origin.x + end.x) / 2, (origin.y + end.y) / 2));
-        out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
+        let [centre_x, centre_y] = to_screen(V2::new((origin.x + end.x) / 2, (origin.y + end.y) / 2));
+        out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre_x - 14.0, centre_y - 9.0]));
     }
     if vector != V2::ZERO {
         out.push(readout(s, strings, view(origin), view(end), to_screen(end)));
@@ -1014,8 +1014,8 @@ pub fn via_track_scene(s: &mut State) {
         })
     });
     let Some((a, b, width)) = track else { return };
-    let (middle, along) = (V2::new((a.x + b.x) / 2, (a.y + b.y) / 2), (b - a).euclidean_norm().max(1) as f64);
-    let aside = V2::new((-(b.y - a.y) as f64 / along * f64::from(width) / 4.0) as i32, ((b.x - a.x) as f64 / along * f64::from(width) / 4.0) as i32);
+    let (middle, along) = (V2::new((a.x + b.x) / 2, (a.y + b.y) / 2), f64::from((b - a).euclidean_norm().max(1)));
+    let aside = V2::new((f64::from(-(b.y - a.y)) / along * f64::from(width) / 4.0) as i32, (f64::from(b.x - a.x) / along * f64::from(width) / 4.0) as i32);
     let point = screen(s, editor(s).mirror(s, middle + aside));
     s.ui.pointer = Some(point);
     moved(s, point, Mods::default());

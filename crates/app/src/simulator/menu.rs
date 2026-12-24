@@ -96,7 +96,7 @@ impl State {
             SimPick::Fourier(signal) => {
                 let simulator = sim(self);
                 simulator.bottom = Bottom::Measurements;
-                simulator.measure_input = rune::TextEdit::new(&format!("FOURIER {signal} 1K"));
+                simulator.measure_input = rune::TextEdit::new(format!("FOURIER {signal} 1K"));
             }
             SimPick::CopyName(signal) => tx.copy(signal),
             SimPick::FormatMeasurement(row) => self.simulator_format_open(*row),

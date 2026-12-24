@@ -102,7 +102,7 @@ fn missing_list(c: &Colors, missing: &[MissingLibrary]) -> El {
         col().key(format!("first-run-missing-{at}"))
             .gap(space::STRIP_GAP)
             .child(crate::shell::chrome::cut(text(&library.nickname).font(ty::LABEL_STRONG).color(c.ink), &library.nickname, crate::shell::chrome::Cut::Tail))
-            .child(crate::shell::chrome::cut(text(home_relative(&library.expanded)).font(ty::MONO).color(c.ink_muted), &home_relative(&library.expanded), crate::shell::chrome::Cut::Middle))
+            .child(crate::shell::chrome::cut(text(home_relative(&library.expanded)).font(ty::MONO).color(c.ink_muted), home_relative(&library.expanded), crate::shell::chrome::Cut::Middle))
             .child(text(reason(library)).font(ty::LABEL).color(c.warning))
     });
     let more = missing.len().saturating_sub(NAMED_MISSING);

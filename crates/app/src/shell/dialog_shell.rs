@@ -83,13 +83,13 @@ pub enum Footer {
     Buttons(Vec<El>),
 }
 
-pub fn fit(window: [f32; 2], width: &Width, header_h: f32, footer_h: f32) -> (f32, f32) {
-    let widest = (window[0] - 2.0 * SIDE).max(0.0);
+pub fn fit([window_w, window_h]: [f32; 2], width: &Width, header_h: f32, footer_h: f32) -> (f32, f32) {
+    let widest = (window_w - 2.0 * SIDE).max(0.0);
     let ideal = match *width {
         Width::Fixed(ideal) => ideal,
-        Width::Wide { ideal, max } => (window[0] * WIDE_SHARE).min(max).max(ideal),
+        Width::Wide { ideal, max } => (window_w * WIDE_SHARE).min(max).max(ideal),
     };
-    let body = window[1] - BAR_H - space::STATUS_H - header_h - footer_h - 1.0;
+    let body = window_h - BAR_H - space::STATUS_H - header_h - footer_h - 1.0;
     (ideal.clamp(MIN_WIDTH.min(widest), widest), body.max(0.0))
 }
 

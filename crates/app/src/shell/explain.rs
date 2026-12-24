@@ -44,7 +44,7 @@ pub(crate) fn explain(kind: ErrorKind<'_>, raw: &str, path: Option<&Path>) -> Ex
 
 pub(crate) fn describe(kind: ErrorKind<'_>, raw: &str, path: Option<&Path>) -> Explained {
     let title = if matches!(kind, ErrorKind::CannotWrite) { "Not saved" } else { "Not done" };
-    let name = path.and_then(Path::file_name).map(|name| name.to_string_lossy()).unwrap_or("The file".into());
+    let name = path.and_then(Path::file_name).map_or("The file".into(), |name| name.to_string_lossy());
     let cause = match kind {
         ErrorKind::CannotWrite | ErrorKind::CannotRead => {
             let writing = matches!(kind, ErrorKind::CannotWrite);
