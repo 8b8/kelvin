@@ -1030,7 +1030,9 @@
     for (const net of nets) {
       const rows = rewire.filter((one) => one.net === net);
       const crossed = new Set([...rows.map((one) => one.sheet), ...(design.get(net.held) ?? []).map((row) => row.sheet), ...net.pins.map((pin) => partsByRef.get(pin.ref).home.sheet), ...ports.flatMap((port) => port.outside.filter((one) => one.net === net.name).map((one) => one.parent))]);
-      if (net.rail || crossed.size < 2) continue;
+      const joining = [...rows.map((one) => one.sheet), ...net.pins.map((pin) => partsByRef.get(pin.ref)).filter((part) => !part.kept).map((part) => part.home.sheet)];
+      const named = net.held && joining.every((sheet) => `${sheet}${net.name}` === net.held) && !ports.some((port) => port.outside.some((one) => one.net === net.name));
+      if (net.rail || crossed.size < 2 || named) continue;
       const repeated = sheets.find(({ sheet, uses }) => crossed.has(sheet) && uses.length > 1);
       if (repeated && !ports.some((port) => port.outside.some((one) => one.net === net.name))) {
         const inside = net.pins.find((pin) => partsByRef.get(pin.ref).home.sheet === repeated.sheet) ?? net.pins[0];
