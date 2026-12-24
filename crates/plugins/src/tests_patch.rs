@@ -66,6 +66,7 @@ kelvin.add([{kind:"shape", shape:"circle", layer:"Dwgs.User", cx:50, cy:50, d:4}
 
 const EDITS: &str = r#"const up = r => +(r + 1.27).toFixed(4), more = r => +(r + 0.1).toFixed(4);
 const other = layer => layer === "B.Silkscreen" ? "F.Silkscreen" : "B.Silkscreen";
+const footprint = kelvin.find({kind:"part", ref:"R1"})[0].footprint, symbol = kelvin.find({kind:"symbol", ref:"R1", fields:["*"]})[0].lib;
 return [
   ["track", {}, r => true, r => ({width: more(r.width), layer: r.layer === "F.Cu" ? "B.Cu" : "F.Cu", locked: true, x1: more(r.x1), y1: more(r.y1), x2: more(r.x2), y2: more(r.y2)})],
   ["via", {}, r => true, r => ({x: more(r.x), y: more(r.y), size: more(r.size), drill: more(r.drill), locked: true})],
@@ -89,11 +90,17 @@ return [
   ["pad", {ref: "R1"}, r => true, r => ({size: [2, 2]})],
   ["pin", {ref: "R1"}, r => r.number === "1", r => ({net: "VCC"})],
   ["net", {}, r => r.net === "/pic_sockets/VCC_PIC", r => ({net: "VPIC9"})],
+  ["pad", {document: footprint}, r => r.number === "1", r => ({x: more(r.x), w: more(r.w), h: more(r.h), drill: more(r.drill), shape: "rect"})],
+  ["shape", {document: footprint}, r => r.shape === "line", r => ({layer: "F.Fab", width: more(r.width), x1: more(r.x1)})],
+  ["field", {document: footprint}, r => r.field === "Value", r => ({text: "v", size: 0.8, shown: !r.shown})],
+  ["pin", {document: symbol}, r => r.number === "1", r => ({name: "A", type: "input"})],
+  ["field", {document: symbol}, r => r.field === "Value", r => ({text: "R9"})],
   ["hole", {}, r => r.drill > 0 && !r.ref, r => ({x: more(r.x), drill: more(r.drill)})],
 ];"#;
 
 const SWEEP: &str = r#"const [kind, filter, pick, change] = table[index];
 const all = () => kelvin.find({kind, ...filter, fields: ["*"], limit: 1000000});
+if (rowsOnly) return filter.document ? all().map(({id, ...rest}) => rest) : null;
 const row = all().find(pick);
 if (!row) return {kind, missing: true};
 const wanted = change(row), count = all().length;
@@ -105,7 +112,7 @@ const same = (a, b) => typeof b === "number" ? Math.abs(a - b) < 0.001 : JSON.st
 const asked = {...wanted};
 if (kind === "zone") { now.layer = now.layers; delete asked.points; }
 if (kind === "shape") delete asked.points;
-if (kind === "pad") { asked.w = 2; asked.h = 2; delete asked.size; }
+if (kind === "pad" && asked.size) { asked.w = 2; asked.h = 2; delete asked.size; }
 if (kind === "sheet") { asked.sheet = "/S9/"; delete asked.page; }
 if (kind === "power" || kind === "symbol") { asked.rot = asked.angle; delete asked.angle; }
 return {kind, wrong: Object.entries(asked).filter(([key, value]) => !same(now[key], value)).map(([key, value]) => `${key} is ${JSON.stringify(now[key])}, asked ${JSON.stringify(value)}`)};"#;
@@ -122,6 +129,15 @@ fn written(engine: &mut Engine, dir: &std::path::Path) -> Vec<(String, Vec<u8>)>
     files
 }
 
+fn leaving_no_step(engine: &mut Engine, code: &str) -> Value {
+    let depth = engine.undo_depth();
+    let found = run(engine, code);
+    while engine.undo_depth() > depth {
+        engine.undo().unwrap();
+    }
+    found
+}
+
 #[test]
 fn every_kind_that_find_returns_is_changed_by_its_own_field_names_and_undone() {
     let (mut engine, dir) = copied("pic_programmer");
@@ -130,7 +146,9 @@ fn every_kind_that_find_returns_is_changed_by_its_own_field_names_and_undone() {
     let count = EDITS.matches("\n  [\"").count();
     let mut wrong = Vec::new();
     for index in 0..count {
-        let code = format!("const index = {index};\nconst table = (() => {{ {EDITS} }})();\n{SWEEP}");
+        let code = format!("const index = {index}, rowsOnly = false;\nconst table = (() => {{ {EDITS} }})();\n{SWEEP}");
+        let listed = code.replacen("rowsOnly = false", "rowsOnly = true", 1);
+        let rows = leaving_no_step(&mut engine, &listed);
         let depth = engine.undo_depth();
         let outcome = go(&mut engine, &code, Mode::Apply);
         match outcome.result {
@@ -143,10 +161,17 @@ fn every_kind_that_find_returns_is_changed_by_its_own_field_names_and_undone() {
             Err(failure) => wrong.push(format!("{index}: {failure}")),
         }
         if engine.undo_depth() > depth {
-            written(&mut engine, &dir);
-            engine.undo().unwrap();
-            if written(&mut engine, &dir) != before {
-                wrong.push(format!("{index}: undo does not give the file back"));
+            if rows.is_null() {
+                written(&mut engine, &dir);
+                engine.undo().unwrap();
+                if written(&mut engine, &dir) != before {
+                    wrong.push(format!("{index}: undo does not give the file back"));
+                }
+            } else {
+                engine.undo().unwrap();
+                if leaving_no_step(&mut engine, &listed) != rows {
+                    wrong.push(format!("{index}: undo does not give the library part back"));
+                }
             }
         }
     }
