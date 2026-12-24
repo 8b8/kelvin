@@ -167,6 +167,9 @@
 .doc .tab-list button {
   letter-spacing: -0.02em;
 }
+.guide-figure img {
+  height: auto;
+}
 .guide-figure a:hover {
   color: var(--copper);
 }
@@ -308,6 +311,40 @@
 .all-results {
   max-height: clamp(370px, 60svh, 620px);
 }
+html:not(.js) :is(.benchmark-tools, .find-doc, .doc-tabs .tab-list, [data-widget]),
+.js:not([data-ready]) .tab-panel + .tab-panel,
+.js:not([data-ready]) .all-results table:nth-of-type(2),
+.js:not([data-ready]) .all-results tr[data-kind]:not([data-kind="process"]) {
+  display: none;
+}
+.js [data-widget='from-kicad-and-altium']:empty {
+  height: 440px;
+}
+.js [data-widget='keyboard-shortcuts']:empty {
+  height: 750px;
+}
+.js [data-widget='command-line']:empty {
+  height: 290px;
+}
+#results {
+  margin-top: 42px;
+}
+#benchmarks {
+  margin-top: 12px;
+}
+#benchmarks details + p,
+.doc .spec + p {
+  margin-top: 18px;
+}
+.doc-tabs .term pre code,
+.term[data-name="check MCP connection"] pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.benchmark-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
 .all-results table {
   font-variant-numeric: tabular-nums;
   width: 100%;
@@ -410,9 +447,6 @@
   display: flex;
   border-radius: 0;
   border-bottom: 1px solid var(--hair);
-}
-.doc .tab-list .tab-chip {
-  display: none;
 }
 .doc .tab-list button {
   border-radius: 0;
@@ -526,6 +560,7 @@
   body:has(.doc-side:popover-open) .docs-menu {
     color: var(--copper);
   }
+  .js:not([data-ready]) .doc-side:not([popover]),
   .doc-side[popover]:not(:popover-open) {
     display: none;
   }
@@ -678,7 +713,7 @@
   .all-results thead th {
     white-space: nowrap;
   }
-  .metric-unit {
+  .js .metric-unit {
     display: none;
   }
 

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import type { HtmlTagDescriptor, Plugin } from 'vite';
+import { benchmarks } from './benchmarks.ts';
+import { figures } from './src/docs/figures.ts';
 
 const SITE = 'https://trykelvin.app';
 const REPO = 'https://github.com/hridaya423/kelvin';
-const TODAY = new Date().toISOString().slice(0, 10);
 const SPONSOR = 'https://github.com/sponsors/hridaya423';
 
 type Doc = { href: string; label: string; sub: string; group: 'Manual' | 'Guides' };
@@ -18,6 +19,7 @@ export const DOCS: Doc[] = [
   { href: '/kicad/', label: 'Kelvin vs KiCad', sub: 'Files, parity, limits', group: 'Guides' },
   { href: '/speed/', label: 'Speed and memory', sub: 'Timings and peak RAM', group: 'Guides' },
   { href: '/ci/', label: 'GitHub Actions', sub: 'DRC and fab on each push', group: 'Guides' },
+  { href: '/pricing/', label: 'Pricing and licence', sub: 'Free use and optional costs', group: 'Guides' },
 ];
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -40,6 +42,17 @@ function wordmark(): string {
 }
 
 function header(path: string): string {
+  return `<header id="nav">
+<a class="sr-only" href="#doc">Skip to content</a>
+<a class="nav-mark" id="nav-mark" href="/" aria-label="Kelvin home">${wordmark()}</a>
+<a class="doc-brand" href="/manual/">${path.startsWith('/manual/') ? 'Manual' : 'Docs'}</a>
+<button class="docs-menu" popovertarget="docs-index">Docs</button>
+<button class="find-doc">Search docs</button>
+<a class="btn btn--primary btn--sm" href="/#download">Download</a>
+</header>`;
+}
+
+function searchDialog(): string {
   const entries = DOCS.flatMap((d) => {
     const html = readFileSync('.' + d.href + 'index.html', 'utf8');
     const heads = [...html.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)];
@@ -49,15 +62,7 @@ function header(path: string): string {
       ...heads.map(([, id, text]) => `<a href="${d.href}#${id}">${esc(strip(text))} <small>${esc(title)}</small></a>`),
     ];
   });
-  return `<header id="nav">
-<a class="sr-only" href="#doc">Skip to content</a>
-<a class="nav-mark" id="nav-mark" href="/" aria-label="Kelvin home">${wordmark()}</a>
-<a class="doc-brand" href="/manual/">${path.startsWith('/manual/') ? 'Manual' : 'Docs'}</a>
-<button class="docs-menu" popovertarget="docs-index">Docs</button>
-<button class="find-doc">Search docs</button>
-<a class="btn btn--primary btn--sm" href="/#download">Download</a>
-</header>
-<dialog id="search-docs" aria-label="Find a guide or topic">
+  return `<dialog id="search-docs" aria-label="Find a guide or topic">
 <form method="dialog"><input type="search" placeholder="Search the manual and guides" aria-label="Search documentation" autofocus><button>Close</button></form>
 <nav aria-label="Search results">${entries.join('')}<p hidden>No matching topics.</p></nav>
 </dialog>`;
@@ -114,7 +119,7 @@ function footer(note: string, legal: string): string {
   return `<footer class="legal doc-foot"><nav class="legal-guides" aria-label="Guides">${links}</nav><p>${esc(note)}</p><p>${esc(legal)}</p></footer>`;
 }
 
-function head(path: string, html: string): HtmlTagDescriptor[] {
+function head(path: string, html: string, dateModified: string): HtmlTagDescriptor[] {
   const title = strip(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '');
   const description = strip(html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
   const h1 = strip(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? title);
@@ -127,17 +132,38 @@ function head(path: string, html: string): HtmlTagDescriptor[] {
     injectTo: 'head',
   });
   const linkTag = (attrs: Record<string, string>): HtmlTagDescriptor => ({ tag: 'link', attrs, injectTo: 'head' });
+  const author = { '@type': 'Person', name: 'hridaya423', url: 'https://github.com/hridaya423' };
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': 'TechArticle',
+        '@type': path === '/pricing/' ? 'WebPage' : 'TechArticle',
+        '@id': `${url}#page`,
+        name: title,
+        inLanguage: 'en',
         headline: h1,
         description,
         url,
-        dateModified: TODAY,
-        author: { '@type': 'Person', name: 'hridaya423', url: 'https://github.com/hridaya423' },
-        about: { '@id': `${SITE}/#app` },
+        dateModified,
+        author,
+        ...(path === '/speed/' && {
+          mainEntity: {
+            '@type': 'Dataset',
+            '@id': `${url}#results`,
+            name: 'Kelvin and KiCad PCB benchmarks',
+            description,
+            url: `${url}#results`,
+            creator: author,
+            measurementTechnique: 'Median of three runs after warm-up on Windows with an Intel Core i9-13900K.',
+            variableMeasured: ['Elapsed time in seconds', 'Peak working set in bytes'],
+            distribution: {
+              '@type': 'DataDownload',
+              encodingFormat: 'text/csv',
+              contentUrl: `${url}benchmarks.csv`,
+            },
+          },
+        }),
+        about: { '@id': `${SITE}/#app`, '@type': 'SoftwareApplication', name: 'Kelvin', url: `${SITE}/` },
         isPartOf: { '@id': `${SITE}/#website` },
       },
       {
@@ -165,13 +191,12 @@ function head(path: string, html: string): HtmlTagDescriptor[] {
     linkTag({ rel: 'icon', href: '/favicon.ico', sizes: '32x32' }),
     linkTag({ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }),
     linkTag({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }),
-    linkTag({ rel: 'alternate', type: 'text/markdown', href: '/llms.txt', title: 'Kelvin for language models' }),
     { tag: 'script', attrs: { type: 'application/ld+json' }, children: JSON.stringify(graph), injectTo: 'head' },
     { tag: 'script', attrs: { src: '/analytics.js', defer: true }, injectTo: 'head' },
   ];
 }
 
-export function docsChrome(copyPath = 'src/content/copy.json'): Plugin {
+export function docsChrome(modified: Record<string, string>, copyPath = 'src/content/copy.json'): Plugin {
   return {
     name: 'kelvin-docs-chrome',
     transformIndexHtml(html, ctx) {
@@ -182,16 +207,39 @@ export function docsChrome(copyPath = 'src/content/copy.json'): Plugin {
       if (!DOCS.some((d) => d.href === path)) throw new Error(`docs chrome: ${ctx.path} is not in DOCS`);
       const copy = JSON.parse(readFileSync(copyPath, 'utf8'));
       const raw = html.slice(open, close);
-      const main = anchors(raw)
+      const page = path.split('/').at(-2)!;
+      let figure = figures[page];
+      let main = anchors(raw)
         .replace(/<code>([^<]{28,})<\/code>/g, '<code class="long">$1</code>')
         .replace('</main>', `${pager(path)}</main>`);
+      if (page === 'window') {
+        main = main.replace(/<figure class="shot">[\s\S]*?<\/figure>/, (shot) => {
+          const callouts = [
+            ['side', 'Layers'],
+            ['switch', 'Views'],
+            ['checks', 'Checks'],
+            ['bottom', 'Tool strip'],
+          ].map(([key, name]) => `<span class="callout ${key}" aria-hidden="true">${name}</span>`).join('');
+          figure = shot.replace('class="shot"', 'class="shot window-diagram"').replace('</div>', callouts + '</div>') + figure;
+          return '';
+        });
+      }
+      if (page === 'speed') {
+        main = main.replace('<div id="benchmarks" class="guide-figure"></div>', () =>
+          `<div id="benchmarks" class="guide-figure">${benchmarks()}</div>`,
+        );
+      } else if (['keyboard-shortcuts', 'command-line', 'from-kicad-and-altium'].includes(page)) {
+        main = main.replace('</p>', `</p><div class="guide-figure" data-widget="${page}"></div>`);
+      } else if (figure) {
+        main = main.replace('</h1>', () => `</h1><div class="guide-figure">${figure}</div>`);
+      }
       const body =
         `${header(path)}<div class="doc-shell">${sidebar(path)}${main}${toc(raw)}</div>` +
-        footer('Kelvin is free software under GPL-3.0-or-later, made by hridaya423.', copy.legal);
+        footer('Kelvin is free software under GPL-3.0-or-later, made by hridaya423.', copy.legal) + searchDialog();
       return {
         html: html.slice(0, open) + body + html.slice(close),
         tags: [
-          ...head(path, html),
+          ...head(path, html, modified[path]),
           {
             tag: 'script',
             children:

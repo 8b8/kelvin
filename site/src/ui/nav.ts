@@ -111,6 +111,11 @@ export function buildNav(): HTMLElement {
 }
 
 export function wireNav(header: HTMLElement): void {
+  if (location.hash) {
+    const root = document.documentElement;
+    root.style.scrollBehavior = 'auto';
+    addEventListener('pageshow', () => requestAnimationFrame(() => root.style.removeProperty('scroll-behavior')), { once: true });
+  }
   let jumping = 0;
   header.addEventListener('click', (e) => {
     if (!(e.target as Element).closest('a[href^="#"]')) return;

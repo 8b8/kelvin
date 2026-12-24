@@ -52,6 +52,7 @@ for (const [href, label] of [
   ['/kicad/', 'Kelvin vs KiCad'],
   ['/speed/', 'Speed and memory'],
   ['/ci/', 'GitHub Actions'],
+  ['/pricing/', 'Pricing and licence'],
   ['/llms.txt', 'llms.txt'],
 ]) {
   const link = document.createElement('a');

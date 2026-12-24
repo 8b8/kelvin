@@ -1,16 +1,4 @@
 import { el, link } from '../ui/dom';
-import { figures } from './figures';
-import {
-  jobNames,
-  largestGainFirst,
-  mebibytes,
-  measured as data,
-  peakJobs,
-  percentLess,
-  shorter,
-  speedup,
-} from '../ui/jobs';
-import copy from '../content/copy.json';
 
 function searchDocs() {
   const dialog = document.querySelector<HTMLDialogElement>('#search-docs')!;
@@ -56,80 +44,35 @@ function select(label: string, choices: string[]) {
 }
 
 function benchmarks(container: HTMLElement) {
-  const names: Record<string, string> = copy.every.boards;
-  const jobName = (job: string) => jobNames[job] ?? job;
-  const boards = select('Board', ['All boards', ...Object.values(names)]);
-  const jobs = select('Job', []);
-  const tools = el('div', 'figure-tools benchmark-tools');
-  const metric = select('Measure', ['Time', 'Peak memory']);
-  const setJobs = () => {
-    const prev = jobs.value;
-    const source = metric.selectedIndex ? peakJobs : data;
-    jobs.replaceChildren(
-      new Option('All jobs'),
-      ...[...new Set(source.map((r) => jobName(r.job)))].sort().map((s) => new Option(s)),
-    );
-    jobs.value = prev;
-    if (jobs.selectedIndex < 0) jobs.selectedIndex = 0;
-  };
-  tools.append(metric, boards, jobs, link('', '#method', 'Method'));
-  const summary = el('p', 'doc-lead');
-  summary.setAttribute('aria-live', 'polite');
-  const output = el('div', 'all-results');
-  output.setAttribute('role', 'region');
-  output.setAttribute('aria-label', 'Benchmark results');
-  output.tabIndex = 0;
-  const incomplete = el('details');
-  incomplete.append(el('summary', '', '2 incomplete comparisons'), ...copy.every.failed.map((s) => el('p', '', s)));
-  const render = () => {
+  const [metric, board, job] = container.querySelectorAll('select');
+  const summary = container.querySelector<HTMLElement>('.benchmark-count')!;
+  const region = container.querySelector<HTMLElement>('.all-results')!;
+  const tables = [...region.querySelectorAll('table')];
+  const filter = (event?: Event) => {
     const memory = metric.selectedIndex === 1;
-    const source = memory ? peakJobs : data;
-    const rows = source.filter(
-      (r) =>
-        (!boards.selectedIndex || names[r.board] === boards.value) &&
-        (!jobs.selectedIndex || jobName(r.job) === jobs.value),
-    );
-    const count = rows.length === source.length ? 'all ' + source.length : rows.length + ' of ' + source.length;
-    summary.textContent = 'Showing ' + count + (memory ? ' peak memory readings in MiB.' : ' timings in seconds.');
-    const table = el('table');
-    table
-      .createTHead()
-      .insertRow()
-      .append(...['Job', 'Kelvin', 'KiCad 10', memory ? 'Less RAM' : 'Speedup'].map((s) => el('th', '', s)));
-    const body = table.createTBody();
-    table.tHead!.rows[0].cells[3].setAttribute('aria-sort', 'descending');
-    const quantity = (value: number) => {
-      const cell = el('td', '', memory ? mebibytes(value) : shorter(value));
-      cell.append(el('span', 'metric-unit', memory ? ' MiB' : ' s'));
-      return cell;
-    };
-    for (const row of rows.sort(largestGainFirst(memory))) {
-      const name = el('th', '', jobName(row.job));
-      const info = [
-        boards.selectedIndex ? '' : names[row.board],
-        row.kind === 'derived' ? 'Estimate' : row.kind === 'phase' ? 'Timed step' : '',
-      ].filter(Boolean);
-      if (info.length) name.append(el('small', '', info.join(' · ')));
-      body
-        .insertRow()
-        .append(
-          name,
-          quantity(memory ? row.peak!.kelvin : row.kelvin),
-          quantity(memory ? row.peak!.kicad : row.kicad),
-          el('td', '', memory ? percentLess(row.peak!.kelvin, row.peak!.kicad) : speedup(row.ratio)),
-        );
+    const table = memory ? tables[1] : tables[0];
+    for (const t of tables) t.hidden = t !== table;
+    const rows = [...table.tBodies[0].rows];
+    const matches = (row: HTMLTableRowElement) =>
+      (metric.selectedIndex !== 0 || row.dataset.kind === 'process') &&
+      (!board.selectedIndex || row.dataset.board === board.value);
+    if (event?.target !== job) {
+      const options = new Set(rows.filter(matches).map((r) => r.dataset.job!));
+      const prev = job.value;
+      job.replaceChildren(new Option('All jobs'), ...[...options].sort().map((name) => new Option(name)));
+      if (options.has(prev)) job.value = prev;
     }
-    output.replaceChildren(rows.length ? table : el('p', '', 'No matching jobs. Choose another board.'));
-    output.scrollTop = 0;
+    let count = 0;
+    for (const row of rows) {
+      row.hidden = !matches(row) || (job.selectedIndex !== 0 && row.dataset.job !== job.value);
+      if (!row.hidden) count++;
+    }
+    const label = memory ? 'Peak memory in MiB' : 'Time in seconds';
+    summary.textContent = `${label} · ${count} ${count === 1 ? 'result' : 'results'}`;
+    region.scrollTop = 0;
   };
-  boards.onchange = jobs.onchange = render;
-  metric.onchange = () => {
-    setJobs();
-    render();
-  };
-  setJobs();
-  render();
-  container.append(summary, tools, output, incomplete);
+  metric.onchange = board.onchange = job.onchange = filter;
+  filter();
 }
 
 function shortcuts(container: HTMLElement) {
@@ -227,11 +170,14 @@ function command(container: HTMLElement) {
 }
 
 function migration(container: HTMLElement) {
-  const tables = Array.from(document.querySelectorAll<HTMLTableElement>('.doc table'));
+  const tables = ['what-is-where', 'terms'].map((id) =>
+    document.querySelector<HTMLTableElement>(`#${id} + .table-wrap table`)!,
+  );
   const source = select('Previous editor', ['KiCad', 'Altium']);
   const list = el('div', 'bindings');
   source.onchange = () => {
     const rows = Array.from(tables[source.selectedIndex].tBodies[0].rows);
+    list.scrollTop = 0;
     list.replaceChildren(
       ...rows.map((row) => {
         const line = el('div', 'binding');
@@ -245,31 +191,12 @@ function migration(container: HTMLElement) {
 }
 
 export function enhance(path: string) {
-  const h1 = document.querySelector('.doc h1')!;
-  const panel = el('div', 'guide-figure');
-  const page = path.split('/').filter(Boolean).pop() ?? '';
-  if (page === 'speed') benchmarks(panel);
-  else if (page === 'keyboard-shortcuts') shortcuts(panel);
-  else if (page === 'command-line') command(panel);
-  else if (page === 'from-kicad-and-altium') migration(panel);
-  else panel.innerHTML = figures[page] ?? '';
-  if (page === 'mcp') document.querySelector('.doc-tabs')?.after(panel);
-  else if (page === 'window') {
-    const figure = document.querySelector('.doc figure')!;
-    const frame = figure.querySelector('.shot-frame')!;
-    for (const [key, name] of [
-      ['side', 'Layers'],
-      ['switch', 'Views'],
-      ['checks', 'Checks'],
-      ['bottom', 'Tool strip'],
-    ]) {
-      const callout = el('span', 'callout ' + key, name);
-      callout.setAttribute('aria-hidden', 'true');
-      frame.append(callout);
-    }
-    figure.classList.add('window-diagram');
-    panel.prepend(figure);
-    h1.after(panel);
-  } else h1.after(panel);
   searchDocs();
+  const page = path.split('/').filter(Boolean).pop() ?? '';
+  if (page === 'speed') return benchmarks(document.getElementById('benchmarks')!);
+  const panel = document.querySelector<HTMLElement>('[data-widget]');
+  if (!panel) return;
+  if (page === 'keyboard-shortcuts') shortcuts(panel);
+  else if (page === 'command-line') command(panel);
+  else migration(panel);
 }

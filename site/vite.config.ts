@@ -4,8 +4,7 @@ import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { DOCS, docsChrome } from './docs-chrome.ts';
 import { staticContent } from './static-content.ts';
-
-const manualPages = (): { href: string; label: string; sub: string }[] => JSON.parse(readFileSync('src/content/manual.json', 'utf8'));
+import { benchmarkCsv } from './benchmarks.ts';
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -23,7 +22,7 @@ function copyMeta(): Plugin {
           .replaceAll('{{title}}', escapeAttr(meta.title))
           .replaceAll('{{description}}', escapeAttr(meta.description))
           .replaceAll('{{og_description}}', escapeAttr(meta.og_description))
-          .replaceAll('{{date}}', TODAY),
+          .replaceAll('{{date}}', modified['/']),
         tags: [
           ...(display ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${display}`, crossorigin: '' }, injectTo: 'head' as const }] : []),
         ],
@@ -40,8 +39,18 @@ function lastChanged(paths: string[]): string {
       return '';
     }
   };
-  if (git(['status', '--porcelain', '--', ...paths])) return TODAY;
+  if (git(['--no-optional-locks', 'status', '--porcelain', '--', ...paths])) return TODAY;
   return git(['log', '-1', '--format=%cs', '--', ...paths]) || TODAY;
+}
+
+const modified: Record<string, string> = {
+  '/': lastChanged(['index.html', 'src/content/copy.json', 'src/ui', 'static-content.ts', '.env']),
+};
+for (const doc of DOCS) {
+  const source = [`${doc.href.slice(1)}index.html`];
+  if (['/pricing/', '/mcp/', '/kicad/'].includes(doc.href)) source.push('.env');
+  if (doc.href === '/speed/') source.push('src/content/every.json', 'benchmarks.ts');
+  modified[doc.href] = lastChanged(source);
 }
 
 function crawlFiles(): Plugin {
@@ -53,14 +62,17 @@ function crawlFiles(): Plugin {
       env = loadEnv(config.mode, config.root, 'VITE_');
     },
     generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'speed/benchmarks.csv', source: benchmarkCsv() });
+      const pages = Object.entries(modified).map(([path, date]) =>
+        `  <url>\n    <loc>${env.VITE_SITE_URL}${path}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`,
+      );
       for (const fileName of ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']) {
         const source = readFileSync(`seo/${fileName}`, 'utf8')
-          .replaceAll('{{MANUAL_LINKS}}', manualPages().map((d) => `- [${d.label}]({{SITE_URL}}${d.href}): ${d.sub}`).join('\n'))
-          .replaceAll('{{MANUAL_URLS}}', manualPages().map((d) => `  <url>\n    <loc>{{SITE_URL}}${d.href}</loc>\n    <lastmod>{{LASTMOD ${d.href.slice(1)} src/styles/docs.css docs-chrome.ts}}</lastmod>\n  </url>`).join('\n'))
-          .replace(/\{\{LASTMOD ([^}]+)\}\}/g, (_, paths: string) => lastChanged(paths.split(' ')))
+          .replaceAll('{{MANUAL_LINKS}}', DOCS.filter((d) => d.group === 'Manual').map((d) => `- [${d.label}]({{SITE_URL}}${d.href}): ${d.sub}`).join('\n'))
+          .replaceAll('{{PAGES}}', pages.join('\n'))
           .replaceAll('{{SITE_URL}}', env.VITE_SITE_URL)
           .replaceAll('{{VERSION}}', env.VITE_KELVIN_VERSION)
-          .replaceAll('{{DATE}}', TODAY);
+          .replaceAll('{{DATE}}', lastChanged([`seo/${fileName}`, '.env']));
         this.emitFile({ type: 'asset', fileName, source });
       }
     },
@@ -74,6 +86,6 @@ const pages = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [copyMeta(), docsChrome(), staticContent(), crawlFiles()],
+  plugins: [copyMeta(), docsChrome(modified), staticContent(), crawlFiles()],
   build: { target: 'es2022', rollupOptions: { input: pages } },
 });

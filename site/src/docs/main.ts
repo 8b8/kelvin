@@ -48,31 +48,16 @@ for (const term of document.querySelectorAll<HTMLElement>('.term')) {
 }
 
 for (const tabs of document.querySelectorAll<HTMLElement>('.doc-tabs')) {
-  const panels = [...tabs.querySelectorAll<HTMLElement>('.tab-panel')];
-  const list = document.createElement('div');
-  list.className = 'tab-list';
-  list.setAttribute('role', 'tablist');
-  list.setAttribute('aria-label', tabs.dataset.label ?? 'Options');
-  list.style.setProperty('--n', String(panels.length));
-  const chip = document.createElement('i');
-  chip.className = 'tab-chip';
-  chip.setAttribute('aria-hidden', 'true');
-  list.append(chip);
-  const buttons = panels.map((panel, i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.id = `${panel.id}-tab`;
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-controls', panel.id);
-    b.textContent = panel.dataset.tab ?? '';
-    panel.setAttribute('role', 'tabpanel');
-    panel.setAttribute('aria-labelledby', b.id);
-    b.addEventListener('click', () => {
+  const list = tabs.querySelector<HTMLElement>('.tab-list')!;
+  const buttons = [...list.querySelectorAll('button')];
+  const panels = buttons.map((button) => document.getElementById(button.getAttribute('aria-controls')!)!);
+  buttons.forEach((button, i) => {
+    panels[i].setAttribute('role', 'tabpanel');
+    panels[i].setAttribute('aria-labelledby', button.id);
+    button.addEventListener('click', () => {
       select(i);
-      track('docs_tab', { tab: b.textContent });
+      track('docs_tab', { tab: button.textContent });
     });
-    list.append(b);
-    return b;
   });
   const select = (at: number, focus = false) => {
     buttons.forEach((b, i) => {
@@ -80,7 +65,6 @@ for (const tabs of document.querySelectorAll<HTMLElement>('.doc-tabs')) {
       b.tabIndex = i === at ? 0 : -1;
       panels[i].hidden = i !== at;
     });
-    list.style.setProperty('--i', String(at));
     if (focus) buttons[at].focus();
   };
   list.addEventListener('keydown', (e) => {
@@ -91,8 +75,12 @@ for (const tabs of document.querySelectorAll<HTMLElement>('.doc-tabs')) {
     e.preventDefault();
     select((to + buttons.length) % buttons.length, true);
   });
-  tabs.prepend(list);
-  select(0);
+  const fromHash = () => panels.findIndex((p) => '#' + p.id === location.hash);
+  select(Math.max(0, fromHash()));
+  addEventListener('hashchange', () => {
+    const at = fromHash();
+    if (at >= 0) select(at);
+  });
 }
 
 const side = document.getElementById('docs-index')!;

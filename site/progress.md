@@ -8,6 +8,12 @@ Kelvin runs at [trykelvin.app](https://trykelvin.app/). Cloudflare Pages project
 - `pnpm bake` rebuilds the slab data in `public/slabs/` from `bake/scenes.py` (needs python3 with numpy, scipy, Pillow). `python3 bake/scenes.py NAME ...` bakes single slabs. The current home page uses the intro, intro-m, everything and download slabs. The interactive benchmark charts read their data directly.
 - `dev-slab.html?name=NAME&t=30&hold=1:0.4&done=1:9&pulse=1:1.5` shows one slab without the page (dev server only).
 
+## Search and documentation, 24 December 2026
+
+The five guides now include [pricing and licensing](https://trykelvin.app/pricing/). The search titles and descriptions for all ten manual chapters live in `scripts/manual.mjs`. The site builds its sitemap from the route list in `docs-chrome.ts`. The last change to each page supplies its date. `benchmarks.ts` uses the same measured data as the homepage to publish two HTML tables and [the CSV](https://trykelvin.app/speed/benchmarks.csv). Check the source measurements with `node scripts/measured.mjs --check`. Run `pnpm indexnow` after confirming the production sitemap.
+
+The [CI example](https://trykelvin.app/ci/#libraries) pins Kelvin 0.2.3. On fresh Linux settings, the PIC programmer demo produced 41 DRC and 44 ERC warnings. The example installs the stock library tables in an isolated configuration directory. With that change the commands copied from the built page passed both checks and produced the 12-file Gerber archive. Five fabrication warnings remain on the demo. The published GitHub Actions timings still describe the 0.2.0 run.
+
 ## Homepage and guides, 24 December 2026
 
 The local revision runs through the copper intro, animated PCB layout, speed and memory, agent tasks, six views of a board, command palette, file compatibility, open source, FAQ and downloads. The manual and the four guides share search and navigation.

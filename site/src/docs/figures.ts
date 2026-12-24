@@ -40,11 +40,8 @@ ${i === 2 ? '<path d="M54 40V85L103 134V139M103 40V74L152 123V139M152 40V64L201 
   .join('')}`,
   450,
 );
-const board = '<div class="board-sample"><img src="/shots/board-1280.webp" alt="PIC programmer board"></div>';
-const checksum = '1ca70b62…5e69c8fb';
-
 export const figures: Record<string, string> = {
-  manual: `<button class="find-doc">What do you want to do?</button><nav class="start-path" aria-label="Design workflow">
+  manual: `<button class="find-doc">Search the manual</button><nav class="start-path" aria-label="Design workflow">
   <a href="/manual/schematic/"><img src="/docs/schematic.svg" alt=""><span>Draw a schematic</span></a>
   <a href="/manual/board/"><img src="/docs/layout.svg" alt=""><span>Route a board</span></a>
   <a href="/manual/fabrication/"><img src="/docs/fabrication.svg" alt=""><span>Send to fab</span></a></nav>
@@ -80,11 +77,5 @@ export const figures: Record<string, string> = {
     ) +
     keys([['Alt + C', 'Show Checks']]),
   fabrication: layers + '<a href="#inspect-gerbers">Inspect the Gerbers</a>',
-  ai: '<p class="doc-lead">Review a proposed edit before it changes the open board.</p><img class="review" src="/docs/review.webp" alt="An agent proposes setting U1 to do not populate. Reject and Accept appear on the board."><a href="/mcp/">Connect your agent</a>',
-  kicad: `<p class="doc-lead">767 files saved byte for byte.</p><div class="file-name">pic_programmer.kicad_pcb</div><div class="round-trip">
-  <div>${board}Original<code>${checksum}</code></div>
-  <div>${board}After Kelvin<code>${checksum}</code></div></div>
-  <div class="key-steps"><a href="#roundtrip">Compare the files</a><a href="#better">Where KiCad differs</a></div>`,
-  ci: '<p class="doc-lead">Run design checks and export fabrication files in GitHub Actions.</p><div class="workflow"><span>DRC</span><span>ERC</span><span>Fab output</span><small>25 s on a clean board</small></div>',
-  mcp: '<a href="#modes" class="mode-line">Project files <code>kelvin mcp</code></a><a href="#modes" class="mode-line">Open board <code>kelvin mcp --attach</code></a><a href="#tokens">Compare token use</a>',
+  ai: '<p class="doc-lead">Review a proposed edit before it changes the open board.</p><img class="review" src="/docs/review.webp" width="1440" height="706" alt="An agent proposes setting U1 to do not populate. Reject and Accept appear on the board."><a href="/mcp/">Connect your agent</a>',
 };

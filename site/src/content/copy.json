@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Kelvin: PCB design, reimagined",
-    "description": "Design PCBs by hand or with your AI agent in Kelvin, a free, open-source editor. Import from 14 design tools and open and save KiCad files directly.",
+    "title": "Kelvin | Free PCB design software for KiCad files and AI agents",
+    "description": "Open and save KiCad 10 projects, import files from 14 other tools and route boards by hand or with an AI agent. Free and open source for Mac, Windows and Linux.",
     "og_description": "Route by hand or by prompt. Check the whole board in seconds. Free and open source for macOS, Windows and Linux."
   },
   "nav": {
@@ -377,7 +377,7 @@
       },
       {
         "q": "What does Kelvin cost, and what is the licence?",
-        "a": "Kelvin is free software under GPL-3.0-or-later, the same licence as KiCad. The full source is on GitHub, maintained by one person, with optional sponsorship through GitHub Sponsors."
+        "a": "Kelvin costs $0. The editor, command line and MCP server are free under GPL-3.0-or-later. You can design boards offline without an account. If you connect an AI agent, its provider may charge you."
       },
       {
         "q": "Which platforms are supported?",

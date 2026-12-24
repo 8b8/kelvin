@@ -1,4 +1,4 @@
-import rows from '../content/every.json';
+import rows from '../content/every.json' with { type: 'json' };
 
 const featured = {
   'pcb drc': 'Design rule check',

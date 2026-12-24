@@ -10,6 +10,37 @@
 main {
   overflow: clip;
 }
+#app > main:only-child {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+#app > main:only-child :is(section, footer) {
+  padding-block: 2rem;
+  border-bottom: 1px solid var(--hair);
+}
+#app > main:only-child :is(p, ul, h3, table) {
+  margin-block: 0.8rem;
+}
+#app > main:only-child a {
+  display: inline-block;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0.35rem 0.6rem 0.35rem 0;
+}
+#app > main:only-child table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#app > main:only-child :is(caption, th:first-child) {
+  text-align: left;
+}
+#app > main:only-child :is(th, td) {
+  border-bottom: 1px solid var(--hair);
+  padding-block: 0.55rem;
+}
 section {
   scroll-margin-top: 68px;
 }
