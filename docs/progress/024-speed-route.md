@@ -148,6 +148,18 @@ Identity against b0092acef8 (side by side): ecc83, complex_hierarchy, pic_progra
 
 The tuning boards gain little from this: StickHub expands 20 M cells in all, multichannel 17 M. Their search time is mostly the widest flood (StickHub: widest 15.9 s of 19.7 s search, on the b0092acef8 timing run).
 
+### Widest flood queue (commit d1d2539c56)
+
+The widest flood pops by (worst slack, steps plus distance, cell), and a push never goes below the key just popped (the worst only grows; the Chebyshev distance moves by at most one per step). One heap of the current (worst, rank) and plain lists for later ranks and levels pop in exactly the binary heap's order. The neighbour step also reads its own tile without the grid, as the A* does. Side by side with the merged head: search StickHub 20.0 to 17.0 s, multichannel 6.9 to 6.3 s, pic 3.5 to 3.3 s, coldfire 114.4 to 93.8 s (wall 219.8 to 209.3 s). Boards of ecc83, complex_hierarchy and pic byte-identical, JSON of StickHub, multichannel and coldfire equal. Checks on d1d2539c56: no build errors, the seven source checks 0 problems, route and job tests 241 passed, 0 failed, 19 ignored, ax autoroute 5 passed.
+
+### Where StickHub's time goes now (frame-pointer profile, d1d2539c56)
+
+Lay 42.5 % of samples; inside it the field search 22.6 %: via tests 8.6 % (`via_allowed` 4.4 %, of it 3.4 % in `ViaBan::clear`; `via_slack` 4.2 %, mostly rasterising via tiles), track tiles 2.8 %, the widest queue 3.9 %, the search loops 4.7 %, the sealed-end flood 0.7 %. Outside the search: PNS `move_to` 16.9 % (6.3 % of it from `on_track_via_size_changed` in `try_connection`, written to the core lane in `~/kelvin-build/040/requests.md`), zone fill 15.0 %, checks 7.8 %, `Worlds::rebuild` 0.7 %.
+
+### Refuted
+
+- Connector courtyards in `ViaBan::clear` answered from a lazily filled 250 µm grid (a square whose centre is farther than half its diagonal plus the accuracy from every edge has one answer): StickHub search 17.4 to 17.9 s, CM5 27.1 to 27.5 s, interf_u 37.5 to 37.5 s, JSON equal. The polygon cost under `ViaBan::clear` is the pad test (`Soldered::under`, inlined), not the courtyards. Reverted.
+
 ### Arena
 
 `040-router-arena` merged (2d4f914678). `router-arena --set loop --limit 40` on kelvin-4 with the merged build: mixer 89.0 %, StickHub 76.5 % (stopped by the 40 s limit), pic 98.8 %, sonde 100 %; 0 new errors.
