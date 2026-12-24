@@ -532,6 +532,26 @@ fn studio_subject(s: &State) -> El {
             }))
 }
 
+fn hero_glow(v: &Viewer3d) -> bool {
+    let mask = v.built.as_ref().map_or([0.0, 0.3, 0.0, 1.0], |b| b.studio.mask_color[usize::from(v.camera.view_matrix[2][2] < 0.0)]);
+    v.effects.glow.unwrap_or_else(|| v.look.preset.hero_glow(mask))
+}
+
+fn studio_finish(s: &State) -> El {
+    use crate::shell::chrome::{Weight, button};
+    let v = &s.viewer3d;
+    col().child(row().px(8.0).gap(space::STRIP_GAP).items_center()
+        .child(text("Mask").font(ty::LABEL).color(s.theme.c.ink))
+        .child(spacer())
+        .child(button(&s.theme.kit, "studio-built", "As built", Weight::of(!v.effects.black_mask))
+            .help("Use the design’s solder mask.").on_press(|s: &mut State| s.viewer3d.effects.black_mask = false))
+        .child(button(&s.theme.kit, "studio-black", "Black", Weight::of(v.effects.black_mask))
+            .help("Show black solder mask in Studio only.").on_press(|s: &mut State| s.viewer3d.effects.black_mask = true)))
+        .child(check_row(s, "studio-glow", "Artistic glow on Hero", hero_glow(v), Vec::new(), |s| {
+            s.viewer3d.effects.glow = Some(!hero_glow(&s.viewer3d));
+        }).help("Light the underside of the featured part in Hero stills. The board file stays unchanged."))
+}
+
 fn studio_fill(s: &State) -> El {
     let c = &s.theme.c;
     let step = |key: &str, name: &str, delta: i8| {
@@ -574,7 +594,7 @@ fn missing_model_rows(s: &State) -> El {
         })
         .help("Adds rounded edges, surface textures, resistor bands and labels from design values to stills. Live views and turntables omit them.")
     });
-    col().key("missing-models3d").children(fill).children(s.viewer3d.studio_shown().then(|| studio_subject(s))).children(s.viewer3d.studio_shown().then(|| studio_fill(s))).children(names).children(hide)
+    col().key("missing-models3d").children(fill).children(s.viewer3d.studio_shown().then(|| studio_subject(s))).children(s.viewer3d.studio_shown().then(|| studio_finish(s))).children(s.viewer3d.studio_shown().then(|| studio_fill(s))).children(names).children(hide)
 }
 
 pub fn view(s: &State, room: f32) -> Option<El> {

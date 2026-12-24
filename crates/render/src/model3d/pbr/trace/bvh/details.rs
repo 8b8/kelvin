@@ -118,8 +118,8 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
         let mut run = 0.0;
         for k in 0..2 {
             let dir = [x, y][k];
-            let radius = round.max(small * 0.24).min(small);
-            let outer = ((half[k] - radius) * signs[k] + radius * dir) * 0.96;
+            let radius = round.max(small * 0.10).min(small);
+            let outer = ((half[k] - radius) * signs[k] + radius * dir) * 0.995;
             let inner = if signs[k] > 0.0 { hi[k] } else { lo[k] };
             let inset = (hi[k] - lo[k]) * 0.09;
             let pin = if !flat {
@@ -133,8 +133,8 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
         let wetting = 1.0 + 0.063 * (center[0] * 37.0 + center[1] * 19.0 + 2.8 * x + y).sin();
         let height = height * wetting;
         let [a, b] = point;
-        let p = add(center, scale([a * c - b * s, a * s + b * c, up * (0.002 + height * t * t)], unit));
-        let n = normalize([(x * c - y * s) * height * t, (x * s + y * c) * height * t, up * run.max(0.01) * (1.0 - t)]);
+        let p = add(center, scale([a * c - b * s, a * s + b * c, up * (0.002 + height * t * t * t)], unit));
+        let n = normalize([(x * c - y * s) * height * 1.5 * t * t, (x * s + y * c) * height * 1.5 * t * t, up * run.max(0.01) * (1.0 - t)]);
         (p, pack(n))
     };
     for i in 0..12 {

@@ -8,7 +8,7 @@ use kelvin_engine::pcb::model3d::viewer::board_adapter::FOLLOW_PCB;
 use kelvin_render::model3d::pbr::scene::model_arrays;
 use kelvin_render::export::Composition;
 use kelvin_render::model3d::pbr::{instances, place_key, Backdrop, ModelArrays, Preset, StudioHeadless, StudioScene, View, PHOTO_SAMPLES};
-use kelvin_render::model3d::encode_png;
+use kelvin_render::model3d::pbr::Effects;
 use kelvin_render::model3d::turntable::turntable_camera;
 
 use super::common::ERR_ARGS;
@@ -99,8 +99,22 @@ pub fn run(argv: &[String]) -> Outcome {
         return Outcome::failed(ERR_ARGS, "Choose either --synth or --no-synth");
     }
     let missing = if argv.iter().any(|word| word == "--synth") { MissingModels::Synthesized } else { MissingModels::Installed };
+    let black_mask = match take_value(&mut argv, "--finish") {
+        Ok(None) => false,
+        Ok(Some(name)) if name == "as-built" || name == "black" => name == "black",
+        _ => return Outcome::failed(ERR_ARGS, "--finish takes as-built or black"),
+    };
+    let glow = match (argv.iter().any(|s| s == "--glow"), argv.iter().any(|s| s == "--no-glow")) {
+        (true, true) => return Outcome::failed(ERR_ARGS, "Choose either --glow or --no-glow"),
+        (false, false) => None,
+        (on, _) => Some(on),
+    };
+    if glow.is_some() && !paired && composition != Some(Composition::Hero) {
+        return Outcome::failed(ERR_ARGS, "Glow needs a Hero still");
+    }
+    let effects = Effects { black_mask, glow };
     let dress_parts = !argv.iter().any(|arg| matches!(arg.as_str(), "--no-dress-parts" | "--no-chip-names"));
-    argv.retain(|arg| !matches!(arg.as_str(), "--no-dress-parts" | "--no-chip-names" | "--no-synth" | "--synth"));
+    argv.retain(|arg| !matches!(arg.as_str(), "--no-dress-parts" | "--no-chip-names" | "--glow" | "--no-glow" | "--no-synth" | "--synth"));
     let ignored: Vec<&str> = CLASSIC_ONLY.into_iter().filter(|flag| argv.iter().any(|word| word == flag)).collect();
     let turntable = match take_value(&mut argv, "--turntable") {
         Ok(None) => None,
@@ -127,7 +141,7 @@ pub fn run(argv: &[String]) -> Outcome {
     let (outcome, job) = execute_to_job(&argv);
     let Some(Job::PcbRender(job)) = job else { return outcome };
     let mut reporter = Reporter::default();
-    let code = render(&job, preset, missing, composition, paired, reference.as_deref(), fill, turntable, bench, samples, dress_parts, &mut reporter);
+    let code = render(&job, preset, missing, composition, paired, reference.as_deref(), fill, turntable, bench, samples, dress_parts, effects, &mut reporter);
     let mut out = Outcome { code, ..Outcome::default() };
     if !ignored.is_empty() {
         out.stderr.push_str(&format!("Ignored with --studio, which has its own lighting and quality: {}\n", ignored.join(", ")));
@@ -145,7 +159,7 @@ fn frame_path(path: &Path, frame: u32) -> PathBuf {
     path.with_file_name(format!("{stem}-{frame:04}.png"))
 }
 
-fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, paired: bool, reference: Option<&str>, fill: u8, turntable: Option<u32>, bench: Option<u32>, samples: u32, dress_parts: bool, reporter: &mut Reporter) -> i32 {
+fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, paired: bool, reference: Option<&str>, fill: u8, turntable: Option<u32>, bench: Option<u32>, samples: u32, dress_parts: bool, effects: Effects, reporter: &mut Reporter) -> i32 {
     if job.width <= 0 || job.height <= 0 || job.width > 7680 || job.height > 4320 {
         reporter.report("Image size must be from 1x1 to 7680x4320", Severity::Error);
         return ERR_ARGS;
@@ -180,7 +194,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
         )];
         lines.push(format!("Placed {} of {requested} visible 3D models", placed.data.len()));
         if let Some(frames) = bench {
-            let view = View { camera, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
+            let view = View { camera, effects, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
             let ms = headless.bench(&studio_scene, &view, &|| instances(adapter, &studio_scene, &[]), frames);
             lines.push(format!("Frame time over {frames} frames submitted back to back: {ms:.2} ms ({:.0} fps)", 1000.0 / ms));
         }
@@ -216,11 +230,11 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             } else if frame > 0 {
                 camera.rotate_z(std::f32::consts::TAU / frames as f32);
             }
-            let view = View { camera, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
+            let view = View { camera, effects, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
             let drawn = Instant::now();
             let rgba = if let Some(photo) = &mut photo {
                 let mut last = 0;
-                photo.picture(&view, second || composition.is_some_and(Composition::close), samples, |fraction| {
+                photo.picture(&view, if second { Some(Composition::Hero) } else { composition }, samples, |fraction| {
                     let percent = (fraction * 100.0) as u32;
                     if percent >= last + 10 {
                         eprintln!("Studio {}/{}: {percent}%", frame + 1, frames);
@@ -239,7 +253,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
                 times.push(spent);
             }
             let path = if second { hero.clone() } else if turntable.is_some() { frame_path(&out_path, frame + 1) } else { out_path.clone() };
-            let png = encode_png(&rgba, size);
+            let png = effects.png(&rgba, size);
             let failed = if second {
                 use std::io::Write;
                 std::fs::File::create_new(&path).and_then(|mut f| f.write_all(&png)).is_err()

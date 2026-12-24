@@ -154,6 +154,8 @@ fn studio_render() -> String {
   --shot SHOT         choose product, hero, rim, macro, diagonal or editorial
                       default stills write the product PNG and a companion ending in -hero.png
   --reference REF     focus the hero on a visible part such as U3
+  --finish FINISH     choose as-built (default) or black solder mask for the render
+  --glow, --no-glow   add or omit an artistic light under the Hero part (on for dark looks)
   --fill N            frame coverage in percent, 50 to 95 (default 78)
   --samples N         paths per pixel, 1 to 4096 (default 96), Ctrl+C stops the render
   --turntable N       N frames from 2 to 1440, and an MP4 when ffmpeg is on the PATH

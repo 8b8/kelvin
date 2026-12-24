@@ -370,6 +370,7 @@ pub struct Photo<'a> {
     pub preset: Preset,
     pub samples: u32,
     pub dress_parts: bool,
+    pub effects: crate::model3d::pbr::Effects,
     pub fill: u8,
 }
 
@@ -413,12 +414,12 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo<'_>>, reporter: &mut Re
     camera.parameters_changed();
     let (vertices, indices) = model_arrays(&scene);
     let mut headless = StudioHeadless::new(&studio, ModelArrays { vertices: &vertices, indices: &indices }, size);
-    let view = View { camera: &camera, preset: Preset::default(), key: place_key(&adapter, &studio, &[]), backdrop: Backdrop::Studio, selection: [0.0; 3] };
+    let view = View { camera: &camera, effects: Default::default(), preset: Preset::default(), key: place_key(&adapter, &studio, &[]), backdrop: Backdrop::Studio, selection: [0.0; 3] };
     if let Some(photo) = photo {
-        let view = View { preset: photo.preset, ..view };
+        let view = View { effects: photo.effects, preset: photo.preset, ..view };
         let arrays = ModelArrays { vertices: &vertices, indices: &indices };
         let mut rig = headless.photographer(&studio, arrays, &placed, view.key.layers, photo.dress_parts).map_err(ExportError::Board)?;
-        let rgba = rig.picture(&view, photo.composition.is_some_and(Composition::close), photo.samples, |_| true).expect("uninterrupted exposure");
+        let rgba = rig.picture(&view, photo.composition, photo.samples, |_| true).expect("uninterrupted exposure");
         return Ok((size, rgba, camera.view_matrix[2][2] < 0.0));
     }
     headless.draw(&studio, &view, &|| placed.clone());

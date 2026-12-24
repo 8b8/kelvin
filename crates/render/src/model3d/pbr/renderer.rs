@@ -109,6 +109,7 @@ pub enum Backdrop {
 }
 
 pub struct View<'a> {
+    pub effects: super::Effects,
     pub camera: &'a TrackBall,
     pub preset: Preset,
     pub key: PlaceKey,
@@ -858,8 +859,8 @@ fn frame_uniform(scene: &StudioScene, lighting: &Lighting, placed: &Placed, view
         surface_origin: [scene.origin[0], scene.origin[1], scene.extent[0], scene.extent[1]],
         surface_size: [scene.surface_size[0] as f32, scene.surface_size[1] as f32, camera.texels_per_mm, scene.units_per_mm],
         surface_z: [scene.surface_z[0], scene.surface_z[1], placed.ground_z, 0.0],
-        mask_top: scene.mask_color[0],
-        mask_bot: scene.mask_color[1],
+        mask_top: view.effects.mask(scene.mask_color[0]),
+        mask_bot: view.effects.mask(scene.mask_color[1]),
         silk_top: scene.silk_color[0],
         silk_bot: scene.silk_color[1],
         fr4: [fr4[0], fr4[1], fr4[2], 1.0],

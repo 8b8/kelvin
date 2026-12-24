@@ -40,6 +40,7 @@ pub(super) struct Pose {
     view: glm::Mat4,
     projection: glm::Mat4,
     preset: Preset,
+    black_mask: bool,
     key: PlaceKey,
     backdrop: Backdrop,
     selection: [f32; 3],
@@ -50,7 +51,7 @@ impl Pose {
     pub fn of(view: &View, size: (u32, u32)) -> Self {
         Pose {
             view: view.camera.view_matrix, projection: view.camera.projection_matrix,
-            preset: view.preset, key: view.key.clone(), backdrop: view.backdrop, selection: view.selection, size,
+            preset: view.preset, black_mask: view.effects.black_mask, key: view.key.clone(), backdrop: view.backdrop, selection: view.selection, size,
         }
     }
 }

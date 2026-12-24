@@ -262,7 +262,7 @@ interface KelvinExport {
    * Preview returns would_write and, for a pair, would_write_hero.
    * Example: return kelvin.export.render3d({reference: "U3"})
    */
-  render3d(options?: { reference?: string; shot?: "product" | "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; hero?: string; would_write_hero?: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { finish?: "as-built" | "black"; glow?: boolean; reference?: string; shot?: "product" | "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; hero?: string; would_write_hero?: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**
