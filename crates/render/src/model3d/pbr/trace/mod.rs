@@ -166,10 +166,12 @@ impl Photographer {
         let key_depth = if view.preset == Preset::DarkLab { -0.22 } else { -0.08 };
         let rim_height = f.eye[2][2].abs().clamp(0.36, 0.9);
         let rim_depth = (1.0 - rim_height * rim_height).sqrt();
+        let strip_half_height = 0.54;
+        let strip_z = (0.34 + rise).max(strip_half_height - 0.5 * rise);
         f.lights = [
             panel(-0.75, key_depth, 0.82 + rise * 0.65, 0.49, 0.38 + 0.08 * aspect, key),
             panel(-0.82, rim_depth, rim_height + 0.19 * grazing, 0.465 + 0.12 * aspect, 0.14, edge),
-            panel(0.69, 0.49, 0.34 + rise, 0.11, 0.54, scale(edge, 1.2)),
+            panel(0.69, 0.49, strip_z, 0.11, strip_half_height, scale(edge, 1.2)),
         ];
     }
 
