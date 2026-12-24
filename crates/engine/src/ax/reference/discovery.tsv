@@ -63,6 +63,8 @@ sheet.add_labels	create the matching labels inside the child page for its ports
 sheet.save_copy	write one schematic page out to a separate file
 label.convert	turn a local label into a global one|change text into a net label
 net.rename	call a signal something else on every page
+reference.rename	rename a part designator on the schematic and board together|renumber parts to a given list|swap two reference designators
+board.rename_nets	give nets of a board without a schematic new names|rename a net on the pcb only
 text.justify	left centre or right align schematic text
 schematic.edit_text_and_graphics	bulk restyle font size and colour across all schematic pages
 text.increment	bump the number at the end of labels D0 D1
