@@ -427,13 +427,19 @@ fn finish_keeps_nothing_when_a_part_does_not_fit() {
     assert!(!engine.can_undo());
     let clash = value(go(&mut engine, r#"return kelvin.build({
       parts:[{ref:"R1",pick:"res 10k 0603"},{ref:"R2",pick:"res 1k 0603"}],
-      board:{place:"auto",size_mm:[20,20],anchors_mm:{R1:[110,110],R2:[110,110.5]}},finish:true
+      board:{place:"auto",size_mm:[5,2.4],anchors_mm:{R1:[102.5,101],R2:[102.5,101.4]}},finish:true
     })"#, Mode::Apply));
     let conflict = &clash["board"]["conflicts"][0];
     assert_eq!(conflict["rule"], "courtyards_overlap", "{clash}");
     assert_eq!(conflict["parts"], json!(["R1", "R2"]));
     assert_eq!(clash["finish"]["applied"], false);
     assert!(engine.design().pcb().footprints.is_empty() && !engine.can_undo());
+    let shifted = value(go(&mut engine, r#"return kelvin.build({
+      parts:[{ref:"R1",pick:"res 10k 0603"},{ref:"R2",pick:"res 1k 0603"}],
+      board:{place:"auto",size_mm:[20,20],anchors_mm:{R1:[110,110],R2:[110,110.5]}},finish:true
+    })"#, Mode::Apply));
+    assert_eq!(shifted["finish"]["applied"], true, "{shifted}");
+    assert_eq!(shifted["board"]["anchors_moved"].as_array().map(Vec::len), Some(1), "{shifted}");
 }
 
 #[test]

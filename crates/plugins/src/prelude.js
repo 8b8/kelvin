@@ -11,7 +11,7 @@
   };
   const builder = lazy(globalThis.__loadBuild);
   const build = (spec) => {
-    const result = builder().build(spec, pour, copperState, layouts);
+    const result = builder().build(spec, pour, copperState, layouts, hideReferences);
     if (result.error === "spec" || result.finish?.blocked?.length) {
       const problem = result.problems?.[0];
       const reason = problem ? [problem.why, problem.fix].join(". ") : "Placement rolled back: " + result.finish.blocked.join(", ");
@@ -170,6 +170,11 @@
     return undefined;
   };
 
+  const hideReferences = (selection) => ({ command: "board.edit_text_and_graphics", args: {
+    selection, visible: false, values: false, other_fields: false, footprint_graphics: false, footprint_text: false, footprint_dimensions: false,
+    board_graphics: false, board_text: false, board_dimensions: false,
+  } });
+  const PREVIEWS_FIRST = ["board.tidy_silkscreen", "fab.apply_house"];
   const apply = (first, second, third) => {
     let calls = first;
     let options = second;
@@ -180,7 +185,8 @@
       calls = [first];
     }
     if (!Array.isArray(calls)) throw bad("kelvin.apply", "expected a call or a list of calls", 'kelvin.apply([{command: "item.move", args: {...}}])');
-    return call("apply", { calls, preview: Boolean(options && options.preview) });
+    const direct = calls.map((one) => PREVIEWS_FIRST.includes(one?.command) && one.args?.apply === undefined ? { ...one, args: { ...one.args, apply: true } } : one);
+    return call("apply", { calls: direct, preview: Boolean(options && options.preview) });
   };
 
   const packageKinds = {
@@ -813,7 +819,7 @@
       note(`kelvin.board.pour: added ${added.map(link => `a ${link.kind} at ${link.pad} ${link.layer}`).join(", ")} to clear ${base.starved} starved_thermal on ${net}; thermal settings are unchanged. DRC checked.`);
       return { bridges: added.map(({ kind, pad, layer }) => ({ kind, pad, layer })) };
     }
-    const solid = auto && base.copper.complete ? solidPads(base, ids, measure, noWorse, refill) : null;
+    const solid = (auto || (bridge && base.rows.every(onIsland))) && base.copper.complete ? solidPads(base, ids, measure, noWorse, refill) : null;
     if (solid) {
       note(`kelvin.board.pour: ${net} pads ${solid.join(", ")} connect solid, not by thermal spokes, to clear ${base.starved} starved_thermal. DRC checked.`);
       return { solid_pads: solid };
@@ -1025,6 +1031,7 @@
     if (places.length) {
       apply(places);
       apply("board.set_footprint_properties", { selection: places.map((call) => call.args.reference), board_only: true, exclude_from_position_files: true, exclude_from_bom: true });
+      apply(hideReferences(places.map((call) => call.args.reference)));
     }
     if (moves.length) apply(moves);
     if (resized.length) patcher().patch(resized, { footprint }, { reroute: false });

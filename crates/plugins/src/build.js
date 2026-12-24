@@ -407,7 +407,7 @@
     args: { selection: [move.ref], x: Math.round(move.x * 1e6), y: Math.round(move.y * 1e6), orientation: move.angle },
   });
 
-  const build = (spec, pourForBuild, copperState, layouts) => {
+  const build = (spec, pourForBuild, copperState, layouts, hideReferences) => {
     const problems = [];
     const problem = (entry) => {
       if (problems.length < 100) problems.push(entry);
@@ -954,6 +954,39 @@
       return {count: rules.reduce((total, row) => total + row.count, 0), conflicts};
     };
     let before = null;
+    let laid = null;
+    const NUDGE_MM = 6;
+    const nudged = (conflicts) => {
+      const moves = [];
+      const pairs = conflicts.map((row) => row.parts.map((name) => name.split(" ")[0]));
+      for (const ref of laid.anchored) {
+        if (!pairs.some((pair) => pair.includes(ref) && pair.every((one) => laid.fixed.has(one)))) continue;
+        const own = laid.fixed.get(ref);
+        const others = [...laid.fixed.values()].filter((one) => one.ref !== ref);
+        const touches = (at) => others.some((one) => at.x1 < one.x2 && one.x1 < at.x2 && at.y1 < one.y2 && one.y1 < at.y2);
+        if (!touches(own)) continue;
+        const [ox1, oy1, ox2, oy2] = outlineMm;
+        const over = (r) => [ox1 - r.x1, oy1 - r.y1, r.x2 - ox2, r.y2 - oy2].map((by) => Math.max(0, by));
+        const allowed = over(own);
+        const steps = (low, high) => [0, ...others.flatMap((one) => [one[low] - own[high] - 0.05, one[high] - own[low] + 0.05])].filter((by) => Math.abs(by) <= NUDGE_MM);
+        let best = null;
+        for (const dx of steps("x1", "x2")) for (const dy of steps("y1", "y2")) {
+          const shift = Math.hypot(dx, dy);
+          if (!shift || shift > NUDGE_MM || (best && shift >= best.shift)) continue;
+          const at = { x1: own.x1 + dx, y1: own.y1 + dy, x2: own.x2 + dx, y2: own.y2 + dy };
+          if (touches(at)) continue;
+          if (over(at).some((by, side) => by > allowed[side] + 1e-9)) continue;
+          best = { shift, dx, dy, at };
+        }
+        if (!best) return [];
+        const from = anchors.get(ref);
+        const to = [from[0] + best.dx, from[1] + best.dy].map((v) => Math.round(v * 1000) / 1000);
+        anchors.set(ref, [...to, ...from.slice(2)]);
+        laid.fixed.set(ref, { ...own, ...best.at });
+        moves.push({ ref, asked_mm: from.slice(0, 2), at_mm: to });
+      }
+      return moves;
+    };
 
     const flagPin = (net) => net.pins.find((pin) => partsByRef.get(pin.ref).card.pins.length <= 2) || net.pins[0];
     const boxOf = ({ part, unit }, pins) => {
@@ -1302,6 +1335,7 @@
             }
           }
           if (refused.length) return { error: "spec", problems: refused.slice(0, 20) };
+          laid = { anchored: onBoard.filter((part) => !boardBefore.has(part.ref) && anchors.has(part.ref)).map((part) => part.ref), fixed: new Map(rects.map((rect) => [rect.ref, rect])) };
           const relief = finishing?.pour?.settings;
           const thermalChannel = relief && !["full", "solid", "none"].includes(relief.pad_connection)
             ? 2 * (relief.thermal_gap_mm ?? 0.5) + (relief.spoke_width_mm ?? 0.5) : 0;
@@ -1382,6 +1416,8 @@
             const selection = holeCalls.map(call => call.args.reference);
             moveCalls.push({ command: "board.set_footprint_properties", args: { selection, board_only: true, exclude_from_position_files: true, exclude_from_bom: true } });
           }
+          const newHoles = [...holeCalls.map((call) => call.args.reference), ...[...holeSymbols].filter((ref) => !boardBefore.has(ref) && boardByRef.has(ref))];
+          if (newHoles.length) moveCalls.push(hideReferences(newHoles));
           moveCalls.push(...moves.map(movePart));
           if (moveCalls.length) k.apply(moveCalls);
           if (arriving.length) {
@@ -1542,6 +1578,12 @@
       return removed;
     };
 
+    const placement = () => {
+      const near = (v) => String(Math.round(v * 100) / 100);
+      const rows = [...k.find({ kind: "part", fields: ["ref", "x", "y", "angle", "side"], limit: 1000000 })];
+      return rows.length > 60 ? undefined : rows.map(({ ref, x, y, angle, side }) => `${ref} ${near(x)},${near(y)}${angle ? ` ${near(angle)}deg` : ""}${side === "back" ? " back" : ""}`).join("; ");
+    };
+
     const finish = (report, seconds) => {
       const onBoard = partRefs();
       const blocked = [];
@@ -1629,14 +1671,22 @@
 
     if (spec.dry_run !== true && !finishing && !boardSpec) return run();
     let report = null;
-    const tried = k.attempt(() => {
+    let shifted = [];
+    const once = () => k.attempt(() => {
       report = run();
       if (report.error) return false;
+      if (shifted.length) report.board.anchors_moved = shifted;
       if (finishing) {
         report.finish = finish(report, finishing.seconds);
+        if (report.finish.applied) report.board.at = placement();
       }
       return spec.dry_run !== true && report.finish?.applied !== false;
     });
+    let tried = once();
+    if (!tried.error && laid && report.finish?.applied === false && report.board.conflicts?.length) {
+      shifted = nudged(report.board.conflicts);
+      if (shifted.length) tried = once();
+    }
     if (tried.error) throw tried.error;
     return report;
   };

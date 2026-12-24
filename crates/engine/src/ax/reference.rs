@@ -719,7 +719,7 @@ const EXAMPLES: [(&str, &str, &str); 13] = [
     ("board.set_pad_properties", r#"kelvin.apply("board.set_pad_properties", {selection: ["R1.1"], hole_x: mm(0.9)})"#, "The named pads only; an argument left out keeps its value. A round hole takes hole_x for both axes."),
     ("zone.fill", r#"kelvin.apply("zone.fill", {})"#, "Refills every zone by the project's rules."),
     ("board_item.lock", r#"kelvin.apply("board_item.lock", {ids: ["R1"], mode: "lock"})"#, "mode is lock, unlock or toggle, and toggle when left out: pass it."),
-    ("board.tidy_silkscreen", r#"kelvin.apply("board.tidy_silkscreen", {refs: ["R1"]})"#, "Without apply: true it reports the places and moves nothing; locked and hidden labels never move."),
+    ("board.tidy_silkscreen", r#"kelvin.apply("board.tidy_silkscreen", {refs: ["R1"]})"#, "Moves them; apply: false only reports the places. Locked and hidden labels never move."),
     ("net.rename", "", "Renames on every sheet in one undo step; merge: true, default false, joins a net that already has the new name."),
 ];
 

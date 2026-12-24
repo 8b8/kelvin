@@ -9,7 +9,7 @@ use crate::pcb::board::Board;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::footprint::{FP_BOARD_ONLY, Footprint};
 use crate::pcb::pad::PadProp;
-use crate::pcb::padstack::ZONE_CONNECTION_INHERITED;
+use crate::pcb::padstack::{ZONE_CONNECTION_FULL, ZONE_CONNECTION_INHERITED};
 use crate::pcb::polyline::LineChain;
 use crate::pcb::zone::{TeardropType, Zone};
 
@@ -357,9 +357,13 @@ fn forbidden(zone: &Zone) -> [bool; 5] {
     [zone.do_not_allow_tracks, zone.do_not_allow_vias, zone.do_not_allow_pads, zone.do_not_allow_zone_fills, zone.do_not_allow_footprints]
 }
 
+fn harmless_connection(to: i32) -> bool {
+    matches!(to, ZONE_CONNECTION_INHERITED | ZONE_CONNECTION_FULL)
+}
+
 fn part_rules(footprint: &Footprint) -> PartRules {
     let mut text = Vec::new();
-    let own = (footprint.clearance, footprint.solder_mask_margin, (footprint.zone_connection != ZONE_CONNECTION_INHERITED).then_some(footprint.zone_connection));
+    let own = (footprint.clearance, footprint.solder_mask_margin, (!harmless_connection(footprint.zone_connection)).then_some(footprint.zone_connection));
     if own != (None, None, None) {
         text.push(format!("own {own:?}"));
     }
@@ -375,7 +379,7 @@ fn part_rules(footprint: &Footprint) -> PartRules {
         .pads
         .iter()
         .filter_map(|pad| {
-            let mut layers: Vec<_> = pad.padstack.copper_props.values().map(|props| (props.clearance, props.zone_connection.filter(|&to| to != ZONE_CONNECTION_INHERITED))).filter(|props| *props != (None, None)).collect();
+            let mut layers: Vec<_> = pad.padstack.copper_props.values().map(|props| (props.clearance, props.zone_connection.filter(|&to| !harmless_connection(to)))).filter(|props| *props != (None, None)).collect();
             layers.sort();
             layers.dedup();
             let mut masks = [pad.padstack.solder_mask_margin, pad.padstack.back_solder_mask_margin];
