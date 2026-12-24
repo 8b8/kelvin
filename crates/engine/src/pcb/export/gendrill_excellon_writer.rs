@@ -131,7 +131,7 @@ impl<'a> ExcellonWriter<'a> {
                     let format_stub = |stub_length: i32| {
                         let stub_mm = f64::from(stub_length) / IU_PER_MM;
                         let stub_inches = stub_mm / 25.4;
-                        format!("{:.3}mm ({:.4}\")", stub_mm, stub_inches)
+                        format!("{stub_mm:.3}mm ({stub_inches:.4}\")")
                     };
                     let mut comment = "; Backdrill".to_string();
                     if let Some(min) = tool.min_stub_length {
@@ -366,7 +366,7 @@ impl<'a> ExcellonWriter<'a> {
     pub fn gen_drill_report_file(&mut self, full_file_name: &Path, reporter: &mut Reporter) -> bool {
         let text = self.base.gen_drill_report(&|base, span, npth, merge| base.base_drill_file_name(span, npth, merge));
         if crate::atomic_file::write(full_file_name, text.as_bytes()).is_err() {
-            reporter.report(format!("Error creating drill report file '{}'", native(&full_file_name)), Severity::Error);
+            reporter.report(format!("Error creating drill report file '{}'", native(full_file_name)), Severity::Error);
             return false;
         }
         true

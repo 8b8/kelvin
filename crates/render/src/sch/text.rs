@@ -312,7 +312,7 @@ impl Painter<'_> {
     }
 
     pub fn label_field_layer(label: &Label, field: &Field) -> i32 {
-        let netclass = matches!(field.canonical_name(kelvin_engine::sch::field::FieldParent::Label).as_str(), "Netclass" | "Component Class");
+        let netclass = matches!(field.canonical_name(kelvin_engine::sch::field::FieldParent::Label), "Netclass" | "Component Class");
         if label.kind == LabelKind::Local && netclass {
             LAYER_NETCLASS_REFS
         } else {

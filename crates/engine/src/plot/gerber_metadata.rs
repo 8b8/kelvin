@@ -99,7 +99,7 @@ impl GbrNetlistMetadata {
             return;
         }
         match name {
-            None | Some("") | Some(".CN") => {
+            None | Some("" | ".CN") => {
                 self.net_attrib_type = GBR_NETINFO_UNSPECIFIED;
                 clear_all(self);
             }

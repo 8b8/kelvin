@@ -830,7 +830,7 @@ fn preview(s: &State, chooser: &Chooser) -> El {
         .fill(c.well)
         .clip_rounded(radius::ROW)
         .center()
-        .children(if chooser.tab3d && chooser.footprints { shows_model.then(|| super::viewer3d::preview::slot()) } else { chooser.drawn.then(|| rune::effect(CANVAS_MARK + PREVIEW as u32).w_full().h_full()) })
+        .children(if chooser.tab3d && chooser.footprints { shows_model.then(super::viewer3d::preview::slot) } else { chooser.drawn.then(|| rune::effect(CANVAS_MARK + PREVIEW as u32).w_full().h_full()) })
         .children(note)
         .children(none_selected)
         .children((chooser.symbols() && !chooser.drawn && !chooser.symbol_status.is_empty()).then(|| text(chooser.symbol_status.clone()).font(ty::LABEL).color(c.ink_muted).wrap()));

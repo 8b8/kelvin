@@ -329,7 +329,7 @@ impl BoardScene {
             owners: Arc::default(),
             bounds: None,
             net_labels: Arc::new(paint::track::net_label_tracks(board)),
-            board_page: board_page,
+            board_page,
             page: Page::default(),
             built,
             repainted: HashSet::new(),

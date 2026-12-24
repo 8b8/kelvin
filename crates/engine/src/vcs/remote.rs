@@ -322,7 +322,7 @@ impl Repo {
     fn fetch_head_merge(&self) -> Option<String> {
         let path = self.git().try_run(&["rev-parse", "--git-path", "FETCH_HEAD"])?;
         let text = std::fs::read_to_string(self.workdir().join(path.trim())).ok()?;
-        text.lines().filter(|line| !line.contains("\tnot-for-merge\t")).filter_map(|line| line.split('\t').next()).last().map(str::to_string)
+        text.lines().filter(|line| !line.contains("\tnot-for-merge\t")).filter_map(|line| line.split('\t').next()).next_back().map(str::to_string)
     }
 
     pub fn pull(&self, limit: Duration) -> PullOutcome {

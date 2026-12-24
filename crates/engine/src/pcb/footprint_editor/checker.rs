@@ -162,8 +162,8 @@ fn has_hole(pad: &super::super::pad::Pad) -> bool {
 
 fn clipped_silk(board: &ExprBoard, fp: &Footprint) -> Vec<(ItemId, ItemId, V2)> {
     let mut out = Vec::new();
-    let drawings: Vec<ItemId> = indices(&fp.drawings).map(|drawing| ItemId::FpDrawing { footprint: 0, drawing: drawing }).collect();
-    let pads: Vec<ItemId> = indices(&fp.pads).map(|pad| ItemId::Pad { footprint: 0, pad: pad }).collect();
+    let drawings: Vec<ItemId> = indices(&fp.drawings).map(|drawing| ItemId::FpDrawing { footprint: 0, drawing }).collect();
+    let pads: Vec<ItemId> = indices(&fp.pads).map(|pad| ItemId::Pad { footprint: 0, pad }).collect();
     for &item in &drawings {
         let others = drawings.iter().copied().filter(|&other| other != item).chain(pads.iter().copied());
         for other in others {

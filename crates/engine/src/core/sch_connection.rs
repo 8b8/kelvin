@@ -276,7 +276,7 @@ impl Expansion<'_> {
             } else {
                 Vec::new()
             };
-            for neighbor in self.graph.connected_items(id, self.sheet) {
+            for &neighbor in self.graph.connected_items(id, self.sheet) {
                 if gated && !open.iter().any(|&point| self.is_connected(neighbor, point)) {
                     continue;
                 }

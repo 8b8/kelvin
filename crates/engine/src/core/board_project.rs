@@ -151,7 +151,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn save_board_project_into(&mut self, mut later: Option<&mut super::save::LaterWrites>) -> Result<Vec<PathBuf>, SaveError> {
+    pub(super) fn save_board_project_into(&mut self, later: Option<&mut super::save::LaterWrites>) -> Result<Vec<PathBuf>, SaveError> {
         let mut written = Vec::new();
         if self.local_settings_moved
             && let Some(project) = &mut self.project
@@ -160,7 +160,7 @@ impl Engine {
             let path = project.path.with_extension("kicad_prl");
             local.apply_defaults();
             let text = local.write();
-            match later.as_deref_mut() {
+            match later {
                 Some(later) => later.push_text(super::save::TextKind::Local, path.clone(), text),
                 None => {
                     crate::atomic_file::write(&path, text.as_bytes()).map_err(|error| SaveError { path: path.clone(), error })?;

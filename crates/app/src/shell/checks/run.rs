@@ -543,7 +543,7 @@ impl State {
                 };
             }
             let filled = if refill { input.refill_zones(&reporter) } else { None };
-            let markers = match input.run(options, Some(&reporter), |context, engine, violations, parity| DrcMarkers::new(context, engine, violations, parity)) {
+            let markers = match input.run(options, Some(&reporter), DrcMarkers::new) {
                 Ok(markers) => markers,
                 Err(refused) => return Ok(Outcome::Failed(CheckFailure { text: refused.to_string(), rules: matches!(refused, DrcRefused::CustomRules(_)) })),
             };

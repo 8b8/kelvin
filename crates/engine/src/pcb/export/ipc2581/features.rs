@@ -87,7 +87,7 @@ impl Ipc2581Writer<'_> {
             }
         }
         let mut nets: Vec<(&str, i32)> = (0..).zip(board.nets.iter()).map(|(code, name)| (name.as_str(), code)).collect();
-        nets.sort();
+        nets.sort_unstable();
         for layer in layers.seq() {
             let layer_node = self.append_node(step, "LayerFeature");
             let layer_ref = self.layer_name_map.entry(layer).or_default().clone();

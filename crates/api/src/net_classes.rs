@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 
 use kelvin_engine::core::{Call, Engine};
-use kelvin_engine::pcb::legacy_settings::LegacySettings;
 use kelvin_engine::pcb::net_settings::NetSettings;
 use kelvin_engine::pcb::netclass::{NetClass, DEFAULT};
 use kelvin_engine::settings::color4d::Color4d;
@@ -76,7 +75,7 @@ pub fn serialize(class: &NetClass) -> cp::NetClass {
 }
 
 pub(crate) fn settings(engine: &Engine) -> NetSettings {
-    let legacy = engine.design().board.as_ref().map_or_else(LegacySettings::default, |(_, board)| (*board.legacy).clone());
+    let legacy = engine.design().board.as_ref().map(|(_, board)| (*board.legacy).clone()).unwrap_or_default();
     NetSettings::load(engine.project.as_ref().map(|project| &project.file), &legacy)
 }
 

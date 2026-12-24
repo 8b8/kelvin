@@ -189,7 +189,7 @@ pub fn visible_user_layers(items: &[String]) -> BTreeSet<i32> {
 
 pub fn visible_items_names(visible: &BTreeSet<i32>) -> Vec<String> {
     let mut layers: Vec<(i32, &str)> = VISIBILITY_LAYERS.iter().map(|&(name, layer)| (layer, name)).filter(|(layer, _)| visible.contains(layer)).collect();
-    layers.sort();
+    layers.sort_unstable();
     let names: Vec<String> = layers.into_iter().map(|(_, name)| name.to_string()).collect();
     if names.is_empty() { vec!["none".to_string()] } else { names }
 }
@@ -198,7 +198,7 @@ impl LocalSettings {
     pub fn new_default(file_name: &str) -> LocalSettings {
         let visible_items: Vec<&str> = {
             let mut layers: Vec<(i32, &str)> = VISIBILITY_LAYERS.iter().map(|&(name, layer)| (layer, name)).collect();
-            layers.sort();
+            layers.sort_unstable();
             layers.into_iter().map(|(_, name)| name).collect()
         };
         let pcb_filter = serde_json::json!({

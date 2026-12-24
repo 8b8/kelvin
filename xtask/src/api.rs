@@ -273,7 +273,7 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
     println!("failures: {}", tally.failures.len());
     let mut groups: BTreeMap<String, Vec<&String>> = BTreeMap::new();
     for failure in &tally.failures {
-        let key = failure.splitn(3, ": ").nth(1).unwrap_or("").to_string();
+        let key = failure.split(": ").nth(1).unwrap_or("").to_string();
         groups.entry(key).or_default().push(failure);
     }
     for (key, failures) in &groups {

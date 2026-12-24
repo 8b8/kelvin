@@ -225,7 +225,7 @@ impl Project {
 
         let local_path = dir.join(format!("{name}.kicad_prl"));
         let mut problems = Vec::new();
-        let local_settings = match existing(local_path.clone()) {
+        let local_settings = match existing(local_path) {
             Some(path) => match read_text(&path).and_then(|text| LocalSettings::parse(&text).map_err(|error| ProjectError::LocalSettings { path: path.clone(), error })) {
                 Ok(local) => Some(local),
                 Err(error) => {

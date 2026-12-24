@@ -45,9 +45,9 @@ fn save_then_load_keeps_metadata_and_field_order() {
 #[test]
 fn save_refuses_a_block_without_files_or_name() {
     let library = crate::test_ref::scratch("refuse");
-    assert_eq!(save(&library, &block("amp"), None, None).unwrap_err().0, "Design block does not have a schematic or board file.");
+    assert_eq!(save(&library, &block("amp"), None, None).unwrap_err().message(), "Design block does not have a schematic or board file.");
     let unnamed = DesignBlock::default();
-    assert_eq!(save(&library, &unnamed, Some(String::new()), None).unwrap_err().0, "Design block does not have a valid library ID.");
+    assert_eq!(save(&library, &unnamed, Some(String::new()), None).unwrap_err().message(), "Design block does not have a valid library ID.");
     let _ = std::fs::remove_dir_all(&library);
 }
 
@@ -69,7 +69,7 @@ fn unreadable_metadata_is_an_error() {
     let dir = block_dir(&library, "bad");
     std::fs::create_dir_all(&dir).expect("folder");
     std::fs::write(dir.join("bad.json"), "{\"fields\": {\"a\": 1}}").expect("file");
-    assert!(load(&library, "bad").unwrap_err().0.starts_with("Design block metadata file"));
+    assert!(load(&library, "bad").unwrap_err().message().starts_with("Design block metadata file"));
     std::fs::write(dir.join("bad.json"), "{\"fields\": {\"a\": \"1\", \"b\": \"2\", \"a\": \"3\"}}").expect("file");
     let loaded = load(&library, "bad").expect("load");
     assert_eq!(loaded.fields, vec![("a".to_string(), "3".to_string()), ("b".to_string(), "2".to_string())]);
@@ -79,12 +79,12 @@ fn unreadable_metadata_is_an_error() {
 #[test]
 fn names_and_fields_follow_the_properties_dialog() {
     assert!(check_name("Amp stage").is_ok());
-    assert_eq!(check_name("a/b").unwrap_err().0, "Illegal character '/' in name 'a/b'.");
-    assert_eq!(check_name("a:b").unwrap_err().0, "Illegal character ':' in name 'a:b'.");
+    assert_eq!(check_name("a/b").unwrap_err().message(), "Illegal character '/' in name 'a/b'.");
+    assert_eq!(check_name("a:b").unwrap_err().message(), "Illegal character ':' in name 'a:b'.");
     let rows = vec![("Sheet   file \n".to_string(), "x".to_string())];
     assert_eq!(fields_from_grid(&rows).expect("fields"), vec![("Sheet  file".to_string(), "x".to_string())]);
     let duplicate = vec![("A".to_string(), "1".to_string()), ("A ".to_string(), "2".to_string())];
-    assert_eq!(fields_from_grid(&duplicate).unwrap_err().0, "Duplicate fields are not allowed.");
+    assert_eq!(fields_from_grid(&duplicate).unwrap_err().message(), "Duplicate fields are not allowed.");
 }
 
 #[test]

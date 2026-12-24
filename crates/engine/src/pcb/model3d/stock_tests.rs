@@ -178,9 +178,9 @@ fn a_model_path_never_leaves_the_cache_folder_and_a_download_has_a_size_cap() {
     files.insert("Lib.3dshapes/Cube.step".to_owned(), Served { body: CUBE.to_vec(), sha256: sha256_hex(CUBE) });
     let source = Source { base: serve(files), tag: LIBRARY_TAG.to_owned() };
     let error = crate::http_lib::transport::get_from_one_host(&source.url("Lib.3dshapes/Cube.step"), 100, &AtomicBool::new(false)).expect_err("the cap holds");
-    assert_eq!(error, "the server sent more than 100 bytes");
+    assert_eq!(error.message(), "the server sent more than 100 bytes");
     let hop = crate::http_lib::transport::get_from_one_host(&source.url("Lib.3dshapes/PortHop.step"), MAX_MODEL_BYTES, &AtomicBool::new(false)).expect_err("another port is another server");
-    assert!(hop.starts_with("the server sent the download on to http://127.0.0.1:"), "{hop}");
+    assert!(hop.message().starts_with("the server sent the download on to http://127.0.0.1:"), "{hop}");
     assert!(!dir.exists());
 }
 
@@ -236,5 +236,5 @@ fn a_cancel_stops_a_download_whose_server_never_finishes_the_tls_handshake() {
         running.join().expect("the fetch returns").expect_err("a stopped download")
     });
     assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
-    assert_eq!(error, "the download was stopped");
+    assert_eq!(error.message(), "the download was stopped");
 }

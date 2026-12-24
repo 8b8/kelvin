@@ -154,7 +154,7 @@ impl Engine {
         if parts && self.parts_library_has_unsaved_edits() {
             return Err(format!("the library {} has unsaved edits; save or revert it first", crate::parts::LIBRARY_NICKNAME));
         }
-        crate::design_block::apply(files).map_err(|error| error.0)?;
+        crate::design_block::apply(files)?;
         self.disk.renote(files.iter().filter_map(|op| match op {
             FileOp::Write { path, .. } | FileOp::WriteText { path, .. } => Some(path.as_path()),
             _ => None,
