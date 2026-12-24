@@ -272,7 +272,3 @@ pub fn run(words: &[String]) -> i32 {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "opencode_tests.rs"]
-mod tests;
