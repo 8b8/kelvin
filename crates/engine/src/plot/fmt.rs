@@ -74,7 +74,7 @@ fn write_exact_fixed(out: &mut String, value: f64, precision: usize) -> bool {
     let biased = ((bits >> 52) & 0x7ff) as i32;
     let fraction = bits & ((1 << 52) - 1);
     let (mantissa, shift) = if biased == 0 { (fraction, -1074) } else { (fraction | (1 << 52), biased - 1075) };
-    let product = mantissa as u128 * scale as u128;
+    let product = u128::from(mantissa) * u128::from(scale);
     let scaled = match shift {
         0..=9 => product << shift,
         10..=i32::MAX => return false,
@@ -90,8 +90,8 @@ fn write_exact_fixed(out: &mut String, value: f64, precision: usize) -> bool {
     };
     let (whole, part) = match u64::try_from(scaled) {
         Ok(small) => (small / scale, small % scale),
-        Err(_) => match u64::try_from(scaled / scale as u128) {
-            Ok(whole) => (whole, (scaled % scale as u128) as u64),
+        Err(_) => match u64::try_from(scaled / u128::from(scale)) {
+            Ok(whole) => (whole, (scaled % u128::from(scale)) as u64),
             Err(_) => return false,
         },
     };
@@ -129,7 +129,7 @@ pub fn general(value: f64, precision: usize) -> String {
 }
 
 pub fn exponent(value: f64, precision: usize) -> String {
-    let formatted = format!("{:.*e}", precision, value);
+    let formatted = format!("{value:.precision$e}");
     let (mantissa, exponent) = formatted.split_once('e').expect("exponent form");
     let exponent: i32 = exponent.parse().expect("exponent digits");
     format!("{mantissa}e{}{:02}", if exponent < 0 { '-' } else { '+' }, exponent.abs())

@@ -27,9 +27,14 @@ use super::commit::Commit;
 use super::design::{DocId, Item};
 use super::pcb_item::{BoardItem, move_footprint};
 
+mod cost;
+mod drawn;
+mod fit;
+mod model;
 mod solve;
+mod span;
 
-use solve::{Block, Copper, Edge, Near, Problem, Rect};
+use model::{Block, Copper, Edge, Near, Problem, Rect};
 
 pub(super) const ARRANGE: CommandDef = CommandDef {
     name: "board.arrange",
@@ -117,6 +122,8 @@ fn block(board: &Board, footprint: &Footprint, codes: &HashMap<i32, usize>, mova
     Block {
         rects,
         body,
+        copper: footprint.pads.iter().map(|pad| rect(pad_bbox(pad, error), origin)).collect(),
+        printed: false,
         sides: [!back || through, back || through],
         edge: edge_of(footprint, fab.unwrap_or(body), pads),
         pads: footprint.pads.iter().filter_map(|pad| Some((*codes.get(&pad.net)?, [mm(pad.pos.x - origin.x), mm(pad.pos.y - origin.y)]))).collect(),
@@ -189,7 +196,7 @@ fn problem(board: &Board, chosen: &[bool], poured: &[String], gap: Option<i32>) 
     for zone in board.zones.iter().filter(|zone| keeps_parts_out(zone)) {
         blocks.extend(zone.outline.iter().map(|chain| {
             let area = rect(ring(chain), V2::ZERO);
-            Block { rects: vec![area], body: area, sides: [zone.layers.contains(F_CU), zone.layers.contains(B_CU)], edge: Edge::None, pads: Vec::new(), busy: false, movable: false, at: [0.0; 2] }
+            Block { rects: vec![area], body: area, copper: Vec::new(), printed: false, sides: [zone.layers.contains(F_CU), zone.layers.contains(B_CU)], edge: Edge::None, pads: Vec::new(), busy: false, movable: false, at: [0.0; 2] }
         }));
     }
     let gap = gap.map(mm).unwrap_or_else(|| {
@@ -198,6 +205,8 @@ fn problem(board: &Board, chosen: &[bool], poured: &[String], gap: Option<i32>) 
         let padded = |gap: f64| blocks.iter().map(|block| block.rects.iter().map(|one| (one.x2 - one.x1 + gap) * (one.y2 - one.y1 + gap)).sum::<f64>()).sum::<f64>();
         [1.5, 1.0, 0.5, 0.25].into_iter().find(|&gap| padded(gap) < 0.6 * area).unwrap_or(0.1)
     });
+    let drawings = drawn::drawn(board, chosen, &blocks);
+    blocks.extend(drawings);
     let copper = laid_copper(board, chosen, &outline);
     Ok(Problem { blocks, weights, near, outline, margin: MARGIN_MM, gap, copper })
 }
@@ -256,7 +265,9 @@ fn arrange(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     let poured = args.opt_texts("poured").unwrap_or_default().to_vec();
     let problem = problem(board, &chosen, &poured, args.opt_length("gap"))?;
-    let solved = solve::solve(&problem);
+    let (job, interrupt) = (commit.run_job_arc(), commit.interrupt());
+    let stop = move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled());
+    let solved = solve::solve(&problem, &stop).ok_or_else(|| CommandError::Refused("The placement was stopped; nothing moved.".into()))?;
     let seats: Vec<(Kiid, V2, u8)> = board.footprints.iter().enumerate().filter(|(index, _)| chosen[*index] && !solved.left.contains(index)).map(|(index, footprint)| {
         let seat = solved.seats[index];
         (footprint.uuid, V2::new(mm_to_iu(seat.at[0]), mm_to_iu(seat.at[1])), seat.turns)

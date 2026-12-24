@@ -39,7 +39,7 @@ fn marker_key_in(marker: &Value, stored: &HashSet<&str>, masked: bool) -> (Strin
         .into_iter()
         .flatten()
         .map(|item| {
-            let description = item["description"].clone();
+            let description = &item["description"];
             let uuid = match item["uuid"].as_str() {
                 Some(uuid) if stored.contains(uuid) || uuid.starts_with("00000000-0000-0000-0000-0000") => item["uuid"].clone(),
                 _ => Value::Null,
@@ -95,7 +95,7 @@ fn nm(value: &Value) -> i64 {
 
 pub(super) fn one_sided(ours: &BTreeMap<String, usize>, theirs: &BTreeMap<String, usize>) -> (Vec<String>, Vec<String>) {
     let (mut extra, mut missing) = (Vec::new(), Vec::new());
-    for key in ours.keys().chain(theirs.keys()).collect::<BTreeSet<_>>() {
+    for key in ours.keys().chain(theirs.keys()) {
         let (a, b) = (ours.get(key).copied().unwrap_or(0), theirs.get(key).copied().unwrap_or(0));
         extra.extend((b..a).map(|_| key.clone()));
         missing.extend((a..b).map(|_| key.clone()));
@@ -125,14 +125,14 @@ pub(super) fn pair_co_located_ties(path: &Path, extra: &mut Vec<String>, missing
                 && wanted.len() == 2
                 && [edge.source, edge.target].iter().zip(&wanted).all(|(item, (pos, uuid))| {
                     let p = drc.board.item_position(*item);
-                    (uuid.is_empty() || drc.board.item_uuid(*item).to_string() == *uuid) && (p.x as i64, p.y as i64) == *pos
+                    (uuid.is_empty() || drc.board.item_uuid(*item).to_string() == *uuid) && (i64::from(p.x), i64::from(p.y)) == *pos
                 })
         });
         let Some(e) = found else { continue };
         edges_used[e] = true;
         let edge = &drc.state.unconnected[e];
         let ends = [(edge.source_pos, &wanted[0]), (edge.target_pos, &wanted[1])]
-            .map(|(anchor, (pos, uuid))| Ours { pos: *pos, uuid: uuid.clone(), anchor: (anchor.x as i64, anchor.y as i64) });
+            .map(|(anchor, (pos, uuid))| Ours { pos: *pos, uuid: uuid.clone(), anchor: (i64::from(anchor.x), i64::from(anchor.y)) });
         ours.push((index, marker, ends.into()));
     }
     let (mut paired_ours, mut paired_theirs) = (BTreeSet::new(), BTreeSet::new());
@@ -219,7 +219,7 @@ pub(crate) fn report_differences(ours: &Value, theirs: &Value, board: &Path) -> 
     let types: BTreeSet<String> = [ours, theirs]
         .iter()
         .flat_map(|report| SECTIONS.iter().flat_map(|section| report[*section].as_array().into_iter().flatten()))
-        .filter_map(|marker| marker["type"].as_str().map(str::to_string))
+        .filter_map(|marker| marker["type"].as_str().map(str::to_owned))
         .collect();
     let (ours, theirs) = (markers(ours, &types, &stored), markers(theirs, &types, &stored));
     let (mut extra, mut missing) = one_sided(&ours, &theirs);
@@ -315,7 +315,7 @@ pub fn compare(args: &[&str]) -> ExitCode {
     let mut rest = args.iter();
     while let Some(&arg) = rest.next() {
         if arg == "--types" {
-            let wanted: BTreeSet<String> = rest.next().expect("--types takes a list").split(',').map(str::to_string).collect();
+            let wanted: BTreeSet<String> = rest.next().expect("--types takes a list").split(',').map(str::to_owned).collect();
             types.retain(|ty| wanted.contains(ty));
         } else {
             filter = Some(arg);
@@ -336,7 +336,7 @@ pub fn compare(args: &[&str]) -> ExitCode {
         let board = private_copy(&path, &out_dir.join("work"), &mut copied);
         let argv: Vec<String> = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-all", "--schematic-parity", "--output"]
             .into_iter()
-            .map(str::to_string)
+            .map(str::to_owned)
             .chain([out.to_string_lossy().into_owned(), board.to_string_lossy().into_owned()])
             .collect();
         let started = Instant::now();

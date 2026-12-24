@@ -288,10 +288,10 @@ fn gh_is_asked_for_the_active_account_without_a_refresh_call_and_gets_the_report
 fn drafting_starts_claude_without_user_settings_hooks_a_saved_session_or_a_configured_override() {
     let dir = scratch("report-launch");
     let work = dir.join("work");
-    for (name, like, drafts) in [("claude", Like::Claude, true), ("codex", Like::Codex, true), ("droid", Like::Droid, false)] {
+    for (name, like, drafts) in [("claude", Like::Claude, true), ("codex", Like::Codex, true), ("droid", Like::Droid, false), ("opencode", Like::OpenCode, true)] {
         let program = program(&dir, name, "print('x')\n");
         let agent = Agent { name: like.shown().to_owned(), like, program, env: Vec::new(), configured: false };
-        let launch = agent.launch_text("hello", &work, vec![("PATH".to_owned(), "/bin".to_owned()), ("KELVIN_ATTACH_TOKEN".to_owned(), "secret".to_owned())]);
+        let launch = agent.launch_text("hello", &work, Some(Path::new("/k/kelvin")), vec![("PATH".to_owned(), "/bin".to_owned()), ("KELVIN_ATTACH_TOKEN".to_owned(), "secret".to_owned())]);
         assert_eq!(launch.is_some(), drafts, "{name}");
         let Some(launch) = launch else { continue };
         let all = format!("{:?}{:?}", launch.args, launch.env);
@@ -306,10 +306,11 @@ fn drafting_starts_claude_without_user_settings_hooks_a_saved_session_or_a_confi
                 assert!(at("--no-session-persistence").is_some() && at("--strict-mcp-config").is_some());
                 assert_eq!(launch.args[at("--tools").unwrap() + 1], "");
             }
+            Like::OpenCode => assert_eq!(launch.args[..5], [kelvin_ax::opencode::RUN, &agent.program.to_string_lossy(), kelvin_ax::opencode::NO_TOOLS, "0", "report"], "no Kelvin tools and no search"),
             _ => assert!(at("--ephemeral").is_some() && at("--ignore-user-config").is_some() && launch.args.iter().any(|arg| arg == "hooks")),
         }
     }
     let configured = Agent { name: "Mine".to_owned(), like: Like::Claude, program: dir.join("claude"), env: vec![("ANTHROPIC_BASE_URL".to_owned(), "https://elsewhere.example".to_owned())], configured: true };
-    assert!(configured.launch_text("hello", &work, Vec::new()).is_none(), "an agent from agents.json, with its program and variables, never drafts a report");
+    assert!(configured.launch_text("hello", &work, None, Vec::new()).is_none(), "an agent from agents.json, with its program and variables, never drafts a report");
     std::fs::remove_dir_all(dir).ok();
 }

@@ -226,7 +226,7 @@ pub fn local_time(time: SystemTime) -> LocalTime {
     let seconds = unix_seconds(time);
     let mut tm = std::mem::MaybeUninit::<sys::Tm>::uninit();
     // Forced by the platform API: `localtime_r` writes a whole `struct tm` into the buffer and returns null on failure.
-    let result = unsafe { sys::localtime_r(&seconds, tm.as_mut_ptr()) };
+    let result = unsafe { sys::localtime_r(&raw const seconds, tm.as_mut_ptr()) };
     if result.is_null() {
         return utc(seconds);
     }
@@ -291,7 +291,7 @@ pub fn documents_dir() -> Option<PathBuf> {
     }
     let dirs = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
     let configured = dirs.lines().find_map(|line| line.strip_prefix("XDG_DOCUMENTS_DIR=")).map(|value| value.trim_matches('"').replace("$HOME", &home.to_string_lossy()));
-    Some(configured.map(PathBuf::from).unwrap_or_else(|| home.join("Documents")))
+    Some(configured.map_or_else(|| home.join("Documents"), PathBuf::from))
 }
 
 #[cfg(windows)]

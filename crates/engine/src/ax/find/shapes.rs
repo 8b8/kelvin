@@ -29,10 +29,10 @@ pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
             }
             let bbox = shape.base.bounding_box(max_error);
             let distance_to = |target: &Box2I| reach(shape, max_error, &bbox, target);
-            if !filter.keeps_area(&distance_to) {
+            if !filter.keeps_area(distance_to) {
                 return None;
             }
-            let distance = filter.keep(&bbox, &distance_to)?;
+            let distance = filter.keep(&bbox, distance_to)?;
             let (points, more) = shape_numbers(shape);
             let ends = path_ends(shape);
             let [from, to] = ends.unwrap_or_else(|| {
@@ -58,6 +58,7 @@ pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("points", Cell::Numbers(points)),
                 ("closed", Cell::Flag(shape_closed(shape))),
                 ("filled", Cell::Flag(shape.base.is_any_fill())),
+                ("locked", Cell::Flag(shape.locked)),
                 ("name", Cell::Text(drawing_name(board, drawing))),
                 ("ends", ends.map_or(Cell::Empty, |ends| Cell::Numbers(flat(&ends)))),
                 ("loose", if loose.is_empty() { Cell::Empty } else { Cell::Numbers(flat(&loose)) }),
@@ -91,7 +92,7 @@ fn trail(points: &[V2], closed: bool, target: &Box2I) -> i64 {
         [one] => point_box_distance(*one, target),
         _ => {
             let closing = closed.then(|| (points[points.len() - 1], points[0]));
-            points.windows(2).map(|pair| (pair[0], pair[1])).chain(closing).map(|(a, b)| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX)
+            points.array_windows().map(|&[a, b]| (a, b)).chain(closing).map(|(a, b)| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX)
         }
     }
 }

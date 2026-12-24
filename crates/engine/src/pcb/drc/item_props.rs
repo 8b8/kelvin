@@ -146,10 +146,27 @@ pub fn local_solder_mask_margin(board: &Board, item: ItemId) -> Option<i32> {
 
 pub fn map_pad_numbers_to_net_tie_groups(fp: &Footprint) -> BTreeMap<String, i32> {
     let mut map: BTreeMap<String, i32> = fp.pads.iter().map(|pad| (pad.number.clone(), -1)).collect();
+    for_each_net_tie_pad(fp, |pad, group| {
+        map.insert(pad.to_string(), group);
+    });
+    map
+}
+
+pub fn net_tie_group(fp: &Footprint, pad: &Pad) -> i32 {
+    let mut found = -1;
+    for_each_net_tie_pad(fp, |number, group| {
+        if number == pad.number {
+            found = group;
+        }
+    });
+    found
+}
+
+fn for_each_net_tie_pad(fp: &Footprint, mut visit: impl FnMut(&str, i32)) {
     let mut process = |pad: &str, group: i32| {
         let pad = pad.trim_matches(|c: char| c == ' ' || ('\t'..='\r').contains(&c));
         if !pad.is_empty() {
-            map.insert(pad.to_string(), group);
+            visit(pad, group);
         }
     };
     for (index, group) in (0..).zip(fp.net_tie_pad_groups.iter()) {
@@ -172,7 +189,6 @@ pub fn map_pad_numbers_to_net_tie_groups(fp: &Footprint) -> BTreeMap<String, i32
         }
         process(&pad, index);
     }
-    map
 }
 
 pub fn build_net_tie_cache(board: &ExprBoard, index: u32) -> NetTieCache {
@@ -184,7 +200,7 @@ pub fn build_net_tie_cache(board: &ExprBoard, index: u32) -> NetTieCache {
         if !matches!(item, Drawing::Shape(_)) {
             continue;
         }
-        let shape = ItemId::FpDrawing { footprint: index, drawing: drawing };
+        let shape = ItemId::FpDrawing { footprint: index, drawing };
         for layer in shape.layer_set(board.board).seq() {
             if layer.is_copper() && board.board.enabled_layers.contains(layer) {
                 layer_shapes.entry(layer).or_default().push(shape);

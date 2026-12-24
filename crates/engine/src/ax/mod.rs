@@ -38,6 +38,7 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::expr::item::ItemId;
+use crate::sch::connectivity::xref::PinNets;
 
 pub use diff::{Compared, DiffPicture, DiffReport, DocumentDiff, diff_fault, diff_targets};
 pub use saved::{CheckedSave, SaveArgs};
@@ -49,7 +50,7 @@ pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, n
 pub use error::{AxError, Detail, Effects, Fault, Reason, Touch};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;
-pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, find_cards_in, footprint_card, libraries_list, libraries_page, symbol_card};
+pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, ModelRow, LibPadRow, Pick, PinRow, SymbolCard, find_cards, find_cards_in, footprint_card, libraries_list, libraries_page, symbol_card, symbol_card_from};
 pub use pick::pick;
 pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of, pad_label};
@@ -65,9 +66,11 @@ pub struct Cache(Arc<Slots>);
 struct Slots {
     names: RevisionCache<Names>,
     handles: RevisionCache<handles::HandleIndex>,
+    pin_nets: RevisionCache<PinNets>,
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
+    saved: Mutex<Option<Arc<saved::Kept>>>,
 }
 
 #[derive(Debug, Default)]

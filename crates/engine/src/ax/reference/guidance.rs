@@ -92,6 +92,7 @@ const TERMS: &[(&str, &str)] = &[
     ("kelvin.footprint", "show @ref"),
     ("board.statistics", "count via|count pad|count footprint|board statistics"),
     ("kelvin.layers", "show layer"),
+    ("kelvin.spacing", "write custom rule|add design rule|disallow via|disallow layer|write kicad_dru|set edge clearance|custom design rule|custom rule"),
     ("kelvin.fab.check", "check fab"),
     ("kelvin.rules", "show rule|show minimum|show minimum track|show minimum via|show minimum drill|show constraint|show clearance rule|show net class|show class"),
     ("board_item.align", "align part|align footprint|align component|line up part|line up footprint"),

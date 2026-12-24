@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::ax::Scope;
+use kelvin_engine::ax::review::ReviewArgs;
 use kelvin_engine::core::{Engine, import_any, import_stays_inside};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -46,7 +47,13 @@ pub(crate) fn run(engine: &Engine, permissions: &Permissions, folder: Option<&Pa
             outputs.record(&written);
         }
     }
-    let imported = Engine::open(&project).map_err(|error| Failure::new("the imported design does not open", "kelvin.import", error.to_string(), "report this file to the user; the files are in the folder of `to`"))?;
+    let mut imported = Engine::open(&project).map_err(|error| Failure::new("the imported design does not open", "kelvin.import", error.to_string(), "report this file to the user; the files are in the folder of `to`"))?;
+    if file.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("asc")) && imported.design().board.is_some() {
+        let corrected = kelvin_engine::import::pads::via_pads::give_vias_their_own_pads(&mut imported, &file).map_err(|cause| Failure::new("the via pads could not be corrected", "kelvin.import", cause, "report this file to the user; the files are in the folder of `to`"))?;
+        if !corrected.is_empty() {
+            report["corrected"] = json!(corrected);
+        }
+    }
     report["design"] = serde_json::to_value(imported.ax().summary()).unwrap_or(Value::Null);
     if imported.design().board.is_some() {
         let drc = imported.ax().drc(&Scope::Board, 1).map_err(|error| Failure::new("the board does not check", "kelvin.import", error.to_string(), "open it from the next call and run kelvin.drc()"))?;
@@ -54,6 +61,10 @@ pub(crate) fn run(engine: &Engine, permissions: &Permissions, folder: Option<&Pa
             board.remove("drc");
         }
         report["drc"] = json!({ "errors": drc.errors, "warnings": drc.warnings });
+        let review = imported.ax().review(&ReviewArgs { checks: Some(vec!["fab".to_owned()]), ..ReviewArgs::default() }).map_err(|error| Failure::new("the board does not check", "kelvin.import", error.to_string(), "open it from the next call and run kelvin.review()"))?;
+        if !review.findings.is_empty() {
+            report["to_fix"] = review.findings.iter().map(|finding| json!({ "what": finding.what, "fix": finding.fix })).collect();
+        }
     }
     report["next"] = json!("the imported design is the open design from your next call; review it there");
     outputs.imported = Some(project);

@@ -1170,10 +1170,10 @@ fn selection_rect(s: &State) -> Option<[f32; 4]> {
     let origin = super::super::frame::canvas_origin(s, s.ui.view.canvas());
     let viewport_w = canvas.viewport()[0] as f32;
     let mirrored = canvas.scene.mirror;
-    let place = |p: [f32; 2]| [origin[0] + if mirrored { viewport_w - p[0] } else { p[0] }, origin[1] + p[1]];
-    let a = place(tools::screen(s, lo));
-    let b = place(tools::screen(s, hi));
-    Some([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])
+    let place = |[px, py]: [f32; 2]| [origin[0] + if mirrored { viewport_w - px } else { px }, origin[1] + py];
+    let [ax, ay] = place(tools::screen(s, lo));
+    let [bx, by] = place(tools::screen(s, hi));
+    Some([ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)])
 }
 
 pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El> {

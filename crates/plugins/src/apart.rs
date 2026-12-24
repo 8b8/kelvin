@@ -5,6 +5,7 @@ use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
 use kelvin_engine::sim::simulator::queries::{WORKER_QUERIES, worker_query};
 use kelvin_engine::sim::strict;
 use kelvin_engine::sim::worker::{self, Limits, Request, Stop, Worker, longest_wait};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
@@ -22,7 +23,7 @@ pub fn sim_worker(words: &[String]) -> i32 {
 fn answer(loaded: Option<LoadedSchematic>, folder: &Path, name: &str, args: &Value) -> Result<Value, Value> {
     let missing = || json!({ "refused": "the project has no schematic" });
     if name == TARGET {
-        let args: SimRun = serde_json::from_value(args.clone()).map_err(|error| json!(sim::failure(error.to_string())))?;
+        let args = SimRun::deserialize(args).map_err(|error| json!(sim::failure(error.to_string())))?;
         return sim::run_on(|| loaded.ok_or_else(|| sim::failure(missing().to_string())), folder, args, || false).map_err(|failure| json!(failure));
     }
     let loaded = loaded.ok_or_else(missing)?;
@@ -60,7 +61,7 @@ pub fn query(engine: &Engine, name: &str, args: &Value, stop: &dyn Fn() -> bool)
     let asked = asked_timeout(name, &args)?;
     let limits = timed(&mut args, asked);
     let request = Request::of(engine, name, args)?;
-    let worker = Worker::installed().map_err(CommandError::Refused)?;
+    let worker = Worker::installed()?;
     worker.run(&request, &engine.design().dir, limits, stop).map_err(|stopped| match stopped {
         Stop::Cancelled => CommandError::Refused("the simulation was stopped".to_owned()),
         Stop::Broken(why) => CommandError::Refused(why),
@@ -97,7 +98,7 @@ pub(crate) fn script(engine: &Engine, args: SimRun, given: Value, strict: bool) 
     request.strict = strict;
     let project = engine.design().dir.clone();
     Ok(move |stop: &dyn Fn() -> bool| {
-        Worker::installed().map_err(Stop::Broken).and_then(|worker| worker.run(&request, &project, limits, stop)).or_else(|stopped| match stopped {
+        Worker::installed().map_err(|error| Stop::Broken(error.into())).and_then(|worker| worker.run(&request, &project, limits, stop)).or_else(|stopped| match stopped {
             Stop::Cancelled => Ok(sim::cancelled(args.command.as_deref(), &["cancelled".to_owned()])),
             Stop::Broken(why) => Err(sim::failure(why)),
             Stop::Failed(found) => {

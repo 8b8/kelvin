@@ -35,7 +35,7 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, cache: &mut HashMap<Path
     if args.page.is_some() && args.find.is_some() {
         return Err(Failure::new("bad arguments", OP, "page and find name two modes; give page or find, not both", "give page or find alone, or neither for the outline"));
     }
-    if args.find.as_ref().is_some_and(|phrases| phrases.is_empty()) {
+    if args.find.as_ref().is_some_and(std::vec::Vec::is_empty) {
         return Err(Failure::new("bad arguments", OP, "`find` is empty", "give at least one phrase in find, or leave find out for the outline"));
     }
     if args.find.as_ref().is_some_and(|phrases| phrases.iter().any(|phrase| phrase.split_whitespace().next().is_none())) {

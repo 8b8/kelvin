@@ -49,12 +49,12 @@ fn the_authorization_url_carries_the_pkce_challenge_and_encodes_each_value() {
 #[test]
 fn a_callback_with_the_wrong_state_path_or_code_is_refused_with_the_reason() {
     let parse = |line: &str| parse_authorization_response(line, "/oauth/callback", "expected-state");
-    assert!(parse("GET /oauth/callback?code=abc&state=wrong HTTP/1.1").unwrap_err().contains("state"));
-    assert!(parse("GET /wrong/path?code=abc&state=expected-state HTTP/1.1").unwrap_err().contains("callback path"));
-    assert!(parse("GET /oauth/callback?state=expected-state HTTP/1.1").unwrap_err().contains("authorization code"));
-    assert!(parse("GET /oauth/callback?error=access_denied&state=expected-state HTTP/1.1").unwrap_err().contains("OAuth error"));
-    assert!(parse("").unwrap_err().contains("HTTP method"));
-    assert!(parse("GET").unwrap_err().contains("callback URL"));
+    assert!(parse("GET /oauth/callback?code=abc&state=wrong HTTP/1.1").unwrap_err().message().contains("state"));
+    assert!(parse("GET /wrong/path?code=abc&state=expected-state HTTP/1.1").unwrap_err().message().contains("callback path"));
+    assert!(parse("GET /oauth/callback?state=expected-state HTTP/1.1").unwrap_err().message().contains("authorization code"));
+    assert!(parse("GET /oauth/callback?error=access_denied&state=expected-state HTTP/1.1").unwrap_err().message().contains("OAuth error"));
+    assert!(parse("").unwrap_err().message().contains("HTTP method"));
+    assert!(parse("GET").unwrap_err().message().contains("callback URL"));
     let response = parse("GET  /oauth/callback?x=1&&code=a%20b%2Bc&state=expected-state  HTTP/1.1").unwrap();
     assert_eq!((response.code.as_str(), response.state.as_str()), ("a b+c", "expected-state"));
 }
@@ -86,13 +86,13 @@ fn the_loopback_server_answers_a_wrong_state_with_a_failure_page_and_ends() {
     let waiting = std::thread::spawn(move || server.wait(Duration::from_secs(20)));
     let reply = call(port, "/oauth/callback?code=the-code&state=other");
     assert!(reply.contains("Authentication failed."), "{reply}");
-    assert!(waiting.join().unwrap().unwrap_err().contains("state"));
+    assert!(waiting.join().unwrap().unwrap_err().message().contains("state"));
 }
 
 #[test]
 fn the_loopback_server_gives_up_after_the_timeout() {
     let server = LoopbackServer::start("/oauth/callback", "s").unwrap();
-    assert!(server.wait(Duration::from_millis(100)).unwrap_err().contains("Timed out"));
+    assert!(server.wait(Duration::from_millis(100)).unwrap_err().message().contains("Timed out"));
 }
 
 fn tokens() -> OauthTokenSet {

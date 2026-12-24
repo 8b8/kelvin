@@ -90,7 +90,7 @@ fn mm_text(iu: i32) -> String {
 
 fn short_detail(detail: &str) -> String {
     if detail.chars().count() <= 160 {
-        detail.to_string()
+        detail.to_owned()
     } else {
         format!("{}…", detail.chars().take(159).collect::<String>())
     }
@@ -112,7 +112,7 @@ fn outcome_error(outcome: Option<JobOutcome>, what: &str) -> Result<(), Failure>
             .messages
             .iter()
             .filter(|(severity, _)| *severity == Severity::Error)
-            .map(|(_, message)| message.trim().to_string())
+            .map(|(_, message)| message.trim().to_owned())
             .filter(|message| !message.is_empty())
             .collect();
         return Err(Failure::new("the fab export failed", OP, format!("{what} export failed with code {}: {}", outcome.code, messages.join("; ")), "fix what the job named, then run the export again"));
@@ -157,7 +157,7 @@ fn csv_field(text: &str) -> String {
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
-        text.to_string()
+        text.to_owned()
     }
 }
 
@@ -205,7 +205,7 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     let mut input = DrcInput::new(engine).map_err(|error| error.to_string())?;
     let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(0)));
     if refill {
-        let report = input.refill_zones_reporting(&reporter).ok_or_else(|| "zone refill was cancelled".to_string())?;
+        let report = input.refill_zones_reporting(&reporter).ok_or("zone refill was cancelled")?;
         if let Some(error) = &report.rules_error {
             return Err(format!("zone refill refused, the custom rules do not compile: {error}"));
         }
@@ -213,11 +213,11 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
             return Err(format!("zone refill refused {} zone(s), starting with {id}", report.refused.len()));
         }
         if !report.refill_converged {
-            return Err("zone refill did not converge".to_string());
+            return Err("zone refill did not converge".to_owned());
         }
     }
     let beside = snapshot.schematic.is_some();
-    let mut parity_why = (!beside).then(|| "not checked: no schematic beside the board".to_string());
+    let mut parity_why = (!beside).then(|| "not checked: no schematic beside the board".to_owned());
     if snapshot.unsaved_schematic
         && let Err(error) = input.use_open_schematic(engine)
     {
@@ -268,7 +268,7 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     let parity_row = if !beside && engine.design().schematic.is_none() && !schematic_named {
         row("parity", "n/a", "not applicable: the design has no schematic")
     } else if !footprint_tests {
-        row("parity", "FAIL", parity_why.unwrap_or_else(|| "not checked: schematic netlist could not be loaded".to_string()))
+        row("parity", "FAIL", parity_why.unwrap_or_else(|| "not checked: schematic netlist could not be loaded".to_owned()))
     } else if parity_errors > 0 {
         row("parity", "FAIL", format!("{parity_errors} mismatches (first: {})", parity_first.unwrap_or_default()))
     } else if parity_warnings > 0 {
@@ -291,7 +291,7 @@ fn erc_row(engine: &Engine) -> Value {
             let about_library = |row: &&Value| unlisted && row["severity"] == "warning" && row["rule"].as_str().is_some_and(about_libraries);
             let library_rows = report["violations"].as_array().map_or(0, |rows| rows.iter().filter(about_library).count());
             let warnings = report["warnings"].as_u64().unwrap_or(0).saturating_sub(library_rows as u64);
-            let first = report["violations"].as_array().and_then(|list| list.first()).and_then(|one| one["text"].as_str()).unwrap_or_default().to_string();
+            let first = report["violations"].as_array().and_then(|list| list.first()).and_then(|one| one["text"].as_str()).unwrap_or_default();
             if errors > 0 {
                 let detail = if first.is_empty() { format!("{errors} errors") } else { format!("{errors} errors (first: {first})") };
                 row("erc", "FAIL", detail)
@@ -386,7 +386,7 @@ fn shrink(reply: &mut Value) {
         if longest <= 40 {
             break;
         }
-        let detail = rows[at]["detail"].as_str().unwrap_or_default().to_string();
+        let detail = rows[at]["detail"].as_str().unwrap_or_default();
         let cut: String = detail.chars().take(longest / 2).collect();
         rows[at]["detail"] = json!(cut);
     }
@@ -525,8 +525,8 @@ fn plain_outputs(staging: &Path) -> Result<Vec<(String, PathBuf)>, Failure> {
             found.push((name, from));
         }
     }
-    found.push(("cpl.csv".to_string(), staging.join("pos").join("cpl.csv")));
-    found.push(("bom.csv".to_string(), staging.join("bom").join("bom.csv")));
+    found.push(("cpl.csv".to_owned(), staging.join("pos").join("cpl.csv")));
+    found.push(("bom.csv".to_owned(), staging.join("bom").join("bom.csv")));
     Ok(found)
 }
 
@@ -639,7 +639,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
     let folder = if args.folder.is_empty() {
         match house {
             Some(house) => format!("fab/{}", house.id()),
-            None => "fab".to_string(),
+            None => "fab".to_owned(),
         }
     } else {
         args.folder.clone()

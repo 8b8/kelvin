@@ -62,6 +62,8 @@ pub struct CheckArgs {
     pub identities: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub saved: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -389,6 +391,9 @@ impl Ax<'_> {
                             unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
                         }
                     }
+                    if args.every {
+                        input.report_every_error();
+                    }
                     Run::Board { input, board, items: self.engine.board_items() }
                 }
                 Some(region) => {
@@ -693,7 +698,7 @@ fn item_at(items: &Sought, uuid: &Kiid, at: V2, board: &Board, names: &Names) ->
 
 fn squared_gap(bbox: Box2I, at: V2) -> i64 {
     let gap = |low: i64, high: i64, at: i64| (low - at).max(at - high).max(0);
-    let (dx, dy) = (gap(bbox.left() as i64, bbox.right() as i64, at.x as i64), gap(bbox.top() as i64, bbox.bottom() as i64, at.y as i64));
+    let (dx, dy) = (gap(i64::from(bbox.left()), i64::from(bbox.right()), i64::from(at.x)), gap(i64::from(bbox.top()), i64::from(bbox.bottom()), i64::from(at.y)));
     dx * dx + dy * dy
 }
 

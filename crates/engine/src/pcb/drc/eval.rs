@@ -579,7 +579,7 @@ impl DrcEngine {
             && !b_is_non_copper
         {
             let class_clearance = |item: Option<ItemId>| {
-                item.and_then(|item| self.netclass_clearances.get(&board.effective_net_class(item).name()).copied())
+                item.and_then(|item| self.netclass_clearances.get(board.effective_net_class(item).shared_name().as_ref()).copied())
             };
             let mut clearance = class_clearance(ac).unwrap_or(0);
             if let Some(b_clearance) = class_clearance(bc) {

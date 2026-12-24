@@ -88,8 +88,8 @@ pub(super) fn outline_size(outline: &Outline) -> Option<String> {
 }
 
 fn corner(outline: &Outline) -> Option<V2> {
-    let x = outline.iter().flat_map(|(_, points)| points.first()).map(|p| p.0).min()?;
-    let y = outline.iter().flat_map(|(_, points)| points.first()).map(|p| p.1).min()?;
+    let x = outline.iter().filter_map(|(_, points)| points.first()).map(|p| p.0).min()?;
+    let y = outline.iter().filter_map(|(_, points)| points.first()).map(|p| p.1).min()?;
     Some(V2::new(x * GRID, y * GRID))
 }
 

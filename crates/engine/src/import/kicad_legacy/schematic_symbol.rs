@@ -212,7 +212,7 @@ fn load_field(r: &SchReader, symbol: &mut Symbol, line: &[u8]) -> R<()> {
         _ => return r.reader.error("symbol field orientation must be H or V", line),
     }
     if name.is_empty() {
-        name = if field.id.is_mandatory() { field.id.canonical_name() } else { format!("Field{legacy_field_id}") };
+        name = if field.id.is_mandatory() { field.id.canonical_name().to_owned() } else { format!("Field{legacy_field_id}") };
     }
     field.set_name(&name);
     Ok(())

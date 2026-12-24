@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 
 use crate::geom::seg::Seg;
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::sch::items::{Line, LineLayer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +73,7 @@ pub fn build_wire_with_hop_shape<'a>(line: &Line, screen_lines: impl IntoIterato
             arc_angle -= PI;
         }
         let arc_mid = V2::new(hop_mid.x + (r * arc_angle.sin()) as i32, hop_mid.y - (r * arc_angle.cos()) as i32);
-        let step = V2::new((r * line_angle.cos()).round() as i32, (r * line_angle.sin()).round() as i32);
+        let step = V2D::new((r * line_angle.cos()).round(), (r * line_angle.sin()).round()).to_v2();
         let before_hop = hop_mid - step;
         let after_hop = hop_mid + step;
         pieces.push(HopPiece::Segment { start: current_start, end: before_hop });

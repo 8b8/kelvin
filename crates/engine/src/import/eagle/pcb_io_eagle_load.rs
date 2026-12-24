@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::io_error::IoError;
 use crate::import::common::wx_log::WxLog;
 use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
@@ -25,20 +26,20 @@ pub fn check_header(path: &Path) -> bool {
     text.split('\n').take(8).any(|line| line.contains("<eagle"))
 }
 
-pub fn load_board(path: &Path, log: &mut WxLog) -> std::result::Result<Board, String> {
+pub fn load_board(path: &Path, log: &mut WxLog) -> std::result::Result<Board, IoError> {
     load_board_with_templates(path, log, false).map(|(board, _)| board)
 }
 
-pub fn load_board_with_templates(path: &Path, log: &mut WxLog, auto_match_layers: bool) -> std::result::Result<(Board, Vec<Footprint>), String> {
+pub fn load_board_with_templates(path: &Path, log: &mut WxLog, auto_match_layers: bool) -> std::result::Result<(Board, Vec<Footprint>), IoError> {
     load_board_using(path, log, auto_match_layers, false)
 }
 
-pub fn load_board_keeping_layers(path: &Path, log: &mut WxLog) -> std::result::Result<(Board, Vec<Footprint>), String> {
+pub fn load_board_keeping_layers(path: &Path, log: &mut WxLog) -> std::result::Result<(Board, Vec<Footprint>), IoError> {
     load_board_using(path, log, true, true)
 }
 
-fn load_board_using(path: &Path, log: &mut WxLog, auto_match_layers: bool, keep_unmapped_layers: bool) -> std::result::Result<(Board, Vec<Footprint>), String> {
-    let unreadable = || format!("Unable to read file '{}'", path.display());
+fn load_board_using(path: &Path, log: &mut WxLog, auto_match_layers: bool, keep_unmapped_layers: bool) -> std::result::Result<(Board, Vec<Footprint>), IoError> {
+    let unreadable = || IoError::new(format!("Unable to read file '{}'", path.display()));
     let text = fs::read(path).map_err(|_| unreadable())?;
     let doc = match parse_document(&String::from_utf8_lossy(&text)) {
         Ok(doc) => doc,
@@ -61,7 +62,7 @@ fn load_board_using(path: &Path, log: &mut WxLog, auto_match_layers: bool, keep_
     }
     log.lines.append(&mut io.log.lines);
     loaded.map_err(|error| match error {
-        EagleError::Parser(_) => format!("{error}\n@ {}", io.xpath.contents()),
+        EagleError::Parser(_) => IoError::new(format!("{error}\n@ {}", io.xpath.contents())),
         EagleError::Io(message) => message,
     })?;
     io.take_design_settings();

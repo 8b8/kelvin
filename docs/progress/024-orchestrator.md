@@ -77,8 +77,20 @@ All unseen sets at their first look, tokens a run of the five tasks (from the ra
 | k | t44 | 2,103,889 | 2,066,284 | +2 % | 9 of 10, 10 of 10 |
 | l | t49 | 4,104,123 | 4,763,269 | -14 % | 9 of 10, 8 of 10 |
 | m | t53 | 1,180,568 | 2,144,072 | -45 % | 10 of 10, 10 of 10 |
+| n | t56 | 5,060,424 | 7,798,903 | -35 % | 10 of 10, 10 of 10 |
+| o | t59 | 1,932,859 | 5,043,868 | -62 % | 7 of 10, 9 of 10 |
 
-Together 23.1 M against 30.0 M: 23 % fewer, with the same pass rate (94 %, 95 %). A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
+Together 30.1 M against 42.9 M: 30 % fewer. Set o is the best saving and the worst pass rate, so its failures count more than its tokens: two runs of the tram jig (and one of 0.2.3) name a net `/RP2040/RUN` that a schematic label writes to the file as `/RP2040{slash}RUN`, which the grader compares as text; one run of the hive stencil also cut the paste on eight lead pads that the mail said to leave. A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
+
+## State on 24 December, 14:48
+
+- Merged to `main` (23d6d9a3ca) with local merge commits: pull requests 79, 80, 82, 83 and a crash fix for 83. Checked on Linux, Windows (full round) and by GitHub on macOS. `024-tokens` holds the same.
+- Merged into `024-tokens`: live editing round 2, everyday speed (with mimalloc on Linux), Pull first, the Linux AppImage. Build t62.
+- Live set A, unseen at its first look: 1,334k tokens, 10 of 10; 0.2.3 2,862k, 10 of 10; the same wishes on files without the app 1,040k, 10 of 10. Set b, unseen at its first look (24 December): 927k tokens, 9 of 10; 0.2.3 2,143k, 8 of 10; on files alone 764k, 10 of 10. The failed run (`half-amp`) gives the two right numbers and adds the ones of the twin parts on the shared sheet, which the grader forbids. The gap to files alone is about one turn per run: the agent first asks what is selected, while the file version of the task names the parts. Both sets count as seen now.
+- mimalloc 2.3 crashes where a memory limit refuses it a large block (`mi_segment_alloc` hands on a null page). The simulation worker therefore keeps the system allocator (`crates/cli/src/allocator.rs`).
+- A test box can fail `a_schematic_copy_holds_every_sheet...` when someone opened a demo in place in its `~/ref` (it leaves a `.kicad_prl`): delete that file, copy before opening.
+- Running: `024-opencode` (OpenCode in the chat, issue 77), `024-speed-wide` round 2 (checks on save, moving one part), `024-speed-place` (also: parts are placed on copper text).
+- Queue: a board file stores embedded data once per name, so saving a board whose footprints embed different files under one name drops all but one of them, in KiCad too (warn before the save, or rename; after 0.2.4); `Kelvin-linux-x86_64.AppImage` joins `PACKAGES` in `xtask/src/readme_claims.rs` together with the release documents of 0.2.4; the AppImage on a real desktop.
 
 ## Waits for the owner
 

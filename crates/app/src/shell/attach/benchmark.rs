@@ -76,7 +76,7 @@ pub(crate) fn serve() -> Result<(), String> {
     });
     let (mut state, accept, mut person) = fixture()?;
     let listener = listen(0, None, Arc::new(|| {})).map_err(|e| format!("start private listener: {e}"))?;
-    state.agents.owners = listener.owners.clone();
+    state.agents.owners = listener.owners;
     println!("{}", json!({"port": listener.port, "token": listener.token.text()}));
     io::stdout().flush().map_err(|e| e.to_string())?;
     let mut proposals = 0;
@@ -100,6 +100,7 @@ pub(crate) fn serve() -> Result<(), String> {
         state.agent_events();
         state.plugins_poll();
         state.take_plugin_run();
+        person.act(&mut state, calls)?;
         if state.doc.agent.proposal.is_some() {
             proposals += 1;
             state.settle_proposal(person.accepts(accept));

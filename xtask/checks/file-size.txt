@@ -9,14 +9,13 @@ crates/app/src/shell/tools/mod.rs	1296
 crates/app/src/shell/tools/sheet_draw.rs	1332
 crates/engine/src/core/pcb_select_point.rs	1049
 crates/engine/src/core/pcb_tests.rs	1997
-crates/engine/src/geom/shape_line_chain/mod.rs	1045
+crates/engine/src/geom/shape_line_chain/mod.rs	1044
 crates/engine/src/import/eagle/pcb_io_eagle.rs	1027
 crates/engine/src/pcb/drc/rule_editor/tests.rs	1097
 crates/engine/src/router/pns_router/mod.rs	1036
 crates/engine/src/sim/ngspice_data/b3soi.rs	1388
 crates/engine/src/sim/ngspice_data/b4soi.rs	1005
 crates/engine/src/sim/ngspice_data/hsim.rs	2073
-crates/engine/src/specctra/reader.rs	1141
+crates/engine/src/specctra/reader.rs	1140
 crates/engine/src/specctra/tokens.rs	1609
-crates/engine/src/zint/qr.rs	1099
-crates/render/src/scene.rs	1038
+crates/render/src/scene.rs	1026

@@ -154,7 +154,7 @@ impl Engine {
         if parts && self.parts_library_has_unsaved_edits() {
             return Err(format!("the library {} has unsaved edits; save or revert it first", crate::parts::LIBRARY_NICKNAME));
         }
-        crate::design_block::apply(files).map_err(|error| error.0)?;
+        crate::design_block::apply(files)?;
         self.disk.renote(files.iter().filter_map(|op| match op {
             FileOp::Write { path, .. } | FileOp::WriteText { path, .. } => Some(path.as_path()),
             _ => None,
@@ -275,7 +275,7 @@ impl Engine {
         if self.run_job.keeps_drafts() && calls.iter().any(|call| call.command == "board.autoroute") {
             super::pcb_route_auto::draft::begin(self, calls);
         }
-        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take().map(|filled| *filled)).with_route_tool(lent.take()).with_run_job(self.run_job.clone());
+        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take().map(|filled| *filled)).with_route_tool(lent.take()).with_run_job(self.run_job.clone()).with_interrupt(self.interrupt.clone());
         let can_resume = publish && calls.last().is_some_and(|call| call.command == "board.autoroute");
         if can_resume {
             commit.resume_at = Some((calls.len() - 1, stamp.revision));
@@ -412,6 +412,11 @@ impl Engine {
             matches!(picker, Picker::New { doc: DocId::Footprint(index), .. } if self.design.library_footprints[*index].on_disk.is_some())
         };
         self.modified.extend(pickers.iter().filter(|picker| !loaded(picker)).filter_map(Picker::doc));
+        if pickers.iter().any(|picker| matches!(picker, Picker::Schematic { .. })) {
+            self.modified.insert(DocId::Screen(0));
+            let design = &self.design;
+            self.modified.retain(|&doc| design.holds_document(doc));
+        }
         self.drc_rules_modified |= pickers.iter().any(Picker::is_drc_rules);
         self.project_modified |= pickers.iter().any(Picker::changes_project);
     }

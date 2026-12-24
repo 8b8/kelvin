@@ -4,11 +4,12 @@ use std::path::Path;
 use kelvin_engine::geom::md5_hash::Md5Hash;
 
 mod env;
+mod gate;
 mod run;
 mod seed_config;
 mod seed_git;
 
-pub use run::run;
+pub use gate::run;
 pub(crate) use run::{SceneFixtures, list_scenes};
 
 const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
@@ -208,7 +209,7 @@ fn parse_identical(text: &str) -> Result<Vec<IdenticalLine>, String> {
         if package.is_empty() || package.contains(' ') {
             return Err(bad("the package name is empty or holds a space"));
         }
-        let mut scenes: Vec<String> = names.split_whitespace().map(str::to_string).collect();
+        let mut scenes: Vec<String> = names.split_whitespace().map(str::to_owned).collect();
         if scenes.len() < 2 {
             return Err(bad("a line names at least two scenes"));
         }

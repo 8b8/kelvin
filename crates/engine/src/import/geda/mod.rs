@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::io_error::IoError;
 use crate::import::common::imported_schematic::imported_schematic;
-use crate::import::easyeda::IoError;
 use crate::sch::common::KiidPath;
 use crate::sch::hierarchy::{LoadedScreen, Schematic};
 use crate::sch::screen::Screen;

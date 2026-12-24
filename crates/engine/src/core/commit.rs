@@ -49,6 +49,7 @@ pub(super) enum Picker {
     RepeatItems { other: Vec<(SchItem, Option<LibSymbol>)> },
     SchEmbeddedFiles { index: usize, other: (crate::pcb::embedded::EmbeddedFiles, bool) },
     Library { index: usize, file: PathBuf },
+    Schematic { other: Option<Box<crate::sch::Schematic>> },
 }
 
 impl Picker {
@@ -60,7 +61,7 @@ impl Picker {
             Picker::Screen { index, .. } | Picker::ScreenSettings { index, .. } | Picker::SchEmbeddedFiles { index, .. } => Some(DocId::Screen(*index)),
             Picker::Target { index, .. } | Picker::PadMaster { index, .. } => Some(DocId::Footprint(*index)),
             Picker::Library { index, .. } => Some(DocId::SymbolLib(*index)),
-            Picker::Project { .. } | Picker::SchVariants { .. } | Picker::BusAliases { .. } | Picker::DrcRules { .. } | Picker::RepeatItems { .. } => None,
+            Picker::Project { .. } | Picker::SchVariants { .. } | Picker::BusAliases { .. } | Picker::DrcRules { .. } | Picker::RepeatItems { .. } | Picker::Schematic { .. } => None,
         }
     }
 
@@ -80,7 +81,7 @@ impl Picker {
         }
     }
 
-    fn kind(&self) -> Option<&'static str> {
+    pub(super) fn kind(&self) -> Option<&'static str> {
         match self {
             Picker::New { kind, .. } => Some(kind),
             Picker::Deleted { item, .. } | Picker::Changed { item, .. } => Some(item.kind()),
@@ -123,6 +124,7 @@ impl Picker {
             Picker::RepeatItems { other } => Picker::RepeatItems { other: design.swap_repeat_items(other) },
             Picker::SchEmbeddedFiles { index, other } => Picker::SchEmbeddedFiles { index, other: design.swap_schematic_embedded_files(other) },
             Picker::Library { index, file } => Picker::Library { index, file: design.swap_library_file(index, file) },
+            Picker::Schematic { other } => Picker::Schematic { other: design.swap_schematic(other) },
         }
     }
 }
@@ -164,6 +166,7 @@ pub struct Commit<'a> {
     pub(super) route_resumes: super::pcb_route_contract::Resumes,
     route_tool: Option<crate::router::router_tool::RouterTool>,
     run_job: Arc<Job>,
+    interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
     pub(super) current_call: usize,
 }
 
@@ -177,7 +180,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_base: None, skip_teardrops, teardrop_settings_changed: false, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_base: None, skip_teardrops, teardrop_settings_changed: false, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), interrupt: None, current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -198,6 +201,15 @@ impl<'a> Commit<'a> {
     pub(super) fn with_run_job(mut self, job: Arc<Job>) -> Commit<'a> {
         self.run_job = job;
         self
+    }
+
+    pub(super) fn with_interrupt(mut self, interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>) -> Commit<'a> {
+        self.interrupt = interrupt;
+        self
+    }
+
+    pub(super) fn interrupt(&self) -> Option<Arc<crate::progress_reporter::ProgressReporter>> {
+        self.interrupt.clone()
     }
 
     pub(super) fn run_job_arc(&self) -> Arc<Job> {
@@ -693,6 +705,11 @@ impl<'a> Commit<'a> {
         Ok(())
     }
 
+    pub(super) fn new_schematic(&mut self, schematic: crate::sch::Schematic) {
+        let other = self.design.swap_schematic(Some(Box::new(schematic)));
+        self.pickers.push(Picker::Schematic { other });
+    }
+
     pub fn new_screen(&mut self, file: PathBuf, screen: crate::sch::Screen) -> DocId {
         let index = self.design.push_screen(screen);
         let other = self.design.swap_screen_file(index, file);
@@ -836,6 +853,9 @@ pub(super) fn diff(design: &Design, project: Option<(&str, &ProjectFile)>, picke
     let mut states: BTreeMap<(String, Kiid), (bool, bool, &'static str)> = BTreeMap::new();
     for picker in pickers {
         let (Some((doc, id)), Some(kind)) = (picker.target(), picker.kind()) else { continue };
+        if !design.holds_document(doc) {
+            continue;
+        }
         let (before, after) = match picker {
             Picker::New { .. } => (false, true),
             Picker::Deleted { .. } => (true, false),
@@ -879,6 +899,9 @@ pub(super) fn diff(design: &Design, project: Option<(&str, &ProjectFile)>, picke
             Picker::SchEmbeddedFiles { index, .. } => (DocId::Screen(*index), "embedded_files"),
             _ => continue,
         };
+        if !design.holds_document(doc) {
+            continue;
+        }
         let change = ItemChange { document: design.name(doc), id: id.to_string(), kind: "settings" };
         if !diff.modified.contains(&change) {
             diff.modified.push(change);

@@ -234,14 +234,14 @@ impl<'a> Ipc356dWriter<'a> {
         for candidate in canon_count.keys() {
             d356_net_set.insert(candidate.clone());
         }
-        for (netname, canon) in d356_net_map.iter_mut() {
+        for (netname, canon) in &mut d356_net_map {
             let candidate = sanitize_d356_name(netname, true);
             if candidate.encode_utf16().count() <= 14 && candidate != nc && canon_count[&candidate] == 1 {
                 *canon = candidate;
             }
         }
         let mut alias_index = 0;
-        for (netname, canon) in d356_net_map.iter_mut() {
+        for (netname, canon) in &mut d356_net_map {
             if !canon.is_empty() {
                 continue;
             }
@@ -343,6 +343,6 @@ impl<'a> Ipc356dWriter<'a> {
         write_record(&mut out, "P  IMAGE PRIMARY");
         self.write_d356_records(&mut records, &mut out);
         write_record(&mut out, "999");
-        crate::richio::write_text(filename.as_ref(), &out).is_ok()
+        crate::richio::write_text(filename, &out).is_ok()
     }
 }

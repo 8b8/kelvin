@@ -83,18 +83,18 @@ fn vrml(input: &Input, board: &Board, options: &Options, path: &Path, reporter: 
 
 fn replace_attribute(tag: &str, name: &str, value: &str) -> String {
     let opening = format!("{name}=\"");
-    let Some(start) = tag.find(&opening).map(|at| at + opening.len()) else { return tag.to_string() };
-    let Some(end) = tag[start..].find('"').map(|at| start + at) else { return tag.to_string() };
+    let Some(start) = tag.find(&opening).map(|at| at + opening.len()) else { return tag.to_owned() };
+    let Some(end) = tag[start..].find('"').map(|at| start + at) else { return tag.to_owned() };
     format!("{}{value}{}", &tag[..start], &tag[end..])
 }
 
-fn framed(svg: &str, top_left: [f64; 2], size: [f64; 2]) -> Option<String> {
+fn framed(svg: &str, [top_left_x, top_left_y]: [f64; 2], [width, height]: [f64; 2]) -> Option<String> {
     let start = svg.find("<svg")?;
     let end = start + svg[start..].find('>')?;
     let mut tag = svg[start..end].to_string();
-    tag = replace_attribute(&tag, "width", &format!("{:.6}mm", size[0]));
-    tag = replace_attribute(&tag, "height", &format!("{:.6}mm", size[1]));
-    tag = replace_attribute(&tag, "viewBox", &format!("{:.6} {:.6} {:.6} {:.6}", top_left[0], top_left[1], size[0], size[1]));
+    tag = replace_attribute(&tag, "width", &format!("{:.6}mm", width));
+    tag = replace_attribute(&tag, "height", &format!("{:.6}mm", height));
+    tag = replace_attribute(&tag, "viewBox", &format!("{:.6} {:.6} {:.6} {:.6}", top_left_x, top_left_y, width, height));
     Some(format!("{}{tag}{}", &svg[..start], &svg[end..]))
 }
 
@@ -160,8 +160,8 @@ fn stackup(board: &Board) -> String {
 fn ascii(name: &str) -> String {
     name.chars()
         .map(|c| match c {
-            'µ' | 'μ' => "u".to_string(),
-            'Ω' | '\u{2126}' => "Ohm".to_string(),
+            'µ' | 'μ' => "u".to_owned(),
+            'Ω' | '\u{2126}' => "Ohm".to_owned(),
             c if c.is_ascii() => c.to_string(),
             c => format!("_{:x}", u32::from(c)),
         })
@@ -252,7 +252,7 @@ fn marked_boards(board: &Board) -> Vec<(String, String)> {
         } else if let Some(name) = content.strip_prefix("PCB3D_BR_") {
             corners.entry(sanitized(name)).or_default()[1].get_or_insert(at);
         } else if let Some(stack) = content.strip_prefix("PCB3D_STACK_") {
-            stacks.push((stack.to_string(), at));
+            stacks.push((stack, at));
         }
     }
     let boards: BTreeMap<String, ([f64; 2], [f64; 2])> = corners
@@ -303,7 +303,7 @@ pub fn pcb3d(input: &Input, options: &Options, reporter: &mut Reporter) -> Resul
     summary.size_mm = size;
     let staging = Staging::new().map_err(written)?;
     let mut scene = vrml(input, &sanitize::for_vrml(&board), options, &staging.0.join("pcb.wrl"), reporter)?;
-    let mut entries: Vec<(String, Vec<u8>)> = ["components/", "layers/", "boards/"].map(|name| (name.to_string(), Vec::new())).into();
+    let mut entries: Vec<(String, Vec<u8>)> = ["components/", "layers/", "boards/"].map(|name| (name.to_owned(), Vec::new())).into();
     let components = staging.0.join("components");
     if components.is_dir() {
         let mut files: Vec<PathBuf> = fs::read_dir(&components).map_err(written)?.filter_map(Result::ok).map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|ext| ext == "wrl")).collect();

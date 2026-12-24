@@ -111,7 +111,18 @@ impl Viewer3dGpu {
         viewer.scale = f.rt.env.scale;
         let opening = viewer.camera.window_size == [0, 0] && viewer.camera.zoom == 1.0;
         viewer.camera.set_cur_window_size([size.0 as i32, size.1 as i32]);
-        if opening {
+        let automatic = opening && viewer.studio_shown() && viewer.camera.rotate_aux == [0.0; 3] && viewer.moving.is_none();
+        if let Some(shot) = viewer.pending_shot.take().or_else(|| automatic.then(|| kelvin_render::export::Composition::for_preset(viewer.look.preset))) {
+            let placed = kelvin_render::model3d::pbr::instances(&built.adapter, &built.studio, &[]);
+            let reference = viewer.studio_reference.as_deref().filter(|_| shot == kelvin_render::export::Composition::Hero);
+            if let Err(reason) = shot.compose(&mut viewer.camera, &built.studio, &placed, viewer.studio_fill, reference) {
+                viewer.studio_reference = None;
+                f.rt.state.say(crate::shell::feedback::Kind::Refusal { near: None }, "Cannot focus", reason);
+                return;
+            }
+            viewer.studio_shot = shot;
+            viewer.macro_lens = shot.close();
+        } else if opening {
             let zoom = super::navigation::fit_zoom(&viewer.camera, viewer.scale, &built.adapter);
             viewer.camera.zoom(zoom.recip());
         }
@@ -124,7 +135,7 @@ impl Viewer3dGpu {
         }
         gpu.canvas.aim_marks(&viewer.camera);
         if viewer.cfg.render_engine != 0 {
-            viewer.tracing.advance(&built.raytrace, &viewer.camera, [size.0, size.1], viewer.generation, waker);
+            viewer.tracing.advance(&built.raytrace, &viewer.camera, [size.0, size.1], viewer.generation, waker.clone());
             if let Some(picture) = &viewer.tracing.picture {
                 gpu.canvas.show_picture(device, queue, &picture.rgba, (picture.size[0], picture.size[1]));
                 return;
@@ -141,10 +152,15 @@ impl Viewer3dGpu {
         }
         if viewer.studio_shown() {
             let studio = gpu.studio.as_mut().expect("made above");
-            let view = View { camera: &viewer.camera, preset: viewer.look.preset, key: viewer.studio_key(built, &highlighted), backdrop: Backdrop::Window, selection: viewer.selection_color() };
+            let view = View { effects: viewer.effects, camera: &viewer.camera, preset: viewer.look.preset, key: viewer.studio_key(built, &highlighted), backdrop: Backdrop::Studio, selection: viewer.selection_color() };
             let output = gpu.canvas.studio_target(device, size).clone();
             let make = || viewer.studio_instances(built, &highlighted).1;
-            studio.render(device, queue, f.encoder, &built.adapter, &built.studio, &view, &make, &viewer.gizmo, size, &output);
+            let moving = viewer.mouse_is_moving || viewer.moving.is_some();
+            if studio.render(device, queue, f.encoder, &built.adapter, &built.studio, &view, &make, &viewer.gizmo, size, &output, moving)
+                && let Some(wake) = waker
+            {
+                wake();
+            }
             return;
         }
         if let Some(studio) = &mut gpu.studio {

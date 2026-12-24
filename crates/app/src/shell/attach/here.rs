@@ -1,10 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kelvin_engine::core::Author;
+use kelvin_engine::core::design::DocId;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::footprint::Footprint;
+use kelvin_engine::sch::field::FieldId;
+use kelvin_engine::sch::screen::SchItem;
 
 use super::{State, View};
+use crate::shell::model::{Units, field_length};
 
 const PARTS_SAID: usize = 6;
 const ITEMS_SAID: usize = 6;
@@ -14,6 +18,7 @@ const PINS_SAID: usize = 8;
 struct Row {
     at: Option<(i32, i32, i64, bool)>,
     value: String,
+    drawn: String,
     footprint: String,
 }
 
@@ -38,8 +43,7 @@ impl Told {
 }
 
 fn mm(nm: i32) -> String {
-    let text = format!("{:.3}", f64::from(nm) / 1e6);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    field_length((i64::from(nm) + 500 * i64::from(nm.signum())) / 1000 * 1000, Units::Mm)
 }
 
 fn listed(names: &[String], most: usize) -> String {
@@ -55,14 +59,30 @@ impl State {
         self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.footprints.iter().map(|one| (one.reference(), &**one)).collect()).unwrap_or_default()
     }
 
+    fn drawn_values(&self) -> HashMap<Kiid, &str> {
+        let Some(design) = self.engine.as_ref().map(|engine| engine.design()) else { return HashMap::new() };
+        design
+            .schematic
+            .iter()
+            .flat_map(|schematic| &schematic.hierarchy)
+            .flat_map(|sheet| &design.screen(DocId::Screen(sheet.screen)).items)
+            .filter_map(|item| match item {
+                SchItem::Symbol(symbol) => symbol.fields.iter().find(|field| field.id == FieldId::Value).map(|field| (symbol.uuid, field.text.text.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn snapshot(&self) -> Snapshot {
         let footprints = self.footprints_by_reference();
+        let drawn = self.drawn_values();
         self.doc
             .components
             .iter()
             .map(|part| {
                 let at = footprints.get(part.reference.as_str()).map(|fp| (fp.pos.x, fp.pos.y, (fp.orient.degrees() * 1000.0).round() as i64, fp.layer == kelvin_engine::pcb::layer::B_CU));
-                (part.reference.clone(), Row { at, value: part.value.clone(), footprint: part.footprint.clone() })
+                let drawn = part.symbols.first().and_then(|symbol| drawn.get(&symbol.id)).map_or_else(|| part.value.clone(), |value| (*value).to_owned());
+                (part.reference.clone(), Row { at, value: part.value.clone(), drawn, footprint: part.footprint.clone() })
             })
             .collect()
     }
@@ -98,15 +118,14 @@ impl State {
         self.doc.components.iter().filter(|part| chosen.contains(&part.reference)).flat_map(|part| part.symbols.iter().map(|symbol| symbol.id)).collect()
     }
 
-    fn part_line(&self, reference: &str) -> Option<String> {
+    fn part_line(&self, reference: &str, footprints: &HashMap<&str, &Footprint>) -> Option<String> {
         let part = self.doc.components.iter().find(|one| one.reference == reference)?;
-        let footprints = self.footprints_by_reference();
         let footprint = part.footprint.split_once(':').map_or(part.footprint.as_str(), |(_, name)| name);
         let mut line = format!("{reference} {} {footprint}", part.value);
         if let Some(fp) = footprints.get(reference) {
             line.push_str(&format!(" at {},{} rot {}", mm(fp.pos.x), mm(fp.pos.y), fp.orient.degrees().round()));
             let board = self.engine.as_ref()?.design().pcb();
-            let pins: Vec<String> = fp.pads.iter().filter(|pad| !pad.number.is_empty() && pad.net > 0).take(PINS_SAID).map(|pad| format!("{}={}", pad.number, board.net_name(pad.net))).collect();
+            let pins: Vec<String> = fp.pads.iter().filter(|pad| !pad.number.is_empty() && pad.net > 0 && !board.net_name(pad.net).starts_with("unconnected-(")).take(PINS_SAID).map(|pad| format!("{}={}", pad.number, board.net_name(pad.net))).collect();
             if !pins.is_empty() {
                 line.push_str(&format!(" pins {}", pins.join(" ")));
             }
@@ -128,6 +147,7 @@ impl State {
         };
         let mut counterparts: BTreeSet<String> = BTreeSet::new();
         let (mut selected, mut rest) = (Vec::new(), Vec::new());
+        let footprints = self.footprints_by_reference();
         for reference in self.chosen_parts() {
             if counterparts.contains(&reference) {
                 continue;
@@ -138,7 +158,7 @@ impl State {
                 rest.push(reference);
                 continue;
             }
-            let Some(mut part) = self.part_line(&reference) else { continue };
+            let Some(mut part) = self.part_line(&reference, &footprints) else { continue };
             if !twins.is_empty() {
                 part.push_str(&format!(" (shared sheet, also {})", listed(&twins, 8)));
             }
@@ -191,6 +211,8 @@ impl State {
                     }
                     if a.value != b.value {
                         rest.push(format!("{reference} value {}>{}", a.value, b.value));
+                    } else if a.drawn != b.drawn {
+                        rest.push(format!("{reference} schematic value {}>{}", a.drawn, b.drawn));
                     }
                     if a.footprint != b.footprint {
                         rest.push(format!("{reference} footprint {}>{}", a.footprint, b.footprint));

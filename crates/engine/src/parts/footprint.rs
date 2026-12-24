@@ -56,7 +56,7 @@ pub fn build(component: &Component, naming: &Naming, notes: &mut Vec<String>) ->
     let sheet = &component.footprint;
     let mut footprint = parser
         .parse_footprint(sheet.origin, ANGLE_0, 1, None, component.package_params.clone(), &mut BTreeMap::new(), &sheet.shapes)
-        .map_err(|error| PartError::BadResponse { what: format!("the footprint {}", component.package), message: error.0 })?;
+        .map_err(|error| PartError::BadResponse { what: format!("the footprint {}", component.package), message: error.into() })?;
     let name = file_safe_name(&component.package, naming.number);
     footprint.fpid = LibId { library: LIBRARY_NICKNAME.to_string(), item: name.clone() };
     footprint.models.clear();
@@ -382,7 +382,7 @@ pub fn outside_pieces(start: V2, end: V2, obstacles: &[(V2, V2)], shortest: f64)
             .collect();
     }
     let length = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
-    let at = |t: f64| V2::new((a.x + (b.x - a.x) * t).round() as i32, (a.y + (b.y - a.y) * t).round() as i32);
+    let at = |t: f64| V2D::new((a.x + (b.x - a.x) * t).round(), (a.y + (b.y - a.y) * t).round()).to_v2();
     free.into_iter().filter(|(from, to)| (to - from) * length >= shortest).map(|(from, to)| (at(from), at(to))).collect()
 }
 

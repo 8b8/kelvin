@@ -402,7 +402,7 @@ pub fn run(s: &mut State, action: Action) {
         Action::OpenProject => s.manager.ask = Some(Ask::OpenProject),
         Action::OpenDemoProject => s.manager.ask = Some(Ask::OpenDemo),
         Action::CloseProject => {
-            if s.manager.shown || s.workspace.count() == 1 {
+            if crate::shell::workspace::nothing_to_close(s) {
                 crate::shell::leaving::asked(s, &mut rune::Tx::default());
             } else {
                 crate::shell::workspace::close_active(s);
@@ -455,7 +455,7 @@ pub fn ask_template_folder(s: &mut State) {
 fn report(s: &mut State, title: &str, result: Result<serde_json::Value, kelvin_engine::core::CommandError>, done: impl FnOnce(&serde_json::Value) -> String) {
     match result {
         Ok(value) => {
-            let errors: Vec<String> = value["report"].as_array().into_iter().flatten().filter(|r| r["severity"] == "error").filter_map(|r| r["message"].as_str().map(str::to_string)).collect();
+            let errors: Vec<String> = value["report"].as_array().into_iter().flatten().filter(|r| r["severity"] == "error").filter_map(|r| r["message"].as_str().map(str::to_owned)).collect();
             if errors.is_empty() {
                 s.say(Kind::Info, title, done(&value));
             } else {

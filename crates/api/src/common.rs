@@ -35,8 +35,8 @@ impl CommonHandler {
             "kiapi.common.commands.GetPluginSettingsPath" => run(request, |_, request: cmd::GetPluginSettingsPath| handle_get_plugin_settings_path(&request)),
             "kiapi.common.commands.GetNetClasses" => run(request, |_, _: cmd::GetNetClasses| Ok(crate::net_classes::handle_get_net_classes(engine))),
             "kiapi.common.commands.SetNetClasses" => run(request, |client, request: cmd::SetNetClasses| crate::net_classes::handle_set_net_classes(engine, client, &request)),
-            "kiapi.common.commands.GetTextExtents" => run(request, |_, request: cmd::GetTextExtents| crate::text::handle_get_text_extents(&request)),
-            "kiapi.common.commands.GetTextAsShapes" => run(request, |_, request: cmd::GetTextAsShapes| crate::text::handle_get_text_as_shapes(&request)),
+            "kiapi.common.commands.GetTextExtents" => run(request, |_, request: cmd::GetTextExtents| crate::text::handle_get_text_extents(request)),
+            "kiapi.common.commands.GetTextAsShapes" => run(request, |_, request: cmd::GetTextAsShapes| crate::text::handle_get_text_as_shapes(request)),
             "kiapi.common.commands.GetTextVariables" => run(request, |_, request: cmd::GetTextVariables| handle_get_text_variables(engine, &request)),
             "kiapi.common.commands.SetTextVariables" => run(request, |client, request: cmd::SetTextVariables| handle_set_text_variables(engine, client, &request)),
             _ => return None,
@@ -69,7 +69,7 @@ fn find_kicad_file(short_name: &str) -> String {
         }
     }
     if cfg!(windows) {
-        return short_name.to_string();
+        return short_name.to_owned();
     }
     for dir in ["/usr/bin/", "/usr/local/bin/", "/usr/local/kicad/bin/"] {
         let path = Path::new(dir).join(short_name);
@@ -77,7 +77,7 @@ fn find_kicad_file(short_name: &str) -> String {
             return path.to_string_lossy().into_owned();
         }
     }
-    short_name.to_string()
+    short_name.to_owned()
 }
 
 fn handle_get_kicad_binary_path(request: &cmd::GetKiCadBinaryPath) -> cmd::PathResponse {
@@ -127,9 +127,9 @@ fn handle_expand_text_variables(engine: &Engine, request: &cmd::ExpandTextVariab
 pub(crate) fn expand_environment(text: &str, vars: &ProjectVars, clock: &Clock) -> String {
     let mut environment: BTreeMap<String, String> = vars.text_vars.iter().map(|(name, value)| (name.clone(), value.clone())).collect();
     for name in ["PROJECTNAME", "CURRENT_DATE", "CURRENT_TIME_HH_MM_SS", "CURRENT_TIME_LOCALE", "VCSHASH", "VCSSHORTHASH"] {
-        let mut token = name.to_string();
+        let mut token = name.to_owned();
         if vars.text_var_resolver(&mut token, clock) {
-            environment.insert(name.to_string(), token);
+            environment.insert(name.to_owned(), token);
         }
     }
     expand_env_substitutions(text, &environment)
@@ -187,7 +187,7 @@ fn handle_set_text_variables(engine: &mut Engine, client: &str, request: &cmd::S
     if let Some(given) = &request.variables {
         variables.extend(given.variables.iter().map(|(name, value)| (name.clone(), value.clone())));
     }
-    let call = Call { command: "text_variables.set".to_string(), args: serde_json::json!({ "variables": variables, "validate": false }) };
+    let call = Call { command: "text_variables.set".to_owned(), args: serde_json::json!({ "variables": variables, "validate": false }) };
     apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
     engine.save_project().map_err(|error| bad_request(error.to_string()))?;
     Ok(())

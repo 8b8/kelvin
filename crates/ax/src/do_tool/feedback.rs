@@ -105,6 +105,22 @@ const AREA_BLIND: [&str; 18] = [
     "lib_footprint_issues", "lib_footprint_mismatch", "length_out_of_range", "skew_out_of_range", "too_many_vias",
     "diff_pair_gap_out_of_range", "diff_pair_uncoupled_length_too_long", "copper_sliver",
 ];
+const PARITY_RULES: [&str; 7] = [
+    "missing_footprint", "duplicate_footprints", "extra_footprint", "net_conflict", "footprint_symbol_mismatch",
+    "footprint_filters_mismatch", "footprint_symbol_field_mismatch",
+];
+
+pub(super) fn without_parity(verdict: &Value) -> Value {
+    let parity = |rule: Option<&str>| rule.is_some_and(|rule| PARITY_RULES.contains(&rule));
+    let mut judged = verdict.clone();
+    if let Some(rows) = judged["worse"].as_array_mut() {
+        rows.retain(|row| !parity(row["rule"].as_str()));
+    }
+    if let Some(rules) = judged["not_countable"].as_array_mut() {
+        rules.retain(|rule| !parity(rule.as_str()));
+    }
+    judged
+}
 const REPAIR_HINTS: usize = 3;
 const NAMED_MISSING: u64 = 3;
 const BUILT_ITEMS: u64 = 10;

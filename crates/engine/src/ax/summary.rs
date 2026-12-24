@@ -135,7 +135,7 @@ fn classes(engine: &Engine, board: &Board) -> Vec<ClassRow> {
 
 fn reference_ranges(board: &Board) -> String {
     let mut ranges: std::collections::BTreeMap<String, (u64, u64)> = std::collections::BTreeMap::new();
-    for footprint in board.footprints.iter() {
+    for footprint in &board.footprints {
         let reference = footprint.reference();
         let digits = reference.len() - reference.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         let (prefix, number) = reference.split_at(reference.len() - digits);
@@ -184,7 +184,7 @@ pub fn summary(engine: &Engine, names: &Names) -> Summary {
         let copper = board.enabled_layers.and(Lset::all_cu()).cu_stack();
         let outline = drawn_outline(board);
         let (mut tracks, mut vias) = (0, 0);
-        for track in board.tracks.iter() {
+        for track in &board.tracks {
             match track {
                 BoardTrack::Track(_) => tracks += 1,
                 BoardTrack::Via(_) => vias += 1,
@@ -409,7 +409,7 @@ impl NetStats {
             }
         }
         if !stats.tracks.is_empty() || !stats.vias.is_empty() || !stats.length.is_empty() {
-            for track in board.tracks.iter() {
+            for track in &board.tracks {
                 match track {
                     BoardTrack::Track(segment) => {
                         if let Some(n) = stats.tracks.get_mut(segment.net as usize) {
@@ -499,7 +499,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
         let slot = code as usize;
         let mut pads = Vec::new();
         let net = shown_net(board.net_name(code)).into_owned();
-        for footprint in board.footprints.iter() {
+        for footprint in &board.footprints {
             for (index, pad) in footprint.pads.iter().enumerate().filter(|(_, pad)| pad.net == code) {
                 pads.push(PadRow { pad: pad_label(footprint, index), net: net.clone(), x: mm(pad.pos.x.into()), y: mm(pad.pos.y.into()) });
             }

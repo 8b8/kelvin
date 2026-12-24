@@ -48,7 +48,7 @@ fn the_commands_and_queries_drive_a_repository_of_the_project() {
     run(&engine, "vcs.switch", json!({ "name": "topic" }));
     let branches = engine.query("vcs.branches", &json!({})).unwrap();
     assert_eq!(branches["current"], "topic");
-    assert!(branches["branches"].as_array().unwrap().len() >= 1);
+    assert!(!branches["branches"].as_array().unwrap().is_empty());
     assert!(engine.query("vcs.diff", &json!({ "from": "HEAD", "to": "HEAD" })).unwrap()["files"].as_array().unwrap().is_empty());
 }
 

@@ -73,8 +73,7 @@ impl Ipc2581Writer<'_> {
             entry
         };
         let line = self.append_node(entry, "LineDesc");
-        let line_width = self.float_val(self.scale * f64::from(width));
-        self.add_attribute(line, "lineWidth", &line_width);
+        self.add_float_attribute(line, "lineWidth", self.scale * f64::from(width));
         self.add_attribute(line, "lineEnd", "ROUND");
         let property = match dash {
             LineStyle::Dot => Some("DOTTED"),
@@ -187,41 +186,33 @@ impl Ipc2581Writer<'_> {
             PadShape::Circle => {
                 let (name, entry) = add_entry(self, "CIRCLE");
                 let circle = self.append_node(entry, "Circle");
-                let diameter = self.float_val(self.scale * f64::from(expansion.x + size.x));
-                self.add_attribute(circle, "diameter", &diameter);
+                self.add_float_attribute(circle, "diameter", self.scale * f64::from(expansion.x + size.x));
                 name
             }
             PadShape::Rectangle => {
                 let (name, entry) = add_entry(self, "RECT");
                 let rect = self.append_node(entry, "RectCenter");
-                let width = self.float_val(self.scale * pad_size.0.abs());
-                let height = self.float_val(self.scale * pad_size.1.abs());
-                self.add_attribute(rect, "width", &width);
-                self.add_attribute(rect, "height", &height);
+                self.add_float_attribute(rect, "width", self.scale * pad_size.0.abs());
+                self.add_float_attribute(rect, "height", self.scale * pad_size.1.abs());
                 name
             }
             PadShape::Oval => {
                 let (name, entry) = add_entry(self, "OVAL");
                 let oval = self.append_node(entry, "Oval");
-                let width = self.float_val(self.scale * pad_size.0);
-                let height = self.float_val(self.scale * pad_size.1);
-                self.add_attribute(oval, "width", &width);
-                self.add_attribute(oval, "height", &height);
+                self.add_float_attribute(oval, "width", self.scale * pad_size.0);
+                self.add_float_attribute(oval, "height", self.scale * pad_size.1);
                 name
             }
             PadShape::RoundRect => {
                 let (name, entry) = add_entry(self, "ROUNDRECT");
                 let rect = self.append_node(entry, "RectRound");
-                let width = self.float_val(self.scale * pad_size.0);
-                let height = self.float_val(self.scale * pad_size.1);
-                self.add_attribute(rect, "width", &width);
-                self.add_attribute(rect, "height", &height);
+                self.add_float_attribute(rect, "width", self.scale * pad_size.0);
+                self.add_float_attribute(rect, "height", self.scale * pad_size.1);
                 let base_radius = pad.padstack.round_rect_radius(F_CU);
                 let radius_margin = expansion.x.max(expansion.y) / 2;
                 let max_radius = ki_round(pad_size.0.min(pad_size.1) / 2.0).max(0);
                 let radius = (base_radius + radius_margin).clamp(0, max_radius);
-                let radius = self.float_val(self.scale * f64::from(radius));
-                self.add_attribute(rect, "radius", &radius);
+                self.add_float_attribute(rect, "radius", self.scale * f64::from(radius));
                 for corner in ["upperRight", "upperLeft", "lowerRight", "lowerLeft"] {
                     self.add_attribute(rect, corner, "true");
                 }
@@ -230,14 +221,11 @@ impl Ipc2581Writer<'_> {
             PadShape::ChamferedRect => {
                 let (name, entry) = add_entry(self, "RECTCHAMFERED");
                 let rect = self.append_node(entry, "RectCham");
-                let width = self.float_val(self.scale * pad_size.0);
-                let height = self.float_val(self.scale * pad_size.1);
-                self.add_attribute(rect, "width", &width);
-                self.add_attribute(rect, "height", &height);
+                self.add_float_attribute(rect, "width", self.scale * pad_size.0);
+                self.add_float_attribute(rect, "height", self.scale * pad_size.1);
                 let shorter_side = pad_size.0.min(pad_size.1) as i32;
                 let chamfer = ki_round(props.chamfered_rect_ratio * f64::from(shorter_side)).max(0);
-                let chamfer = self.float_val(self.scale * f64::from(chamfer));
-                self.add_attribute(rect, "chamfer", &chamfer);
+                self.add_float_attribute(rect, "chamfer", self.scale * f64::from(chamfer));
                 let positions = props.chamfered_rect_positions;
                 for (flag, corner) in [
                     (RECT_CHAMFER_TOP_LEFT, "upperLeft"),
@@ -324,12 +312,10 @@ impl Ipc2581Writer<'_> {
                 let special = self.append_node(entry, "UserSpecial");
                 let circle = self.append_node(special, "Circle");
                 if base.fill == FillType::NoFill {
-                    let value = self.float_val(self.scale * f64::from(diameter));
-                    self.add_attribute(circle, "diameter", &value);
+                    self.add_float_attribute(circle, "diameter", self.scale * f64::from(diameter));
                     self.add_line_desc(circle, stroke_width, dash, true);
                 } else {
-                    let value = self.float_val(self.scale * f64::from(diameter + stroke_width));
-                    self.add_attribute(circle, "diameter", &value);
+                    self.add_float_attribute(circle, "diameter", self.scale * f64::from(diameter + stroke_width));
                 }
                 self.add_fill_desc(circle, base.fill, false);
                 name = Some(id);
@@ -365,11 +351,9 @@ impl Ipc2581Writer<'_> {
                     height += stroke_width;
                 }
                 self.add_fill_desc(rect, base.fill, false);
-                let (width, height) = (self.float_val(self.scale * f64::from(width)), self.float_val(self.scale * f64::from(height)));
-                let radius = self.float_val(self.scale * f64::from(corner_radius));
-                self.add_attribute(rect, "width", &width);
-                self.add_attribute(rect, "height", &height);
-                self.add_attribute(rect, "radius", &radius);
+                self.add_float_attribute(rect, "width", self.scale * f64::from(width));
+                self.add_float_attribute(rect, "height", self.scale * f64::from(height));
+                self.add_float_attribute(rect, "radius", self.scale * f64::from(corner_radius));
                 name = Some(id);
             }
             ShapeType::Poly if inline => {
@@ -453,13 +437,11 @@ impl Ipc2581Writer<'_> {
             }
             if rotation != ANGLE_0 {
                 let xform = self.append_node(slot, "Xform");
-                let value = self.float_val(rotation.degrees());
-                self.add_attribute(xform, "rotation", &value);
+                self.add_float_attribute(xform, "rotation", rotation.degrees());
             }
             let oval = self.append_node(slot, "Oval");
-            let (width, height) = (self.float_val(self.scale * f64::from(drill_size.x)), self.float_val(self.scale * f64::from(drill_size.y)));
-            self.add_attribute(oval, "width", &width);
-            self.add_attribute(oval, "height", &height);
+            self.add_float_attribute(oval, "width", self.scale * f64::from(drill_size.x));
+            self.add_float_attribute(oval, "height", self.scale * f64::from(drill_size.y));
         } else {
             let mut poly_set = ShapePolySet::new();
             let hole = pad.effective_hole_shape();
@@ -475,7 +457,7 @@ impl Ipc2581Writer<'_> {
         };
         let offset = pad.padstack.copper_layer(F_CU).shape.offset;
         if offset != V2::ZERO {
-            pos = pos + offset;
+            pos += offset;
         }
         self.add_location_node(node, f64::from(pos.x), f64::from(pos.y));
     }

@@ -87,7 +87,7 @@ impl Ipc2581Writer<'_> {
             }
         }
         let mut nets: Vec<(&str, i32)> = (0..).zip(board.nets.iter()).map(|(code, name)| (name.as_str(), code)).collect();
-        nets.sort();
+        nets.sort_unstable();
         for layer in layers.seq() {
             let layer_node = self.append_node(step, "LayerFeature");
             let layer_ref = self.layer_name_map.entry(layer).or_default().clone();
@@ -380,8 +380,7 @@ impl Ipc2581Writer<'_> {
                 let hole = self.append_node(set, "Hole");
                 self.add_attribute(hole, "name", &format!("H{hole_count}"));
                 hole_count += 1;
-                let diameter = self.float_val(self.scale * f64::from(diameter));
-                self.add_attribute(hole, "diameter", &diameter);
+                self.add_float_attribute(hole, "diameter", self.scale * f64::from(diameter));
                 self.add_attribute(hole, "platingStatus", plating);
                 self.add_attribute(hole, "plusTol", "0.0");
                 self.add_attribute(hole, "minusTol", "0.0");

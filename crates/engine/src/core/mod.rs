@@ -4,7 +4,7 @@ pub mod checks;
 mod zone_fill_job;
 pub use zone_fill_job::ZoneFillInput;
 mod pcb_route_auto_job;
-pub use self::{pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
+pub use self::{item_properties::Positions, pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
@@ -46,6 +46,8 @@ mod board_project;
 mod board_save_as;
 mod embedded_sheets;
 mod sch_embedded;
+mod pcb_from_board;
+mod sch_new;
 mod sch_project;
 mod sch_save_as;
 mod pcb_align;
@@ -239,8 +241,7 @@ mod pcb_position_relative;
 mod pcb_tidy_silk;
 pub use pcb_position_relative::selection_anchor;
 pub use pcb_select_point::{Coverage, Flashes, PickGeometry, coverage, coverage_ratios, pad_flashes, text_box_hits, text_hits};
-pub use pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items};
-pub use pcb_via::ViaMagnetic;
+pub use self::{pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items}, pcb_via::ViaMagnetic};
 mod pcb_zone_manager;
 mod pcb_zone_priorities;
 mod pcb_zone_damage;
@@ -786,7 +787,7 @@ pub struct Engine {
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
-    disk: DiskStamps,
+    pub(crate) disk: DiskStamps,
     own_parts: crate::parts::OwnParts,
     before_run: runs::BeforeRun,
     identity: Arc<()>,

@@ -360,7 +360,7 @@ pub fn write_hot_key_config(file_name: &Path, actions: &[BoundAction]) -> io::Re
         hot_keys.insert(action.action.name.to_string(), (action.hot_key, action.hot_key_alt));
     }
 
-    crate::atomic_file::write(file_name.as_ref(), format_hot_key_config(&hot_keys).as_bytes())
+    crate::atomic_file::write(file_name, format_hot_key_config(&hot_keys).as_bytes())
 }
 
 #[cfg(test)]

@@ -69,7 +69,7 @@ fn parse(args: &[&str]) -> Result<Options, String> {
     let mut options = Options { sets: Vec::new(), row: None, board: None, repeat: 1, timeout: None, args: None, cancel_after: None, discard_after: None, keep: None, out_dir: env::temp_dir().join("router-bench"), kicad_drc: true, determinism: false, threads: None, require_release: false, direction: 0, turns: 0, shove_first: false, force_rebuild: false, compare_rebuild: false };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let mut value = |name: &str| iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{name} needs a value"));
+        let mut value = |name: &str| iter.next().map(std::string::ToString::to_string).ok_or_else(|| format!("{name} needs a value"));
         match *arg {
             "--set" => options.sets.push(value("--set")?),
             "--row" => options.row = Some(value("--row")?),

@@ -47,8 +47,8 @@ fn ordered_items(painted: &FxHashSet<ItemId>, again: &FxHashMap<ItemId, ItemId>)
 }
 
 fn top_uuid_iter(board: &Board) -> impl Iterator<Item = Kiid> + '_ {
-    let tracks = board.tracks.iter().map(|t| t.uuid());
-    let drawings = board.drawings.iter().map(|d| d.uuid());
+    let tracks = board.tracks.iter().map(kelvin_engine::pcb::track::BoardTrack::uuid);
+    let drawings = board.drawings.iter().map(kelvin_engine::pcb::item::Drawing::uuid);
     let zones = board.zones.iter().map(|z| z.uuid);
     let points = board.points.iter().map(|p| p.uuid);
     tracks.chain(drawings).chain(zones).chain(points).chain(board.footprints.iter().map(|f| f.uuid))
@@ -69,7 +69,7 @@ pub fn footprint_items(board: &Board, f: usize) -> impl Iterator<Item = ItemId> 
 }
 
 fn part_uuids(fp: &Footprint) -> impl Iterator<Item = Kiid> + '_ {
-    std::iter::once(fp.uuid).chain(fp.pads.iter().map(|p| p.uuid)).chain(fp.drawings.iter().map(|d| d.uuid())).chain(fp.zones.iter().map(|z| z.uuid)).chain(fp.points.iter().map(|p| p.uuid))
+    std::iter::once(fp.uuid).chain(fp.pads.iter().map(|p| p.uuid)).chain(fp.drawings.iter().map(kelvin_engine::pcb::item::Drawing::uuid)).chain(fp.zones.iter().map(|z| z.uuid)).chain(fp.points.iter().map(|p| p.uuid))
 }
 
 fn part_counts(fp: &Footprint) -> [usize; 5] {
@@ -127,14 +127,14 @@ impl Pairing<'_> {
     fn pair_in_place(&mut self, kind: usize, len: usize, new: &dyn Fn(usize) -> Kiid, item: fn(usize) -> ItemId) -> Option<()> {
         let mut map: Vec<Option<usize>> = (0..len).map(Some).collect();
         let mut hits: FxHashSet<Kiid> = FxHashSet::default();
-        for j in 0..len {
+        for (j, kept) in map.iter_mut().enumerate() {
             let uuid = new(j);
             if self.note(uuid) {
                 if !hits.insert(uuid) {
                     return None;
                 }
                 self.plan.again.insert(item(j), item(j));
-                map[j] = None;
+                *kept = None;
             }
         }
         self.plan.remap.tops[kind] = map;
@@ -252,7 +252,7 @@ impl BoardScene {
 
     pub fn patched(mut self, old_board: &Board, board: &Board, inputs: &Inputs, view: ViewOptions, pixels_per_nm: f64, changed: &[Kiid]) -> Result<BoardScene, BoardScene> {
         let net_labels = paint::track::net_label_tracks(board);
-        let present: FxHashSet<Kiid> = board.tracks.iter().map(|track| track.uuid()).collect();
+        let present: FxHashSet<Kiid> = board.tracks.iter().map(kelvin_engine::pcb::track::BoardTrack::uuid).collect();
         let mut changed = changed.to_vec();
         changed.extend(self.net_labels.symmetric_difference(&net_labels).copied().filter(|id| present.contains(id)));
         let Some(plan) = self.plan(old_board, board, &view, pixels_per_nm, &changed) else { return Err(self) };
@@ -305,7 +305,7 @@ impl BoardScene {
         let owners = Arc::make_mut(&mut self.owners);
         for &h in handles {
             self.scene.remove(h);
-            owners[h.0 as usize] = Owner::NONE;
+            owners[h.index()] = Owner::NONE;
         }
     }
 
@@ -336,7 +336,7 @@ impl BoardScene {
         }
         if entry.handles.iter().any(|&h| self.item_of(h) != Some(item)) {
             let owners = Arc::make_mut(&mut self.owners);
-            entry.handles.iter().for_each(|h| owners[h.0 as usize] = Owner::of(item));
+            entry.handles.iter().for_each(|h| owners[h.index()] = Owner::of(item));
         }
         let (_, deps, bounds) = painted.items[0];
         let (layers, anys) = (painted.reads[0], painted.anys[0]);
@@ -353,8 +353,8 @@ impl BoardScene {
         let wanted: FxHashSet<Kiid> = changed.iter().copied().collect();
         let plan = Plan { remap: Remap::default(), released: FxHashSet::default(), painted: FxHashSet::default(), again: FxHashMap::default() };
         let mut pairing = Pairing { wanted: &wanted, found: FxHashSet::default(), plan };
-        let tracks = |b: &Board| b.tracks.iter().map(|t| t.uuid()).collect::<Vec<Kiid>>();
-        let drawings = |b: &Board| b.drawings.iter().map(|d| d.uuid()).collect::<Vec<Kiid>>();
+        let tracks = |b: &Board| b.tracks.iter().map(kelvin_engine::pcb::track::BoardTrack::uuid).collect::<Vec<Kiid>>();
+        let drawings = |b: &Board| b.drawings.iter().map(kelvin_engine::pcb::item::Drawing::uuid).collect::<Vec<Kiid>>();
         let zones = |b: &Board| b.zones.iter().map(|z| z.uuid).collect::<Vec<Kiid>>();
         let points = |b: &Board| b.points.iter().map(|p| p.uuid).collect::<Vec<Kiid>>();
         if old.tracks.len() == board.tracks.len() && old.tracks.iter().zip(&board.tracks).all(|(a, b)| a.uuid() == b.uuid()) {

@@ -291,7 +291,7 @@ pub(crate) fn store_run(command: &mut Command, limit: Duration, directory: &Path
     let stderr = fs::read_to_string(&stderr_path).unwrap_or_default();
     let _ = fs::remove_file(&stdout_path);
     let _ = fs::remove_file(&stderr_path);
-    let code_text = result.as_ref().map_or_else(Clone::clone, |code| code.to_string());
+    let code_text = result.as_ref().map_or_else(Clone::clone, std::string::ToString::to_string);
     let record = format!("{code_text}\n--- stdout\n{stdout}--- stderr\n{stderr}");
     let failure = match result {
         Err(reason) => Some(reason),

@@ -113,20 +113,20 @@ impl BoundingBox3d {
     }
 
     pub fn max_dimension(&self) -> usize {
-        let extent = self.extent();
+        let [extent_x, extent_y, extent_z] = self.extent();
         let mut result = 0;
-        if extent[1] > extent[0] {
+        if extent_y > extent_x {
             result = 1;
         }
-        if extent[2] > extent[1] {
+        if extent_z > extent_y {
             result = 2;
         }
         result
     }
 
     pub fn get_max_dimension(&self) -> f32 {
-        let extent = self.extent();
-        extent[0].max(extent[1]).max(extent[2])
+        let [extent_x, extent_y, extent_z] = self.extent();
+        extent_x.max(extent_y).max(extent_z)
     }
 
     pub fn scale(&mut self, factor: f32) {

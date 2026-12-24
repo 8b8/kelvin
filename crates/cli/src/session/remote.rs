@@ -37,6 +37,12 @@ pub(crate) struct Remote {
     pub(crate) source: String,
 }
 
+fn latest(news: &[String]) -> String {
+    let lines: Vec<&str> = news.iter().flat_map(|note| note.lines()).collect();
+    let here = lines.iter().rposition(|line| line.starts_with("here:"));
+    lines.iter().enumerate().filter(|(at, line)| !line.starts_with("here:") || Some(*at) == here).map(|(_, line)| *line).collect::<Vec<_>>().join("\n")
+}
+
 const OBSERVE: &str = "observe";
 const UNOBSERVABLE: &str = "unknown tool: observe";
 
@@ -163,7 +169,7 @@ impl mcp::Recover for Remote {
     }
 
     fn take_late_note(&mut self) -> Option<String> {
-        (!self.news.is_empty()).then(|| std::mem::take(&mut self.news).join("\n"))
+        (!self.news.is_empty()).then(|| latest(&std::mem::take(&mut self.news)))
     }
 
     fn stops_jobs(&self) -> bool {
@@ -187,7 +193,10 @@ pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Resul
         return Err(format!("the call is {} bytes and the app takes at most {MAX_LINE_BYTES}; split it into smaller calls", request.len()));
     }
     match attempt(remote, &request) {
-        Attempt::Replied(line) => remote.heard(line),
+        Attempt::Replied(line) => match remote.heard(line) {
+            Err(error) if matches!(tool, "execute" | "edit") && args["if_revision"].is_null() && error.contains(kelvin_ax::attach::UNTOUCHED) => resend(remote, &request),
+            reply => reply,
+        },
         Attempt::Cancelled => Err(withheld()),
         Attempt::WriteFailed => {
             remote.reconnect()?;
@@ -254,11 +263,11 @@ fn resend(remote: &mut Remote, request: &str) -> Result<ToolOutput, String> {
 }
 
 fn withheld() -> String {
-    "the client cancelled this call, so no further request was sent to the app; a request sent before the cancel may have been applied".to_string()
+    "the client cancelled this call, so no further request was sent to the app; a request sent before the cancel may have been applied".to_owned()
 }
 
 fn lost_reply() -> String {
-    "the app closed the connection while the call ran; the change may or may not have been proposed: call `open` or ask for the state before retrying".to_string()
+    "the app closed the connection while the call ran; the change may or may not have been proposed: call `open` or ask for the state before retrying".to_owned()
 }
 
 fn read_only(tool: &str) -> bool {
@@ -294,7 +303,7 @@ fn reply_of(reply: &Value) -> Result<ToolOutput, String> {
 
 fn output_of(error: Option<&Value>, ok: &Value) -> Result<ToolOutput, String> {
     if let Some(message) = error {
-        return Err(message.as_str().unwrap_or("the app refused the call").to_string());
+        return Err(message.as_str().unwrap_or("the app refused the call").to_owned());
     }
     match (ok["text"].as_str(), ok["png_base64"].as_array()) {
         (Some(text), pngs) => Ok(ToolOutput {
