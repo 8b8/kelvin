@@ -318,6 +318,18 @@ impl StudioScene {
         self.meshes.push(StudioMesh { first_index, parts, bbox_min: model.model_bbox.min, bbox_max: model.model_bbox.max });
     }
 
+    pub(crate) fn hero_pins(&self, index: usize) -> usize {
+        let fp = &self.design.footprints[index];
+        if !(fp.reference().starts_with('U') || fp.reference().starts_with("IC")) || fp.is_dnp() || fp.pads.len() < 4 { return 0; }
+        let name = fp.fpid.format().to_ascii_uppercase();
+        let package = |name: &str| ["BGA", "QFN", "QFP", "DFN", "SON-", "SOP", "SOIC", "SO-", "LGA", "CSP"].iter().any(|p| name.contains(p));
+        if ["DISPLAY", "OLED", "MODULE", "ANTENNA", "CONNECTOR", "BATTERY", "SHIELD"].iter().any(|p| name.contains(p))
+            || !(package(&name) || fp.models.iter().any(|m| package(&m.filename.to_ascii_uppercase()))) {
+            return 0;
+        }
+        fp.pads.iter().filter(|pad| !pad.number.is_empty()).map(|pad| &pad.number).collect::<std::collections::BTreeSet<_>>().len()
+    }
+
     pub fn shape_count(&self) -> usize {
         self.sides.iter().flatten().map(|layer| layer.shapes.len() + layer.triangles.len() / 3).sum()
     }
