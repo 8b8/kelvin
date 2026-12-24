@@ -191,6 +191,16 @@ pub fn metadata_json(block: &DesignBlock) -> String {
     out
 }
 
+impl FileOp {
+    pub fn targets(&self) -> Vec<&PathBuf> {
+        match self {
+            FileOp::CreateLibrary(path) | FileOp::CreateDir(path) | FileOp::RemoveDir(path) | FileOp::Write { path, .. } | FileOp::WriteText { path, .. } => vec![path],
+            FileOp::Rename { from, to } => vec![from, to],
+            FileOp::Parts(writes) => writes.iter().map(|write| &write.path).collect(),
+        }
+    }
+}
+
 pub fn apply(ops: &[FileOp]) -> Result<(), DesignBlockError> {
     for op in ops {
         match op {

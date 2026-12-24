@@ -41,6 +41,8 @@
   const tuner = lazy(() => loadTune()({ bad }));
   const loadDeck = globalThis.__loadDeck;
   const deck = lazy(() => loadDeck()({ bad }));
+  const loadRepeat = globalThis.__loadRepeat;
+  const repeater = lazy(() => loadRepeat()({ bad }));
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
   delete globalThis.__loadBuild;
@@ -51,6 +53,7 @@
   delete globalThis.__loadDesign;
   delete globalThis.__loadTune;
   delete globalThis.__loadDeck;
+  delete globalThis.__loadRepeat;
 
   class KelvinError extends Error {
     constructor(failure) {
@@ -1295,6 +1298,7 @@
     apply,
     attempt,
     patch: (...given) => patcher().patch(...given),
+    repeat: (...given) => repeater()(...given),
     write: (path, data) => designs().write(path, data),
     read: path => designs().read(path),
     files: path => designs().files(path),
