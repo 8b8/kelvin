@@ -10,7 +10,7 @@ use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
 
 use crate::mcp::Recover;
-use crate::session::{Session, agent_open};
+use crate::session::{Session, opened_by};
 use crate::surface::do_once;
 
 pub const USAGE: &str = "usage: kelvin do PROJECT CODE [--save] [--json] [--level LEVEL] [--discard-draft]
@@ -129,7 +129,7 @@ fn once(request: &Request, code: String) -> Done {
     }
     let mut session = Session::new(None);
     session.access = Access::new(request.level.unwrap_or_default());
-    if let Err(message) = agent_open(&mut session, "open", json!({ "path": request.project })) {
+    if let Err(message) = opened_by(&mut session, json!({ "path": request.project }), ax::open_for_one_script) {
         return Done::failed(session.access.level(), message);
     }
     let level = session.access.level();
