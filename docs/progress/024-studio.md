@@ -223,3 +223,22 @@ Inspected shots/round7/one-sheet.png, one-black-glass-row.png, one-stone-row.png
 Inspected shots/round7/grid-sheet.png, housing.png and parts.png. The single sheet covers 42 different models with the intended material under each. On Feather both contact groups remain metal and both cream bodies now have zero metallic weight, including the rotated SM04B with more pin triangles than plastic triangles. The classifier uses the footprint and model families, group surface area, thickness and whether a group passes through the mounting plane. Cases with a single shared material for pins and body still cannot be separated by that rule. Tinted LED domes use refraction. The stock lead legs stop at the dome and there is no die mesh, so no invented die or lead frame. Passive colours and marks still come from the design.
 
 The agent used a perspective camera and fit the board again for an explicit flat side when the CLI used the orthographic view. On issue12609 the before comparison differed over the full image for top. After the change, CLI and agent have zero differing RGB pixels out of 64,000 for each of Auto, explicit top and explicit bottom at 320 × 200, three samples. Auto returned bottom. See shots/round7/parity.png. Explicit manual framing can still crop an overhanging connector just as in the CLI. Height omitted on a manual agent shot retains the existing fitted height. The automatic filename now ends in -studio.png since the camera can choose either side.
+
+Third and final development pass at 864 × 540, 32 samples, before opening the reserved set. Inspected shots/round7/three-sheet.png and all four three-*-row.png contact sheets with full-size crops. See before-after.png for the previous Bright hero against Black glass. Sun on CM5 moved from 14.2 to 3.6 at the dark end and from 90.6 to 92.5 at the bright end. All measurements are percentages of displayed sRGB. P2 is the second percentile of luma over the frame. Peak is the 99.6th percentile of the strongest channel on the subject. Means use the renderer’s primary visibility mask. The measurements came from a temporary print after the final display transform, removed for release.
+
+| Set | Board | P2 | Peak | Board mean | Ground mean |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Black glass | Feather | 0.0 | 96.1 | 34.5 | 7.7 |
+| Black glass | CM5 | 0.0 | 95.7 | 29.8 | 6.2 |
+| Black glass | Complex | 0.0 | 96.1 | 32.4 | 6.0 |
+| Stone | Feather | 0.4 | 92.2 | 38.5 | 16.8 |
+| Stone | CM5 | 0.1 | 95.7 | 35.3 | 9.9 |
+| Stone | Complex | 0.1 | 94.5 | 34.9 | 10.5 |
+| Sun | Feather | 2.3 | 93.7 | 34.8 | 79.4 |
+| Sun | CM5 | 3.6 | 92.5 | 38.5 | 76.8 |
+| Sun | Complex | 1.6 | 94.9 | 34.2 | 78.3 |
+| Colour | Feather | 2.9 | 93.7 | 36.8 | 18.4 |
+| Colour | CM5 | 1.6 | 95.7 | 38.8 | 21.2 |
+| Colour | Complex | 1.6 | 96.1 | 34.0 | 21.5 |
+
+Workspace all-targets passed. Four render tests, one AX test and five viewer tests passed, one ignored. The first file-size run found six extra lines in the keymap. Grouped opposite 3D camera actions in pairs and saw zero problems on rerun without changing the limit. Schedule, keys, sides and prompt verified against locked.sha256. Freeze here.
