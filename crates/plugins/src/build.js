@@ -1140,11 +1140,11 @@
         }
       });
       const words = Math.max(textMm(part.ref), textMm(part.value || part.symbol.split(":").pop())) + 2;
-      if (!has("left") && !has("right")) r += words;
-      else {
-        t -= 6;
-        r = Math.max(r, l + words);
-      }
+      const free = ["right", "top", "left", "bottom"].find((side) => !has(side));
+      if (free === "right") r += words;
+      else if (free === "left") l -= words;
+      else if (free === "bottom") { b += 6; r = Math.max(r, l + words); }
+      else { t -= 6; r = Math.max(r, l + words); }
       return { l, t, r, b };
     };
     const sheetBottom = ({ sheet, document }) => {
@@ -1312,6 +1312,7 @@
           if (pages.has(document)) k.apply("schematic.set_page_settings", { document, paper: pages.get(document) });
           undrawn.push(`The new parts on ${sheet} stay in rows with labels: ${causeOf(tidied.error)}`);
           k.apply("item.autoplace_fields", { ids: rows.map((row) => row.id) });
+          k.attempt(() => k.apply("schematic.tidy", { document, refs: [], added: fromBuild }));
         }
       }
       const holeIds = addedRows.filter((row) => holeSymbols.has(row.ref)).map((row) => row.id);

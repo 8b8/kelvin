@@ -176,9 +176,9 @@ fn frame(width: i32, height: i32) -> (Rect, Rect) {
     (inside, title)
 }
 
-pub(super) fn place(parts: &[Part], nets: &[Net], around: &Surroundings, current: Option<usize>) -> Result<(usize, Vec<Drawing>), CommandError> {
+pub(super) fn place(parts: &[Part], nets: &[Net], around: &Surroundings, current: Option<usize>, grow: bool) -> Result<(usize, Vec<Drawing>), CommandError> {
     let first = current.unwrap_or(0);
-    for (index, &(_, width, height)) in PAPERS.iter().enumerate().skip(first) {
+    for (index, &(_, width, height)) in PAPERS.iter().enumerate().skip(first).take(if grow { PAPERS.len() } else { 1 }) {
         let (inside, title) = frame(width, height);
         let mut around = around.clone();
         around.frame = Some(inside);

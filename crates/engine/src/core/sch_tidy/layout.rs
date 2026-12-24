@@ -544,10 +544,21 @@ impl<'a> Island<'a> {
             .or_else(|| members.iter().copied().find(|&part| self.parts[part].role == Role::Port))
             .unwrap_or(members[0]);
         self.place_free(start);
+        let mut failed: BTreeMap<usize, usize> = BTreeMap::new();
         while members.iter().any(|part| !self.done.contains(part)) {
             let mut waiting: Vec<usize> = members.iter().copied().filter(|part| !self.done.contains(part)).collect();
-            waiting.sort_by_key(|&part| (self.links(part).is_empty(), self.rank(part)));
-            let next = waiting.iter().copied().find(|&part| !self.links(part).is_empty() && self.place_linked(part));
+            waiting.sort_by_cached_key(|&part| (self.links(part).is_empty(), self.rank(part)));
+            let next = waiting.iter().copied().find(|&part| {
+                let targets: usize = self.links(part).iter().map(|(_, net)| self.pins[net].len()).sum();
+                if targets == 0 || failed.get(&part) == Some(&targets) {
+                    return false;
+                }
+                let placed = self.place_linked(part);
+                if !placed {
+                    failed.insert(part, targets);
+                }
+                placed
+            });
             if next.is_none() {
                 self.place_free(waiting[0]);
             }

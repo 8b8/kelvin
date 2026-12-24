@@ -16,7 +16,8 @@ use crate::core::CommandError;
 use crate::core::commit::Commit;
 use crate::core::design::DocId;
 
-const ATTEMPTS: usize = 24;
+const ATTEMPTS: usize = 16;
+const GROUP_MOST: usize = 24;
 
 struct Health {
     nets: Vec<PinNet>,
@@ -26,18 +27,23 @@ struct Health {
 
 fn faults(commit: &Commit) -> Result<BTreeMap<(usize, &'static str), usize>, CommandError> {
     let design = commit.design();
-    let schematic = design.schematic().clone();
+    let mut schematic = design.schematic().clone();
+    for loaded in &mut schematic.screens {
+        loaded.screen.items.sort_by_key(|item| (item.type_rank(), item.uuid()));
+    }
     let mut hierarchy: Vec<usize> = (0..schematic.hierarchy.len()).collect();
     hierarchy.sort_by(|&a, &b| compare_page_num(&schematic.hierarchy[a].page_number, &schematic.hierarchy[b].page_number));
     let loaded = LoadedSchematic { top_names: vec!["Root".to_owned()], schematic, hierarchy, project: commit.project().map(|project| project.file.clone()), project_dir: design.dir.clone(), parsed_symbols: None };
     with_loaded(&loaded, |netlist| {
         let mut settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
-        for code in [ErcCode::LibSymbolIssues, ErcCode::LibSymbolMismatch, ErcCode::FootprintLinkIssues] {
+        for code in [ErcCode::LibSymbolIssues, ErcCode::FootprintLinkIssues] {
             settings.ignore(code);
         }
+        let markers = erc::run(netlist, &settings);
+        let spots: BTreeSet<_> = markers.iter().filter(|marker| !marker.excluded).map(|marker| (marker.screen, marker.item.code.key(), format!("{:?}{:?}{:?}{:?}{:?}", marker.position, marker.item.main, marker.item.aux, marker.item.message, marker.item.specific_sheet))).collect();
         let mut found = BTreeMap::new();
-        for marker in erc::run(netlist, &settings).iter().filter(|marker| !marker.excluded) {
-            *found.entry((marker.screen, marker.item.code.key())).or_default() += 1;
+        for (screen, code, _) in spots {
+            *found.entry((screen, code)).or_default() += 1;
         }
         Ok(found)
     })
@@ -66,14 +72,14 @@ impl Health {
         Ok(Health { nets: nets::connectivity(commit), faults: faults(commit)?, stacked: stacked(commit, doc) })
     }
 
-    fn worse(&self, now: &Health) -> Option<String> {
-        if let Some(difference) = nets::difference(&self.nets, &now.nets) {
-            return Some(format!("a pin would leave its net: {difference}"));
+    fn worse(&self, commit: &Commit, doc: DocId) -> Result<Option<String>, CommandError> {
+        if let Some(difference) = nets::difference(&self.nets, &nets::connectivity(commit)) {
+            return Ok(Some(format!("a pin would leave its net: {difference}")));
         }
-        if let Some(((_, kind), count)) = now.faults.iter().find(|(key, count)| **count > self.faults.get(key).copied().unwrap_or(0)) {
-            return Some(format!("the electrical rules check would gain a finding ({kind}, {count} on a sheet)"));
+        if stacked(commit, doc) > self.stacked {
+            return Ok(Some("symbols would lie on each other".to_owned()));
         }
-        (now.stacked > self.stacked).then(|| "symbols would lie on each other".to_owned())
+        Ok(faults(commit)?.into_iter().find(|(key, count)| *count > self.faults.get(key).copied().unwrap_or(0)).map(|((_, kind), count)| format!("the electrical rules check would gain a finding ({kind}, {count} on a sheet)")))
     }
 }
 
@@ -89,12 +95,12 @@ struct Guard<'a, F> {
     why: Option<String>,
 }
 
-impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError>> Guard<'_, F> {
-    fn attempt(&mut self, commit: &mut Commit, refs: Option<&BTreeSet<String>>) -> Result<bool, CommandError> {
+impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, CommandError>> Guard<'_, F> {
+    fn attempt(&mut self, commit: &mut Commit, refs: Option<&BTreeSet<String>>, grow: bool) -> Result<bool, CommandError> {
         self.attempts += 1;
         let outcome = commit.trial(|trial| {
-            let report = (self.draw)(trial, refs)?;
-            match self.before.worse(&Health::read(trial, self.doc)?) {
+            let report = (self.draw)(trial, refs, grow)?;
+            match self.before.worse(trial, self.doc)? {
                 Some(why) => Err(CommandError::Refused(why)),
                 None => Ok(report),
             }
@@ -118,7 +124,7 @@ impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError
                 return Ok(());
             }
             let refs: BTreeSet<String> = half.iter().flatten().cloned().collect();
-            if self.attempt(commit, Some(&refs))? {
+            if refs.len() <= GROUP_MOST && self.attempt(commit, Some(&refs), false)? {
                 self.kept.extend(refs);
             } else if half.len() > 1 {
                 self.halve(commit, half)?;
@@ -128,15 +134,14 @@ impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError
     }
 }
 
-pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw: impl Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError>) -> Result<Value, CommandError> {
+pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw: impl Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, CommandError>) -> Result<Value, CommandError> {
     let before = Health::read(commit, doc)?;
     let mut guard = Guard { doc, before: &before, draw, attempts: 0, reports: Vec::new(), kept: BTreeSet::new(), why: None };
-    if guard.attempt(commit, refs.as_ref())? {
+    if guard.attempt(commit, refs.as_ref(), true)? {
         return Ok(guard.reports.remove(0));
     }
     let groups = nets::clusters(commit, doc, refs.as_ref());
-    let others_stay = refs.is_none() || nets::clusters(commit, doc, None).iter().flatten().count() > groups.iter().flatten().count();
-    if groups.len() > 1 && others_stay {
+    if groups.len() > 1 {
         guard.halve(commit, &groups)?;
     }
     let why = guard.why.unwrap_or_default();
