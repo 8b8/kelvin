@@ -111,7 +111,12 @@
       if (typeof entry[key] !== "boolean") note(`${key} is true or false`);
       else (set.flags ??= {})[attribute] = entry[key] === sense;
     }
-    const named = { pos: entry.x === undefined && entry.y === undefined ? undefined : [entry.x, entry.y], angle: entry.rot, layer: entry.side && (entry.side === "back" ? "B.Cu" : "F.Cu") };
+    const given = [entry.x, entry.y];
+    if (given.filter((v) => v === undefined).length === 1 && typeof entry.ref === "string") {
+      const [part] = k.parts(entry.ref);
+      if (part) given.forEach((v, axis) => { if (v === undefined) given[axis] = part[["x", "y"][axis]]; });
+    }
+    const named = { pos: given.every((v) => v === undefined) ? undefined : given, angle: entry.rot, layer: entry.side && (entry.side === "back" ? "B.Cu" : "F.Cu") };
     for (const [key, value] of Object.entries(named)) {
       if (value === undefined) continue;
       if (entry[key] !== undefined) note(`${key} is set twice`);
