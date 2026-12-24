@@ -151,11 +151,11 @@ impl Photographer {
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
         (f.floor, f.sky) = match view.preset {
-            Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.105, 0.116, 0.14, 0.0]),
-            Preset::Porcelain => ([0.91, 0.92, 0.94, 0.72], [0.62, 0.63, 0.67, 0.0]),
+            Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.048, 0.056, 0.078, 0.0]),
+            Preset::Porcelain => ([0.84, 0.87, 0.91, 0.77], [0.34, 0.36, 0.41, 0.0]),
             Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
-        f.sky[3] = view.preset.lighting().mask_gloss * 0.8;
+        f.sky[3] = if view.preset == Preset::DarkLab { 0.165 } else { view.preset.lighting().mask_gloss * 0.8 };
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));
@@ -174,14 +174,14 @@ impl Photographer {
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
         f.lights = match view.preset {
             Preset::DarkLab => [
-                panel(-0.82, -0.70, 0.45 + rise, 0.40, 0.52, [4.0, 4.4, 5.0]),
-                panel(0.67, depth * 1.24, elevation * 1.24 + 0.27, 0.74, 0.18, [10.4, 9.7, 8.65]),
-                panel(0.84, -0.49, strip_z, 0.13, 0.48, [7.8, 7.1, 6.3]),
+                panel(-0.82, -0.70, 0.45 + rise, 0.30, 0.49, [4.2, 4.8, 6.2]),
+                panel(0.41, depth * 0.87, elevation * 0.87 + 0.16, 0.47, 0.029, [21.2, 16.7, 11.7]),
+                panel(0.79, -0.28, strip_z, 0.075, 0.48, [11.8, 9.1, 7.3]),
             ],
             Preset::Porcelain => [
-                panel(-0.58, -0.24, 1.02 + rise, 0.87, 0.73, [4.8, 4.72, 4.62]),
-                panel(-0.58, depth * 1.3, elevation * 1.3 + 0.15, 0.64, 0.32, [5.9, 6.1, 6.4]),
-                panel(0.72, -0.68, strip_z, 0.46, 0.45, [2.7, 2.75, 2.9]),
+                panel(-0.48, -0.40, 0.96 + rise, 0.66, 0.55, [6.1, 5.98, 5.86]),
+                panel(-0.29, depth * 0.94, elevation * 0.94 + 0.09, 0.44, 0.104, [8.8, 9.4, 10.3]),
+                panel(0.80, 0.08, strip_z, 0.16, 0.58, [6.2, 6.6, 7.4]),
             ],
             Preset::WarmDesk => [
                 panel(-0.65, -0.45, 0.75 + rise * 0.45, 0.64, 0.43 + 0.08 * aspect, [5.4, 5.12, 4.72]),

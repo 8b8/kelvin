@@ -143,7 +143,12 @@ fn visible(tri: Triangle, opacity: f32, shadow: bool) -> bool {
 fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let up = vec3f(0.0, 0.0, f.plane.y);
     if hit.index == GROUND {
-        return Material(up, up, f.floor.rgb, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
+        let offset = (pos.xy - f.board.xy - 0.5 * f.board.zw) / max(f.board.z, f.board.w);
+        let x = dot(offset, f.eye[0].xy);
+        let y = dot(offset, vec2f(-f.eye[0].y, f.eye[0].x)) * f.plane.y;
+        let sweep = smoothstep(-0.8, 0.6, 0.52 * x + y);
+        let paper = f.floor.rgb * mix(vec3f(1.05, 1.02, 0.98), vec3f(0.22, 0.26, 0.34), sweep);
+        return Material(up, up, paper, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
     let obj = objects[hit.object];

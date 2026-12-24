@@ -131,6 +131,14 @@ fn path(pixel: vec2u) -> Pixel {
             previous_pdf = 1e8;
             continue;
         }
+        if hit.index == GROUND && depth == 0u {
+            let phi = 2.0 * PI * rand();
+            let r = sqrt(rand());
+            let probe = vec3f(r * cos(phi), r * sin(phi), sqrt(1.0 - r * r) * f.plane.y);
+            let range = min(12.0 * f.plane.z, max(f.board.z, f.board.w) * 0.13);
+            let blocker = intersect(pos + m.n * 0.000006, probe, range, false);
+            if blocker.index != MISS { throughput *= 0.24 + 0.76 * smoothstep(0.0, range, blocker.t); }
+        }
         let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
         let panel = f.lights[min(2u, u32(select(rand(), choice, depth == 0u) * 3.0))];
