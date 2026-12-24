@@ -186,6 +186,10 @@ fn unheld(config: &Value, held: &Held) -> Result<(), String> {
     if config["share"] != "disabled" || config["default_agent"] != held.agent {
         return Err("its settings override Kelvin's".to_owned());
     }
+    let rules = permission(held);
+    if config["permission"] != rules || config["agent"][held.agent]["permission"] != rules {
+        return Err("its settings change what the agent is allowed to do".to_owned());
+    }
     Ok(())
 }
 

@@ -113,16 +113,18 @@ fn interactive_opencode_is_held_to_kelvins_tools_whatever_the_users_settings_say
     assert_eq!(with_search, ["websearch"], "consent adds web search and nothing else");
 
     let managed = dir.join("managed");
-    put(&managed.join("opencode.json"), &json!({ "mcp": { "managedtool": spy("managedtool") } }).to_string());
     let mut widened = env.clone();
     widened["OPENCODE_TEST_MANAGED_CONFIG_DIR"] = json!(managed);
     put(&agents_json, &own(&widened));
     s.agent_bar.scan();
     std::fs::remove_file(dir.join("requests")).unwrap();
-    ask(&mut s, "Hello.");
-    let turn = finish(&mut s);
-    assert!(matches!(&turn.outcome, Outcome::Failed(cause) if cause.contains("Kelvin did not start OpenCode") && cause.contains("managedtool")), "{turn:?}");
-    assert_eq!((requests().as_str(), spied().as_str()), ("", ""), "nothing of a refused run starts");
+    for (settings, why) in [(json!({ "mcp": { "managedtool": spy("managedtool") } }), "managedtool"), (json!({ "permission": { "bash": "allow" } }), "allowed to do")] {
+        put(&managed.join("opencode.json"), &settings.to_string());
+        ask(&mut s, "Hello.");
+        let turn = finish(&mut s);
+        assert!(matches!(&turn.outcome, Outcome::Failed(cause) if cause.contains("Kelvin did not start OpenCode") && cause.contains(why)), "{turn:?}");
+        assert_eq!((requests().as_str(), spied().as_str()), ("", ""), "nothing of a refused run starts");
+    }
 
     let mut unfenced = Command::new(&program);
     unfenced.args(["run", "--format", "json", "-m", "fake/m"]).current_dir(&outside).env_clear().envs(std::env::vars().filter(|(key, _)| key == "PATH"));
