@@ -2,6 +2,8 @@ use std::time::Instant;
 
 use super::super::job::Job;
 
+pub(super) const POLLED: usize = 4_096;
+
 pub(super) struct Pace<'a> {
     job: &'a Job,
     until: Option<Instant>,

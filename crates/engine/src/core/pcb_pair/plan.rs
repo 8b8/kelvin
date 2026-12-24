@@ -144,8 +144,8 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
     board.tracks.extend(exits.copper.values().flatten().cloned());
     let Planned { links, style_of, mut worlds } = read(&board, &mut spec, &design, &layers, &couples, &exits);
     let shapes: Vec<Style> = worlds.iter().map(|world| world.style.clone()).collect();
-    let mut weaver = Weaver::new(&mut worlds, &links, style_of.clone());
-    weaver.weave(&pace);
+    let mut weaver = Weaver::new(&mut worlds, &links, style_of.clone(), &pace);
+    weaver.weave();
     if job.cancelled() {
         return Err(CommandError::Refused("the pairs were stopped: nothing changed".to_string()));
     }
@@ -159,7 +159,7 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
             break;
         }
         let walls: Vec<Wall> = bad.iter().map(|bad| wall_at(bad, &shapes[style_of[bad.owner]], &layers)).collect();
-        weaver.repair(&bad.iter().map(|bad| bad.owner).collect(), &walls, &pace);
+        weaver.repair(&bad.iter().map(|bad| bad.owner).collect(), &walls);
     }
     for _ in 0..PASSES {
         let needs = needs(&board, &drawn_all(&weaver), inputs, &spec, &links);

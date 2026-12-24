@@ -36,6 +36,9 @@ impl<'a> Both<'a> {
             let [from, to] = &self.ways[back];
             let tolls = [tolls, &turned][back];
             let far = self.fars[back].get_or_insert_with(|| Far::to(&self.field, self.window, from, to, tolls));
+            if self.field.pace.is_over() {
+                return None;
+            }
             let given = self.effort.min(rung);
             let mut left = given;
             let found = Seeker::new(self.field, self.nets, (self.window, avoid), scratch).find(from, to, tolls, far, &mut left);
