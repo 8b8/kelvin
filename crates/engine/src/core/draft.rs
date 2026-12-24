@@ -430,6 +430,13 @@ impl Engine {
         draft
     }
 
+    pub fn untouched_since(&self, parked: &Parked) -> bool {
+        let after = self.edits_after(parked.revision);
+        let mine: Option<BTreeSet<Kiid>> = parked.draft.pickers.iter().filter(|picker| !matches!(picker, Picker::Nets { .. })).filter(|picker| picker.kind() != Some("zone")).map(|picker| picker.target().map(|(_, id)| id)).collect();
+        let Some(mine) = mine.filter(|_| after.complete) else { return false };
+        after.notes.iter().all(|note| note.changed == note.items.len() && note.items.iter().all(|change| Kiid::parse(&change.id).is_some_and(|id| !mine.contains(&id))))
+    }
+
     pub fn inspect_parked<R>(&mut self, parked: &mut Parked, look: impl FnOnce(&Design, &Diff) -> R) -> Result<R, Stale> {
         if parked.revision != self.revision {
             return Err(Stale);
