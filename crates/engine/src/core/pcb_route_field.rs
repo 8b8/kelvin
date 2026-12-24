@@ -20,12 +20,14 @@ use super::pcb_route_limits::{apart, replaced, written};
 
 mod grid;
 mod levels;
+mod memo;
 mod open;
 mod stamp;
 mod store;
 
 use grid::{Grid, Window};
 use levels::Levels;
+use memo::{Memo, Narrow, Read, Record, Seed, trace};
 use open::{Entry, Open};
 pub(super) use stamp::stamp;
 use store::Key;
@@ -71,7 +73,7 @@ impl Experiment {
 }
 
 pub(super) struct Request<'r> {
-    pub(super) keepouts: Option<&'r super::pcb_route_auto::dfm::keepouts::Keepouts>,
+    pub(super) keepouts: Option<&'r std::sync::Arc<super::pcb_route_auto::dfm::keepouts::Keepouts>>,
     pub(super) experiment: Experiment,
     pub(super) plane: Option<super::pcb_route_auto::planes::Penalty<'r>>,
     pub(super) no_via: &'r dyn Fn(V2) -> bool,
@@ -186,7 +188,7 @@ impl Bias {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Closed {
     layer: Option<u8>,
     x: i32,
@@ -300,6 +302,8 @@ struct Field<'t> {
     store: &'t mut TileStore,
     clearance: i32,
     reuse: bool,
+    reads: Vec<Read>,
+    asked: Vec<(i32, i32, usize)>,
     work: Work,
 }
 
@@ -404,6 +408,7 @@ impl Field<'_> {
         if !self.allowed_on(Some(on), tx, ty) {
             slack.fill(-CAP);
         }
+        self.reads.push(Read::of(Some(layer), tx, ty, &slack));
         self.tiles.push(slack.iter().map(|&slack| Cell { slack, cost: u32::MAX, from: UNSEEN }).collect());
         self.track_grid.set(place, self.tiles.len() - 1);
         self.tiles.len() - 1
@@ -424,6 +429,7 @@ impl Field<'_> {
                 self.work.rule_border_tiles += usize::from(mixed);
                 let mut slack = self.board_tile(FieldProbe::Via { diameter, drill }, tx, ty, diameter / 2);
                 self.close(&mut slack, None, tx, ty);
+                self.reads.push(Read::of(None, tx, ty, &slack));
                 self.via_tiles.push(slack);
                 self.via_grid.set(place, self.via_tiles.len() - 1);
                 self.via_tiles.len() - 1
@@ -437,6 +443,7 @@ impl Field<'_> {
         let tile = self.allowed_grid.get(place).unwrap_or_else(|| {
             self.allowed_tiles.push(vec![UNKNOWN; CELLS].into_boxed_slice());
             self.allowed_grid.set(place, self.allowed_tiles.len() - 1);
+            self.asked.push((x.div_euclid(TILE), y.div_euclid(TILE), self.allowed_tiles.len() - 1));
             self.allowed_tiles.len() - 1
         });
         let slot = (y.rem_euclid(TILE) * TILE + x.rem_euclid(TILE)) as usize;
@@ -533,7 +540,7 @@ const fn turns() -> [[u32; 8]; 9] {
     table
 }
 
-fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (i32, i32, i32, i32)) -> Option<Neck> {
+fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (i32, i32, i32, i32)) -> Option<Seed> {
     for cell in field.tiles.iter_mut().flat_map(|tile| tile.iter_mut()) {
         cell.cost = u32::MAX;
         cell.from = UNSEEN;
@@ -610,14 +617,12 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
         let on = request.layers[layer as usize];
         if badness(here) == worst || from == START {
             let width = field.fit_at(on, point(x, y)).width;
-            let blocker = witness(field, FieldProbe::Track { layer: on, width }, point(x, y));
-            return Some(Neck { slack, at: point(x, y), layer: Some(on), proven, blocker });
+            return Some(Seed { slack, at: point(x, y), layer: Some(on), proven, probe: FieldProbe::Track { layer: on, width } });
         }
         if from >= 8 {
             if badness(field.via_slack(x, y)) == worst {
                 let Fit { diameter, drill, .. } = field.fit_at(request.layers[0], point(x, y));
-                let blocker = witness(field, FieldProbe::Via { diameter, drill }, point(x, y));
-                return Some(Neck { slack, at: point(x, y), layer: None, proven, blocker });
+                return Some(Seed { slack, at: point(x, y), layer: None, proven, probe: FieldProbe::Via { diameter, drill } });
             }
             layer = from - 8;
             continue;
@@ -698,124 +703,162 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let window = Window { min_x, max_x, min_y, max_y };
     let reuse = pitch == PITCH && tool.clearances_read_only_item_classes();
     let clearance = tool.max_clearance().max(tool.hole_to_hole_min()).max(request.own.as_ref().map_or(0, |own| own.ends.gap));
-    let mut field = Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, work: Work::default() };
-    let guarded = |layer: u8, x: i32, y: i32| if request.guard.is_some_and(|guard| guard.crowds(request.layers[layer as usize], place(x, y))) { STEP } else { 0 };
-    let mut open = Open::default();
-    let entry = |cost: u32, layer: u8, x: i32, y: i32| {
-        let (distance, change) = (octile(goal.0 - x, goal.1 - y), if is_target[layer as usize] { 0 } else { via_cost });
-        Entry { priority: cost + distance * greed / 4 + change, estimate: distance + change, layer, x, y }
+    let mut field = Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, reads: Vec::new(), asked: Vec::new(), work: Work::default() };
+    let key = memo::Key::of(request, strict, closed, (greed, budget), reach_nm);
+    let record = key.as_ref().and_then(|key| field.store.paths.take(key)).filter(|record| field.replays(&record.reads, &record.asked));
+    let record = match record {
+        Some(record) => record,
+        None => {
+            let guarded = |layer: u8, x: i32, y: i32| if request.guard.is_some_and(|guard| guard.crowds(request.layers[layer as usize], place(x, y))) { STEP } else { 0 };
+            let mut open = Open::default();
+            let entry = |cost: u32, layer: u8, x: i32, y: i32| {
+                let (distance, change) = (octile(goal.0 - x, goal.1 - y), if is_target[layer as usize] { 0 } else { via_cost });
+                Entry { priority: cost + distance * greed / 4 + change, estimate: distance + change, layer, x, y }
+            };
+            let mut started = false;
+            for &layer in &request.source {
+                let Some(layer) = layer_index(layer) else { continue };
+                let (tile, slot) = field.at(layer, 0, 0);
+                let cell = &mut field.tiles[tile][slot];
+                if cell.slack < floor {
+                    continue;
+                }
+                cell.cost = 0;
+                cell.from = START;
+                open.push(Entry { priority: estimate(layer, 0, 0), ..entry(0, layer, 0, 0) });
+                started = true;
+            }
+            if !started {
+                return Err(Blocked { reason: "the start point has no room for a track of this width on its layers".to_string(), neck: None, spent: false, window: false, cancelled: false, work: field.work });
+            }
+
+            let mut reached = None;
+            let mut cut_by_window = false;
+            while let Some(Entry { priority: queued, layer, x, y, .. }) = open.pop() {
+                let cost = queued.saturating_sub(priority(0, layer, x, y));
+                let (tile, slot) = field.at(layer, x, y);
+                if field.tiles[tile][slot].cost != cost {
+                    continue;
+                }
+                if (x, y) == goal && is_target[layer as usize] {
+                    reached = Some(layer);
+                    break;
+                }
+                field.work.expanded += 1;
+                if field.work.expanded > budget {
+                    break;
+                }
+                if field.work.expanded & 0xFFF == 0 && request.job.cancelled() {
+                    return Err(Blocked::stopped(field.work));
+                }
+                let arrived = field.tiles[tile][slot].from;
+                let length = cap.as_mut().map_or(0, |cap| cap.settle((layer, x, y), arrived));
+                let fits = |to| cap.as_ref().is_none_or(|cap| cap.fits(length, (layer, x, y), to));
+                let turns = &TURNS[usize::from(arrived.min(8))];
+                let (lx, ly) = (x.rem_euclid(TILE), y.rem_euclid(TILE));
+                for direction in 0..8u8 {
+                    let turn = turns[usize::from(direction)];
+                    if turn == NO_TURN {
+                        continue;
+                    }
+                    let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
+                    let (nx, ny) = (x + dx, y + dy);
+                    if !fits((layer, nx, ny)) {
+                        continue;
+                    }
+                    if nx < min_x || nx > max_x || ny < min_y || ny > max_y {
+                        cut_by_window = true;
+                        continue;
+                    }
+                    let (next_tile, next_slot) = if (0..TILE).contains(&(lx + dx)) && (0..TILE).contains(&(ly + dy)) { (tile, (slot as i32 + dy * TILE + dx) as usize) } else { field.at(layer, nx, ny) };
+                    let next = &mut field.tiles[next_tile][next_slot];
+                    if next.slack < floor || next.cost <= cost + STEP {
+                        continue;
+                    }
+                    let split = if let Some(plane) = &request.plane {
+                        let Some(cost) = plane.step(request.layers[layer as usize],place(x,y),place(nx,ny)) else {continue};
+                        cost * STEP
+                    } else {0};
+                    let axis = request.experiment.direction_cost(request.layers[layer as usize], direction);
+                    let turn = turn + turn * request.experiment.turns / 100;
+                    let next_cost = cost + split + axis + if direction % 2 == 0 { STEP } else { DIAGONAL } + turn + tight(next.slack) + biased(layer, nx, ny) + guarded(layer, nx, ny);
+                    if next_cost < next.cost {
+                        next.cost = next_cost;
+                        next.from = direction;
+                        open.push(entry(next_cost, layer, nx, ny));
+                    }
+                }
+                let far_from_ends = x.abs().max(y.abs()) >= near && (x - goal.0).abs().max((y - goal.1).abs()) >= near;
+                let via_slack = if request.vias && arrived < 8 && far_from_ends { field.via_slack(x, y) } else { floor - 1 };
+                if via_slack >= floor && field.via_allowed(x, y) {
+                    let (tx, ty) = (x.div_euclid(TILE), y.div_euclid(TILE));
+                    let under = field.track_grid.place(0, tx, ty);
+                    let next_slot = (ly * TILE + lx) as usize;
+                    for other in 0..layers as u8 {
+                        if other == layer || !fits((other, x, y)) {
+                            continue;
+                        }
+                        let next_tile = match field.track_grid.get(under + usize::from(other)) {
+                            Some(next_tile) => next_tile,
+                            None => field.tile(other, tx, ty),
+                        };
+                        let next = &mut field.tiles[next_tile][next_slot];
+                        if next.slack < floor || next.cost <= cost + via_cost {
+                            continue;
+                        }
+                        let split = if let Some(plane) = &request.plane {
+                            let Some(cost) = plane.transition(request.layers[layer as usize], request.layers[other as usize], place(x, y)) else { continue };
+                            cost * STEP
+                        } else { 0 };
+                        let next_cost = cost + split + via_cost + tight(via_slack) + tight(next.slack) + biased(other, x, y) + biased_via(x, y) + request.keepouts.map_or(0, |k| STEP * k.extra(place(x,y)));
+                        if next_cost < next.cost {
+                            next.cost = next_cost;
+                            next.from = 8 + layer;
+                            open.push(entry(next_cost, other, x, y));
+                        }
+                    }
+                }
+            }
+            let path = reached.map(|layer| trace(&mut field, layer, goal));
+            Record { reads: field.reads.clone(), asked: field.asked(), expanded: field.work.expanded, cut_by_window, path, narrow: None }
+        }
     };
-    let mut started = false;
-    for &layer in &request.source {
-        let Some(layer) = layer_index(layer) else { continue };
-        let (tile, slot) = field.at(layer, 0, 0);
-        let cell = &mut field.tiles[tile][slot];
-        if cell.slack < floor {
-            continue;
-        }
-        cell.cost = 0;
-        cell.from = START;
-        open.push(Entry { priority: estimate(layer, 0, 0), ..entry(0, layer, 0, 0) });
-        started = true;
+    let mut record = record;
+    field.work.expanded = record.expanded;
+    let cut_by_window = record.cut_by_window;
+    let path = record.path.clone();
+    let spent = field.work.expanded > budget;
+    let mut seed = None;
+    if path.is_none() && !(spent && !last) {
+        let before = field.reads.len();
+        seed = match record.narrow.take().filter(|narrow| field.replays(&narrow.reads, &narrow.asked)) {
+            Some(narrow) => {
+                let seed = narrow.seed;
+                record.narrow = Some(narrow);
+                seed
+            }
+            None => {
+                let seed = widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y));
+                if !request.job.cancelled() {
+                    record.narrow = Some(Narrow { reads: field.reads[before..].to_vec(), asked: field.asked(), seed });
+                }
+                seed
+            }
+        };
     }
-    if !started {
-        return Err(Blocked { reason: "the start point has no room for a track of this width on its layers".to_string(), neck: None, spent: false, window: false, cancelled: false, work: field.work });
-    }
-
-    let mut reached = None;
-    let mut cut_by_window = false;
-    while let Some(Entry { priority: queued, layer, x, y, .. }) = open.pop() {
-        let cost = queued.saturating_sub(priority(0, layer, x, y));
-        let (tile, slot) = field.at(layer, x, y);
-        if field.tiles[tile][slot].cost != cost {
-            continue;
-        }
-        if (x, y) == goal && is_target[layer as usize] {
-            reached = Some(layer);
-            break;
-        }
-        field.work.expanded += 1;
-        if field.work.expanded > budget {
-            break;
-        }
-        if field.work.expanded & 0xFFF == 0 && request.job.cancelled() {
-            return Err(Blocked::stopped(field.work));
-        }
-        let arrived = field.tiles[tile][slot].from;
-        let length = cap.as_mut().map_or(0, |cap| cap.settle((layer, x, y), arrived));
-        let fits = |to| cap.as_ref().is_none_or(|cap| cap.fits(length, (layer, x, y), to));
-        let turns = &TURNS[usize::from(arrived.min(8))];
-        let (lx, ly) = (x.rem_euclid(TILE), y.rem_euclid(TILE));
-        for direction in 0..8u8 {
-            let turn = turns[usize::from(direction)];
-            if turn == NO_TURN {
-                continue;
-            }
-            let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
-            let (nx, ny) = (x + dx, y + dy);
-            if !fits((layer, nx, ny)) {
-                continue;
-            }
-            if nx < min_x || nx > max_x || ny < min_y || ny > max_y {
-                cut_by_window = true;
-                continue;
-            }
-            let (next_tile, next_slot) = if (0..TILE).contains(&(lx + dx)) && (0..TILE).contains(&(ly + dy)) { (tile, (slot as i32 + dy * TILE + dx) as usize) } else { field.at(layer, nx, ny) };
-            let next = &mut field.tiles[next_tile][next_slot];
-            if next.slack < floor || next.cost <= cost + STEP {
-                continue;
-            }
-            let split = if let Some(plane) = &request.plane {
-                let Some(cost) = plane.step(request.layers[layer as usize],place(x,y),place(nx,ny)) else {continue};
-                cost * STEP
-            } else {0};
-            let axis = request.experiment.direction_cost(request.layers[layer as usize], direction);
-            let turn = turn + turn * request.experiment.turns / 100;
-            let next_cost = cost + split + axis + if direction % 2 == 0 { STEP } else { DIAGONAL } + turn + tight(next.slack) + biased(layer, nx, ny) + guarded(layer, nx, ny);
-            if next_cost < next.cost {
-                next.cost = next_cost;
-                next.from = direction;
-                open.push(entry(next_cost, layer, nx, ny));
-            }
-        }
-        let far_from_ends = x.abs().max(y.abs()) >= near && (x - goal.0).abs().max((y - goal.1).abs()) >= near;
-        let via_slack = if request.vias && arrived < 8 && far_from_ends { field.via_slack(x, y) } else { floor - 1 };
-        if via_slack >= floor && field.via_allowed(x, y) {
-            let (tx, ty) = (x.div_euclid(TILE), y.div_euclid(TILE));
-            let under = field.track_grid.place(0, tx, ty);
-            let next_slot = (ly * TILE + lx) as usize;
-            for other in 0..layers as u8 {
-                if other == layer || !fits((other, x, y)) {
-                    continue;
-                }
-                let next_tile = match field.track_grid.get(under + usize::from(other)) {
-                    Some(next_tile) => next_tile,
-                    None => field.tile(other, tx, ty),
-                };
-                let next = &mut field.tiles[next_tile][next_slot];
-                if next.slack < floor || next.cost <= cost + via_cost {
-                    continue;
-                }
-                let split = if let Some(plane) = &request.plane {
-                    let Some(cost) = plane.transition(request.layers[layer as usize], request.layers[other as usize], place(x, y)) else { continue };
-                    cost * STEP
-                } else { 0 };
-                let next_cost = cost + split + via_cost + tight(via_slack) + tight(next.slack) + biased(other, x, y) + biased_via(x, y) + request.keepouts.map_or(0, |k| STEP * k.extra(place(x,y)));
-                if next_cost < next.cost {
-                    next.cost = next_cost;
-                    next.from = 8 + layer;
-                    open.push(entry(next_cost, other, x, y));
-                }
-            }
-        }
+    if let Some(key) = key {
+        field.store.paths.keep(key, record);
     }
 
-    let Some(mut layer) = reached else {
-        let spent = field.work.expanded > budget;
+    let Some(path) = path else {
         if spent && !last {
             return Err(Blocked { reason: String::new(), neck: None, spent, window: false, cancelled: false, work: field.work });
         }
-        let neck = widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)).filter(|neck| neck.slack < 0);
+        let neck = seed.map(|seed| {
+            let blocker = witness(&mut field, seed.probe, seed.at);
+            Neck { slack: seed.slack, at: seed.at, layer: seed.layer, proven: seed.proven, blocker }
+        });
+        let neck = neck.filter(|neck| neck.slack < 0);
         if request.job.cancelled() {
             return Err(Blocked::stopped(field.work));
         }
@@ -827,26 +870,10 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
         return Err(Blocked { reason, neck, spent, window: !spent && cut_by_window && neck.is_none_or(|neck| neck.blocker.is_none_or(|blocker| blocker.gap == 0)), cancelled: false, work: field.work });
     };
 
-    let (mut x, mut y) = goal;
-    let mut path: Vec<Step> = Vec::new();
-    loop {
-        let (tile, slot) = field.at(layer, x, y);
-        let Cell { from, slack, .. } = field.tiles[tile][slot];
-        path.push(Step { layer, x, y, from, slack });
-        if from == START {
-            break;
-        }
-        if from >= 8 {
-            layer = from - 8;
-            continue;
-        }
-        x -= DX[from as usize];
-        y -= DY[from as usize];
-    }
-    path.reverse();
     Ok(waypoints(&mut field, &path, margin))
 }
 
+#[derive(Clone, Copy)]
 struct Step {
     layer: u8,
     x: i32,
