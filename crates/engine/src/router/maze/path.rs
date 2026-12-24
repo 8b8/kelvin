@@ -7,6 +7,7 @@ use super::queue::Queue;
 pub(super) const AHEAD: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 pub(super) const LENGTH: [u32; 2] = [40, 57];
 const OFF_COURSE: [u32; 2] = [4, 6];
+const PULL: [u32; 2] = [10, 14];
 pub(super) const TURNED: [u32; 5] = [0, 60, 240, u32::MAX, u32::MAX];
 const UNSEEN: u32 = u32::MAX;
 const NOWHERE: u8 = 8;
@@ -54,7 +55,7 @@ impl Search {
         let (goal_x, goal_y) = grid.split(goal);
         let left = |x: i32, y: i32| {
             let (dx, dy) = ((x - goal_x).unsigned_abs(), (y - goal_y).unsigned_abs());
-            (LENGTH[0] + OFF_COURSE[0]) * dx.abs_diff(dy) + (LENGTH[1] + OFF_COURSE[1]) * dx.min(dy)
+            (LENGTH[0] + PULL[0]) * dx.abs_diff(dy) + (LENGTH[1] + PULL[1]) * dx.min(dy)
         };
         if self.is_sealed(grid, start, goal, open) {
             return None;

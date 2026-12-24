@@ -34,7 +34,7 @@ const WAYS_TRIED: usize = 48;
 const WALKS_TRIED: usize = 3;
 const EFFORT: usize = 300_000;
 const HOMEWARD_EFFORT: usize = 2_000_000;
-const PULLED_BACK: [f64; 2] = [0.75, 0.4];
+const FAR: f64 = 1_000_000.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
@@ -401,7 +401,10 @@ impl RibbonPlacer {
             }
             let loom = loom.as_mut().ok_or(RibbonBlocked::NoRoom)?;
             loom.search.allow(EFFORT, &Patience::default());
-            for way in found.iter().take(WALKS_TRIED) {
+            let at = if aim == Aim::Cursor { loom.nearest_open(to).ok_or(RibbonBlocked::NoRoom)? } else { to };
+            let beside = (i64::from(at.x) - i64::from(to.x)).abs().max((i64::from(at.y) - i64::from(to.y)).abs()) > i64::from(loom.grid.pitch());
+            let nearby = if beside { self.ways(ctx.world, at, aim).unwrap_or_default() } else { found };
+            for way in nearby.iter().take(WALKS_TRIED) {
                 let split = if aim == Aim::Cursor { self.split(ctx.world, loom, way) } else { Some(way.clone()) };
                 let Some(plan) = split.and_then(|way| self.plan(&way, aim)) else { continue };
                 if let Some(shown) = self.threaded(ctx, loom, &plan) {
@@ -409,17 +412,15 @@ impl RibbonPlacer {
                 }
             }
             if aim == Aim::Cursor {
-                loom.search.allow(EFFORT, &Patience::default());
-                if let Some(shown) = self.gathered(ctx.world, loom, to).and_then(|plan| self.threaded(ctx, loom, &plan)) {
-                    return Ok(shown);
-                }
+                return self.gathering(ctx, loom, at).ok_or(RibbonBlocked::NoRoom);
             }
-        }
-        for way in found.iter().filter(|way| !way.guide.is_empty()).take(WALKS_TRIED) {
-            let Some(guide) = self.walked(ctx, &way.exit, &way.guide, ANY_T) else { continue };
-            let Some(plan) = self.plan(&Way { guide, ..way.clone() }, aim) else { continue };
-            if let Some(heads) = self.clear(ctx.world, node, &plan, ANY_T) {
-                return Ok(Shown::new(plan, None, node, heads));
+        } else {
+            for way in found.iter().filter(|way| !way.guide.is_empty()).take(WALKS_TRIED) {
+                let Some(guide) = self.walked(ctx, &way.exit, &way.guide, ANY_T) else { continue };
+                let Some(plan) = self.plan(&Way { guide, ..way.clone() }, aim) else { continue };
+                if let Some(heads) = self.clear(ctx.world, node, &plan, ANY_T) {
+                    return Ok(Shown::new(plan, None, node, heads));
+                }
             }
         }
         if aim == Aim::Targets { self.homeward(ctx, loom, &Patience::default()).ok_or(RibbonBlocked::NoRoom) } else { Err(RibbonBlocked::NoRoom) }
@@ -501,20 +502,15 @@ impl RibbonPlacer {
         if self.placing_via {
             return self.show(ctx, p, Aim::Vias);
         }
-        let from = self.shown.as_ref().map(|shown| shown.end.origin);
-        if (self.near_targets(p) && self.show(ctx, p, Aim::Targets)) || self.show(ctx, p, Aim::Cursor) {
+        if self.near_targets(p) && self.show(ctx, p, Aim::Targets) {
             return true;
         }
-        let blocked = self.blocked;
-        let beside = self.loom.as_ref().filter(|loom| loom.holds(p)).and_then(|loom| loom.nearest_open(p));
-        if beside.is_some_and(|beside| self.show(ctx, beside, Aim::Cursor)) {
-            self.blocked = blocked;
-            return true;
+        let shown = self.show(ctx, p, Aim::Cursor);
+        let end = self.current_end();
+        if shown && f64::from(end.x - p.x).hypot(f64::from(end.y - p.y)) > FAR {
+            self.blocked = Some(RibbonBlocked::NoRoom);
         }
-        let nearer = |from: V2| PULLED_BACK.map(|part| from + V2::new((f64::from(p.x - from.x) * part) as i32, (f64::from(p.y - from.y) * part) as i32));
-        let followed = from.is_some_and(|from| nearer(from).into_iter().any(|p| self.show(ctx, p, Aim::Cursor)));
-        self.blocked = blocked;
-        followed
+        shown
     }
 
     fn show(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2, aim: Aim) -> bool {

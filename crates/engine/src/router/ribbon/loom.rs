@@ -4,6 +4,7 @@ use crate::geom::V2;
 use super::super::maze::{Grid, Search, FREE, TAKEN};
 use super::super::pns_item::ItemRef;
 use super::super::pns_node::World;
+use super::frame::Heading;
 use super::RibbonPlacer;
 
 const MARGIN: i32 = 4_000_000;
@@ -31,19 +32,20 @@ impl Loom {
         self.grid.cell(at).is_some_and(|cell| self.sheet[cell] == owner(strand) || self.sheet[cell] == FREE && self.doors[strand].contains(&self.rooms[cell]))
     }
 
+    pub(super) fn door(&self, strand: usize, from: V2, leaving: Heading) -> Option<V2> {
+        let (step_x, step_y) = leaving.step();
+        let step = V2::new(step_x as i32, step_y as i32);
+        let along = (0..).map(|cells| from + V2::new(step.x * cells * self.grid.pitch(), step.y * cells * self.grid.pitch()));
+        let cells = along.map_while(|at| self.grid.cell(at).map(|cell| (at, self.sheet[cell])));
+        cells.take_while(|(_, taken)| *taken == FREE || *taken == owner(strand)).find(|(_, taken)| *taken == FREE).map(|(at, _)| at)
+    }
+
     pub(super) fn nearest_open(&self, to: V2) -> Option<V2> {
-        let mut common = self.doors.first()?.clone();
-        common.retain(|room| self.doors.iter().all(|doors| doors.contains(room)));
-        let open = |at: &V2| self.grid.cell(*at).is_some_and(|cell| self.sheet[cell] == FREE && common.contains(&self.rooms[cell]));
-        let pitch = self.grid.pitch();
-        let area = self.grid.area();
-        let rings = (area.width().max(area.height()) / i64::from(pitch)) as i32;
-        let ring = |away: i32| {
-            let side = (-away..=away).flat_map(move |along| [(along, -away), (along, away), (-away, along), (away, along)]);
-            let nearest = |at: &V2| (i64::from(at.x) - i64::from(to.x)).pow(2) + (i64::from(at.y) - i64::from(to.y)).pow(2);
-            side.map(|(x, y)| to + V2::new(x * pitch, y * pitch)).filter(open).min_by_key(nearest)
-        };
-        (0..=rings).find_map(ring).and_then(|at| self.grid.nearest(at))
+        let common: Vec<u16> = self.doors.first()?.iter().copied().filter(|room| self.doors.iter().all(|doors| doors.contains(room))).collect();
+        if common.is_empty() {
+            return None;
+        }
+        self.grid.nearest_where(to, |cell| self.sheet[cell] == FREE && common.contains(&self.rooms[cell]))
     }
 }
 

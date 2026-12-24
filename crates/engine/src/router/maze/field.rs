@@ -64,10 +64,10 @@ impl Field {
         self.sheets[layer][cell] != TAKEN
     }
 
-    fn grown_to(&mut self, wanted: usize, effort: usize, patience: &Patience) -> bool {
+    fn grown_to(&mut self, wanted: &[usize], effort: usize, patience: &Patience) -> bool {
         let count = self.grid.cells();
         let mut spent = 0;
-        while self.came[wanted] & CLOSED == 0 {
+        while !wanted.iter().any(|state| self.came[*state] & CLOSED != 0) {
             let Some((reached, state)) = self.waiting.pop() else { return false };
             let state = state as usize;
             if reached != self.reached[state] || self.came[state] & CLOSED != 0 {
@@ -98,7 +98,7 @@ impl Field {
                 break;
             }
         }
-        self.came[wanted] & CLOSED != 0
+        wanted.iter().any(|state| self.came[*state] & CLOSED != 0)
     }
 
     pub(in crate::router) fn way_home(&mut self, from: V2, layer: usize, effort: usize, patience: &Patience) -> Option<Vec<Leg>> {
@@ -107,12 +107,23 @@ impl Field {
         let beside = std::iter::once((0, 0)).chain(AHEAD).map(|(dx, dy)| (x + dx, y + dy));
         let inside = beside.filter(|(x, y)| (0..self.grid.wide).contains(x) && (0..self.grid.high).contains(y));
         let start = inside.map(|(x, y)| y as usize * self.grid.wide as usize + x as usize).find(|cell| self.open(layer, *cell))?;
-        let mut state = layer * count + start;
-        if !self.grown_to(state, effort, patience) {
+        let state = layer * count + start;
+        self.grown_to(&[state], effort, patience).then(|| self.read_back(state, from))
+    }
+
+    pub(in crate::router) fn way_from_any(&mut self, doors: &[V2], effort: usize) -> Option<Vec<V2>> {
+        let states: Vec<usize> = doors.iter().filter_map(|door| self.grid.cell(*door)).filter(|cell| self.open(0, *cell)).collect();
+        if !self.grown_to(&states, effort, &Patience::default()) {
             return None;
         }
+        let nearest = states.into_iter().filter(|state| self.came[*state] & CLOSED != 0).min_by_key(|state| self.reached[*state])?;
+        self.read_back(nearest, self.grid.point(nearest)).pop().map(|leg| leg.points)
+    }
+
+    fn read_back(&self, mut state: usize, from: V2) -> Vec<Leg> {
+        let count = self.grid.cells();
         let mut legs = Vec::new();
-        let (mut corners, mut start_at, mut last) = (vec![self.grid.point(start)], from, HERE);
+        let (mut corners, mut start_at, mut last) = (vec![self.grid.point(state % count)], from, HERE);
         loop {
             let (layer, cell, came) = (state / count, state % count, self.came[state] & !CLOSED);
             let here = self.grid.point(cell);
@@ -129,7 +140,7 @@ impl Field {
             let end = if came == HERE { self.goal } else { here };
             legs.push(Leg { layer, points: joined(&corners, start_at, end) });
             if came == HERE {
-                return Some(legs);
+                return legs;
             }
             (corners, start_at) = (vec![here], here);
             state = usize::from(came - DROPPED) * count + cell;

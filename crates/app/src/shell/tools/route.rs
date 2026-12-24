@@ -230,6 +230,7 @@ fn begin_ribbon(s: &mut State) -> bool {
     let Some(layer) = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()) else { return false };
     let mode = if s.tools.router_mode == Mode::Shove { Mode::Shove } else { Mode::Walkaround };
     let args = json!({ "at": at(s, cursor), "items": ends.iter().map(Kiid::to_string).collect::<Vec<_>>(), "layer": layer, "mode": mode.name() });
+    s.set_selection(Default::default());
     if !start_lent(s, "route.start_ribbon", args.clone(), cursor) {
         step(s, "route.start_ribbon", args);
     }

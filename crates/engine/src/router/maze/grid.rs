@@ -53,6 +53,35 @@ impl Grid {
         ((0..self.wide).contains(&x) && (0..self.high).contains(&y)).then(|| y as usize * self.wide as usize + x as usize)
     }
 
+    pub(in crate::router) fn nearest_where(&self, to: V2, wanted: impl Fn(usize) -> bool) -> Option<V2> {
+        let (x, y) = self.split(self.cell(to)?);
+        let mut best: Option<(i32, usize)> = None;
+        for away in 0..self.high {
+            if best.is_some_and(|(nearest, _)| away * away >= nearest) {
+                break;
+            }
+            for row in [y - away, y + away] {
+                if !(0..self.high).contains(&row) {
+                    continue;
+                }
+                let first = row as usize * self.wide as usize;
+                let most = best.map_or(self.wide, |(nearest, _)| f64::from(nearest - away * away).sqrt() as i32);
+                for aside in 0..=most {
+                    let sides = [x - aside, x + aside].into_iter().filter(|x| (0..self.wide).contains(x));
+                    let found = sides.map(|x| first + x as usize).find(|cell| wanted(*cell));
+                    if let Some(cell) = found {
+                        let nearest = away * away + aside * aside;
+                        if best.is_none_or(|(before, _)| nearest < before) {
+                            best = Some((nearest, cell));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        best.map(|(_, cell)| self.point(cell))
+    }
+
     pub(in crate::router) fn at(&self, cell: usize) -> V2 {
         self.point(cell)
     }
