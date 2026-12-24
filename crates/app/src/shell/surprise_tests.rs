@@ -15,6 +15,8 @@ fn a_footprint_edited_in_the_library_counts_as_unsaved_work() {
     s.set_view(crate::shell::View::Footprint);
     s.toggle_footprint_3d();
     s.run_command("footprint_item.move", json!({ "ids": [pad.to_string()], "dx": -1_270_000 }));
+    let turned = kelvin_engine::core::Call { command: "footprint_item.rotate".into(), args: json!({ "ids": [pad.to_string()], "angle": 90 }) };
+    assert!(s.engine_apply(turned).is_err(), "the path of a running move is refused too");
     assert_eq!(placed(&s), before, "a footprint shown in 3D is not edited unseen");
     s.toggle_footprint_3d();
     s.run_command("footprint_item.move", json!({ "ids": [pad.to_string()], "dx": -1_270_000 }));

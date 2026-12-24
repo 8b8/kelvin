@@ -1,5 +1,10 @@
-use super::feedback::Kind;
 use super::*;
+
+const FOOTPRINT_EDITS: [&str; 9] = ["explode_pad", "recombine_pad", "renumber_pads", "set_anchor", "place_pad", "set_pad_properties", "paste", "cleanup_graphics", "repair_footprint"];
+
+fn edits_footprint(command: &str) -> bool {
+    command.starts_with("footprint_item.") || command.strip_prefix("footprint.").is_some_and(|name| FOOTPRINT_EDITS.contains(&name))
+}
 
 impl State {
     pub(crate) fn engine_apply(&mut self, call: Call) -> Result<Option<(String, usize)>, String> {
@@ -28,6 +33,9 @@ impl State {
         self.finish_edit();
         if let Some(why) = self.board_lock() {
             return Err(why.to_owned());
+        }
+        if self.footprint_3d_shown() && calls.iter().any(|call| edits_footprint(&call.command)) {
+            return Err("Switch to 2D to edit the footprint.".to_owned());
         }
         tools::autoroute_repair::prepare(self,calls);
         self.last_added.clear();
@@ -89,9 +97,6 @@ impl State {
     }
 
     pub(crate) fn engine_call(&mut self, call: Call) {
-        if call.command.starts_with("footprint_item.") && self.footprint_3d_shown() {
-            return self.say(Kind::Refusal { near: None }, "3D view", "Switch to 2D to edit the footprint.");
-        }
         let blocks = call.command.starts_with("design_block.");
         let name = call.command.clone();
         let is_apply_layout = call.command == "design_block.apply_layout";
