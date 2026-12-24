@@ -168,14 +168,19 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     }
     if tri.material == 1u {
         let core = srgb(f.body.rgb);
+        let uv = (pos.xy - f.board.xy) / f.board.zw * vec2f(1.0, -1.0) + vec2f(0.0, 1.0);
         if abs(geo.z) < 0.5 {
-            let fibre = sin(39.27 * mm.z) * (0.7 + 0.3 * cos(dot(mm.xy, vec2f(11.0, 8.0))));
-            let milling = sin(dot(mm.xy, vec2f(89.0, 71.0)));
-            let cut = mix(core, vec3f(0.41, 0.35, 0.17), 0.58) * (1.0 + fleck * 0.09 + 0.135 * fibre + 0.048 * milling);
-            return Material(n, geo, cut, vec3f(0.04), 0.68, vec3f(0.0));
+            let depth = vec2f(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
+            let face = select(1u, 0u, depth.x < depth.y);
+            let dist = max(0.0, depth[face]);
+            let opening = textureSampleLevel(surface, linear, uv, i32(face), 0.0).g;
+            let coating = (1.0 - smoothstep(0.018, 0.055, dist)) * f.layers[face].y * (1.0 - opening);
+            let milling = sin(dot(mm.xy, vec2f(57.0, 67.0)) + 0.35 * sin(5.0 * mm.z));
+            let scatter = exp(-dist * 2.4);
+            let cut = mix(core, vec3f(0.66, 0.69, 0.32), 0.81) * (0.89 + 0.24 * scatter + fleck * 0.08 + 0.039 * milling);
+            return Material(n, geo, mix(cut, srgb(f.mask[face].rgb), coating), vec3f(0.04), 0.63, vec3f(0.0));
         }
         let side = select(1u, 0u, local.z > 0.0);
-        let uv = (pos.xy - f.board.xy) / f.board.zw * vec2f(1.0, -1.0) + vec2f(0.0, 1.0);
         let layer = textureSampleLevel(surface, linear, uv, i32(side), 0.0).rgb;
         let bump = textureSampleLevel(slope, linear, uv, i32(side), 0.0).rg;
         let copper = layer.r * f.layers[side].x;
