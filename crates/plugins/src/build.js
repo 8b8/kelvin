@@ -1727,9 +1727,10 @@
         poured = false;
         if (signals.length && spec.dry_run !== true) {
           const options = { nets: signals, retry: true, shove, max_seconds: seconds, check: "fast" };
-          const result = k.apply("board.autoroute", options).output[0];
+          const result = layouts().autoroute(options);
           routed = result.routed;
           done.route = { routed, of: result.connections, vias: result.vias + vias, shove };
+          if (result.high_voltage) done.route.high_voltage = result.high_voltage;
           if (result.stopped) done.route.stopped = result.stopped;
           if (result.open_by?.next) done.route.next = result.open_by.next;
         }

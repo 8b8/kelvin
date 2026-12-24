@@ -373,6 +373,7 @@ fn apply_setup(session: &mut Session, mut args: Value) -> Result<ToolOutput, Str
 
 fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
     session.syntax = Syntax::Do;
+    do_tool::settle(&mut args)?;
     let (replace_missing, deprecated) = do_tool::renamed_flag(&args, "replace_missing", "discard")?;
     if args["create"] == true {
         if let Some(given) = args.as_object_mut() {

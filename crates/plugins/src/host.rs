@@ -464,13 +464,24 @@ impl Host<'_> {
                 }
             }
         }
-        let engine_free = matches!(op, "commands" | "help" | "import" | "plugins" | "selection" | "mark" | "release");
+        let engine_free = matches!(op, "commands" | "help" | "import" | "plugins" | "selection" | "mark" | "release") || op == "sim_run" && args["netlist"].is_string();
         if self.state.nothing_open && op == "part_create" {
             let folder = self.state.folder.clone();
             return parts::create_loose(self.engine, folder.as_deref(), &self.state.reach, &mut self.state.outputs, parse(op, args)?);
         }
+        if self.state.nothing_open
+            && matches!(op, "file_list" | "file_read" | "datasheet_read")
+            && let Some(folder) = crate::policy::boundary(self.state.folder.as_deref().unwrap_or(std::path::Path::new("")))
+        {
+            let here = Engine::in_folder(folder);
+            return match op {
+                "file_list" => crate::files::list(&here, parse(op, args)?),
+                "file_read" => crate::files::read(&here, parse(op, args)?),
+                _ => datasheet::datasheet(&here, &self.state.reach, &mut self.state.datasheets.pages, permissions, parse(op, args)?),
+            };
+        }
         if self.state.nothing_open && !engine_free {
-            return Err(Failure::new("no design", op, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}; a library part needs no project: kelvin.lib.create({register: true, library, ...}); another tool's files come in with kelvin.import({file: \"board.brd\", to: \"board.kicad_pro\"})"));
+            return Err(Failure::new("no design", op, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}; a library part needs no project: kelvin.lib.create({register: true, library, ...}); another tool's files come in with kelvin.import({file: \"board.brd\", to: \"board.kicad_pro\"}); kelvin.sim.run({netlist, command}) simulates text"));
         }
         if self.state.outputs.imported.is_some() && !engine_free {
             return Err(Failure::new("imported", op, "the imported design opens with your next call", "return the import report, then work on the new design"));

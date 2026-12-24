@@ -529,22 +529,25 @@
   };
 
   const row = (kind, value) => {
-    if (kind === "pad" && typeof value.pad === "string") {
-      const at = value.ref?.length ?? value.pad.lastIndexOf(".");
-      const number = value.pad.slice(at + 1);
-      const ref = value.ref ?? value.pad.slice(0, at);
-      hide(value, { number, pin: number, reference: ref });
-      if (value.ref === undefined) hide(value, { ref });
+    const numbered = kind === "pin" ? "pin" : kind === "pad" || kind === "hole" ? "pad" : undefined;
+    if (numbered && typeof value[numbered] === "string" && value[numbered].includes(".")) {
+      const { [numbered]: name, ref: given, ...rest } = value;
+      const ref = given ?? name.slice(0, name.lastIndexOf("."));
+      const number = name.slice(ref.length + 1);
+      for (const old of ["ref", ...Object.keys(value)]) delete value[old];
+      Object.assign(value, { ref, [numbered]: number }, rest);
+      hide(value, { ...(kind === "pin" ? {} : { name }), number, [numbered === "pin" ? "pad" : "pin"]: number, reference: ref });
     }
     if ((kind === "part" || kind === "symbol" || kind === "power") && value.ref !== undefined) hide(value, { reference: value.ref });
-    if (kind === "text" && value.id) {
+    if ((kind === "text" || kind === "field" && value.on === "board") && value.id) {
       for (const [key, [property, sent]] of Object.entries(textWrites)) {
         if (!own(value, key)) continue;
         let held = value[key];
         Object.defineProperty(value, key, {
           enumerable: true, configurable: true, get: () => held,
           set: (next) => {
-            if (next !== held) apply("item.set", { id: value.id, property, value: sent(next) });
+            const id = kind === "text" ? value.id : query("board.footprint_field_table", { footprint: value.id }).fields.find((one) => one.name === value.field)?.id;
+            if (next !== held) apply("item.set", { id, property, value: sent(next) });
             held = next;
           },
         });
@@ -926,7 +929,7 @@
     const links = row => {
       const routed = [...find({ kind: "track", fields: ["net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })].filter(track => track.net === net);
       const zone = zones[row.zone];
-      const pad = base.pads.filter(pad => pad.pad === row.pad).sort((a, b) => Math.hypot(a.x - row.x, a.y - row.y) - Math.hypot(b.x - row.x, b.y - row.y))[0];
+      const pad = base.pads.filter(pad => pad.name === row.pad).sort((a, b) => Math.hypot(a.x - row.x, a.y - row.y) - Math.hypot(b.x - row.x, b.y - row.y))[0];
       return pad && zone?.layer ? spokeLinks(row, pad, zone, zones.filter(other => other !== zone), base.pads, routed) : [];
     };
     if (base.starved > 8 || Date.now() > until || !base.rows.some(row => links(row).length)) return null;
@@ -1237,6 +1240,8 @@
     read: path => designs().read(path),
     files: path => designs().files(path),
     bom: options => designs().bom(options),
+    variants: (...given) => designs().variants(...given),
+    wiring: (...given) => designs().wiring(...given),
     diff: (from, to, options) => {
       const [other, given] = typeof to === "object" && to !== null ? [undefined, to] : [to, options];
       return call("diff", {from, ...(other === undefined ? {} : {to: other}), ...(given?.detail ? {detail: true} : {})});
@@ -1314,6 +1319,7 @@
       opens,
       outline: () => call("outline"),
       pour: spec => pour(spec),
+      autoroute: options => layouts().autoroute(options ?? {}),
       reroute: options => layouts().reroute(options, layoutDeps()),
       setOutline,
       holes: setHoles,
@@ -1374,6 +1380,7 @@
     log,
     build,
     setup: (patch) => settings().setup(patch),
+    spacing: (rules) => layouts().spacing(rules),
     ...units,
   });
 

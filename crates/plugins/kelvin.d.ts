@@ -172,17 +172,17 @@ interface LabelLayout {
 interface BoardText { text: string; near?: string | [number, number]; at_mm?: [number, number]; layer?: string; size_mm?: number; angle?: number }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
-  value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean; text?: string; size?: number;
+  value?: string | number; footprint?: string; symbol?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean; text?: string; size?: number;
   label?: boolean | { field?: string; shown?: boolean; pos?: [number, number]; size?: number; angle?: number; layer?: string };
 }
 /**
- * One part with its schematic and board halves together. value, footprint, fields, dnp, in_bom, on_board, x, y, rot, side and locked can be assigned;
- * the change goes to the sheet and the board. Set a field to "" to empty it and delete it to remove it. x to y2 are in mm and absent until the part is on the board.
+ * One part with its schematic and board halves together. value, footprint, symbol, fields, pins, dnp, in_bom, on_board, x, y, rot, side and locked can be assigned;
+ * the change goes to the sheet and the board. A new symbol keeps the part's nets by pin number, its value, footprint and fields. Set a field to "" to empty it and delete it to remove it. x to y2 are in mm and absent until the part is on the board.
  * A printed row leaves out what is ordinary: positions, sheet, symbol, units and flags at their usual value.
  */
 interface KelvinPart {
   readonly ref: string; value: string; footprint: string; fields: Record<string, string>; dnp: boolean; in_bom?: boolean; on_board?: boolean;
-  readonly symbol?: string; readonly sheet?: string; readonly units?: number; readonly placed: boolean;
+  symbol?: string; pins?: Record<string, string | null>; readonly sheet?: string; readonly units?: number; readonly placed: boolean;
   x?: number; y?: number; rot?: number; side?: string; locked?: boolean; readonly x1?: number; readonly y1?: number; readonly x2?: number; readonly y2?: number; readonly id?: string;
 }
 interface Polygon { outline: [number, number][]; holes: [number, number][][] }
@@ -481,7 +481,7 @@ declare namespace kelvin {
   /**
    * Trace the nets touching any requested part. Each net appears once with all its endpoints. ref and net accept a glob or a list of globs. Unassigned pins are omitted.
    * Schematic returns symbol pins, board returns footprint pads. Compare documents with drc({parity:true}).
-   * source defaults to "schematic". Omit ref and net for the whole design. A positive max_ends caps each net, puts requested endpoints first when capped and reports how many were omitted in more.
+   * source defaults to "schematic", or to "board" when no schematic is open. Omit ref and net for the whole design. A positive max_ends caps each net, puts requested endpoints first when capped and reports how many were omitted in more.
    * Example: return kelvin.connections({ref: ["U1","J*"], max_ends: 8})
    */
   function connections(options?: {source?: "schematic" | "board"; ref?: string | string[]; net?: string | string[]; max_ends?: number}): {net: string; ends: string[]; more?: number}[];
@@ -509,7 +509,7 @@ declare namespace kelvin {
   /**
    * Runs the whole DRC of the board; slow on a large board. kelvin.drc.local checks a region, much faster.
    * Each violation.at is the marker position in mm. errors_overflowed or warnings_overflowed means the respective count is a lower bound. ignored_rules lists disabled checks.
-   * An MCP do that edits already replies with what got worse or better; call this for totals and earlier errors. Set parity to compare against the open schematic or, if closed, its file. By default parity is skipped and only the first error per track is reported. With refill:true check zone_fill.complete. Footprint pours use existing fills.
+   * An MCP do that edits already replies with what got worse or better; call this for totals and earlier errors. kelvin.drc() compares the open schematic and lists every track error, as the check of an edit does. With options, set parity and all_track_errors yourself. With refill:true check zone_fill.complete. Footprint pours use existing fills.
    * Agent edits refill affected pours before this read. refill:false reads existing fills. refill:true checks a copy with all board pours refilled. Defaults: parity and all_track_errors false, severities ["error", "warning"]. units only sets the units in item texts (default "mm"); at and item coordinates are mm.
    * Example: return kelvin.drc()
    */
@@ -578,6 +578,13 @@ declare namespace kelvin {
   function setup(patch?: KelvinSetupName | readonly KelvinSetupName[] | { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; title_block?: object; board_stackup?: {preset?: string; copper_layers?: number; impedance_controlled?: boolean; copper_mm?: number[]; dielectric_mm?: number[]; items?: object[]}; impedance_targets?: {netclass: string; ohms: number; type?: "single" | "differential"; gap?: number}[]; net_classes?: { replace?: boolean; classes?: object[]; patterns?: "keep" | { pattern: string; netclass: string }[] }; text_variables?: Record<string, string | null> | { replace: true; variables: Record<string, string> } }): KelvinSetupReads & { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; impedance_report?: {planes: string[]; targets: {netclass: string; profile: string; widths_mm: Record<string, number>; gap_mm?: number; kept_own_width_mm?: number}[]; warnings: string[]}; title_block?: Record<string, string>; board_stackup?: { copper_layers: number; impedance_controlled: boolean; items: object[] }; net_classes?: { classes: object[]; patterns: { pattern: string; netclass: string }[] }; text_variables?: Record<string, string> };
 
   /**
+   * Keeps two groups of nets apart: adds a design rule for each spacing to the project's rules file, so that every later check and the router hold it, then measures the smallest gap that the board has now.
+   * between takes two nets, or two lists of nets; * matches any text. creepage: true measures along the board surface, around slots. Calling it again with the same name replaces that rule. With a gap too small the reply lists the parts to move and the nets to reroute. smallest_mm compares copper on one layer.
+   * Example: return kelvin.spacing([{name: "HV+ to HV-", between: ["HV+", "HV-"], mm: 3.2}, {name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}])
+   */
+  function spacing(rules: { name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean }[]): { rules: { name: string; mm: number; ok: boolean; violations: number; smallest_mm?: number; between?: string; at?: [number, number] }[]; parts_too_close?: string[]; next?: string };
+
+  /**
    * The design review: a rubric of what was checked, what was not and what does not apply, then findings with stable ids, evidence and a fix sentence.
    * Pass next_from as from for the next page. Omit limit for a short page or request 1 to 64 findings to filter in a script. left_undone counts the rest. A finding draws with render {finding: id}.
    * Defaults: every check, the whole board, from 0, a short page. box and at_mm are in mm.
@@ -587,14 +594,12 @@ declare namespace kelvin {
 
   namespace lib {
     /**
-     * Create a library symbol and linked footprint together in registered project libraries. Existing names are refused. Supply one pin per pad or separate numbered pads. Pin types include passive, input, output, power_in and power_out. Front SMD unless drill_mm is set. Pad defaults can be overridden per pin. Shape defaults to rect for SMD and circle or oval for drilled pads. Fab outline and courtyard follow pad bounds. Compare to the mechanical drawing.
-     * Instead of pad coordinates, use package in mm (connector, dip, chip, soic, sot, qfp, qfn, bga). Sizes accept an optional _mm suffix. Use type or kind once. Connector counts across rows. For dual in-line use dip with pins, pitch, row_spacing, body, pad and drill. Pin 1 is top left, last pin top right. Number every pin or supply them in package order, including the exposed pad last. Use pin_type for a list of names. BGA skips missing balls.
-     * register:true checks the pair and writes files immediately. Give library:"Local" for manual pads or package dimensions in libs/Local.kicad_sym and libs/Local.pretty. The two nicknames must match. Omit library for a package in kelvin-parts. Use brief:true for project-relative paths and picture:true for a preview image. A do preview shows the pair without writing unless picture:false.
-     * With manual pads, body_mm [w, h] draws the part body around the origin and courtyard_mm is the courtyard's margin around body and pads (default 0.25). symbol_file and footprint_folder write to those exact project paths.
-     * No project is needed: with path set to a plain folder, register:true and library write <library>.kicad_sym and <library>.pretty there. The reply's drawn line gives the pads, body and courtyard as drawn.
-     * When giving a separate pads list, put all pad geometry there. Use side on pins for the symbol layout. pin_type defaults the electrical type of pins without a type. With existing libraries, brief:true keeps the counts and ids. picture:true shows symbol unit 1 and the linked footprint from the open editors in the same call.
-     * Defaults: reference "U", description "", footprint_library and footprint_name follow library and name, register false.
-     * Example: return kelvin.lib.create({register: true, library: "Local", name: "Contact", reference: "J", pins: [{number: 1, name: "SIG", type: "passive", at_mm: [0, 0], size_mm: [2, 1]}]})
+     * Makes a library symbol and its linked footprint together. register: true writes <library>.kicad_sym and <library>.pretty at once and adds them to the project's tables; with no project it writes them into this folder. An existing name is refused.
+     * Pads: give each pin at_mm and size_mm (drill_mm makes it through-hole), or give package with its dimensions in mm: connector rows, columns, pitch, body, pad, drill; dip pins, pitch, row_spacing, body, pad, drill; soic, sot and qfp pins, pitch, body, span, lead_length, lead_width; qfn the same without body; exposed_pad on soic, qfp and qfn; bga rows, columns, pitch, body, ball, depopulated; chip length, width, terminal. A size takes a number or [minimum, maximum]. pad sets the defaults for all pins; pads lists the pads apart from the pins.
+     * A package numbers its pads from the top left, down and around; a connector across its rows, a BGA by its balls; the exposed pad comes last. Pin types: passive, input, output, bidirectional, tri_state, power_in, power_out, open_collector, open_emitter, no_connect; pin_type sets one for all. ~{NAME} draws a bar. side places a pin on the symbol.
+     * body_mm [w, h] draws the body, courtyard_mm is the margin around body and pads (default 0.25), pin1_mark_mm puts a silkscreen dot. The reply lists the pads, body and courtyard as drawn and compares pins with pads. picture: true shows both.
+     * Defaults: reference "U", footprint_library and footprint_name follow library and name.
+     * Example: return kelvin.lib.create({register: true, library: "Local", name: "Contact", reference: "J", body_mm: [4, 2], pins: [{number: 1, name: "SIG", type: "passive", side: "left", at_mm: [-1, 0], size_mm: [1, 1]}, {number: 2, name: "GND", type: "passive", side: "right", at_mm: [1, 0], size_mm: [1, 1]}]})
      */
     function create(spec: { library?: string; register?: boolean; brief?: boolean; picture?: boolean; body_mm?: [number, number]; courtyard_mm?: number; symbol_file?: string; footprint_folder?: string; pin1_mark_mm?: [number,number]; package?: ({ type: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; kind?: never } | { kind: "connector" | "dip" | "chip" | "soic" | "sot" | "qfp" | "qfn" | "bga"; type?: never }) & { [dimension: string]: unknown }; pin_type?: string; name: string; reference?: string; description?: string; footprint_library?: string; footprint_name?: string; pad?: { size_mm?: [number,number]; drill_mm?: number; shape?: "rect" | "circle" | "oval" | "roundrect" }; pins: (string | { number?: string | number; name?: string; type?: string; side?: "left" | "right" | "top" | "bottom"; unit?: number; group?: string; at_mm?: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string })[]; pads?: { number: string | number; at_mm: [number,number]; size_mm?: [number,number]; drill_mm?: number; shape?: string }[] }): { symbol: string; footprint: string; pins: number; picture?:string; pads?: number; outline?: string; courtyard_mm?: number; package?: string } | {symbol_id: string; footprint_id: string; verification: object; written: string[]; notes: string[]; library?: string; library_created?: boolean; symbol_file?: string; footprint_folder?: string; drawn?: string};
 
@@ -669,8 +674,8 @@ declare namespace kelvin {
   /**
    * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
    * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
-   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu), locked and label, its printed reference: false hides it, {pos: [x, y], size, angle, layer, shown} moves or resizes it, field: "Value" names another field; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
-   * pins rewires a part on the schematic, the board follows and the changed nets are routed: a net name connects the pin, null leaves it unconnected.
+   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu), locked and label, its printed reference: false hides it, {pos: [x, y], size, angle, layer, shown} moves or resizes it, field: "Value" names another field; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle, with its tracks routed again; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
+   * pins rewires a part on the schematic, the board follows and the changed nets are routed; without a schematic it rewires the pads. A net name connects the pin, null leaves it unconnected.
    * Example: return kelvin.patch({J2: {pins: {1: "GND", 2: "+5V"}}})
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
    * Example: return kelvin.patch("R1,R2", {fields: {MPN: "RC0603FR-0710KL"}, dnp: true})
@@ -688,10 +693,27 @@ declare namespace kelvin {
 
   /**
    * The bill of materials: one row per part type, without parts that are not fitted or not in the BOM. Columns are Reference, Value, Footprint, Quantity and Symbol, or any field name. With path the rows are also written there.
-   * Defaults: columns Reference, Value, Footprint, Quantity; group_by value and footprint; dnp false.
+   * Defaults: columns Reference, Value, Footprint, Quantity; group_by value and footprint; dnp false. variant gives the list of one build variant.
    * Example: return kelvin.bom({columns: ["Reference", "Value", "Quantity", "MPN"], path: "bom.csv"})
    */
-  function bom(options?: string[] | { columns?: string[]; group_by?: string[]; dnp?: boolean; path?: string }): Record<string, string | number>[] | { file: string; lines: number; rows: Record<string, string | number>[] };
+  function bom(options?: string[] | { columns?: string[]; group_by?: string[]; dnp?: boolean; variant?: string; path?: string }): Record<string, string | number>[] | { file: string; lines: number; rows: Record<string, string | number>[] };
+
+  /**
+   * Build variants of the schematic: which parts are not fitted and which values differ, per variant. Missing variants are made. Parts are named by reference or pattern; each takes value, footprint, fields, dnp, in_bom, on_board, in_pos. The reply lists what each variant changes from the base design. With no argument it returns the variant names.
+   * Example: return kelvin.variants({Lite: {"M1,Q1": {dnp: true}, R1: {value: "1k5", fields: {MPN: "RC0402FR-071K5L"}}}})
+   * Example: return kelvin.bom({variant: "Lite", columns: ["Reference", "Value", "MPN", "Quantity"], path: "bom-lite.csv"})
+   */
+  function variants(): string[];
+  function variants(changes: Record<string, Record<string, { value?: string; footprint?: string; fields?: Record<string, string>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; in_pos?: boolean }>>): Record<string, Record<string, "not fitted" | Record<string, string | boolean>>>;
+
+  /**
+   * Compare the net of every pin and pad with a wanted list: a CSV file of the project with the columns ref, pin, net, rows [ref, pin, net], or an object. The reply names each pin on another net, each missing pin and each connected pin that the list leaves out.
+   * fix: true puts the wrong pins on their nets, removes the tracks that would short and routes the changed nets again.
+   * fix defaults to false.
+   * Example: return kelvin.wiring("pins.csv", {fix: true})
+   * Example: return kelvin.wiring({"U1.3": "SDA", "C4.1": "+5V"})
+   */
+  function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; fixed?: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; routes?: Record<string, unknown> };
 
   /**
    * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. The text of a .kicad_sym library or of a .kicad_mod footprint in a .pretty folder is checked and written as KiCad writes it, and the reply lists its pins or pads. Boards and schematics are refused.
@@ -841,11 +863,17 @@ declare namespace kelvin {
     function pour(spec: {mode?:"upsert"; thermal?:"auto"|"relief"|"solid"|"none"; bridge?:boolean; net:string; layers:string[]; clearance_mm?:number; min_width_mm?:number; thermal_gap_mm?:number; spoke_width_mm?:number; pad_connection?:"full"|"solid"|"thermal"|"tht_thermal"|"none"}): {net:string; zones:{layer:string;id:string}[]; refilled:number; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; solid_pads?: string[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]};
 
     /**
-     * Rips up the copper of chosen nets, routes them again, puts the pours back unchanged and sets starved pads to a solid connection, in one undo step. Pick the nets with nets (names or globs such as "OUT*"), classes (net class names), box ([x1, y1, x2, y2] in mm: nets with copper there) or all:true. class {name, track_mm, clearance_mm, via_mm, via_drill_mm, nets} sets that net class first, so one call widens power nets and routes them. suspend_zones (default true) takes the net pours out while routing, because the router fails to finish with a pour in place, and puts each back as the same zone with every setting unchanged, then fills them; with false the pours stay and refill (default true) fills them again; fix_thermals (default true) sets only the starved pads to a solid pour connection; max_seconds bounds the router (default 60).
+     * Routes the open connections, with the arguments and the reply of the board.autoroute command. Nets whose names look like high voltage keep the spacing of the project's own rules, and high_voltage in the reply names those that have no rule yet: kelvin.spacing sets one. confirm_hv: [names] keeps IEC 60664 spacing instead.
+     * Example: return kelvin.board.autoroute({nets: ["GND"], retry: true})
+     */
+    function autoroute(options?: { nets?: string[]; scope?: string; retry?: boolean; max_seconds?: number; region_mm?: [number, number, number, number]; layers?: string[]; confirm_hv?: string[]; [option: string]: any }): any;
+
+    /**
+     * Rips up the copper of chosen nets, routes them again, puts the pours back unchanged and sets starved pads to a solid connection, in one undo step. Pick the nets with nets (names or globs such as "OUT*"), classes (net class names), box ([x1, y1, x2, y2] in mm: nets with copper there) or all:true. class {name, track_mm, clearance_mm, via_mm, via_drill_mm, nets} sets that net class first, so one call widens power nets and routes them. Without class each net keeps the track width it has when that is wider than its class; width_mm sets one. suspend_zones (default true) takes the net pours out while routing, because the router fails to finish with a pour in place, and puts each back as the same zone with every setting unchanged, then fills them; with false the pours stay and refill (default true) fills them again; fix_thermals (default true) sets only the starved pads to a solid pour connection; max_seconds bounds the router (default 60).
      * The result is DRC checked: a call that would add an error of any rule or leave more open connections than before is rolled back and says what it would have added (applied: false, new_errors, opens_added). On success: ripped, routed, vias, failed (the connections the router gave up, with kind and why), refilled (nets whose pours went out and came back), solid_pads (pads set to a solid connection).
      * Example: return kelvin.board.reroute({classes: ["Power"]})
      */
-    function reroute(options: { nets?: string[]; classes?: string[]; box?: [number, number, number, number]; all?: boolean; class?: { name: string; track_mm?: number; clearance_mm?: number; via_mm?: number; via_drill_mm?: number; nets?: string[] }; suspend_zones?: boolean; refill?: boolean; fix_thermals?: boolean; max_seconds?: number }): { ripped: number; routed: number; vias: number; failed?: { net: string; from?: string; to?: string; kind: string; why?: string }[]; refilled?: string[]; solid_pads?: string[]; opens_before: number; opens?: number } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; opens_added?: number; hint: string };
+    function reroute(options: { nets?: string[]; classes?: string[]; box?: [number, number, number, number]; all?: boolean; class?: { name: string; track_mm?: number; clearance_mm?: number; via_mm?: number; via_drill_mm?: number; nets?: string[] }; width_mm?: number; suspend_zones?: boolean; refill?: boolean; fix_thermals?: boolean; max_seconds?: number }): { ripped: number; routed: number; vias: number; failed?: { net: string; from?: string; to?: string; kind: string; why?: string }[]; refilled?: string[]; widths_mm?: Record<string, number>; high_voltage?: string; solid_pads?: string[]; opens_before: number; opens?: number } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; opens_added?: number; hint: string };
 
     /**
      * Puts mounting holes at these centres in mm: holes already on the board move there and take the new size, missing ones are added, and others stay and are named in not_in_the_list. size is M2, M2.5, M3, M4, M5 or M6 (default M3); with drill_mm the smallest size that fits is used. The courtyard keeps parts clear of the screw head.
