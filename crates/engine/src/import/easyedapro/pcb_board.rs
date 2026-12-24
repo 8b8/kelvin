@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::io_error::IoError;
 use crate::core::pcb_item::move_footprint;
 use crate::core::pcb_transform::{flip_item, mirror_item, set_footprint_orientation, FlipContext};
 use crate::core::pcb_item::BoardItem;
@@ -20,7 +21,6 @@ use crate::geom::V2;
 use crate::import::common::board::set_layer_name;
 use crate::import::easyeda::common::set_poly_shape;
 use crate::import::easyeda::pcb_parser::connect_drawing_shapes;
-use crate::import::easyeda::IoError;
 use crate::pcb::board::Board;
 use crate::pcb::board_bbox::board_edges_bbox;
 use crate::pcb::footprint::Footprint;
@@ -92,7 +92,7 @@ fn value_string(json: &Value, name: &str, default: &str) -> Result<String, IoErr
 fn string_map(json: &Value) -> Result<BTreeMap<String, String>, IoError> {
     match json {
         Value::Object(map) => map.iter().map(|(name, value)| Ok((name.clone(), string(value)?))).collect(),
-        other => Err(IoError(format!("[json.exception.type_error.302] type must be object, but is {}", super::json::type_name(other)))),
+        other => Err(IoError::new(format!("[json.exception.type_error.302] type must be object, but is {}", super::json::type_name(other)))),
     }
 }
 
@@ -383,7 +383,7 @@ pub fn parse_board(
                     has_data = !mime.is_empty() && !data.is_empty() && mime != "image/svg+xml";
                 }
                 if has_data {
-                    return Err(IoError("EasyEDA Pro reference images are not ported".into()));
+                    return Err(IoError::new("EasyEDA Pro reference images are not ported"));
                 }
             }
             "STRING" => {

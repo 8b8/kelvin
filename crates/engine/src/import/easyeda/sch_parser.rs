@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use crate::io_error::IoError;
 use regex::Regex;
 
 use crate::font::strings::{escape_string, EscapeContext};
@@ -32,7 +33,6 @@ use super::base::{at, baseline_offset, convert, wx_split, ParserBase};
 use super::common::unescape_html;
 use super::svg_picture;
 use crate::import_gfx::gfx_import_utils::{convert_image_to_lib_shapes, Pixels};
-use super::IoError;
 
 const ATTRIBUTES_WHITELIST: [&str; 10] = [
     "Datasheet",

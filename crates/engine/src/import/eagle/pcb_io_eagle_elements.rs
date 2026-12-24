@@ -40,7 +40,7 @@ impl PcbIoEagle {
                 return Err(EagleError::Io(format!(
                     "<package> '{pack_ref}' duplicated in <library> '{}'",
                     lib_name.unwrap_or_default()
-                )));
+                ).into()));
             }
             self.templates.insert(key, footprint);
             self.xpath.pop();
@@ -62,7 +62,7 @@ impl PcbIoEagle {
                 lib_key = format!("{lib_key}_{}", urn.asset_id);
             }
             let Some(template) = self.templates.get(&make_key(&lib_key, &e.package)) else {
-                return Err(EagleError::Io(format!("No '{}' package in library '{}'.", e.package, e.library)));
+                return Err(EagleError::Io(format!("No '{}' package in library '{}'.", e.package, e.library).into()));
             };
             let mut footprint = duplicate_footprint(template);
             for pad in &mut footprint.pads {

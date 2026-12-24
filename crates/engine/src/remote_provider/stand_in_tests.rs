@@ -211,7 +211,7 @@ fn a_local_stand_in_provider_runs_discovery_sign_in_with_pkce_refresh_download_a
     let url = pending.authorization_url();
     assert!(url.starts_with(&format!("{base}/oauth/authorize?response_type=code&client_id=kicad-desktop&redirect_uri=http%3A%2F%2F127.0.0.1%3A")), "{url}");
     browser_approves(url, Some("not-the-state"));
-    assert_eq!(pending.wait_for_tokens(&client, Duration::from_secs(20)).unwrap_err(), "Remote provider sign-in was cancelled or failed.", "a redirect with another state is refused");
+    assert_eq!(pending.wait_for_tokens(&client, Duration::from_secs(20)).unwrap_err().message(), "Remote provider sign-in was cancelled or failed.", "a redirect with another state is refused");
 
     let pending = start_interactive_login(&client, &provider).unwrap().unwrap();
     browser_approves(pending.authorization_url(), None);

@@ -283,11 +283,11 @@ fn described_field(content: &str, name: &str) -> String {
     }
 }
 
-pub(super) fn label_field_name(field: &Field) -> String {
+pub(super) fn label_field_name(field: &Field) -> &str {
     match field.name.as_str() {
-        "Intersheetrefs" => "Sheet References".to_string(),
-        "Netclass" => "Net Class".to_string(),
-        "" => "Field".to_string(),
-        name => name.to_string(),
+        "Intersheetrefs" => "Sheet References",
+        "Netclass" => "Net Class",
+        "" => "Field",
+        name => name,
     }
 }

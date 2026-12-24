@@ -62,7 +62,7 @@ impl FieldDraft {
         let draft = FieldDraft {
             mandatory: field.id.is_mandatory(),
             position,
-            name: TextEdit::new(&field.display_name()),
+            name: TextEdit::new(field.display_name()),
             text: TextEdit::new(&text.text),
             visible: text.visible,
             show_name: field.show_name,

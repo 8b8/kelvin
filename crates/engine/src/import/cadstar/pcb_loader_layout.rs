@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::io_error::IoError;
 use crate::geom::convert_basic_shapes_to_polygon::{transform_arc_to_polygon, transform_oval_to_polygon};
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::shape::ErrorLoc;
@@ -17,7 +18,7 @@ use crate::pcb::text::HAlign;
 use crate::pcb::trigo::{EdaAngle, ANGLE_90};
 use crate::pcb::zone::{HatchStyle, IslandRemovalMode, Zone, ZoneConnection, ZoneFill, ZoneFillMode};
 
-use super::archive::{IoError, Result};
+use super::archive::Result;
 use super::archive_parser::{ShapeType as CadstarShapeType, Units};
 use super::archive_text_fields::parse_text_fields;
 use super::pcb_dimension::{Dimension, DimensionSubtype, DimensionType, LineStyleDim};
@@ -71,10 +72,10 @@ impl CadstarPcbArchiveLoader {
                 continue;
             }
             if !self.group_map.contains_key(&cs_group.id) {
-                return Err(IoError(format!("Unable to find group ID {} in the group definitions.", cs_group.id)));
+                return Err(IoError::new(format!("Unable to find group ID {} in the group definitions.", cs_group.id)));
             }
             let kicad_group = self.group_map[&cs_group.id];
-            let parent = *self.group_map.get(&cs_group.group_id).ok_or_else(|| IoError(format!("map::at: group '{}'", cs_group.group_id)))?;
+            let parent = *self.group_map.get(&cs_group.group_id).ok_or_else(|| IoError::new(format!("map::at: group '{}'", cs_group.group_id)))?;
             let uuid = self.board.groups[kicad_group].uuid;
             for group in &mut self.board.groups {
                 group.members.retain(|member| *member != uuid);
@@ -324,7 +325,7 @@ impl CadstarPcbArchiveLoader {
                 .component_definitions
                 .get(&doc_sym_instance.symdef_id)
                 .cloned()
-                .ok_or_else(|| IoError(format!("Unable to find documentation symbol in the library (Symdef ID: '{}')", doc_sym_instance.symdef_id)))?;
+                .ok_or_else(|| IoError::new(format!("Unable to find documentation symbol in the library (Symdef ID: '{}')", doc_sym_instance.symdef_id)))?;
             let origin = self.get_kicad_point(doc_sym_definition.base.origin.v2());
             let t = Transform {
                 move_vector: self.get_kicad_point(doc_sym_instance.origin.v2()) - origin,

@@ -114,7 +114,7 @@ impl Design<'_> {
             if same_no_case(token, &name) {
                 *token = if field.id == FieldId::Reference {
                     self.symbol_ref(screen, symbol, sheet, true)
-                } else if let Some(value) = field_variant.and_then(|variant| variant.fields.get(&name)) {
+                } else if let Some(value) = field_variant.and_then(|variant| variant.fields.get(name.as_ref())) {
                     value.clone()
                 } else {
                     self.symbol_text(screen, symbol, &field.text.text, sheet, depth + 1)
@@ -199,7 +199,7 @@ impl Design<'_> {
             Some(item) => item
                 .fields
                 .iter()
-                .map(|f| (if f.id.is_mandatory() { f.id.canonical_name().to_uppercase() } else { f.display_name() }, f.text.text.clone()))
+                .map(|f| (if f.id.is_mandatory() { f.id.canonical_name().to_uppercase() } else { f.display_name().into_owned() }, f.text.text.clone()))
                 .collect(),
             None => {
                 let info = &self.sheets[sheet];

@@ -1,8 +1,8 @@
 // Port of KiCad 10.0.8 eeschema/sch_io/altium/altium_parser_sch.cpp and its header.
 
+use crate::io_error::IoError;
 use super::binary_parser::AltiumBinaryParser;
 use super::props_utils::{read_bool, read_int, read_string, Props};
-use super::AltiumError;
 use crate::geom::util::ki_round;
 use crate::geom::vector2d::V2;
 use crate::sch::format::mils_to_iu;
@@ -261,12 +261,12 @@ pub struct AschStorageFile {
 }
 
 impl AschStorageFile {
-    pub fn from_props(props: &Props) -> Result<AschStorageFile, AltiumError> {
+    pub fn from_props(props: &Props) -> Result<AschStorageFile, IoError> {
         let filename = read_string(props, "NAME", "");
         let data_size = read_int(props, "DATA_LEN", 0) as usize;
         let hex_data: Vec<char> = read_string(props, "DATA", "").chars().collect();
         if hex_data.len() != data_size.wrapping_mul(2) {
-            return Err(AltiumError(format!(
+            return Err(IoError::new(format!(
                 "Invalid binary file hex data size. Chars expected: {}, hex string length: {}",
                 (data_size.wrapping_mul(2)) as i32,
                 hex_data.len() as i32
@@ -286,13 +286,13 @@ impl AschStorageFile {
         Ok(AschStorageFile { filename, data })
     }
 
-    pub fn from_reader(reader: &mut AltiumBinaryParser) -> Result<AschStorageFile, AltiumError> {
+    pub fn from_reader(reader: &mut AltiumBinaryParser) -> Result<AschStorageFile, IoError> {
         reader.skip(5);
         let filename = reader.read_wx_string();
         let data_size = reader.read_u32() as usize;
         let data = reader.read_vector(data_size);
         if reader.has_parsing_error() {
-            return Err(AltiumError("Storage stream was not parsed correctly".into()));
+            return Err(IoError::new("Storage stream was not parsed correctly"));
         }
         Ok(AschStorageFile { filename, data })
     }
@@ -305,13 +305,13 @@ pub struct AschAdditionalFile {
 }
 
 impl AschAdditionalFile {
-    pub fn from_reader(reader: &mut AltiumBinaryParser) -> Result<AschAdditionalFile, AltiumError> {
+    pub fn from_reader(reader: &mut AltiumBinaryParser) -> Result<AschAdditionalFile, IoError> {
         reader.skip(5);
         let file_name = reader.read_wx_string();
         let data_size = reader.read_u32() as usize;
         let data = reader.read_vector(data_size);
         if reader.has_parsing_error() {
-            return Err(AltiumError("Additional stream was not parsed correctly".into()));
+            return Err(IoError::new("Additional stream was not parsed correctly"));
         }
         Ok(AschAdditionalFile { file_name, data })
     }

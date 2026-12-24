@@ -1,3 +1,4 @@
+use crate::io_error::IoError;
 use crate::core::FileArg;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -120,12 +121,12 @@ pub fn simulation_input(engine: &Engine) -> Result<LoadedSchematic, CommandError
 }
 
 fn run_simulation_of(loaded: &LoadedSchematic, request: &RunRequest) -> Result<MultiRun, CommandError> {
-    let ngspice = Ngspice::locate_with(request.ngspice.as_deref()).map_err(|error| CommandError::Refused(error.0))?;
+    let ngspice = Ngspice::locate_with(request.ngspice.as_deref()).map_err(|error| CommandError::Refused(error.into()))?;
     let timeout = Some(Duration::from_secs(request.timeout.max(1)));
     let extras = RunExtras { user_defined_signals: user_signal_map(request), measurements: request.measurements.clone(), fourier: request.fourier.clone(), tuners: request.tuners.clone(), cancel: request.cancel.clone(), live: request.live_simulation(), ..RunExtras::default() };
     let multi_run: Vec<MultiRunTuner> =
         request.multi_run.iter().map(|(reference, min, max, step_count)| MultiRunTuner { reference: reference.clone(), min: *min, max: *max, step_count: *step_count }).collect();
-    with_loaded(loaded, |netlist| simulate_multi_run(netlist, &ngspice, &request.command, request.options, &extras, &multi_run, timeout).map_err(|error| error.0)).map_err(CommandError::Refused)
+    with_loaded(loaded, |netlist| simulate_multi_run(netlist, &ngspice, &request.command, request.options, &extras, &multi_run, timeout)).map_err(CommandError::from)
 }
 
 fn signal_request(args: &Args) -> Result<RunRequest, CommandError> {
@@ -191,8 +192,7 @@ pub fn sim_probe(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
         let net = wire.and_then(|id| netlist.graph.subgraph_for_item(id)).map(|sg| convert_to_spice_markup(&unescape_string(&netlist.graph.subgraph_net_name(sg))));
         let signal = net.filter(|net| net != "GND" && net != "0").map(|net| format!("V({net})"));
         Ok(json!({ "kind": "voltage", "signal": signal }))
-    })
-    .map_err(CommandError::Refused)?;
+    })?;
     Ok(found)
 }
 
@@ -200,7 +200,7 @@ pub fn sim_tuner(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let loaded = loaded_schematic(engine)?;
     let reference = args.text("reference");
     with_loaded(&loaded, |netlist| {
-        let tuner = new_multi_run_tuner(netlist, reference).map_err(|error| error.0)?;
+        let tuner = new_multi_run_tuner(netlist, reference)?;
         let mut exporter = SpiceExporter::new(netlist, false);
         exporter.read_schematic_and_libraries();
         let value = exporter
@@ -211,12 +211,12 @@ pub fn sim_tuner(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
             .map_or(tuner.min, |param| SpiceValue::parse(&value::to_spice(&param.value)).to_double());
         Ok(json!({ "reference": reference, "value": value, "min": tuner.min, "max": tuner.max }))
     })
-    .map_err(CommandError::Refused)
+    .map_err(CommandError::from)
 }
 
 pub fn sim_ngspice(_: &Engine, args: &Args) -> Result<Value, CommandError> {
     let found = Ngspice::locate_with(args.opt_text("path"));
-    Ok(json!({ "found": found.is_ok(), "path": found.as_ref().ok().map(|ngspice| ngspice.library().display().to_string()), "problem": found.err().map(|error| error.0) }))
+    Ok(json!({ "found": found.is_ok(), "path": found.as_ref().ok().map(|ngspice| ngspice.library().display().to_string()), "problem": found.err().map(String::from) }))
 }
 
 pub const WORKER_QUERIES: [&str; 3] = ["sim.run", "sim.signals", "sim.trace"];
@@ -509,13 +509,13 @@ pub fn sim_workbook(engine: &Engine, args: &Args) -> Result<Value, CommandError>
     let loaded = loaded_schematic(engine)?;
     let timeout = Some(Duration::from_secs(args.int("timeout").max(1) as u64));
     let run = args.bool("run");
-    let ngspice = if run { Some(Ngspice::locate().map_err(|error| CommandError::Refused(error.0))?) } else { None };
+    let ngspice = if run { Some(Ngspice::locate().map_err(|error| CommandError::Refused(error.into()))?) } else { None };
     with_loaded(&loaded, |netlist| {
         let (mut workbook, message) = match args.opt_text("file") {
             Some(file) => {
-                let contents = std::fs::read_to_string(file).map_err(|error| format!("Failed to read {file}: {error}"))?;
+                let contents = std::fs::read_to_string(file).map_err(|error| IoError::new(format!("Failed to read {file}: {error}")))?;
                 let mut workbook = Workbook::default();
-                workbook.load(&contents).map_err(|error| error.0)?;
+                workbook.load(&contents)?;
                 (workbook, None)
             }
             None => init_workbook(netlist),
@@ -523,7 +523,7 @@ pub fn sim_workbook(engine: &Engine, args: &Args) -> Result<Value, CommandError>
         let mut tabs = Vec::new();
         for index in 0..workbook.tabs.len() {
             let tab_run = match &ngspice {
-                Some(ngspice) => Some(workbook.run_tab(netlist, ngspice, index, &[], &[], &[], timeout).map_err(|error| error.0)?),
+                Some(ngspice) => Some(workbook.run_tab(netlist, ngspice, index, &[], &[], &[], timeout)?),
                 None => None,
             };
             tabs.push(tab_json(&workbook, index, tab_run.as_ref()));
@@ -536,13 +536,13 @@ pub fn sim_workbook(engine: &Engine, args: &Args) -> Result<Value, CommandError>
             "workbook": workbook.save(),
         }))
     })
-    .map_err(CommandError::Text)
+    .map_err(|error| CommandError::Text(error.into()))
 }
 
 fn trace_json(multi: &MultiRun, signal: &str, user_signals: &BTreeMap<i32, String>) -> Result<Value, CommandError> {
     let simulation = multi.last();
     let (vector, trace_type) = vector_name_from_signal_name(signal, simulation.sim_type, &simulation.command, user_signals);
-    let (data, run_labels) = multi.combined(&vector, trace_type).map_err(|error| CommandError::Refused(error.0))?;
+    let (data, run_labels) = multi.combined(&vector, trace_type).map_err(|error| CommandError::Refused(error.into()))?;
     let y_unit = match data.trace_type & trace::Y_AXIS_MASK {
         t if t & trace::AC_PHASE != 0 => "rad",
         t if t & trace::VOLTAGE != 0 => "V",

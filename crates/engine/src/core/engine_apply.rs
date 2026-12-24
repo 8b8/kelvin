@@ -116,7 +116,7 @@ impl Engine {
         }
         if let Err(error) = crate::design_block::apply(&files) {
             self.put_back(pickers);
-            return Err(refuse(error.0));
+            return Err(refuse(error.into()));
         }
         self.disk.renote(files.iter().filter_map(|op| match op {
             crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } => Some(path.as_path()),

@@ -57,7 +57,7 @@ pub(crate) fn refused_columns(engine: &Engine, chosen: &[String]) -> Option<Stri
         })
         .flatten()
         .filter(|field| !field.private)
-        .map(|field| field.display_name())
+        .map(|field| field.display_name().into_owned())
         .collect();
     let mut seen = BTreeSet::new();
     for name in chosen {

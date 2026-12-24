@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_io/cadstar/cadstar_pcb_archive_loader.cpp (loadComponentLibrary, loadLibraryFigures, loadLibraryCoppers, loadLibraryAreas, loadLibraryPads, getKiCadPad, getPadReference, loadComponents, loadComponentAttributes, addAttribute).
 
+use crate::io_error::IoError;
 use crate::core::pcb_item::move_footprint;
 use crate::geom::box2::Box2I;
 use crate::geom::vector2d::V2L;
@@ -22,7 +23,7 @@ use crate::pcb::trigo::{rotate_point, EdaAngle, ANGLE_0, ANGLE_180};
 use crate::pcb::units::mm_to_iu;
 use crate::pcb::zone::Zone;
 
-use super::archive::{IoError, Result, UNDEFINED_VALUE};
+use super::archive::{Result, UNDEFINED_VALUE};
 use super::archive_items::AttributeLocation;
 use super::archive_parser::{Alignment, ShapeType as CadstarShapeType, COMPONENT_NAME_2_ATTRID, COMPONENT_NAME_ATTRID, PART_NAME_ATTRID};
 use super::pcb_loader::CadstarPcbArchiveLoader;
@@ -172,7 +173,7 @@ fn add_user_field(footprint: &mut Footprint, name: &str, value: &str) -> usize {
 fn get_pad_reference(footprint: &Footprint, cadstar_pad_id: i64) -> Result<usize> {
     let index = (cadstar_pad_id - 1) as usize;
     if index >= footprint.pads.len() {
-        return Err(IoError(format!("Unable to find pad index '{cadstar_pad_id}' in footprint '{}'.", footprint.reference())));
+        return Err(IoError::new(format!("Unable to find pad index '{cadstar_pad_id}' in footprint '{}'.", footprint.reference())));
     }
     Ok(index)
 }
@@ -225,7 +226,7 @@ impl CadstarPcbArchiveLoader {
             let mut remaining_layers = layers;
             if !comp_copper.associated_pad_ids.is_empty() && copper_layers.count() > 0 && comp_copper.shape.type_ == CadstarShapeType::Solid {
                 let pad_at = |id: &i64| {
-                    component.component_pads.get(id).cloned().ok_or_else(|| IoError(format!("map::at: pad '{id}'")))
+                    component.component_pads.get(id).cloned().ok_or_else(|| IoError::new(format!("map::at: pad '{id}'")))
                 };
                 let mut anchor_pad = None;
                 for pad_id in &comp_copper.associated_pad_ids {
@@ -510,7 +511,7 @@ impl CadstarPcbArchiveLoader {
                 continue;
             }
             let Some(lib_footprint) = self.library_map.get(&comp.symdef_id) else {
-                return Err(IoError(format!("Unable to find component '{}' in the library (Symdef ID: '{}')", comp.name, comp.symdef_id)));
+                return Err(IoError::new(format!("Unable to find component '{}' in the library (Symdef ID: '{}')", comp.name, comp.symdef_id)));
             };
             let mut footprint = duplicate_footprint(lib_footprint);
             if let Some(part) = self.a.parts.part_definitions.get(&comp.part_id) && part.definition.pins.len() == footprint.pads.len() {
@@ -527,9 +528,9 @@ impl CadstarPcbArchiveLoader {
                 }
             }
             if !comp.pad_exceptions.is_empty() {
-                let fp_lib_entry = self.a.library.component_definitions.get(&comp.symdef_id).cloned().ok_or_else(|| IoError(format!("map::at: symdef '{}'", comp.symdef_id)))?;
+                let fp_lib_entry = self.a.library.component_definitions.get(&comp.symdef_id).cloned().ok_or_else(|| IoError::new(format!("map::at: symdef '{}'", comp.symdef_id)))?;
                 for (pad_id, pad_ex) in &comp.pad_exceptions {
-                    let mut cs_pad = fp_lib_entry.component_pads.get(pad_id).cloned().ok_or_else(|| IoError(format!("map::at: pad '{pad_id}'")))?;
+                    let mut cs_pad = fp_lib_entry.component_pads.get(pad_id).cloned().ok_or_else(|| IoError::new(format!("map::at: pad '{pad_id}'")))?;
                     let moved = cs_pad.position.v2() - fp_lib_entry.base.origin.v2() + self.design_center;
                     cs_pad.position = super::archive_parser::Point::new(moved.x, moved.y);
                     if !pad_ex.pad_code.is_empty() {

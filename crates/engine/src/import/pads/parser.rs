@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use super::common::{bytes_to_text, parse_int};
 use super::parser_decal::{read_finger, read_thermal, set_corner};
 use super::parser_types::*;
@@ -75,14 +76,14 @@ impl Parser {
         Parser::default()
     }
 
-    pub fn parse(&mut self, bytes: &[u8]) -> Result<(), String> {
+    pub fn parse(&mut self, bytes: &[u8]) -> Result<(), IoError> {
         self.text = bytes_to_text(bytes).split('\n').map(str::to_string).collect();
         if self.text.last().is_some_and(String::is_empty) {
             self.text.pop();
         }
         self.next_line = 0;
         self.pushed_line = None;
-        let Some(line) = self.read_line() else { return Err("Empty file".to_string()) };
+        let Some(line) = self.read_line() else { return Err(IoError::new("Empty file")) };
 
         self.is_basic_units = false;
         self.file_header.file_type = PadsFileType::Pcb;

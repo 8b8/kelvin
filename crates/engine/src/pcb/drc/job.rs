@@ -3,6 +3,7 @@
 // pcbnew/drc/drc_cache_generator.cpp, the schematic read of eeschema/eeschema.cpp (readSchematicFromFile) and the
 // messages of common/exceptions.cpp (PARSE_ERROR, FUTURE_FORMAT_ERROR).
 
+use crate::io_error::IoError;
 use crate::pcb::drc::report::note_unread;
 use std::collections::BTreeMap;
 use std::fs;
@@ -316,9 +317,9 @@ pub fn refill_warning(max_iterations: usize) -> String {
     )
 }
 
-pub fn schematic_netlist(schematic: &Path) -> Result<Netlist, String> {
-    let loaded = read_schematic_from_file(schematic).map_err(|error| error.to_string())?;
-    with_loaded(&loaded, |netlist| read_netlist(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr)).map_err(|error| error.0))
+pub fn schematic_netlist(schematic: &Path) -> Result<Netlist, IoError> {
+    let loaded = read_schematic_from_file(schematic)?;
+    with_loaded(&loaded, |netlist| read_netlist(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr)).map_err(|error| IoError::new(error.0)))
 }
 
 fn read_schematic_from_file(file: &Path) -> Result<LoadedSchematic, LoadError> {

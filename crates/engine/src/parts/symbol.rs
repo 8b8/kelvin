@@ -37,7 +37,7 @@ pub fn build(component: &Component, fields: &SymbolFields, notes: &mut Vec<Strin
         let unit = index as i32 + 1;
         let parsed = SchParser::default()
             .parse_symbol(sheet.origin, &component.params, &sheet.shapes)
-            .map_err(|error| PartError::BadResponse { what: format!("the symbol of {}", fields.number), message: error.0 })?;
+            .map_err(|error| PartError::BadResponse { what: format!("the symbol of {}", fields.number), message: error.into() })?;
         for pin in sheet.pins() {
             source_codes.insert((unit, pin.number), pin.code);
         }

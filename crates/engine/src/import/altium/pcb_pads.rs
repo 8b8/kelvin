@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_io/altium/altium_pcb.cpp: the Pads6 and Vias6 streams.
 
+use crate::io_error::IoError;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 use crate::pcb::export::Severity;
@@ -16,7 +17,6 @@ use super::binary_parser::AltiumBinaryParser;
 use super::parser_pcb::*;
 use super::parser_pcb_records::{APad6, AVia6};
 use super::pcb::*;
-use super::AltiumError;
 
 const RECT_CHAMFER_ALL: i32 = 15;
 
@@ -187,7 +187,7 @@ impl AltiumPcb<'_> {
         if self.has_board { Lset::all_cu().and(self.board.enabled_layers) } else { Lset::all_cu() }
     }
 
-    pub(super) fn parse_pads6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_pads6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = APad6::read(reader, &mut self.log)?;
             self.drain_log();
@@ -201,7 +201,7 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("Pads6")
     }
 
-    fn convert_pads6_to_board_item(&mut self, elem: &APad6) -> Result<(), AltiumError> {
+    fn convert_pads6_to_board_item(&mut self, elem: &APad6) -> Result<(), IoError> {
         if !is_pad_on_copper(elem) {
             let layer = self.non_copper_pad_layer(elem, None);
             self.board.drawings.push(Drawing::Shape(helper_parse_pad6_non_copper(elem, layer, self.board.design.max_error)));
@@ -214,7 +214,7 @@ impl AltiumPcb<'_> {
         self.convert_pads6_to_footprint_item_on_copper(self.board.footprints.len() - 1, elem)
     }
 
-    pub(super) fn convert_vias6_to_footprint_item(&mut self, footprint: usize, elem: &AVia6) -> Result<usize, AltiumError> {
+    pub(super) fn convert_vias6_to_footprint_item(&mut self, footprint: usize, elem: &AVia6) -> Result<usize, IoError> {
         let fp_pos = self.board.footprints[footprint].pos;
         let mut pad = Pad::new(fp_pos, self.copper_layer_count());
         pad.number.clear();
@@ -280,7 +280,7 @@ impl AltiumPcb<'_> {
         Ok(pads.len() - 1)
     }
 
-    pub(super) fn convert_pads6_to_footprint_item(&mut self, footprint: usize, elem: &APad6) -> Result<(), AltiumError> {
+    pub(super) fn convert_pads6_to_footprint_item(&mut self, footprint: usize, elem: &APad6) -> Result<(), IoError> {
         if !is_pad_on_copper(elem) {
             let layer = self.non_copper_pad_layer(elem, Some(footprint));
             self.board.footprints[footprint].drawings.push(Drawing::Shape(helper_parse_pad6_non_copper(elem, layer, self.board.design.max_error)));
@@ -289,7 +289,7 @@ impl AltiumPcb<'_> {
         self.convert_pads6_to_footprint_item_on_copper(footprint, elem)
     }
 
-    fn convert_pads6_to_footprint_item_on_copper(&mut self, footprint: usize, elem: &APad6) -> Result<(), AltiumError> {
+    fn convert_pads6_to_footprint_item_on_copper(&mut self, footprint: usize, elem: &APad6) -> Result<(), IoError> {
         let fp_pos = self.board.footprints[footprint].pos;
         let mut pad = Pad::new(fp_pos, self.copper_layer_count());
         pad.number = elem.name.clone();
@@ -392,7 +392,7 @@ impl AltiumPcb<'_> {
         ECO1_USER
     }
 
-    pub(super) fn parse_vias6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_vias6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = AVia6::read(reader)?;
             let component = elem.component as usize;
@@ -409,7 +409,7 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("Vias6")
     }
 
-    pub(super) fn convert_vias6_to_board_item(&mut self, elem: &AVia6) -> Result<(), AltiumError> {
+    pub(super) fn convert_vias6_to_board_item(&mut self, elem: &AVia6) -> Result<(), IoError> {
         let mut via = Via::new();
         via.pos = elem.position;
         via.padstack.drill.size = V2::new(elem.holesize as i32, elem.holesize as i32);

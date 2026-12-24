@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
@@ -23,9 +24,8 @@ use super::nets::PcadNet;
 use super::pad::PcadPad;
 use super::footprint::PcadFootprint;
 use super::xnode::XDoc;
-use super::PcadError;
 
-pub type R<T> = Result<T, PcadError>;
+pub type R<T> = Result<T, IoError>;
 
 const ZONE_BORDER_HATCH_DIST_MM: f64 = 0.5;
 const ZONE_BORDER_HATCH_MINDIST_MM: f64 = 0.1;
@@ -53,7 +53,7 @@ pub struct Callbacks<'a> {
 
 impl Callbacks<'_> {
     fn layer(&self, pcad_layer: i32) -> R<&Layer> {
-        self.layers.get(&i64::from(pcad_layer)).ok_or_else(|| PcadError(format!("Unknown PCad layer {}", pcad_layer as u32)))
+        self.layers.get(&i64::from(pcad_layer)).ok_or_else(|| IoError::new(format!("Unknown PCad layer {}", pcad_layer as u32)))
     }
 
     pub fn kicad_layer(&self, pcad_layer: i32) -> R<PcbLayerId> {

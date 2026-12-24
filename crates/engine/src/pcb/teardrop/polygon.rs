@@ -3,7 +3,6 @@
 // https://github.com/NilujePerchut/kicad_scripts/tree/master/teardrops.
 
 use crate::font::bezier;
-use crate::font::geometry::V2D as BezierPoint;
 use crate::geom::convex_hull::build_convex_hull;
 use crate::geom::eda_angle::{EdaAngle, ANGLE_0};
 use crate::geom::seg::Seg;
@@ -43,8 +42,7 @@ fn std_min(a: f64, b: f64) -> f64 {
 }
 
 fn bezier_poly(start: V2, ctrl1: V2, ctrl2: V2, end: V2, max_error: i32) -> Vec<V2> {
-    let control = [start, ctrl1, ctrl2, end].into_iter().map(BezierPoint::from).collect();
-    bezier::flatten(control, max_error as f64).into_iter().map(|p| V2::new(ki_round(p.x), ki_round(p.y))).collect()
+    bezier::cubic_points([start, ctrl1, ctrl2, end], max_error)
 }
 
 fn compute_corner_tangent_control_point(anchor: V2, corner_center: V2, bias: f64, desired_dir: V2) -> V2 {

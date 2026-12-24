@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::io_error::IoError;
 use crate::geom::box2::Box2I;
 use crate::geom::shape::FlipDirection;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -16,7 +17,6 @@ use crate::import::common::wx_log::WxLog;
 use crate::import::easyeda::common::unescape_html;
 use crate::import::easyeda::sch_parser::scale_size;
 use crate::import::easyeda::svg_picture;
-use crate::import::easyeda::IoError;
 use crate::kiid::Kiid;
 use crate::sch::annotate::set_ref;
 use crate::sch::bitmap_base::read_image;
@@ -55,7 +55,7 @@ fn set_symbol_position(symbol: &mut Symbol, position: V2) {
 }
 
 fn missing_map_key() -> IoError {
-    IoError("invalid map<K, T> key".to_string())
+    IoError::new("invalid map<K, T> key")
 }
 
 impl SchParser {

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::V2;
 use crate::kiid::Kiid;
@@ -140,7 +141,7 @@ impl CadstarPcbArchiveLoader {
         let footprint = &self.board.footprints[fp_index];
         let index = (cadstar_pad_id - 1) as usize;
         if index >= footprint.pads.len() {
-            return Err(super::archive::IoError(format!(
+            return Err(IoError::new(format!(
                 "Unable to find pad index '{cadstar_pad_id}' in footprint '{}'.",
                 footprint.reference()
             )));

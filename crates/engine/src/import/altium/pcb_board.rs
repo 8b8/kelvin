@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::io_error::IoError;
 use crate::import::common::embedded_files::compress_and_encode;
 use crate::import::common::layer_mapping::{valid_remapping_layers, InputLayerDesc};
 use crate::kiid::Kiid;
@@ -28,7 +29,6 @@ use super::pcb::{
 };
 use super::pcb_compound_file::AltiumPcbCompoundFile;
 use super::project_variants::altium_unique_id_to_kiid;
-use super::AltiumError;
 
 const DEFAULT_BOARD_THICKNESS_MM: f64 = 1.6;
 const DEFAULT_EDGE_WIDTH_MM: f64 = 0.05;
@@ -140,7 +140,7 @@ impl AltiumPcb<'_> {
         reader.read_wx_string();
     }
 
-    pub(super) fn parse_extended_primitive_information_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_extended_primitive_information_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = AExtendedPrimitiveInformation::read(reader, &mut self.log)?;
             self.drain_log();
@@ -154,8 +154,8 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("ExtendedPrimitiveInformation")
     }
 
-    pub(super) fn parse_board6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
-        let unexpected = || AltiumError("Board6 stream, unexpected item while parsing stackup".into());
+    pub(super) fn parse_board6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
+        let unexpected = || IoError::new("Board6 stream, unexpected item while parsing stackup");
         let mut elem = ABoard6::read(reader, &mut self.log)?;
         self.drain_log();
         reader.expect_fully_parsed("Board6")?;
@@ -213,7 +213,7 @@ impl AltiumPcb<'_> {
             }
             if klayer == B_CU {
                 if next_id != 0 {
-                    return Err(AltiumError("Board6 stream, unexpected id while parsing last stackup layer".into()));
+                    return Err(IoError::new("Board6 stream, unexpected id while parsing last stackup layer"));
                 }
                 self.layermap.insert(altium_layer_id as u32, B_CU);
                 break;
@@ -447,7 +447,7 @@ impl AltiumPcb<'_> {
         }
     }
 
-    pub(super) fn parse_classes6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_classes6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = AClass6::read(reader)?;
             if elem.kind != class_kind::NET_CLASS {
@@ -473,7 +473,7 @@ impl AltiumPcb<'_> {
         Ok(())
     }
 
-    pub(super) fn parse_components6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_components6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = AComponent6::read(reader, &mut self.log)?;
             self.drain_log();
@@ -571,14 +571,14 @@ impl AltiumPcb<'_> {
         });
     }
 
-    pub(super) fn parse_components_bodies6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_components_bodies6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let mut elem = AComponentBody6::read(reader)?;
             if elem.component == ALTIUM_COMPONENT_NONE {
                 continue;
             }
             if self.components.len() <= elem.component as usize {
-                return Err(AltiumError(format!(
+                return Err(IoError::new(format!(
                     "ComponentsBodies6 stream tries to access component id {} of {} existing components",
                     elem.component,
                     self.components.len()
@@ -637,7 +637,7 @@ impl AltiumPcb<'_> {
         file: &AltiumPcbCompoundFile,
         reader: &mut AltiumBinaryParser,
         root_dir: &[&str],
-    ) -> Result<(), AltiumError> {
+    ) -> Result<(), IoError> {
         if reader.get_remaining_bytes() == 0 {
             return Ok(());
         }
@@ -693,7 +693,7 @@ impl AltiumPcb<'_> {
         self.schematic_net_names.get(&net_name.to_uppercase()).cloned().unwrap_or_else(|| net_name.to_string())
     }
 
-    pub(super) fn parse_nets6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_nets6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         let mut unnamed_net_count = 0;
         while reader.get_remaining_bytes() >= 4 {
             let elem = ANet6::read(reader)?;
@@ -711,7 +711,7 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("Nets6")
     }
 
-    pub(super) fn parse_rules6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_rules6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = ARule6::read(reader)?;
             self.rules.entry(elem.kind).or_default().push(elem);
@@ -761,7 +761,7 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("Rules6")
     }
 
-    pub(super) fn parse_board_regions_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_board_regions_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             ARegion6::read(reader, false, &mut self.log)?;
             self.drain_log();
@@ -769,12 +769,12 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("BoardRegions")
     }
 
-    pub(super) fn parse_wide_strings6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_wide_strings6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         self.unicode_strings = reader.read_wide_string_table();
         reader.expect_fully_parsed("WideStrings6")
     }
 
-    pub(super) fn parse_smart_unions6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_smart_unions6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = ASmartUnion6::read(reader)?;
             if elem.is_tuning && elem.unionindex != 0 {
@@ -784,7 +784,7 @@ impl AltiumPcb<'_> {
         reader.expect_fully_parsed("SmartUnions6")
     }
 
-    pub(super) fn parse_union_names_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_union_names_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         reader.read_u32();
         self.union_names = reader.read_wide_string_table();
         reader.expect_fully_parsed("UnionNames")

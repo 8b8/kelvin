@@ -287,7 +287,7 @@ fn search(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         "groups" => groups(&pane),
         _ => {
             let loaded = loaded_schematic(design, engine.project.as_ref())?;
-            with_loaded(&loaded, |netlist| Ok(symbols(&pane, netlist))).map_err(CommandError::Refused)?
+            with_loaded(&loaded, |netlist| Ok(symbols(&pane, netlist))).map_err(CommandError::from)?
         }
     };
     Ok(json!({ "columns": columns, "rows": rows }))

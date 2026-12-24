@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 qa/tests/spice/test_ngspice_helpers.cpp.
 
+use crate::io_error::IoError;
 use super::circuit_model::{command_to_sim_type, parse_dc_command, parse_noise_command, parse_pz_command, vector_to_signal};
 use super::{SimType, trace};
 
@@ -238,8 +239,8 @@ fn a_multi_run_runs_each_step_and_combines_the_runs() {
     let ngspice = Ngspice::locate().unwrap();
     let timeout = Some(Duration::from_secs(120));
     with_netlist(&dir.join("legacy_sallen_key.kicad_sch"), |netlist| {
-        assert_eq!(new_multi_run_tuner(netlist, "R9").unwrap_err().0, "R9 not found");
-        assert!(new_multi_run_tuner(netlist, "U1").unwrap_err().0.starts_with("U1 has simulation model of type"));
+        assert_eq!(new_multi_run_tuner(netlist, "R9").unwrap_err().message(), "R9 not found");
+        assert!(new_multi_run_tuner(netlist, "U1").unwrap_err().message().starts_with("U1 has simulation model of type"));
         let r1 = new_multi_run_tuner(netlist, "R1").unwrap();
         assert_eq!(r1, tuner("R1", 500.0, 2000.0, 5));
 
@@ -510,7 +511,7 @@ fn a_run_shows_the_vectors_that_exist_while_it_goes_and_a_stop_ends_it() {
     let netlist = ".title live\nV1 in 0 pulse(0 1 0 1n 1n 1u 2u)\nR1 in out 1k\nC1 out 0 1n\n.tran 1n 5m\n.end\n";
     let session = Session { netlist: netlist.to_string(), timeout: Some(Duration::from_secs(120)), live, ..Session::default() };
     let outcome = ngspice.run_with(&session, Some(&stop));
-    assert_eq!(outcome.err().map(|error| error.0), Some(CANCELLED.to_string()), "the stop ends the run");
+    assert_eq!(outcome.err(), Some(IoError::new(CANCELLED)), "the stop ends the run");
     let seen = lengths.lock().unwrap().clone();
     let filled: Vec<usize> = seen.iter().copied().filter(|length| *length > 0).collect();
     assert!(filled.len() >= 3, "the plot shows points before the run ends: {seen:?}");

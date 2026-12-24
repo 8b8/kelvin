@@ -23,7 +23,7 @@ pub fn run(job: &Job) -> Option<JobOutcome> {
 fn export_bom(job: &ExportSchBom, reporter: &mut Reporter) -> i32 {
     let outcome = netlist::with_variant_netlist(Path::new(&job.filename), &job.variant_names, |netlist| Ok(build_bom(job, netlist, reporter)));
     outcome.unwrap_or_else(|error| {
-        if error.starts_with("Kelvin ") {
+        if error.message().starts_with("Kelvin ") {
             reporter.report(format!("{error}\n"), Severity::Error);
         }
         reporter.report("Failed to load schematic\n", Severity::Error);
@@ -126,7 +126,7 @@ fn build_bom(job: &ExportSchBom, netlist: &Netlist, reporter: &mut Reporter) -> 
     for symbol in model.symbols() {
         for field in &symbol.fields {
             if !field.id.is_mandatory() && !field.private {
-                user_field_names.insert(field.display_name());
+                user_field_names.insert(field.display_name().into_owned());
             }
         }
     }

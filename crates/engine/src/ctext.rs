@@ -8,6 +8,16 @@ pub(crate) fn is_c_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
+pub(crate) fn trim_c_space(mut text: &[u8]) -> &[u8] {
+    while let [first, rest @ ..] = text && is_c_space(*first) {
+        text = rest;
+    }
+    while let [rest @ .., last] = text && is_c_space(*last) {
+        text = rest;
+    }
+    text
+}
+
 pub(crate) fn is_dsn_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\n' | b'\r' | b'\t' | 0)
 }

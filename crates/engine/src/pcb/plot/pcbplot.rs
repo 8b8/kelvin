@@ -19,14 +19,10 @@ pub fn copper_layer_to_ordinal(layer: PcbLayerId) -> i32 {
 }
 
 pub fn gerber_protel_extension(layer: PcbLayerId) -> String {
-    if layer.is_copper() {
-        return match layer {
-            F_CU => "gtl".to_string(),
-            B_CU => "gbl".to_string(),
-            _ => format!("g{}", copper_layer_to_ordinal(layer)),
-        };
-    }
-    match layer {
+    let extension = match layer {
+        F_CU => "gtl",
+        B_CU => "gbl",
+        _ if layer.is_copper() => return format!("g{}", copper_layer_to_ordinal(layer)),
         B_ADHES => "gba",
         F_ADHES => "gta",
         B_PASTE => "gbp",
@@ -37,31 +33,31 @@ pub fn gerber_protel_extension(layer: PcbLayerId) -> String {
         F_MASK => "gts",
         EDGE_CUTS => "gm1",
         _ => "gbr",
-    }
-    .to_string()
+    };
+    extension.to_owned()
 }
 
 pub fn gerber_file_function_attribute(board: &Board, layer: PcbLayerId) -> String {
     let attrib = match layer {
-        F_ADHES => "Glue,Top".to_string(),
-        B_ADHES => "Glue,Bot".to_string(),
-        F_SILKS => "Legend,Top".to_string(),
-        B_SILKS => "Legend,Bot".to_string(),
-        F_MASK => "Soldermask,Top".to_string(),
-        B_MASK => "Soldermask,Bot".to_string(),
-        F_PASTE => "Paste,Top".to_string(),
-        B_PASTE => "Paste,Bot".to_string(),
-        EDGE_CUTS => "Profile,NP".to_string(),
-        DWGS_USER => "OtherDrawing,Comment".to_string(),
-        CMTS_USER => "Other,Comment".to_string(),
-        ECO1_USER => "Other,ECO1".to_string(),
-        ECO2_USER => "Other,ECO2".to_string(),
-        B_FAB => "AssemblyDrawing,Bot".to_string(),
-        F_FAB => "AssemblyDrawing,Top".to_string(),
-        B_CU => format!("Copper,L{},Bot", board.copper_layer_count),
-        F_CU => "Copper,L1,Top".to_string(),
-        _ if layer.is_copper() => format!("Copper,L{},Inr", (layer.0 - B_CU.0) / 2 + 1),
-        _ => "Other,User".to_string(),
+        F_ADHES => "Glue,Top",
+        B_ADHES => "Glue,Bot",
+        F_SILKS => "Legend,Top",
+        B_SILKS => "Legend,Bot",
+        F_MASK => "Soldermask,Top",
+        B_MASK => "Soldermask,Bot",
+        F_PASTE => "Paste,Top",
+        B_PASTE => "Paste,Bot",
+        EDGE_CUTS => "Profile,NP",
+        DWGS_USER => "OtherDrawing,Comment",
+        CMTS_USER => "Other,Comment",
+        ECO1_USER => "Other,ECO1",
+        ECO2_USER => "Other,ECO2",
+        B_FAB => "AssemblyDrawing,Bot",
+        F_FAB => "AssemblyDrawing,Top",
+        B_CU => return format!("%TF.FileFunction,Copper,L{},Bot*%", board.copper_layer_count),
+        F_CU => "Copper,L1,Top",
+        _ if layer.is_copper() => return format!("%TF.FileFunction,Copper,L{},Inr*%", (layer.0 - B_CU.0) / 2 + 1),
+        _ => "Other,User",
     };
     format!("%TF.FileFunction,{attrib}*%")
 }

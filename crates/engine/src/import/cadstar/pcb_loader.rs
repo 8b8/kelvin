@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::io_error::IoError;
 use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::board_stackup::build_default_stackup_list;
@@ -16,7 +17,7 @@ use crate::pcb::setup::{DielectricPrms, Stackup, StackupItem, StackupItemType};
 use crate::pcb::trigo::EdaAngle;
 use crate::pcb::units::mm_to_iu;
 
-use super::archive::{IoError, Result};
+use super::archive::Result;
 use crate::import::common::layer_mapping::{all_board_tech_mask, all_layers_mask, valid_remapping_layers, InputLayerDesc, LayerMapping};
 
 use super::archive_items::AttributeValue;
@@ -135,7 +136,7 @@ impl CadstarPcbArchiveLoader {
         let max_design_size = i64::from(i32::MAX);
         if design_size_x > max_design_size || design_size_y > max_design_size {
             let mm = |v: i64| v as f64 / 1e6;
-            return Err(IoError(format!(
+            return Err(IoError::new(format!(
                 "The design is too large and cannot be imported into KiCad. \nPlease reduce the maximum design size in CADSTAR by navigating to: \nDesign Tab -> Properties -> Design Options -> Maximum Design Size. \nCurrent Design size: {:.2}, {:.2} millimeters. \nMaximum permitted design size: {:.2}, {:.2} millimeters.\n",
                 mm(design_size_x),
                 mm(design_size_y),
@@ -225,7 +226,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     fn layer(&self, id: &str) -> Result<Layer> {
-        self.a.assignments.layerdefs.layers.get(id).cloned().ok_or_else(|| IoError(format!("map::at: layer '{id}'")))
+        self.a.assignments.layerdefs.layers.get(id).cloned().ok_or_else(|| IoError::new(format!("map::at: layer '{id}'")))
     }
 
     fn init_stackup_item(&self, cadstar_layer: &Layer, item_index: usize, sublayer: usize, stackup: &mut Stackup) -> Option<String> {
@@ -273,7 +274,7 @@ impl CadstarPcbArchiveLoader {
             cadstar_board_stackup.push(current_block);
         }
         self.num_copper_layers = cadstar_board_stackup.len() as i32;
-        let last = cadstar_board_stackup.last_mut().ok_or_else(|| IoError("vector::back: empty layer stack".into()))?;
+        let last = cadstar_board_stackup.last_mut().ok_or_else(|| IoError::new("vector::back: empty layer stack"))?;
         if !last.construction_layers.is_empty() {
             let dropped = std::mem::take(&mut last.construction_layers);
             for layer_id in dropped {
@@ -283,7 +284,7 @@ impl CadstarPcbArchiveLoader {
         }
         if self.num_copper_layers % 2 != 0 {
             let bottom_layer = cadstar_board_stackup.pop().expect("odd count");
-            let mut second_to_last = cadstar_board_stackup.pop().ok_or_else(|| IoError("vector::back: one layer".into()))?;
+            let mut second_to_last = cadstar_board_stackup.pop().ok_or_else(|| IoError::new("vector::back: one layer"))?;
             let mut dummy_layer = LayerBlock::new();
             if let Some(last_construction) = second_to_last.construction_layers.last().cloned() {
                 if second_to_last.construction_layers.len() > 1 {
@@ -383,7 +384,7 @@ impl CadstarPcbArchiveLoader {
             let mut kicad_layer_id = UNDEFINED_LAYER;
             let selection = match cur_layer.type_ {
                 LayerType::AllDoc | LayerType::AllElec | LayerType::AllLayer | LayerType::AssCompCopp | LayerType::NoLayer => {
-                    return Err(IoError(format!("Unexpected layer '{}' in layer stack.", cur_layer.name)));
+                    return Err(IoError::new(format!("Unexpected layer '{}' in layer stack.", cur_layer.name)));
                 }
                 LayerType::JumperLayer | LayerType::Elec | LayerType::Power => {
                     num_elec_layers_processed += 1;

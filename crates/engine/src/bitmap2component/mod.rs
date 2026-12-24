@@ -13,7 +13,7 @@ use crate::kiid::Kiid;
 use crate::libeval::units::format_g;
 use crate::pcb::board::MAJOR_MINOR_VERSION;
 use crate::pcb::export::export_gencad_writer::fmt_double;
-use potrace::{Bitmap, DPoint, Params, Sign, Tag, TracedPath};
+use potrace::{Bitmap, DPoint, Params, Segment, Sign, TracedPath};
 
 const PCB_IU_PER_MM: f64 = 1e6;
 const SCH_IU_PER_MM: f64 = 1e4;
@@ -205,21 +205,13 @@ impl BitmapConvInfo<'_> {
         let paths = self.paths;
         for (index, path) in paths.iter().enumerate() {
             let mut corners: Vec<DPoint> = Vec::new();
-            let count = path.curve.tag.len();
-            let mut startpoint = path.curve.c[count - 1][2];
-            for i in 0..count {
-                let c = &path.curve.c[i];
-                match path.curve.tag[i] {
-                    Tag::Corner => {
-                        corners.push(c[1]);
-                        corners.push(c[2]);
-                        startpoint = c[2];
-                    }
-                    Tag::Curveto => {
-                        bezier_to_polyline(&mut corners, startpoint, c[0], c[1], c[2]);
-                        startpoint = c[2];
-                    }
+            let mut startpoint = path.curve.last().expect("a traced path has segments").end();
+            for segment in &path.curve {
+                match *segment {
+                    Segment::Corner { vertex, end } => corners.extend([vertex, end]),
+                    Segment::Curveto { control1, control2, end } => bezier_to_polyline(&mut corners, startpoint, control1, control2, end),
                 }
+                startpoint = segment.end();
             }
             let target = if main_outline {
                 main_outline = false;

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_io/altium/altium_pcb.cpp: the Dimensions6 stream.
 
+use crate::io_error::IoError;
 use crate::font::{Metrics, TextItem};
 use crate::geom::seg::Seg;
 use crate::geom::V2;
@@ -16,7 +17,6 @@ use crate::pcb::units::ki_round;
 use super::binary_parser::AltiumBinaryParser;
 use super::parser_pcb::{dimension_kind, ADimension6, AltiumUnit};
 use super::pcb::{AltiumPcb, BOLD_FACTOR};
-use super::AltiumError;
 
 const UNITS_FORMAT_NO_SUFFIX: i32 = 0;
 const UNITS_FORMAT_BARE_SUFFIX: i32 = 1;
@@ -61,9 +61,9 @@ impl AltiumPcb<'_> {
         ECO1_USER
     }
 
-    fn helper_parse_dimensions6_linear(&mut self, elem: &ADimension6) -> Result<(), AltiumError> {
+    fn helper_parse_dimensions6_linear(&mut self, elem: &ADimension6) -> Result<(), IoError> {
         if elem.reference_point.len() != 2 {
-            return Err(AltiumError("Incorrect number of reference points for linear dimension object".into()));
+            return Err(IoError::new("Incorrect number of reference points for linear dimension object"));
         }
         let klayer = self.dimension_layer(elem, Severity::Info);
         let reference_point0 = elem.reference_point[0];
@@ -76,7 +76,7 @@ impl AltiumPcb<'_> {
             let segm1 = Seg::new(reference_point0, reference_point0 + direction_normal);
             let segm2 = Seg::new(reference_point1, reference_point1 + direction);
             let Some(intersection) = segm1.intersect(&segm2, true, true) else {
-                return Err(AltiumError("Invalid dimension.  This should never happen.".into()));
+                return Err(IoError::new("Invalid dimension.  This should never happen."));
             };
             height = direction.euclidean_norm();
             let cross = i64::from(direction.x) * i64::from(reference_diff.y) - i64::from(direction.y) * i64::from(reference_diff.x);
@@ -114,9 +114,9 @@ impl AltiumPcb<'_> {
         Ok(())
     }
 
-    fn helper_parse_dimensions6_radial(&mut self, elem: &ADimension6) -> Result<(), AltiumError> {
+    fn helper_parse_dimensions6_radial(&mut self, elem: &ADimension6) -> Result<(), IoError> {
         if elem.reference_point.len() < 2 {
-            return Err(AltiumError("Not enough reference points for radial dimension object".into()));
+            return Err(IoError::new("Not enough reference points for radial dimension object"));
         }
         let klayer = self.dimension_layer(elem, Severity::Info);
         let mut dimension = Dimension::new(DimensionKind::Radial { leader_length: 0 });
@@ -199,7 +199,7 @@ impl AltiumPcb<'_> {
         self.board.drawings.push(Drawing::Dimension(Box::new(dimension)));
     }
 
-    pub(super) fn parse_dimensions6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_dimensions6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = ADimension6::read(reader, &mut self.log)?;
             self.drain_log();

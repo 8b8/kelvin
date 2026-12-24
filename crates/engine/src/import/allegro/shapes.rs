@@ -2,6 +2,7 @@
 // buildGraphicItems, buildShapes, buildRect, buildPolygon, buildPolygonShapes, buildSegmentChain, buildOutline,
 // shapeToPolySet and createBoardShapes, createBoardText.
 
+use crate::io_error::IoError;
 use crate::geom::eda_angle::{EdaAngle as GeomAngle, ANGLE_360, ANGLE_90};
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -465,4 +466,4 @@ impl Builder<'_> {
     }
 }
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, IoError>;

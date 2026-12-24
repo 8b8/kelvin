@@ -2,26 +2,27 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use super::binary_parser::AltiumBinaryParser;
 use super::parser_pcb::{
     altium_layer_from_name, altium_versioned_layer, expect_subrecord_length_at_least, layer, pad_mode, record, text_type,
     AltiumRegionKind, AltiumVertice, ALTIUM_COMPONENT_NONE, ALTIUM_KEEPOUT_ALL, ALTIUM_POLYGON_NONE,
 };
 use super::props_utils::{convert_to_kicad_unit, read_bool, read_double, read_int, read_kicad_unit, read_string};
-use super::{AltiumError, Log};
+use super::Log;
 use crate::geom::util::ki_round;
 use crate::geom::vector2d::V2;
 
-fn check_record(reader: &mut AltiumBinaryParser, expected: i32, message: &str) -> Result<(), AltiumError> {
+fn check_record(reader: &mut AltiumBinaryParser, expected: i32, message: &str) -> Result<(), IoError> {
     if i32::from(reader.read_u8()) != expected {
-        return Err(AltiumError(message.to_string()));
+        return Err(IoError::new(message.to_string()));
     }
     Ok(())
 }
 
-fn parsed(reader: &AltiumBinaryParser, message: &str) -> Result<(), AltiumError> {
+fn parsed(reader: &AltiumBinaryParser, message: &str) -> Result<(), IoError> {
     if reader.has_parsing_error() {
-        return Err(AltiumError(message.to_string()));
+        return Err(IoError::new(message.to_string()));
     }
     Ok(())
 }
@@ -58,7 +59,7 @@ pub struct AArc6 {
 }
 
 impl AArc6 {
-    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AArc6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AArc6, IoError> {
         check_record(reader, record::ARC, "Arcs6 stream has invalid recordtype")?;
         reader.read_and_set_subrecord_length();
         let layer_v6 = u32::from(reader.read_u8());
@@ -137,7 +138,7 @@ pub struct AComponentBody6 {
 }
 
 impl AComponentBody6 {
-    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AComponentBody6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AComponentBody6, IoError> {
         check_record(reader, record::MODEL, "ComponentsBodies6 stream has invalid recordtype")?;
         reader.read_and_set_subrecord_length();
         reader.skip(7);
@@ -145,7 +146,7 @@ impl AComponentBody6 {
         reader.skip(9);
         let props = reader.read_properties();
         if props.is_empty() {
-            return Err(AltiumError("ComponentsBodies6 stream has no properties".to_string()));
+            return Err(IoError::new("ComponentsBodies6 stream has no properties"));
         }
         let unit = |key: &str| f64::from(read_kicad_unit(&props, key, "0mil"));
         let body = AComponentBody6 {
@@ -219,15 +220,15 @@ pub struct APad6 {
 }
 
 impl APad6 {
-    pub fn read(reader: &mut AltiumBinaryParser, log: &mut Log) -> Result<APad6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser, log: &mut Log) -> Result<APad6, IoError> {
         check_record(reader, record::PAD, "Pads6 stream has invalid recordtype")?;
         let subrecord1 = reader.read_and_set_subrecord_length();
         if subrecord1 == 0 {
-            return Err(AltiumError("Pads6 stream has no subrecord1 data".to_string()));
+            return Err(IoError::new("Pads6 stream has no subrecord1 data"));
         }
         let name = reader.read_wx_string();
         if reader.get_remaining_subrecord_bytes() != 0 {
-            return Err(AltiumError("Pads6 stream has invalid subrecord1 length".to_string()));
+            return Err(IoError::new("Pads6 stream has invalid subrecord1 length"));
         }
         reader.skip_subrecord();
         for _ in 2..=4 {
@@ -266,7 +267,7 @@ impl APad6 {
         let holerotation = if subrecord5 == 110 {
             let unknown = reader.read_kicad_unit() as u32;
             if unknown != 0 {
-                return Err(AltiumError(format!(
+                return Err(IoError::new(format!(
                     "Pads6 stream subrecord5 + 106 has value {}, which is unexpected",
                     unknown as i32
                 )));
@@ -404,7 +405,7 @@ pub struct AVia6 {
 }
 
 impl AVia6 {
-    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AVia6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AVia6, IoError> {
         check_record(reader, record::VIA, "Vias6 stream has invalid recordtype")?;
         let subrecord1 = reader.read_and_set_subrecord_length();
         reader.skip(1);
@@ -504,7 +505,7 @@ pub struct ATrack6 {
 }
 
 impl ATrack6 {
-    pub fn read(reader: &mut AltiumBinaryParser) -> Result<ATrack6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser) -> Result<ATrack6, IoError> {
         check_record(reader, record::TRACK, "Tracks6 stream has invalid recordtype")?;
         reader.read_and_set_subrecord_length();
         let layer_v6 = u32::from(reader.read_u8());
@@ -603,7 +604,7 @@ fn utf16_font_name(data: &[u8; 64]) -> String {
 }
 
 impl AText6 {
-    pub fn read(reader: &mut AltiumBinaryParser, string_table: &BTreeMap<u32, String>) -> Result<AText6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser, string_table: &BTreeMap<u32, String>) -> Result<AText6, IoError> {
         check_record(reader, record::TEXT, "Texts6 stream has invalid recordtype")?;
         let subrecord1 = reader.read_and_set_subrecord_length();
         let layer_v6 = u32::from(reader.read_u8());
@@ -736,7 +737,7 @@ pub struct AFill6 {
 }
 
 impl AFill6 {
-    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AFill6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser) -> Result<AFill6, IoError> {
         check_record(reader, record::FILL, "Fills6 stream has invalid recordtype")?;
         reader.read_and_set_subrecord_length();
         let layer_v6 = u32::from(reader.read_u8());
@@ -796,7 +797,7 @@ pub struct ARegion6 {
 }
 
 impl ARegion6 {
-    pub fn read(reader: &mut AltiumBinaryParser, extended_vertices: bool, log: &mut Log) -> Result<ARegion6, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser, extended_vertices: bool, log: &mut Log) -> Result<ARegion6, IoError> {
         check_record(reader, record::REGION, "Regions6 stream has invalid recordtype")?;
         reader.read_and_set_subrecord_length();
         let layer_v6 = u32::from(reader.read_u8());
@@ -810,7 +811,7 @@ impl ARegion6 {
         reader.skip(2);
         let props = reader.read_properties();
         if props.is_empty() {
-            return Err(AltiumError("Regions6 stream has empty properties".to_string()));
+            return Err(IoError::new("Regions6 stream has empty properties"));
         }
         let layer_v7 = altium_layer_from_name(&read_string(&props, "V7_LAYER", ""), log);
         let pkind = read_int(&props, "KIND", 0);

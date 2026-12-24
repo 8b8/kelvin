@@ -215,7 +215,7 @@ fn rule_area_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         .points_v2("points")
         .iter()
         .map(|point| Ok(V2::new(to_iu("points", i64::from(point.x))?, to_iu("points", i64::from(point.y))?)))
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<_, CommandError>>()?;
     let mut geom = PolygonGeom::default();
     for (index, &point) in points.iter().enumerate() {
         if let Some(&first) = geom.locked.first() {

@@ -521,7 +521,7 @@ impl SchReader {
             symbol.field_by_name(&field.display_name())
         };
         if existing.is_some() && !mandatory {
-            let base_name = field.display_name();
+            let base_name = field.display_name().into_owned();
             for ii in 1..10 {
                 if existing.is_none() {
                     break;

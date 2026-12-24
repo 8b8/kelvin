@@ -413,7 +413,7 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
 }
 
 fn fields_of(item: &ItemRef) -> Option<Vec<(String, String)>> {
-    let schematic = |fields: &[kelvin_engine::sch::field::Field], parent| fields.iter().filter(|f| !f.private).map(|f| (f.canonical_name(parent), f.text.text.clone())).collect();
+    let schematic = |fields: &[kelvin_engine::sch::field::Field], parent| fields.iter().filter(|f| !f.private).map(|f| (f.canonical_name(parent).to_owned(), f.text.text.clone())).collect();
     Some(match item {
         ItemRef::Footprint(footprint) => footprint.fields.iter().map(|f| (f.name(), f.text.base.text.clone())).collect(),
         ItemRef::SchSymbol(symbol) => schematic(&symbol.fields, FieldParent::Symbol),

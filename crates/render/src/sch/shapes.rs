@@ -39,8 +39,7 @@ pub fn shape_view_layers(shape: &Shape, base_layer: i32) -> Vec<i32> {
 }
 
 fn bezier_points(shape: &Shape, max_error: i32) -> Vec<V2> {
-    let control = [shape.start, shape.bezier_c1, shape.bezier_c2, shape.end].map(|p| font::V2D::new(f64::from(p.x), f64::from(p.y))).to_vec();
-    font::bezier::flatten(control, f64::from(max_error)).into_iter().map(|p| V2D::new(p.x, p.y).round()).collect()
+    font::bezier::cubic_points([shape.start, shape.bezier_c1, shape.bezier_c2, shape.end], max_error)
 }
 
 fn rect_corners(shape: &Shape) -> [V2; 4] {

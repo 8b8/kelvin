@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use crate::import::common::layer_mapping::LayerMapping;
 use crate::geom::shape_arc::ShapeArc as GeomArc;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -26,7 +27,7 @@ use super::binary_parser::{format_path, AltiumBinaryParser};
 use super::parser_pcb::*;
 use super::parser_pcb_records::{AFill6, AArc6, ARegion6, ATrack6, AVia6};
 use super::pcb_compound_file::AltiumPcbCompoundFile;
-use super::{AltiumError, Log};
+use super::Log;
 
 pub const BOLD_FACTOR: f64 = 1.75;
 pub const ALTIUM_TOP_PADSTACK_IDX: usize = 0;
@@ -389,9 +390,9 @@ impl<'a> AltiumPcb<'a> {
         if klayer == UNDEFINED_LAYER { Vec::new() } else { vec![klayer] }
     }
 
-    pub(super) fn helper_get_footprint(&self, component: u16) -> Result<usize, AltiumError> {
+    pub(super) fn helper_get_footprint(&self, component: u16) -> Result<usize, IoError> {
         if component == ALTIUM_COMPONENT_NONE || self.components.len() <= component as usize {
-            return Err(AltiumError(format!(
+            return Err(IoError::new(format!(
                 "Component creator tries to access component id {} of {} existing components",
                 component,
                 self.components.len()
@@ -400,11 +401,11 @@ impl<'a> AltiumPcb<'a> {
         Ok(self.components[component as usize])
     }
 
-    pub(super) fn get_net_code(&self, id: u16) -> Result<i32, AltiumError> {
+    pub(super) fn get_net_code(&self, id: u16) -> Result<i32, IoError> {
         if id == ALTIUM_NET_UNCONNECTED {
             Ok(0)
         } else if id as usize >= self.altium_to_kicad_netcodes.len() {
-            Err(AltiumError(format!(
+            Err(IoError::new(format!(
                 "Netcode with id {} does not exist. Only {} nets are known",
                 id,
                 self.altium_to_kicad_netcodes.len()
@@ -426,11 +427,10 @@ impl<'a> AltiumPcb<'a> {
         select_altium_polygon_rule(rules).or_else(|| self.get_rule_default(kind))
     }
 
-    pub fn parse(&mut self, file: &mut AltiumPcbCompoundFile, mapping: &BTreeMap<AltiumPcbDir, &str>) -> Result<(), AltiumError> {
+    pub fn parse(&mut self, file: &mut AltiumPcbCompoundFile, mapping: &BTreeMap<AltiumPcbDir, &str>) -> Result<(), IoError> {
         if let Some(board_dir) = mapping.get(&AltiumPcbDir::Board6) && file.file.find_stream(&[board_dir, "Data"])?.is_none() {
-            return Err(AltiumError(
-                "This file does not appear to be in a valid PCB Binary Version 6.0 format. In Altium Designer, make sure to save as \"PCB Binary Files (*.PcbDoc)\"."
-                    .into(),
+            return Err(IoError::new(
+                "This file does not appear to be in a valid PCB Binary Version 6.0 format. In Altium Designer, make sure to save as \"PCB Binary Files (*.PcbDoc)\".",
             ));
         }
         for (is_required, directory) in PARSER_ORDER {

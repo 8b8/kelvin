@@ -56,7 +56,7 @@ fn nets(sheets: &Sheets, aliases: &HashMap<Kiid, Kiid>) -> Result<BTreeMap<Strin
         nets.retain(|_, net| !net.pins.is_empty());
         Ok(nets)
     })
-    .map_err(|message| DiffError::Parse { path: loaded.project_dir.display().to_string(), message })
+    .map_err(|error| DiffError::Parse { path: loaded.project_dir.display().to_string(), message: error.into() })
 }
 
 fn automatic(name: &str) -> bool {

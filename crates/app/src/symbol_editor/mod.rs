@@ -754,7 +754,7 @@ impl State {
             PowerKind::Global => Some("Power symbol"),
             PowerKind::Local => Some("Local power symbol"),
         };
-        editor.fields = symbol.ordered_fields().into_iter().map(|field| FieldRow { name: field.display_name(), text: field.text.text.clone(), visible: field.text.visible }).collect();
+        editor.fields = symbol.ordered_fields().into_iter().map(|field| FieldRow { name: field.display_name().into_owned(), text: field.text.text.clone(), visible: field.text.visible }).collect();
         editor.keywords = symbol.keywords.clone();
         editor.filters = symbol.fp_filters.join(" ");
         let (unit, body_style) = (editor.unit, editor.body_style);

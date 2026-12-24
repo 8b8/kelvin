@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::io_error::IoError;
 use crate::font::strings::{escape_string, EscapeContext};
 use crate::geom::eda_angle::EdaAngle;
 use crate::geom::util::ki_round;
@@ -14,7 +15,7 @@ use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::{LibItem, LibSymbol, Pin, PinShape, PinType};
 use crate::sim::model::{SIM_DEVICE_FIELD, SIM_PARAMS_FIELD};
 
-use super::archive::{wx_log_lines, IoError, Result};
+use super::archive::{wx_log_lines, Result};
 use super::archive_parser::{generate_lib_name, handle_text_overbar, LineStyle as CadstarLineStyle, TextCode, TXT_HEIGHT_RATIO};
 use super::archive_parts::CadstarPinType;
 use super::parts_lib_model::CadstarPartEntry;
@@ -34,11 +35,11 @@ pub struct CadstarSchArchiveLoader {
 }
 
 pub fn load_parts_lib(archive_path: &Path, filename: &Path, footprint_lib_name: &str, log: &mut WxLog) -> Result<Vec<LibSymbol>> {
-    let bytes = std::fs::read(archive_path).map_err(|_| IoError(format!("Unable to open file '{}'", archive_path.display())))?;
+    let bytes = std::fs::read(archive_path).map_err(|_| IoError::new(format!("Unable to open file '{}'", archive_path.display())))?;
     let archive = CadstarSchArchive::parse(&bytes)?;
     wx_log_lines(&archive.context.log, log);
     if !check_file_header(filename) {
-        return Err(IoError("File does not appear to be a CADSTAR parts Library file".to_string()));
+        return Err(IoError::new("File does not appear to be a CADSTAR parts Library file"));
     }
     let (cs_lib, parse_error) = read_file(filename);
     if let Some(report) = parse_error {

@@ -100,7 +100,7 @@ fn symbol_fields_table(engine: &Engine, args: &Args) -> Result<Value, CommandErr
         for symbol in model.symbols() {
             for field in &symbol.fields {
                 if !field.id.is_mandatory() && !field.private {
-                    user_field_names.insert(field.display_name());
+                    user_field_names.insert(field.display_name().into_owned());
                 }
             }
         }
@@ -138,5 +138,5 @@ fn symbol_fields_table(engine: &Engine, args: &Args) -> Result<Value, CommandErr
         }
         Ok(answer)
     })
-    .map_err(CommandError::Refused)
+    .map_err(CommandError::from)
 }

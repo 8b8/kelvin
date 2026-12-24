@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_io/easyeda/pcb_io_easyeda_parser.cpp: the arc, 3D model, text and pad records.
 
 use std::collections::BTreeMap;
+use crate::io_error::IoError;
 use crate::font::strings::{escape_string, EscapeContext};
 use crate::geom::eda_angle::EdaAngle as GeomAngle;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -17,7 +18,6 @@ use crate::pcb::trigo::{EdaAngle, ANGLE_0, ANGLE_180};
 use crate::pcb::units::format_g;
 use super::base::{at, convert, read_number, transform_text_to_baseline, wx_split};
 use super::common::unescape_html;
-use super::IoError;
 use super::pcb_parser::*;
 
 impl PcbParser {

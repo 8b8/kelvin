@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::io_error::IoError;
 use crate::geom::vector2d::V2D;
 use crate::geom::V2;
 use crate::import::easyeda::sch_parser::scale_size;
-use crate::import::easyeda::IoError;
 use crate::import::easyeda::common::unescape_html;
 use crate::kiid::Kiid;
 use crate::sch::common::{Color, EdaText, HAlign, LineStyle, Stroke, VAlign, KICAD_FONT_NAME};
@@ -297,7 +297,7 @@ impl SchParser {
             match kind.as_str() {
                 "PART" => {
                     let id = string_at(line, 1)?;
-                    current_unit = *part_units.get(&id).ok_or_else(|| IoError("invalid map<K, T> key".to_string()))?;
+                    current_unit = *part_units.get(&id).ok_or_else(|| IoError::new("invalid map<K, T> key"))?;
                 }
                 "RECT" => {
                     let start = V2D::new(double(at(line, 2)?)?, double(at(line, 3)?)?);

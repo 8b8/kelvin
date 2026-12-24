@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use crate::font::text::pen_size_for_normal;
 use crate::geom::eda_angle::EdaAngle;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -18,7 +19,7 @@ use crate::sch::label::{set_spin_style, Label, LabelKind};
 use crate::sch::screen::SchItem;
 use crate::sch::transform::label_autoplace_fields;
 
-use super::archive::{IoError, Result, UNDEFINED_VALUE};
+use super::archive::{Result, UNDEFINED_VALUE};
 use super::archive_items::AttributeLocation;
 use super::archive_parser::{handle_text_overbar, Point, Vertex, VertexType};
 use super::sch_load::{ItemRef, PinRef, SchLoad};
@@ -30,7 +31,7 @@ use crate::sch::transform::{spin_mirror_x, spin_mirror_y};
 const SMALL_LABEL_SIZE: i32 = (IU_PER_MM * 0.4 + 0.5) as i32;
 
 fn missing_key() -> IoError {
-    IoError("invalid map<K, T> key".to_string())
+    IoError::new("invalid map<K, T> key")
 }
 
 impl SchLoad<'_> {

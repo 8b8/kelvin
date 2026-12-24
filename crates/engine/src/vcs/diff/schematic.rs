@@ -317,8 +317,7 @@ impl Pairing<'_, '_> {
         if a.text.angle != b.text.angle || a.text.h_align != b.text.h_align {
             props.push(Property::new("orientation", "", ""));
         }
-        let values = |label: &Label| label.fields.iter().map(|field| (field.display_name(), field.text.text.clone())).collect::<Vec<_>>();
-        if values(a) != values(b) {
+        if !a.fields.iter().map(|field| (field.display_name(), &field.text.text)).eq(b.fields.iter().map(|field| (field.display_name(), &field.text.text))) {
             props.push(Property::new("fields", "", ""));
         }
         let motion = (a.text.pos != b.text.pos).then_some(Motion { from: a.text.pos, to: b.text.pos, turn: 0.0, flipped: false });

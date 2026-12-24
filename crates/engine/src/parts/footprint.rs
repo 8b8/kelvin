@@ -56,7 +56,7 @@ pub fn build(component: &Component, naming: &Naming, notes: &mut Vec<String>) ->
     let sheet = &component.footprint;
     let mut footprint = parser
         .parse_footprint(sheet.origin, ANGLE_0, 1, None, component.package_params.clone(), &mut BTreeMap::new(), &sheet.shapes)
-        .map_err(|error| PartError::BadResponse { what: format!("the footprint {}", component.package), message: error.0 })?;
+        .map_err(|error| PartError::BadResponse { what: format!("the footprint {}", component.package), message: error.into() })?;
     let name = file_safe_name(&component.package, naming.number);
     footprint.fpid = LibId { library: LIBRARY_NICKNAME.to_string(), item: name.clone() };
     footprint.models.clear();

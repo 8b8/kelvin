@@ -157,14 +157,14 @@ fn decompose(contours: &[RawContour], orientation: Option<Orientation>) -> Vec<C
                 }
                 Segment::Quad(c, p) => {
                     let end = to_vector(*p);
-                    for point in bezier::flatten(vec![last, to_vector(*c), end], FONT_ERROR_SIZE) {
+                    for point in bezier::quad_poly([last, to_vector(*c), end], FONT_ERROR_SIZE) {
                         add(point);
                     }
                     last = end;
                 }
                 Segment::Cubic(c1, c2, p) => {
                     let end = to_vector(*p);
-                    for point in bezier::flatten(vec![last, to_vector(*c1), to_vector(*c2), end], FONT_ERROR_SIZE) {
+                    for point in bezier::cubic_poly([last, to_vector(*c1), to_vector(*c2), end], FONT_ERROR_SIZE) {
                         add(point);
                     }
                     last = end;

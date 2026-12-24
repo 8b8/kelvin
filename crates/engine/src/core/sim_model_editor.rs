@@ -259,7 +259,7 @@ impl Setup<'_> {
             unit_pin_numbers: self.pin_numbers(),
             lib_pin_numbers: self.pin_numbers(),
         };
-        let model = mgr.create_symbol_model(input, Some(self.resolve), 0, &mut Reporter::default()).map_err(|error| CommandError::Refused(error.0))?;
+        let model = mgr.create_symbol_model(input, Some(self.resolve), 0, &mut Reporter::default()).map_err(|error| CommandError::Refused(error.into()))?;
         let stored = model.model.is_stored_in_value();
         let mut fields = self.symbol_fields.clone();
         model.model.write_fields(&mut fields);
@@ -289,7 +289,7 @@ impl Setup<'_> {
             },
             Ok(made) => (made.name, made.model),
             Err(error) => {
-                reporter.report(&error.0, Severity::Error);
+                reporter.report(error.message(), Severity::Error);
                 (String::new(), SimModel::create_with_pins(Type::None, &pins))
             }
         };
@@ -433,7 +433,7 @@ fn apply_edit(setup: &Setup, mgr: &mut SimLibMgr, session: &mut Session, edit: &
             let (_, mut model) = setup.model(mgr, session, &mut ignore);
             match model.set_param_value_by_name(&text("name"), &text("value"), Notation::Si) {
                 Ok(()) => store(session, &model),
-                Err(error) => notes.push(error.0),
+                Err(error) => notes.push(error.into()),
             }
         }
         "evaluate_params" => {
@@ -504,7 +504,7 @@ fn apply_edit(setup: &Setup, mgr: &mut SimLibMgr, session: &mut Session, edit: &
             let mut reporter = Reporter::default();
             match mgr.create_library_model(&path, &name, &session.fields, Some(setup.resolve), 0, &pins, &mut reporter) {
                 Ok(made) => store(session, &made.model),
-                Err(error) => notes.push(error.0),
+                Err(error) => notes.push(error.into()),
             }
         }
         "set_ibis_pin" | "set_ibis_model" | "set_ibis_diff" | "choose_waveform" => ibis::apply_edit(setup, mgr, session, edit)?,
@@ -554,7 +554,7 @@ fn params_view(model: &SimModel) -> Vec<Value> {
                     if info.category != *category || info.dir == Dir::Out {
                         return None;
                     }
-                    let label = if info.description.is_empty() { info.name.clone() } else { format!("{} ({})", info.description, info.name) };
+                    let label = if info.description.is_empty() { info.name.to_string() } else { format!("{} ({})", info.description, info.name) };
                     let value = model.get_param_override(index).value.clone();
                     Some(json!({
                         "name": info.name,
@@ -700,7 +700,7 @@ fn set_library_model(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let Some(mut symbol) = commit.design().lib(doc).symbol(name).cloned() else {
         return Err(CommandError::argument("symbol", format!("library {library} has no symbol {name}")));
     };
-    store_model_fields(&mut symbol.fields, &session, &original, Field::display_name, mils_to_iu(50.0));
+    store_model_fields(&mut symbol.fields, &session, &original, |field| field.display_name().into_owned(), mils_to_iu(50.0));
     for file in used_embedded_files(&session) {
         symbol.embedded_files.insert(file.name.clone(), file);
     }

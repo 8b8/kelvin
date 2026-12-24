@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::io_error::IoError;
 use regex::Regex;
 
 use crate::geom::V2;
@@ -14,14 +15,14 @@ use super::xml::XmlNode;
 #[derive(Debug, Clone, PartialEq)]
 pub enum EagleError {
     Parser(String),
-    Io(String),
+    Io(IoError),
 }
 
 impl fmt::Display for EagleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             EagleError::Parser(message) => write!(f, "XML parser failed - {message}"),
-            EagleError::Io(message) => f.write_str(message),
+            EagleError::Io(error) => error.fmt(f),
         }
     }
 }
@@ -341,13 +342,13 @@ pub fn opt_urn(node: &XmlNode, name: &str) -> Option<Eurn> {
     optional(node, name).map(Eurn::parse)
 }
 
-pub fn convert_arc_center(start: V2, end: V2, angle: f64) -> std::result::Result<V2, String> {
+pub fn convert_arc_center(start: V2, end: V2, angle: f64) -> std::result::Result<V2, IoError> {
     let dx = f64::from(end.x - start.x);
     let dy = f64::from(end.y - start.y);
     let mid = V2 { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
     let dlen = (dx * dx + dy * dy).sqrt();
     if !dlen.is_normal() || !angle.is_normal() {
-        return Err(format!("Invalid Arc with radius {dlen:.2} and angle {angle:.2}"));
+        return Err(IoError::new(format!("Invalid Arc with radius {dlen:.2} and angle {angle:.2}")));
     }
     let dist = dlen / (2.0 * (angle.to_radians() / 2.0).tan());
     Ok(V2 { x: (f64::from(mid.x) + dist * (dy / dlen)) as i32, y: (f64::from(mid.y) - dist * (dx / dlen)) as i32 })

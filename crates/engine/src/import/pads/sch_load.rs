@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use crate::io_error::IoError;
 use crate::import::common::imported_schematic::imported_schematic;
 use crate::drawing_sheet::{PageInfo, PageSizeType};
 use crate::geom::V2;
@@ -109,7 +110,7 @@ impl Loader<'_> {
     }
 }
 
-pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, log: &mut WxLog) -> Result<LoadedSchematic, String> {
+pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, log: &mut WxLog) -> Result<LoadedSchematic, IoError> {
     let mut root = Screen::new();
     root.root_page = Some("1".to_string());
     let root_uuid = root.uuid;
@@ -118,7 +119,7 @@ pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, 
 
     let mut parser = PadsSchParser::new();
     if !parser.parse(path) {
-        return Err(format!("Failed to parse PADS file: {}", path.display()));
+        return Err(IoError::new(format!("Failed to parse PADS file: {}", path.display())));
     }
     let parser = parser;
     let params = &parser.parameters;

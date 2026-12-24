@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_io/pcad/s_expr_loader.cpp (LoadInputFile), with the parts of common/dsnlexer.cpp
 // (NextTok in KiCad mode, without the bar token) and of wxXmlNode that it uses.
 
-use super::PcadError;
 
 const ACCEL_ASCII_KEYWORD: &[u8] = b"ACCEL_ASCII";
 pub const ROOT_NAME: &str = "www.lura.sk";
@@ -38,6 +37,7 @@ struct Lexer<'a> {
     at_eof: bool,
 }
 
+use crate::io_error::IoError;
 use crate::ctext::is_dsn_space as is_space;
 
 fn is_sep(c: u8) -> bool {
@@ -56,7 +56,7 @@ impl Lexer<'_> {
         true
     }
 
-    fn next_tok(&mut self) -> Result<Tok, PcadError> {
+    fn next_tok(&mut self) -> Result<Tok, IoError> {
         if self.at_eof {
             return Ok(Tok::Eof);
         }
@@ -148,7 +148,7 @@ impl Lexer<'_> {
                         }
                     }
                 }
-                return Err(PcadError("Unterminated delimited string".into()));
+                return Err(IoError::new("Unterminated delimited string"));
             }
             _ => {}
         }
@@ -258,9 +258,9 @@ impl XDoc {
         None
     }
 
-    pub fn load(bytes: &[u8]) -> Result<XDoc, PcadError> {
+    pub fn load(bytes: &[u8]) -> Result<XDoc, IoError> {
         if !bytes.starts_with(ACCEL_ASCII_KEYWORD) {
-            return Err(PcadError("Unknown file type".into()));
+            return Err(IoError::new("Unknown file type"));
         }
         let mut doc = XDoc { nodes: Vec::new(), root: 0 };
         let mut lexer = Lexer { rest: bytes, line: &[], next: 0, text: Vec::new(), at_eof: false };
@@ -269,7 +269,7 @@ impl XDoc {
         loop {
             match lexer.next_tok()? {
                 Tok::Eof => break,
-                Tok::Right => open = doc.parent(open).ok_or_else(|| PcadError("Unexpected right paren".into()))?,
+                Tok::Right => open = doc.parent(open).ok_or_else(|| IoError::new("Unexpected right paren"))?,
                 Tok::Left => {
                     lexer.next_tok()?;
                     let node = doc.add(Some(open), from_cp1251(&lexer.text), None);

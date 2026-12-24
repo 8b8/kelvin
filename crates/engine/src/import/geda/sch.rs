@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::io_error::IoError;
 use crate::geom::V2;
 use crate::geom::shape::FlipDirection;
-use crate::import::easyeda::IoError;
 use crate::kiid::Kiid;
 use crate::sch::common::{Fill, FillType, HAlign, KiidPath, LineStyle, Stroke, VAlign};
 use crate::sch::format::ki_round;
@@ -721,10 +721,10 @@ impl SchIoGeda {
         self.power_counter = 0;
 
         let Some(file) = TextFile::open(file_name) else {
-            return Err(IoError(format!("Cannot open file '{}'.", file_name.display())));
+            return Err(IoError::new(format!("Cannot open file '{}'.", file_name.display())));
         };
         if file.len() == 0 {
-            return Err(IoError(format!("File '{}' is empty.", file_name.display())));
+            return Err(IoError::new(format!("File '{}' is empty.", file_name.display())));
         }
         self.scan_max_y(&file);
         self.max_y += 1000;
@@ -733,7 +733,7 @@ impl SchIoGeda {
         let first_line = file.line(line_idx).to_string();
         line_idx += 1;
         if !self.parse_version_line(&first_line) {
-            return Err(IoError(format!("File '{}' is not a valid gEDA schematic.", file_name.display())));
+            return Err(IoError::new(format!("File '{}' is not a valid gEDA schematic.", file_name.display())));
         }
         while line_idx < file.len() {
             let line = file.line(line_idx).to_string();

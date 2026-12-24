@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::io_error::IoError;
 use crate::pcb::net_settings::NetSettings;
 use crate::pcb::netclass::{NetClass, Param, DEFAULT};
 
@@ -66,7 +67,7 @@ impl<'a> Builder<'a> {
             chain.push(object);
             let next = object.primary_next();
             if !visited.insert(next) {
-                return Err(format!("Detected loop in DB_REF_CHAIN at key {next:#010x} for m_FieldsChain"));
+                return Err(IoError::new(format!("Detected loop in DB_REF_CHAIN at key {next:#010x} for m_FieldsChain")));
             }
             if next == tail || next == 0 {
                 break;
@@ -84,7 +85,7 @@ impl<'a> Builder<'a> {
         let Some(field) = self.net_field(block, net, FIELD_MIN_LINE_WIDTH)? else { return Ok(None) };
         match field_value(field) {
             FieldValue::Word(word) => Ok(Some(word as i32)),
-            FieldValue::Text(_) => Err(format!("FIELD code {FIELD_MIN_LINE_WIDTH:#04x} is not an integer (subtype: {:#04x} )", data_as!(field, Field).sub_type)),
+            FieldValue::Text(_) => Err(IoError::new(format!("FIELD code {FIELD_MIN_LINE_WIDTH:#04x} is not an integer (subtype: {:#04x} )", data_as!(field, Field).sub_type))),
         }
     }
 

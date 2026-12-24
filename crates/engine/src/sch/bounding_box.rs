@@ -139,8 +139,7 @@ pub fn text_bbox(text: &EdaText, shown: &str) -> Box2I {
 }
 
 pub fn bezier_points(shape: &Shape, max_error: i32) -> Vec<V2> {
-    let control = [shape.start, shape.bezier_c1, shape.bezier_c2, shape.end].map(|p| font::V2D::new(f64::from(p.x), f64::from(p.y))).to_vec();
-    font::bezier::flatten(control, f64::from(max_error)).into_iter().map(|p| V2::new(ki_round(p.x), ki_round(p.y))).collect()
+    font::bezier::cubic_points([shape.start, shape.bezier_c1, shape.bezier_c2, shape.end], max_error)
 }
 
 pub fn shape_bbox(shape: &Shape, max_error: i32) -> Box2I {

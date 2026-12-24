@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::io_error::IoError;
 use crate::geom::shape_arc::ShapeArc as GeomArc;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
@@ -64,16 +65,13 @@ pub fn can_read_board(path: &Path) -> bool {
     first_line.windows(6).any(|window| window == b"!PADS-")
 }
 
-pub fn load_board(path: &Path, log: &mut WxLog) -> Result<Board, String> {
+pub fn load_board(path: &Path, log: &mut WxLog) -> Result<Board, IoError> {
     let mut parser = Parser::new();
-    let result = match fs::read(path) {
-        Ok(bytes) => parser.parse(&bytes),
-        Err(error) => Err(error.to_string()),
-    };
+    let result = fs::read(path).map_err(IoError::from).and_then(|bytes| parser.parse(&bytes));
     for (message, severity) in &parser.log {
         log.report(message, *severity);
     }
-    result.map_err(|error| format!("Error parsing PADS file: {error}"))?;
+    result.map_err(|error| IoError::new(format!("Error parsing PADS file: {error}")))?;
 
     let mut io = PcbIoPads {
         board: Board::default(),

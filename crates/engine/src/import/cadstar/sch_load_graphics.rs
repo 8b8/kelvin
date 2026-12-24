@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/sch_io/cadstar/cadstar_sch_archive_loader.cpp (loadFigures, loadTexts,
 // loadDocumentationSymbols, loadShapeVertices, loadFigure, getKiCadSchText, applyTransform).
 
+use crate::io_error::IoError;
 use crate::geom::eda_angle::{EdaAngle, ANGLE_0};
 use crate::geom::trigo::rotate_point_around;
 use crate::geom::util::ki_round;
@@ -12,7 +13,7 @@ use crate::sch::screen::SchItem;
 use crate::sch::shape::{Shape, ShapeKind};
 use crate::sch::text::Text as SchText;
 
-use super::archive::{IoError, Result};
+use super::archive::Result;
 use super::archive_items::{Figure, Text};
 use super::archive_parser::{Vertex, VertexType};
 use super::sch_load::SchLoad;
@@ -99,7 +100,7 @@ impl SchLoad<'_> {
     fn load_shape_vertices(&mut self, vertices: &[Vertex], line_code_id: &str, cadstar_sheet_id: &str, placement: Placement) -> Result<()> {
         let line_width = ki_round(f64::from(self.l.get_line_thickness(line_code_id)) * placement.scaling_factor);
         let line_style = self.l.get_line_style(line_code_id);
-        let mut prev = vertices.first().ok_or_else(|| IoError("invalid vector subscript".to_string()))?;
+        let mut prev = vertices.first().ok_or_else(|| IoError::new("invalid vector subscript"))?;
         for cur in &vertices[1..] {
             let point_transform = |v: V2| apply_transform(self.l.get_kicad_point(v), placement);
             let transformed_start_point = point_transform(prev.end.v2());

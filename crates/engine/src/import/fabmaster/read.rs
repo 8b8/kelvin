@@ -3,11 +3,12 @@
 
 use std::path::Path;
 
+use crate::io_error::IoError;
 use crate::pcb::layer::{PcbLayerId, UNDEFINED_LAYER};
 
 use super::model::{wx, Bytes, Fabmaster, SectionType};
 
-pub type IoResult<T> = Result<T, String>;
+pub type IoResult<T> = Result<T, IoError>;
 
 const IU_PER_MM: f64 = 1e6;
 const IU_PER_MILS: f64 = IU_PER_MM * 0.0254;
@@ -204,7 +205,7 @@ impl Fabmaster {
                 return Ok(i);
             }
         }
-        Err(format!("Could not find column label {name}."))
+        Err(IoError::new(format!("Could not find column label {name}.")))
     }
 
     pub fn get_layer(&self, name: &[u8]) -> PcbLayerId {

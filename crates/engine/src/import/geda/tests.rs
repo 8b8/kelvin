@@ -26,7 +26,7 @@ fn load(relative: &str) -> LoadedGeda {
 }
 
 fn load_with(relative: &str, properties: BTreeMap<String, String>) -> LoadedGeda {
-    load_schematic_file(&data_path(relative), "", properties).unwrap_or_else(|error| panic!("loading {relative}: {}", error.0))
+    load_schematic_file(&data_path(relative), "", properties).unwrap_or_else(|error| panic!("loading {relative}: {}", error))
 }
 
 fn root(loaded: &LoadedGeda) -> &Screen {

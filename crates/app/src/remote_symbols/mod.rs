@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
+use kelvin_engine::io_error::IoError;
 use kelvin_engine::oauth::loopback::TIMEOUT;
 use kelvin_engine::oauth::token_store::{MemorySecretBackend, OauthTokenSet, SecureTokenStore};
 use kelvin_engine::remote_provider::client::RemoteProviderClient;
@@ -34,7 +35,7 @@ pub use kelvin_engine::remote_provider::signin::ACCOUNT;
 
 pub enum Work {
     Refreshed(Result<String, String>),
-    SignedIn(Result<OauthTokenSet, String>),
+    SignedIn(Result<OauthTokenSet, IoError>),
 }
 
 pub struct Finished {
@@ -301,9 +302,9 @@ impl State {
             let client = client();
             let signed_in = (|| {
                 let metadata = client.discover_provider(&provider.metadata_url).map_err(|error| error.message)?;
-                let pending = start_interactive_login(&client, &metadata)?.ok_or_else(|| "This provider does not need a sign-in.".to_owned())?;
+                let pending = start_interactive_login(&client, &metadata)?.ok_or("This provider does not need a sign-in.")?;
                 if !browser(&pending.authorization_url()) {
-                    return Err("Unable to open the system browser for sign-in.".to_owned());
+                    return Err("Unable to open the system browser for sign-in.".into());
                 }
                 pending.wait_for_tokens(&client, TIMEOUT)
             })();
@@ -441,9 +442,10 @@ impl State {
                     entry.last_auth_status = "signed_in".to_owned();
                     ("Signed in.".to_owned(), false)
                 }
-                Err(message) => (message, true),
+                Err(error) => (error.into(), true),
             },
-            Work::Refreshed(Err(message)) | Work::SignedIn(Err(message)) => (message, true),
+            Work::SignedIn(Err(error)) => (error.into(), true),
+            Work::Refreshed(Err(message)) => (message, true),
         };
         dialog.row_notice = Some(notice);
         true

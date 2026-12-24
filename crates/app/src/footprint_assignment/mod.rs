@@ -416,8 +416,8 @@ impl State {
 
     fn fp_associate(&mut self, index: usize, footprint: &str, first: bool) {
         let assign = tool(self);
-        if let Err(message) = assign.model.associate_footprint(&Association::new(index, footprint), first, true) {
-            assign.message = Some(message);
+        if let Err(error) = assign.model.associate_footprint(&Association::new(index, footprint), first, true) {
+            assign.message = Some(error.into());
         }
     }
 

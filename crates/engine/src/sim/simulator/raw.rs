@@ -1,5 +1,5 @@
-use crate::sim::SimError;
 
+use crate::io_error::IoError;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Data {
     Real(Vec<f64>),
@@ -58,14 +58,14 @@ impl<'b> Reader<'b> {
         std::str::from_utf8(&rest[..end]).ok().map(|line| line.trim_end_matches('\r'))
     }
 
-    fn f64(&mut self) -> Result<f64, SimError> {
-        let bytes = self.bytes.get(self.at..self.at + 8).ok_or_else(|| SimError("raw file ends inside its values".to_string()))?;
+    fn f64(&mut self) -> Result<f64, IoError> {
+        let bytes = self.bytes.get(self.at..self.at + 8).ok_or_else(|| IoError::new("raw file ends inside its values"))?;
         self.at += 8;
         Ok(f64::from_le_bytes(bytes.try_into().expect("eight bytes")))
     }
 }
 
-pub fn read_raw(bytes: &[u8]) -> Result<Vec<RawPlot>, SimError> {
+pub fn read_raw(bytes: &[u8]) -> Result<Vec<RawPlot>, IoError> {
     let mut reader = Reader { bytes, at: 0 };
     let mut plots = Vec::new();
     while let Some(first) = reader.line() {
@@ -86,7 +86,7 @@ pub fn read_raw(bytes: &[u8]) -> Result<Vec<RawPlot>, SimError> {
             } else if let Some(value) = text.strip_prefix("Flags:") {
                 complex = value.split_whitespace().any(|flag| flag == "complex");
             } else if let Some(value) = text.strip_prefix("No. Points:") {
-                points = value.trim().parse().map_err(|_| SimError(format!("bad point count in raw file: {value}")))?;
+                points = value.trim().parse().map_err(|_| IoError::new(format!("bad point count in raw file: {value}")))?;
             } else if text == "Variables:" {
                 line = None;
                 while let Some(entry) = reader.line() {

@@ -12,6 +12,7 @@ mod apply_qa_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::io_error::IoError;
 use crate::core::FileArg;
 use crate::core::{Effect, ReadScope};
 use std::path::PathBuf;
@@ -19,7 +20,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::design_block::library::{self, Libraries};
-use crate::design_block::{self as io, DesignBlock, DesignBlockError};
+use crate::design_block::{self as io, DesignBlock};
 use crate::kiid::Kiid;
 use crate::project::LibraryScope;
 use crate::sch::common::LibId;
@@ -228,8 +229,8 @@ fn layout_query(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     pcb::layout(&block)
 }
 
-pub(super) fn refused(error: DesignBlockError) -> CommandError {
-    CommandError::Refused(error.0)
+pub(super) fn refused(error: IoError) -> CommandError {
+    CommandError::Refused(error.into())
 }
 
 pub(super) fn libraries_of(commit: &Commit) -> Libraries {
@@ -534,11 +535,11 @@ fn list_query(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
                 for name in names {
                     match found.load(&library.nickname, &name) {
                         Ok(block) => blocks.push(block_json(&block)),
-                        Err(error) => errors.push(error.0),
+                        Err(error) => errors.push(error.into()),
                     }
                 }
             }
-            Err(error) => errors.push(error.0),
+            Err(error) => errors.push(error.into()),
         }
     }
     Ok(json!({ "blocks": blocks, "errors": errors }))

@@ -496,8 +496,7 @@ pub fn base_poly_arc<P: Plotter + ?Sized>(p: &mut P, center: V2D, start_angle: E
 }
 
 pub fn base_bezier_curve<P: Plotter + ?Sized>(p: &mut P, start: V2, control1: V2, control2: V2, end: V2, tolerance: i32, line_thickness: i32) {
-    let points = [start, control1, control2, end].map(|v| font::V2D::new(f64::from(v.x), f64::from(v.y))).to_vec();
-    let approx: Vec<V2> = font::bezier::flatten(points, f64::from(tolerance)).iter().map(|v| V2::new(ki_round(v.x), ki_round(v.y))).collect();
+    let approx = font::bezier::cubic_points([start, control1, control2, end], tolerance);
     p.set_current_line_width(line_thickness, None);
     p.move_to(start);
     if approx.len() > 2 {

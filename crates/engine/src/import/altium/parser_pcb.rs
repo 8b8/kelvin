@@ -3,11 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::io_error::IoError;
 use super::binary_parser::AltiumBinaryParser;
 use super::props_utils::{
     read_double, read_int, read_kicad_unit, read_kicad_unit_checked, read_string, Props,
 };
-use super::{AltiumError, Log};
+use super::Log;
 use crate::geom::vector2d::V2;
 
 pub const ALTIUM_NET_UNCONNECTED: u16 = u16::MAX;
@@ -489,25 +490,25 @@ fn read_altium_record_from_properties(props: &Props, key: &str, log: &mut Log) -
     }
 }
 
-pub fn expect_subrecord_length_at_least(stream: &str, subrecord: &str, expected: usize, actual: usize) -> Result<(), AltiumError> {
+pub fn expect_subrecord_length_at_least(stream: &str, subrecord: &str, expected: usize, actual: usize) -> Result<(), IoError> {
     if actual < expected {
-        return Err(AltiumError(format!(
+        return Err(IoError::new(format!(
             "{stream} stream {subrecord} has length {actual}, which is unexpected (expected at least {expected})"
         )));
     }
     Ok(())
 }
 
-pub(super) fn no_props(props: &Props, message: &str) -> Result<(), AltiumError> {
+pub(super) fn no_props(props: &Props, message: &str) -> Result<(), IoError> {
     if props.is_empty() {
-        return Err(AltiumError(message.to_string()));
+        return Err(IoError::new(message.to_string()));
     }
     Ok(())
 }
 
-pub(super) fn parsed(reader: &AltiumBinaryParser, message: &str) -> Result<(), AltiumError> {
+pub(super) fn parsed(reader: &AltiumBinaryParser, message: &str) -> Result<(), IoError> {
     if reader.has_parsing_error() {
-        return Err(AltiumError(message.to_string()));
+        return Err(IoError::new(message.to_string()));
     }
     Ok(())
 }
@@ -530,7 +531,7 @@ pub struct AExtendedPrimitiveInformation {
 }
 
 impl AExtendedPrimitiveInformation {
-    pub fn read(reader: &mut AltiumBinaryParser, log: &mut Log) -> Result<AExtendedPrimitiveInformation, AltiumError> {
+    pub fn read(reader: &mut AltiumBinaryParser, log: &mut Log) -> Result<AExtendedPrimitiveInformation, IoError> {
         let props = reader.read_properties();
         no_props(&props, "ExtendedPrimitiveInformation stream has no properties!")?;
         let primitive_index = read_int(&props, "PRIMITIVEINDEX", -1);

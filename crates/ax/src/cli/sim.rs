@@ -493,8 +493,8 @@ fn csv(multi: &MultiRun, signals: &[String]) -> Result<String, String> {
             Ok(data) => {
                 traces.insert(trace_id(&vector, data.trace_type), data);
             }
-            Err(error) if simulation.signals.iter().any(|name| base_name(name).eq_ignore_ascii_case(base_name(signal))) => problems.push(error.0),
-            Err(error) => problems.push(format!("{} {}", error.0, nearest(signal, &simulation.signals))),
+            Err(error) if simulation.signals.iter().any(|name| base_name(name).eq_ignore_ascii_case(base_name(signal))) => problems.push(error.into()),
+            Err(error) => problems.push(format!("{error} {}", nearest(signal, &simulation.signals))),
         }
     }
     if !problems.is_empty() {
@@ -559,7 +559,7 @@ fn multi_run_tuners(netlist: &Netlist, args: &SimArgs) -> Result<Vec<MultiRunTun
     args.multi_run
         .iter()
         .map(|(reference, range)| {
-            let mut tuner = new_multi_run_tuner(netlist, reference).map_err(|error| error.0)?;
+            let mut tuner = new_multi_run_tuner(netlist, reference)?;
             if let Some((min, max, step_count)) = *range {
                 (tuner.min, tuner.max, tuner.step_count) = (min, max, step_count);
             }
@@ -575,7 +575,7 @@ fn run_workbook(netlist: &Netlist, ngspice: &Ngspice, args: &SimArgs, timeout: O
         Some(file) => {
             let mut workbook = Workbook::default();
             let contents = std::fs::read_to_string(file).map_err(|error| format!("Failed to read {file}: {error}"))?;
-            workbook.load(&contents).map_err(|error| error.0)?;
+            workbook.load(&contents)?;
             workbook
         }
         None => {
@@ -602,7 +602,7 @@ fn run_workbook(netlist: &Netlist, ngspice: &Ngspice, args: &SimArgs, timeout: O
     let fourier = engine_fourier(&args.fourier);
     let mut transients = 0;
     for index in 0..workbook.tabs.len() {
-        let run = workbook.run_tab(netlist, ngspice, index, &args.tuners, &multi_run, &fourier, timeout).map_err(|error| error.0)?;
+        let run = workbook.run_tab(netlist, ngspice, index, &args.tuners, &multi_run, &fourier, timeout)?;
         transients += usize::from(run.simulation.sim_type == SimType::Tran);
         solved(&run.simulation, &args.fourier).map_err(|problem| format!("Analysis {}: {problem}", index + 1))?;
         text.push_str(&format!("Analysis {} - {}\n", index + 1, type_to_name(run.simulation.sim_type, true)));
@@ -646,7 +646,7 @@ pub fn run(argv: &[String]) -> Outcome {
     let ngspice = match Ngspice::locate() {
         Ok(ngspice) => ngspice,
         Err(error) => {
-            json::refuse(&mut out, args.json, ERR_UNKNOWN, &error.0);
+            json::refuse(&mut out, args.json, ERR_UNKNOWN, error.message());
             return out;
         }
     };
@@ -658,17 +658,17 @@ pub fn run(argv: &[String]) -> Outcome {
     let (mut misuse, mut incomplete) = (false, false);
     let result = with_netlist(Path::new(&args.input), |netlist| {
         if args.command.is_empty() && args.signals.is_empty() {
-            return run_workbook(netlist, &ngspice, &args, timeout).map(|text| (text, Vec::new()));
+            return Ok((run_workbook(netlist, &ngspice, &args, timeout)?, Vec::new()));
         }
         let Resolved { command, note, readout: inferred } = resolve(netlist, &args).inspect_err(|_| misuse = true)?;
         let extras = RunExtras { tuners: args.tuners.clone(), fourier: engine_fourier(&args.fourier), ..RunExtras::default() };
         let multi_run = multi_run_tuners(netlist, &args)?;
-        let multi = simulate_multi_run(netlist, &ngspice, &command, args.options, &extras, &multi_run, timeout).map_err(|error| error.0)?;
+        let multi = simulate_multi_run(netlist, &ngspice, &command, args.options, &extras, &multi_run, timeout)?;
         for run in &multi.runs {
             solved(run, &args.fourier)?;
         }
         let mut notes: Vec<String> = note.into_iter().collect();
-        match inferred.as_ref().or(args.readout.as_ref()) {
+        let answer = match inferred.as_ref().or(args.readout.as_ref()) {
             Some(readout) if args.json => summary_json(&multi, readout, &command, notes).map(|(text, ok)| {
                 incomplete = !ok;
                 (format!("{text}\n"), Vec::new())
@@ -685,7 +685,8 @@ pub fn run(argv: &[String]) -> Outcome {
                 }
                 (text, notes)
             }),
-        }
+        };
+        Ok(answer?)
     });
     let result = result.map(|(text, warnings): (String, Vec<String>)| {
         for warning in warnings {
@@ -705,7 +706,7 @@ pub fn run(argv: &[String]) -> Outcome {
             out.stdout.push_str(&text);
             out.code = if incomplete { ERR_UNKNOWN } else { EXIT_OK };
         }
-        (Err(error), _) => json::refuse(&mut out, args.json, if misuse { ERR_ARGS } else { ERR_UNKNOWN }, &error),
+        (Err(error), _) => json::refuse(&mut out, args.json, if misuse { ERR_ARGS } else { ERR_UNKNOWN }, error.message()),
     }
     out
 }

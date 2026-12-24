@@ -707,6 +707,12 @@ impl fmt::Display for CommandError {
 
 impl std::error::Error for CommandError {}
 
+impl From<crate::io_error::IoError> for CommandError {
+    fn from(error: crate::io_error::IoError) -> CommandError {
+        CommandError::Refused(error.into())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BatchError {
     pub index: usize,

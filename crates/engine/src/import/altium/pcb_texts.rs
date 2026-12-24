@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::io_error::IoError;
 use crate::font::{Metrics, TextItem};
 use crate::geom::V2;
 use crate::kiid::Kiid;
@@ -20,7 +21,6 @@ use super::parser_pcb::{barcode_type, text_position, text_type};
 use super::parser_pcb_records::AText6;
 use super::parser_utils::altium_pcb_special_strings_to_kicad_strings;
 use super::pcb::AltiumPcb;
-use super::AltiumError;
 
 const KICAD_FONT_NAME: &str = "KiCad Font";
 
@@ -212,7 +212,7 @@ enum FootprintTextTarget {
 }
 
 impl AltiumPcb<'_> {
-    pub(super) fn parse_texts6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), AltiumError> {
+    pub(super) fn parse_texts6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
             let elem = AText6::read(reader, &self.unicode_strings)?;
             if elem.component == super::parser_pcb::ALTIUM_COMPONENT_NONE {

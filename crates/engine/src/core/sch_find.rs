@@ -484,7 +484,7 @@ fn schematic_find(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
             let Some(text) = text else { continue };
             let (item, kind, name) = match &candidate {
                 Candidate::Field { owner, index } => (*owner, "field", Some(fields_of(owner_item(items, *owner))[*index].display_name())),
-                Candidate::Pin { symbol, number } => (*symbol, "pin", Some(number.clone())),
+                Candidate::Pin { symbol, number } => (*symbol, "pin", Some(number.as_str().into())),
                 Candidate::SheetPin { sheet, index } => match owner_item(items, *sheet) {
                     SchItem::Sheet(owner) => (owner.pins[*index].uuid, "sheet_pin", None),
                     _ => unreachable!("a sheet pin candidate names a sheet"),

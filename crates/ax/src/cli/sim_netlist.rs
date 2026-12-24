@@ -756,8 +756,8 @@ fn measure_json(results: &SimResults, analysis: &Analysis, signals: &[Probe], at
 
 fn simulate(netlist: String, timeout: Duration) -> Result<SimResults, String> {
     let unavailable = |cause: String| format!("Simulator unavailable: {}. No simulation ran and nothing was estimated. Set KELVIN_NGSPICE to the ngspice shared library.", cause.trim_end_matches('.'));
-    let ngspice = Ngspice::locate().map_err(|error| unavailable(error.0))?;
-    ngspice.run(&Session { netlist, timeout: Some(timeout), ..Session::default() }).map_err(|error| format!("ngspice: {}", error.0))
+    let ngspice = Ngspice::locate().map_err(|error| unavailable(error.into()))?;
+    ngspice.run(&Session { netlist, timeout: Some(timeout), ..Session::default() }).map_err(|error| format!("ngspice: {error}"))
 }
 
 #[derive(Debug, PartialEq)]

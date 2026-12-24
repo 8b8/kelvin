@@ -24,6 +24,7 @@ pub mod http_lib;
 pub mod i18n;
 pub mod import;
 pub mod import_gfx;
+pub mod io_error;
 pub mod jobs;
 pub mod kicad11;
 pub mod json_schema;

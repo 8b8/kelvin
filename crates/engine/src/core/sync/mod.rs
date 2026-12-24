@@ -139,8 +139,8 @@ fn loaded_schematic(design: &Design, project: Option<&Project>) -> Result<Loaded
 
 fn netlist_text(design: &Design, project: Option<&Project>) -> Result<String, CommandError> {
     let loaded = loaded_schematic(design, project)?;
-    refuse_unread_netlist(&loaded).map_err(CommandError::Refused)?;
-    with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::Refused)
+    refuse_unread_netlist(&loaded).map_err(CommandError::from)?;
+    with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::from)
 }
 
 pub(super) const ITEM_NAME: QueryDef = QueryDef {
