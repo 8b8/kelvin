@@ -1,4 +1,5 @@
 use super::model::{Edge, Near, Problem, Rect, Seat, turn};
+use super::span::{Room, Spanning};
 
 pub(super) const HARD: f64 = 60.0;
 const SOFT: f64 = 5.0;
@@ -10,6 +11,8 @@ const ON_COPPER: f64 = 15.0;
 const FLUSH: f64 = 0.3;
 pub(super) const SEAT_GRID: f64 = 0.5;
 const ROUNDING: f64 = 1e-7;
+const LARGE_NET: usize = 24;
+const TIE: f64 = 1e-6;
 
 pub(super) struct Shape {
     pub rects: Vec<Rect>,
@@ -27,6 +30,7 @@ struct Tree {
     boxes: Vec<Rect>,
     length: f64,
     hits: Vec<(usize, u32)>,
+    spanning: Spanning,
 }
 
 #[derive(Debug, Clone)]
@@ -37,17 +41,18 @@ pub(super) struct State {
     spans: Vec<Rect>,
 }
 
-#[derive(Default)]
-struct Prim {
-    points: Vec<[f64; 2]>,
-    best: Vec<f64>,
-    from: Vec<usize>,
-    done: Vec<bool>,
+struct Loose {
+    at: [f64; 2],
+    reach: f64,
+    from: usize,
+    pad: usize,
 }
 
 #[derive(Default)]
 struct Scratch {
-    prim: Prim,
+    loose: Vec<Loose>,
+    points: Vec<[f64; 2]>,
+    room: Room,
     nets: Vec<usize>,
     seats: Vec<Seat>,
     trees: Vec<Tree>,
@@ -175,51 +180,70 @@ impl<'a> Table<'a> {
         [x + seat.at[0], y + seat.at[1]]
     }
 
-    fn grow(&self, seats: &[Seat], net: usize, prim: &mut Prim, tree: &mut Tree) {
-        let Prim { points, best, from, done } = prim;
+    fn gather(&self, seats: &[Seat], net: usize, points: &mut Vec<[f64; 2]>) {
         points.clear();
         points.extend(self.nets[net].iter().map(|&pad| self.pad(seats, pad)));
+    }
+
+    fn grow(points: &[[f64; 2]], loose: &mut Vec<Loose>, tree: &mut Tree) {
         tree.links.clear();
         tree.boxes.clear();
-        tree.length = 0.0;
-        let count = points.len();
-        if count < 2 {
-            return;
-        }
-        best.clear();
-        best.resize(count, f64::INFINITY);
-        from.clear();
-        from.resize(count, 0);
-        done.clear();
-        done.resize(count, false);
+        tree.spanning.clear();
+        loose.clear();
+        loose.extend(points.iter().enumerate().skip(1).map(|(pad, &at)| Loose { at, reach: f64::INFINITY, from: 0, pad }));
         let mut last = 0;
-        for _ in 1..count {
-            done[last] = true;
-            let (from_point, mut next, mut least) = (points[last], usize::MAX, f64::INFINITY);
-            for at in 0..count {
-                if done[at] {
-                    continue;
+        while !loose.is_empty() {
+            let from_point = points[last];
+            let (mut next, mut least, mut first) = (0, f64::INFINITY, usize::MAX);
+            for (slot, point) in loose.iter_mut().enumerate() {
+                let reach = length([from_point, point.at]);
+                if reach < point.reach {
+                    point.reach = reach;
+                    point.from = last;
                 }
-                let reach = length([from_point, points[at]]);
-                if reach < best[at] {
-                    best[at] = reach;
-                    from[at] = last;
-                }
-                if best[at] < least || next == usize::MAX {
-                    (next, least) = (at, best[at]);
+                if point.reach < least || (point.reach == least && point.pad < first) {
+                    (next, least, first) = (slot, point.reach, point.pad);
                 }
             }
-            let (a, b) = (points[from[next]], points[next]);
+            let taken = loose.swap_remove(next);
+            let (a, b) = (points[taken.from], taken.at);
             tree.links.push([a, b]);
+            tree.spanning.join(taken.from, taken.pad);
             tree.boxes.push(Rect { x1: a[0].min(b[0]), y1: a[1].min(b[1]), x2: a[0].max(b[0]), y2: a[1].max(b[1]) });
-            last = next;
+            last = taken.pad;
         }
         tree.length = tree.links.iter().map(|link| length(*link)).sum();
     }
 
+    fn spanned(&self, net: usize) -> bool {
+        !self.counted(net) && self.nets[net].len() > LARGE_NET
+    }
+
+    fn plant(&self, seats: &[Seat], net: usize, scratch: &mut Scratch, tree: &mut Tree) {
+        self.gather(seats, net, &mut scratch.points);
+        Table::grow(&scratch.points, &mut scratch.loose, tree);
+        if self.spanned(net) {
+            tree.spanning.place(&scratch.points);
+            tree.links.clear();
+            tree.boxes.clear();
+        }
+    }
+
+    fn regrow(&self, seats: &[Seat], net: usize, held: &Tree, scratch: &mut Scratch, tree: &mut Tree) {
+        if !self.spanned(net) {
+            self.plant(seats, net, scratch, tree);
+            return;
+        }
+        self.gather(seats, net, &mut scratch.points);
+        tree.links.clear();
+        tree.boxes.clear();
+        tree.spanning.moved_from(&held.spanning, &scratch.points, &mut scratch.room);
+        tree.length = tree.spanning.length();
+    }
+
     pub fn tree_length(&self, seats: &[Seat], net: usize, work: &mut Work) -> f64 {
         let mut tree = work.scratch.trees.pop().unwrap_or_default();
-        self.grow(seats, net, &mut work.scratch.prim, &mut tree);
+        self.plant(seats, net, &mut work.scratch, &mut tree);
         let total = tree.length;
         work.scratch.trees.push(tree);
         total
@@ -258,7 +282,7 @@ impl<'a> Table<'a> {
         let hulls = seats.iter().enumerate().map(|(index, seat)| self.shape(index, *seat).hull.at(seat.at)).collect();
         let mut trees = vec![Tree::default(); self.nets.len()];
         for (net, tree) in trees.iter_mut().enumerate().filter(|(net, _)| self.problem.weights[*net] > 0.0) {
-            self.grow(&seats, net, &mut work.scratch.prim, tree);
+            self.plant(&seats, net, &mut work.scratch, tree);
         }
         let spans: Vec<Rect> = trees.iter().map(|tree| tree.boxes.iter().copied().fold(NOWHERE, union)).collect();
         for net in 0..trees.len() {
@@ -379,8 +403,7 @@ impl<'a> Table<'a> {
             .sum()
     }
 
-    fn wire_cost(&self, state: &State, net: usize, skip: impl Fn(usize) -> bool) -> f64 {
-        let tree = &state.trees[net];
+    fn wire_cost(&self, tree: &Tree, net: usize, skip: impl Fn(usize) -> bool) -> f64 {
         tree.hits.iter().filter(|(other, _)| !skip(*other)).fold(self.problem.weights[net] * tree.length, |cost, (_, count)| cost + CROSSING * f64::from(*count))
     }
 
@@ -391,7 +414,8 @@ impl<'a> Table<'a> {
         nets.sort_unstable();
         nets.dedup();
         let local = |state: &State| changes.iter().map(|(index, _)| self.seat_cost(state, *index, hard) + self.near_cost(&state.seats, *index)).sum::<f64>();
-        let before = local(state) + nets.iter().enumerate().map(|(at, &net)| self.wire_cost(state, net, |other| nets[..at].contains(&other))).sum::<f64>();
+        let near = local(state);
+        let before = near + nets.iter().enumerate().map(|(at, &net)| self.wire_cost(&state.trees[net], net, |other| nets[..at].contains(&other))).sum::<f64>();
         let mut drawn = None;
         let mut hopeless = |bound: f64, random: &mut Random| bound > ROUNDING && (heat <= 0.0 || bound > -heat * f64::ln(*drawn.get_or_insert_with(|| random.unit())) + ROUNDING);
         let mut old = std::mem::take(&mut work.scratch.seats);
@@ -408,14 +432,17 @@ impl<'a> Table<'a> {
             let mut lengths = 0.0;
             for &net in &nets {
                 let mut tree = work.scratch.trees.pop().unwrap_or_default();
-                self.grow(&state.seats, net, &mut work.scratch.prim, &mut tree);
+                self.regrow(&state.seats, net, &state.trees[net], &mut work.scratch, &mut tree);
                 lengths += self.problem.weights[net] * tree.length;
                 work.scratch.spans.push(state.spans[net]);
                 state.spans[net] = tree.boxes.iter().copied().fold(NOWHERE, union);
                 std::mem::swap(&mut state.trees[net], &mut tree);
                 work.scratch.held.push(tree);
+                rejected = hopeless(after + lengths - before, &mut work.random);
+                if rejected {
+                    break;
+                }
             }
-            rejected = hopeless(after + lengths - before, &mut work.random);
             let mut rest = lengths;
             for (at, &net) in nets.iter().enumerate() {
                 if rejected {
@@ -424,13 +451,16 @@ impl<'a> Table<'a> {
                 let mut hits = std::mem::take(&mut state.trees[net].hits);
                 self.cross(&state.trees, &state.spans, net, &mut hits);
                 state.trees[net].hits = hits;
-                let cost = self.wire_cost(state, net, |other| nets[..at].contains(&other));
+                let cost = self.wire_cost(&state.trees[net], net, |other| nets[..at].contains(&other));
                 wires += cost;
                 rest -= self.problem.weights[net] * state.trees[net].length;
                 rejected = hopeless(after + wires + rest - before, &mut work.random);
             }
         }
         let mut gain = after + wires - before;
+        if !rejected && gain.abs() <= TIE && nets.iter().any(|&net| self.spanned(net)) {
+            gain = after + self.exact(state, &nets, &mut work.scratch) - (near + self.exact_held(&nets, &mut work.scratch));
+        }
         let accepted = !rejected && (gain <= 0.0 || (heat > 0.0 && drawn.unwrap_or_else(|| work.random.unit()) < (-gain / heat).exp()));
         if accepted {
             for (&net, held) in nets.iter().zip(&work.scratch.held) {
@@ -450,6 +480,33 @@ impl<'a> Table<'a> {
         work.scratch.seats = old;
         work.scratch.nets = nets;
         gain
+    }
+
+    fn exact(&self, state: &mut State, nets: &[usize], scratch: &mut Scratch) -> f64 {
+        let mut spare = scratch.trees.pop().unwrap_or_default();
+        let sum = nets.iter().enumerate().map(|(at, &net)| {
+            if self.spanned(net) {
+                self.gather(&state.seats, net, &mut scratch.points);
+                Table::grow(&scratch.points, &mut scratch.loose, &mut spare);
+                state.trees[net].length = spare.length;
+            }
+            self.wire_cost(&state.trees[net], net, |other| nets[..at].contains(&other))
+        }).sum();
+        scratch.trees.push(spare);
+        sum
+    }
+
+    fn exact_held(&self, nets: &[usize], scratch: &mut Scratch) -> f64 {
+        let mut spare = scratch.trees.pop().unwrap_or_default();
+        let sum = nets.iter().zip(&mut scratch.held).enumerate().map(|(at, (&net, held))| {
+            if self.spanned(net) {
+                Table::grow(held.spanning.points(), &mut scratch.loose, &mut spare);
+                held.length = spare.length;
+            }
+            self.wire_cost(held, net, |other| nets[..at].contains(&other))
+        }).sum();
+        scratch.trees.push(spare);
+        sum
     }
 
     fn settle_hits(&self, trees: &mut [Tree], changed: &[usize], net: usize, old: &[(usize, u32)]) {
@@ -473,7 +530,7 @@ impl<'a> Table<'a> {
 
     pub fn total(&self, state: &State, hard: f64) -> f64 {
         let blocks: f64 = (0..self.problem.blocks.len()).filter(|&index| self.problem.blocks[index].movable).map(|index| self.seat_cost(state, index, hard) + self.near_cost(&state.seats, index) / 2.0).sum();
-        blocks + (0..self.nets.len()).map(|net| self.wire_cost(state, net, |other| other < net)).sum::<f64>()
+        blocks + (0..self.nets.len()).map(|net| self.wire_cost(&state.trees[net], net, |other| other < net)).sum::<f64>()
     }
 
     pub fn measure(&self, state: &State) -> (f64, usize) {

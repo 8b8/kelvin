@@ -31,6 +31,7 @@ mod cost;
 mod fit;
 mod model;
 mod solve;
+mod span;
 
 use model::{Block, Copper, Edge, Near, Problem, Rect};
 
