@@ -31,6 +31,13 @@ Brief: `~/kelvin-build/briefs/024-script-files.md`. Box: `kelvin-tok2`.
 
 Sheets rendered and judged: valve root and Misters, inputs root and Input3, stepper root and Extruder.
 
-## Remaining
+## Gates (kelvin-tok2)
 
-Tests and merge-gate checks.
+- `cargo test -p kelvin-engine --lib`: 3019 passed, 161 ignored. `kelvin-ax`: passed. `kelvin-app` `plugin` 22 passed, `attach` 71 passed.
+- `cargo test --profile perf -p kelvin-plugins`: 231 passed; `a_long_drc_stops_at_the_wall_limit` and `a_stepped_run_blocks_nothing_and_can_be_cancelled` time out their own expectation on the fast profile and pass in the dev profile.
+- `comments`, `file-size`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`: 0 problems.
+
+## Not verified
+
+- The approval of a proposal with file writes in an attached Review session (no window on a box).
+- A new symbol library from a script: previews and checked save refuse with `no_check` as for any file no check covers; the MCP accept path was not run.
