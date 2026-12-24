@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use kelvin_engine::core::Engine;
-use kelvin_engine::vcs::diff::{DiffError, DocKind, Side, Version, absent_sides, brief_boards, brief_cross, brief_schematics, diff_boards, diff_schematics, json_report, named_design, resolve_pair};
+use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::vcs::diff::{DiffError, DocKind, Pair, Side, Version, absent_sides, brief_boards, brief_cross, brief_schematics, json_report, named_design, resolve_pair};
 use kelvin_engine::xray::{Power, Schematic, ThermalOptions, analyze, guess_setup_with};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -15,7 +15,8 @@ const XRAY: &str = "kelvin.xray";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DiffArgs {
-    from: String,
+    #[serde(default)]
+    from: Option<String>,
     #[serde(default)]
     to: Option<String>,
     #[serde(default)]
@@ -57,9 +58,74 @@ fn cross(root: &Path, sources: &[String]) -> Result<Option<Value>, DiffError> {
     brief_cross(&side(schematic)?.schematic()?, &side(board)?.board()?).map(Some)
 }
 
+fn in_memory(engine: &Engine, kind: DocKind) -> Result<Option<Side>, DiffError> {
+    let design = engine.design();
+    match kind {
+        DocKind::Board => Ok(design.board.as_ref().map(|(path, _)| Side::from_text(path.clone(), design.render(DocId::Board)))),
+        DocKind::Schematic => {
+            let screens = design.schematic.as_ref().map_or(0, |schematic| schematic.screens.len());
+            if screens == 0 {
+                return Ok(None);
+            }
+            let sheets: Vec<_> = (0..screens).map(DocId::Screen).map(|doc| (design.file(doc).to_path_buf(), design.render(doc))).collect();
+            Side::from_sheets(&design.dir, design.file(DocId::Screen(0)), &sheets).map(Some)
+        }
+    }
+}
+
+fn unsaved(engine: &Engine, detail: bool) -> Result<Value, Failure> {
+    let failed = |error: DiffError| Failure::new("cannot compare", DIFF, error.to_string(), "kelvin.diff(\"HEAD~1\") or kelvin.diff(\"old.kicad_pcb\", \"new.kicad_pcb\") compares other versions");
+    let modified = engine.modified();
+    let mut out = Map::new();
+    for kind in [DocKind::Board, DocKind::Schematic] {
+        if !modified.iter().any(|doc| if kind == DocKind::Board { matches!(doc, DocId::Board) } else { matches!(doc, DocId::Screen(_)) }) {
+            continue;
+        }
+        let Some(after) = in_memory(engine, kind).map_err(failed)? else { continue };
+        if !after.shown.is_file() {
+            out.insert(name_of(kind).into(), json!("new, never saved"));
+            continue;
+        }
+        let mut before = Side::on_disk(after.shown.clone(), Version::File).map_err(failed)?;
+        if kind == DocKind::Board {
+            before = Side::from_text(after.shown.clone(), kelvin_engine::pcb::write_board(&before.board().map_err(failed)?));
+        }
+        out.insert(name_of(kind).into(), report(&Pair { kind, before, after }, detail).map_err(failed)?);
+    }
+    out.insert("compared".into(), json!(if out.is_empty() { "the design equals its saved files" } else { "saved files \u{2192} the design now, unsaved edits included" }));
+    Ok(Value::Object(out))
+}
+
+fn name_of(kind: DocKind) -> &'static str {
+    if kind == DocKind::Board { "board" } else { "schematic" }
+}
+
+fn report(pair: &Pair, detail: bool) -> Result<Value, DiffError> {
+    if detail {
+        let mut report = json_report(&pair.diff()?, &pair.title(), usize::MAX);
+        for name in ["shown", "title"] {
+            report.as_object_mut().expect("a report is an object").remove(name);
+        }
+        return Ok(report);
+    }
+    match pair.kind {
+        DocKind::Board => {
+            let projects = [pair.before.project(), pair.after.project()];
+            let (before, after) = std::thread::scope(|scope| {
+                let before = scope.spawn(|| pair.before.board());
+                let after = pair.after.board();
+                (before.join().expect("reading a board does not panic"), after)
+            });
+            Ok(brief_boards(&before?, &after?, projects.each_ref().map(Option::as_ref)))
+        }
+        DocKind::Schematic => brief_schematics(&pair.before.schematic()?, &pair.after.schematic()?),
+    }
+}
+
 pub(crate) fn diff(engine: &Engine, args: DiffArgs) -> Result<Value, Failure> {
+    let Some(from) = &args.from else { return unsaved(engine, args.detail) };
     let root = outputs::project_dir(engine, DIFF)?;
-    let mut sources = vec![source(engine, &root, &args.from)?];
+    let mut sources = vec![source(engine, &root, from)?];
     if let Some(to) = &args.to {
         sources.push(source(engine, &root, to)?);
     }
@@ -78,38 +144,22 @@ pub(crate) fn diff(engine: &Engine, args: DiffArgs) -> Result<Value, Failure> {
     let kinds: Vec<DocKind> = [(DocKind::Board, ".kicad_pcb"), (DocKind::Schematic, ".kicad_sch")].into_iter().filter(|(_, extension)| wants(extension)).map(|(kind, _)| kind).collect();
     let mut out = Map::new();
     for kind in kinds {
-        let name = if kind == DocKind::Board { "board" } else { "schematic" };
         if let [Some(_), _] | [_, Some(_)] = absent_sides(kind, &sources, &root).map_err(failed)? {
-            out.insert(name.into(), json!("not in both versions"));
+            out.insert(name_of(kind).into(), json!("not in both versions"));
             continue;
         }
-        let pair = resolve_pair(kind, &sources, &root).map_err(failed)?;
+        let mut pair = resolve_pair(kind, &sources, &root).map_err(failed)?;
+        if matches!(pair.after.version, Version::Working)
+            && !engine.modified().is_empty()
+            && let Some(now) = in_memory(engine, kind).map_err(failed)?
+            && now.shown.canonicalize().is_ok_and(|open| pair.after.file.canonicalize().is_ok_and(|file| file == open))
+        {
+            pair.after = now;
+        }
         if !args.detail {
-            let brief = match kind {
-                DocKind::Board => {
-                    let projects = [pair.before.project(), pair.after.project()];
-                    let (before, after) = std::thread::scope(|scope| {
-                        let before = scope.spawn(|| pair.before.board());
-                        let after = pair.after.board();
-                        (before.join().expect("reading a board does not panic"), after)
-                    });
-                    brief_boards(&before.map_err(failed)?, &after.map_err(failed)?, projects.each_ref().map(Option::as_ref))
-                }
-                DocKind::Schematic => brief_schematics(&pair.before.schematic().map_err(failed)?, &pair.after.schematic().map_err(failed)?).map_err(failed)?,
-            };
             out.insert("compared".into(), json!(format!("{} \u{2192} {}", pair.before.label(), pair.after.label())));
-            out.insert(name.into(), brief);
-            continue;
         }
-        let diff = match kind {
-            DocKind::Board => diff_boards(&pair.before.board().map_err(failed)?, &pair.after.board().map_err(failed)?),
-            DocKind::Schematic => diff_schematics(&pair.before.schematic().map_err(failed)?, &pair.after.schematic().map_err(failed)?).map_err(failed)?,
-        };
-        let mut report = json_report(&diff, &pair.title(), usize::MAX);
-        for name in ["shown", "title"] {
-            report.as_object_mut().expect("a report is an object").remove(name);
-        }
-        out.insert(name.into(), report);
+        out.insert(name_of(kind).into(), report(&pair, args.detail).map_err(failed)?);
     }
     Ok(Value::Object(out))
 }

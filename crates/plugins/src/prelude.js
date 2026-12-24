@@ -1303,6 +1303,7 @@
     wiring: (...given) => designs().wiring(...given),
     rename: (...given) => designs().rename(...given),
     diff: (from, to, options) => {
+      if (typeof from === "object" && from !== null) return call("diff", from);
       const [other, given] = typeof to === "object" && to !== null ? [undefined, to] : [to, options];
       return call("diff", {from, ...(other === undefined ? {} : {to: other}), ...(given?.detail ? {detail: true} : {})});
     },

@@ -750,11 +750,12 @@ declare namespace kelvin {
   function files(path?: string): string[];
 
   /**
-   * What changed between two versions, as short lines: parts, pads, nets, copper per net, zones, outline, drills, texts, stackup, rules. A shift or turn of the whole drawing is said once and removed. A version is a file or folder of the project, or a commit, branch or tag; without to, from is compared with the saved files. A .kicad_sch against a .kicad_pcb checks board against schematic. {detail: true} lists every item instead, in changes[].
+   * What changed between two versions, as short lines: parts, pads, nets, copper per net, zones, outline, drills, texts, stackup, rules. A shift or turn of the whole drawing is said once and removed. A version is a file or folder of the project, or a commit, branch or tag; without to, from is compared with the open design, unsaved edits included; without any version the saved files are, which shows what this session changed. A .kicad_sch against a .kicad_pcb checks board against schematic. {detail: true} lists every item instead, in changes[].
    * Example: return kelvin.diff("rev-a/board.kicad_pcb", "rev-b/board.kicad_pcb")
+   * Example: return kelvin.diff()
    * Example: return kelvin.diff("HEAD~1", {detail: true}).board.changes
    */
-  function diff(from: string, to?: string | { detail?: boolean }, options?: { detail?: boolean }): Record<string, any>;
+  function diff(from?: string | { detail?: boolean }, to?: string | { detail?: boolean }, options?: { detail?: boolean }): Record<string, any>;
 
   /**
    * Voltage lost in the copper, crowded copper and warm spots, solved on the board's real copper. power names where power comes in, with volts. The text says what was assumed; fields such as pins, vias, paths, worst and hottest hold the numbers.
