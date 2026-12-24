@@ -84,8 +84,11 @@ pub(super) fn difference(before: &[PinNet], after: &[PinNet]) -> Option<String> 
     let after = grouped(after);
     grouped(before).into_iter().find_map(|(key, (name, set))| {
         let Some((now, members)) = after.get(&key) else { return Some(format!("pin {} of {name} is gone", key.2)) };
-        if *members != set {
-            return Some(format!("{name} holds {} pins and {now} would hold {}", set.len(), members.len()));
+        if let Some(lost) = set.difference(members).next() {
+            return Some(format!("pin {} would leave the net {name}", lost.2));
+        }
+        if let Some(joined) = members.difference(&set).next() {
+            return Some(format!("pin {} would join the net {name}", joined.2));
         }
         (*now != name).then(|| format!("the net {name} would be named {now}"))
     })
