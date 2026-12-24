@@ -148,10 +148,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("selection-filter-docked", tools::filter::docked_scene),
     ("selection-filter-collapsed", tools::filter::collapsed_scene),
     ("board-bounding-boxes", |s| bounding_boxes(s, View::Board)),
-    ("hierarchy-collapsed", |s| {
-        s.set_view(View::Schematic);
-        s.run(Action::CollapseAll);
-    }),
+    ("hierarchy-collapsed", |s| { s.set_view(View::Schematic); s.run(Action::CollapseAll); }),
     ("sheet-bounding-boxes", |s| bounding_boxes(s, View::Schematic)),
     ("board-tools-flyout", board_tools_flyout_scene),
     ("schematic-tools-flyout", sheet_tools_flyout_scene),

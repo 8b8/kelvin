@@ -25,6 +25,7 @@ use crate::shell::feedback::Kind;
 mod autoroute;
 pub(super) use autoroute::{apply_autoroute, commit_routes};
 mod ghost;
+mod ribbon;
 mod inspector;
 mod loan;
 mod scenes;
@@ -208,33 +209,9 @@ pub fn start(s: &mut State, diff_pair: bool) {
     }
     let Some(point) = s.ui.pointer else { return };
     moved(s, point, Mods::default());
-    if diff_pair || !begin_ribbon(s) {
+    if diff_pair || !ribbon::begin(s) {
         begin(s);
     }
-}
-
-pub fn ribbon_ends(s: &State) -> Option<Vec<Kiid>> {
-    let board = s.board()?;
-    let pads = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).map(|pad| (pad.uuid, pad.net));
-    let vias = board.tracks.iter().filter_map(|track| match track {
-        BoardTrack::Via(via) => Some((via.uuid, via.net)),
-        _ => None,
-    });
-    let (ends, nets): (Vec<Kiid>, std::collections::BTreeSet<i32>) = pads.chain(vias).filter(|(id, net)| *net > 0 && s.selected.contains(id)).unzip();
-    (nets.len() > 1).then_some(ends)
-}
-
-fn begin_ribbon(s: &mut State) -> bool {
-    let Some(ends) = ribbon_ends(s) else { return false };
-    let Some(&(cursor, _)) = route(s).and_then(|r| r.cursor.as_ref()) else { return false };
-    let Some(layer) = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()) else { return false };
-    let mode = if s.tools.router_mode == Mode::Shove { Mode::Shove } else { Mode::Walkaround };
-    let args = json!({ "at": at(s, cursor), "items": ends.iter().map(Kiid::to_string).collect::<Vec<_>>(), "layer": layer, "mode": mode.name() });
-    s.set_selection(Default::default());
-    if !start_lent(s, "route.start_ribbon", args.clone(), cursor) {
-        step(s, "route.start_ribbon", args);
-    }
-    true
 }
 
 pub fn route_selected(s: &mut State, from_end: bool) {

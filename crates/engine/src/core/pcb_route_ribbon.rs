@@ -67,8 +67,11 @@ fn along(tool: &mut RouterTool, board: &Board, path: &[V2], vias: &[V2]) -> Resu
     }
     match tool.attempt_finish() {
         Ok(true) => Ok(()),
-        Ok(false) => Err(CommandError::Refused("the ribbon found no way to its ends; next: add points to `path` that lead it closer to them".into())),
-        Err(failure) => Err(refusal(board, &failure, failure.blocking)),
+        Err(failure) if !failure.reason.is_empty() => Err(refusal(board, &failure, failure.blocking)),
+        _ => {
+            let why = tool.ribbon_blocked().map_or_else(|| "The ribbon finds no way to the pads at the other end".to_string(), |blocked| blocked.to_string());
+            Err(CommandError::Refused(format!("{why}, on the last stretch to the pads; next: add points to `path` that lead it closer to them, or change the layer on the way (`vias`)")))
+        }
     }
 }
 

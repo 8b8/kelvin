@@ -35,17 +35,7 @@ use super::pns_segment::Segment;
 use super::pns_sizes_settings::SizesSettings;
 use super::pns_topology::Topology;
 
-macro_rules! algo_ctx {
-    ($router:expr) => {
-        AlgoCtx {
-            world: &mut $router.world,
-            settings: &$router.settings,
-            visible_view_area: $router.visible_view_area,
-            failure_reason: &mut $router.failure_reason,
-        }
-    };
-}
-
+#[macro_use]
 mod hand;
 mod router_iface;
 

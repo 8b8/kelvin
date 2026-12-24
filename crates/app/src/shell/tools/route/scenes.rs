@@ -593,7 +593,11 @@ fn scene_drag_footprint(s: &mut State, layer: &str, mode: &str) {
     };
     s.set_selection(std::iter::once(id).collect());
     if step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "free_angle": false, "mode": mode })) {
-        step(s, "route.move", json!({ "at": [at.x + 2_000_000, at.y + 1_500_000] }));
+        let head = V2::new(at.x + 2_000_000, at.y + 1_500_000);
+        step(s, "route.move", json!({ "at": [head.x, head.y] }));
+        if let Some(r) = route(s) {
+            r.cursor = Some((head, None));
+        }
     }
 }
 

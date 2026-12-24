@@ -374,7 +374,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         description: "Starts one trace for each net of the pads and vias `items` and of the `nets`, from the end nearest `at`. All follow route.move side by side in an order that keeps them from crossing, and turn together. route.fix fixes the ribbon at a point, route.place_via and route.switch_layer drop one via for each trace, and route.attempt_finish fans the ribbon out onto the pads at the other ends. The whole ribbon is one transaction.",
         args: &[
             AT,
-            ArgDef::new("items", ArgKind::Ids, "The ids of the pads and vias to start from. For two pads of one net, the one nearest `at` counts."),
+            ArgDef::new("items", ArgKind::Ids, "The ids of the pads, vias and unfinished tracks to start from. For two pads of one net, the one nearest `at` counts."),
             ArgDef::new("nets", ArgKind::Texts, "Net names. Each net starts from its pad nearest `at`."),
             ArgDef::new("layer", ArgKind::Text, "The active copper layer, such as F.Cu.").default("\"F.Cu\""),
             ArgDef::new("mode", ArgKind::Text, "How obstacles are handled: walkaround leads the ribbon around them, shove may move other tracks and vias.").default("\"walkaround\"").values(&["walkaround", "shove"]),

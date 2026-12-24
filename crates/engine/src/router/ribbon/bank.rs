@@ -1,7 +1,7 @@
 use crate::geom::V2;
 
 use super::frame::{fan, Anchor, Fan, Frame, Heading, Lanes};
-use super::Reach;
+use super::{Reach, TURN};
 
 const LEAST_APART: f64 = 0.25;
 
@@ -130,11 +130,22 @@ fn channelled(flat: &Frame, points: &[(V2, Reach)], widest: i32, second_side: i8
     Some(order)
 }
 
+fn run_past_neighbours(flat: &Frame, anchors: &mut [Anchor], reach: impl Fn(usize) -> i64) {
+    let lane = |anchor: &Anchor| flat.aside(anchor.at) + anchor.jog;
+    let ends: Vec<(i64, i64)> = anchors.iter().map(|anchor| (lane(anchor), flat.ahead(anchor.at) + anchor.straight)).collect();
+    for (index, anchor) in anchors.iter_mut().enumerate() {
+        let ahead = flat.ahead(anchor.at);
+        let near = [index.checked_sub(1), Some(index + 1)].into_iter().flatten().filter(|other| ends.get(*other).is_some_and(|end| (end.0 - ends[index].0).abs() < 2 * reach(*other)));
+        anchor.straight = near.map(|other| ends[other].1 - ahead).fold(anchor.straight, i64::max);
+    }
+}
+
 pub(super) fn exits(points: &[(V2, Reach)], gap: impl Fn(usize, usize) -> i32) -> Vec<Exit> {
     let widest = (0..points.len()).map(|index| gap(index, index)).max().unwrap_or(0);
     let leaving = |(heading, second_side): (Heading, i8)| {
         let flat = Frame { origin: points[0].0, heading };
-        let (order, anchors): (Vec<usize>, Vec<Anchor>) = channelled(&flat, points, widest, second_side)?.into_iter().unzip();
+        let (order, mut anchors): (Vec<usize>, Vec<Anchor>) = channelled(&flat, points, widest, second_side)?.into_iter().unzip();
+        run_past_neighbours(&flat, &mut anchors, |lane| points[order[lane]].1.past(heading.turned(2), widest));
         let gaps: Vec<i32> = order.windows(2).map(|pair| gap(pair[0], pair[1])).collect();
         let lane = |anchor: &Anchor| flat.aside(anchor.at) + anchor.jog;
         let in_order = anchors.windows(2).all(|pair| lane(&pair[1]) - lane(&pair[0]) >= flat.steps_for(f64::from(widest) * LEAST_APART));
@@ -166,7 +177,15 @@ pub(super) fn via_bank(at: V2, arriving: Heading, count: usize, gap: impl Fn(usi
     let length = frame.heading.step_length();
     let back = |need: &ViaSpacing, apart: i64| (f64::from(need.between_vias).powi(2) - (apart as f64 * length).powi(2)).max(0.0).sqrt();
     let row = frame.steps_for(needs.iter().zip(aside.windows(2)).map(|(need, pair)| back(need, pair[1] - pair[0])).fold(0.0, f64::max));
-    let anchors: Vec<Anchor> = aside.iter().enumerate().map(|(lane, aside)| Anchor::bare(frame.point(-(lane as i64 % 2) * row, aside - middle))).collect();
+    let past_front = |lane: usize| {
+        let beside = [lane.checked_sub(1), Some(lane)].into_iter().flatten().filter_map(|pair| needs.get(pair)).map(|need| need.beside_lane).max().unwrap_or(0);
+        row + frame.steps_for(f64::from(beside) * TURN)
+    };
+    let anchor = |lane: usize, aside: i64| {
+        let back = lane % 2 == 1 && row > 0;
+        Anchor { at: frame.point(if back { -row } else { 0 }, aside - middle), jog: 0, straight: if back { past_front(lane) } else { 0 } }
+    };
+    let anchors: Vec<Anchor> = aside.iter().enumerate().map(|(lane, aside)| anchor(lane, *aside)).collect();
     let apart = |a: usize, b: usize| f64::from(anchors[a].at.x - anchors[b].at.x).hypot(f64::from(anchors[a].at.y - anchors[b].at.y)) + 1.0 >= f64::from(vias(order[a], order[b]).between_vias);
     let legal = (0..count).all(|a| (a + 1..count.min(a + 5)).all(|b| apart(a, b)));
     legal.then(|| Exit::fanned(frame, order, anchors, Spacing::new(gaps)))

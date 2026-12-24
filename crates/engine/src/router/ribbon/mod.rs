@@ -57,6 +57,10 @@ impl Reach {
         Reach(reach)
     }
 
+    fn round(diameter: i32) -> Reach {
+        Reach([(diameter + 1) / 2; 8])
+    }
+
     fn past(&self, heading: Heading, room: i32) -> i64 {
         let reach = self.0[heading.index()];
         if reach == 0 { 0 } else { (f64::from(reach + room) / heading.step_length()).ceil() as i64 }
@@ -260,7 +264,7 @@ impl RibbonPlacer {
             let past = |via: usize, lane: usize| (size(via).via_diameter + size(lane).width + 1) / 2 + clearance(ItemRef::from(&vias[via]), ItemRef::from(&line(lane)));
             let hole = |via: usize| ItemRef { id: None, view: ItemView::Hole(&vias[via].hole, None) };
             let holes = (size(a).via_drill + size(b).via_drill + 1) / 2 + clearance(hole(a), hole(b));
-            ViaSpacing { beside_lane: past(a, b).max(past(b, a)) + 2, between_vias: ((size(a).via_diameter + size(b).via_diameter + 1) / 2 + copper(a, b)).max(holes) + 2 }
+            ViaSpacing { beside_lane: past(a, b).max(past(b, a)) + self.pitch(world), between_vias: ((size(a).via_diameter + size(b).via_diameter + 1) / 2 + copper(a, b)).max(holes) + 2 }
         };
         let banks = Heading::all().filter_map(|arriving| via_bank(at, arriving, order.len(), gap, spacing));
         banks.map(|mut bank| {
@@ -569,8 +573,12 @@ impl RibbonPlacer {
             }
         }
         self.strands = shown.order.iter().map(|&strand| self.strands[strand].clone()).collect();
-        let ends: Vec<V2> = shown.heads.iter().map(Line::clast_point).collect();
-        let from = if shown.aim == Aim::Vias || !shown.flush { From::Scattered(ends.into_iter().map(|end| (end, Reach::default())).collect()) } else { From::Flush { frame: shown.end, ends } };
+        let ends = shown.heads.iter().map(Line::clast_point);
+        let from = match shown.aim {
+            Aim::Vias => From::Scattered(ends.zip(&self.strands).map(|(end, strand)| (end, Reach::round(strand.size.via_diameter))).collect()),
+            _ if shown.flush => From::Flush { frame: shown.end, ends: ends.collect() },
+            _ => From::Scattered(ends.map(|end| (end, Reach::default())).collect()),
+        };
         self.push_stop(ctx.world, node, from);
         (self.posture, self.placing_via) = (0, false);
         shown.aim == Aim::Targets && self.commit_placement(ctx)

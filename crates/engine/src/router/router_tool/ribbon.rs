@@ -28,22 +28,25 @@ impl RouterTool {
     pub fn start_ribbon(&mut self, at: V2, items: &[Kiid], nets: &[i32]) -> Result<(), RouteFailure> {
         self.with(|iface, router, state| {
             let world = router.get_world();
-            let mut starts: BTreeMap<NetHandle, (ItemId, V2)> = BTreeMap::new();
+            let mut offers: BTreeMap<NetHandle, Vec<(ItemId, V2)>> = BTreeMap::new();
             let mut offer = |id: ItemId| {
                 let item = world.item(id);
-                if item.net().is_null() || !item.is_routable() || !item.of_kind(SOLID_T | VIA_T) {
+                if item.net().is_null() || !item.is_routable() {
                     return;
                 }
-                let anchor = item.anchor(0);
-                let nearer = |kept: V2| (anchor - at).squared_euclidean_norm() < (kept - at).squared_euclidean_norm();
-                if starts.get(&item.net()).is_none_or(|(_, kept)| nearer(*kept)) {
-                    starts.insert(item.net(), (id, anchor));
+                let is_free = |end: V2| world.find_joint_for(World::ROOT, end, &item).is_some_and(|joint| joint.link_list().len() == 1);
+                let ends = if item.of_kind(SOLID_T | VIA_T) { vec![item.anchor(0)] } else { (0..item.anchor_count()).map(|index| item.anchor(index)).filter(|end| is_free(*end)).collect() };
+                if !ends.is_empty() {
+                    offers.entry(item.net()).or_default().extend(ends.into_iter().map(|end| (id, end)));
                 }
             };
             items.iter().flat_map(|uuid| world.find_items_by_uuid(World::ROOT, *uuid)).for_each(&mut offer);
             for net in nets.iter().map(|net| net_handle(*net)) {
                 world.all_items_in_net(World::ROOT, net, SOLID_T | VIA_T).into_iter().for_each(&mut offer);
             }
+            let away = |from: V2| move |(_, end): &&(ItemId, V2)| (*end - from).squared_euclidean_norm();
+            let side = offers.values().flatten().min_by_key(away(at)).map_or(at, |(_, end)| *end);
+            let starts: BTreeMap<NetHandle, (ItemId, V2)> = offers.iter().filter_map(|(net, ends)| Some((*net, *ends.iter().min_by_key(away(side))?))).collect();
             if starts.len() < 2 {
                 return Err(RouteFailure::new("A ribbon needs pads of at least two nets", at));
             }
@@ -74,6 +77,10 @@ impl RouterTool {
             state.active_layer = PcbLayerId(iface.get_board_layer_from_pns_layer(layer));
             state.original_active_layer = state.active_layer;
             (state.start_item, state.start_snap, state.end_item, state.end_snap) = (None, at, None, at);
+            let pair = state.layer_pairs.current_layer_pair();
+            let mut sizes = router.sizes().clone();
+            sizes.add_layer_pair(iface.get_pns_layer_from_board_layer(pair.layer_a.0), iface.get_pns_layer_from_board_layer(pair.layer_b.0));
+            router.update_sizes(&sizes);
             if !router.start_ribbon(RibbonPlacer::new(strands, layer, through)) {
                 return Err(RouteFailure::new("These pads cannot start a ribbon", at));
             }

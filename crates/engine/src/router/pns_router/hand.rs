@@ -7,6 +7,17 @@ use super::super::pns_itemset::ItemSet;
 use super::super::pns_line::Line;
 use super::{AlgoCtx, DragAlgo, Placer, Router, RouterState};
 
+macro_rules! algo_ctx {
+    ($router:expr) => {
+        AlgoCtx {
+            world: &mut $router.world,
+            settings: &$router.settings,
+            visible_view_area: $router.visible_view_area,
+            failure_reason: &mut $router.failure_reason,
+        }
+    };
+}
+
 impl<'r> Router<'r> {
     pub(in crate::router) fn algo_ctx(&mut self) -> AlgoCtx<'_, 'r> {
         algo_ctx!(self)

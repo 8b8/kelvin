@@ -332,8 +332,7 @@ fn draw(engine: &mut Engine, layer: i32, name: &str, options: &Options, pads: &[
             }
         }
     }
-    let _ = std::fs::create_dir_all(dir);
-    let _ = std::fs::write(dir.join(format!("{name}.svg")), svg + "</svg>");
+    std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join(format!("{name}.svg")), svg + "</svg>")).expect("the drawing folder can be written");
 }
 
 struct Bundle {
@@ -457,7 +456,9 @@ fn bench(options: &Options) -> Result<Value, String> {
         }
     }
     let replay = best.expect("the replay runs at least once");
-    let _ = std::fs::remove_dir_all(&scratch);
+    if scratch.exists() {
+        std::fs::remove_dir_all(&scratch).map_err(|error| error.to_string())?;
+    }
     let mut worst = replay.moves.clone();
     worst.sort_by(|a, b| b.0.total_cmp(&a.0));
     let times: Vec<f64> = worst.iter().rev().map(|(ms, _)| *ms).collect();

@@ -50,7 +50,7 @@ impl Loom {
 }
 
 impl RibbonPlacer {
-    fn pitch(&self, world: &World<'_>) -> i32 {
+    pub(super) fn pitch(&self, world: &World<'_>) -> i32 {
         (0..self.strands.len()).map(|strand| self.gap(world, strand, strand)).max().unwrap_or(0) / CELLS_PER_GAP + 1
     }
 
