@@ -9,6 +9,7 @@ pub(crate) struct Field {
     layers: Vec<Lattice>,
     offset: Vec<usize>,
     places: Vec<(V2, u8, bool)>,
+    owners: Vec<i32>,
 }
 
 fn half_sizes(outline: &Outline) -> (i32, i32) {
@@ -35,27 +36,41 @@ fn grid(problem: &Problem, layer: usize, seats: &[Option<V2>]) -> Lattice {
     }
     let Bounds { low, high } = problem.pads().grown(problem.margin);
     let near = problem.pitch / 10;
-    let xs = lines(&columns(across, near), low.x, high.x, rules.width, rules.clearance);
-    let ys = lines(&columns(along, near), low.y, high.y, rules.width, rules.clearance);
-    Lattice::new(xs, ys, rules.width)
+    let xs = lines(&columns(across, near), low.x, high.x, problem.widths[layer], rules.clearance);
+    let ys = lines(&columns(along, near), low.y, high.y, problem.widths[layer], rules.clearance);
+    Lattice::new(xs, ys, problem.widths[layer])
 }
 
-impl Field {
-    /// `dives[pin]` holds the via of each pin that has one.
-    pub(crate) fn new(problem: &Problem, seats: &[Option<V2>], dives: &[Option<V2>]) -> Field {
-        let mut layers: Vec<Lattice> = (0..problem.layers).map(|layer| grid(problem, layer, seats)).collect();
+/// The layers with everything that stays while vias come and go.
+pub(crate) struct Ground {
+    layers: Vec<Lattice>,
+}
+
+impl Ground {
+    pub(crate) fn new(problem: &Problem, seats: &[Option<V2>]) -> Ground {
+        let mut layers: Vec<Lattice> = (0..problem.layers()).map(|layer| grid(problem, layer, seats)).collect();
         for wall in &problem.walls {
             for (_, layer) in layers.iter_mut().enumerate().filter(|(index, _)| wall.layers >> index & 1 == 1) {
                 layer.stamp(&wall.block);
             }
         }
+        for pin in &problem.pins {
+            layers[SURFACE].stamp(&problem.soft(problem.pad_block(pin)));
+        }
+        Ground { layers }
+    }
+}
+
+impl Field {
+    /// `dives[pin]` holds the via of each pin that has one.
+    pub(crate) fn new(problem: &Problem, ground: &Ground, dives: &[Option<V2>]) -> Field {
+        let mut layers = ground.layers.clone();
         for (pin, dive) in problem.pins.iter().zip(dives) {
-            layers[SURFACE].stamp(&problem.pad_block(pin));
             let Some(at) = *dive else { continue };
             for layer in &mut layers {
-                layer.stamp(&problem.via_block(pin.net, at));
+                layer.stamp(&problem.soft(problem.via_block(pin, at)));
             }
-            layers[SURFACE].stamp(&problem.stub_block(pin, at));
+            layers[SURFACE].stamp(&problem.soft(problem.stub_block(pin, at)));
         }
         let mut offset = vec![0];
         for layer in &layers {
@@ -63,7 +78,8 @@ impl Field {
         }
         let place = |(index, layer): (usize, &Lattice)| -> Vec<(V2, u8, bool)> { (0..layer.nodes.len()).map(|node| (layer.at(node), index as u8, layer.is_exit(node))).collect() };
         let places = layers.iter().enumerate().flat_map(place).collect();
-        Field { layers, offset, places }
+        let owners = layers.iter().flat_map(|layer| layer.nodes.iter().copied()).collect();
+        Field { layers, offset, places, owners }
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -83,8 +99,7 @@ impl Field {
     }
 
     pub(crate) fn owner(&self, node: usize) -> i32 {
-        let layer = self.layer_of(node);
-        self.layers[layer].nodes[node - self.offset[layer]]
+        self.owners[node]
     }
 
     pub(crate) fn is_exit(&self, node: usize) -> bool {

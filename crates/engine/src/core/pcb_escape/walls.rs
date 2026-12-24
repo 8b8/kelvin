@@ -80,7 +80,7 @@ impl<'a> Walls<'a> {
 
     fn hole(&mut self, a: V2, b: V2, radius: i32, net: i32) {
         let outline = Outline::Capsule { a: self.frame.local(a), b: self.frame.local(b), radius };
-        self.add(self.all(), false, outline.clone(), net, self.design.hole_clearance);
+        self.add(self.all(), true, outline.clone(), net, self.design.hole_clearance);
         let ring = (self.rules.via - self.rules.drill) / 2;
         self.add(NO_LAYER, true, outline, SHUT, self.rules.hole_gap - ring);
     }
@@ -129,7 +129,8 @@ impl<'a> Walls<'a> {
 
     fn keepouts(&mut self) {
         let board = self.board;
-        for zone in board.zones.iter().filter(|zone| zone.is_rule_area && (zone.do_not_allow_tracks || zone.do_not_allow_vias)) {
+        let zones = board.zones.iter().map(|zone| &**zone).chain(board.footprints.iter().flat_map(|footprint| footprint.zones.iter()));
+        for zone in zones.filter(|zone| zone.is_rule_area && (zone.do_not_allow_tracks || zone.do_not_allow_vias)) {
             let layers = if zone.do_not_allow_tracks { self.mask(zone.layers) } else { NO_LAYER };
             if let Some(outline) = zone.outline.first() {
                 let points = outline.points.iter().map(|&at| self.frame.local(at)).collect();

@@ -19,6 +19,8 @@ pub(crate) struct Pin {
     pub(crate) net: i32,
     pub(crate) outline: Outline,
     pub(crate) want: Want,
+    /// The clearance that the net of the pin asks for.
+    pub(crate) gap: i32,
     pub(crate) mate: Option<usize>,
     /// The via of the pin may lie in its pad.
     pub(crate) open: bool,
@@ -61,7 +63,8 @@ pub(crate) struct Wall {
 #[derive(Clone, Debug)]
 pub(crate) struct Problem {
     pub(crate) rules: Rules,
-    pub(crate) layers: usize,
+    /// The track width that each signal layer is laid out for.
+    pub(crate) widths: Vec<i32>,
     pub(crate) pitch: i32,
     pub(crate) margin: i32,
     pub(crate) pins: Vec<Pin>,
@@ -71,6 +74,10 @@ pub(crate) struct Problem {
 impl Problem {
     pub(crate) fn pads(&self) -> Bounds {
         Bounds::of(self.pins.iter().map(|pin| pin.at)).expect("a chip has pins")
+    }
+
+    pub(crate) fn layers(&self) -> usize {
+        self.widths.len()
     }
 
     /// The area that the copper of the pads takes.
@@ -84,7 +91,7 @@ impl Problem {
 
     /// The places where a via has room for a track around it before the edge of the area.
     pub(crate) fn via_area(&self) -> Bounds {
-        self.pads().grown(self.margin - self.rules.via / 2 - self.rules.via_gap() - 2 * self.rules.width)
+        self.pads().grown(self.margin - self.rules.via / 2 - self.rules.via_gap() - 2 * self.widths[SURFACE])
     }
 
     pub(crate) fn middle(&self) -> V2 {
@@ -92,29 +99,37 @@ impl Problem {
         V2::new(low.x + (high.x - low.x) / 2, low.y + (high.y - low.y) / 2)
     }
 
-    /// Whether the pads fill the area inside, as the balls of a ball grid do.
+    /// Whether pads lie inside the outer rows, as the balls of a ball grid do. One pad in the middle does not count as many.
     pub(crate) fn is_array(&self) -> bool {
-        let count = |place: fn(V2) -> i32| {
-            let mut places: Vec<i32> = self.pins.iter().map(|pin| place(pin.at)).collect();
-            places.sort_unstable();
-            places.dedup_by(|next, kept| *next - *kept <= self.pitch / 10);
-            places.len()
-        };
-        let (across, along) = (count(|at| at.x), count(|at| at.y));
-        across.min(along) >= 4 && 4 * self.pins.len() >= across * along
+        let rows = self.pads().grown(-self.pitch / 2);
+        5 * self.pins.iter().filter(|pin| rows.holds(pin.at)).count() >= self.pins.len()
+    }
+
+    pub(crate) fn gap(&self, pin: &Pin) -> i32 {
+        self.rules.clearance.max(pin.gap)
     }
 
     pub(crate) fn pad_block(&self, pin: &Pin) -> Block {
-        Block { outline: pin.outline.clone(), net: pin.net, gap: self.rules.clearance }
+        Block { outline: pin.outline.clone(), net: pin.net, gap: self.gap(pin) }
     }
 
     /// The track from a pad to its via.
     pub(crate) fn stub_block(&self, pin: &Pin, via: V2) -> Block {
-        Block { outline: Outline::Capsule { a: pin.at, b: via, radius: self.rules.width / 2 }, net: pin.net, gap: self.rules.clearance }
+        Block { outline: Outline::Capsule { a: pin.at, b: via, radius: self.widths[SURFACE] / 2 }, net: pin.net, gap: self.gap(pin) }
     }
 
-    pub(crate) fn via_block(&self, net: i32, at: V2) -> Block {
-        Block { outline: Outline::Disc { at, radius: self.rules.via / 2 }, net, gap: self.rules.via_gap() }
+    pub(crate) fn via_block(&self, pin: &Pin, at: V2) -> Block {
+        Block { outline: Outline::Disc { at, radius: self.rules.via / 2 }, net: pin.net, gap: self.gap(pin).max(self.rules.via_gap()) }
+    }
+
+    /// The block as the lattice sees it. A gap a little over the common clearance is left to a shift of the track afterwards.
+    pub(crate) fn soft(&self, block: Block) -> Block {
+        let least = self.rules.clearance.max(block.gap - self.slack());
+        Block { gap: block.gap.min(least), ..block }
+    }
+
+    pub(crate) fn slack(&self) -> i32 {
+        self.rules.width / 4
     }
 }
 

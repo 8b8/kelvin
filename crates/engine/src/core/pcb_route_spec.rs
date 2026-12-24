@@ -516,6 +516,19 @@ impl Spec {
         sizes
     }
 
+    /// The least track width that a written rule asks for.
+    pub(super) fn least_width(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Option<i32> {
+        let partner = self.partner_of(net);
+        self.rules.set_track(TRACK_A, net, layer, at, DUMMY_WIDTH);
+        self.rules.set_track(TRACK_B, partner.unwrap_or(0), layer, at, DUMMY_WIDTH);
+        let (a, b) = (self.rules.dummy(TRACK_A), partner.map(|_| self.rules.dummy(TRACK_B)));
+        self.rules.with(|engine, expr| {
+            let width = engine.eval_rules(expr, DrcConstraintType::TrackWidth, Some(a), b, layer);
+            let written = found(engine, &width) && width.parent_rule.is_some_and(|key| !engine.rules[key].is_implicit());
+            (written && width.value.has_min()).then(|| width.value.min())
+        })
+    }
+
     pub(super) fn sizes_vary(&self) -> bool {
         use DrcConstraintType::*;
         self.has_rule(&[TrackWidth, ViaDiameter, HoleSize, DiffPairGap])

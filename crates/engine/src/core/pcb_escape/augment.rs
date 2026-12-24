@@ -94,6 +94,9 @@ impl Graph {
 
 /// Starts from paths that share no node and adds pins until a full cut proves that no more can leave with these vias.
 pub(crate) fn most(field: &Field, starts: &[Vec<usize>], paths: &[Option<Path>]) -> Most {
+    if paths.iter().zip(starts).all(|(path, starts)| path.is_some() || starts.is_empty()) {
+        return Most { paths: paths.to_vec(), behind: Vec::new(), cut: Vec::new() };
+    }
     let mut graph = Graph::new(field, starts);
     for (pin, path) in paths.iter().enumerate() {
         if let Some(path) = path {

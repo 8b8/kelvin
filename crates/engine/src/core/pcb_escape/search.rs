@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 
 use crate::geom::V2;
 
@@ -9,8 +9,18 @@ use super::problem::{Problem, SURFACE, Want};
 use super::ring::{Leg, Ring, octile};
 
 const PASSES: usize = 8;
+const COST_BITS: u32 = 44;
+const NODE_BITS: u32 = 32;
 const NOWHERE: u32 = u32::MAX;
 const UNIT: i64 = 100;
+/// The most layers that one search looks at. The next search of a board with more layers looks at others.
+const BREADTH: usize = 8;
+/// Trades of crossing pins to try in one go, for each pin of a layer.
+const TRADES: usize = 1;
+/// Nodes that the changes of one solution may read. A count and no clock, so that each run gives the same copper.
+const EFFORT: usize = 30_000_000;
+/// The crossings that a pair may cause before its two pins leave apart.
+const PARTED: i64 = 6;
 
 /// Prices in `UNIT` nanometres of track.
 #[derive(Clone, Copy)]
@@ -18,7 +28,6 @@ struct Prices {
     dive: i64,
     bend: i64,
     cross: i64,
-    parted: i64,
 }
 
 pub(crate) type Path = Vec<u32>;
@@ -30,12 +39,25 @@ struct Seen {
     from: u32,
 }
 
+/// One entry of the queue as a number: the least total first, then the greatest cost so far, then the lowest node.
+fn entry(total: i64, cost: i64, node: usize, stage: Stage) -> Reverse<u128> {
+    let kept = (1_u128 << COST_BITS) - 1;
+    Reverse((total as u128) << (COST_BITS + NODE_BITS + 2) | (kept - cost as u128) << (NODE_BITS + 2) | (node as u128) << 2 | stage as u128)
+}
+
+fn read(entry: u128) -> (i64, i64, usize, Stage) {
+    let (costs, nodes) = ((1_u128 << COST_BITS) - 1, (1_u128 << NODE_BITS) - 1);
+    let stage = [Stage::Out, Stage::Exit, Stage::Path][(entry & 3) as usize];
+    let cost = costs - (entry >> (NODE_BITS + 2) & costs);
+    ((entry >> (COST_BITS + NODE_BITS + 2)) as i64, cost as i64, (entry >> 2 & nodes) as usize, stage)
+}
+
 /// An exit is priced in two steps: the way beyond the edge, and only for the best ones the order among the others.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy)]
 enum Stage {
-    Path,
-    Exit,
     Out,
+    Exit,
+    Path,
 }
 
 /// Paths that share no node. Each change keeps that true.
@@ -49,8 +71,15 @@ pub(crate) struct Search<'a> {
     beside: Vec<u32>,
     seen: Vec<Seen>,
     turn: u32,
+    effort: usize,
     exits: Vec<Option<usize>>,
     legs: Vec<Vec<(usize, Leg)>>,
+    /// The pins whose place among the others changed since they were last tried.
+    stirred: Vec<bool>,
+    /// How often each pin was laid.
+    laid: Vec<u32>,
+    /// The laid counts of two crossing pins when a trade between them last failed.
+    settled: HashMap<(usize, usize), (u32, u32)>,
     pub(crate) paths: Vec<Option<Path>>,
 }
 
@@ -63,14 +92,18 @@ impl<'a> Search<'a> {
             problem,
             field,
             ring: Ring::new(problem.pads().grown(problem.margin)),
-            prices: Prices { dive: 2 * pitch, bend: step, cross: 6 * pitch, parted: 4 },
+            prices: Prices { dive: 2 * pitch, bend: step, cross: 6 * pitch },
             starts,
             used: vec![false; count],
             beside: vec![0; count],
             seen: vec![Seen { turn: 0, cost: 0, from: NOWHERE }; count],
             turn: 0,
+            effort: EFFORT,
             exits: vec![None; problem.pins.len()],
-            legs: vec![Vec::new(); problem.layers],
+            legs: vec![Vec::new(); problem.layers()],
+            stirred: vec![true; problem.pins.len()],
+            laid: vec![0; problem.pins.len()],
+            settled: HashMap::new(),
             paths: vec![None; problem.pins.len()],
         };
         for (pin, path) in paths.into_iter().enumerate() {
@@ -125,8 +158,16 @@ impl<'a> Search<'a> {
         let leg = self.ring.leg(exit, self.toward(pin));
         let crossed = self.legs[layer].iter().filter(|&&(other, held)| other != pin && self.ring.crosses(leg, held)).count() as i64;
         let mate = self.problem.pins[pin].mate.and_then(|mate| self.exits[mate]);
-        let parted = mate.map_or(0, |mate| if self.field.layer_of(mate) == layer { octile(self.field.at(mate), exit) * self.prices.parted / UNIT } else { 4 * self.prices.cross });
+        let parted = mate.map_or(0, |mate| self.parted_price(node, mate));
         self.prices.cross * crossed + parted
+    }
+
+    fn parted_price(&self, a: usize, b: usize) -> i64 {
+        if self.field.layer_of(a) != self.field.layer_of(b) {
+            return 2 * PARTED * self.prices.cross;
+        }
+        let apart = octile(self.field.at(a), self.field.at(b));
+        if apart <= i64::from(self.problem.pitch) { 0 } else { PARTED * self.prices.cross + apart / UNIT }
     }
 
     fn beyond(&self, pin: usize, node: usize) -> i64 {
@@ -145,8 +186,8 @@ impl<'a> Search<'a> {
         if (before.x == here.x) == (here.x == there.x) { 0 } else { self.prices.bend }
     }
 
-    /// The best path that shares no node and costs less than `ceiling`.
-    fn find(&mut self, pin: usize, ceiling: i64) -> Option<Path> {
+    /// The best path that shares no node and costs less than `ceiling`, on one layer when `only` names it.
+    fn find(&mut self, pin: usize, ceiling: i64, only: Option<usize>) -> Option<Path> {
         let toward = self.toward(pin);
         let net = self.problem.pins[pin].net;
         let (field, starts) = (self.field, self.starts);
@@ -154,20 +195,23 @@ impl<'a> Search<'a> {
         let coupled = self.problem.pins[pin].mate.is_some_and(|mate| self.mark_beside(mate));
         let goal = |at: V2| octile(at, toward) / UNIT;
         let mut open = BinaryHeap::new();
-        for &node in &starts[pin] {
+        let (part, parts) = (self.turn as usize, self.legs.len().div_ceil(BREADTH));
+        let allowed = |layer: usize| only.map_or(layer == SURFACE || (layer + part).is_multiple_of(parts), |only| layer == only);
+        for &node in starts[pin].iter().filter(|&&node| allowed(field.layer_of(node))) {
             let cost = self.dive_price(node);
             self.seen[node] = Seen { turn: self.turn, cost, from: NOWHERE };
-            open.push((Reverse(cost + goal(field.at(node))), cost, Reverse(node as u32), Stage::Path));
+            open.push(entry(cost + goal(field.at(node)), cost, node, Stage::Path));
         }
-        while let Some((Reverse(total), cost, Reverse(node), stage)) = open.pop() {
+        while let Some(Reverse(next)) = open.pop() {
+            let (total, cost, at, stage) = read(next);
+            self.effort = self.effort.saturating_sub(1);
             if total >= ceiling {
                 return None;
             }
-            let at = node as usize;
             match stage {
                 Stage::Out => return Some(self.walk(at)),
                 Stage::Exit => {
-                    open.push((Reverse(total + self.order_price(pin, at)), cost, Reverse(node), Stage::Out));
+                    open.push(entry(total + self.order_price(pin, at), cost, at, Stage::Out));
                     continue;
                 }
                 Stage::Path => (),
@@ -178,7 +222,7 @@ impl<'a> Search<'a> {
             }
             let own = field.owner(at) == net;
             if !own && field.is_exit(at) {
-                open.push((Reverse(cost + self.beyond(pin, at)), cost, Reverse(node), Stage::Exit));
+                open.push(entry(cost + self.beyond(pin, at), cost, at, Stage::Exit));
                 continue;
             }
             let here = field.at(at);
@@ -194,8 +238,8 @@ impl<'a> Search<'a> {
                 let reached = cost + length + alone + self.bend_price(seen.from, here, there);
                 let known = &mut self.seen[next];
                 if known.turn != self.turn || reached < known.cost {
-                    *known = Seen { turn: self.turn, cost: reached, from: node };
-                    open.push((Reverse(reached + goal(there)), reached, Reverse(next as u32), Stage::Path));
+                    *known = Seen { turn: self.turn, cost: reached, from: at as u32 };
+                    open.push(entry(reached + goal(there), reached, next, Stage::Path));
                 }
             }
         }
@@ -213,8 +257,8 @@ impl<'a> Search<'a> {
         path
     }
 
-    fn route(&mut self, pin: usize, ceiling: i64) -> bool {
-        let found = self.find(pin, ceiling);
+    fn route(&mut self, pin: usize, ceiling: i64, only: Option<usize>) -> bool {
+        let found = self.find(pin, ceiling, only);
         let routed = found.is_some();
         if let Some(path) = found {
             self.lay(pin, path);
@@ -228,7 +272,7 @@ impl<'a> Search<'a> {
         let mut waiting: Vec<usize> = (0..self.paths.len()).filter(|&pin| self.paths[pin].is_none() && !self.starts[pin].is_empty()).collect();
         waiting.sort_by_key(|&pin| (Reverse(octile(self.problem.pins[pin].at, middle)), pin));
         for pin in waiting {
-            self.route(pin, i64::MAX);
+            self.route(pin, i64::MAX, None);
         }
     }
 
@@ -241,14 +285,23 @@ impl<'a> Search<'a> {
     }
 
     /// Lifts the pins and lays them again in this order. Keeps the result only when the sum of their prices falls.
-    fn trade(&mut self, pins: &[usize]) -> bool {
+    fn trade(&mut self, pins: &[usize], only: Option<usize>) -> bool {
+        if self.effort == 0 {
+            return false;
+        }
         let sum = |search: &Search| -> i64 { pins.iter().map(|&pin| search.price_of(pin)).sum() };
         let before = sum(self);
+        let old: Vec<Option<(usize, Leg)>> = pins.iter().map(|&pin| self.place_of(pin)).collect();
         let held: Vec<Option<Path>> = pins.iter().map(|&pin| self.paths[pin].clone()).collect();
         for &pin in pins {
             self.lift(pin);
         }
-        if pins.iter().all(|&pin| self.route(pin, before)) && sum(self) < before {
+        if pins.iter().all(|&pin| self.route(pin, before, only)) && sum(self) < before {
+            for (&pin, old) in pins.iter().zip(old) {
+                self.laid[pin] += 1;
+                let new = self.place_of(pin);
+                old.into_iter().chain(new).for_each(|(layer, leg)| self.stir(layer, leg));
+            }
             return true;
         }
         for &pin in pins {
@@ -260,12 +313,24 @@ impl<'a> Search<'a> {
         false
     }
 
+    fn place_of(&self, pin: usize) -> Option<(usize, Leg)> {
+        let exit = self.exits[pin]?;
+        Some((self.field.layer_of(exit), self.ring.leg(self.field.at(exit), self.toward(pin))))
+    }
+
+    fn stir(&mut self, layer: usize, leg: Leg) {
+        for &(other, held) in &self.legs[layer] {
+            self.stirred[other] |= self.ring.crosses(leg, held);
+        }
+    }
+
     /// Gives each pin in turn the best path that the others leave free. No pin loses its path.
     pub(crate) fn improve(&mut self) {
         for _ in 0..PASSES {
             let mut better = false;
             for pin in 0..self.paths.len() {
-                better |= self.paths[pin].is_some() && self.trade(&[pin]);
+                let try_again = std::mem::take(&mut self.stirred[pin]) && self.paths[pin].is_some();
+                better |= try_again && self.trade(&[pin], None);
             }
             if !better {
                 break;
@@ -273,13 +338,49 @@ impl<'a> Search<'a> {
         }
     }
 
+    /// Lays the two pins of each pair again, together on one layer, where they leave apart.
+    pub(crate) fn couple(&mut self) {
+        for a in 0..self.paths.len() {
+            let Some(b) = self.problem.pins[a].mate.filter(|&b| b > a) else { continue };
+            if self.is_apart(a, b) {
+                for layer in 0..self.legs.len() {
+                    if !self.trade(&[a, b], Some(layer)) {
+                        self.trade(&[b, a], Some(layer));
+                    }
+                }
+            }
+        }
+    }
+
+    fn is_apart(&self, a: usize, b: usize) -> bool {
+        let (Some(a), Some(b)) = (self.exits[a], self.exits[b]) else { return false };
+        self.parted_price(a, b) > 0
+    }
+
+    /// The pairs that leave side by side, and all pairs that leave.
+    pub(crate) fn pairs(&self) -> (usize, usize) {
+        let mates = (0..self.paths.len()).filter_map(|a| self.problem.pins[a].mate.filter(|&b| b > a).map(|b| (a, b)));
+        let out: Vec<(usize, usize)> = mates.filter(|&(a, b)| self.exits[a].is_some() && self.exits[b].is_some()).collect();
+        (out.iter().filter(|&&(a, b)| !self.is_apart(a, b)).count(), out.len())
+    }
+
     /// Lays each two pins again whose ways cross outside.
     pub(crate) fn uncross(&mut self) -> bool {
         let mut better = false;
         for layer in 0..self.legs.len() {
+            let mut left = TRADES * self.legs[layer].len();
             for (a, b) in self.crossing(layer) {
                 let still = self.leg_of(a, layer).zip(self.leg_of(b, layer)).is_some_and(|(a, b)| self.ring.crosses(a, b));
-                better |= still && (self.trade(&[a, b]) || self.trade(&[b, a]));
+                let laid = (self.laid[a], self.laid[b]);
+                if left == 0 || !still || self.settled.get(&(a, b)) == Some(&laid) {
+                    continue;
+                }
+                left -= 1;
+                if self.trade(&[a, b], None) || self.trade(&[b, a], None) {
+                    better = true;
+                } else {
+                    self.settled.insert((a, b), laid);
+                }
             }
         }
         better

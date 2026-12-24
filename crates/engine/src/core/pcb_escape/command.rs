@@ -99,6 +99,7 @@ fn row(board: &Board, plan: &ChipPlan, took: u64) -> Value {
         "by_layer": by_layer,
         "signal_layers": plan.layers.iter().map(|layer| layer.name()).collect::<Vec<_>>(),
         "crossings": plan.crossings,
+        "pairs_together": [plan.pairs.0, plan.pairs.1],
         "track_width_mm": millimetres(plan.rules.width),
         "clearance_mm": millimetres(plan.rules.clearance),
         "via_mm": [millimetres(plan.rules.via), millimetres(plan.rules.drill)],

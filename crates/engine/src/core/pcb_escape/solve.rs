@@ -1,10 +1,9 @@
 use crate::geom::V2;
 
 use super::augment::{Most, most};
-use super::field::Field;
+use super::field::{Field, Ground};
 use super::problem::{Problem, SURFACE, Want};
 use super::search::{Path, Search};
-use super::sites;
 
 const ROUNDS: usize = 6;
 const UNTANGLES: usize = 4;
@@ -45,20 +44,23 @@ pub(crate) struct Solution {
     pub(crate) ways: Vec<Way>,
     pub(crate) full: Option<Full>,
     pub(crate) crossings: usize,
+    /// The pairs that leave side by side, of all pairs that leave.
+    pub(crate) pairs: (usize, usize),
 }
 
 struct Round {
     field: Field,
     most: Most,
     crossings: usize,
+    pairs: (usize, usize),
 }
 
 fn leaves(field: &Field, path: &Path) -> usize {
     field.layer_of(path[0] as usize)
 }
 
-fn round(problem: &Problem, seats: &[Option<V2>], dives: &[Option<V2>], before: Option<&Round>) -> Round {
-    let field = Field::new(problem, seats, dives);
+fn round(problem: &Problem, ground: &Ground, seats: &[Option<V2>], dives: &[Option<V2>], before: Option<&Round>) -> Round {
+    let field = Field::new(problem, ground, dives);
     let starts: Vec<Vec<usize>> = (0..problem.pins.len()).map(|pin| field.starts(problem, pin, seats[pin].filter(|_| dives[pin].is_some()))).collect();
     let keep = |path: &Option<Path>| path.clone().filter(|path| field.allows(path));
     let kept = before.map_or_else(|| vec![None; problem.pins.len()], |before| before.most.paths.iter().map(keep).collect());
@@ -67,27 +69,26 @@ fn round(problem: &Problem, seats: &[Option<V2>], dives: &[Option<V2>], before: 
     let mut most = most(&field, &starts, &search.paths);
     let mut search = Search::new(problem, &field, &starts, most.paths);
     search.improve();
+    search.couple();
     for _ in 0..UNTANGLES {
         if !search.uncross() {
             break;
         }
         search.improve();
     }
-    let crossings = search.crossings();
+    let (crossings, pairs) = (search.crossings(), search.pairs());
     most.paths = std::mem::take(&mut search.paths);
     drop(search);
-    Round { field, most, crossings }
+    Round { field, most, crossings, pairs }
 }
 
 fn escaped(round: &Round) -> usize {
     round.most.paths.iter().flatten().count()
 }
 
-/// Solves the escape of every pin of one chip together.
-pub(crate) fn solve(problem: &Problem) -> Solution {
-    let seats = sites::assign(problem);
-    let mut dives = seats.clone();
-    let mut best = round(problem, &seats, &dives, None);
+/// Lets each pin that leaves on the surface give up its via, for as long as no pin is lost by it.
+fn settle(problem: &Problem, ground: &Ground, seats: &[Option<V2>], mut dives: Vec<Option<V2>>) -> Round {
+    let mut best = round(problem, ground, seats, &dives, None);
     for _ in 0..ROUNDS {
         let mut freed = false;
         for (pin, path) in best.most.paths.iter().enumerate() {
@@ -98,11 +99,44 @@ pub(crate) fn solve(problem: &Problem) -> Solution {
         if !freed {
             break;
         }
-        let next = round(problem, &seats, &dives, Some(&best));
+        let next = round(problem, ground, seats, &dives, Some(&best));
         if escaped(&next) < escaped(&best) {
             break;
         }
         best = next;
+    }
+    best
+}
+
+/// Starts with vias only for the pins that need a plane, and gives one to each pin that finds no way on the surface.
+fn from_surface(problem: &Problem, ground: &Ground, seats: &[Option<V2>]) -> Round {
+    let needs = |pin: usize| problem.pins[pin].want == Want::Plane;
+    let mut dives: Vec<Option<V2>> = seats.iter().enumerate().map(|(pin, seat)| seat.filter(|_| needs(pin))).collect();
+    let mut best = round(problem, ground, seats, &dives, None);
+    for _ in 0..ROUNDS {
+        let stuck: Vec<usize> = (0..seats.len()).filter(|&pin| best.most.paths[pin].is_none() && dives[pin].is_none() && seats[pin].is_some()).collect();
+        if stuck.is_empty() {
+            break;
+        }
+        stuck.into_iter().for_each(|pin| dives[pin] = seats[pin]);
+        let next = round(problem, ground, seats, &dives, Some(&best));
+        if escaped(&next) < escaped(&best) {
+            break;
+        }
+        best = next;
+    }
+    best
+}
+
+/// Solves the escape of every pin of one chip together.
+pub(crate) fn solve(problem: &Problem, seats: &[Option<V2>]) -> Solution {
+    let ground = Ground::new(problem, seats);
+    let mut best = settle(problem, &ground, seats, seats.to_vec());
+    if !problem.is_array() {
+        let other = from_surface(problem, &ground, seats);
+        if (escaped(&other), best.crossings) > (escaped(&best), other.crossings) {
+            best = other;
+        }
     }
     let ways = problem.pins.iter().enumerate().map(|(pin, data)| way(&best, data.want, seats[pin], pin)).collect();
     let full = (!best.most.behind.is_empty()).then(|| Full {
@@ -110,7 +144,7 @@ pub(crate) fn solve(problem: &Problem) -> Solution {
         room: best.most.cut.len(),
         cut: best.most.cut.iter().map(|&node| (best.field.layer_of(node), best.field.at(node))).collect(),
     });
-    Solution { ways, full, crossings: best.crossings }
+    Solution { ways, full, crossings: best.crossings, pairs: best.pairs }
 }
 
 fn way(round: &Round, want: Want, seat: Option<V2>, pin: usize) -> Way {

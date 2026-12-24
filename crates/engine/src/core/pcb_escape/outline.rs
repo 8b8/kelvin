@@ -45,7 +45,8 @@ pub(crate) fn point_to_segment(at: V2, a: V2, b: V2) -> f64 {
     let (px, py) = vector(a, at);
     let square = dx * dx + dy * dy;
     let along = if square == 0.0 { 0.0 } else { ((px * dx + py * dy) / square).clamp(0.0, 1.0) };
-    (px - along * dx).hypot(py - along * dy)
+    let (x, y) = (px - along * dx, py - along * dy);
+    (x * x + y * y).sqrt()
 }
 
 fn side(a: V2, b: V2, at: V2) -> f64 {
@@ -93,14 +94,6 @@ impl Outline {
                 let edges = points.iter().zip(points.iter().cycle().skip(1));
                 edges.map(|(&c, &d)| segment_to_segment(a, b, c, d)).fold(f64::INFINITY, f64::min) - f64::from(*radius)
             }
-        }
-    }
-
-    pub(crate) fn moved(&self, map: impl Fn(V2) -> V2) -> Outline {
-        match self {
-            Outline::Disc { at, radius } => Outline::Disc { at: map(*at), radius: *radius },
-            Outline::Capsule { a, b, radius } => Outline::Capsule { a: map(*a), b: map(*b), radius: *radius },
-            Outline::Polygon { points, radius } => Outline::Polygon { points: points.iter().map(|&at| map(at)).collect(), radius: *radius },
         }
     }
 }

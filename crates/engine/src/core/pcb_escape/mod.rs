@@ -1,4 +1,5 @@
 mod augment;
+mod cells;
 mod chip;
 mod command;
 mod copper;

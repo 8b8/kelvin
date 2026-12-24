@@ -20,6 +20,7 @@ pub(crate) struct Column {
 }
 
 /// One copper layer as crossing lines. Two neighbouring lines are far enough apart for two tracks side by side.
+#[derive(Clone)]
 pub(crate) struct Lattice {
     pub(crate) xs: Vec<i32>,
     pub(crate) ys: Vec<i32>,
