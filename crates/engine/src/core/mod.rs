@@ -45,6 +45,8 @@ mod board_project;
 mod board_save_as;
 mod embedded_sheets;
 mod sch_embedded;
+mod pcb_from_board;
+mod sch_new;
 mod sch_project;
 mod sch_save_as;
 mod pcb_align;
@@ -369,6 +371,7 @@ mod sch_rescue_tests;
 #[cfg(test)]
 mod sch_remap_tests;
 pub mod sch_symbol;
+mod sch_tidy;
 pub mod sch_wire;
 pub mod setup;
 mod sim_model_editor;
@@ -784,7 +787,7 @@ pub struct Engine {
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
-    disk: DiskStamps,
+    pub(crate) disk: DiskStamps,
     own_parts: crate::parts::OwnParts,
     before_run: runs::BeforeRun,
     identity: Arc<()>,

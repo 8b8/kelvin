@@ -412,6 +412,11 @@ impl Engine {
             matches!(picker, Picker::New { doc: DocId::Footprint(index), .. } if self.design.library_footprints[*index].on_disk.is_some())
         };
         self.modified.extend(pickers.iter().filter(|picker| !loaded(picker)).filter_map(Picker::doc));
+        if pickers.iter().any(|picker| matches!(picker, Picker::Schematic { .. })) {
+            self.modified.insert(DocId::Screen(0));
+            let design = &self.design;
+            self.modified.retain(|&doc| design.holds_document(doc));
+        }
         self.drc_rules_modified |= pickers.iter().any(Picker::is_drc_rules);
         self.project_modified |= pickers.iter().any(Picker::changes_project);
     }

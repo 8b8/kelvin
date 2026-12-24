@@ -58,6 +58,7 @@ project.rescue_symbols | reads - | refused - | alone false | StagesFiles,Contact
 sch.add_embedded_file | reads - | refused - | alone false |  | file:Path | project
 sch.bom_generator | reads schematic.read | refused file | alone false |  | path:Path | project
 schematic.set_page_settings | reads - | refused - | alone false |  | drawing_sheet:Worksheet,drawing_sheet_embed:Reads | design
+schematic.tidy | reads - | refused - | alone false | ContactsLibraryServer |  | design
 schematic.update_symbol_fields | reads schematic.read | refused - | alone false | ContactsLibraryServer |  | read
 sheet.add | reads - | refused - | alone false | StagesFiles | file:Path | project
 sheet.add_from_file | reads - | refused - | alone false | StagesFiles | source:Reads,file:Path | project

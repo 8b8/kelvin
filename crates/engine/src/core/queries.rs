@@ -133,6 +133,7 @@ pub static QUERIES: &[QueryDef] = &[
     sch_fields_table::SYMBOL_FIELDS_TABLE,
     sch_find::SCHEMATIC_FIND,
     super::sch_search::SEARCH,
+    super::pcb_from_board::FOOTPRINT_PINS,
     drc_rules::DRC_RULES,
     drc_rules::DRC_RULE_MATCHES,
     super::checks::DRC_MARKERS,

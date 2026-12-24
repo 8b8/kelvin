@@ -3,7 +3,7 @@ use serde::Serialize;
 use crate::geom::box2::Box2I;
 use crate::library::search::{FootprintFilter, SearchHit, search as library_search};
 use crate::library::tables::LibraryScopeName;
-use crate::library::{LibraryError, LibraryKind, LibraryManager, split_lib_id};
+use crate::library::{SymbolLibrary, LibraryError, LibraryKind, LibraryManager, split_lib_id};
 use crate::pcb::footprint_courtyard::courtyard;
 use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::pad_bbox;
@@ -280,9 +280,13 @@ fn bytes_of<T: Serialize>(value: &T) -> usize {
 }
 
 pub fn symbol_card(manager: &LibraryManager, lib_id: &str, pin_pattern: Option<&str>) -> Result<SymbolCard, AxError> {
+    symbol_card_from(manager, |nickname| manager.symbol_library(nickname), lib_id, pin_pattern)
+}
+
+pub fn symbol_card_from(manager: &LibraryManager, load: impl Fn(&str) -> Result<std::sync::Arc<SymbolLibrary>, LibraryError>, lib_id: &str, pin_pattern: Option<&str>) -> Result<SymbolCard, AxError> {
     let missing = |error: LibraryError| not_found(manager, lib_id, LibraryKind::Symbol, error);
     let (nickname, name) = split_lib_id(lib_id).map_err(missing)?;
-    let library = manager.symbol_library(nickname).map_err(missing)?;
+    let library = load(nickname).map_err(missing)?;
     let detail = library.detail(name).map_err(missing)?;
     let flat = library.flattened(name).map_err(missing)?;
     let mut pins: Vec<PinRow> = flat

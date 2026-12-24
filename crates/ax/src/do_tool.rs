@@ -19,7 +19,7 @@ mod revision;
 mod setup;
 mod text;
 mod unsaved;
-use feedback::{compact, next_hints, rank};
+use feedback::{compact, next_hints, rank, without_parity};
 pub use dsl::{LAYOUT_EXAMPLE, declared_classes};
 pub use text::SCRIPT;
 pub use parse::{WHY_MAX, refuse_misplaced_flags, renamed_flag, settle, validate_create};
@@ -383,8 +383,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
                         let mut verdict = delta(&before, &after);
-                        gate_holds(&mut holds, &before, &after, &verdict);
-                        if breaks_parity(&verdict, &facts.unsaved) {
+                        let first_schematic = !erc && before["coverage"]["parity"] == "no_schematic";
+                        gate_holds(&mut holds, &before, &after, &if first_schematic { without_parity(&verdict) } else { verdict.clone() });
+                        if !first_schematic && breaks_parity(&verdict, &facts.unsaved) {
                             holds.entry(Held::Parity).or_default();
                         }
                         if !erc && after["coverage"]["zones"] == "may_be_stale" {

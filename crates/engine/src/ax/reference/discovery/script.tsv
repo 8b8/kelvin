@@ -98,7 +98,8 @@ kelvin.export.ibom	interactive HTML assembly view with its bill of materials
 kelvin.export.model	mechanical CAD export GLB mesh and PCB3D model|write a 3d glb or pcb3d model file of the board
 kelvin.export.layers	render copper silkscreen or mask layers to a PNG picture from above|write one layer as a Gerber SVG PDF or DXF file with a given name|top paste Gerber only
 kelvin.export.render3d	studio 3d picture of the board seen from the top or bottom
-kelvin.build	make a connected schematic and first board from parts and nets in one call|generate a circuit with labels power symbols and placement
+kelvin.build	make a connected schematic and first board from parts and nets in one call|generate a circuit with labels power symbols and placement|draw the schematic from the board|reverse engineer a board into a schematic|lost schematic|recreate the circuit diagram of a PCB
+kelvin.tidy_schematic	arrange and wire a sheet so people can read it|replace rows of labels with wires
 kelvin.log	print a debug line in the script run log
 kelvin.variants	build variants with different values or parts not fitted for each customer|assembly variants from one schematic
 kelvin.repeat	repeat a circuit or sheet as more channels, numbered wired placed and routed|make four copies of this stage|hierarchical sheet used several times|multichannel copy layout and routing

@@ -24,13 +24,15 @@
     return a.localeCompare(b);
   };
   const byClass = (a, b) => rankOf(a.ref) - rankOf(b.ref) || natural(a.ref, b.ref);
+  const TIDY_PARTS = 120;
   const PAPERS = [["A4", 297, 210], ["A3", 420, 297], ["A2", 594, 420], ["A1", 841, 594], ["A0", 1189, 841]];
   const textMm = (text) => String(text).length * 1.1;
   const grid = (mm) => mm100(Math.round(mm / 1.27) * 1.27);
   const powerAngle = (name, side) => (/GND|VSS|VEE|Earth|^-/i.test(name) ? { left: 270, right: 90, top: 180, bottom: 0 } : { left: 90, right: 270, top: 0, bottom: 180 })[side];
   const shelve = (boxes, top) => {
+    const wide = Math.ceil(Math.sqrt(boxes.reduce((area, [w, h]) => area + (w + 5) * (h + 5), 0) * 1.6));
     let found;
-    for (const [paper, width, height] of PAPERS) {
+    for (const [paper, width, height] of [...PAPERS, ["A0", Math.max(PAPERS.at(-1)[1], wide), Infinity]]) {
       let x = 12, y = top, tall = 0, fits = true;
       const spots = boxes.map(([w, h]) => {
         const blocked = () => x + w > width - 12 || (x + w > width - 120 && y + h > height - 46);
@@ -417,7 +419,7 @@
     args: { selection: [move.ref], x: Math.round(move.x * 1e6), y: Math.round(move.y * 1e6), orientation: move.angle },
   });
 
-  const build = (spec, pourForBuild, copperState, layouts, hideReferences) => {
+  const build = (spec, pourForBuild, copperState, layouts, hideReferences, traced) => {
     const problems = [];
     const problem = (entry) => {
       if (problems.length < 100) problems.push(entry);
@@ -565,7 +567,7 @@
       }
       const ref = raw.ref;
       checkKeys(raw, at, typeof ref === "string" && ref || at, ["ref", "pick", "symbol", "value", "footprint", "sheet", "at_mm"]);
-      if (typeof ref !== "string" || !/^[A-Za-z][A-Za-z0-9_]*$/.test(ref)) {
+      if (typeof ref !== "string" || (!traced && !/^[A-Za-z][A-Za-z0-9_]*$/.test(ref))) {
         problem({ part: typeof ref === "string" && ref ? ref : at, why: `${shown(ref)} is not a reference such as R1`, fix: 'write ref: "R1"' });
         continue;
       }
@@ -653,6 +655,7 @@
       return `use a pin of ${part.symbol} such as ${part.ref}.${pins[0].n} (pins: ${pins.slice(0, 8).map(pinLabel).join(", ")}${pins.length > 8 ? `, ... ${pins.length} in all` : ""}); ${lists}`;
     };
     const parseRefPin = (entry) => {
+      if (traced && isObject(entry)) return entry;
       if (typeof entry !== "string") return null;
       const match = /^([A-Za-z][A-Za-z0-9_]*)\.(.+)$/.exec(entry.trim());
       return match ? { ref: match[1], token: match[2] } : null;
@@ -698,16 +701,17 @@
       problem({ part: "spec", why: `nets is ${shown(spec.nets)}`, fix: 'write nets: {"EN": ["U1.45", "R1.2"]}' });
     }
     for (const [rawName, rawPins] of Object.entries(wantedNets)) {
-      const asked = rawName.replace(/^\/+/, "");
-      const name = asked.includes("/") && design.has(`/${asked}`) ? lastName(asked) : asked;
+      const given = traced?.get(rawName);
+      const asked = given ? given.label : rawName.replace(/^\/+/, "");
+      const name = !given && asked.includes("/") && design.has(`/${asked}`) ? lastName(asked) : asked;
       if (!name) {
         problem({ net: rawName, why: "a net has no name", fix: 'write nets: {"EN": ["U1.45", "R1.2"]}' });
         continue;
       }
-      const held = asked === name ? heldNet(name) : `/${asked}`;
+      const held = given ? undefined : asked === name ? heldNet(name) : `/${asked}`;
       const port = ports.some((one) => one.outside.some(({ net }) => net === name) || one.name === name);
-      const rail = railsGiven?.has(name) || (held ? !held.startsWith("/") && !held.startsWith("Net-(") : !railsGiven && railByName(name));
-      const net = { name, rail, pins: [], held };
+      const rail = given ? Boolean(given.power) : railsGiven?.has(name) || (held ? !held.startsWith("/") && !held.startsWith("Net-(") : !railsGiven && railByName(name));
+      const net = { name, rail, pins: [], held, wide: Boolean(given?.global) };
       nets.push(net);
       if (!Array.isArray(rawPins)) {
         problem({ net: name, why: `net ${name} is ${shown(rawPins)}`, fix: `write "${name}": ["U1.3", "R1.1"]` });
@@ -733,7 +737,7 @@
           problem({ net: name, why: `${part.ref} has no pin ${shown(parsed.token)}`, fix: pinFix(part, group ? parsed.token.slice(0, -3) : parsed.token) });
           continue;
         }
-        if (found.length > 1 && !group && !isOnePin(found)) {
+        if (found.length > 1 && !group && !traced && !isOnePin(found)) {
           problem({ net: name, why: `${part.ref}.${parsed.token} matches pins ${pinsShown(found, parsed.token)} of ${part.symbol}`, fix: `write a pin number such as "${part.ref}.${(found.find((pin) => pin.n !== parsed.token) || found[0]).n}"` + (found.every(pin => pin.name === parsed.token) ? `, or "${entry}[*]" for all of them` : "") });
           continue;
         }
@@ -766,7 +770,7 @@
         }
       }
       if (!rawPins.length && !port) problem({ net: name, why: `net ${name} has no pins`, fix: `connect at least two pins to ${name}, or remove the net` });
-      else if (rawPins.length - aliases === 1 && net.pins.length === 1 && !rail && !held && !port) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
+      else if (rawPins.length - aliases === 1 && net.pins.length === 1 && !traced && !rail && !held && !port) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
     }
 
     const unwired = [];
@@ -784,7 +788,7 @@
         if (pin.kind !== "no_connect" && pin.n) terminals.add(pin.n);
         if (ignoreResolved.has(key)) continue;
         if (pin.kind !== "no_connect") unchecked = true;
-        if (pin.kind === "power_in" && !part.implied) {
+        if (pin.kind === "power_in" && !part.implied && !traced) {
           problem({ part: part.ref, why: `${part.ref}.${pin.n} (${pin.name || pin.n}) is power_in and in no net`, fix: `connect ${part.ref}.${pin.n}, or add "${part.ref}.${pin.n}" to ignore` });
         }
       }
@@ -968,8 +972,21 @@
       }
       return rows;
     };
+    const rowsByRef = new WeakMap();
+    const rowsOf = (rows, ref) => {
+      let held = rowsByRef.get(rows);
+      if (!held) {
+        held = new Map();
+        for (const row of rows) {
+          if (!held.has(row.ref)) held.set(row.ref, []);
+          held.get(row.ref).push(row);
+        }
+        rowsByRef.set(rows, held);
+      }
+      return held.get(ref) ?? [];
+    };
     const rowFor = (rows, pin) => {
-      const byNumber = rows.filter((row) => row.ref === pin.ref && String(row.pin).slice(row.pin.lastIndexOf(".") + 1) === String(pin.number));
+      const byNumber = rowsOf(rows, pin.ref).filter((row) => String(row.pin).slice(row.pin.lastIndexOf(".") + 1) === String(pin.number));
       if (byNumber.length === 1) return byNumber[0];
       const byUnit = byNumber.filter((row) => Number(row.unit) === Number(pin.unit));
       if (byUnit.length === 1) return byUnit[0];
@@ -1128,6 +1145,9 @@
       for (const label of k.find({ kind: "label", fields: ["sheet", "y", "text"], limit: 1000000 })) if (label.sheet === sheet) low = Math.max(low, label.y + textMm(label.text) + 4);
       return low;
     };
+    const pages = new Map();
+    const drawnIds = () => new Set(["label", "symbol"].flatMap((kind) => (kind === "label" ? [{}] : [{ ref: "*" }, { ref: "#*" }])
+      .flatMap((filter) => [...k.find({ kind, ...filter, fields: ["id"], limit: 1000000 })].map((row) => row.id))));
     const layout = (fresh, { sheet, document }) => {
       const units = fresh.flatMap((part) => Array.from({ length: Math.max(1, part.card.units || 1) }, (_, index) => ({ part, unit: index + 1 })));
       const commandAt = ({ part, unit }, at) => {
@@ -1149,13 +1169,15 @@
         .map((row) => ({ number: String(row.pin).slice(String(row.pin).lastIndexOf(".") + 1), x: row.x - probeAt[0] / 1e6, y: row.y - probeAt[1] / 1e6 }))));
       const low = sheetBottom({ sheet, document });
       const { paper, spots } = shelve(boxes.map(({ l, t, r, b }) => [r - l, b - t]), low ? low + 8 : 15);
-      const calls = paper === "A4" ? [] : [{ command: "schematic.set_page_settings", args: { document, paper } }];
+      if (paper !== "A4") pages.set(document, paper);
+      const calls = [];
       units.forEach((one, index) => calls.push(commandAt(one, [grid(spots[index][0] - boxes[index].l + 0.635), grid(spots[index][1] - boxes[index].t + 0.635)])));
       return calls;
     };
 
     const run = () => {
       const fresh = parts.filter((part) => !part.kept && part.card).sort(byClass);
+      const had = drawnIds();
       for (const place of new Set(fresh.map((part) => part.home))) k.apply(layout(fresh.filter((part) => part.home === place), place));
 
       const rows = [...k.find({ kind: "pin", fields: ["*"], limit: 1000000 })].map((row) => ({ ...row, pin: row.pin !== undefined ? row.pin : row.pad }));
@@ -1198,7 +1220,7 @@
           }
           if (!net.rail && !unflagged || !row) continue;
           const point = [mm100(row.x), mm100(row.y)];
-          if (powered.has(String(point))) continue;
+          if (powered.has(`${document}:${point}`)) continue;
           const card = partsByRef.get(pin.ref).card;
           const side = card.sides?.find((one) => one.n === pin.number && (!one.unit || one.unit === pin.unit))?.side;
           if (powerId) {
@@ -1213,30 +1235,32 @@
               powerSymbols += 1;
             }
           }
-          powered.add(String(point));
+          powered.add(`${document}:${point}`);
         }
       }
       let noConnects = 0;
       if ((spec.unused || "no_connect") === "no_connect") {
-        const spot = (x, y) => `${Math.round(x / 100)},${Math.round(y / 100)}`;
+        const spot = (document, x, y) => `${document}:${Math.round(x / 100)},${Math.round(y / 100)}`;
         const taken = new Set();
-        for (const item of k.items({ kind: "no_connect" })) {
-          if (typeof item.x === "number" && typeof item.y === "number") taken.add(spot(item.x, item.y));
+        for (const document of new Set([top, ...sheets].map((one) => one.document))) {
+          for (const item of k.items({ kind: "no_connect", document })) {
+            if (typeof item.x === "number" && typeof item.y === "number") taken.add(spot(document, item.x, item.y));
+          }
         }
         for (const net of nets) {
           for (const pin of net.pins) {
             const row = rowFor(rows, pin);
-            if (row) taken.add(spot(mm100(row.x), mm100(row.y)));
+            if (row) taken.add(spot(partsByRef.get(pin.ref).home.document, mm100(row.x), mm100(row.y)));
           }
         }
         for (const part of fresh) {
           for (const pin of part.card.pins || []) {
             const key = `${part.ref}.${pin.n}#${pin.unit}`;
-            if (visited.has(key) || ignoreResolved.has(key) || pin.kind === "power_in") continue;
+            if (visited.has(key) || ignoreResolved.has(key) || (pin.kind === "power_in" && !traced)) continue;
             const resolved = { ref: part.ref, number: pin.n, unit: pin.unit, name: pin.name || "", kind: pin.kind || "" };
             const { row, at } = anchorOf(resolved);
             if (row) {
-              const here = spot(mm100(row.x), mm100(row.y));
+              const here = spot(part.home.document, mm100(row.x), mm100(row.y));
               if (taken.has(here)) continue;
               taken.add(here);
             }
@@ -1265,7 +1289,20 @@
         const twins = symbolRows.filter((row) => row.id === id && row.ref !== ref).map((row) => row.ref);
         if (twins.length) repeats[ref] = twins;
       }
-      for (const sheet of new Set(addedRows.map((row) => row.sheet))) k.apply("item.autoplace_fields", { ids: addedRows.filter((row) => row.sheet === sheet).map((row) => row.id) });
+      const undrawn = [];
+      const fromBuild = [...drawnIds()].filter((id) => !had.has(id));
+      for (const sheet of new Set(addedRows.map((row) => row.sheet))) {
+        const rows = addedRows.filter((row) => row.sheet === sheet);
+        const document = placeOf(sheet).document;
+        const tidied = traced && rows.length > TIDY_PARTS
+          ? { error: new Error(`${rows.length} parts are more than the ${TIDY_PARTS} that are laid out from a board`) }
+          : k.attempt(() => k.apply("schematic.tidy", { document, refs: [...new Set(rows.map((row) => row.ref))], added: fromBuild }));
+        if (tidied.error) {
+          if (pages.has(document)) k.apply("schematic.set_page_settings", { document, paper: pages.get(document) });
+          undrawn.push(`The new parts on ${sheet} stay in rows with labels: ${causeOf(tidied.error)}`);
+          k.apply("item.autoplace_fields", { ids: rows.map((row) => row.id) });
+        }
+      }
       const holeIds = addedRows.filter((row) => holeSymbols.has(row.ref)).map((row) => row.id);
       if (holeIds.length) k.apply("item.set_attribute", { ids: holeIds, attribute: "exclude_from_pos_files", value: true });
 
@@ -1279,7 +1316,7 @@
         return { changed, references: [...new Set(changed.map((one) => one.ref))] };
       };
       const unresolved = parts.filter((part) => !part.footprint).map((part) => part.ref);
-      const ignored = [...splits];
+      const ignored = [...splits, ...undrawn];
       if (unwired.length) ignored.push(`No pins connected on ${unwired.slice(0, 12).join(", ")}${unwired.length > 12 ? " and " + (unwired.length - 12) + " more" : ""}. Check nets before routing.`);
       const refused = [];
       const refuse = (part, why, fix) => refused.push({ part, why, fix });
@@ -1565,7 +1602,7 @@
         const boardName = targetNet(net);
         if (boardName !== net.name && Object.keys(boardNetNames).length < 10) boardNetNames[net.name] = boardName;
       }
-      const onBoard = boardSpec ? new Set() : partRefs();
+      const onBoard = boardSpec || traced ? new Set() : partRefs();
       if (onBoard.size) {
         const added = fresh.filter((part) => part.footprint).flatMap((part) => [part.ref, ...(repeats[part.ref] ?? [])]);
         const { references, changed } = netChanges();
@@ -1854,5 +1891,5 @@
     return report;
   };
 
-  return { build, resolve };
+  return { build, resolve, logicalNumbers };
 })();
