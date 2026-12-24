@@ -93,6 +93,7 @@ kelvin.export.model	mechanical CAD export GLB mesh and PCB3D model|write a 3d gl
 kelvin.export.layers	render copper silkscreen or mask layers to a PNG picture from above
 kelvin.export.render3d	studio 3d picture of the board seen from the top or bottom
 kelvin.build	make a connected schematic and first board from parts and nets in one call|generate a circuit with labels power symbols and placement
+kelvin.tidy_schematic	arrange and wire a sheet so people can read it|replace rows of labels with wires
 kelvin.log	print a debug line in the script run log
 kelvin.variants	build variants with different values or parts not fitted for each customer|assembly variants from one schematic
 kelvin.wiring	compare the board against a wanted netlist or pin list|check every pin is on the right net|move a pad to another net and reroute it

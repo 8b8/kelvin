@@ -1117,6 +1117,9 @@
       for (const label of k.find({ kind: "label", fields: ["sheet", "y", "text"], limit: 1000000 })) if (label.sheet === sheet) low = Math.max(low, label.y + textMm(label.text) + 4);
       return low;
     };
+    const pages = new Map();
+    const drawnIds = () => new Set(["label", "symbol"].flatMap((kind) => (kind === "label" ? [{}] : [{ ref: "*" }, { ref: "#*" }])
+      .flatMap((filter) => [...k.find({ kind, ...filter, fields: ["id"], limit: 1000000 })].map((row) => row.id))));
     const layout = (fresh, { sheet, document }) => {
       const units = fresh.flatMap((part) => Array.from({ length: Math.max(1, part.card.units || 1) }, (_, index) => ({ part, unit: index + 1 })));
       const commandAt = ({ part, unit }, at) => {
@@ -1138,13 +1141,15 @@
         .map((row) => ({ number: String(row.pin).slice(String(row.pin).lastIndexOf(".") + 1), x: row.x - probeAt[0] / 1e6, y: row.y - probeAt[1] / 1e6 }))));
       const low = sheetBottom({ sheet, document });
       const { paper, spots } = shelve(boxes.map(({ l, t, r, b }) => [r - l, b - t]), low ? low + 8 : 15);
-      const calls = paper === "A4" ? [] : [{ command: "schematic.set_page_settings", args: { document, paper } }];
+      if (paper !== "A4") pages.set(document, paper);
+      const calls = [];
       units.forEach((one, index) => calls.push(commandAt(one, [grid(spots[index][0] - boxes[index].l + 0.635), grid(spots[index][1] - boxes[index].t + 0.635)])));
       return calls;
     };
 
     const run = () => {
       const fresh = parts.filter((part) => !part.kept && part.card).sort(byClass);
+      const had = drawnIds();
       for (const place of new Set(fresh.map((part) => part.home))) k.apply(layout(fresh.filter((part) => part.home === place), place));
 
       const rows = [...k.find({ kind: "pin", fields: ["*"], limit: 1000000 })].map((row) => ({ ...row, pin: row.pin !== undefined ? row.pin : row.pad }));
@@ -1255,11 +1260,13 @@
         if (twins.length) repeats[ref] = twins;
       }
       const undrawn = [];
+      const fromBuild = [...drawnIds()].filter((id) => !had.has(id));
       for (const sheet of new Set(addedRows.map((row) => row.sheet))) {
         const rows = addedRows.filter((row) => row.sheet === sheet);
         const document = placeOf(sheet).document;
-        const tidied = k.attempt(() => k.apply("schematic.tidy", { document, refs: [...new Set(rows.map((row) => row.ref))] }));
+        const tidied = k.attempt(() => k.apply("schematic.tidy", { document, refs: [...new Set(rows.map((row) => row.ref))], added: fromBuild }));
         if (tidied.error) {
+          if (pages.has(document)) k.apply("schematic.set_page_settings", { document, paper: pages.get(document) });
           undrawn.push(`The new parts on ${sheet} stay in rows with labels: ${causeOf(tidied.error)}`);
           k.apply("item.autoplace_fields", { ids: rows.map((row) => row.id) });
         }

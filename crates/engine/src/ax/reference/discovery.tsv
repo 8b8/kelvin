@@ -15,6 +15,7 @@ variant.set_field	different resistance value only in one build|per assembly opti
 zone.fill	repour all copper|recalculate every ground plane after edits
 zone.merge_filled	commit fills computed in the background
 symbol.place	drop a component from the library onto the sheet|insert a ground or supply symbol
+schematic.tidy	draw the schematic so people can read it|wire the symbols instead of rows of labels
 symbol.add_power_flag	fix input power pin not driven error|tell ERC this rail has a source
 wire.add	draw electrical connection through corner points|run a line between schematic points
 bus.add	draw a thick multi signal bundle

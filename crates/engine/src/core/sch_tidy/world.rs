@@ -52,6 +52,10 @@ impl Rect {
         half.0 > self.x0 && half.0 < self.x1 && half.1 > self.y0 && half.1 < self.y1
     }
 
+    pub(super) fn holds_all(self, other: Rect) -> bool {
+        other.x0 >= self.x0 && other.y0 >= self.y0 && other.x1 <= self.x1 && other.y1 <= self.y1
+    }
+
     pub(super) fn cells(self) -> impl Iterator<Item = Pt> {
         let (x0, x1) = (self.x0.div_euclid(2) + 1, (self.x1 - 1).div_euclid(2));
         let (y0, y1) = (self.y0.div_euclid(2) + 1, (self.y1 - 1).div_euclid(2));
@@ -81,6 +85,7 @@ pub(super) struct World {
     wires: HashMap<Pt, Vec<(usize, u8)>>,
     pub edges: BTreeMap<(Pt, Pt), usize>,
     reserved: HashMap<Pt, usize>,
+    pub frame: Option<Rect>,
 }
 
 const CROSS: i32 = 8;
@@ -141,7 +146,11 @@ impl World {
     }
 
     pub(super) fn solid_fits(&self, rect: Rect, net: Option<usize>) -> bool {
-        !self.solids.iter().any(|held| held.overlaps(rect))
+        let touched = Rect { x0: rect.x0 - 1, y0: rect.y0 - 1, x1: rect.x1 + 1, y1: rect.y1 + 1 };
+        let crowds = self.frame.is_some() && touched.cells().any(|cell| self.wires.get(&cell).is_some_and(|list| list.iter().any(|(held, _)| Some(*held) != net)));
+        !crowds
+            && self.frame.is_none_or(|frame| frame.holds_all(rect))
+            && !self.solids.iter().any(|held| held.overlaps(rect))
             && rect.cells().all(|cell| !self.has_wire(cell) && !self.pins.contains_key(&cell) && self.reserved.get(&cell).is_none_or(|held| Some(*held) == net))
     }
 
@@ -194,7 +203,7 @@ impl World {
                 }
                 let half = add(times(at, 2), step);
                 let end = times(next, 2);
-                if self.blocked.contains(&half) || extra.solids.iter().any(|rect| rect.holds(half)) {
+                if self.frame.is_some_and(|frame| !frame.holds(end)) || self.blocked.contains(&half) || extra.solids.iter().any(|rect| rect.holds(half)) {
                     return None;
                 }
                 if goal.is_none() && (self.blocked.contains(&end) || extra.solids.iter().any(|rect| rect.holds(end)) || self.pins.contains_key(&next) || extra.pins.iter().any(|(pin, _)| *pin == next) || self.reserved.get(&next).is_some_and(|held| *held != net)) {

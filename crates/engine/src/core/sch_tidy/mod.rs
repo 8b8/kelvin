@@ -1,3 +1,4 @@
+mod beside;
 mod layout;
 mod nets;
 mod shapes;
@@ -18,7 +19,7 @@ use crate::sch::screen::SchItem;
 use self::layout::Drawing;
 use self::nets::Sheetwork;
 use self::world::{Pt, Rect};
-use super::CommandError;
+use super::{CommandError, Effect};
 use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
@@ -26,17 +27,19 @@ use super::design::{DocId, Item};
 
 pub(super) const SCHEMATIC_TIDY: CommandDef = CommandDef {
     name: "schematic.tidy",
-    effects: &[],
+    effects: &[Effect::ContactsLibraryServer],
     title: "Arrange and wire a schematic sheet",
     description: "Draws one sheet, or the named symbols on it, the way an engineer does: signals run left to right, \
                   parts stand beside the pins they serve, supplies and grounds are power symbols, near pins are joined \
                   by wires and far ones by labels, and capacitors between two rails stand in a row by their chip. Every \
                   pin keeps its net and every named net its name; the command refuses, changing nothing, if it could \
-                  not. With refs, only those symbols move and the rest of the sheet stays as it is. Texts move below \
-                  the circuit when the whole sheet is drawn.",
+                  not. With refs, only those symbols move and the rest of the sheet stays as it is. When the other \
+                  symbols stay, the named ones go to free room near the pins they connect to, inside the drawing frame. \
+                  Texts move below the circuit when the whole sheet is drawn.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("refs", ArgKind::Json, "References of the symbols to arrange, such as [\"U1\", \"C3\"]. Left out: every symbol of the sheet."),
+        ArgDef::new("added", ArgKind::Ids, "Ids of items the caller has just added for these symbols. Such labels on other pins may be drawn anew, and such symbols hide their footprint, datasheet and description fields."),
     ],
     kicad_actions: &[],
     run: tidy,
@@ -84,31 +87,12 @@ fn pack(boxes: &[Rect], width: i32, height: i32, top: i32) -> (Vec<Pt>, bool) {
     (spots, fits)
 }
 
-fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = schematic_document_for_commit(commit, args)?;
-    let refs = match args.opt_json("refs") {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(
-            value
-                .as_array()
-                .and_then(|list| list.iter().map(|one| one.as_str().map(str::to_owned)).collect::<Option<BTreeSet<String>>>())
-                .ok_or_else(|| CommandError::argument("refs", "give a list of references such as [\"U1\", \"C3\"]".to_owned()))?,
-        ),
-    };
-    let sheet = Sheetwork::read(commit, doc, refs.as_ref())?;
-    if sheet.parts.is_empty() {
-        commit.output(json!({ "arranged": 0, "left": sheet.left }));
-        return Ok(());
-    }
-    let before = nets::connectivity(commit, doc);
+fn packed(sheet: &Sheetwork, current: Option<usize>) -> (usize, Vec<Drawing>) {
     let mut drawings = layout::draw(&sheet.parts, &sheet.nets);
     let boxes: Vec<Rect> = drawings.iter().map(|drawing| drawing.bounds.unwrap_or(Rect::point((0, 0)))).collect();
-    let fixed = sheet.fixed_bottom;
-    let page = commit.design().screen(doc).page.clone();
-    let current = PAPERS.iter().position(|(kind, ..)| *kind == page.page_type);
-    let first = if fixed.is_some() { current.unwrap_or(0) } else { 0 };
-    let top = fixed.map_or(0, |bottom| bottom.div_euclid(GRID) + 8);
     let mut chosen = (PAPERS.len() - 1, Vec::new());
+    let top = sheet.fixed_bottom.map_or(0, |bottom| bottom.div_euclid(GRID) + 8);
+    let first = sheet.fixed_bottom.and(current).unwrap_or(0);
     for index in first..PAPERS.len() {
         let (_, width, height) = PAPERS[index];
         let (spots, fits) = pack(&boxes, cells_of_mm(width), cells_of_mm(height), top);
@@ -121,6 +105,33 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     for (drawing, spot) in drawings.iter_mut().zip(spots) {
         drawing.shift(spot);
     }
+    (current.map_or(paper, |current| current.max(paper)), drawings)
+}
+
+fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = schematic_document_for_commit(commit, args)?;
+    let refs = match args.opt_json("refs") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_array()
+                .and_then(|list| list.iter().map(|one| one.as_str().map(str::to_owned)).collect::<Option<BTreeSet<String>>>())
+                .ok_or_else(|| CommandError::argument("refs", "give a list of references such as [\"U1\", \"C3\"]".to_owned()))?,
+        ),
+    };
+    let added: BTreeSet<Kiid> = args.opt_ids("added").into_iter().flatten().copied().collect();
+    let sheet = Sheetwork::read(commit, doc, refs.as_ref(), &added)?;
+    if sheet.parts.is_empty() {
+        commit.output(json!({ "arranged": 0, "left": sheet.left }));
+        return Ok(());
+    }
+    let before = nets::connectivity(commit, doc);
+    let page = commit.design().screen(doc).page.clone();
+    let current = PAPERS.iter().position(|(kind, ..)| *kind == page.page_type);
+    let (paper, drawings) = match &sheet.around {
+        Some(around) => beside::place(&sheet.parts, &sheet.nets, around, current)?,
+        None => packed(&sheet, current),
+    };
     if current.is_some_and(|current| current != paper) {
         let DocId::Screen(index) = doc else { unreachable!("a schematic document is a screen") };
         let next = PageInfo::standard(PAPERS[paper].0, false);

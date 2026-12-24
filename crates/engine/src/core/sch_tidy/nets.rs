@@ -14,6 +14,7 @@ use crate::sch::symbol::Symbol;
 use crate::sch::wires;
 
 use super::GRID;
+use super::beside::{Read, Surroundings};
 use super::layout::{Net, NetKind, Part, Role};
 use super::shapes::{Turned, Turner};
 use super::world::Pt;
@@ -123,6 +124,7 @@ pub(super) struct Sheetwork {
     pub added_parts: usize,
     pub removed: Vec<Kiid>,
     pub anchors: Vec<Anchor>,
+    pub around: Option<Surroundings>,
     pub fixed_bottom: Option<i32>,
     pub left: Vec<String>,
     data: Vec<PartData>,
@@ -217,7 +219,7 @@ impl Elements {
 }
 
 impl Sheetwork {
-    pub(super) fn read(commit: &Commit, doc: DocId, refs: Option<&BTreeSet<String>>) -> Result<Sheetwork, CommandError> {
+    pub(super) fn read(commit: &Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added: &BTreeSet<Kiid>) -> Result<Sheetwork, CommandError> {
         let design = commit.design();
         let screen = design.screen(doc);
         let DocId::Screen(screen_index) = doc else { return Err(CommandError::argument("document", "give a schematic document".to_owned())) };
@@ -265,7 +267,13 @@ impl Sheetwork {
                     MovablePin { uuid: pin.uuid, at: pin.position, net }
                 })
                 .collect();
-            movable.push(Movable { symbol: symbol.clone(), lib: lib.clone(), reference, pins: held });
+            let mut next = symbol.clone();
+            if added.contains(&symbol.uuid) {
+                for field in next.fields.iter_mut().filter(|field| matches!(field.id, FieldId::Footprint | FieldId::Datasheet | FieldId::Description)) {
+                    field.text.visible = false;
+                }
+            }
+            movable.push(Movable { symbol: next, lib: lib.clone(), reference, pins: held });
         }
         if let Some(missing) = refs.and_then(|refs| refs.iter().find(|reference| !known.contains(*reference))) {
             return Err(CommandError::argument("refs", format!("this sheet has no symbol {missing}")));
@@ -366,12 +374,26 @@ impl Sheetwork {
         let mut powers: BTreeMap<String, (Symbol, LibSymbol)> = BTreeMap::new();
         let mut flags: BTreeMap<String, (Symbol, LibSymbol)> = BTreeMap::new();
         let mut open: BTreeSet<(i32, i32)> = BTreeSet::new();
+        let mut net_at: BTreeMap<usize, String> = BTreeMap::new();
+        for (element, _, _, net) in &pin_points {
+            if let Some(net) = net {
+                net_at.entry(elements.root(*element)).or_insert_with(|| net.clone());
+            }
+        }
+        let mut lost: Vec<V2> = Vec::new();
         for (element, index, at) in &items {
             let root = elements.root(*element);
-            let Some(net) = touched.get(&root) else { continue };
             let item = &screen.items[*index];
-            let held = fixed_at.contains(&(at.x, at.y));
-            let net = net.clone();
+            let fresh = added.contains(&item.uuid());
+            let net = match touched.get(&root) {
+                Some(net) => net.clone(),
+                None if fresh => net_at.get(&root).cloned(),
+                None => continue,
+            };
+            let held = !fresh && fixed_at.contains(&(at.x, at.y));
+            if fresh && fixed_at.contains(&(at.x, at.y)) && matches!(item, SchItem::Label(_)) {
+                lost.push(*at);
+            }
             match item {
                 SchItem::Label(label) => {
                     if held {
@@ -568,30 +590,33 @@ impl Sheetwork {
             anchors.push(Anchor { at: *at, label: held.power.is_none().then(|| held.name.clone()), net: index });
         }
 
-        let mut texts = Vec::new();
-        let mut fixed_bottom: Option<i32> = None;
         let gone: BTreeSet<Kiid> = removed.iter().copied().chain(movable.iter().map(|one| one.symbol.uuid)).collect();
-        for item in &screen.items {
-            if gone.contains(&item.uuid()) {
-                continue;
-            }
-            let bottom = match item {
-                SchItem::Text(_) if whole => {
-                    texts.push(item.uuid());
-                    continue;
+        let fixed_bottom = screen.items.iter().filter(|item| !whole && !gone.contains(&item.uuid())).filter_map(|item| match item {
+            SchItem::Text(text) => Some(text_bbox(&text.text, &text.text.text).bottom()),
+            SchItem::Symbol(symbol) => Some(symbol_body_bbox(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name()), true, design.drawing.max_error).bottom()),
+            SchItem::Sheet(sheet) => Some(sheet.position.y + sheet.size.y + 2 * GRID),
+            SchItem::Line(line) => Some(line.start.y.max(line.end.y)),
+            SchItem::Label(label) => Some(label.text.pos.y + GRID),
+            SchItem::Shape(shape) => Some(shape_bbox(shape, design.drawing.max_error).bottom()),
+            SchItem::TextBox(held) => Some(held.start.y.max(held.end.y)),
+            _ => None,
+        }).max();
+        let around = if whole || refs.is_none() {
+            None
+        } else {
+            anchors.retain(|anchor| {
+                if anchor.label.is_some() {
+                    lost.push(anchor.at);
                 }
-                SchItem::Text(text) => text_bbox(&text.text, &text.text.text).bottom(),
-                SchItem::Symbol(symbol) => symbol_body_bbox(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name()), true, design.drawing.max_error).bottom(),
-                SchItem::Sheet(sheet) => sheet.position.y + sheet.size.y + 2 * GRID,
-                SchItem::Line(line) => line.start.y.max(line.end.y),
-                SchItem::Label(label) => label.text.pos.y + GRID,
-                SchItem::Shape(shape) => shape_bbox(shape, design.drawing.max_error).bottom(),
-                SchItem::TextBox(held) => held.start.y.max(held.end.y),
-                _ => continue,
-            };
-            fixed_bottom = Some(fixed_bottom.map_or(bottom as i32, |held| held.max(bottom as i32)));
-        }
-        Ok(Sheetwork { parts, nets, added_parts, removed, anchors, fixed_bottom, left, data, net_data, texts })
+                anchor.label.is_none()
+            });
+            let found = Read { design, doc, screen, gone: &gone, index_of: &index_of, net_of: &net_of, names: net_data.iter().map(|held| (held.name.kind as u8, held.name.text.as_str())).collect() };
+            let mut around = found.surroundings();
+            around.lost = lost.iter().filter_map(|at| super::beside::cell(*at)).collect();
+            Some(around)
+        };
+        let texts: Vec<Kiid> = screen.items.iter().filter(|item| whole && matches!(item, SchItem::Text(_))).map(SchItem::uuid).collect();
+        Ok(Sheetwork { parts, nets, added_parts, removed, anchors, around, fixed_bottom, left, data, net_data, texts })
     }
 
     pub(super) fn open_pins(&self, part: usize, shape: usize) -> Vec<(Pt, usize)> {
@@ -609,7 +634,7 @@ impl Sheetwork {
         let mut next = turned.symbol.clone();
         next.position = at;
         for field in &mut next.fields {
-            field.text.pos = field.text.pos + at;
+            field.text.pos += at;
         }
         commit.replace(doc, id, Item::Sch(SchItem::Symbol(next)))
     }
@@ -657,8 +682,8 @@ impl Sheetwork {
             let Some(SchItem::Text(text)) = commit.design().screen(doc).items.iter().find(|item| item.uuid() == id) else { continue };
             let bbox = text_bbox(&text.text, &text.text.text);
             let grid = |value: i32| (value + GRID - 1).div_euclid(GRID) * GRID;
-            let next = V2::new(grid(20 * GRID - (bbox.left() as i32).min(at.x) + at.x), grid(y + at.y - (bbox.top() as i32)));
-            y = next.y - at.y + bbox.bottom() as i32 + GRID;
+            let next = V2::new(grid(20 * GRID - bbox.left().min(at.x) + at.x), grid(y + at.y - bbox.top()));
+            y = next.y - at.y + bbox.bottom() + GRID;
             commit.modify(doc, id, |item| {
                 if let Item::Sch(SchItem::Text(text)) = item {
                     text.text.pos = next;

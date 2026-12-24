@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::beside::Surroundings;
 use super::world::{DIRS, DOWN, Extra, LEFT, Pt, RIGHT, Rect, UP, World, add, back, dir_index, distance, sub, times};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +99,16 @@ struct Pin {
     group: usize,
 }
 
-type Spoken = Vec<(usize, Marked, Extra)>;
+struct Trial {
+    shape: usize,
+    at: Pt,
+    extra: Extra,
+    marked: Vec<Marked>,
+    spoken: Vec<(usize, Marked, Extra)>,
+}
+
+type Routes = Vec<(usize, usize, Vec<Pt>)>;
+type Rows = Vec<(usize, usize, usize)>;
 
 struct Island<'a> {
     parts: &'a [Part],
@@ -112,6 +122,10 @@ struct Island<'a> {
     labelled: BTreeSet<(usize, usize)>,
     spoken: BTreeMap<usize, (Marked, Extra)>,
     crowded: BTreeSet<(usize, usize)>,
+    drawn_edges: BTreeSet<(Pt, Pt)>,
+    named_at: BTreeSet<Pt>,
+    lost: BTreeSet<Pt>,
+    drawn_junctions: BTreeSet<Pt>,
 }
 
 const REACH: i32 = 22;
@@ -120,7 +134,7 @@ const PORT_GAP: i32 = 6;
 
 impl<'a> Island<'a> {
     fn new(parts: &'a [Part], nets: &'a [Net], labelled: BTreeSet<(usize, usize)>) -> Island<'a> {
-        Island { parts, nets, world: World::default(), placed: Vec::new(), done: BTreeSet::new(), pins: BTreeMap::new(), marks: Vec::new(), groups: Vec::new(), labelled, spoken: BTreeMap::new(), crowded: BTreeSet::new() }
+        Island { parts, nets, world: World::default(), placed: Vec::new(), done: BTreeSet::new(), pins: BTreeMap::new(), marks: Vec::new(), groups: Vec::new(), labelled, spoken: BTreeMap::new(), crowded: BTreeSet::new(), drawn_edges: BTreeSet::new(), named_at: BTreeSet::new(), lost: BTreeSet::new(), drawn_junctions: BTreeSet::new() }
     }
 
     fn root(&self, mut group: usize) -> usize {
@@ -189,7 +203,7 @@ impl<'a> Island<'a> {
             clear.then_some((index, extra))
         })
     }
-    fn trial(&self, part: usize, shape: usize, at: Pt) -> Option<(Extra, Vec<Marked>, Spoken)> {
+    fn trial(&self, part: usize, shape: usize, at: Pt) -> Option<Trial> {
         let held = &self.parts[part];
         let drawn = &held.shapes[shape];
         let solids: Vec<Rect> = drawn.solids.iter().map(|rect| rect.shift(at)).collect();
@@ -246,7 +260,7 @@ impl<'a> Island<'a> {
             extra.wires.extend(room.wires.iter().cloned());
             spoken.push((index, Marked { net, at, outward: dir_index(*outward), mark }, room));
         }
-        Some((extra, marked, spoken))
+        Some(Trial { shape, at, extra, marked, spoken })
     }
     fn clusters(&self, part: usize, shape: usize, at: Pt) -> Vec<(usize, Pt, Vec<Pt>)> {
         let held = &self.parts[part];
@@ -279,7 +293,8 @@ impl<'a> Island<'a> {
         clusters
     }
 
-    fn settle(&mut self, part: usize, shape: usize, at: Pt, mut extra: Extra, marked: Vec<Marked>, spoken: Spoken, routes: Vec<(usize, usize, Vec<Pt>)>) {
+    fn settle(&mut self, part: usize, trial: Trial, routes: Routes) {
+        let Trial { shape, at, mut extra, marked, spoken } = trial;
         let held = &self.parts[part];
         let drawn = &held.shapes[shape];
         extra.wires.retain(|wire| !spoken.iter().any(|(_, _, room)| room.wires.contains(wire)));
@@ -393,7 +408,11 @@ impl<'a> Island<'a> {
                             if held.role == Role::Port {
                                 cost += 3 * (PORT_GAP - ahead).max(0);
                             }
-                            if ahead >= 2 && ahead < 4 {
+                            let rail = (held.role == Role::Small && drawn.pins.len() == 2 && !held.series).then(|| held.nets[1 - via]).flatten().map(|other| self.nets[other].kind);
+                            if (rail == Some(NetKind::Ground) && end.1 < target.at.1) || (rail == Some(NetKind::Supply) && end.1 > target.at.1) {
+                                cost += 8;
+                            }
+                            if (2..4).contains(&ahead) {
                                 cost += 4 - ahead;
                             }
                             for &(pin, other) in &links {
@@ -416,13 +435,13 @@ impl<'a> Island<'a> {
 
     fn place_linked(&mut self, part: usize) -> bool {
         let links = self.links(part);
-        let mut found: Option<(i32, usize, Pt, Extra, Vec<Marked>, Spoken, Vec<(usize, usize, Vec<Pt>)>)> = None;
+        let mut found: Option<(i32, Trial, Routes)> = None;
         let mut tried = 0;
         for (estimate, shape, at) in self.candidates(part) {
             if found.as_ref().is_some_and(|best| estimate >= best.0 || tried > 150) || tried > 600 {
                 break;
             }
-            let Some((mut extra, marked, spoken)) = self.trial(part, shape, at) else { continue };
+            let Some(mut trial) = self.trial(part, shape, at) else { continue };
             tried += 1;
             let mut cost = estimate;
             let mut routes = Vec::new();
@@ -431,10 +450,10 @@ impl<'a> Island<'a> {
                 let from = add(at, drawn.pins[pin].0);
                 let goals = self.goals(net);
                 let straight = goals.keys().map(|goal| distance(*goal, from)).min().unwrap_or(0);
-                match self.world.route(net, from, drawn.pins[pin].1, &goals, &extra, REACH) {
+                match self.world.route(net, from, drawn.pins[pin].1, &goals, &trial.extra, REACH) {
                     Some((path, price)) => {
                         cost += price - straight;
-                        extra.wires.push((net, path.clone()));
+                        trial.extra.wires.push((net, path.clone()));
                         routes.push((net, pin, path));
                     }
                     None => cost += UNWIRED,
@@ -443,14 +462,14 @@ impl<'a> Island<'a> {
             if routes.is_empty() {
                 continue;
             }
-            extra.wires.retain(|(net, path)| !routes.iter().any(|(held, _, other)| held == net && other == path));
+            trial.extra.wires.retain(|(net, path)| !routes.iter().any(|(held, _, other)| held == net && other == path));
             if found.as_ref().is_none_or(|best| cost < best.0) {
-                found = Some((cost, shape, at, extra, marked, spoken, routes));
+                found = Some((cost, trial, routes));
             }
         }
         match found {
-            Some((_, shape, at, extra, marked, spoken, routes)) => {
-                self.settle(part, shape, at, extra, marked, spoken, routes);
+            Some((_, trial, routes)) => {
+                self.settle(part, trial, routes);
                 true
             }
             None => false,
@@ -485,15 +504,15 @@ impl<'a> Island<'a> {
             } else {
                 (around.x1.div_euclid(2) - own.x0.div_euclid(2) + 8 + gap, around.y0.div_euclid(2) - own.y0.div_euclid(2) + 2)
             };
-            if let Some((extra, marked, spoken)) = self.trial(part, shape, at) {
-                self.settle(part, shape, at, extra, marked, spoken, Vec::new());
+            if let Some(trial) = self.trial(part, shape, at) {
+                self.settle(part, trial, Vec::new());
                 return;
             }
         }
         let at = (around.x0.div_euclid(2), around.y1.div_euclid(2) - own.y0.div_euclid(2) + 410);
         let extra = Extra { solids: held.shapes[shape].solids.iter().map(|rect| rect.shift(at)).collect(), pins: held.shapes[shape].pins.iter().zip(&held.nets).map(|((offset, _), net)| (add(at, *offset), net.unwrap_or(usize::MAX))).collect(), wires: Vec::new() };
         let marked = self.clusters(part, shape, at).into_iter().map(|(net, outward, pins)| Marked { net, at: pins[0], outward: dir_index(outward), mark: 0 }).collect();
-        self.settle(part, shape, at, extra, marked, Vec::new(), Vec::new());
+        self.settle(part, Trial { shape, at, extra, marked, spoken: Vec::new() }, Vec::new());
     }
 
     fn rank(&self, part: usize) -> (u8, usize, usize) {
@@ -596,10 +615,14 @@ impl<'a> Island<'a> {
             for pin in &self.pins[&net] {
                 groups.entry(self.root(pin.group)).or_default().push((pin.at, pin.outward));
             }
-            if groups.len() < 2 && !self.nets[net].named {
+            let lost = !self.lost.is_empty();
+            if groups.len() < 2 && !self.nets[net].named && !lost {
                 continue;
             }
             for (root, pins) in &groups {
+                if !self.wants_name(net, *root, pins) {
+                    continue;
+                }
                 let room = self.spoken.iter().find(|(group, _)| self.root(**group) == *root).map(|(_, held)| held.clone());
                 if let Some((mark, room)) = room {
                     for (net, path) in &room.wires {
@@ -646,13 +669,23 @@ impl<'a> Island<'a> {
         }
     }
 
+    fn wants_name(&self, net: usize, root: usize, pins: &[(Pt, Pt)]) -> bool {
+        let starts: Vec<Pt> = pins.iter().map(|(at, _)| *at).collect();
+        let cells = self.connected(net, &starts);
+        if cells.iter().any(|cell| self.named_at.contains(cell)) {
+            return false;
+        }
+        cells.iter().any(|cell| self.lost.contains(cell)) || self.pins[&net].iter().any(|pin| pin.part != usize::MAX && self.root(pin.group) == root)
+    }
+
     fn drawing(&self) -> Drawing {
         let mut stops: BTreeSet<Pt> = self.world.pins.keys().copied().collect();
         stops.extend(self.marks.iter().map(|mark| add(mark.at, *self.nets[mark.net].marks[mark.outward][mark.mark].path.last().unwrap_or(&(0, 0)))));
         let mut wires = Vec::new();
         let mut junctions = Vec::new();
-        let mut used: BTreeSet<(Pt, Pt)> = BTreeSet::new();
+        let mut used = self.drawn_edges.clone();
         let edges = &self.world.edges;
+        let ours = |key: (Pt, Pt), net: usize| edges.get(&key) == Some(&net) && !self.drawn_edges.contains(&key);
         for (&(a, b), &net) in edges {
             if used.contains(&(a, b)) {
                 continue;
@@ -660,24 +693,21 @@ impl<'a> Island<'a> {
             let step = sub(b, a);
             let straight = |at: Pt| self.world.mask(at, net) == 1 << dir_index(step) | 1 << dir_index(back(step)) && !stops.contains(&at);
             let mut start = a;
-            while straight(start) && edges.get(&(sub(start, step), start)) == Some(&net) {
+            while straight(start) && ours((sub(start, step), start), net) {
                 start = sub(start, step);
             }
             let mut end = add(start, step);
             used.insert((start, end));
-            while straight(end) && edges.get(&(end, add(end, step))) == Some(&net) {
+            while straight(end) && ours((end, add(end, step)), net) {
                 used.insert((end, add(end, step)));
                 end = add(end, step);
             }
             wires.push((net, start, end));
         }
-        let mut ends: BTreeMap<Pt, usize> = BTreeMap::new();
-        for &(_, a, b) in &wires {
-            *ends.entry(a).or_default() += 1;
-            *ends.entry(b).or_default() += 1;
-        }
-        for (at, count) in ends {
-            if count + usize::from(self.world.pins.contains_key(&at)) > 2 {
+        let ends: BTreeSet<(Pt, usize)> = wires.iter().flat_map(|&(net, a, b)| [(a, net), (b, net)]).collect();
+        for (at, net) in ends {
+            let count = self.world.mask(at, net).count_ones() as usize;
+            if count + usize::from(self.world.pins.contains_key(&at)) > 2 && !self.drawn_junctions.contains(&at) {
                 junctions.push(at);
             }
         }
@@ -718,6 +748,24 @@ fn rails_only(part: &Part, nets: &[Net]) -> Option<(usize, usize)> {
         _ => None,
     }
 }
+pub(super) fn beside(parts: &[Part], nets: &[Net], around: &Surroundings) -> Option<Drawing> {
+    let mut labelled = BTreeSet::new();
+    let mut tries = 0;
+    loop {
+        let mut drawn = Island::new(parts, nets, labelled.clone());
+        drawn.surround(around);
+        if !drawn.fill(around) {
+            return None;
+        }
+        drawn.name_groups();
+        tries += 1;
+        if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+            return Some(drawn.drawing());
+        }
+        labelled.extend(drawn.crowded.iter().copied());
+    }
+}
+
 pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
     let mut island: Vec<usize> = (0..parts.len()).collect();
     fn root(island: &[usize], mut at: usize) -> usize {
@@ -741,8 +789,8 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
         }
     }
     let mut taken: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut rows: BTreeMap<usize, Vec<(usize, usize, usize)>> = BTreeMap::new();
-    let mut loose: BTreeMap<(usize, usize), Vec<(usize, usize, usize)>> = BTreeMap::new();
+    let mut rows: BTreeMap<usize, Rows> = BTreeMap::new();
+    let mut loose: BTreeMap<(usize, usize), Rows> = BTreeMap::new();
     for (index, part) in parts.iter().enumerate() {
         let Some((supply, ground)) = rails_only(part, nets) else { continue };
         let rail = if nets[supply].kind == NetKind::Supply { supply } else { ground };
@@ -808,4 +856,91 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
         .into_iter()
         .map(|(_, island)| island.drawing())
         .collect()
+}
+
+impl Island<'_> {
+    fn surround(&mut self, around: &Surroundings) {
+        self.world.frame = around.frame;
+        for rect in &around.solids {
+            self.world.add_solid(*rect);
+        }
+        self.world.pins.extend(around.taken.iter().copied());
+        for &(net, from, to) in &around.wires {
+            self.world.add_path(net, &[from, to]);
+        }
+        self.drawn_edges = self.world.edges.keys().copied().collect();
+        self.drawn_junctions = around.junctions.clone();
+        self.named_at = around.named.clone();
+        self.lost = around.lost.clone();
+        for pin in &around.pins {
+            let group = self.groups.len();
+            self.groups.push(group);
+            let reached = self.connected(pin.net, &[pin.at]);
+            let held = self.pins.get(&pin.net).into_iter().flatten().find(|other| reached.contains(&other.at)).map(|other| other.group);
+            self.pins.entry(pin.net).or_default().push(Pin { part: usize::MAX, index: group, at: pin.at, outward: pin.outward, group });
+            if let Some(held) = held {
+                self.join(group, held);
+            }
+        }
+    }
+
+    fn fill(&mut self, around: &Surroundings) -> bool {
+        loop {
+            let mut waiting: Vec<usize> = (0..self.parts.len()).filter(|part| !self.done.contains(part)).collect();
+            if waiting.is_empty() {
+                return true;
+            }
+            waiting.sort_by_key(|&part| (self.links(part).is_empty(), self.rank(part)));
+            let linked = waiting.iter().copied().find(|&part| !self.links(part).is_empty() && self.place_linked(part));
+            if linked.is_none() && !self.place_near(waiting[0], around) {
+                return false;
+            }
+        }
+    }
+
+    fn anchor(&self, part: usize, around: &Surroundings) -> Pt {
+        let mut nets: Vec<usize> = self.parts[part].nets.iter().flatten().copied().collect();
+        nets.sort_by_key(|&net| (self.nets[net].kind == NetKind::Ground, self.nets[net].kind == NetKind::Signal, net));
+        let near = nets.iter().find_map(|net| self.pins.get(net).and_then(|pins| pins.first()).map(|pin| pin.at).or_else(|| around.anchors.get(net).and_then(|held| held.first().copied())));
+        near.or_else(|| self.bounds().map(|held| ((held.x0 + held.x1) / 4, (held.y0 + held.y1) / 4))).unwrap_or((0, 0))
+    }
+
+    fn place_near(&mut self, part: usize, around: &Surroundings) -> bool {
+        let anchor = self.anchor(part, around);
+        let held = &self.parts[part];
+        let costs: Vec<i32> = held
+            .shapes
+            .iter()
+            .map(|drawn| {
+                let upright: i32 = drawn.pins.iter().zip(&held.nets).map(|((_, points), net)| match net.map(|net| self.nets[net].kind) {
+                    Some(NetKind::Ground) => turned(*points, DOWN),
+                    Some(NetKind::Supply) => turned(*points, UP),
+                    _ => 0,
+                }).sum();
+                drawn.penalty + upright
+            })
+            .collect();
+        let Some(frame) = around.frame else { return false };
+        let mut spots: Vec<(i32, i32, i32, usize)> = Vec::new();
+        for y in (frame.y0 / 2..=frame.y1 / 2).filter(|y| y % 2 == 0) {
+            for x in (frame.x0 / 2..=frame.x1 / 2).filter(|x| x % 2 == 0) {
+                spots.extend(costs.iter().enumerate().map(|(shape, cost)| (distance((x, y), anchor) + 3 * cost, y, x, shape)));
+            }
+        }
+        spots.sort_unstable();
+        for room in [4, 1] {
+            for &(_, y, x, shape) in &spots {
+                let at = (x, y);
+                let clear = self.parts[part].shapes[shape].solids.iter().all(|rect| {
+                    let wide = Rect { x0: rect.x0 - room, y0: rect.y0 - room, x1: rect.x1 + room, y1: rect.y1 + room }.shift(at);
+                    !self.world.solids.iter().any(|other| other.overlaps(wide))
+                });
+                if clear && let Some(trial) = self.trial(part, shape, at) {
+                    self.settle(part, trial, Vec::new());
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }

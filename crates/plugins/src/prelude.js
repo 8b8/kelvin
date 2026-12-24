@@ -1302,6 +1302,7 @@
     variants: (...given) => designs().variants(...given),
     wiring: (...given) => designs().wiring(...given),
     rename: (...given) => designs().rename(...given),
+    tidy_schematic: options => designs().tidy_schematic(options),
     diff: (from, to, options) => {
       const [other, given] = typeof to === "object" && to !== null ? [undefined, to] : [to, options];
       return call("diff", {from, ...(other === undefined ? {} : {to: other}), ...(given?.detail ? {detail: true} : {})});

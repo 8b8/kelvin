@@ -22,13 +22,13 @@ fn halves(low: V2, high: V2) -> Rect {
     Rect { x0: (low.x + SLACK).div_euclid(HALF), y0: (low.y + SLACK).div_euclid(HALF), x1: (high.x - SLACK + HALF - 1).div_euclid(HALF), y1: (high.y - SLACK + HALF - 1).div_euclid(HALF) }
 }
 
-fn rect_of(bbox: Box2I) -> Rect {
+pub(super) fn rect_of(bbox: Box2I) -> Rect {
     let (origin, end) = (bbox.origin(), bbox.end());
     halves(V2::new(origin.x.min(end.x), origin.y.min(end.y)), V2::new(origin.x.max(end.x), origin.y.max(end.y)))
 }
 
 fn cell(at: V2) -> Option<Pt> {
-    (at.x % GRID == 0 && at.y % GRID == 0).then(|| (at.x / GRID, at.y / GRID))
+    (at.x % GRID == 0 && at.y % GRID == 0).then_some((at.x / GRID, at.y / GRID))
 }
 
 fn direction(of: V2) -> Pt {
@@ -53,7 +53,7 @@ impl Turner<'_> {
         let moved = V2::ZERO - turned.position;
         turned.position = V2::ZERO;
         for field in &mut turned.fields {
-            field.text.pos = field.text.pos + moved;
+            field.text.pos += moved;
         }
         turned.transform.set_orientation(orientation(angle, mirror));
         autoplace_placed_symbol(self.design, self.doc, &mut turned);
