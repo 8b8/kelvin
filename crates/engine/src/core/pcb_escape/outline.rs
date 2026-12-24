@@ -1,4 +1,6 @@
 use crate::geom::V2;
+use crate::pcb::board::Board;
+use crate::pcb::board_outline::update_board_outline;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Outline {
@@ -14,6 +16,12 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
+    pub(crate) fn whole(board: &Board) -> Bounds {
+        let outline = Some(update_board_outline(board).bbox(0)).filter(|bbox| bbox.width() > 0);
+        let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| pad.pos);
+        Bounds::of(outline.into_iter().flat_map(|bbox| [bbox.origin(), bbox.end()]).chain(pads)).unwrap_or(Bounds { low: V2::new(0, 0), high: V2::new(0, 0) })
+    }
+
     pub(crate) fn of(points: impl IntoIterator<Item = V2>) -> Option<Bounds> {
         let mut points = points.into_iter();
         let first = points.next()?;

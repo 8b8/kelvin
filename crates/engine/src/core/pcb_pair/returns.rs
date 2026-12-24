@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geom::V2;
 use crate::pcb::board::Board;
-use crate::pcb::board_outline::update_board_outline;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::{BoardTrack, Via};
@@ -63,8 +62,7 @@ fn beside(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: 
     let planes = planes(board);
     let vias: Vec<&Via> = board.tracks.iter().filter_map(|item| if let BoardTrack::Via(via) = item { Some(via) } else { None }).collect();
     let of = |net: i32| vias.iter().filter(move |via| via.net == net).map(|via| via.pos);
-    let bbox = update_board_outline(board).bbox(0);
-    let area = Bounds::of([bbox.origin(), bbox.end()]).expect("two points");
+    let area = Bounds::whole(board);
     let mut worlds: BTreeMap<i32, World> = BTreeMap::new();
     let mut standing: Vec<(i32, V2)> = vias.iter().map(|via| (via.net, via.pos)).collect();
     let mut found = Vec::new();

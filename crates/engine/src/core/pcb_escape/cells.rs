@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use super::outline::Bounds;
 
+#[derive(Clone)]
 pub(crate) struct Cells {
     size: i32,
     held: HashMap<(i32, i32), Vec<u32>>,

@@ -176,17 +176,18 @@ impl Host {
         })
     }
 
-    fn fits(&self, room: &Room, bump: Bump) -> bool {
+    pub(super) fn fits(&self, room: &Room, bump: Bump) -> bool {
         let own = self.own_gap();
         self.pieces(bump).all(|piece| room.clear(&piece, |net| Some(self.gaps.get(&net).map_or(own, |&gap| gap.max(own))), &self.replaced))
     }
 
-    pub(super) fn bumps(&self, room: &Room, high: f64) -> Vec<Bump> {
+    pub(super) fn bumps(&self, room: &Room, heights: &[f64]) -> Vec<Bump> {
         let mut found = Vec::new();
         let mut at = self.margin();
         let mut left = true;
         while at + self.foot() + self.margin() <= self.length {
-            let fitting = [left, !left].into_iter().map(|left| Bump { at, left, high }).find(|&bump| self.fits(room, bump));
+            let choices = heights.iter().rev().flat_map(|&high| [left, !left].map(|left| Bump { at, left, high }));
+            let fitting = choices.into_iter().find(|&bump| self.fits(room, bump));
             if let Some(bump) = fitting {
                 left = bump.left;
                 found.push(bump);

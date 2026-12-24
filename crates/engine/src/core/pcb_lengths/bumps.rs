@@ -4,6 +4,8 @@ use super::room::Room;
 const GROWTH: f64 = 1.25;
 const CORNERS: f64 = 8.0 - 4.0 * std::f64::consts::SQRT_2;
 
+type Choice = Vec<Vec<Bump>>;
+
 fn gain(host: &Host, high: f64) -> f64 {
     2.0 * high - CORNERS * host.cut().min(high / 2.0)
 }
@@ -13,40 +15,43 @@ fn height(host: &Host, gain: f64) -> f64 {
     if whole >= 2.0 * host.cut() { whole } else { gain / (2.0 - CORNERS / 2.0) }
 }
 
-pub(super) fn choose(hosts: &[Host], room: &Room, missing: f64, tallest: Option<f64>) -> Vec<Vec<Bump>> {
-    if missing <= 0.0 {
-        return vec![Vec::new(); hosts.len()];
-    }
+fn total(hosts: &[Host], choice: &Choice) -> f64 {
+    hosts.iter().zip(choice).flat_map(|(host, bumps)| bumps.iter().map(|bump| gain(host, bump.high))).sum()
+}
+
+pub(super) fn choose(hosts: &[Host], room: &Room, missing: f64, tallest: Option<f64>) -> Choice {
+    let none = vec![Vec::new(); hosts.len()];
     let tallest = tallest.map_or(TALLEST, |widths| widths * hosts.iter().map(Host::width).fold(0.0, f64::max));
-    let mut best: (f64, Vec<Vec<Bump>>) = (0.0, vec![Vec::new(); hosts.len()]);
-    let Some(low) = hosts.iter().map(Host::cut).reduce(f64::max) else { return Vec::new() };
-    let mut high = low;
-    while high <= tallest {
-        let bumps: Vec<Vec<Bump>> = hosts.iter().map(|host| host.bumps(room, high)).collect();
-        let most: f64 = hosts.iter().zip(&bumps).map(|(host, bumps)| bumps.len() as f64 * gain(host, high)).sum();
-        if most > best.0 {
-            best = (most, bumps);
+    let Some(low) = hosts.iter().map(Host::cut).reduce(f64::max).filter(|_| missing > 0.0) else { return none };
+    let heights: Vec<f64> = std::iter::successors(Some(low), |high| Some(high * GROWTH)).take_while(|&high| high <= tallest).collect();
+    let mut best = (0.0, none);
+    for (index, &high) in heights.iter().enumerate() {
+        for heights in [&[high][..], &heights[..=index]] {
+            let choice: Choice = hosts.iter().map(|host| host.bumps(room, heights)).collect();
+            let most = total(hosts, &choice);
+            if most >= missing {
+                return trimmed(hosts, room, choice, missing);
+            }
+            if most > best.0 {
+                best = (most, choice);
+            }
         }
-        if most >= missing {
-            break;
+    }
+    best.1
+}
+
+fn trimmed(hosts: &[Host], room: &Room, mut choice: Choice, missing: f64) -> Choice {
+    let mut spare = total(hosts, &choice) - missing;
+    for (host, bumps) in hosts.iter().zip(&mut choice).rev() {
+        while let Some(last) = bumps.pop() {
+            let own = gain(host, last.high);
+            if own > spare {
+                let lower = Bump { high: height(host, own - spare), ..last };
+                bumps.push(if host.fits(room, lower) { lower } else { last });
+                return choice;
+            }
+            spare -= own;
         }
-        high *= GROWTH;
     }
-    let (most, mut bumps) = best;
-    if most <= missing {
-        return bumps;
-    }
-    let count = bumps.iter().map(Vec::len).sum::<usize>();
-    let needed = ((missing / most * count as f64).ceil() as usize).clamp(1, count);
-    let mut spare = count - needed;
-    for bumps in bumps.iter_mut().rev() {
-        let dropped = spare.min(bumps.len());
-        bumps.truncate(bumps.len() - dropped);
-        spare -= dropped;
-    }
-    for (host, bumps) in hosts.iter().zip(&mut bumps) {
-        let high = height(host, missing / needed as f64);
-        bumps.iter_mut().for_each(|bump| bump.high = bump.high.min(high));
-    }
-    bumps
+    choice
 }

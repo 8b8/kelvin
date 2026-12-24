@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 
 use crate::geom::V2;
 use crate::pcb::board::Board;
-use crate::pcb::board_outline::update_board_outline;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
@@ -107,8 +106,7 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
         }
         links.push(link);
     }
-    let bbox = update_board_outline(board).bbox(0);
-    let area = Bounds::of([bbox.origin(), bbox.end()]).expect("two points");
+    let area = Bounds::whole(board);
     let finest = styles.iter().map(|(style, _)| style.pitch(0) / CELLS_ACROSS).min().unwrap_or(COARSEST).clamp(FINEST, COARSEST);
     let grid = Grid::over(area, finest);
     let mut worlds = Vec::new();

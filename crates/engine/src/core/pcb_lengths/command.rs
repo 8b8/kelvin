@@ -21,7 +21,7 @@ pub(in crate::core) const MATCH_LENGTHS: CommandDef = CommandDef {
                   length rule is brought into the window of the rule, each other one to the length of the longest, with meanders in \
                   the tracks that are there. A length is counted as KiCad's net inspector counts it, with vias and the way inside \
                   the chip, and goes on through series resistors: the nets on both sides of \
-                  one are one signal. The two nets of a differential pair are lengthened together. A signal that is not fully routed is named and left out. preview is true when not given and \
+                  one are one signal, and the way from pad to pad across it counts. The net chains of a KiCad 11 board are used as they are. The two nets of a differential pair are lengthened together. A signal that is not fully routed is named and left out. preview is true when not given and \
                   writes nothing; preview false changes the tracks as one undo step. The output gives for each signal its nets, its \
                   length before and after, and why it stayed short. Example: {\"nets\":[\"/DQ0\",\"/DQ1\",\"/DQ2\"]}.",
     args: &[

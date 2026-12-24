@@ -4,7 +4,6 @@ use rayon::prelude::*;
 
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_outline::update_board_outline;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::layer::PcbLayerId;
@@ -31,6 +30,7 @@ const MOST_HOSTS: usize = 12;
 const TRIES: usize = 4;
 const SHORTCUTS: usize = 4;
 const PASSES: usize = 3;
+const ORDERS: usize = 4;
 const CLOSER: i64 = 4;
 const WOBBLE: i64 = 50_000;
 const SKEW: i64 = 50_000;
@@ -91,6 +91,7 @@ impl Changed {
 
 struct Matcher<'a> {
     inputs: &'a RouterInputs,
+    chains: Chains,
     spec: Spec,
     layers: Vec<PcbLayerId>,
     room: Room,
@@ -107,7 +108,7 @@ impl Matcher<'_> {
         board.tracks = whole.tracks.iter().filter(|item| nets.contains(&item.net())).cloned().collect::<Vec<_>>().into();
         match window {
             Some(window) => measured(&board, self.inputs, nets[0], window).map_or((0, None), |found| (found.length, Some(found.items))),
-            None => (nets.iter().map(|&net| whole_length(&board, self.inputs, net)).sum(), None),
+            None => (nets.iter().map(|&net| whole_length(&board, self.inputs, net)).sum::<i64>() + self.chains.bridged(nets), None),
         }
     }
 
@@ -209,6 +210,47 @@ impl Matcher<'_> {
     }
 }
 
+impl Matcher<'_> {
+    fn in_order(&mut self, signals: &[Signal], order: &[usize], job: &Job) -> Vec<(usize, Changed)> {
+        let mut changes = Vec::new();
+        for _ in 0..PASSES {
+            let sides = self.every_side(&self.work, signals);
+            let off = |&index: &usize| sides[index].iter().any(|length| (length - signals[index].target).abs() > signals[index].within);
+            for index in order.iter().copied().filter(off) {
+                if job.cancelled() {
+                    break;
+                }
+                let changed = self.bring(&signals[index]);
+                changes.push((index, changed));
+            }
+        }
+        changes
+    }
+
+    fn best_of_orders(&mut self, signals: &[Signal], mut order: Vec<usize>, job: &Job) -> Vec<(usize, Changed)> {
+        let start = (self.room.clone(), self.work.clone());
+        let mut best = (i64::MAX, Vec::new());
+        for _ in 0..ORDERS {
+            let changes = self.in_order(signals, &order, job);
+            let sides = self.every_side(&self.work, signals);
+            let missing = |index: usize| sides[index].iter().map(|length| (signals[index].target - signals[index].within - length).max(0)).max().unwrap_or(0);
+            let all: i64 = order.iter().map(|&index| missing(index)).sum();
+            if all >= best.0 {
+                break;
+            }
+            best = (all, changes);
+            let (mut next, rest): (Vec<usize>, Vec<usize>) = order.iter().partition(|&&index| missing(index) > 0);
+            next.extend(rest);
+            if all == 0 || next == order || job.cancelled() {
+                break;
+            }
+            order = next;
+            (self.room, self.work) = start.clone();
+        }
+        best.1
+    }
+}
+
 fn drawn(hosts: &[Host], bumps: &[Vec<Bump>]) -> Changed {
     let mut changed = Changed::default();
     for (host, bumps) in hosts.iter().zip(bumps).filter(|(_, bumps)| !bumps.is_empty()) {
@@ -226,9 +268,8 @@ fn windows(spec: &Spec, net: i32) -> Vec<Window> {
     net.length.iter().cloned().chain(skew).collect()
 }
 
-fn signals(board: &Board, spec: &Spec, nets: &BTreeSet<i32>, by_rule: bool) -> Vec<Signal> {
+fn signals(board: &Board, spec: &Spec, chains: &Chains, nets: &BTreeSet<i32>, by_rule: bool) -> Vec<Signal> {
     let unjoined: BTreeSet<i32> = ConnectivityData::build(&mut board.clone()).unconnected_edges().iter().map(|edge| edge.net).collect();
-    let chains = Chains::of(board, spec);
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
     for &net in nets {
@@ -266,8 +307,7 @@ fn aim(signals: &mut [Signal], goal: &Goal) {
 }
 
 fn room(board: &Board, design: &BoardDesignSettings, layers: &[PcbLayerId]) -> Room {
-    let bbox = update_board_outline(board).bbox(0);
-    let area = Bounds::of([bbox.origin(), bbox.end()]).expect("two points");
+    let area = Bounds::whole(board);
     let rules = Rules { width: 0, clearance: 0, via: 0, drill: 0, hole_gap: 0, hole_clearance: design.hole_clearance };
     Room::new(Walls::new(board, design, Frame::whole_board(), area, layers, rules).collect(|_, _| false, |_| 0))
 }
@@ -277,14 +317,15 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
     let spec = Spec::read(board, inputs.board_file(), inputs.project_file(), inputs.rules(), &every, Some(job));
     let layers = signal_stack(board);
-    let mut signals = signals(board, &spec, nets, goal.target.is_none());
+    let chains = Chains::of(board, &spec);
+    let mut signals = signals(board, &spec, &chains, nets, goal.target.is_none());
     let mut bare = board.clone();
     bare.zones.retain(|zone| zone.is_rule_area || zone.is_teardrop_area());
     let mut empty = bare.clone();
     empty.footprints.clear();
     empty.tracks.clear();
     empty.drawings.clear();
-    let mut matcher = Matcher { empty, inputs, room: room(board, &design, &layers), layers, spec, work: bare.clone() };
+    let mut matcher = Matcher { empty, inputs, chains, room: room(board, &design, &layers), layers, spec, work: bare.clone() };
     let sides = matcher.every_side(&bare, &signals);
     for (signal, sides) in signals.iter_mut().zip(sides) {
         signal.before = sides.into_iter().max().unwrap_or_default();
@@ -292,18 +333,7 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     aim(&mut signals, goal);
     let mut order: Vec<usize> = (0..signals.len()).filter(|&index| signals[index].state != State::Open).collect();
     order.sort_by_key(|&index| (signals[index].before - signals[index].target, index));
-    let mut changes = Vec::new();
-    for _ in 0..PASSES {
-        let sides = matcher.every_side(&matcher.work, &signals);
-        let off = |&index: &usize| sides[index].iter().any(|length| (length - signals[index].target).abs() > signals[index].within);
-        for index in order.iter().copied().filter(off) {
-            if job.cancelled() {
-                break;
-            }
-            let changed = matcher.bring(&signals[index]);
-            changes.push((index, changed));
-        }
-    }
+    let mut changes = matcher.best_of_orders(&signals, order, job);
     let every = |changes: &[(usize, Changed)]| changes.iter().flat_map(|(_, changed)| changed.removed.iter().copied()).collect::<BTreeSet<Kiid>>();
     let removed = every(&changes);
     let mut rest = bare.clone();

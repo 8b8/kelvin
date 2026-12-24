@@ -17,6 +17,7 @@ pub(super) struct Piece {
     pub(super) radius: i32,
 }
 
+#[derive(Clone)]
 pub(super) struct Room {
     walls: Vec<Wall>,
     index: Cells,
