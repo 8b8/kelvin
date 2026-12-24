@@ -30,15 +30,10 @@ use super::shortcuts::{self, Shortcut};
 const MOST_HOSTS: usize = 12;
 const TRIES: usize = 4;
 const SHORTCUTS: usize = 4;
-/// Two parts of one net may share copper, so that one moves the other out of its window.
 const PASSES: usize = 3;
-/// A length counts as reached at this part of its tolerance.
 const CLOSER: i64 = 4;
-/// KiCad's count of one net depends on the order in which it meets the tracks.
 const WOBBLE: i64 = 50_000;
-/// How much the two sides of a pair may differ.
 const SKEW: i64 = 50_000;
-/// The highest bump that closes the skew of a pair, in track widths.
 const SKEW_BUMP: f64 = 4.0;
 
 #[derive(PartialEq)]
@@ -50,7 +45,6 @@ pub(super) enum State {
     Refused,
 }
 
-/// One length to bring right: of a net or a pair with all that series resistors join to it, or the part of a net that a rule measures.
 pub(super) struct Signal {
     pub(super) nets: Vec<i32>,
     pub(super) partners: Vec<i32>,
@@ -105,12 +99,11 @@ struct Matcher<'a> {
 }
 
 impl Matcher<'_> {
-    /// The length of one side of a signal and the copper that makes it.
     fn length(&self, whole: &Board, nets: &[i32], window: Option<&Window>) -> (i64, Option<HashSet<Kiid>>) {
         let mut board = self.empty.clone();
         let known: BTreeSet<i32> = nets.iter().flat_map(|&net| [Some(net), self.spec.net(net).and_then(|spec| spec.partner)]).flatten().collect();
         board.nets.iter_mut().enumerate().filter(|(code, _)| !known.contains(&(*code as i32))).for_each(|(_, name)| name.clear());
-        board.footprints = whole.footprints.iter().filter(|footprint| footprint.pads.iter().any(|pad| nets.contains(&pad.net))).cloned().collect::<Vec<_>>().into();
+        board.footprints = whole.footprints.iter().filter(|footprint| footprint.pads.iter().any(|pad| nets.contains(&pad.net))).cloned().collect();
         board.tracks = whole.tracks.iter().filter(|item| nets.contains(&item.net())).cloned().collect::<Vec<_>>().into();
         match window {
             Some(window) => measured(&board, self.inputs, nets[0], window).map_or((0, None), |found| (found.length, Some(found.items))),
@@ -127,7 +120,6 @@ impl Matcher<'_> {
         signals.par_iter().map(|signal| self.sides(board, signal)).collect()
     }
 
-    /// Takes detours out of the tracks of a net until it is no longer than `most`.
     fn shorten(&mut self, net: i32, window: Option<&Window>, most: i64) -> Changed {
         let mut changed = Changed::default();
         for _ in 0..SHORTCUTS {
@@ -163,7 +155,6 @@ impl Matcher<'_> {
         changed.then(self.lengthen(signal))
     }
 
-    /// Brings nets, or pairs of them, to a length with bumps up to `tallest`, and measures after each try.
     fn reach(&mut self, pairs: &[(i32, Option<i32>)], window: Option<&Window>, (target, within): (i64, i64), tallest: Option<f64>) -> Changed {
         let nets: Vec<i32> = pairs.iter().map(|&(net, _)| net).collect();
         let (before, measured) = self.length(&self.work, &nets, window);
@@ -256,7 +247,6 @@ fn signals(board: &Board, spec: &Spec, nets: &BTreeSet<i32>, by_rule: bool) -> V
     found
 }
 
-/// The longest signal sets the target of those without a window of their own.
 fn aim(signals: &mut [Signal], goal: &Goal) {
     let mut longest: BTreeMap<Option<String>, i64> = BTreeMap::new();
     let group = |signal: &Signal| signal.window.as_ref().map(|window| window.rule.clone());
@@ -282,7 +272,6 @@ fn room(board: &Board, design: &BoardDesignSettings, layers: &[PcbLayerId]) -> R
     Room::new(Walls::new(board, design, Frame::whole_board(), area, layers, rules).collect(|_, _| false, |_| 0))
 }
 
-/// Brings every signal of a group to the length that its rule asks for, to the length of the longest, or to a given length, with bumps in the tracks that are there.
 pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, goal: &Goal, job: &Job) -> Result<Matched, CommandError> {
     let design = BoardDesignSettings::load(inputs.project_file(), board);
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
@@ -290,7 +279,7 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     let layers = signal_stack(board);
     let mut signals = signals(board, &spec, nets, goal.target.is_none());
     let mut bare = board.clone();
-    bare.zones.retain(|zone| zone.is_rule_area);
+    bare.zones.retain(|zone| zone.is_rule_area || zone.is_teardrop_area());
     let mut empty = bare.clone();
     empty.footprints.clear();
     empty.tracks.clear();
@@ -320,7 +309,7 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     let mut rest = bare.clone();
     rest.tracks.retain(|item| !removed.contains(&item.uuid()));
     let planned: Vec<(usize, &BoardTrack)> = changes.iter().flat_map(|(signal, changed)| changed.added.iter().map(move |item| (*signal, item))).filter(|(_, item)| !removed.contains(&item.uuid())).collect();
-    let bad: BTreeSet<usize> = refused(&rest, inputs, &planned, job)?.into_iter().map(|(signal, _)| signal).collect();
+    let bad: BTreeSet<usize> = refused(&rest, inputs, &planned, job)?.into_iter().map(|bad| bad.owner).collect();
     let spoiled: BTreeSet<i32> = bad.iter().flat_map(|&index| signals[index].nets.iter().chain(&signals[index].partners).copied()).collect();
     changes.retain(|(index, _)| signals[*index].nets.iter().chain(&signals[*index].partners).all(|net| !spoiled.contains(net)));
     let whole = changes.into_iter().fold(Changed::default(), |all, (_, next)| all.then(next));

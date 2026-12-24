@@ -516,7 +516,6 @@ impl Spec {
         sizes
     }
 
-    /// The least track width that a written rule asks for.
     pub(super) fn least_width(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Option<i32> {
         let partner = self.partner_of(net);
         self.rules.set_track(TRACK_A, net, layer, at, DUMMY_WIDTH);

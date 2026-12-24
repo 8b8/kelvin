@@ -15,7 +15,6 @@ struct Layer {
     tracks: Cells,
 }
 
-/// The lines of all pins as copper with exact gaps.
 pub(crate) struct Bench<'a> {
     problem: &'a Problem,
     layers: Vec<Layer>,
@@ -81,7 +80,6 @@ impl Bench<'_> {
         })
     }
 
-    /// How far a stretch of track is too close to copper beside it, as the shift that would clear it.
     fn shortfall(&self, pin: usize, layer: usize, a: V2, b: V2) -> Option<V2> {
         let own = &self.problem.pins[pin];
         let half = f64::from(self.problem.widths[layer]) / 2.0;
@@ -95,15 +93,14 @@ impl Bench<'_> {
         Some(if a.x == b.x { V2::new(away(a.x, low.x, high.x), 0) } else { V2::new(0, away(a.y, low.y, high.y)) })
     }
 
-    /// Shifts each straight stretch that is a little too close to copper beside it.
     fn nudge(&mut self, pin: usize) {
         let Some((layer, line)) = self.lines[pin].clone() else { return };
         for index in 0..line.len() - 1 {
             let Some((_, line)) = &self.lines[pin] else { return };
             let Some(by) = self.shortfall(pin, layer, line[index], line[index + 1]) else { continue };
             let mut moved = line.clone();
-            moved[index] = moved[index] + by;
-            moved[index + 1] = moved[index + 1] + by;
+            moved[index] += by;
+            moved[index + 1] += by;
             let touched = index.saturating_sub(1)..(index + 3).min(moved.len());
             if moved[touched].windows(2).all(|pair| self.clear(pin, layer, pair[0], pair[1])) {
                 self.lines[pin] = Some((layer, moved));
@@ -112,7 +109,6 @@ impl Bench<'_> {
         }
     }
 
-    /// Cuts the corner at `index` as far as the copper around it lets it.
     fn cut(&mut self, pin: usize, index: usize) -> bool {
         let Some((layer, line)) = &self.lines[pin] else { return false };
         let layer = *layer;
@@ -131,7 +127,6 @@ impl Bench<'_> {
         true
     }
 
-    /// Replaces a stretch of the line with one bend where that is shorter, or as long with fewer bends.
     fn pull(&mut self, pin: usize) -> bool {
         let Some((layer, line)) = &self.lines[pin] else { return false };
         let layer = *layer;
@@ -176,43 +171,15 @@ impl Bench<'_> {
         changed
     }
 
-    /// Cuts the square corners of these pins at 45 degrees and takes out what is longer than needed.
     pub(crate) fn smooth(&mut self, pins: std::ops::Range<usize>) {
         pins.clone().for_each(|pin| self.nudge(pin));
         for _ in 0..PASSES {
-            let cut = pins.clone().fold(false, |changed, pin| self.round_off(pin) || changed);
-            let pulled = pins.clone().fold(false, |changed, pin| self.pull_tight(pin) || changed);
-            if !cut && !pulled {
+            let cut = pins.clone().filter(|&pin| self.round_off(pin)).count();
+            let pulled = pins.clone().filter(|&pin| self.pull_tight(pin)).count();
+            if cut + pulled == 0 {
                 break;
             }
         }
-    }
-
-    pub(crate) fn line(&self, pin: usize) -> Option<Vec<V2>> {
-        self.lines[pin].as_ref().map(|(_, line)| straight(line))
-    }
-
-    /// Whether the seat of a pin that has no via yet is still clear of the tracks of the others.
-    fn holds_via(&self, pin: usize, at: V2) -> bool {
-        let own = &self.problem.pins[pin];
-        let ring = self.problem.via_block(own, at);
-        let reach = ring.outline.bounds().grown(self.problem.rules.via_step());
-        let enough = |layer: usize| move |other: usize, far: f64| far >= f64::from(self.problem.rules.via / 2 + ring.gap.max(self.problem.pins[other].gap) + self.problem.widths[layer] / 2);
-        (0..self.problem.layers()).all(|layer| self.tracks_keep(pin, layer, at, at, reach, enough(layer))) && self.clear(pin, SURFACE, own.at, at)
-    }
-
-    /// The line that this path gives while all other copper stays. None when it comes too close to something.
-    pub(crate) fn instead(&mut self, pin: usize, way: &Way) -> Option<Vec<V2>> {
-        let Way::Out { layer, via, path } = way else { return None };
-        if via.is_some_and(|at| !self.holds_via(pin, at)) {
-            return None;
-        }
-        let held = self.lines[pin].replace((*layer, straight(path)));
-        self.index(pin);
-        self.smooth(pin..pin + 1);
-        let line = self.line(pin).filter(|line| line.windows(2).all(|pair| self.clear(pin, *layer, pair[0], pair[1])));
-        self.lines[pin] = held;
-        line
     }
 }
 
@@ -220,7 +187,6 @@ fn length(line: &[V2]) -> f64 {
     line.windows(2).map(|pair| apart(pair[0], pair[1])).sum()
 }
 
-/// The ways from `a` to `b` with one bend of 45 degrees.
 pub(crate) fn one_bend(a: V2, b: V2) -> [Vec<V2>; 2] {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let slant = dx.abs().min(dy.abs());
@@ -233,7 +199,6 @@ fn square(line: &[V2], index: usize) -> bool {
     (a.x == b.x && b.y == c.y || a.y == b.y && b.x == c.x) && a != b && b != c
 }
 
-/// Leaves out each point between two others on one line.
 pub(crate) fn straight(path: &[V2]) -> Vec<V2> {
     let mut line: Vec<V2> = Vec::with_capacity(path.len());
     for &at in path {
@@ -249,7 +214,6 @@ pub(crate) fn straight(path: &[V2]) -> Vec<V2> {
     line
 }
 
-/// The line of each pin that leaves, with its square corners cut at 45 degrees.
 pub(crate) fn lines(problem: &Problem, ways: &[Way]) -> Vec<Option<(usize, Vec<V2>)>> {
     let drafts = ways.iter().map(|way| if let Way::Out { layer, path, .. } = way { Some((*layer, straight(path))) } else { None }).collect();
     let mut bench = Bench::new(problem, ways, drafts);

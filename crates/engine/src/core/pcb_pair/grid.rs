@@ -2,10 +2,8 @@ use crate::geom::V2;
 
 use super::super::pcb_escape::outline::Bounds;
 
-/// The eight ways to go, each 45 degrees from the one before.
 pub(super) const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
-/// Where the middle of a pair can be: the points of a square grid on each layer.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Grid {
     pub(super) low: V2,
@@ -46,7 +44,6 @@ impl Grid {
         self.cell(x + steps * WAYS[way].0, y + steps * WAYS[way].1)
     }
 
-    /// The points inside an area.
     pub(super) fn inside(&self, area: Bounds) -> impl Iterator<Item = usize> + use<> {
         let grid = *self;
         let first = |value: i32, low: i32| ((value - low).div_euclid(grid.step)).max(0);
@@ -56,7 +53,6 @@ impl Grid {
     }
 }
 
-/// The point `far` to the left of a way, seen along it.
 pub(super) fn aside(at: V2, way: usize, far: f64) -> V2 {
     let (dx, dy) = WAYS[way];
     let length = f64::from(dx * dx + dy * dy).sqrt();
@@ -77,10 +73,6 @@ impl Window {
         let low = (line(area.low.x, grid.low.x, grid.nx) / whole * whole, line(area.low.y, grid.low.y, grid.ny) / whole * whole);
         let high = (line(area.high.x, grid.low.x, grid.nx), line(area.high.y, grid.low.y, grid.ny));
         Window { low, nx: high.0 - low.0 + 1, ny: high.1 - low.1 + 1 }
-    }
-
-    pub(super) fn cells(&self) -> usize {
-        self.nx as usize * self.ny as usize
     }
 
     pub(super) fn cell(&self, grid: &Grid, cell: usize) -> Option<(i32, i32)> {

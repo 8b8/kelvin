@@ -2,7 +2,6 @@ use super::host::{Bump, Host, TALLEST};
 use super::room::Room;
 
 const GROWTH: f64 = 1.25;
-/// What the four cut corners of a bump take from its two legs, as a part of the cut.
 const CORNERS: f64 = 8.0 - 4.0 * std::f64::consts::SQRT_2;
 
 fn gain(host: &Host, high: f64) -> f64 {
@@ -14,7 +13,6 @@ fn height(host: &Host, gain: f64) -> f64 {
     if whole >= 2.0 * host.cut() { whole } else { gain / (2.0 - CORNERS / 2.0) }
 }
 
-/// The bumps that make a track `missing` nanometres longer: as low as they can be, all of one height, the fewest of them. Without room for all, the most there is. `tallest` is in track widths.
 pub(super) fn choose(hosts: &[Host], room: &Room, missing: f64, tallest: Option<f64>) -> Vec<Vec<Bump>> {
     if missing <= 0.0 {
         return vec![Vec::new(); hosts.len()];

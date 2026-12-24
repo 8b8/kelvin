@@ -34,18 +34,13 @@ impl Asked {
     }
 }
 
-/// What the rules measure on one link.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Need {
-    /// How much longer the link must become, or shorter where it is less than nothing.
     pub(super) missing: f64,
-    /// How much longer the first net is than the second, where a rule measures both.
     pub(super) skew: Option<f64>,
-    /// Whether a rule is broken as it is.
     pub(super) broken: bool,
 }
 
-/// What the length rules ask of each link on a board with the planned copper.
 pub(super) fn needs(bare: &Board, drawn: &[Vec<BoardTrack>], inputs: &RouterInputs, spec: &Spec, links: &[Link]) -> Vec<Need> {
     let mut board = bare.clone();
     board.tracks.extend(drawn.iter().flatten().cloned());

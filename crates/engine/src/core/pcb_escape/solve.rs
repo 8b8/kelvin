@@ -10,15 +10,10 @@ const UNTANGLES: usize = 4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Way {
-    /// The pin wants nothing.
     Rest,
-    /// A via and nothing more: the plane is below.
     Plane { via: V2 },
-    /// A path from the pad on the surface, or from the via on another layer, to the edge of the escape area.
     Out { layer: usize, via: Option<V2>, path: Vec<V2> },
-    /// No place for a via that the pin needs.
     NoSite,
-    /// Behind a full cut.
     Shut,
 }
 
@@ -32,7 +27,6 @@ impl Way {
     }
 }
 
-/// The places that are full, and how many pins are behind them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Full {
     pub(crate) pins: usize,
@@ -44,10 +38,7 @@ pub(crate) struct Solution {
     pub(crate) ways: Vec<Way>,
     pub(crate) full: Option<Full>,
     pub(crate) crossings: usize,
-    /// The pairs that leave side by side, of all pairs that leave.
     pub(crate) pairs: (usize, usize),
-    field: Field,
-    paths: Vec<Option<Path>>,
 }
 
 struct Round {
@@ -88,7 +79,6 @@ fn escaped(round: &Round) -> usize {
     round.most.paths.iter().flatten().count()
 }
 
-/// Lets each pin that leaves on the surface give up its via, for as long as no pin is lost by it.
 fn settle(problem: &Problem, ground: &Ground, seats: &[Option<V2>], mut dives: Vec<Option<V2>>) -> Round {
     let mut best = round(problem, ground, seats, &dives, None);
     for _ in 0..ROUNDS {
@@ -110,7 +100,6 @@ fn settle(problem: &Problem, ground: &Ground, seats: &[Option<V2>], mut dives: V
     best
 }
 
-/// Starts with vias only for the pins that need a plane, and gives one to each pin that finds no way on the surface.
 fn from_surface(problem: &Problem, ground: &Ground, seats: &[Option<V2>]) -> Round {
     let needs = |pin: usize| problem.pins[pin].want == Want::Plane;
     let mut dives: Vec<Option<V2>> = seats.iter().enumerate().map(|(pin, seat)| seat.filter(|_| needs(pin))).collect();
@@ -130,7 +119,6 @@ fn from_surface(problem: &Problem, ground: &Ground, seats: &[Option<V2>]) -> Rou
     best
 }
 
-/// Solves the escape of every pin of one chip together.
 pub(crate) fn solve(problem: &Problem, seats: &[Option<V2>]) -> Solution {
     let ground = Ground::new(problem, seats);
     let mut best = settle(problem, &ground, seats, seats.to_vec());
@@ -146,20 +134,7 @@ pub(crate) fn solve(problem: &Problem, seats: &[Option<V2>]) -> Solution {
         room: best.most.cut.len(),
         cut: best.most.cut.iter().map(|&node| (best.field.layer_of(node), best.field.at(node))).collect(),
     });
-    Solution { ways, full, crossings: best.crossings, pairs: best.pairs, field: best.field, paths: best.most.paths }
-}
-
-impl Solution {
-    /// The best way of a pin on each other layer while all other pins keep theirs, the best first.
-    pub(crate) fn others(&self, problem: &Problem, seats: &[Option<V2>], pins: &[usize]) -> Vec<Vec<Way>> {
-        let starts: Vec<Vec<usize>> = (0..problem.pins.len()).map(|pin| self.field.starts(problem, pin, seats[pin])).collect();
-        let mut search = Search::new(problem, &self.field, &starts, self.paths.clone());
-        let on = |path: &Path, pin: usize| {
-            let layer = self.field.layer_of(path[0] as usize);
-            Way::Out { layer, via: seats[pin].filter(|_| layer != SURFACE), path: path.iter().map(|&node| self.field.at(node as usize)).collect() }
-        };
-        pins.iter().map(|&pin| search.elsewhere(pin).iter().map(|path| on(path, pin)).collect()).collect()
-    }
+    Solution { ways, full, crossings: best.crossings, pairs: best.pairs }
 }
 
 fn way(round: &Round, want: Want, seat: Option<V2>, pin: usize) -> Way {

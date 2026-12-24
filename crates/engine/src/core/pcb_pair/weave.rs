@@ -1,4 +1,5 @@
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use rayon::prelude::*;
 
@@ -7,7 +8,7 @@ use crate::geom::V2;
 use super::super::job::Job;
 use super::super::pcb_escape::cells::Cells;
 use super::super::pcb_escape::outline::Bounds;
-use super::super::pcb_escape::problem::apart;
+use super::super::pcb_escape::problem::{Wall, apart};
 use super::both::{Both, Ways, ways};
 use super::even::even;
 use super::far::FINE;
@@ -32,9 +33,7 @@ const HASTY: usize = 12;
 const PUSHES: [u64; 3] = [30_000, 10_000, 3_000];
 const SHORTCUTS: [u64; 3] = [100, 400, 1_500];
 const MOST_MOVED: usize = 6;
-/// The share of the asked length at which nobody has to move aside.
 const ENOUGH: f64 = 0.95;
-/// How much straight track one part of skew needs for its bumps.
 const PER_SKEW: f64 = 5.0;
 const DETOURS: [f64; 3] = [1_500_000.0, 3_000_000.0, 6_000_000.0];
 const BATCH: usize = 16;
@@ -57,7 +56,6 @@ pub(super) struct Weaver<'a> {
     past: Vec<Vec<Vec<u16>>>,
     laid: Vec<Option<Laid>>,
     fixed: Vec<bool>,
-    /// How much longer the rules count the first net of each link than its copper is.
     counted: Vec<f64>,
     gates: Vec<Gates>,
     index: Cells,
@@ -231,6 +229,10 @@ impl<'a> Weaver<'a> {
         while let Some((_, worst)) = (0..self.links.len()).map(|link| (self.rivals(link).len(), Reverse(link))).max().filter(|&(count, _)| count > 0) {
             self.take(worst.0);
         }
+        self.join();
+    }
+
+    fn join(&mut self) {
         for link in (0..self.links.len()).filter(|&link| self.laid[link].is_none()).collect::<Vec<_>>() {
             self.redo(&[link], Price::Wall);
             if self.laid[link].is_none() || !self.rivals(link).is_empty() {
@@ -240,7 +242,16 @@ impl<'a> Weaver<'a> {
         }
     }
 
-    /// Brings the pairs that stop short of their pads up to them, where the finished board has room.
+    pub(super) fn repair(&mut self, bad: &BTreeSet<usize>, walls: &[Wall]) {
+        for wall in walls {
+            self.worlds.iter_mut().for_each(|world| world.build(wall.clone()));
+        }
+        for &link in bad {
+            self.take(link);
+        }
+        self.join();
+    }
+
     fn gather(&mut self) {
         let short: Vec<usize> = (0..self.links.len()).filter(|&link| self.laid[link].as_ref().is_some_and(|laid| laid.duo.loose != [false; 2])).collect();
         for link in short {
@@ -257,7 +268,6 @@ impl<'a> Weaver<'a> {
         }
     }
 
-    /// Lays a link across others when each of them then finds another way.
     fn push_in(&mut self, link: usize) {
         for price in PUSHES {
             self.redo(&[link], Price::Shared(price));
@@ -268,7 +278,6 @@ impl<'a> Weaver<'a> {
         }
     }
 
-    /// Finds another way for each pair that a laid link crosses. All stay where they are when one of them finds none.
     fn make_way(&mut self, link: usize) -> bool {
         let moved = self.rivals(link);
         if moved.len() > MOST_MOVED || moved.iter().any(|&other| self.fixed[other]) {
@@ -286,7 +295,6 @@ impl<'a> Weaver<'a> {
         made
     }
 
-    /// Makes a pair longer by up to `missing` nanometres with bumps that both tracks take side by side, and moves others aside for them.
     pub(super) fn stretch(&mut self, link: usize, missing: f64) {
         let Some(before) = self.take(link) else { return };
         let was = before.duo.strands[0].length();
@@ -312,12 +320,10 @@ impl<'a> Weaver<'a> {
         self.fixed[link] = true;
     }
 
-    /// Lets every pair move aside again.
     pub(super) fn free(&mut self) {
         self.fixed.fill(false);
     }
 
-    /// Looks for a shorter way through others that then find another one.
     pub(super) fn shorten(&mut self, link: usize) {
         let Some(before) = self.take(link) else { return };
         for price in SHORTCUTS {
@@ -331,7 +337,6 @@ impl<'a> Weaver<'a> {
         self.lay(link, before.duo);
     }
 
-    /// Places that a pair can keep out of to come through other parts of the board.
     fn detours(&self, duo: &Duo) -> Vec<Option<Shunned>> {
         let middle = duo.strands[0].lines.iter().max_by_key(|(_, line)| line.windows(2).map(|pair| apart(pair[0], pair[1])).sum::<f64>() as i64).map(|(layer, line)| (*layer, line[line.len() / 2]));
         let around = middle.into_iter().flat_map(|(layer, at)| DETOURS.map(|radius| [Some(layer), None].map(|layer| Some(Shunned { layer, at, radius }))));
@@ -362,20 +367,17 @@ impl<'a> Weaver<'a> {
         })
     }
 
-    /// The length of the copper that leads from the pads of each net to the pair.
     pub(super) fn leads(&self, link: usize) -> [f64; 2] {
         let [p, n]: [f64; 2] = [0, 1].map(|side| self.links[link].ends.iter().map(|end| end.lead[side]).sum());
         [p + self.counted[link], n]
     }
 
-    /// Takes the skew of a link as a rule measures it.
     pub(super) fn count(&mut self, link: usize, skew: f64) {
         let Some(Laid { duo, .. }) = &self.laid[link] else { return };
         let [p, n] = self.leads(link);
         self.counted[link] += skew - (duo.strands[0].length() + p - duo.strands[1].length() - n);
     }
 
-    /// Makes both tracks of each pair equally long.
     pub(super) fn even(&mut self) {
         for link in 0..self.links.len() {
             let Some(Laid { mut duo, .. }) = self.take(link) else { continue };
@@ -399,7 +401,6 @@ fn fault(world: &World, duo: &Duo, nets: [i32; 2]) -> Option<(Option<usize>, V2)
     walled.or_else(|| knots.last())
 }
 
-/// The point of the shorter piece that is closest to the longer one.
 fn meeting(one: &Piece, other: &Piece) -> V2 {
     let (short, long) = if apart(one.a, one.b) < apart(other.a, other.b) { (one, other) } else { (other, one) };
     let along = |step: i32| V2::new(short.a.x + (short.b.x - short.a.x) / 8 * step, short.a.y + (short.b.y - short.a.y) / 8 * step);

@@ -4,7 +4,6 @@ use super::seek::{Field, Shunned};
 
 const TALLEST: i32 = 3_000_000;
 
-/// How far each part of a bump goes, in grid steps: along each slanted part, out from the line, and along its top.
 #[derive(Clone, Copy)]
 struct Bump {
     slant: i32,
@@ -39,19 +38,16 @@ impl Bump {
         long - f64::from(self.ahead(way)) * step(way.into())
     }
 
-    /// How far a bump takes the pair along its line.
     fn ahead(&self, way: u8) -> i32 {
         self.top + if way.is_multiple_of(2) { 4 * self.slant } else { 2 * self.slant }
     }
 }
 
-/// The straight run after a spot: how many steps it goes the same way on the same layer.
 fn run(spots: &[Spot], from: usize) -> usize {
     let first = spots[from];
     spots[from + 1..].iter().take_while(|spot| (spot.layer, spot.way) == (first.layer, first.way)).count()
 }
 
-/// Folds the straight parts of a way into bumps until it is `missing` nanometres longer, or as near below that as there is room. The first `straight` nanometres stay as they are.
 pub(super) fn stretch(field: &Field, spots: &[Spot], (mut missing, straight): (f64, f64), avoid: &[Shunned]) -> Option<Vec<Spot>> {
     let mut folded = Vec::new();
     let mut from = 0;

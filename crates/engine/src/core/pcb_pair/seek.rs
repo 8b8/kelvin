@@ -14,17 +14,13 @@ use super::seen::{Record, Scratch, Seen, UNSEEN, Waiting};
 use super::world::World;
 
 const TRAIL: usize = 100;
-/// Prices in thousandths of a grid step.
 pub(super) const STRAIGHT: u64 = 1_000;
 pub(super) const SLANT: u64 = 1_414;
-/// What a straight step costs more where no other planned copper runs beside it, so that pairs gather in lanes.
 const LONE: u64 = 250;
-/// What a bend and the change to another layer cost, as a length of track in nanometres.
 const BEND: i32 = 1_000_000;
 const DIVE: i32 = 3_000_000;
 pub(super) const BARRED: u64 = u64::MAX / 4;
 
-/// The middle of a pair from one gate to another. A change of layer stands between two spots of one cell.
 #[derive(Clone, Debug)]
 pub(super) struct Route {
     pub(super) from: usize,
@@ -44,7 +40,6 @@ impl Route {
     }
 }
 
-/// How dear a place is that other pairs want too.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Price {
     Shared(u64),
@@ -60,7 +55,6 @@ impl Price {
     }
 }
 
-/// A place that a pair keeps out of, because its own copper came too close to itself there.
 pub(super) struct Shunned {
     pub(super) layer: Option<usize>,
     pub(super) at: V2,
@@ -89,7 +83,6 @@ fn capped(cost: u64) -> u32 {
     cost.min(u64::from(u32::MAX - 1)) as u32
 }
 
-/// The board with what each place costs now.
 #[derive(Clone, Copy)]
 pub(super) struct Field<'a> {
     pub(super) world: &'a World,
@@ -162,13 +155,11 @@ impl<'a> Seeker<'a> {
         if way.is_multiple_of(2) { STRAIGHT } else { SLANT }
     }
 
-    /// What a step costs more where no planned copper runs beside it.
     fn alone(&self, layer: usize, cell: usize, way: usize) -> u64 {
         let beside = |way: usize| self.world.grid.ahead(cell, way, 1).is_some_and(|cell| self.world.crowd(layer, cell) > 0);
         if beside((way + 2) % 8) || beside((way + 6) % 8) { 0 } else { LONE }
     }
 
-    /// The straight pieces of the way to a slot, without the last one.
     fn trail(&self, slot: usize) -> Vec<(usize, V2, V2)> {
         let grid = &self.world.grid;
         let mut found = Vec::new();
@@ -190,7 +181,6 @@ impl<'a> Seeker<'a> {
         trail.iter().any(|&(on, a, b)| layer.is_none_or(|layer| layer == on) && point_to_segment(at, a, b) < f64::from(far))
     }
 
-    /// The spots after a pair of vias straight ahead: on each other layer, onward or back.
     fn dives(&mut self, slot: usize, cost: u64, open: &mut Vec<(Spot, u64)>) {
         let spot = self.seen.at(slot);
         let (layer, way) = (usize::from(spot.layer), usize::from(spot.way));

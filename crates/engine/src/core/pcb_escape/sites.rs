@@ -9,9 +9,7 @@ use super::problem::{Pin, Problem, SURFACE, Want, apart};
 
 const NEIGHBOURS: usize = 2;
 const ROWS: i32 = 6;
-/// Places between the regular ones, in parts of the pitch.
 const FINE: i32 = 8;
-/// Places to look at before a pin stays without a via.
 const TRIES: usize = 2_000;
 const SHORTEST_STUB: i32 = 50_000;
 
@@ -44,7 +42,6 @@ struct Ground<'a> {
 }
 
 impl Ground<'_> {
-    /// Places in line with a pad of a perimeter chip, on all four sides and in staggered rows.
     fn rows(&self, pin: &Pin) -> Vec<V2> {
         if !self.perimeter {
             return Vec::new();
@@ -68,7 +65,6 @@ impl Ground<'_> {
         array.chain(self.rows(pin)).collect()
     }
 
-    /// Places off the regular rows, for a pin that found none on them.
     fn fine(&self, pin: &Pin) -> Vec<V2> {
         let part = self.problem.pitch / FINE;
         let reach = -FINE - FINE / 2..=FINE + FINE / 2;
@@ -128,7 +124,6 @@ impl Taken<'_> {
         at
     }
 
-    /// Whether two pins with their vias and the tracks to them come too close.
     fn clash(&self, (pin, at): (usize, V2), (other, there): (usize, V2)) -> bool {
         let rules = &self.problem.rules;
         let (a, b) = (&self.problem.pins[pin], &self.problem.pins[other]);
@@ -178,14 +173,12 @@ fn seat(pin: usize, choices: &[Vec<V2>], taken: &mut Taken, tried: &mut HashSet<
     false
 }
 
-/// Whether so many pins find no place for a via that smaller vias are the only help.
 pub(crate) fn is_crowded(problem: &Problem, seats: &[Option<V2>]) -> bool {
     let wanting = problem.pins.iter().filter(|pin| pin.want != Want::Nothing).count();
     let missing = problem.pins.iter().zip(seats).filter(|(pin, seat)| pin.want != Want::Nothing && seat.is_none()).count();
     3 * missing > wanting
 }
 
-/// Gives each pin that leaves or needs a plane a place for its via, all together: a pin moves over when another has no other place.
 pub(crate) fn assign(problem: &Problem) -> Vec<Option<V2>> {
     let near = problem.pitch / 10;
     let ground = Ground {

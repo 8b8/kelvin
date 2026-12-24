@@ -11,20 +11,16 @@ use super::super::pcb_escape::problem::apart;
 use super::super::pcb_route_spec::Spec;
 use super::room::{Piece, Room};
 
-/// Parts of a straight track at which a shortcut may begin.
 const PARTS: usize = 8;
 const LEAST: f64 = 1_000.0;
 const CHOICES: usize = 8;
-/// The cosine of the sharpest corner that a shortcut makes.
 const SQUARE: f64 = -0.01;
 
-/// Joined tracks of one net on one layer, with nothing else at the joints.
 struct Run {
     tracks: Vec<Track>,
     points: Vec<V2>,
 }
 
-/// A shorter way between two points of a run.
 pub(super) struct Shortcut {
     pub(super) saved: f64,
     pub(super) replaced: Vec<Track>,
@@ -74,7 +70,6 @@ fn runs(board: &Board, net: i32, measured: Option<&HashSet<Kiid>>) -> Vec<Run> {
     found
 }
 
-/// The two ways of one straight and one diagonal track between two points.
 fn ways(a: V2, b: V2) -> [Vec<V2>; 2] {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let slant = dx.abs().min(dy.abs());
@@ -98,7 +93,6 @@ fn blunt(line: &[V2]) -> bool {
     })
 }
 
-/// A point of a run: the track it is on, how far along it, and how far from the start of the run.
 struct Stop {
     track: usize,
     part: usize,
@@ -139,7 +133,6 @@ impl Run {
     }
 }
 
-/// The shortcuts in the tracks of a net that have room: first those that save `excess` or a little more, then those that save most.
 pub(super) fn best(board: &Board, room: &Room, spec: &mut Spec, layers: &[PcbLayerId], net: i32, measured: Option<&HashSet<Kiid>>, excess: f64) -> Vec<Shortcut> {
     let mut found: Vec<Shortcut> = Vec::new();
     for run in runs(board, net, measured) {

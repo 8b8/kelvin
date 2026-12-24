@@ -22,9 +22,7 @@ use super::plan::{couples, sizes_of};
 use super::world::World;
 
 const STEP: i32 = 100_000;
-/// How far a via of the ground may be from the via that it serves, in the least distance of two vias.
 const RADII: [f64; 5] = [1.0, 1.2, 1.5, 2.0, 2.5];
-/// The angles away from the line of the pair, in eighths of a right angle.
 const ANGLES: [i32; 9] = [0, 2, -2, 4, -4, 6, -6, 8, -8];
 const FARTHEST_MATE: f64 = 3.0;
 
@@ -43,7 +41,6 @@ fn planes(board: &Board) -> Vec<Plane> {
     }).collect()
 }
 
-/// The net whose copper is poured on most layers at a place, when that is more than one.
 fn ground(planes: &[Plane], at: V2) -> Option<i32> {
     let mut on: BTreeMap<PcbLayerId, &Plane> = BTreeMap::new();
     for plane in planes.iter().filter(|plane| plane.outline.distance(at, at) <= 0.0) {
@@ -107,7 +104,6 @@ fn beside(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: 
     found
 }
 
-/// Vias of the ground beside each place where a pair changes its layer, one for each via of the pair, so that the current that comes back changes layer there too.
 pub(super) fn returns(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSet<i32>>, job: &Job) -> Result<Vec<BoardTrack>, CommandError> {
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
     let mut spec = Spec::read(board, inputs.board_file(), inputs.project_file(), inputs.rules(), &every, Some(job));
@@ -115,6 +111,6 @@ pub(super) fn returns(board: &Board, inputs: &RouterInputs, wanted: Option<&BTre
     let mut couples = couples(board, &spec);
     couples.retain(|nets| wanted.is_none_or(|wanted| nets.iter().any(|net| wanted.contains(net))));
     let vias: Vec<BoardTrack> = beside(board, &mut spec, &design, &signal_stack(board), &couples).into_iter().map(BoardTrack::Via).collect();
-    let bad: BTreeSet<usize> = refused(board, inputs, &vias.iter().enumerate().collect::<Vec<_>>(), job)?.into_iter().map(|(via, _)| via).collect();
+    let bad: BTreeSet<usize> = refused(board, inputs, &vias.iter().enumerate().collect::<Vec<_>>(), job)?.into_iter().map(|bad| bad.owner).collect();
     Ok(vias.into_iter().enumerate().filter(|(via, _)| !bad.contains(via)).map(|(_, via)| via).collect())
 }

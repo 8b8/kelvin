@@ -3,7 +3,6 @@ use super::flow::Flow;
 use super::lattice::{FREE, SHUT};
 use super::search::Path;
 
-/// The result of the maximum flow: a path for as many pins as can leave at all, and the pins and nodes on the closed side of the full cut.
 pub(crate) struct Most {
     pub(crate) paths: Vec<Option<Path>>,
     pub(crate) behind: Vec<usize>,
@@ -92,7 +91,6 @@ impl Graph {
     }
 }
 
-/// Starts from paths that share no node and adds pins until a full cut proves that no more can leave with these vias.
 pub(crate) fn most(field: &Field, starts: &[Vec<usize>], paths: &[Option<Path>]) -> Most {
     if paths.iter().zip(starts).all(|(path, starts)| path.is_some() || starts.is_empty()) {
         return Most { paths: paths.to_vec(), behind: Vec::new(), cut: Vec::new() };

@@ -9,7 +9,6 @@ use super::style::Style;
 
 const CELL: i32 = 1_000_000;
 
-/// One piece of planned copper. No layer means a via, which is on all of them.
 #[derive(Clone, Debug)]
 pub(super) struct Piece {
     pub(super) layer: Option<usize>,
@@ -26,17 +25,13 @@ impl Piece {
     }
 }
 
-/// The board as pairs of one style see it.
 pub(super) struct World {
     pub(super) grid: Grid,
     pub(super) style: Style,
     walls: Vec<Wall>,
     index: Cells,
-    /// The layers on which the middle of the pair cannot be, one bit for each.
     shut: Vec<u32>,
-    /// Where no single via can be.
     no_via: Vec<bool>,
-    /// How many planned pieces of other pairs are too close, for each layer and then for vias.
     crowd: Vec<Vec<u8>>,
 }
 
@@ -47,23 +42,25 @@ fn reach(grid: &Grid, far: i32) -> f64 {
 
 impl World {
     pub(super) fn new(grid: Grid, style: Style, walls: Vec<Wall>) -> World {
-        let mut index = Cells::new(CELL);
-        let mut shut = vec![0_u32; grid.cells()];
-        let mut no_via = vec![false; grid.cells()];
         let layers = style.widths.len();
-        for (item, wall) in walls.iter().enumerate() {
-            let Block { outline, gap, .. } = &wall.block;
-            index.put(outline.bounds().grown((*gap).max(style.rules.via_gap())), item as u32);
-            for layer in (0..layers).filter(|layer| wall.layers >> layer & 1 == 1) {
-                let far = reach(&grid, style.half(layer) + gap);
-                grid.inside(outline.bounds().grown(far as i32 + grid.step)).filter(|&cell| outline.distance(grid.at(cell), grid.at(cell)) < far).for_each(|cell| shut[cell] |= 1 << layer);
-            }
-            if wall.vias {
-                let far = f64::from(style.rules.via / 2 + gap - grid.step);
-                grid.inside(outline.bounds().grown(far.max(0.0) as i32 + grid.step)).filter(|&cell| outline.distance(grid.at(cell), grid.at(cell)) < far).for_each(|cell| no_via[cell] = true);
-            }
+        let mut world = World { crowd: vec![vec![0; grid.cells()]; layers + 1], style, walls: Vec::with_capacity(walls.len()), index: Cells::new(CELL), shut: vec![0; grid.cells()], no_via: vec![false; grid.cells()], grid };
+        walls.into_iter().for_each(|wall| world.build(wall));
+        world
+    }
+
+    pub(super) fn build(&mut self, wall: Wall) {
+        let World { grid, style, shut, no_via, .. } = self;
+        let Block { outline, gap, .. } = &wall.block;
+        self.index.put(outline.bounds().grown((*gap).max(style.rules.via_gap())), self.walls.len() as u32);
+        for layer in (0..style.widths.len()).filter(|layer| wall.layers >> layer & 1 == 1) {
+            let far = reach(grid, style.half(layer) + gap);
+            grid.inside(outline.bounds().grown(far as i32 + grid.step)).filter(|&cell| outline.distance(grid.at(cell), grid.at(cell)) < far).for_each(|cell| shut[cell] |= 1 << layer);
         }
-        World { grid, crowd: vec![vec![0; grid.cells()]; layers + 1], style, walls, index, shut, no_via }
+        if wall.vias {
+            let far = f64::from(style.rules.via / 2 + gap - grid.step);
+            grid.inside(outline.bounds().grown(far.max(0.0) as i32 + grid.step)).filter(|&cell| outline.distance(grid.at(cell), grid.at(cell)) < far).for_each(|cell| no_via[cell] = true);
+        }
+        self.walls.push(wall);
     }
 
     pub(super) fn layers(&self) -> usize {
@@ -74,10 +71,6 @@ impl World {
         self.shut[cell] >> layer & 1 == 0
     }
 
-    pub(super) fn shut(&mut self, layer: usize, cell: usize) {
-        self.shut[cell] |= 1 << layer;
-    }
-
     pub(super) fn crowd(&self, layer: usize, cell: usize) -> u8 {
         self.crowd[layer][cell]
     }
@@ -86,7 +79,6 @@ impl World {
         self.grid.nearest(at).map_or(0, |cell| self.crowd[self.layers()][cell])
     }
 
-    /// Whether copper of `net` from `a` to `b` keeps its distance from everything on the board that is not planned copper.
     pub(super) fn clear(&self, piece: &Piece) -> bool {
         let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius + piece.gap);
         self.index.near(area).map(|item| &self.walls[item as usize]).all(|wall| {
@@ -108,7 +100,6 @@ impl World {
         cells.any(|cell| (0..4).any(|way| free(cell, way, far) && free(cell, way, -far)))
     }
 
-    /// Adds planned copper to the crowd, or takes it out.
     pub(super) fn crowd_with(&mut self, piece: &Piece, add: bool) {
         let outline = piece.outline();
         let grid = self.grid;

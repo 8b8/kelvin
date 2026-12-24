@@ -2,7 +2,6 @@ use crate::geom::V2;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::trigo::{EdaAngle, rotate_point};
 
-/// The coordinates of one footprint: its rows of pads run along the axes.
 #[derive(Clone, Copy)]
 pub(crate) struct Frame {
     origin: V2,

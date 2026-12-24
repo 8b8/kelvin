@@ -9,7 +9,6 @@ const SERIES: [&str; 5] = ["R", "RN", "RA", "RP", "FB"];
 const MOST_PADS: usize = 10;
 const STUB_PADS: usize = 2;
 
-/// The nets that series resistors join into one signal.
 pub(super) struct Chains {
     joined: BTreeMap<i32, Vec<i32>>,
 }
@@ -20,7 +19,7 @@ fn across(footprint: &Footprint) -> Vec<[i32; 2]> {
     pads.sort_unstable();
     pads.dedup();
     let numbered = pads.iter().enumerate().all(|(index, &(number, _))| number as usize == index + 1);
-    if !SERIES.contains(&kind) || !numbered || pads.len() % 2 != 0 {
+    if !SERIES.contains(&kind) || !numbered || !pads.len().is_multiple_of(2) {
         return Vec::new();
     }
     (0..pads.len() / 2).map(|index| [pads[index].1, pads[pads.len() - 1 - index].1]).collect()
@@ -43,7 +42,6 @@ impl Chains {
         Chains { joined }
     }
 
-    /// All nets of the signal of a net, the net itself first.
     pub(super) fn from(&self, net: i32) -> Vec<i32> {
         let mut found = vec![net];
         let mut at = 0;

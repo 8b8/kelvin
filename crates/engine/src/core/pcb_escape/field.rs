@@ -4,7 +4,6 @@ use super::lattice::{Column, FREE, Lattice, SHUT, columns, lines};
 use super::outline::{Bounds, Outline};
 use super::problem::{Problem, SURFACE, Want};
 
-/// Every signal layer of a chip as one numbered set of nodes, for one choice of vias.
 pub(crate) struct Field {
     layers: Vec<Lattice>,
     offset: Vec<usize>,
@@ -41,7 +40,6 @@ fn grid(problem: &Problem, layer: usize, seats: &[Option<V2>]) -> Lattice {
     Lattice::new(xs, ys, problem.widths[layer])
 }
 
-/// The layers with everything that stays while vias come and go.
 pub(crate) struct Ground {
     layers: Vec<Lattice>,
 }
@@ -62,7 +60,6 @@ impl Ground {
 }
 
 impl Field {
-    /// `dives[pin]` holds the via of each pin that has one.
     pub(crate) fn new(problem: &Problem, ground: &Ground, dives: &[Option<V2>]) -> Field {
         let mut layers = ground.layers.clone();
         for (pin, dive) in problem.pins.iter().zip(dives) {
@@ -106,14 +103,12 @@ impl Field {
         self.places[node].2
     }
 
-    /// The nodes beside `node` with the owner of the way to each.
     pub(crate) fn neighbours(&self, node: usize) -> impl Iterator<Item = (usize, i32)> + '_ {
         let layer = self.layer_of(node);
         let offset = self.offset[layer];
         self.layers[layer].neighbours(node - offset).map(move |(next, owner)| (next + offset, owner))
     }
 
-    /// Whether a path from an earlier choice of vias is still one that this field allows.
     pub(crate) fn allows(&self, path: &[u32]) -> bool {
         let last = path[path.len() - 1] as usize;
         self.owner(last) == FREE && path.windows(2).all(|pair| self.joins(pair[0] as usize, pair[1] as usize))
@@ -125,7 +120,6 @@ impl Field {
         owner != SHUT && (owner != FREE || !self.is_exit(from)) && open(self.owner(to)) && self.neighbours(from).any(|(next, way)| next == to && open(way))
     }
 
-    /// Where the paths of a pin can start: its pad on the surface, and its via on every other layer.
     pub(crate) fn starts(&self, problem: &Problem, pin: usize, seat: Option<V2>) -> Vec<usize> {
         let mut starts = Vec::new();
         if let Want::Leave { .. } = problem.pins[pin].want {

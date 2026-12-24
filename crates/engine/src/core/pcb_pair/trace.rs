@@ -7,7 +7,6 @@ use super::grid::WAYS;
 use super::seek::Route;
 use super::world::{Piece, World};
 
-/// The copper of one net of a pair: lines on layers, with a via between each two.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Strand {
     pub(super) lines: Vec<(usize, Vec<V2>)>,
@@ -31,15 +30,12 @@ impl Strand {
     }
 }
 
-/// Both nets of one joined pair.
 #[derive(Clone, Debug)]
 pub(super) struct Duo {
     pub(super) strands: [Strand; 2],
-    /// The length on which the two run side by side.
     pub(super) coupled: f64,
     pub(super) loose: [bool; 2],
     pub(super) route: Option<Route>,
-    /// How much the legs at each end differ in length.
     pub(super) uneven: [f64; 2],
 }
 
@@ -49,7 +45,6 @@ fn unit(way: u8) -> (f64, f64) {
     (f64::from(dx) / length, f64::from(dy) / length)
 }
 
-/// The point beside a bend, as far from both stretches of the middle.
 fn mitre(at: V2, before: u8, after: u8, far: f64) -> V2 {
     let ((ax, ay), (bx, by)) = (unit(before), unit(after));
     let scale = far / (1.0 + ax * bx + ay * by);
@@ -63,7 +58,6 @@ fn beside(world: &World, spots: &[Spot], side: usize, onward: u8) -> Vec<V2> {
     spots.iter().enumerate().map(|(index, spot)| mitre(world.grid.at(spot.cell as usize), ways(index).0, ways(index).1, far)).collect()
 }
 
-/// Spreads the end of a line from the pitch of the pair to the pitch of its vias.
 fn widen(world: &World, line: &mut Vec<V2>, layer: usize, via: V2) {
     let by = f64::from(world.style.via_pitch() - world.style.pitch(layer)) / 2.0;
     let clean = straight(line);

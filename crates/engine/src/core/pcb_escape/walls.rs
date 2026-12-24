@@ -46,7 +46,6 @@ fn rounded(half_x: i32, half_y: i32, radius: i32, at: impl Fn(i32, i32) -> V2) -
     }
 }
 
-/// Collects what is in the way around one chip.
 pub(in crate::core) struct Walls<'a> {
     board: &'a Board,
     design: &'a BoardDesignSettings,
@@ -62,7 +61,6 @@ impl<'a> Walls<'a> {
         Walls { board, design, frame, area, layers, rules, found: Vec::new() }
     }
 
-    /// `own` tells the pads that are pins of the chip. `gap` gives the clearance of a net.
     pub(in crate::core) fn collect(mut self, own: impl Fn(usize, usize) -> bool, mut gap: impl FnMut(i32) -> i32) -> Vec<Wall> {
         for (footprint, owner) in self.board.footprints.iter().enumerate() {
             for (index, pad) in owner.pads.iter().enumerate() {
@@ -77,6 +75,7 @@ impl<'a> Walls<'a> {
                 BoardTrack::Via(via) => self.via(via, &mut gap),
             }
         }
+        self.teardrops(&mut gap);
         self.keepouts();
         self.edges();
         self.found
@@ -154,6 +153,15 @@ impl<'a> Walls<'a> {
             self.add(self.mask(Lset::of(&[layer])), true, outline, via.net, gap);
         }
         self.hole(via.pos, via.pos, via.padstack.drill.size.x / 2, via.net);
+    }
+
+    fn teardrops(&mut self, gap: &mut impl FnMut(i32) -> i32) {
+        for zone in self.board.zones.iter().filter(|zone| zone.is_teardrop_area()) {
+            if let Some(outline) = zone.outline.first() {
+                let points = outline.points.iter().map(|&at| self.frame.local(at)).collect();
+                self.add(self.mask(zone.layers), true, Outline::Polygon { points, radius: 0 }, zone.net, gap(zone.net));
+            }
+        }
     }
 
     fn keepouts(&mut self) {

@@ -4,7 +4,6 @@ use std::collections::BinaryHeap;
 use super::gate::Spot;
 use super::grid::{Grid, Window};
 
-/// The slots still to be read, each with its cost to the goal above it: the cheapest first, and of those the newest.
 pub(super) type Waiting = BinaryHeap<Reverse<u64>>;
 
 const WIDE: i32 = 4;
@@ -15,7 +14,6 @@ pub(super) const UNSEEN: u32 = u32::MAX;
 pub(super) struct Seen {
     pub(super) cost: u32,
     pub(super) from: u32,
-    /// The slot that the straight run to this one left.
     pub(super) corner: u32,
     pub(super) dive: bool,
     pub(super) dived: bool,
@@ -28,7 +26,6 @@ struct Tile {
     y: i32,
 }
 
-/// What one search has seen, in tiles of the board that it has touched. It is kept from search to search for its memory.
 #[derive(Default)]
 pub(super) struct Scratch {
     pub(super) heap: Waiting,
@@ -85,7 +82,6 @@ impl<'a> Record<'a> {
         &mut self.held.heap
     }
 
-    /// Takes a slot out of those that wait, if it still does.
     pub(super) fn take(&mut self, slot: usize) -> bool {
         std::mem::replace(&mut self.held.seen[slot].waits, false)
     }
@@ -102,7 +98,6 @@ impl<'a> Record<'a> {
         Spot { cell: (y * self.grid.nx + x) as u32, layer, way: (within % 16 / 2) as u8, left: within % 2 == 1 }
     }
 
-    /// The slots from one back to where its way began.
     pub(super) fn back(&self, slot: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::successors(Some(slot), |&slot| Some(self.held.seen[slot].from).filter(|&from| from != UNSEEN).map(|from| from as usize))
     }

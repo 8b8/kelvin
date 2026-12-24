@@ -53,7 +53,6 @@ fn bump(from: V2, way: (f64, f64), out: (f64, f64), high: f64, flat: f64) -> [V2
     [from, top(high), top(high + flat), moved(from, way, 2.0 * high + flat)]
 }
 
-/// Lengthens the shorter track of a pair with small bumps away from its mate, as near as it can to the end where the two came apart.
 pub(super) fn even(world: &World, duo: &mut Duo, (nets, leads): ([i32; 2], [f64; 2]), fits: impl Fn(&Piece) -> bool) {
     let lengths = [0, 1].map(|side| duo.strands[side].length() + leads[side]);
     let short = usize::from(lengths[1] < lengths[0]);

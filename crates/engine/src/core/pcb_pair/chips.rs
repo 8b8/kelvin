@@ -12,7 +12,6 @@ use super::super::pcb_escape::plan::{Exit, Planner};
 use super::super::pcb_escape::problem::apart;
 use super::super::pcb_route::RouterInputs;
 
-/// How far a track may go on the surface before the via at which its pair starts.
 const FARTHEST: f64 = 1_500_000.0;
 
 #[derive(Default)]
@@ -51,7 +50,6 @@ impl Exits {
     }
 }
 
-/// The place of the first via of an exit in its copper, on the board, and the length of the track before it.
 fn first_via(exit: &Exit) -> Option<(usize, V2, f64)> {
     let mut lead = 0.0;
     exit.copper.iter().enumerate().find_map(|(index, item)| match item {

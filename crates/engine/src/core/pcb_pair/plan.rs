@@ -11,11 +11,12 @@ use super::super::CommandError;
 use super::super::job::Job;
 use super::super::pcb_escape::chip::signal_stack;
 use super::super::pcb_escape::frame::Frame;
-use super::super::pcb_escape::laid::{push_track, refused, through_via};
-use super::super::pcb_escape::outline::Bounds;
+use super::super::pcb_escape::laid::{Refused, push_track, refused, through_via};
+use super::super::pcb_escape::lattice::{Block, SHUT};
+use super::super::pcb_escape::outline::{Bounds, Outline, point_to_segment};
 use super::super::pcb_escape::walls::Walls;
 use super::super::pcb_route::RouterInputs;
-use super::super::pcb_escape::problem::Rules;
+use super::super::pcb_escape::problem::{Rules, Wall, apart};
 use super::super::pcb_route_spec::{NOWHERE, Sizes, Spec};
 use super::chips::Exits;
 use super::ends::Points;
@@ -30,6 +31,8 @@ use super::world::World;
 const FINEST: i32 = 50_000;
 const COARSEST: i32 = 100_000;
 const PASSES: usize = 4;
+const REPAIRS: usize = 6;
+const FARTHER: i32 = 50_000;
 const WIDEST_HALF: i32 = 1_000_000;
 const CELLS_ACROSS: i32 = 3;
 
@@ -107,6 +110,15 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
     Planned { links, style_of, worlds }
 }
 
+fn wall_at(bad: &Refused, style: &Style, layers: &[PcbLayerId]) -> Wall {
+    let (mask, from) = match &bad.item {
+        BoardTrack::Track(track) => (layers.iter().position(|&layer| layer == track.layer).map_or(0, |layer| 1 << layer), point_to_segment(bad.at, track.start, track.end) as i32 - track.width / 2),
+        BoardTrack::Via(via) => (0, apart(bad.at, via.pos) as i32 - style.rules.via / 2),
+    };
+    let block = Block { outline: Outline::Disc { at: bad.at, radius: 0 }, net: SHUT, gap: from.max(style.clearance) + FARTHER };
+    Wall { layers: mask, vias: mask == 0, block }
+}
+
 pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSet<i32>>, job: &Job) -> Result<Vec<Joined>, CommandError> {
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
     let mut spec = Spec::read(board, inputs.board_file(), inputs.project_file(), inputs.rules(), &every, Some(job));
@@ -126,6 +138,16 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
     }
     let drawn = |link: usize, duo: &Duo| copper(duo, &shapes[style_of[link]], &layers, links[link].nets);
     let drawn_all = |weaver: &Weaver| -> Vec<Vec<BoardTrack>> { (0..links.len()).map(|link| weaver.duo(link).map_or_else(Vec::new, |duo| drawn(link, duo))).collect() };
+    for _ in 0..REPAIRS {
+        let laid = drawn_all(&weaver);
+        let owned: Vec<(usize, &BoardTrack)> = laid.iter().enumerate().flat_map(|(link, copper)| copper.iter().map(move |item| (link, item))).collect();
+        let bad = refused(&board, inputs, &owned, job)?;
+        if bad.is_empty() {
+            break;
+        }
+        let walls: Vec<Wall> = bad.iter().map(|bad| wall_at(bad, &shapes[style_of[bad.owner]], &layers)).collect();
+        weaver.repair(&bad.iter().map(|bad| bad.owner).collect(), &walls);
+    }
     for _ in 0..PASSES {
         let needs = needs(&board, &drawn_all(&weaver), inputs, &spec, &links);
         let mut wrong: Vec<usize> = (0..links.len()).filter(|&link| needs[link].missing != 0.0).collect();
@@ -152,7 +174,7 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
     };
     let mut found: Vec<Result<Laid, &'static str>> = (0..links.len()).map(laid).collect();
     let owned: Vec<(usize, &BoardTrack)> = found.iter().enumerate().flat_map(|(link, laid)| laid.iter().flat_map(move |laid| laid.copper.iter().map(move |item| (link, item)))).collect();
-    let bad: BTreeSet<usize> = refused(&board, inputs, &owned, job)?.into_iter().map(|(link, _)| link).collect();
+    let bad: BTreeSet<usize> = refused(&board, inputs, &owned, job)?.into_iter().map(|bad| bad.owner).collect();
     for link in bad {
         found[link] = Err("the copper would break a rule of the board");
     }

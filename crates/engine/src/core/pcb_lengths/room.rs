@@ -8,10 +8,8 @@ use super::super::pcb_escape::problem::Wall;
 
 const CELL: i32 = 1_000_000;
 const WIDEST_GAP: i32 = 1_000_000;
-/// Curved copper is known as straight pieces.
 const ROUNDING: i32 = 2_000;
 
-/// A straight piece of a new track.
 pub(super) struct Piece {
     pub(super) layer: usize,
     pub(super) a: V2,
@@ -19,7 +17,6 @@ pub(super) struct Piece {
     pub(super) radius: i32,
 }
 
-/// Everything on the board that a new track keeps away from.
 pub(super) struct Room {
     walls: Vec<Wall>,
     index: Cells,
@@ -63,7 +60,6 @@ impl Room {
         nets
     }
 
-    /// Whether a piece keeps its distance from everything but the tracks that it replaces.
     pub(super) fn clear(&self, piece: &Piece, gap: impl Fn(i32) -> Option<i32>, replaced: &[Outline]) -> bool {
         let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius);
         self.near(area).filter(|wall| wall.layers >> piece.layer & 1 == 1).all(|wall| {

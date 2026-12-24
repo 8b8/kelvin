@@ -23,18 +23,14 @@ use super::solve::{Full, Solution, Way, solve};
 use super::walls::{Walls, pad_outline};
 
 const REPAIRS: usize = 3;
-/// Half widths that a rule may ask for before a pin no longer fits among the others.
 const WIDER: i32 = 4;
 const ROOMY: i32 = 3;
-/// Half steps of vias between the pads and the edge of the escape area.
 const ROOM_OUTSIDE: i32 = 5;
 const NARROWEST: i32 = 90_000;
 
-/// How one pin leaves: copper from the pad to `at` on `layer`. A pin that ends on a plane has the via as `at`.
 #[derive(Clone, Debug)]
 pub(in crate::core) struct Exit {
     pub(in crate::core) layer: PcbLayerId,
-    pub(in crate::core) at: V2,
     pub(in crate::core) to_plane: bool,
     pub(in crate::core) copper: Vec<BoardTrack>,
 }
@@ -72,18 +68,6 @@ pub(in crate::core) struct ChipPlan {
     pub(in crate::core) full: Option<Full>,
     pub(in crate::core) crossings: usize,
     pub(in crate::core) pairs: (usize, usize),
-    solved: Solved,
-}
-
-/// What is needed to ask for other exits later.
-struct Solved {
-    chip: Chip,
-    problem: Problem,
-    seats: Vec<Option<V2>>,
-    solution: Solution,
-    lines: Vec<Option<(usize, Vec<V2>)>>,
-    /// The pin of the problem behind each pin of the plan.
-    index: Vec<usize>,
 }
 
 impl ChipPlan {
@@ -91,25 +75,11 @@ impl ChipPlan {
         self.pins.iter().filter_map(|pin| pin.end.as_ref().ok()).flat_map(|exit| &exit.copper)
     }
 
-    /// Other exits for these pins, on each other signal layer that has one, the best first. Each is clear of the copper of every other pin as the plan has it, so that one pin can change its exit without the others.
-    pub(in crate::core) fn others(&self, pins: &[usize]) -> Vec<Vec<Exit>> {
-        let Solved { chip, problem, seats, solution, lines, index } = &self.solved;
-        let mut bench = copper::Bench::new(problem, &solution.ways, lines.clone());
-        let wanted: Vec<usize> = pins.iter().map(|&pin| index[pin]).collect();
-        let found = solution.others(problem, seats, &wanted);
-        let mut exits = Vec::new();
-        for (&pin, ways) in wanted.iter().zip(found) {
-            exits.push(ways.iter().filter_map(|way| bench.instead(pin, way).and_then(|line| exit(chip, problem, pin, way, &line))).collect());
-        }
-        exits
-    }
-
     fn lost(&self) -> usize {
         self.pins.iter().filter(|pin| pin.end.is_err()).count()
     }
 }
 
-/// One footprint of the board as the solver sees it.
 #[derive(Clone)]
 struct Chip {
     footprint: usize,
@@ -117,9 +87,7 @@ struct Chip {
     layers: Vec<PcbLayerId>,
     pads: Vec<u32>,
     centres: Vec<V2>,
-    /// The clearance of the net of each pin that wants to leave.
     gaps: Vec<i32>,
-    /// The least width that a rule asks of each pin on each layer.
     least: Vec<Vec<i32>>,
 }
 
@@ -162,7 +130,6 @@ impl<'a> Planner<'a> {
         Planner { inputs, job, board: board.clone(), design, spec, joins: Joins::of(board) }
     }
 
-    /// Plans one chip and keeps its copper, so that the next chip goes around it.
     pub(in crate::core) fn plan(&mut self, footprint: usize) -> Result<Option<ChipPlan>, CommandError> {
         let Some((chip, sizes, pins)) = self.read(footprint) else { return Ok(None) };
         let mut best: Option<ChipPlan> = None;
@@ -233,7 +200,6 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// The sizes to try, from the net class down to the least that the board allows.
     fn ladder(&self, chip: &Chip, sizes: &Sizes) -> Vec<Rules> {
         let design = &self.design;
         let widest_gap = chip.gaps.iter().copied().max().unwrap_or_default();
@@ -277,7 +243,6 @@ impl<'a> Planner<'a> {
         problem
     }
 
-    /// Solves the chip, and solves it again around each place that the board's own rules refuse. None when most pins have no place for a via of this size and a smaller one can follow.
     fn attempt(&mut self, chip: &Chip, rules: Rules, pins: &[Pin], last: bool) -> Result<Option<ChipPlan>, CommandError> {
         let mut problem = self.problem(chip, rules, pins);
         let mut round = 0;
@@ -291,26 +256,25 @@ impl<'a> Planner<'a> {
             }
             let solution = solve(&problem, &seats);
             let lines = copper::lines(&problem, &solution.ways);
-            let mut plan = lay(chip, &problem, &seats, solution, lines);
+            let mut plan = lay(chip, &problem, solution, lines);
             let owned: Vec<(usize, &BoardTrack)> = plan.pins.iter().enumerate().flat_map(|(pin, data)| data.end.iter().flat_map(move |exit| exit.copper.iter().map(move |item| (pin, item)))).collect();
             let refused = refused(&self.board, self.inputs, &owned, self.job)?;
             if refused.is_empty() {
                 return Ok(Some(plan));
             }
-            for &(pin, _) in &refused {
-                plan.pins[pin].end = Err(Stuck::Refused);
+            for bad in &refused {
+                plan.pins[bad.owner].end = Err(Stuck::Refused);
             }
             round += 1;
             if round > REPAIRS {
                 return Ok(Some(plan));
             }
-            problem.walls.extend(refused.into_iter().map(|(_, item)| wall_at(chip, &item, rules)));
+            problem.walls.extend(refused.iter().map(|bad| wall_at(chip, &bad.item, rules)));
             seats = assign(&problem);
         }
     }
 }
 
-/// Keeps the next solution away from a place that a rule refused.
 fn wall_at(chip: &Chip, item: &BoardTrack, rules: Rules) -> Wall {
     match item {
         BoardTrack::Track(track) => {
@@ -322,9 +286,8 @@ fn wall_at(chip: &Chip, item: &BoardTrack, rules: Rules) -> Wall {
     }
 }
 
-fn lay(chip: &Chip, problem: &Problem, seats: &[Option<V2>], solution: Solution, lines: Vec<Option<(usize, Vec<V2>)>>) -> ChipPlan {
+fn lay(chip: &Chip, problem: &Problem, solution: Solution, lines: Vec<Option<(usize, Vec<V2>)>>) -> ChipPlan {
     let mut pins = Vec::new();
-    let mut index = Vec::new();
     for (pin, (way, line)) in solution.ways.iter().zip(&lines).enumerate() {
         let line = line.as_ref().map_or(&[][..], |(_, line)| line);
         let end = match way {
@@ -337,14 +300,11 @@ fn lay(chip: &Chip, problem: &Problem, seats: &[Option<V2>], solution: Solution,
             },
         };
         pins.push(PinPlan { pad: ItemRef::Pad { footprint: chip.footprint as u32, pad: chip.pads[pin] }, net: problem.pins[pin].net, end });
-        index.push(pin);
     }
-    let (full, crossings, pairs) = (solution.full.clone(), solution.crossings, solution.pairs);
-    let solved = Solved { chip: chip.clone(), problem: problem.clone(), seats: seats.to_vec(), solution, lines, index };
-    ChipPlan { footprint: chip.footprint, layers: chip.layers.clone(), rules: problem.rules, pins, full, crossings, pairs, solved }
+    let Solution { full, crossings, pairs, .. } = solution;
+    ChipPlan { footprint: chip.footprint, layers: chip.layers.clone(), rules: problem.rules, pins, full, crossings, pairs }
 }
 
-/// The copper of one way: from the pad to its via, and from there along the line.
 fn exit(chip: &Chip, problem: &Problem, index: usize, way: &Way, line: &[V2]) -> Option<Exit> {
     let (layer, via) = match way {
         Way::Plane { via } => (SURFACE, Some(*via)),
@@ -366,5 +326,5 @@ fn exit(chip: &Chip, problem: &Problem, index: usize, way: &Way, line: &[V2]) ->
         push_track(&mut copper, here, at, chip.layers[layer], chip.width(index, layer, rules), net);
         here = at;
     }
-    Some(Exit { layer: chip.layers[layer], at: here, to_plane: line.is_empty(), copper })
+    Some(Exit { layer: chip.layers[layer], to_plane: line.is_empty(), copper })
 }
