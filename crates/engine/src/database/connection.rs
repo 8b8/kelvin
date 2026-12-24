@@ -49,16 +49,15 @@ impl DatabaseCache {
         }
     }
 
-    fn get(&mut self, query: &str) -> Option<Table> {
+    fn get(&mut self, query: &str) -> Option<&Table> {
         let at = self.most_recent_first.iter().position(|(name, _, _)| name == query)?;
         if unix_seconds() - self.most_recent_first[at].1 > self.max_age {
             self.most_recent_first.remove(at);
             return None;
         }
         let entry = self.most_recent_first.remove(at);
-        let result = entry.2.clone();
         self.most_recent_first.insert(0, entry);
-        Some(result)
+        Some(&self.most_recent_first[0].2)
     }
 
     fn clear(&mut self, query: &str) {
@@ -417,6 +416,6 @@ impl DatabaseConnection {
             }
             entry = self.cache.get(table);
         }
-        Some(entry?.into_values().collect())
+        Some(entry?.values().cloned().collect())
     }
 }
