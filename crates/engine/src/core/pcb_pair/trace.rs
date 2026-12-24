@@ -38,6 +38,7 @@ pub(super) struct Duo {
     /// The length on which the two run side by side.
     pub(super) coupled: f64,
     pub(super) loose: [bool; 2],
+    pub(super) route: Option<Route>,
     /// How much the legs at each end differ in length.
     pub(super) uneven: [f64; 2],
 }
@@ -76,7 +77,7 @@ fn widen(world: &World, line: &mut Vec<V2>, layer: usize, via: V2) {
     line.push(via);
 }
 
-pub(super) fn trace(world: &World, route: &Route, from: &Gate, to: &Gate) -> Duo {
+pub(super) fn trace(world: &World, route: Route, from: &Gate, to: &Gate) -> Duo {
     let mut parts: Vec<&[Spot]> = Vec::new();
     let mut start = 0;
     for index in 1..=route.spots.len() {
@@ -110,5 +111,5 @@ pub(super) fn trace(world: &World, route: &Route, from: &Gate, to: &Gate) -> Duo
         Strand { lines }
     };
     let steps = parts.iter().flat_map(|spots| spots.windows(2)).map(|pair| apart(world.grid.at(pair[0].cell as usize), world.grid.at(pair[1].cell as usize)));
-    Duo { loose: [from.is_loose(), to.is_loose()], uneven: [from.uneven(), to.uneven()], coupled: steps.sum(), strands: [strand(0), strand(1)] }
+    Duo { loose: [from.is_loose(), to.is_loose()], uneven: [from.uneven(), to.uneven()], coupled: steps.sum(), strands: [strand(0), strand(1)], route: Some(route) }
 }

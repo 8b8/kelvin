@@ -52,7 +52,7 @@ fn route_pairs(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let joined = plan(board, &inputs, nets.as_ref(), &job)?;
     let rows: Vec<Value> = joined.iter().map(|joined| row(board, joined)).collect();
     if !preview {
-        for item in joined.iter().filter_map(|joined| joined.laid.as_ref()).flat_map(|laid| &laid.copper) {
+        for item in joined.iter().filter_map(|joined| joined.laid.as_ref().ok()).flat_map(|laid| &laid.copper) {
             commit.add(DocId::Board, Item::Board(BoardItem::Track(item.clone())))?;
         }
     }
@@ -66,17 +66,20 @@ fn row(board: &Board, joined: &Joined) -> Value {
         "pair": joined.nets.map(|net| board.net_name(net)),
         "from_mm": [millimetres(joined.between[0].x.into()), millimetres(joined.between[0].y.into())],
         "to_mm": [millimetres(joined.between[1].x.into()), millimetres(joined.between[1].y.into())],
-        "routed": joined.laid.is_some(),
+        "routed": joined.laid.is_ok(),
     });
-    if let Some(laid) = &joined.laid {
-        let [p, n] = laid.lengths;
-        row["length_mm"] = json!([millimetres(p), millimetres(n)]);
-        row["skew_mm"] = json!(millimetres((p - n).abs()));
-        row["side_by_side"] = json!((laid.coupled / p.max(n) * 100.0).round() / 100.0);
-        if !laid.loose.is_empty() {
-            row["left_for_single_tracks_at_mm"] = json!(laid.loose.iter().map(|pads| pads.map(|at| [millimetres(at.x.into()), millimetres(at.y.into())])).collect::<Vec<_>>());
+    match &joined.laid {
+        Err(why) => row["why"] = json!(why),
+        Ok(laid) => {
+            let [p, n] = laid.lengths;
+            row["length_mm"] = json!([millimetres(p), millimetres(n)]);
+            row["skew_mm"] = json!(millimetres((p - n).abs()));
+            row["side_by_side"] = json!((laid.coupled / p.max(n) * 100.0).round() / 100.0);
+            if !laid.loose.is_empty() {
+                row["left_for_single_tracks_at_mm"] = json!(laid.loose.iter().map(|pads| pads.map(|at| [millimetres(at.x.into()), millimetres(at.y.into())])).collect::<Vec<_>>());
+            }
+            row["vias_each"] = json!(laid.vias);
         }
-        row["vias_each"] = json!(laid.vias);
     }
     row
 }

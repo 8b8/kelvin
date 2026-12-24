@@ -16,6 +16,7 @@ const EVEN: f64 = 1.0;
 #[derive(Clone, Copy)]
 struct Point {
     at: V2,
+    lead: f64,
     layers: u32,
     group: usize,
 }
@@ -39,10 +40,10 @@ impl Points {
                 continue;
             }
             let copper = pad.padstack.layer_set.and(board.enabled_layers).copper_only();
-            let exit = exits.at.get(&(footprint, index)).map(|&at| (at, mask(layers, |_| true)));
+            let exit = exits.at.get(&(footprint, index)).map(|&(at, lead)| (at, lead, mask(layers, |_| true)));
             let tail = exit.or_else(|| tail(board, pad.net, pad.pos, layers));
-            let (at, layers) = tail.unwrap_or((pad.pos, mask(layers, |layer| copper.contains(layer))));
-            by_net.entry(pad.net).or_default().push(Point { at, layers, group });
+            let (at, lead, layers) = tail.unwrap_or((pad.pos, 0.0, mask(layers, |layer| copper.contains(layer))));
+            by_net.entry(pad.net).or_default().push(Point { at, lead, layers, group });
         }
         Points { by_net }
     }
@@ -61,7 +62,7 @@ impl Points {
         let middle = |(p, n): &(Point, Point)| V2::new(p.at.x + (n.at.x - p.at.x) / 2, p.at.y + (n.at.y - p.at.y) / 2);
         let mut ways: Vec<(f64, usize, usize)> = (0..ends.len()).flat_map(|a| (0..a).map(move |b| (a, b))).map(|(a, b)| (apart(middle(&ends[a]), middle(&ends[b])), a, b)).collect();
         ways.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
-        let end = |index: usize| End { at: [ends[index].0.at, ends[index].1.at], layers: ends[index].0.layers & ends[index].1.layers };
+        let end = |index: usize| End { at: [ends[index].0.at, ends[index].1.at], lead: [ends[index].0.lead, ends[index].1.lead], layers: ends[index].0.layers & ends[index].1.layers };
         let mut links = Vec::new();
         for (length, a, b) in ways {
             if joined[a] != joined[b] {
@@ -78,8 +79,8 @@ fn merge(joined: &mut [usize], a: usize, b: usize) {
     joined.iter_mut().filter(|group| **group == from).for_each(|group| *group = to);
 }
 
-fn tail(board: &Board, net: i32, from: V2, layers: &[PcbLayerId]) -> Option<(V2, u32)> {
-    let mut at = from;
+fn tail(board: &Board, net: i32, from: V2, layers: &[PcbLayerId]) -> Option<(V2, f64, u32)> {
+    let (mut at, mut lead) = (from, 0.0);
     let mut found = None;
     let mut used = BTreeSet::new();
     loop {
@@ -90,8 +91,9 @@ fn tail(board: &Board, net: i32, from: V2, layers: &[PcbLayerId]) -> Option<(V2,
         });
         let Some((index, end, layer)) = next else { return found };
         used.insert(index);
+        lead += apart(at, end);
         at = end;
-        found = Some((at, layer));
+        found = Some((at, lead, layer));
     }
 }
 

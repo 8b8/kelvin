@@ -408,6 +408,7 @@ pub static COMMANDS: &[CommandDef] = &[
     pcb_via::ADD_VIA,
     super::stitch_vias::STITCH_VIAS,
     super::pcb_escape::ESCAPE,
+    super::pcb_lengths::MATCH_LENGTHS,
     super::pcb_pair::ROUTE_PAIRS,
     super::pcb_fanout::FANOUT,
     super::stackup_preset::APPLY,

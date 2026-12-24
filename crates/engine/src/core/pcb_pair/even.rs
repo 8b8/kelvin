@@ -54,11 +54,11 @@ fn bump(from: V2, way: (f64, f64), out: (f64, f64), high: f64, flat: f64) -> [V2
 }
 
 /// Lengthens the shorter track of a pair with small bumps away from its mate, as near as it can to the end where the two came apart.
-pub(super) fn even(world: &World, duo: &mut Duo, nets: [i32; 2], allowed: f64, fits: impl Fn(&Piece) -> bool) {
-    let lengths = [duo.strands[0].length(), duo.strands[1].length()];
+pub(super) fn even(world: &World, duo: &mut Duo, (nets, leads): ([i32; 2], [f64; 2]), fits: impl Fn(&Piece) -> bool) {
+    let lengths = [0, 1].map(|side| duo.strands[side].length() + leads[side]);
     let short = usize::from(lengths[1] < lengths[0]);
     let mut missing = lengths[1 - short] - lengths[short];
-    if missing <= allowed.max(CLOSED) {
+    if missing <= CLOSED {
         return;
     }
     let mut runs = runs(world, duo, short);

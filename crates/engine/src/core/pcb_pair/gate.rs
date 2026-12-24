@@ -19,6 +19,8 @@ const UNEVEN: f64 = 2.0;
 #[derive(Clone, Debug)]
 pub(super) struct End {
     pub(super) at: [V2; 2],
+    /// The length of the copper that leads from each pad to its point.
+    pub(super) lead: [f64; 2],
     pub(super) layers: u32,
 }
 

@@ -20,6 +20,7 @@ use super::super::pcb_route_spec::{NOWHERE, Sizes, Spec};
 use super::chips::Exits;
 use super::ends::Points;
 use super::gate::Link;
+use super::lengths::missing;
 use super::grid::Grid;
 use super::style::Style;
 use super::trace::Duo;
@@ -28,13 +29,16 @@ use super::world::World;
 
 const FINEST: i32 = 50_000;
 const COARSEST: i32 = 100_000;
+/// How often the lengths are measured and put right.
+const PASSES: usize = 4;
 const WIDEST_HALF: i32 = 1_000_000;
 const CELLS_ACROSS: i32 = 3;
 
 pub(super) struct Joined {
     pub(super) nets: [i32; 2],
     pub(super) between: [V2; 2],
-    pub(super) laid: Option<Laid>,
+    /// The copper, or why there is none.
+    pub(super) laid: Result<Laid, &'static str>,
 }
 
 pub(super) struct Laid {
@@ -122,22 +126,39 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSe
     if job.cancelled() {
         return Err(CommandError::Refused("the pairs were stopped: nothing changed".to_string()));
     }
+    let drawn = |link: usize, duo: &Duo| copper(duo, &shapes[style_of[link]], &layers, links[link].nets);
+    let drawn_all = |weaver: &Weaver| -> Vec<Vec<BoardTrack>> { (0..links.len()).map(|link| weaver.duo(link).map_or_else(Vec::new, |duo| drawn(link, duo))).collect() };
+    for _ in 0..PASSES {
+        let missing = missing(&board, &drawn_all(&weaver), inputs, &spec, &links);
+        let mut wrong: Vec<usize> = (0..links.len()).filter(|&link| missing[link] != 0.0).collect();
+        wrong.sort_by(|&a, &b| missing[b].total_cmp(&missing[a]).then(a.cmp(&b)));
+        weaver.free();
+        for link in wrong {
+            if missing[link] > 0.0 { weaver.stretch(link, missing[link]) } else { weaver.shorten(link) }
+        }
+    }
+    weaver.even();
+    let wrong = missing(&board, &drawn_all(&weaver), inputs, &spec, &links);
     let laid = |link: usize| {
-        let duo = weaver.duo(link)?;
-        let copper = copper(duo, &shapes[style_of[link]], &layers, links[link].nets);
-        let lengths = [duo.strands[0].length(), duo.strands[1].length()];
+        let duo = weaver.duo(link).ok_or("no way was found")?;
+        if wrong[link] != 0.0 {
+            return Err("no way was found that meets the length rule of its nets");
+        }
+        let copper = drawn(link, duo);
+        let leads = weaver.leads(link);
+        let lengths = [0, 1].map(|side| duo.strands[side].length() + leads[side]);
         let loose = (0..2).filter(|&end| duo.loose[end]).map(|end| links[link].ends[end].at).collect();
-        Some(Laid { loose, copper, lengths, coupled: duo.coupled, vias: duo.strands[0].vias().count() })
+        Ok(Laid { loose, copper, lengths, coupled: duo.coupled, vias: duo.strands[0].vias().count() })
     };
-    let mut found: Vec<Option<Laid>> = (0..links.len()).map(laid).collect();
+    let mut found: Vec<Result<Laid, &'static str>> = (0..links.len()).map(laid).collect();
     let owned: Vec<(usize, &BoardTrack)> = found.iter().enumerate().flat_map(|(link, laid)| laid.iter().flat_map(move |laid| laid.copper.iter().map(move |item| (link, item)))).collect();
     let bad: BTreeSet<usize> = refused(&board, inputs, &owned, job)?.into_iter().map(|(link, _)| link).collect();
     for link in bad {
-        found[link] = None;
+        found[link] = Err("the copper would break a rule of the board");
     }
     let mut copper = exits.copper;
     for (link, laid) in links.iter().zip(&mut found) {
-        if let Some(laid) = laid {
+        if let Ok(laid) = laid {
             laid.copper.extend(link.nets.iter().filter_map(|net| copper.remove(net)).flatten());
         }
     }

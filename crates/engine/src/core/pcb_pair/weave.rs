@@ -14,6 +14,7 @@ use super::gate::{Gate, Link, arrivals, direct, gates};
 use super::grid::Window;
 use super::seek::{BARRED, Field, Price, Route, Seeker, Shunned};
 use super::seen::Scratch;
+use super::stretch::stretch;
 use super::trace::{Duo, Strand, trace};
 use super::world::{Piece, World};
 
@@ -29,7 +30,13 @@ const REPAIRS: usize = 12;
 /// Nodes to read before all searches for one link give up.
 const EFFORT: usize = 1_500_000;
 const PUSHES: [u64; 3] = [30_000, 10_000, 3_000];
+const SHORTCUTS: [u64; 3] = [100, 400, 1_500];
 const MOST_MOVED: usize = 6;
+/// The share of the asked length at which nobody has to move aside.
+const ENOUGH: f64 = 0.95;
+/// How much straight track one part of skew needs for its bumps.
+const PER_SKEW: f64 = 5.0;
+const DETOURS: [f64; 3] = [1_500_000.0, 3_000_000.0, 6_000_000.0];
 const BATCH: usize = 16;
 const MARGIN: f64 = 8_000_000.0;
 
@@ -50,6 +57,7 @@ pub(super) struct Weaver<'a> {
     style_of: Vec<usize>,
     past: Vec<Vec<Vec<u16>>>,
     laid: Vec<Option<Laid>>,
+    fixed: Vec<bool>,
     gates: Vec<Gates>,
     index: Cells,
     scratch: Vec<Scratch>,
@@ -65,7 +73,7 @@ impl<'a> Weaver<'a> {
     pub(super) fn new(worlds: &'a mut [World], links: &'a [Link], style_of: Vec<usize>) -> Weaver<'a> {
         let past = worlds.iter().map(|world| vec![vec![0; world.grid.cells()]; world.layers()]).collect();
         let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link)).collect();
-        Weaver { worlds, laid: links.iter().map(|_| None).collect(), gates, links, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
+        Weaver { worlds, laid: links.iter().map(|_| None).collect(), fixed: vec![false; links.len()], gates, links, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
     }
 
     fn take(&mut self, link: usize) -> Option<Laid> {
@@ -102,10 +110,10 @@ impl<'a> Weaver<'a> {
     fn short(&self, link: usize) -> Option<Duo> {
         let Link { nets, ends, length } = &self.links[link];
         let (layer, lines) = (*length < SHORT).then(|| direct(&self.worlds[self.style_of[link]], *nets, ends)).flatten()?;
-        Some(Duo { strands: lines.map(|line| Strand { lines: vec![(layer, line)] }), coupled: 0.0, loose: [false; 2], uneven: [0.0; 2] })
+        Some(Duo { strands: lines.map(|line| Strand { lines: vec![(layer, line)] }), coupled: 0.0, loose: [false; 2], uneven: [0.0; 2], route: None })
     }
 
-    fn route(&self, link: usize, (price, loose): (Price, bool), scratch: &mut Scratch) -> Option<Duo> {
+    fn route(&self, link: usize, (price, loose): (Price, bool), around: Option<Shunned>, scratch: &mut Scratch) -> Option<Duo> {
         if let Some(duo) = self.short(link) {
             return Some(duo);
         }
@@ -120,12 +128,13 @@ impl<'a> Weaver<'a> {
         }
         let field = Field { world, past: &self.past[style], price };
         let far = Far::to(&field, *window, from, to, &tolls);
-        let mut avoid = Vec::new();
+        let mut avoid: Vec<Shunned> = around.into_iter().collect();
         let mut effort = if loose { EFFORT } else { EFFORT / 6 };
         for repair in 0..REPAIRS {
             let mut seeker = Seeker::new(field, nets, (*window, &avoid), scratch);
             let route = seeker.find(from, to, &tolls, &far, &mut effort)?;
-            let duo = trace(world, &route, &from[route.from], &to[route.to]);
+            let ends = (&from[route.from], &to[route.to]);
+            let duo = trace(world, route.clone(), ends.0, ends.1);
             let Some((layer, at)) = fault(world, &duo, nets) else { return Some(duo) };
             match nearest(world, &route, at) {
                 0 => tolls[0][route.from] = BARRED,
@@ -167,7 +176,7 @@ impl<'a> Weaver<'a> {
             self.take(link);
         }
         let mut scratch = std::mem::take(&mut self.scratch);
-        let found: Vec<Option<Duo>> = batch.par_iter().zip(&mut scratch).map(|(&link, scratch)| self.route(link, (price, true), scratch)).collect();
+        let found: Vec<Option<Duo>> = batch.par_iter().zip(&mut scratch).map(|(&link, scratch)| self.route(link, (price, true), None, scratch)).collect();
         self.scratch = scratch;
         for (&link, duo) in batch.iter().zip(found) {
             if let Some(duo) = duo {
@@ -195,7 +204,6 @@ impl<'a> Weaver<'a> {
     }
 
     pub(super) fn weave(&mut self, job: &Job) {
-        let clock = std::time::Instant::now();
         let mut waiting: Vec<usize> = (0..self.links.len()).collect();
         let mut price = FIRST_PRICE;
         let (mut least, mut since) = (usize::MAX, 0);
@@ -207,7 +215,6 @@ impl<'a> Weaver<'a> {
                 self.redo(&batch, Price::Shared(price));
             }
             waiting = self.clashing();
-            eprintln!("DBG round {round} clash {} {:?}", waiting.len(), clock.elapsed());
             since = if waiting.len() < least { 0 } else { since + 1 };
             least = least.min(waiting.len());
             if waiting.is_empty() || since == PATIENCE {
@@ -216,10 +223,8 @@ impl<'a> Weaver<'a> {
             waiting.iter().for_each(|&link| self.remember(link));
             price = (price * 3 / 2).min(HIGHEST_PRICE);
         }
-        eprintln!("DBG woven open {} {:?}", self.laid.iter().filter(|l| l.is_none()).count(), clock.elapsed());
         self.settle();
         self.gather();
-        eprintln!("DBG settled {:?}", clock.elapsed());
     }
 
     fn settle(&mut self) {
@@ -241,7 +246,7 @@ impl<'a> Weaver<'a> {
         for link in short {
             let Some(before) = self.take(link) else { continue };
             let mut scratch = std::mem::take(&mut self.scratch[0]);
-            let found = self.route(link, (Price::Wall, false), &mut scratch);
+            let found = self.route(link, (Price::Wall, false), None, &mut scratch);
             self.scratch[0] = scratch;
             let better = found.is_some();
             self.lay(link, found.unwrap_or_else(|| before.duo.clone()));
@@ -256,32 +261,119 @@ impl<'a> Weaver<'a> {
     fn push_in(&mut self, link: usize) {
         for price in PUSHES {
             self.redo(&[link], Price::Shared(price));
-            let moved = self.rivals(link);
-            if moved.is_empty() || moved.len() > MOST_MOVED {
-                self.take(link);
-                continue;
-            }
-            let before: Vec<Laid> = moved.iter().filter_map(|&other| self.take(other)).collect();
-            for &other in &moved {
-                self.redo(&[other], Price::Wall);
-            }
-            if moved.iter().chain([&link]).all(|&other| self.laid[other].is_some() && self.rivals(other).is_empty()) {
+            if self.laid[link].is_none() || self.make_way(link) {
                 return;
             }
-            for &other in moved.iter().chain([&link]) {
-                self.take(other);
-            }
-            moved.iter().zip(before).for_each(|(&other, laid)| self.lay(other, laid.duo));
+            self.take(link);
         }
     }
 
-    /// Makes both tracks of each pair equally long, but for what its rule allows.
-    pub(super) fn even(&mut self, allowed: &[f64]) {
-        for (link, &allowed) in allowed.iter().enumerate() {
+    /// Finds another way for each pair that a laid link crosses. All stay where they are when one of them finds none.
+    fn make_way(&mut self, link: usize) -> bool {
+        let moved = self.rivals(link);
+        if moved.len() > MOST_MOVED || moved.iter().any(|&other| self.fixed[other]) {
+            return false;
+        }
+        let before: Vec<Laid> = moved.iter().filter_map(|&other| self.take(other)).collect();
+        for &other in &moved {
+            self.redo(&[other], Price::Wall);
+        }
+        let made = moved.iter().chain([&link]).all(|&other| self.laid[other].is_some() && self.rivals(other).is_empty());
+        if !made {
+            moved.iter().for_each(|&other| drop(self.take(other)));
+            moved.iter().zip(before).for_each(|(&other, laid)| self.lay(other, laid.duo));
+        }
+        made
+    }
+
+    /// Makes a pair longer by up to `missing` nanometres with bumps that both tracks take side by side, and moves others aside for them.
+    pub(super) fn stretch(&mut self, link: usize, missing: f64) {
+        let Some(before) = self.take(link) else { return };
+        let was = before.duo.strands[0].length();
+        let mut best = before.duo;
+        for around in self.detours(&best) {
+            let Some(base) = (if around.is_some() { self.elsewhere(link, around) } else { Some(best.clone()) }) else { continue };
+            let asked = missing - (base.strands[0].length() - was);
+            for price in [Price::Wall, Price::Shared(0)] {
+                let Some(duo) = self.longer(link, &base, asked, price).filter(|duo| duo.strands[0].length() > best.strands[0].length()) else { continue };
+                self.lay(link, duo.clone());
+                if self.make_way(link) {
+                    best = duo;
+                }
+                self.take(link);
+                if best.strands[0].length() - was >= missing * ENOUGH {
+                    self.lay(link, best);
+                    self.fixed[link] = true;
+                    return;
+                }
+            }
+        }
+        self.lay(link, best);
+        self.fixed[link] = true;
+    }
+
+    /// Lets every pair move aside again.
+    pub(super) fn free(&mut self) {
+        self.fixed.fill(false);
+    }
+
+    /// Looks for a shorter way through others that then find another one.
+    pub(super) fn shorten(&mut self, link: usize) {
+        let Some(before) = self.take(link) else { return };
+        for price in SHORTCUTS {
+            self.redo(&[link], Price::Shared(price));
+            let shorter = self.laid[link].as_ref().is_some_and(|laid| laid.duo.strands[0].length() < before.duo.strands[0].length());
+            if shorter && self.make_way(link) {
+                return;
+            }
+            self.take(link);
+        }
+        self.lay(link, before.duo);
+    }
+
+    /// Places that a pair can keep out of to come through other parts of the board.
+    fn detours(&self, duo: &Duo) -> Vec<Option<Shunned>> {
+        let middle = duo.strands[0].lines.iter().max_by_key(|(_, line)| line.windows(2).map(|pair| apart(pair[0], pair[1])).sum::<f64>() as i64).map(|(layer, line)| (*layer, line[line.len() / 2]));
+        let around = middle.into_iter().flat_map(|(layer, at)| DETOURS.map(|radius| [Some(layer), None].map(|layer| Some(Shunned { layer, at, radius }))));
+        [None].into_iter().chain(around.flatten()).collect()
+    }
+
+    fn elsewhere(&mut self, link: usize, around: Option<Shunned>) -> Option<Duo> {
+        let mut scratch = std::mem::take(&mut self.scratch[0]);
+        let found = self.route(link, (Price::Wall, true), around, &mut scratch);
+        self.scratch[0] = scratch;
+        found
+    }
+
+    fn longer(&self, link: usize, duo: &Duo, missing: f64, price: Price) -> Option<Duo> {
+        let style = self.style_of[link];
+        let world = &self.worlds[style];
+        let field = Field { world, past: &self.past[style], price };
+        let Gates { from, to, .. } = &self.gates[link];
+        let route = duo.route.as_ref()?;
+        let leads = self.leads(link);
+        let skew = (duo.strands[0].length() + leads[0] - duo.strands[1].length() - leads[1]).abs();
+        let mut avoid = Vec::new();
+        (0..REPAIRS).find_map(|_| {
+            let duo = stretch(&field, &route.spots, (missing, skew * PER_SKEW), &avoid).map(|spots| trace(world, Route { spots, ..*route }, &from[route.from], &to[route.to]))?;
+            let Some((layer, at)) = fault(world, &duo, self.links[link].nets) else { return Some(duo) };
+            avoid.push(Shunned { layer, at, radius: 2.0 * f64::from(world.style.pitch(0)) });
+            None
+        })
+    }
+
+    /// The length of the copper that leads from the pads of each net to the pair.
+    pub(super) fn leads(&self, link: usize) -> [f64; 2] {
+        [0, 1].map(|side| self.links[link].ends.iter().map(|end| end.lead[side]).sum())
+    }
+
+    /// Makes both tracks of each pair equally long.
+    pub(super) fn even(&mut self) {
+        for link in 0..self.links.len() {
             let Some(Laid { mut duo, .. }) = self.take(link) else { continue };
             let world = &self.worlds[self.style_of[link]];
             let taken = |piece: &Piece| self.index.near(piece.outline().bounds()).any(|other| self.laid[other as usize].as_ref().is_some_and(|other| other.pieces.iter().any(|other| clash(piece, other))));
-            even(world, &mut duo, self.links[link].nets, allowed, |piece| world.clear(piece) && !taken(piece));
+            even(world, &mut duo, (self.links[link].nets, self.leads(link)), |piece| world.clear(piece) && !taken(piece));
             self.lay(link, duo);
         }
     }

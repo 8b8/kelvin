@@ -1,0 +1,61 @@
+use crate::geom::V2;
+
+use super::super::pcb_escape::cells::Cells;
+use super::super::pcb_escape::lattice::Block;
+use super::super::pcb_escape::outline::{Bounds, Outline};
+use super::super::pcb_escape::problem::Wall;
+
+const CELL: i32 = 1_000_000;
+const WIDEST_GAP: i32 = 1_000_000;
+
+/// A straight piece of a new track.
+pub(super) struct Piece {
+    pub(super) layer: usize,
+    pub(super) a: V2,
+    pub(super) b: V2,
+    pub(super) radius: i32,
+}
+
+/// Everything on the board that a new track keeps away from.
+pub(super) struct Room {
+    walls: Vec<Wall>,
+    index: Cells,
+}
+
+impl Room {
+    pub(super) fn new(walls: Vec<Wall>) -> Room {
+        let mut room = Room { walls: Vec::new(), index: Cells::new(CELL) };
+        walls.into_iter().for_each(|wall| room.add(wall));
+        room
+    }
+
+    fn add(&mut self, wall: Wall) {
+        self.index.put(wall.block.outline.bounds(), self.walls.len() as u32);
+        self.walls.push(wall);
+    }
+
+    pub(super) fn add_track(&mut self, piece: &Piece, net: i32) {
+        let outline = Outline::Capsule { a: piece.a, b: piece.b, radius: piece.radius };
+        self.add(Wall { layers: 1 << piece.layer, vias: true, block: Block { outline, net, gap: 0 } });
+    }
+
+    fn near(&self, area: Bounds) -> impl Iterator<Item = &Wall> {
+        self.index.near(area.grown(WIDEST_GAP)).map(|item| &self.walls[item as usize])
+    }
+
+    pub(super) fn nets(&self, area: Bounds) -> Vec<i32> {
+        let mut nets: Vec<i32> = self.near(area).map(|wall| wall.block.net).collect();
+        nets.sort_unstable();
+        nets.dedup();
+        nets
+    }
+
+    /// Whether a piece keeps its distance from everything but the tracks that it replaces.
+    pub(super) fn clear(&self, piece: &Piece, gap: impl Fn(i32) -> i32, replaced: &[Outline]) -> bool {
+        let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius);
+        self.near(area).filter(|wall| wall.layers >> piece.layer & 1 == 1).all(|wall| {
+            let Block { outline, net, gap: least } = &wall.block;
+            outline.distance(piece.a, piece.b) >= f64::from(piece.radius + gap(*net).max(*least)) || replaced.contains(outline)
+        })
+    }
+}

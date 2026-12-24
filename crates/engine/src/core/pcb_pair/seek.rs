@@ -14,12 +14,15 @@ const TRAIL: usize = 300;
 /// Prices in thousandths of a grid step.
 pub(super) const STRAIGHT: u64 = 1_000;
 pub(super) const SLANT: u64 = 1_414;
+/// What a straight step costs more where no other planned copper runs beside it, so that pairs gather in lanes.
+const LONE: u64 = 250;
 /// What a bend and the change to another layer cost, as a length of track in nanometres.
 const BEND: i32 = 1_000_000;
 const DIVE: i32 = 3_000_000;
 pub(super) const BARRED: u64 = u64::MAX / 4;
 
 /// The middle of a pair from one gate to another. A change of layer stands between two spots of one cell.
+#[derive(Clone, Debug)]
 pub(super) struct Route {
     pub(super) from: usize,
     pub(super) to: usize,
@@ -50,7 +53,7 @@ pub(super) struct Shunned {
 }
 
 impl Shunned {
-    fn holds(&self, layer: usize, at: V2) -> bool {
+    pub(super) fn holds(&self, layer: usize, at: V2) -> bool {
         self.layer.is_none_or(|on| on == layer) && apart(self.at, at) < self.radius
     }
 }
@@ -80,6 +83,10 @@ pub(super) struct Field<'a> {
 }
 
 impl Field<'_> {
+    pub(super) fn is_open(&self, layer: usize, cell: usize) -> bool {
+        self.world.is_open(layer, cell) && self.toll(layer, cell).is_some()
+    }
+
     fn toll(&self, layer: usize, cell: usize) -> Option<u64> {
         Some(self.price.of(self.world.crowd(layer, cell).into())? + u64::from(self.past[layer][cell]))
     }
@@ -138,6 +145,12 @@ impl<'a> Seeker<'a> {
 
     fn step_price(way: usize) -> u64 {
         if way.is_multiple_of(2) { STRAIGHT } else { SLANT }
+    }
+
+    /// What a step costs more where no planned copper runs beside it.
+    fn alone(&self, layer: usize, cell: usize, way: usize) -> u64 {
+        let beside = |way: usize| self.world.grid.ahead(cell, way, 1).is_some_and(|cell| self.world.crowd(layer, cell) > 0);
+        if beside((way + 2) % 8) || beside((way + 6) % 8) { 0 } else { LONE }
     }
 
     /// Where the way to a slot has been, without its last straight stretch.
@@ -229,7 +242,7 @@ impl<'a> Seeker<'a> {
                 let way = (usize::from(spot.way) + turn) % WAYS.len();
                 let steps = if turn == 0 { 1 } else { self.steps(self.world.style.pitch(layer)) };
                 let Some((cell, toll)) = self.straight(layer, spot.cell as usize, way, steps) else { continue };
-                let price = steps as u64 * Seeker::step_price(way) + if turn == 0 { 0 } else { bend } + toll;
+                let price = steps as u64 * Seeker::step_price(way) + if turn == 0 { self.alone(layer, cell, way) } else { bend } + toll;
                 self.reach(Spot { cell: cell as u32, way: way as u8, ..spot }, slot, cost + price, false, &mut open, &goal);
             }
             dives.clear();
