@@ -12,7 +12,7 @@ use super::super::pns_node::World;
 use super::super::pns_placement_algo::Placer;
 use super::super::pns_router::{Router, RouterIface};
 use super::super::pns_topology::Topology;
-use super::super::ribbon::{RibbonBlocked, RibbonPlacer, Strand, StrandSize, Target};
+use super::super::ribbon::{Reach, RibbonBlocked, RibbonPlacer, Strand, StrandSize, Target};
 use super::{RouteFailure, RouterTool};
 
 const MOST_STRANDS: usize = 64;
@@ -60,9 +60,10 @@ impl RouterTool {
                     let joint = world.find_joint_for(World::ROOT, start, &item);
                     let target = joint.and_then(|joint| topology.nearest_unconnected_item(world, joint, SOLID_T | VIA_T)).map(|(target, anchor)| {
                         let target = world.item(target);
-                        Target { at: target.anchor(anchor), layers: target.layers() }
+                        let at = target.anchor(anchor);
+                        Target { at, layers: target.layers(), reach: Reach::of(&target, at, layer) }
                     });
-                    Strand { net, start, layers: item.layers(), size: strand_size(iface, router, layer, id, start), target }
+                    Strand { net, start, reach: Reach::of(&item, start, layer), layers: item.layers(), size: strand_size(iface, router, layer, id, start), target }
                 })
                 .collect();
             if let Some(off) = strands.iter().find(|strand| !strand.layers.overlaps_layer(layer)) {

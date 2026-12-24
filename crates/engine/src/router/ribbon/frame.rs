@@ -23,6 +23,10 @@ impl Heading {
         Heading((dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round().rem_euclid(8.0) as u8 % 8)
     }
 
+    pub(super) fn index(self) -> usize {
+        self.0 as usize
+    }
+
     pub(super) fn step(self) -> (i64, i64) {
         COMPASS[self.0 as usize]
     }
@@ -149,16 +153,28 @@ fn corner(before: (V2, V2), a: (f64, f64, f64), after: (V2, V2), b: (f64, f64, f
     Some(origin + V2::new(x.round() as i32, y.round() as i32))
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Anchor {
+    pub(super) at: V2,
+    pub(super) jog: i64,
+    pub(super) straight: i64,
+}
+
+impl Anchor {
+    pub(super) fn bare(at: V2) -> Anchor {
+        Anchor { at, jog: 0, straight: 0 }
+    }
+}
+
 pub(super) struct Fan {
     pub(super) strands: Vec<Vec<V2>>,
     pub(super) depth: i64,
 }
 
-pub(super) fn fan(frame: &Frame, anchors: &[V2], gaps: &[i32], lanes: &Lanes) -> Fan {
+pub(super) fn fan(frame: &Frame, anchors: &[Anchor], gaps: &[i32], to: &[i64], front: Option<i64>) -> Fan {
     let count = anchors.len();
-    let from: Vec<(i64, i64)> = anchors.iter().map(|&at| (frame.ahead(at), frame.aside(at))).collect();
-    let to: Vec<i64> = (0..count).map(|lane| lanes.aside(lane, frame.heading)).collect();
-    let mut bend: Vec<i64> = from.iter().map(|at| at.0).collect();
+    let from: Vec<(i64, i64)> = anchors.iter().map(|anchor| (frame.ahead(anchor.at) + anchor.jog.abs(), frame.aside(anchor.at) + anchor.jog)).collect();
+    let mut bend: Vec<i64> = anchors.iter().map(|anchor| frame.ahead(anchor.at) + anchor.straight.max(anchor.jog.abs())).collect();
     let step_back = |lane: usize| (f64::from(gaps[lane]) * std::f64::consts::SQRT_2 / frame.heading.step_length()).ceil() as i64;
     for lane in (0..count.saturating_sub(1)).rev() {
         if to[lane] > from[lane].1 && to[lane + 1] > from[lane + 1].1 {
@@ -170,11 +186,14 @@ pub(super) fn fan(frame: &Frame, anchors: &[V2], gaps: &[i32], lanes: &Lanes) ->
             bend[lane] = bend[lane].max(bend[lane - 1] + step_back(lane - 1) - (from[lane].1 - from[lane - 1].1));
         }
     }
-    let reach = |lane: usize| bend[lane] + (to[lane] - from[lane].1).abs();
-    let depth = (0..count).map(reach).max().unwrap_or(0);
+    let shift = |lane: usize| to[lane] - from[lane].1;
+    let depth = front.unwrap_or_else(|| (0..count).map(|lane| bend[lane] + shift(lane).abs()).max().unwrap_or(0));
     let strands = (0..count)
         .map(|lane| {
-            let mut strand = vec![anchors[lane], frame.point(bend[lane], from[lane].1), frame.point(reach(lane), to[lane]), frame.point(depth, to[lane])];
+            let bend = bend[lane].min(depth);
+            let run = shift(lane).abs().min(depth - bend);
+            let aside = from[lane].1 + shift(lane).signum() * run;
+            let mut strand = vec![anchors[lane].at, frame.point(from[lane].0.min(depth), from[lane].1), frame.point(bend, from[lane].1), frame.point(bend + run, aside), frame.point(depth, aside)];
             strand.dedup();
             strand
         })

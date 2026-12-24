@@ -16,20 +16,46 @@ use super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
 
 mod bank;
 mod frame;
+mod front;
+mod loom;
+mod thread;
 mod ways;
 
 use bank::{exits, via_bank, Exit, Spacing, ViaSpacing};
 use frame::{Frame, Heading};
+use loom::Loom;
 use ways::{ways, Bends};
 
 const TURN: f64 = std::f64::consts::SQRT_2 - 1.0;
 const WAYS_TRIED: usize = 48;
 const WALKS_TRIED: usize = 3;
+const PULLED_BACK: [f64; 2] = [0.75, 0.4];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
     pub at: V2,
     pub layers: PnsLayerRange,
+    pub reach: Reach,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reach([i32; 8]);
+
+impl Reach {
+    pub fn of(item: &ItemRef<'_>, at: V2, layer: i32) -> Reach {
+        let hull = item.hull(0, 0, layer, None);
+        let mut reach = [0; 8];
+        for (reach, heading) in reach.iter_mut().zip(Heading::all()) {
+            let along = |p: &V2| Frame { origin: at, heading }.ahead(*p) as f64 * heading.step_length();
+            *reach = hull.cpoints().iter().map(along).fold(0.0, f64::max) as i32;
+        }
+        Reach(reach)
+    }
+
+    fn past(&self, heading: Heading, room: i32) -> i64 {
+        let reach = self.0[heading.index()];
+        if reach == 0 { 0 } else { (f64::from(reach + room) / heading.step_length()).ceil() as i64 }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +69,7 @@ pub struct StrandSize {
 pub struct Strand {
     pub net: NetHandle,
     pub start: V2,
+    pub reach: Reach,
     pub layers: PnsLayerRange,
     pub size: StrandSize,
     pub target: Option<Target>,
@@ -63,7 +90,7 @@ struct Stop {
 }
 
 enum From {
-    Scattered(Vec<V2>),
+    Scattered(Vec<(V2, Reach)>),
     Flush { frame: Frame, ends: Vec<V2> },
 }
 
@@ -73,6 +100,7 @@ struct Shown {
     node: NodeId,
     heads: Vec<Line>,
     end: Frame,
+    flush: bool,
     aim: Aim,
 }
 
@@ -88,12 +116,23 @@ pub struct RibbonPlacer {
     posture: usize,
     cursor: V2,
     blocked: Option<RibbonBlocked>,
+    committed: bool,
+    loom: Option<Loom>,
+}
+
+#[derive(Clone)]
+struct Way {
+    cost: f64,
+    exit: Exit,
+    landing: Option<Exit>,
+    guide: Vec<V2>,
 }
 
 struct Plan {
     order: Vec<usize>,
     paths: Vec<Vec<V2>>,
     end: Frame,
+    flush: bool,
     aim: Aim,
 }
 
@@ -106,7 +145,7 @@ enum Aim {
 
 impl Shown {
     fn new(plan: Plan, top: Option<NodeId>, node: NodeId, heads: Vec<Line>) -> Shown {
-        Shown { order: plan.order, top, node, heads, end: plan.end, aim: plan.aim }
+        Shown { order: plan.order, top, node, heads, end: plan.end, flush: plan.flush, aim: plan.aim }
     }
 }
 
@@ -124,6 +163,8 @@ impl RibbonPlacer {
             posture: 0,
             cursor: V2::ZERO,
             blocked: None,
+            committed: false,
+            loom: None,
         }
     }
 
@@ -131,7 +172,7 @@ impl RibbonPlacer {
         if self.strands.len() < 2 || self.strands.iter().any(|strand| !strand.layers.overlaps_layer(self.layer)) {
             return false;
         }
-        let anchors = self.strands.iter().map(|strand| strand.start).collect();
+        let anchors = self.strands.iter().map(|strand| (strand.start, strand.reach)).collect();
         self.push_stop(ctx.world, World::ROOT, From::Scattered(anchors));
         true
     }
@@ -143,6 +184,7 @@ impl RibbonPlacer {
                 world.remove(open, item);
             }
         }
+        self.loom = None;
         self.stops.push(Stop { node, open, layer: self.layer, from });
     }
 
@@ -156,6 +198,7 @@ impl RibbonPlacer {
 
     pub fn set_sizes(&mut self, sizes: Vec<StrandSize>) {
         self.strands.iter_mut().zip(sizes).for_each(|(strand, size)| strand.size = size);
+        self.loom = None;
     }
 
     pub fn update_sizes(&mut self, sizes: &SizesSettings) {
@@ -217,7 +260,7 @@ impl RibbonPlacer {
         if targets.iter().any(|target| !target.layers.overlaps_layer(self.layer)) {
             return Err(RibbonBlocked::WrongLayer);
         }
-        let points: Vec<V2> = targets.iter().map(|target| target.at).collect();
+        let points: Vec<(V2, Reach)> = targets.iter().map(|target| (target.at, target.reach)).collect();
         let landings = exits(&points, |a, b| self.gap(world, a, b));
         let backwards: Vec<usize> = order.iter().rev().copied().collect();
         let swapped = landings.iter().map(|landing| bank::swapped(&landing.order, &backwards)).min().unwrap_or(0);
@@ -266,10 +309,14 @@ impl RibbonPlacer {
         clear.then_some(lines)
     }
 
-    fn plan(&self, exit: &Exit, landing: Option<&Exit>, guide: &[V2], aim: Aim) -> Option<Plan> {
-        let last = guide.len().checked_sub(2)?;
-        let heading = Heading::of(guide[last], guide[last + 1]).unwrap_or_else(|| Heading::nearest(guide[last], guide[last + 1]));
+    fn plan(&self, way: &Way, aim: Aim) -> Option<Plan> {
+        let Way { exit, landing, guide, .. } = way;
         let count = exit.order.len();
+        let Some(last) = guide.len().checked_sub(2) else {
+            let end = Frame { origin: exit.mouth(), heading: exit.frame.heading };
+            return Some(Plan { order: exit.order.clone(), paths: exit.strands.clone(), end, flush: exit.is_flush(), aim });
+        };
+        let heading = Heading::of(guide[last], guide[last + 1]).unwrap_or_else(|| Heading::nearest(guide[last], guide[last + 1]));
         let paths = (0..count).map(|lane| {
             let mut path = exit.strands[lane].clone();
             path.extend(exit.spacing.lanes.beside(lane, guide)?);
@@ -279,43 +326,48 @@ impl RibbonPlacer {
             path.dedup();
             Some(path)
         });
-        Some(Plan { order: exit.order.clone(), paths: paths.collect::<Option<_>>()?, end: Frame { origin: guide[last + 1], heading }, aim })
+        let origin = landing.as_ref().map_or(guide[last + 1], |landing| landing.frame.origin);
+        Some(Plan { order: exit.order.clone(), paths: paths.collect::<Option<_>>()?, end: Frame { origin, heading }, flush: landing.is_none(), aim })
     }
 
-    fn solve(&self, ctx: &mut AlgoCtx<'_, '_>, to: V2, aim: Aim) -> Result<Shown, RibbonBlocked> {
-        let departures = self.departures(ctx.world);
+    fn ways(&self, world: &World<'_>, to: V2, aim: Aim) -> Result<Vec<Way>, RibbonBlocked> {
         let mut wrong = RibbonBlocked::NoRoom;
-        let mut found: Vec<(f64, usize, Option<Exit>, Vec<V2>)> = Vec::new();
-        for (index, exit) in departures.iter().enumerate() {
+        let mut found = Vec::new();
+        for exit in self.departures(world) {
             let bends = self.bends(&exit.spacing);
-            let corner = |exit: &Exit| bends.corner * f64::from(exit.bent as i32);
-            if aim != Aim::Cursor {
-                let landings = match self.landings(ctx.world, &exit.order, aim, to) {
-                    Ok(landings) => landings,
-                    Err(why) => {
-                        wrong = why;
-                        continue;
-                    }
-                };
-                for landing in landings {
-                    for way in ways(exit.mouth(), exit.frame.heading, landing.mouth(), Some(landing.frame.heading.turned(4)), &bends) {
-                        found.push((way.cost + corner(exit) + corner(&landing) + exit.depth_length() + landing.depth_length(), index, Some(landing.clone()), way.points));
+            let cost = |exit: &Exit| bends.corner * f64::from(exit.bent as i32) + exit.depth_length();
+            let (mouth, heading) = (exit.mouth(), exit.frame.heading);
+            if aim == Aim::Cursor {
+                found.extend(ways(mouth, heading, to, None, &bends).into_iter().map(|way| Way { cost: way.cost + cost(&exit), exit: exit.clone(), landing: None, guide: way.points }));
+                found.extend(exit.towards(to).map(|exit| Way { cost: cost(&exit), exit, landing: None, guide: Vec::new() }));
+                continue;
+            }
+            match self.landings(world, &exit.order, aim, to) {
+                Ok(landings) => {
+                    for landing in landings {
+                        let between = ways(mouth, heading, landing.mouth(), Some(landing.frame.heading.turned(4)), &bends);
+                        found.extend(between.into_iter().map(|way| Way { cost: way.cost + cost(&exit) + cost(&landing), exit: exit.clone(), landing: Some(landing.clone()), guide: way.points }));
                     }
                 }
-            } else {
-                for way in ways(exit.mouth(), exit.frame.heading, to, None, &bends) {
-                    found.push((way.cost + corner(exit) + exit.depth_length(), index, None, way.points));
-                }
+                Err(why) => wrong = why,
             }
         }
-        found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let stop = self.stop();
+        found.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+        if found.is_empty() { Err(wrong) } else { Ok(found) }
+    }
+
+    fn solve(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>, to: V2, aim: Aim) -> Result<Shown, RibbonBlocked> {
+        let found = match self.ways(ctx.world, to, aim) {
+            Err(why) if aim == Aim::Targets => return self.homeward(ctx, loom).ok_or(why),
+            found => found?,
+        };
+        let node = self.stop().node;
         let mut postures = self.posture;
         let mut fallback = None;
-        for (_, exit, landing, guide) in found.iter().take(WAYS_TRIED) {
-            let Some(plan) = self.plan(&departures[*exit], landing.as_ref(), guide, aim) else { continue };
-            if let Some(heads) = self.clear(ctx.world, stop.node, &plan, ANY_T) {
-                let shown = Shown::new(plan, None, stop.node, heads);
+        for way in found.iter().take(WAYS_TRIED) {
+            let Some(plan) = self.plan(way, aim) else { continue };
+            if let Some(heads) = self.clear(ctx.world, node, &plan, ANY_T) {
+                let shown = Shown::new(plan, None, node, heads);
                 if postures == 0 {
                     return Ok(shown);
                 }
@@ -328,28 +380,55 @@ impl RibbonPlacer {
         }
         let shoves = ctx.settings.mode() == PnsMode::Shove;
         if shoves {
-            for (_, exit, landing, guide) in found.iter().take(WAYS_TRIED) {
-                let Some(plan) = self.plan(&departures[*exit], landing.as_ref(), guide, aim) else { continue };
+            for plan in found.iter().take(WAYS_TRIED).filter_map(|way| self.plan(way, aim)) {
                 if let Some(shown) = self.shoved(ctx, plan) {
                     return Ok(shown);
                 }
             }
         }
-        for (_, exit, landing, guide) in found.iter().take(WALKS_TRIED) {
-            let exit = &departures[*exit];
-            let kinds = if shoves { &[ANY_T, SOLID_T][..] } else { &[ANY_T] };
-            for kinds in kinds {
-                let Some(guide) = self.walked(ctx, exit, guide, *kinds) else { continue };
-                let Some(plan) = self.plan(exit, landing.as_ref(), &guide, aim) else { continue };
-                if let Some(heads) = self.clear(ctx.world, stop.node, &plan, ANY_T) {
-                    return Ok(Shown::new(plan, None, stop.node, heads));
-                }
-                if let Some(shown) = shoves.then(|| self.shoved(ctx, plan)).flatten() {
+        if aim != Aim::Vias {
+            if loom.as_ref().is_none_or(|loom| !loom.holds(to)) {
+                *loom = self.loom(ctx.world, to);
+            }
+            let loom = loom.as_mut().ok_or(RibbonBlocked::NoRoom)?;
+            for way in found.iter().take(WALKS_TRIED) {
+                let split = if aim == Aim::Cursor { self.split(ctx.world, loom, way) } else { Some(way.clone()) };
+                let Some(plan) = split.and_then(|way| self.plan(&way, aim)) else { continue };
+                if let Some(shown) = self.threaded(ctx, loom, &plan) {
                     return Ok(shown);
                 }
             }
         }
-        Err(wrong)
+        for way in found.iter().filter(|way| !way.guide.is_empty()).take(WALKS_TRIED) {
+            let Some(guide) = self.walked(ctx, &way.exit, &way.guide, ANY_T) else { continue };
+            let Some(plan) = self.plan(&Way { guide, ..way.clone() }, aim) else { continue };
+            if let Some(heads) = self.clear(ctx.world, node, &plan, ANY_T) {
+                return Ok(Shown::new(plan, None, node, heads));
+            }
+        }
+        if aim == Aim::Targets { self.homeward(ctx, loom).ok_or(RibbonBlocked::NoRoom) } else { Err(RibbonBlocked::NoRoom) }
+    }
+
+    fn homeward(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>) -> Option<Shown> {
+        let targets: Vec<Target> = self.strands.iter().map(|strand| strand.target).collect::<Option<_>>()?;
+        if targets.iter().any(|target| !target.layers.overlaps_layer(self.layer)) {
+            return None;
+        }
+        let middle = targets[targets.len() / 2].at;
+        if loom.as_ref().is_none_or(|loom| !targets.iter().all(|target| loom.holds(target.at))) {
+            *loom = self.loom(ctx.world, middle);
+        }
+        let starts = self.starts();
+        let end = Frame { origin: middle, heading: Heading::nearest(starts[starts.len() / 2], middle) };
+        let paths = starts.iter().zip(&targets).map(|(start, target)| vec![*start, target.at]).collect();
+        self.threaded(ctx, loom.as_mut()?, &Plan { order: (0..self.strands.len()).collect(), paths, end, flush: false, aim: Aim::Targets })
+    }
+
+    fn starts(&self) -> Vec<V2> {
+        match &self.stop().from {
+            From::Flush { ends, .. } => ends.clone(),
+            From::Scattered(anchors) => anchors.iter().map(|(at, _)| *at).collect(),
+        }
     }
 
     fn walked(&self, ctx: &AlgoCtx<'_, '_>, exit: &Exit, guide: &[V2], kinds: i32) -> Option<Vec<V2>> {
@@ -404,11 +483,22 @@ impl RibbonPlacer {
         if self.placing_via {
             return self.show(ctx, p, Aim::Vias);
         }
-        (self.near_targets(p) && self.show(ctx, p, Aim::Targets)) || self.show(ctx, p, Aim::Cursor)
+        let from = self.shown.as_ref().map(|shown| shown.end.origin);
+        if (self.near_targets(p) && self.show(ctx, p, Aim::Targets)) || self.show(ctx, p, Aim::Cursor) {
+            return true;
+        }
+        let blocked = self.blocked;
+        let nearer = |from: V2| PULLED_BACK.map(|part| from + V2::new((f64::from(p.x - from.x) * part) as i32, (f64::from(p.y - from.y) * part) as i32));
+        let followed = from.is_some_and(|from| nearer(from).into_iter().any(|p| self.show(ctx, p, Aim::Cursor)));
+        self.blocked = blocked;
+        followed
     }
 
     fn show(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2, aim: Aim) -> bool {
-        match self.solve(ctx, p, aim) {
+        let mut loom = self.loom.take();
+        let solved = self.solve(ctx, &mut loom, p, aim);
+        self.loom = loom;
+        match solved {
             Ok(shown) => {
                 self.drop_shown(ctx.world);
                 self.shown = Some(shown);
@@ -439,8 +529,8 @@ impl RibbonPlacer {
             ctx.world.add_line(node, &mut line, false);
         }
         self.strands = shown.order.iter().map(|&strand| self.strands[strand].clone()).collect();
-        let ends = shown.heads.iter().map(Line::clast_point).collect();
-        let from = if shown.aim == Aim::Vias { From::Scattered(ends) } else { From::Flush { frame: shown.end, ends } };
+        let ends: Vec<V2> = shown.heads.iter().map(Line::clast_point).collect();
+        let from = if shown.aim == Aim::Vias || !shown.flush { From::Scattered(ends.into_iter().map(|end| (end, Reach::default())).collect()) } else { From::Flush { frame: shown.end, ends } };
         self.push_stop(ctx.world, node, from);
         (self.posture, self.placing_via) = (0, false);
         shown.aim == Aim::Targets && self.commit_placement(ctx)
@@ -453,19 +543,20 @@ impl RibbonPlacer {
         self.drop_shown(ctx.world);
         let undone = self.stops.pop()?;
         self.layer = self.stop().layer;
+        self.loom = None;
         Some(match undone.from {
             From::Flush { frame, .. } => frame.origin,
-            From::Scattered(ends) => ends[ends.len() / 2],
+            From::Scattered(ends) => ends[ends.len() / 2].0,
         })
     }
 
     pub fn commit_placement(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
         self.shown = None;
-        let node = self.stop().node;
-        if node != World::ROOT {
-            commit_routing(ctx.world, node);
+        let placed = !std::mem::replace(&mut self.committed, true) && self.has_placed_anything();
+        if placed {
+            commit_routing(ctx.world, self.stop().node);
         }
-        node != World::ROOT
+        placed
     }
 
     pub fn abort_placement(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
@@ -492,6 +583,7 @@ impl RibbonPlacer {
         let reaches = self.stops.len() > 1 || self.strands.iter().all(|strand| strand.layers.overlaps_layer(layer));
         if from_pads && reaches {
             self.layer = layer;
+            self.loom = None;
             self.stops.last_mut().expect("a ribbon starts at its pads").layer = layer;
         }
         from_pads && reaches
@@ -514,7 +606,7 @@ impl RibbonPlacer {
     pub fn current_start(&self) -> V2 {
         match &self.stop().from {
             From::Flush { frame, .. } => frame.origin,
-            From::Scattered(anchors) => anchors[anchors.len() / 2],
+            From::Scattered(anchors) => anchors[anchors.len() / 2].0,
         }
     }
 

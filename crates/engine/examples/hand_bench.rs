@@ -27,6 +27,7 @@ struct Options {
     strands: usize,
     repeat: usize,
     push_parts: bool,
+    bare: bool,
     save: Option<PathBuf>,
     draw: Option<PathBuf>,
     digest: bool,
@@ -246,7 +247,7 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
     Ok(())
 }
 
-fn draw(engine: &Engine, layer: i32, name: &str, options: &Options) {
+fn draw(engine: &Engine, layer: i32, name: &str, options: &Options, pads: &[V2]) {
     let Some(dir) = &options.draw else { return };
     let preview = engine.route_preview().unwrap_or_default();
     let points = |shape: &PreviewShape| match shape {
@@ -254,7 +255,7 @@ fn draw(engine: &Engine, layer: i32, name: &str, options: &Options) {
         PreviewShape::Via { center, .. } => vec![*center],
         PreviewShape::Solid { outlines } => outlines.concat(),
     };
-    let all: Vec<V2> = preview.items.iter().flat_map(|item| points(&item.shape)).collect();
+    let all: Vec<V2> = preview.items.iter().flat_map(|item| points(&item.shape)).chain(pads.iter().copied()).collect();
     let span = |of: fn(&V2) -> i32| (all.iter().map(of).min().unwrap_or(0) - 2_000_000, all.iter().map(of).max().unwrap_or(0) + 2_000_000);
     let ((left, right), (top, bottom)) = (span(|p| p.x), span(|p| p.y));
     let mut svg = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='{left} {top} {} {}' width='1400'><rect x='{left}' y='{top}' width='100%' height='100%' fill='#fff'/>", right - left, bottom - top);
@@ -274,7 +275,7 @@ fn draw(engine: &Engine, layer: i32, name: &str, options: &Options) {
     }
     for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.padstack.layer_set.contains(PcbLayerId(layer))) {
         let size = pad.padstack.copper_layer(PcbLayerId(0)).shape.size;
-        svg += &format!("<rect x='{}' y='{}' width='{}' height='{}' fill='#caa26a' transform='rotate({} {} {})'/>", pad.pos.x - size.x / 2, pad.pos.y - size.y / 2, size.x, size.y, -pad.padstack.orientation.degrees(), pad.pos.x, pad.pos.y);
+        svg += &format!("<rect x='{}' y='{}' width='{}' height='{}' fill='{}' transform='rotate({} {} {})'/>", pad.pos.x - size.x / 2, pad.pos.y - size.y / 2, size.x, size.y, if pads.contains(&pad.pos) { "#d2452f" } else { "#caa26a" }, -pad.padstack.orientation.degrees(), pad.pos.x, pad.pos.y);
     }
     for item in &preview.items {
         match &item.shape {
@@ -323,10 +324,11 @@ fn bundles(board: &Board, strands: usize) -> Vec<Bundle> {
 
 fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
     let bundles: Vec<Bundle> = bundles(engine.design().pcb(), options.strands).into_iter().take(options.paths).collect();
+    let poured: BTreeSet<i32> = engine.design().pcb().zones.iter().map(|zone| zone.net).collect();
     for bundle in &bundles {
         let tracks = engine.design().pcb().tracks.iter().filter(|track| match track {
-            BoardTrack::Track(track) => bundle.nets.contains(&track.net),
-            BoardTrack::Via(via) => bundle.nets.contains(&via.net),
+            BoardTrack::Track(track) => bundle.nets.contains(&track.net) || options.bare && !poured.contains(&track.net),
+            BoardTrack::Via(via) => bundle.nets.contains(&via.net) || options.bare && !poured.contains(&via.net),
         });
         let ids: Vec<String> = tracks.map(|track| track.uuid().to_string()).collect();
         if !ids.is_empty() {
@@ -339,12 +341,13 @@ fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result
         }
         let mut walked = 0.0;
         let (first, last) = (&bundle.nets[0], bundle.nets.len());
+        let pads: Vec<V2> = bundle.from.iter().map(|(_, at)| *at).chain([bundle.to]).collect();
         let path = hand_moves(start, bundle.to, options.step, &mut walked);
         let shown_at = [path.len() / 4, path.len() / 2, path.len() * 3 / 4, path.len() - 1];
         for (step, point) in path.into_iter().enumerate() {
             replay.step(engine, "route.move", json!({ "at": at(point) }), || format!("net {first} and {last} step {step}"));
             if shown_at.contains(&step) {
-                draw(engine, 0, &format!("ribbon-{first}-{step:04}"), options);
+                draw(engine, 0, &format!("ribbon-{first}-{step:04}"), options, &pads);
             }
         }
         if replay.step(engine, "route.attempt_finish", json!({}), String::new) {
@@ -357,7 +360,7 @@ fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result
 }
 
 fn parse(args: &[&str]) -> Result<Options, String> {
-    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, strands: 8, repeat: 3, push_parts: false, save: None, draw: None, digest: false, worst: 5 };
+    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, strands: 8, repeat: 3, push_parts: false, bare: false, save: None, draw: None, digest: false, worst: 5 };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = || iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{arg} needs a value"));
@@ -371,6 +374,7 @@ fn parse(args: &[&str]) -> Result<Options, String> {
             "--pads" => options.pads = value()?.parse().map_err(|_| "--pads is a number")?,
             "--strands" => options.strands = value()?.parse().map_err(|_| "--strands is a number")?,
             "--repeat" => options.repeat = value()?.parse().map_err(|_| "--repeat is a number")?,
+            "--bare" => options.bare = true,
             "--push-parts" => options.push_parts = true,
             "--draw" => options.draw = Some(value()?.into()),
             "--save" => options.save = Some(value()?.into()),
@@ -428,7 +432,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part|ribbon] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--save FILE] [--draw DIR] [--digest] [--worst N]");
+            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part|ribbon] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--bare] [--save FILE] [--draw DIR] [--digest] [--worst N]");
             ExitCode::FAILURE
         }
     }
