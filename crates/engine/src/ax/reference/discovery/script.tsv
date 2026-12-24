@@ -29,6 +29,7 @@ kelvin.measure.neck	narrowest track width along a net|bottleneck of a power path
 kelvin.measure.coverage	fraction of an area covered by filled copper|how much ground pour lies under a region
 kelvin.erc	run the electrical rules check of the schematic and return violations to a script
 kelvin.rules	design rule minimums net classes stackup and custom rules in millimetres|current clearance track and via limits
+kelvin.spacing	keep a mains or high-voltage distance between two groups of nets|set creepage or clearance between nets|isolation barrier spacing
 kelvin.setup	change the title block stackup net classes and text variables together|patch project settings in one atomic call|solve class track width for an impedance target|apply a board house stackup preset
 kelvin.review	design review findings with evidence and fixes for power decoupling and signals
 kelvin.lib.create	generate a matching land pattern from the component pinout|make a library symbol and linked footprint together from pins and pads|custom connector QFN SOIC BGA package part from dimensions
@@ -60,6 +61,7 @@ kelvin.board.holes	put mounting holes at given positions|move the mounting holes
 kelvin.board.setOutline	replace the board outline with a rectangle or polygon|import the board outline from a DXF file|board shape from the enclosure drawing|change the size or shape of the board edge
 kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates
 kelvin.board.pours	copper zones belonging to one net
+kelvin.board.autoroute	route the open connections from a script and get the routed count and failures|autoroute nets named like high voltage without a confirmation
 kelvin.board.reroute	rip up and route again chosen nets or a class or a region|widen power traces and redo their copper keeping the pours
 kelvin.layout.place_group	put several parts in a row along a board edge or beside another part|arrange a group of parts by reference with spacing
 kelvin.layout.arrange	place parts automatically with short wires and connectors at the edge|improve the placement|rearrange the board|auto place all components
@@ -91,3 +93,5 @@ kelvin.export.layers	render copper silkscreen or mask layers to a PNG picture fr
 kelvin.export.render3d	studio 3d picture of the board seen from the top or bottom
 kelvin.build	make a connected schematic and first board from parts and nets in one call|generate a circuit with labels power symbols and placement
 kelvin.log	print a debug line in the script run log
+kelvin.variants	build variants with different values or parts not fitted for each customer|assembly variants from one schematic
+kelvin.wiring	compare the board against a wanted netlist or pin list|check every pin is on the right net|move a pad to another net and reroute it

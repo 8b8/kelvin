@@ -117,12 +117,14 @@ fn classes(engine: &Engine, board: &Board) -> Vec<ClassRow> {
     let settings = crate::pcb::net_settings::NetSettings::load(engine.project.as_ref().map(|project| &project.file), &board.legacy);
     let row = |class: &crate::pcb::netclass::NetClass| {
         let size = |value: i32| mm(value.into());
+        let mut class = class.clone();
+        class.add_missing_defaults(&settings.default_net_class);
         ClassRow {
             name: class.name(),
             track: size(class.track_width.get()),
             clearance: size(class.clearance.get()),
             via: format!("{}/{}", size(class.via_diameter.get()), size(class.via_drill.get())),
-            pair: if class.diff_pair_width.has() && class.diff_pair_gap.has() { format!("{}/{}", size(class.diff_pair_width.get()), size(class.diff_pair_gap.get())) } else { String::new() },
+            pair: if class.diff_pair_width.get() > 0 && class.diff_pair_gap.get() > 0 { format!("{}/{}", size(class.diff_pair_width.get()), size(class.diff_pair_gap.get())) } else { String::new() },
         }
     };
     std::iter::once(&settings.default_net_class).chain(settings.net_classes.values()).map(row).collect()

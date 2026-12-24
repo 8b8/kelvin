@@ -46,7 +46,7 @@ fn a_board_value_that_left_the_schematic_behind_is_reported_only_where_parity_is
     let stale = |report: &Report| details(report).iter().any(|detail| detail.contains("doesn't match symbol value (7806)"));
     let plain = checked(&engine, CheckArgs::default());
     assert_eq!((plain.coverage.unwrap().parity, stale(&plain)), (Some(Parity::Skipped), false));
-    assert_eq!(engine.ax().listed_check(false).unwrap()["coverage"]["parity"], Value::from("skipped"));
+    assert_eq!(engine.ax().listed_check(false).unwrap()["coverage"]["parity"], Value::from("compared"));
     for saved in [false, true] {
         let compared = checked(&engine, identities(false, saved));
         let coverage = compared.coverage.unwrap();
@@ -85,7 +85,9 @@ fn the_saved_check_sees_a_footprint_library_that_changed_beside_unchanged_design
 #[test]
 fn a_design_warning_is_listed_before_more_numerous_library_warnings() {
     let part = |last: u8, x: u8| format!("(footprint \"kelvinnone:R\" (layer \"F.Cu\") (uuid \"ffffffff-0000-4000-8000-0000000000{last}\") (at {x} 120))");
-    let engine = Engine::open(&small("order", &[track("100", 1, 51), part(52, 100), part(53, 120)].join("\n"))).unwrap();
+    let board = small("order", &[track("100", 1, 51), part(52, 100), part(53, 120)].join("\n"));
+    std::fs::write(board.with_file_name("fp-lib-table"), "(fp_lib_table\n\t(version 7)\n\t(lib (name \"Other\") (type \"KiCad\") (uri \"${KIPRJMOD}/other.pretty\") (options \"\") (descr \"\"))\n)\n").unwrap();
+    let engine = Engine::open(&board).unwrap();
     let report = checked(&engine, CheckArgs::default());
     let at = |rule: &str| report.rules.iter().position(|group| group.rule == rule).unwrap_or_else(|| panic!("no {rule}"));
     assert_eq!((found(&report, "track_dangling"), found(&report, "lib_footprint_issues")), (1, 2));

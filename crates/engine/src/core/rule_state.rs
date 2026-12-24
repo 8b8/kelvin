@@ -12,6 +12,7 @@ use crate::libeval::drc_rule::{DrcConstraintType, Severity};
 use crate::pcb::drc::rule_editor;
 use crate::pcb::footprint::{FP_BOARD_ONLY, Footprint};
 use crate::pcb::pad::PadProp;
+use crate::pcb::layer::PcbLayerId;
 use crate::pcb::padstack::{ZONE_CONNECTION_FULL, ZONE_CONNECTION_INHERITED};
 use crate::pcb::polyline::LineChain;
 use crate::pcb::zone::{TeardropType, Zone};
@@ -212,7 +213,7 @@ impl RuleState {
                 .then(|| crate::pcb::board_stackup::build_default_stackup_list(board));
             state.shared.insert("board_setup.has_stackup".to_owned(), json!(setup.has_stackup));
             super::setup::stackup_facts(implicit.as_ref().unwrap_or(&setup.stackup), &mut state.shared);
-            state.layer_names = board.layers.iter().map(|layer| layer.user_name.clone()).collect();
+            state.layer_names = board.layers.iter().enumerate().map(|(id, layer)| if layer.user_name == PcbLayerId(id as i32).standard_name() { String::new() } else { layer.user_name.clone() }).collect();
             state.read(board, &settings);
         }
         state

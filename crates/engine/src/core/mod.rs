@@ -807,7 +807,11 @@ impl Engine {
     }
 
     pub fn empty() -> Engine {
-        Engine::around(Design::new(PathBuf::new(), None, None, no_libraries()))
+        Engine::in_folder(PathBuf::new())
+    }
+
+    pub fn in_folder(dir: PathBuf) -> Engine {
+        Engine::around(Design::new(dir, None, None, no_libraries()))
     }
 
     fn around(design: Design) -> Engine {

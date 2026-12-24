@@ -392,7 +392,7 @@ enum Access {
 }
 
 const PROJECT_READS: [&str; 4] = ["project.templates", "project.recent", "project.tree", "project.rescue_candidates"];
-const SCRIPT_WRITES: [&str; 19] = ["kelvin.board.holes", "kelvin.board.text", "kelvin.layout.arrange", "kelvin.patch", "kelvin.blender.open", "kelvin.tryCopper", "kelvin.tryLabels", "kelvin.board.pour", "kelvin.lib.create", "kelvin.setup", "kelvin.apply", "kelvin.build", "kelvin.attempt", "kelvin.export", "kelvin.panel.write", "kelvin.parts.import", "kelvin.parts.create", "kelvin.board.setOutline", "kelvin.shape"];
+const SCRIPT_WRITES: [&str; 27] = ["kelvin.variants", "kelvin.wiring", "kelvin.spacing", "kelvin.board.autoroute", "kelvin.board.reroute", "kelvin.converge", "kelvin.layout.place_group", "kelvin.layout.decouple", "kelvin.board.holes", "kelvin.board.text", "kelvin.layout.arrange", "kelvin.patch", "kelvin.blender.open", "kelvin.tryCopper", "kelvin.tryLabels", "kelvin.board.pour", "kelvin.lib.create", "kelvin.setup", "kelvin.apply", "kelvin.build", "kelvin.attempt", "kelvin.export", "kelvin.panel.write", "kelvin.parts.import", "kelvin.parts.create", "kelvin.board.setOutline", "kelvin.shape"];
 
 fn access(name: &str) -> Option<Access> {
     let under = |group: &str| name.strip_prefix(group).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
@@ -691,7 +691,7 @@ const EXAMPLES: [(&str, &str, &str); 13] = [
     (
         "kelvin.lib.create",
         r#"return kelvin.lib.create({library:"Local", name:"Header", reference:"J", package:{type:"connector", rows:1, columns:3, pitch:2.54, body:[7.62,2.54], pad:[1.6,1.6], drill:0.8}, pins:[{number:1, name:"SIG", type:"passive"}, {number:2, name:"PWR", type:"passive"}, {number:3, name:"GND", type:"passive"}]})"#,
-        r#"Makes the symbol and footprint together. Add picture:true to see both. library names a registered library; in a fresh project pass register: true instead, which writes to the project library kelvin-parts at once (do {preview: true} writes nothing). pins: numbered rows, or ordered names with pin_type: "passive". package type qfn takes pins, pitch, span, lead_length, lead_width; soic pins, pitch, body and span with lead sizes, or land; bga rows, columns, pitch, body, ball. Without package, give pad or pads. Check against the datasheet before fabrication."#,
+        "Without register, library names a library of the project. Check the sizes against the datasheet before fabrication.",
     ),
     (
         "text_variables.set",
@@ -706,7 +706,7 @@ const EXAMPLES: [(&str, &str, &str); 13] = [
     (
         "kelvin.sim.run",
         r#"kelvin.sim.run({command: ".op"})"#,
-        "Simulates the open schematic and takes no netlist file: for a .cir file run kelvin sim netlist FILE --signal 'V(out)' in the shell.",
+        "Simulates the open schematic, or the SPICE text in netlist with no design open.",
     ),
     (
         "board.patch_fields",

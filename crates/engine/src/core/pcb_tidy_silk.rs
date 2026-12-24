@@ -105,32 +105,46 @@ impl<'a> Obstacles<'a> {
     fn plan(&self, movable: &[Movable], rejected: &HashSet<(Kiid, V2, bool)>, flagged: &HashSet<Kiid>) -> Plan<'a> {
         let mut labels = self.labels.clone();
         let mut plan = Plan::default();
+        let place = |labels: &[Label<'a>], label: &Movable| {
+            let side = labels[label.index].side;
+            let position = |bounds: Box2I, turned| {
+                candidates(label.body?, bounds, self.gap).find_map(|delta| {
+                    let to = V2::new(label.from.x.checked_add(delta.x)?, label.from.y.checked_add(delta.y)?);
+                    let shifted = bounds.with_offset(delta);
+                    let area = shifted.inflated_by(self.gap);
+                    let free = !rejected.contains(&(label.id, to, turned))
+                        && self.collision(labels, label.index, shifted).is_none()
+                        && !self.vias.iter().any(|&(layer, via)| layer == side && area.intersects(&via));
+                    free.then_some((to, shifted, turned))
+                })
+            };
+            position(self.labels[label.index].bounds, false).or_else(|| position(label.turned?, true))
+        };
+        let mut moved: Vec<&Movable> = Vec::new();
         for label in movable {
-            let Label { side, bounds, reference, .. } = labels[label.index];
+            let Label { bounds, reference, .. } = labels[label.index];
             let Some(why) = self.collision(&labels, label.index, bounds)
                 .or_else(|| flagged.contains(&label.id).then(|| "silkscreen clearance violation".to_owned())) else { continue };
             if let Some(kept) = label.kept {
                 plan.stays.push(json!({ "reference": reference, "why": kept }));
                 continue;
             }
-            let position = |bounds, turned| {
-                candidates(label.body?, bounds, self.gap).find_map(|delta| {
-                    let to = V2::new(label.from.x.checked_add(delta.x)?, label.from.y.checked_add(delta.y)?);
-                    let shifted = bounds.with_offset(delta);
-                    let area = shifted.inflated_by(self.gap);
-                    let free = !rejected.contains(&(label.id, to, turned))
-                        && self.collision(&labels, label.index, shifted).is_none()
-                        && !self.vias.iter().any(|&(layer, via)| layer == side && area.intersects(&via));
-                    free.then_some((to, shifted, turned))
-                })
-            };
-            let Some((to, shifted, turned)) = position(bounds, false).or_else(|| position(label.turned?, true)) else {
+            let Some((to, shifted, turned)) = place(&labels, label) else {
                 plan.crowded.insert(label.id);
                 plan.stays.push(json!({ "reference": reference, "why": "no free place" }));
                 continue;
             };
             labels[label.index].bounds = shifted;
             plan.moves.push(Move { reference, id: label.id, from: label.from, to, turned, why });
+            moved.push(label);
+        }
+        for _ in 0..2 {
+            for (label, planned) in moved.iter().zip(&mut plan.moves) {
+                if let Some((to, shifted, turned)) = place(&labels, label) {
+                    labels[label.index].bounds = shifted;
+                    (planned.to, planned.turned) = (to, turned);
+                }
+            }
         }
         plan
     }
@@ -216,6 +230,10 @@ fn candidates(body: Box2I, label: Box2I, gap: i32) -> impl Iterator<Item = V2> {
         (x, above - reserve), (x, below + reserve), (left - reserve, y), (right + reserve, y),
     ];
     shifts.sort_by_key(|&(dx, dy)| i128::from(dx).pow(2) + i128::from(dy).pow(2));
+    let apart = [2, 3, 4].into_iter().flat_map(move |row| {
+        let extra = reserve * row;
+        [(x, above - extra), (x, below + extra), (left - extra, y), (right + extra, y)]
+    });
     let mut along = Vec::new();
     for step in [1, -1, 2, -2, 3, -3, 4, -4] {
         let offset = step * reserve;
@@ -229,7 +247,7 @@ fn candidates(body: Box2I, label: Box2I, gap: i32) -> impl Iterator<Item = V2> {
             [(x + offset, above - extra), (x + offset, below + extra), (left - extra, y + offset), (right + extra, y + offset)]
         })
     });
-    shifts.into_iter().chain(along).chain(outer).filter_map(move |(dx, dy)| {
+    shifts.into_iter().chain(apart).chain(along).chain(outer).filter_map(move |(dx, dy)| {
         for (edge, delta) in [(label.left(), dx), (label.right(), dx), (label.top(), dy), (label.bottom(), dy)] {
             i32::try_from(i64::from(edge) + delta).ok()?;
         }

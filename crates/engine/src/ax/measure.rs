@@ -245,6 +245,9 @@ fn entries(expr: &ExprBoard, target: &Target, layer: PcbLayerId) -> Vec<Entry> {
     let board = expr.board;
     let mut out = Vec::new();
     let mut push = |item: ItemId, tag: Tag| {
+        if matches!(tag, Tag::Item(_)) && !item.is_on_layer(board, layer) {
+            return;
+        }
         let shape = expr.effective_shape(item, match tag {
             Tag::Courtyard(fp) if board.footprints[fp as usize].layer.is_back() => B_CRTYD,
             Tag::Courtyard(_) => F_CRTYD,
@@ -694,7 +697,7 @@ mod tests {
     use crate::core::Engine;
     use crate::kiid::Kiid;
     use crate::pcb::board::Board;
-    use crate::pcb::layer::{F_CU, Lset};
+    use crate::pcb::layer::{B_CU, F_CU, Lset};
     use crate::pcb::polyline::LineChain;
     use crate::pcb::track::Track;
     use crate::pcb::zone::{Zone, ZoneFill};
@@ -811,6 +814,11 @@ mod tests {
             let x = 10.0 + next() * 2.0;
             rows_b.push(([x, y], [x + 20.0, y]));
             tracks.push(track(2, [x, y], [x + 20.0, y], 0.25, 300 + i));
+        }
+        for (net, x, n) in [(1, 200.0, 500), (2, 15.0, 501)] {
+            let BoardTrack::Track(mut under) = track(net, [x, 0.0], [x, 140.0], 0.25, n) else { unreachable!() };
+            under.layer = B_CU;
+            tracks.push(BoardTrack::Track(under));
         }
         *board.tracks = tracks;
         let (engine, _dir) = opened("measure-nets", board);

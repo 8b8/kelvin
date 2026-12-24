@@ -453,7 +453,7 @@ impl Ax<'_> {
     }
 
     pub fn listed_check(&self, erc: bool) -> Result<Value, AxError> {
-        let (report, lists) = self.check(&CheckArgs { erc, per_rule: Some(usize::MAX), ..CheckArgs::default() })?.run_held(true);
+        let (report, lists) = self.check(&CheckArgs { erc, per_rule: Some(usize::MAX), identities: true, ..CheckArgs::default() })?.run_held(true);
         if let Some(unread) = &report.unread {
             return Err(did_not_run(None, unread));
         }
@@ -556,6 +556,10 @@ impl CheckJob {
         if progress.is_some_and(|progress| progress.is_cancelled()) {
             return (did_not_finish(check, "the check was stopped before it finished".to_owned()), None);
         }
+        let mut found = found;
+        if library_checks.as_deref() == Some(NO_TABLE) {
+            found.retain(|f| f.severity & RPT_SEVERITY_ERROR != 0 || !matches!(f.code, "lib_footprint_issues" | "lib_symbol_issues" | "footprint_link_issues"));
+        }
         let mut report = report(check, scope, revision, found, &capped, per_rule, from.map(|from| (from, per_rule)), &names, &handles, identity.is_some(), started);
         report.library_checks = library_checks;
         report.incomplete = incomplete;
@@ -608,7 +612,9 @@ fn number(lists: &mut Value, report: &Report) {
     }
 }
 
-pub(super) fn library_line_at(settings_dir: Option<&std::path::Path>, project_dir: Option<&std::path::Path>, has_project: bool) -> String {
+const NO_TABLE: &str = "skipped (no library table)";
+
+pub(super) fn library_line_at(settings_dir: Option<&std::path::Path>, project_dir: Option<&std::path::Path>) -> String {
     let mut environment = crate::project::env_vars::Environment::from_process();
     crate::library::tables::add_common_settings(&mut environment, settings_dir);
     if let Some(dir) = project_dir {
@@ -616,14 +622,14 @@ pub(super) fn library_line_at(settings_dir: Option<&std::path::Path>, project_di
         environment.set("KIPRJMOD", &if cfg!(windows) { display.replace('/', "\\") } else { display.into_owned() });
     }
     let count = |kind| {
-        crate::library::tables::configured_rows(kind, settings_dir, has_project.then_some(project_dir).flatten(), &environment)
+        crate::library::tables::configured_rows(kind, settings_dir, project_dir, &environment)
             .iter()
             .filter(|row| !row.disabled)
             .count()
     };
     let (symbols, footprints) = (count(crate::library::LibraryKind::Symbol), count(crate::library::LibraryKind::Footprint));
     if symbols == 0 && footprints == 0 {
-        "skipped (no library table)".to_owned()
+        NO_TABLE.to_owned()
     } else {
         format!("ran against {symbols} symbol and {footprints} footprint libraries")
     }
@@ -631,7 +637,7 @@ pub(super) fn library_line_at(settings_dir: Option<&std::path::Path>, project_di
 
 pub fn library_line(engine: &Engine) -> String {
     let design = engine.design();
-    library_line_at(crate::project::user_settings_dir().as_deref(), Some(&design.dir), engine.project.is_some())
+    library_line_at(crate::project::user_settings_dir().as_deref(), Some(&design.dir))
 }
 
 fn refused(error: crate::core::CommandError) -> AxError {
