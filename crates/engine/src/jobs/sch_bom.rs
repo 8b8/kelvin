@@ -117,7 +117,7 @@ fn build_bom(job: &ExportSchBom, netlist: &Netlist, reporter: &mut Reporter) -> 
     model.set_current_variant(&current_variant);
     for id in MANDATORY_FIELDS {
         let name = id.canonical_name();
-        model.add_column(&name, &name);
+        model.add_column(name, name);
     }
     for variable in [QUANTITY_VARIABLE, ITEM_NUMBER_VARIABLE, "${DNP}", "${EXCLUDE_FROM_BOM}", "${EXCLUDE_FROM_BOARD}", "${EXCLUDE_FROM_SIM}"] {
         model.add_column(variable, &generated_field_display_name(variable));

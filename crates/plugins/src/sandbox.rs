@@ -93,11 +93,13 @@ impl Pool {
     fn dispatch(self: &Arc<Pool>, mut job: Job) -> std::io::Result<u64> {
         let limits = job.clock.limits;
         let usual = limits.stack <= Limits::default().stack;
-        while usual {
-            let Some((id, jobs)) = self.idle().pop() else { break };
-            match jobs.send(job) {
-                Ok(()) => return Ok(id),
-                Err(SendError(back)) => job = back,
+        if usual {
+            loop {
+                let Some((id, jobs)) = self.idle().pop() else { break };
+                match jobs.send(job) {
+                    Ok(()) => return Ok(id),
+                    Err(SendError(back)) => job = back,
+                }
             }
         }
         let id = self.workers.fetch_add(1, Ordering::Relaxed);
@@ -506,7 +508,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
         None => request.file.clone(),
     };
     let source_line = at.and_then(|(line, _)| excerpt(&request.source, line));
-    let line = source_line.as_deref().map(|text| format!("\n  at line: {text}")).unwrap_or_default();
+    let line = source_line.map(|text| format!("\n  at line: {text}")).unwrap_or_default();
     if name == "KelvinError"
         && let Some(object) = object
     {
@@ -526,7 +528,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
         "SyntaxError" if request.source.contains("import ") => "scripts have no imports: kelvin and params are globals",
         "SyntaxError" => "the script is the body of a function; return the result",
         "ReferenceError" => "only kelvin, params, mm, mil, toMm, toMil, console and standard JavaScript exist",
-        "TypeError" if source_line.as_deref().is_some_and(chains_a_promise) => "kelvin calls are synchronous and return plain data, not promises: drop .then, .catch and .finally, and use try/catch to handle a failure",
+        "TypeError" if source_line.is_some_and(chains_a_promise) => "kelvin calls are synchronous and return plain data, not promises: drop .then, .catch and .finally, and use try/catch to handle a failure",
         "TypeError" => "kelvin.help(name) and kelvin.commands(words) describe the API and its results",
         _ => "fix the script at the place named, then run it again",
     };

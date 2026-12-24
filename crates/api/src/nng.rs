@@ -564,7 +564,7 @@ mod tests {
         let mut frame = vec![MESSAGE_TYPE];
         frame.extend_from_slice(&oversized.to_be_bytes());
         frame.extend_from_slice(&(REQUEST_ID_FLAG | 1).to_be_bytes());
-        frame.extend_from_slice(&vec![0u8; 64]);
+        frame.extend_from_slice(&[0u8; 64]);
         stream.write_all(&frame).expect("the head is written");
         stream.flush().expect("the head flushes");
         let mut head = [0u8; 9];

@@ -178,9 +178,9 @@ fn get_pad_reference(footprint: &Footprint, cadstar_pad_id: i64) -> Result<usize
     Ok(index)
 }
 
-impl CadstarPcbArchiveLoader {
+impl CadstarPcbArchiveLoader<'_> {
     pub(super) fn load_component_library(&mut self) -> Result<()> {
-        for (key, component) in self.a.library.component_definitions.clone() {
+        for (key, component) in &self.a.library.component_definitions {
             let component_layer = if let Some(first) = component.base.figures.values().next() {
                 first.layer_id.clone()
             } else if let Some(first) = component.base.texts.values().next() {
@@ -195,15 +195,15 @@ impl CadstarPcbArchiveLoader {
             set_footprint_position(&mut footprint, self.get_kicad_point(component.base.origin.v2()));
             let lib_id = LibId::parse(&component.base.build_lib_name());
             footprint.fpid = lib_id.clone();
-            self.load_library_figures(&component, &mut footprint);
-            self.load_library_areas(&component, &mut footprint);
-            self.load_library_pads(&component, &mut footprint);
-            self.load_library_coppers(&component, &mut footprint)?;
+            self.load_library_figures(component, &mut footprint);
+            self.load_library_areas(component, &mut footprint);
+            self.load_library_pads(component, &mut footprint);
+            self.load_library_coppers(component, &mut footprint)?;
             set_footprint_position(&mut footprint, V2::ZERO);
             field_mut(&mut footprint, FieldId::Reference).text.base.text = "REF**".into();
             field_mut(&mut footprint, FieldId::Value).text.base.text = lib_id.item.clone();
             auto_position_fields(&mut footprint, self.board.design.max_error);
-            self.library_map.entry(key).or_insert(footprint);
+            self.library_map.entry(key.clone()).or_insert(footprint);
         }
         Ok(())
     }
@@ -220,7 +220,7 @@ impl CadstarPcbArchiveLoader {
 
     fn load_library_coppers(&mut self, component: &SymdefPcb, footprint: &mut Footprint) -> Result<()> {
         for comp_copper in &component.component_coppers {
-            let line_thickness = self.get_kicad_length(self.get_copper_code(&comp_copper.copper_code_id).copper_width);
+            let line_thickness = self.get_copper_width(&comp_copper.copper_code_id);
             let layers = self.get_kicad_layer_set(&comp_copper.layer_id);
             let copper_layers = Lset::all_cu().and(layers);
             let mut remaining_layers = layers;
@@ -506,7 +506,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_components(&mut self) -> Result<()> {
-        for comp in self.a.layout.components.values().cloned().collect::<Vec<_>>() {
+        for comp in self.a.layout.components.values() {
             if !comp.variant_id.is_empty() && comp.variant_parent_component_id != comp.id {
                 continue;
             }
@@ -528,7 +528,7 @@ impl CadstarPcbArchiveLoader {
                 }
             }
             if !comp.pad_exceptions.is_empty() {
-                let fp_lib_entry = self.a.library.component_definitions.get(&comp.symdef_id).cloned().ok_or_else(|| IoError::new(format!("map::at: symdef '{}'", comp.symdef_id)))?;
+                let fp_lib_entry = self.a.library.component_definitions.get(&comp.symdef_id).ok_or_else(|| IoError::new(format!("map::at: symdef '{}'", comp.symdef_id)))?;
                 for (pad_id, pad_ex) in &comp.pad_exceptions {
                     let mut cs_pad = fp_lib_entry.component_pads.get(pad_id).cloned().ok_or_else(|| IoError::new(format!("map::at: pad '{pad_id}'")))?;
                     let moved = cs_pad.position.v2() - fp_lib_entry.base.origin.v2() + self.design_center;
@@ -563,9 +563,9 @@ impl CadstarPcbArchiveLoader {
                 set_footprint_orientation(&mut footprint, mirrored_angle, max_error);
                 flip_footprint_left_right(&self.board, &mut footprint);
             }
-            self.load_component_attributes(&comp, &mut footprint);
+            self.load_component_attributes(comp, &mut footprint);
             if !comp.part_id.is_empty() && comp.part_id != "NO_PART" {
-                footprint.lib_description = self.get_part(&comp.part_id).definition.name;
+                footprint.lib_description = self.get_part(&comp.part_id).map(|part| part.definition.name.clone()).unwrap_or_default();
             }
             self.board.footprints.push(footprint.into());
             self.component_map.entry(comp.id.clone()).or_insert(self.board.footprints.len() - 1);
@@ -585,7 +585,7 @@ impl CadstarPcbArchiveLoader {
             } else if textloc.attribute_id == COMPONENT_NAME_2_ATTRID {
                 "${REFERENCE}".to_string()
             } else if textloc.attribute_id == PART_NAME_ATTRID {
-                self.get_part(&component.part_id).name
+                self.get_part(&component.part_id).map(|part| part.name.clone()).unwrap_or_default()
             } else {
                 Self::get_attribute_value(&textloc.attribute_id, &component.attribute_values)
             };

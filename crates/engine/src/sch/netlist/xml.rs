@@ -218,7 +218,7 @@ impl<'n, 'a> XmlExporter<'n, 'a> {
                 libsource.attr("description", &lib_description);
                 for field in symbol.fields.iter().filter(|f| !f.id.is_mandatory() && !f.private) {
                     comp.add(XNode::new("property", ""))
-                        .attr("name", &field.canonical_name(FieldParent::Symbol))
+                        .attr("name", field.canonical_name(FieldParent::Symbol))
                         .attr("value", &self.shown(s, &field.text.text, sheet));
                 }
                 for (name, value) in self.n.sheet_fields(sheet) {
@@ -590,7 +590,7 @@ impl<'n, 'a> XmlExporter<'n, 'a> {
             }
             let xfields = part.add(XNode::new("fields", ""));
             for field in lib.ordered_fields() {
-                xfields.add(XNode::new("field", &field.text.text)).attr("name", &field.canonical_name(FieldParent::LibSymbol));
+                xfields.add(XNode::new("field", &field.text.text)).attr("name", field.canonical_name(FieldParent::LibSymbol));
             }
             let mut pins: Vec<&Pin> = lib_pins(lib, 0);
             std_sort::sort_by(&mut pins, |a, b| str_num_cmp_ignore_case(&a.number, &b.number).is_lt());

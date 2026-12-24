@@ -557,7 +557,7 @@ mod tests {
         let root = directory.join("Kelvin");
         fake_unit(&root, "0.3.0");
         let programs = app_program(&root).parent().unwrap().to_path_buf();
-        std::fs::set_permissions(&programs, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&programs, std::fs::Permissions::from_mode(0o000)).unwrap();
         let fault = check_package(&root).unwrap_err();
         std::fs::set_permissions(&programs, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(!fault.refuses(), "a read error is not a verdict: {fault}");

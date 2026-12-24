@@ -34,7 +34,7 @@ fn track_length(track: &Track) -> f64 {
     }
 }
 
-impl CadstarPcbArchiveLoader {
+impl CadstarPcbArchiveLoader<'_> {
     fn route_code_width(&self, route_code_id: &str) -> i64 {
         match self.a.assignments.codedefs.base.route_codes.get(route_code_id) {
             Some(rc) if rc.optimal_width > 0 => rc.optimal_width,
@@ -73,7 +73,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_nets(&mut self) -> Result<()> {
-        for net in self.a.layout.nets.values().cloned().collect::<Vec<_>>() {
+        for net in self.a.layout.nets.values() {
             let mut netname_for_error_reporting = net.base.name.clone();
             let mut netelement_sizes: BTreeMap<String, i32> = BTreeMap::new();
             if netname_for_error_reporting.is_empty() {
@@ -103,8 +103,8 @@ impl CadstarPcbArchiveLoader {
                 let pad_index = self.pad_reference(fp_index, pin.pad_id)?;
                 let netcode = self.get_kicad_net(&net.base.id);
                 self.board.footprints[fp_index].pads[pad_index].net = netcode;
-                let symdefid = self.a.layout.components[&pin.component_id].symdef_id.clone();
-                let copper_pads = self.librarycopperpads.get(&symdefid).and_then(|assoc| assoc.get(&pin.pad_id)).cloned().unwrap_or_default();
+                let symdefid = &self.a.layout.components[&pin.component_id].symdef_id;
+                let copper_pads = self.librarycopperpads.get(symdefid).and_then(|assoc| assoc.get(&pin.pad_id)).cloned().unwrap_or_default();
                 for copper_pad_id in copper_pads {
                     let index = self.pad_reference(fp_index, copper_pad_id)?;
                     let netcode = self.get_kicad_net(&net.base.id);
@@ -119,12 +119,12 @@ impl CadstarPcbArchiveLoader {
                 if let Some(&size) = netelement_sizes.get(&connection.base.start_node) {
                     start_size = size;
                 } else if net.junctions.contains_key(&connection.base.start_node) {
-                    start_size = self.junction_size(&net, &connection.base.start_node, connection);
+                    start_size = self.junction_size(net, &connection.base.start_node, connection);
                 }
                 if let Some(&size) = netelement_sizes.get(&connection.base.end_node) {
                     end_size = size;
                 } else if net.junctions.contains_key(&connection.base.end_node) {
-                    end_size = self.junction_size(&net, &connection.base.end_node, connection);
+                    end_size = self.junction_size(net, &connection.base.end_node, connection);
                 }
                 start_size /= self.a.kicad_unit_multiplier;
                 end_size /= self.a.kicad_unit_multiplier;
@@ -328,7 +328,7 @@ impl CadstarPcbArchiveLoader {
         if let Some(&code) = self.net_map.get(cadstar_net_id) {
             return code;
         }
-        let Some(cs_net) = self.a.layout.nets.get(cadstar_net_id).cloned() else {
+        let Some(cs_net) = self.a.layout.nets.get(cadstar_net_id) else {
             return 0;
         };
         let mut new_name = cs_net.base.name.clone();
@@ -350,7 +350,7 @@ impl CadstarPcbArchiveLoader {
         }
         self.num_nets += 1;
         let code = self.num_nets;
-        let key = (cs_net.base.route_code_id.clone(), cs_net.base.net_class_id.clone(), cs_net.base.spacing_class_id);
+        let key = (cs_net.base.route_code_id.clone(), cs_net.base.net_class_id.clone(), cs_net.base.spacing_class_id.clone());
         let class_name = self.net_class_of(&key);
         self.net_settings.set_netclass_pattern_assignment(&new_name, &class_name);
         self.board.nets.push(new_name);

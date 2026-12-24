@@ -408,7 +408,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     let shared: Vec<bool> = shown.iter().map(|candidate| shares_reference(names, kind, &candidate.row)).collect();
     let selectors = shared.contains(&true);
     let rows: Vec<Row> = shown
-        .into_iter()
+        .iter_mut()
         .zip(shared)
         .map(|(candidate, shared)| {
             let mut row: Vec<(&'static str, Cell)> = Vec::new();

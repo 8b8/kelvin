@@ -59,7 +59,7 @@ fn layer_name(board: &kelvin_engine::pcb::board::Board, layer: PcbLayerId) -> St
 pub fn corners_in_sequence(shape: &EdaShape, angle: EdaAngle) -> Vec<V2> {
     let a = angle.0.rem_euclid(360.0);
     let pts: Vec<V2> = match shape.shape {
-        ShapeType::Poly => shape.poly.iter().flat_map(|p| p.first()).flat_map(|c| c.points.iter().copied()).collect(),
+        ShapeType::Poly => shape.poly.iter().filter_map(|p| p.first()).flat_map(|c| c.points.iter().copied()).collect(),
         _ => vec![shape.start, shape.end],
     };
     let (x0, x1) = (pts.iter().map(|p| p.x).min().unwrap_or(0), pts.iter().map(|p| p.x).max().unwrap_or(0));
@@ -616,7 +616,7 @@ impl Painter<'_> {
 
     fn textbox_corners(tb: &TextBox) -> Vec<V2> {
         match tb.shape.shape {
-            ShapeType::Poly => tb.shape.poly.iter().flat_map(|p| p.first()).flat_map(|c| c.points.iter().copied()).collect(),
+            ShapeType::Poly => tb.shape.poly.iter().filter_map(|p| p.first()).flat_map(|c| c.points.iter().copied()).collect(),
             _ => super::shape::rect_corners(&tb.shape).to_vec(),
         }
     }

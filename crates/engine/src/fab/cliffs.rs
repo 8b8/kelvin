@@ -528,7 +528,7 @@ mod tests {
                 if let Drawing::Shape(shape) = drawing
                     && shape.layer.name() == "Edge.Cuts"
                 {
-                    shape.base.end = V2D::new(width * 1e6, height * 1e6).to_v2();
+                    shape.base.end = crate::geom::V2D::new(width * 1e6, height * 1e6).to_v2();
                 }
             }
             assert_eq!(of(House::Jlcpcb, Kind::BoardSize, &board).len(), count, "{width} x {height}");

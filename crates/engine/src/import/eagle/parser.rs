@@ -890,7 +890,6 @@ pub mod layer {
     pub const TDOCU: i32 = 51;
     pub const BDOCU: i32 = 52;
     pub const NETS: i32 = 91;
-    pub const BUSSES: i32 = 92;
     pub const PINS: i32 = 93;
     pub const SYMBOLS: i32 = 94;
     pub const NAMES: i32 = 95;

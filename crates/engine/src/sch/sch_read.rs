@@ -305,7 +305,7 @@ impl SchReader {
         let value_node = args.get(1).ok_or_else(|| parse_err(list.span.start, "Invalid property value"))?;
         let value_atom = value_node.as_atom().ok_or_else(|| parse_err(value_node.span().start, "Invalid property value"))?;
         let value = if self.r.version < 20250318 && value_atom.raw == "~" { String::new() } else { value_atom.text().into_owned() };
-        let same = |id: FieldId| name.eq_ignore_ascii_case(&id.canonical_name());
+        let same = |id: FieldId| name.eq_ignore_ascii_case(id.canonical_name());
         let id = match parent {
             FieldParent::Symbol => MANDATORY_FIELDS.iter().copied().find(|&id| same(id)).unwrap_or(FieldId::User),
             FieldParent::Sheet => {

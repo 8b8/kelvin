@@ -120,7 +120,7 @@ pub fn load_board_for_job(path: &Path, log: &mut WxLog) -> Result<Board, IoError
 pub fn load_board(path: &Path, log: &mut WxLog) -> Result<Board, IoError> {
     let name = file_name(path);
     let bytes = std::fs::read(path).map_err(|error| IoError::new(format!("Unable to read '{name}': {error}")))?;
-    let wrap = |error: IoError| IoError::new(format!("Error loading board '{name}': {}", error));
+    let wrap = |error: IoError| IoError::new(format!("Error loading board '{name}': {error}"));
     let (json, doc) = find_board_in_stream(&name, &bytes)
         .map_err(wrap)?
         .ok_or_else(|| IoError::new(format!("Unable to find a valid board in '{name}'")))?;
@@ -218,7 +218,7 @@ fn component_package(pcb_doc: DocumentPcb, doc: &Document) -> (String, Option<BT
 
 pub fn footprint_enumerate(library_path: &Path) -> Result<Vec<String>, IoError> {
     let name = file_name(library_path);
-    let wrap = |error: IoError| IoError::new(format!("Error enumerating footprints in library '{name}': {}", error));
+    let wrap = |error: IoError| IoError::new(format!("Error enumerating footprints in library '{name}': {error}"));
     let (json, doc) = library_document(library_path, wrap)?;
     Ok(match doc.head.doc_type {
         DocType::Pcb | DocType::PcbModule => doc.shape.iter().filter_map(|shape| LibShape::parse(shape)).map(|lib| lib.package_name).collect(),
@@ -230,7 +230,7 @@ pub fn footprint_enumerate(library_path: &Path) -> Result<Vec<String>, IoError> 
 pub fn footprint_load(library_path: &Path, footprint_name: &str) -> Result<Option<Footprint>, IoError> {
     let name = file_name(library_path);
     let wrap =
-        |error: IoError| IoError::new(format!("Error reading footprint '{footprint_name}' from library '{name}': {}", error));
+        |error: IoError| IoError::new(format!("Error reading footprint '{footprint_name}' from library '{name}': {error}"));
     let (json, doc) = library_document(library_path, wrap)?;
     let mut parser = PcbParser::new();
     let mut footprints = BTreeMap::new();

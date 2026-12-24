@@ -335,7 +335,7 @@ impl PlotContext<'_> {
             if text_token.eq_ignore_ascii_case(&format!("${{{name}}}")) {
                 return true;
             }
-            if token.eq_ignore_ascii_case(&name) {
+            if token.eq_ignore_ascii_case(name) {
                 *token = if field.id == FieldId::Reference {
                     self.symbol_ref(symbol, true)
                 } else if let Some(value) = field_variant.and_then(|variant| variant.fields.get(name)) {

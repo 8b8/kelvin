@@ -279,7 +279,7 @@ fn lib_symbol_export(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let table_library = design
         .library_manager
         .rows(LibraryKind::Symbol)
-        .into_iter()
+        .iter()
         .filter(|row| row.path == file)
         .map(|row| row.nickname.clone())
         .last();

@@ -22,7 +22,7 @@ use crate::import::common::layer_mapping::{all_board_tech_mask, all_layers_mask,
 
 use super::archive_items::AttributeValue;
 use super::archive_parts::Part;
-use super::archive_parser::{HatchCode, LineCode, TextCode};
+use super::archive_parser::{Hatch, LineCode, ParserContext, TextCode};
 use super::pcb_parser::*;
 
 pub(super) const DEFAULT_TRACK_WIDTH: i32 = 200_000;
@@ -31,8 +31,10 @@ const ODD_LAYER_IDS: u128 = 0xAAAA_AAAA_AAAA_AAAA_AAAA_AAAA_AAAA_AAAA;
 const KEY_CORE: &str = "core";
 const KEY_PREPREG: &str = "prepreg";
 
-pub struct CadstarPcbArchiveLoader {
-    pub(super) a: CadstarPcbArchive,
+pub struct CadstarPcbArchiveLoader<'a> {
+    pub(super) a: &'a CadstarPcbArchive,
+    pub(super) context: ParserContext,
+    pub(super) layers: BTreeMap<String, Layer>,
     pub(super) layer_mapping: LayerMapping,
     pub(super) log_layer_warnings: bool,
     pub(super) board: Board,
@@ -85,10 +87,12 @@ pub(super) fn lset_name(layer: PcbLayerId) -> String {
     layer.name()
 }
 
-impl CadstarPcbArchiveLoader {
-    pub fn new(a: CadstarPcbArchive, layer_mapping: LayerMapping, log_layer_warnings: bool) -> CadstarPcbArchiveLoader {
+impl<'a> CadstarPcbArchiveLoader<'a> {
+    pub fn new(archive: &'a mut CadstarPcbArchive, layer_mapping: LayerMapping, log_layer_warnings: bool) -> CadstarPcbArchiveLoader<'a> {
         CadstarPcbArchiveLoader {
-            a,
+            context: std::mem::take(&mut archive.context),
+            layers: std::mem::take(&mut archive.assignments.layerdefs.layers),
+            a: archive,
             layer_mapping,
             log_layer_warnings,
             board: Board::default(),
@@ -117,15 +121,15 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn warning(&mut self, text: String) {
-        self.a.context.log.warning(text);
+        self.context.log.warning(text);
     }
 
     pub(super) fn error(&mut self, text: String) {
-        self.a.context.log.error(text);
+        self.context.log.error(text);
     }
 
     pub(super) fn message(&mut self, text: String) {
-        self.a.context.log.message(text);
+        self.context.log.message(text);
     }
 
     pub fn load(&mut self) -> Result<()> {
@@ -226,7 +230,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     fn layer(&self, id: &str) -> Result<Layer> {
-        self.a.assignments.layerdefs.layers.get(id).cloned().ok_or_else(|| IoError::new(format!("map::at: layer '{id}'")))
+        self.layers.get(id).cloned().ok_or_else(|| IoError::new(format!("map::at: layer '{id}'")))
     }
 
     fn init_stackup_item(&self, cadstar_layer: &Layer, item_index: usize, sublayer: usize, stackup: &mut Stackup) -> Option<String> {
@@ -247,14 +251,14 @@ impl CadstarPcbArchiveLoader {
         let mut cadstar_board_stackup: Vec<LayerBlock> = Vec::new();
         let mut current_block = LayerBlock::new();
         let mut first = true;
-        for cadstar_layer_id in self.a.assignments.layerdefs.layer_stack.clone() {
-            let cadstar_layer = self.layer(&cadstar_layer_id)?;
+        for cadstar_layer_id in &self.a.assignments.layerdefs.layer_stack {
+            let cadstar_layer = self.layer(cadstar_layer_id)?;
             match cadstar_layer.type_ {
                 LayerType::JumperLayer | LayerType::Power | LayerType::Elec => {
                     if current_block.is_initialised() {
                         cadstar_board_stackup.push(std::mem::replace(&mut current_block, LayerBlock::new()));
                     }
-                    current_block.elec_layer_id = cadstar_layer_id;
+                    current_block.elec_layer_id = cadstar_layer_id.clone();
                     first = false;
                 }
                 LayerType::Construction => {
@@ -264,7 +268,7 @@ impl CadstarPcbArchiveLoader {
                             cadstar_layer.name
                         ));
                     } else {
-                        current_block.construction_layers.push(cadstar_layer_id);
+                        current_block.construction_layers.push(cadstar_layer_id.clone());
                     }
                 }
                 _ => {}
@@ -289,7 +293,7 @@ impl CadstarPcbArchiveLoader {
             if let Some(last_construction) = second_to_last.construction_layers.last().cloned() {
                 if second_to_last.construction_layers.len() > 1 {
                     second_to_last.construction_layers.pop();
-                } else if let Some(layer) = self.a.assignments.layerdefs.layers.get_mut(&last_construction) {
+                } else if let Some(layer) = self.layers.get_mut(&last_construction) {
                     layer.thickness /= 2;
                 }
                 dummy_layer.construction_layers.push(last_construction);
@@ -378,8 +382,8 @@ impl CadstarPcbArchiveLoader {
         let mut num_elec_layers_processed = 0;
         let mut current_doc_layer = 0;
         let doc_layers = [DWGS_USER, CMTS_USER, USER_1, user(2), user(3), user(4), user(5), user(6), user(7), user(8), user(9)];
-        for cadstar_layer_id in self.a.assignments.layerdefs.layer_stack.clone() {
-            let cur_layer = self.layer(&cadstar_layer_id)?;
+        for cadstar_layer_id in &self.a.assignments.layerdefs.layer_stack {
+            let cur_layer = self.layer(cadstar_layer_id)?;
             let layer_name = cur_layer.name.to_lowercase();
             let mut kicad_layer_id = UNDEFINED_LAYER;
             let selection = match cur_layer.type_ {
@@ -443,7 +447,7 @@ impl CadstarPcbArchiveLoader {
         let mut input_layers = Vec::new();
         let mut cadstar_layer_name_map: BTreeMap<String, String> = BTreeMap::new();
         for (layer_id, kicad_layer) in &self.layermap {
-            let Some(cur_layer) = self.a.assignments.layerdefs.layers.get(layer_id) else { continue };
+            let Some(cur_layer) = self.layers.get(layer_id) else { continue };
             if matches!(cur_layer.type_, LayerType::NonElec | LayerType::Doc) {
                 input_layers.push(InputLayerDesc {
                     name: cur_layer.name.clone(),
@@ -541,8 +545,8 @@ impl CadstarPcbArchiveLoader {
         }
     }
 
-    pub(super) fn get_copper_code(&self, id: &str) -> CopperCode {
-        self.a.assignments.codedefs.copper_codes.get(id).cloned().unwrap_or_default()
+    pub(super) fn get_copper_width(&self, id: &str) -> i32 {
+        self.get_kicad_length(self.a.assignments.codedefs.copper_codes.get(id).map_or(0, |code| code.copper_width))
     }
 
     pub(super) fn get_text_code(&self, id: &str) -> TextCode {
@@ -570,21 +574,20 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn get_layer_type(&self, id: &str) -> LayerType {
-        self.a.assignments.layerdefs.layers.get(id).map_or(LayerType::Undefined, |l| l.type_)
+        self.layers.get(id).map_or(LayerType::Undefined, |l| l.type_)
     }
 
-    pub(super) fn get_part(&self, id: &str) -> Part {
-        self.a.parts.part_definitions.get(id).cloned().unwrap_or_default()
+    pub(super) fn get_part(&self, id: &str) -> Option<&'a Part> {
+        self.a.parts.part_definitions.get(id)
     }
 
-    pub(super) fn get_hatch_code(&self, id: &str) -> HatchCode {
-        self.a.assignments.codedefs.base.hatch_codes.get(id).cloned().unwrap_or_default()
+    fn get_hatches(&self, id: &str) -> &'a [Hatch] {
+        self.a.assignments.codedefs.base.hatch_codes.get(id).map_or(&[], |code| &code.hatches)
     }
 
     pub(super) fn get_hatch_code_angle(&mut self, id: &str) -> EdaAngle {
         self.check_and_log_hatch_code(id);
-        let hcode = self.get_hatch_code(id);
-        match hcode.hatches.first() {
+        match self.get_hatches(id).first() {
             None => EdaAngle(0.0),
             Some(hatch) => self.get_angle(hatch.orient_angle),
         }
@@ -592,8 +595,7 @@ impl CadstarPcbArchiveLoader {
 
     pub(super) fn get_kicad_hatch_code_thickness(&mut self, id: &str) -> i32 {
         self.check_and_log_hatch_code(id);
-        let hcode = self.get_hatch_code(id);
-        match hcode.hatches.first() {
+        match self.get_hatches(id).first() {
             None => (mm_to_iu(0.25) * 4).max(mm_to_iu(1.0)),
             Some(hatch) => self.get_kicad_length(hatch.line_width),
         }
@@ -601,8 +603,7 @@ impl CadstarPcbArchiveLoader {
 
     pub(super) fn get_kicad_hatch_code_gap(&mut self, id: &str) -> i32 {
         self.check_and_log_hatch_code(id);
-        let hcode = self.get_hatch_code(id);
-        match hcode.hatches.first() {
+        match self.get_hatches(id).first() {
             None => (mm_to_iu(0.25) * 6).max(mm_to_iu(1.5)),
             Some(hatch) => self.get_kicad_length(hatch.step),
         }
@@ -612,37 +613,37 @@ impl CadstarPcbArchiveLoader {
         if self.hatchcodes_tested.contains(id) {
             return;
         }
-        let hcode = self.get_hatch_code(id);
-        if hcode.hatches.len() != 2 {
-            self.warning(format!(
-                "The CADSTAR Hatching code '{}' has {} hatches defined. KiCad only supports 2 hatches (crosshatching) 90 degrees apart. The imported hatching is crosshatched.",
-                hcode.name,
-                hcode.hatches.len()
-            ));
-        } else {
-            let (h0, h1) = (&hcode.hatches[0], &hcode.hatches[1]);
+        let name = self.a.assignments.codedefs.base.hatch_codes.get(id).map_or("", |code| &code.name);
+        let hatches = self.get_hatches(id);
+        if let [h0, h1] = hatches {
             if h0.line_width != h1.line_width {
                 self.warning(format!(
                     "The CADSTAR Hatching code '{}' has different line widths for each hatch. KiCad only supports one width for the hatching. The imported hatching uses the width defined in the first hatch definition, i.e. {:.2} mm.",
-                    hcode.name,
+                    name,
                     f64::from(self.get_kicad_length(h0.line_width)) / 1e6
                 ));
             }
             if h0.step != h1.step {
                 self.warning(format!(
                     "The CADSTAR Hatching code '{}' has different step sizes for each hatch. KiCad only supports one step size for the hatching. The imported hatching uses the step size defined in the first hatching definition, i.e. {:.2} mm.",
-                    hcode.name,
+                    name,
                     f64::from(self.get_kicad_length(h0.step)) / 1e6
                 ));
             }
             if (h0.orient_angle - h1.orient_angle).abs() != 90000 {
                 self.warning(format!(
                     "The hatches in CADSTAR Hatching code '{}' have an angle  difference of {:.1} degrees. KiCad only supports hatching 90 degrees apart.  The imported hatching has two hatches 90 degrees apart, oriented {:.1} degrees from horizontal.",
-                    hcode.name,
+                    name,
                     self.get_angle((h0.orient_angle - h1.orient_angle).abs()).0,
                     self.get_angle(h0.orient_angle).0
                 ));
             }
+        } else {
+            self.warning(format!(
+                "The CADSTAR Hatching code '{}' has {} hatches defined. KiCad only supports 2 hatches (crosshatching) 90 degrees apart. The imported hatching is crosshatched.",
+                name,
+                hatches.len()
+            ));
         }
         self.hatchcodes_tested.insert(id.to_string());
     }

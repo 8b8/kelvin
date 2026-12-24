@@ -559,7 +559,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
     }
 
     fn is_reference_column(&self, column: usize) -> bool {
-        self.column_is(column, &FieldId::Reference.canonical_name())
+        self.column_is(column, FieldId::Reference.canonical_name())
     }
 
     fn sorted_unique_references(&self, group: &Row) -> Vec<&Reference<'a>> {
@@ -640,7 +640,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
     }
 
     fn group_match(&self, lhs: usize, rhs: usize) -> bool {
-        let Some(reference_column) = self.get_field_name_col(&FieldId::Reference.canonical_name()) else { return false };
+        let Some(reference_column) = self.get_field_name_col(FieldId::Reference.canonical_name()) else { return false };
         let mut match_found = false;
         if self.columns[reference_column].group {
             if self.references[lhs].reference != self.references[rhs].reference {
@@ -779,7 +779,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
         self.set_fields_order(&order);
         let sort_column = self
             .get_field_name_col(&preset.sort_field)
-            .or_else(|| self.get_field_name_col(&FieldId::Reference.canonical_name()))
+            .or_else(|| self.get_field_name_col(FieldId::Reference.canonical_name()))
             .expect("the reference column exists");
         self.sort_column = sort_column;
         self.sort_ascending = preset.sort_asc;

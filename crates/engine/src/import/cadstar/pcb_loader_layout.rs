@@ -60,7 +60,7 @@ fn set_filled_polys_list(zone: &mut Zone, layer: PcbLayerId, fill: &ShapePolySet
     zone.fills.insert(layer, ZoneFill { outlines, islands: BTreeSet::new() });
 }
 
-impl CadstarPcbArchiveLoader {
+impl CadstarPcbArchiveLoader<'_> {
     pub(super) fn load_groups(&mut self) -> Result<()> {
         for cs_group in self.a.layout.groups.values() {
             let group = Group { name: cs_group.name.clone(), uuid: Kiid::random(), locked: cs_group.fixed, lib_id: None, members: Vec::new() };
@@ -98,7 +98,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_boards(&mut self) {
-        for board in self.a.layout.boards.values().cloned().collect::<Vec<_>>() {
+        for board in self.a.layout.boards.values() {
             let board_group = self.create_unique_group_id("Board");
             let thickness = self.get_line_thickness(&board.line_code_id);
             let shapes = self.draw_cadstar_shape(&board.shape, EDGE_CUTS, thickness, &Transform::NONE);
@@ -112,7 +112,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_figures(&mut self) {
-        for fig in self.a.layout.figures.values().cloned().collect::<Vec<_>>() {
+        for fig in self.a.layout.figures.values() {
             for layer in self.get_kicad_layer_set(&fig.layer_id).seq() {
                 let thickness = self.get_line_thickness(&fig.line_code_id);
                 let shapes = self.draw_cadstar_shape(&fig.shape, layer, thickness, &Transform::NONE);
@@ -122,13 +122,13 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_texts(&mut self) {
-        for txt in self.a.layout.texts.values().cloned().collect::<Vec<_>>() {
-            self.draw_cadstar_text(&txt, "", "", &Transform::NONE);
+        for txt in self.a.layout.texts.values() {
+            self.draw_cadstar_text(txt, "", "", &Transform::NONE);
         }
     }
 
     pub(super) fn load_dimensions(&mut self) {
-        for cs_dim in self.a.layout.dimensions.values().cloned().collect::<Vec<_>>() {
+        for cs_dim in self.a.layout.dimensions.values() {
             match cs_dim.type_ {
                 DimensionType::LinearDim => match cs_dim.subtype {
                     DimensionSubtype::Angled | DimensionSubtype::Direct | DimensionSubtype::Orthogonal => {
@@ -152,7 +152,7 @@ impl CadstarPcbArchiveLoader {
                             DimensionKind::Aligned { height: 0, extension_height: 0 }
                         };
                         let mut dimension = KicadDimension::new(kind);
-                        self.apply_dimension_settings(&cs_dim, &mut dimension);
+                        self.apply_dimension_settings(cs_dim, &mut dimension);
                         let overshoot = self.get_kicad_length(cs_dim.extension_line_params.overshoot);
                         let crossbar_start = self.get_kicad_point(cs_dim.line.start.v2());
                         let crossbar_end = self.get_kicad_point(cs_dim.line.end.v2());
@@ -186,7 +186,7 @@ impl CadstarPcbArchiveLoader {
                 DimensionType::LeaderDim => {
                     if cs_dim.line.style == LineStyleDim::Internal {
                         let mut dimension = KicadDimension::new(DimensionKind::Aligned { height: 0, extension_height: 0 });
-                        self.apply_dimension_settings(&cs_dim, &mut dimension);
+                        self.apply_dimension_settings(cs_dim, &mut dimension);
                         dimension.start = self.get_kicad_point(cs_dim.line.start.v2());
                         dimension.end = self.get_kicad_point(cs_dim.line.end.v2());
                         dimension.extension_offset = 0;
@@ -198,7 +198,7 @@ impl CadstarPcbArchiveLoader {
                         self.board.drawings.push(Drawing::Dimension(Box::new(dimension)));
                     } else {
                         let mut leader_dim = KicadDimension::new(DimensionKind::Leader { text_border: 0 });
-                        self.apply_dimension_settings(&cs_dim, &mut leader_dim);
+                        self.apply_dimension_settings(cs_dim, &mut leader_dim);
                         leader_dim.start = self.get_kicad_point(cs_dim.line.end.v2());
                         let ang_rad = self.get_angle_degrees(cs_dim.line.leader_angle).to_radians();
                         let (start, end) = (cs_dim.line.start, cs_dim.line.end);
@@ -214,7 +214,7 @@ impl CadstarPcbArchiveLoader {
                         let txt_point = V2::new((f64::from(end_point.x) + cs_dim.line.leader_line_extension_length as f64 * orient_x) as i32, end_point.y);
                         leader_dim.end = self.get_kicad_point(end_point);
                         leader_dim.text.base.pos = self.get_kicad_point(txt_point);
-                        leader_dim.override_text = Some(parse_text_fields(&cs_dim.text.text, &mut self.a.context));
+                        leader_dim.override_text = Some(parse_text_fields(&cs_dim.text.text, &mut self.context));
                         leader_dim.prefix = String::new();
                         leader_dim.suffix = String::new();
                         leader_dim.units_format = DIM_UNITS_FORMAT_NO_SUFFIX;
@@ -250,13 +250,13 @@ impl CadstarPcbArchiveLoader {
         let joined: String = text.iter().collect();
         if let Some(byte_pos) = joined.find("<@DISTANCE") {
             let startpos = joined[..byte_pos].chars().count();
-            prefix = parse_text_fields(&text[..startpos].iter().collect::<String>(), &mut self.a.context);
+            prefix = parse_text_fields(&text[..startpos].iter().collect::<String>(), &mut self.context);
             let remaining: String = text[startpos..].iter().collect();
             let after = match remaining.find("@>") {
                 Some(endpos) => remaining[endpos + 2..].to_string(),
                 None => remaining.chars().skip(1).collect(),
             };
-            suffix = parse_text_fields(&after, &mut self.a.context);
+            suffix = parse_text_fields(&after, &mut self.context);
         }
         if let Some(rest) = suffix.strip_prefix("mm") {
             dim.units_format = DIM_UNITS_FORMAT_BARE_SUFFIX;
@@ -286,7 +286,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_areas(&mut self) {
-        for area in self.a.layout.areas.values().cloned().collect::<Vec<_>>() {
+        for area in self.a.layout.areas.values() {
             if area.no_vias || area.no_tracks || area.keepout || area.routing {
                 let mut zone = self.get_zone_from_cadstar_shape(&area.shape, 0);
                 if self.is_layer_set(&area.layer_id) {
@@ -318,13 +318,12 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_documentation_symbols(&mut self) -> Result<()> {
-        for doc_sym_instance in self.a.layout.documentation_symbols.values().cloned().collect::<Vec<_>>() {
+        for doc_sym_instance in self.a.layout.documentation_symbols.values() {
             let doc_sym_definition = self
                 .a
                 .library
                 .component_definitions
                 .get(&doc_sym_instance.symdef_id)
-                .cloned()
                 .ok_or_else(|| IoError::new(format!("Unable to find documentation symbol in the library (Symdef ID: '{}')", doc_sym_instance.symdef_id)))?;
             let origin = self.get_kicad_point(doc_sym_definition.base.origin.v2());
             let t = Transform {
@@ -354,7 +353,7 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_templates(&mut self) {
-        for cs_template in self.a.layout.templates.values().cloned().collect::<Vec<_>>() {
+        for cs_template in self.a.layout.templates.values() {
             let mut zone = self.get_zone_from_cadstar_shape(&cs_template.shape, 0);
             zone.name = cs_template.name.clone();
             zone.set_layer_set(Lset::of(&[self.get_kicad_layer(&cs_template.layer_id)]));
@@ -389,7 +388,7 @@ impl CadstarPcbArchiveLoader {
             }
             zone.min_island_area = min_island_area;
             zone.clearance = self.get_kicad_length(pouring.additional_isolation) + self.min_clearance;
-            let min_thickness = self.get_kicad_length(self.get_copper_code(&pouring.copper_code_id).copper_width);
+            let min_thickness = self.get_copper_width(&pouring.copper_code_id);
             zone.min_thickness = min_thickness;
             if pouring.fill_type == CopperFillType::Hatched {
                 zone.fill_mode = ZoneFillMode::HatchPattern;
@@ -402,7 +401,7 @@ impl CadstarPcbArchiveLoader {
             if pouring.thermal_relief_on_pads != pouring.thermal_relief_on_vias || pouring.thermal_relief_pads_angle != pouring.thermal_relief_vias_angle {
                 self.warning(format!("The CADSTAR template '{name}' has different settings for thermal relief in pads and vias. KiCad only supports one single setting for both. The setting for pads has been applied."));
             }
-            let mut spoke_width = self.get_kicad_length(self.get_copper_code(&pouring.relief_copper_code_id).copper_width);
+            let mut spoke_width = self.get_copper_width(&pouring.relief_copper_code_id);
             let relief_width = self.get_kicad_length(pouring.clearance_width);
             if pouring.thermal_relief_on_pads && relief_width > 0 {
                 if spoke_width < min_thickness {
@@ -423,14 +422,14 @@ impl CadstarPcbArchiveLoader {
             self.zones_map.entry(cs_template.id.clone()).or_insert(self.board.zones.len() - 1);
         }
         for layer in self.power_plane_layers.clone() {
-            let power_plane_layer_name = self.a.assignments.layerdefs.layers[&layer].name.clone();
-            let netid = self.a.layout.nets.values().find(|net| net.base.name == power_plane_layer_name).map(|net| net.base.id.clone());
+            let power_plane_layer_name = self.layers[&layer].name.clone();
+            let netid = self.a.layout.nets.values().find(|net| net.base.name == power_plane_layer_name).map(|net| &net.base.id);
             match netid {
                 None => self.error(format!(
                     "The CADSTAR layer '{power_plane_layer_name}' is defined as a power plane layer. However no net with such name exists. The layer has been loaded but no copper zone was created."
                 )),
                 Some(netid) => {
-                    for board in self.a.layout.boards.values().cloned().collect::<Vec<_>>() {
+                    for board in self.a.layout.boards.values() {
                         let mut zone = self.get_zone_from_cadstar_shape(&board.shape, DEFAULT_EDGE_WIDTH);
                         zone.name = power_plane_layer_name.clone();
                         zone.set_layer_set(Lset::of(&[self.get_kicad_layer(&layer)]));
@@ -438,7 +437,7 @@ impl CadstarPcbArchiveLoader {
                         zone.pad_connection = ZoneConnection::Full;
                         zone.min_island_area = -1;
                         zone.priority = 0;
-                        zone.net = self.get_kicad_net(&netid);
+                        zone.net = self.get_kicad_net(netid);
                         self.board.zones.push(zone.into());
                     }
                 }
@@ -447,9 +446,9 @@ impl CadstarPcbArchiveLoader {
     }
 
     pub(super) fn load_coppers(&mut self) {
-        for cs_copper in self.a.layout.coppers.values().cloned().collect::<Vec<_>>() {
+        for cs_copper in self.a.layout.coppers.values() {
             let layer = self.get_kicad_layer(&cs_copper.layer_id);
-            let copper_width = self.get_kicad_length(self.get_copper_code(&cs_copper.copper_code_id).copper_width);
+            let copper_width = self.get_copper_width(&cs_copper.copper_code_id);
             if !cs_copper.poured_template_id.is_empty() {
                 let Some(&zone_index) = self.zones_map.get(&cs_copper.poured_template_id) else { continue };
                 let mut fill = ShapePolySet::new();

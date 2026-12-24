@@ -61,9 +61,9 @@ pub struct ProjectData {
 pub fn entry_error(name: &str, error: IoError) -> IoError {
     let name = if cfg!(windows) { name.replace('/', "\\") } else { name.to_string() };
     if error.message().starts_with("[json.exception") {
-        IoError::new(format!("JSON error reading '{name}': {}", error))
+        IoError::new(format!("JSON error reading '{name}': {error}"))
     } else {
-        IoError::new(format!("Error reading '{name}': {}", error))
+        IoError::new(format!("Error reading '{name}': {error}"))
     }
 }
 

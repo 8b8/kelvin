@@ -39,11 +39,11 @@ pub fn load_board(path: &Path, wx_log: &mut WxLog) -> std::result::Result<Board,
 
 pub fn load_board_mapped(path: &Path, wx_log: &mut WxLog, layer_mapping: &mut LayerMapping) -> std::result::Result<Board, IoError> {
     let bytes = std::fs::read(path).map_err(|e| IoError::new(format!("Failed to open file '{}': {e}", path.display())))?;
-    let archive = CadstarPcbArchive::parse(&bytes, false)?;
-    let mut loader = CadstarPcbArchiveLoader::new(archive, std::mem::take(layer_mapping), true);
+    let mut archive = CadstarPcbArchive::parse(&bytes, false)?;
+    let mut loader = CadstarPcbArchiveLoader::new(&mut archive, std::mem::take(layer_mapping), true);
     let loaded = loader.load();
     *layer_mapping = std::mem::take(&mut loader.layer_mapping);
-    wx_log_lines(&loader.a.context.log, wx_log);
+    wx_log_lines(&loader.context.log, wx_log);
     loaded?;
     let mut board = std::mem::take(&mut loader.board);
     board.legacy.loaded_net_settings = Some(loader.net_settings.loaded());
@@ -54,10 +54,10 @@ pub fn load_board_mapped(path: &Path, wx_log: &mut WxLog, layer_mapping: &mut La
 
 pub fn load_library(path: &Path, wx_log: &mut WxLog) -> Result<Vec<Footprint>> {
     let bytes = std::fs::read(path).map_err(|e| IoError::new(format!("Failed to open file '{}': {e}", path.display())))?;
-    let archive = CadstarPcbArchive::parse(&bytes, true)?;
-    let mut loader = CadstarPcbArchiveLoader::new(archive, LayerMapping::default(), false);
+    let mut archive = CadstarPcbArchive::parse(&bytes, true)?;
+    let mut loader = CadstarPcbArchiveLoader::new(&mut archive, LayerMapping::default(), false);
     let loaded = loader.load_library();
-    wx_log_lines(&loader.a.context.log, wx_log);
+    wx_log_lines(&loader.context.log, wx_log);
     let mut footprints = loaded?;
     footprints.sort_by(|a, b| a.fpid.item.cmp(&b.fpid.item));
     footprints.dedup_by(|a, b| a.fpid.item == b.fpid.item);

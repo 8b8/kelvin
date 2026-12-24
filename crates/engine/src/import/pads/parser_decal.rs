@@ -225,7 +225,7 @@ impl Parser {
 
                 if item_type.starts_with("COP") {
                     let remaining = iss2.rest();
-                    let mut rem_ss = Iss::new(&remaining);
+                    let mut rem_ss = Iss::new(remaining);
                     let mut pinnum_val = -1;
                     rem_ss.i32(&mut pinnum_val);
                     if !rem_ss.fail() {

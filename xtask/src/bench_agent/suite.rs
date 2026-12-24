@@ -480,7 +480,7 @@ pub(crate) fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<
     } else {
         log.lock().expect("log mutex").push("design folders kept: runs remain after the cap stop, so a resume can still run their change jobs".to_string());
     }
-    let all_setup = !records.is_empty() && records.iter().all(|record| stats::setup_error(record));
+    let all_setup = !records.is_empty() && records.iter().all(stats::setup_error);
     let (regressed, regression) = regression_report(plan, &records)?;
     let mut lines = log.lock().expect("log mutex").clone();
     if stopped.load(Ordering::Relaxed) && remaining > 0 {

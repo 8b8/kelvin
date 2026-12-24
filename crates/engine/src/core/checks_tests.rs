@@ -134,7 +134,7 @@ fn reporter_cancels_and_filters_after_the_run() {
     assert_eq!((found, cancelled.message()), (0, "Gathering copper items...".to_string()));
 
     let reporter = ProgressReporter::new(crate::pcb::drc::run::phase_count());
-    let markers = DrcInput::new(&engine).unwrap().run(options, Some(&reporter), |context, checker, violations, parity| DrcMarkers::new(context, checker, violations, parity)).unwrap();
+    let markers = DrcInput::new(&engine).unwrap().run(options, Some(&reporter), DrcMarkers::new).unwrap();
     assert_eq!(reporter.message(), "Checking text mirroring...");
     let erc = run_erc(&erc_input(&engine).unwrap(), None, false, |netlist, settings, markers| ErcMarkers::new(netlist, settings, markers, Units::Mm)).unwrap();
     for names in [vec!["error"], vec!["warning"], vec!["error", "warning"], vec!["warning", "exclusion"], vec!["error", "warning", "exclusion"]] {

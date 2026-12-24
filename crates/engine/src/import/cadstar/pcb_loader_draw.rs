@@ -162,7 +162,7 @@ pub(super) fn apply_alignment(text: &mut EdaText, alignment: Alignment) {
     text.h_align = h;
 }
 
-impl CadstarPcbArchiveLoader {
+impl CadstarPcbArchiveLoader<'_> {
     fn request_font(&mut self, name: &str, bold: bool, italic: bool) {
         if name.is_empty() || name.starts_with(crate::font::KICAD_FONT_NAME) {
             return;

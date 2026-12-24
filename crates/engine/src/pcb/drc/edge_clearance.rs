@@ -136,7 +136,7 @@ impl EdgeTree {
         bbox.inflate_by(clearance);
         self.entries.push((edge, shape));
         let index = (self.entries.len() - 1) as u32;
-        self.trees.entry(layer).or_insert_with(RTree::new).insert([bbox.x(), bbox.y()], [bbox.right(), bbox.bottom()], index);
+        self.trees.entry(layer).or_default().insert([bbox.x(), bbox.y()], [bbox.right(), bbox.bottom()], index);
     }
 
     fn reaches(&self, bbox: &Box2I, layer: PcbLayerId, clearance: i32) -> bool {

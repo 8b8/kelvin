@@ -598,8 +598,8 @@ fn write_scoreboard(out: &Path, rows: &[Row], splits: &[Value], evidence: &[Stri
     let mut table = Vec::new();
     for row in rows {
         let figures = figures(row);
-        let cell = |value: Option<f64>| value.map_or("".to_string(), |value| format!("{value:.1}"));
-        let bar = row.bar.map_or("".to_string(), |bar| format!("{bar}"));
+        let cell = |value: Option<f64>| value.map_or(String::new(), |value| format!("{value:.1}"));
+        let bar = row.bar.map_or(String::new(), |bar| format!("{bar}"));
         md.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} | {} | {} | {bar} | {} | {} |\n",
             row.measurement,

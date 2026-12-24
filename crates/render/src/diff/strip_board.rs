@@ -44,7 +44,7 @@ fn bounds(board: &Board) -> Option<(V2, V2)> {
         .into_iter()
         .flatten()
         .map(|point| (point, point))
-        .reduce(|a, b| union(a, b))
+        .reduce(union)
 }
 
 fn union((a, b): (V2, V2), (c, d): (V2, V2)) -> (V2, V2) {

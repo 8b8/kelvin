@@ -576,7 +576,7 @@ impl SchIoGeda {
             if file_path.is_file() {
                 let mut sub = self.sub_importer(&file_path, false, true);
                 if let Err(error) = sub.load_schematic_file(&file_path) {
-                    self.reports.push(format!("Failed to load page '{full_name}': {}", error));
+                    self.reports.push(format!("Failed to load page '{full_name}': {error}"));
                 }
                 self.reports.append(&mut sub.reports);
                 let node = sub.into_node(file_path.clone());

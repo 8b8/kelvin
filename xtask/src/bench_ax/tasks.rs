@@ -262,7 +262,7 @@ fn only_footprint_lines_differ(before: &str, after: &str, footprint: &str, refer
     let (before, after): (Vec<&str>, Vec<&str>) = (before.split('\n').collect(), after.split('\n').collect());
     let top_level = |line: &&str| line.starts_with("\t(") || line.starts_with(')');
     let block_of = |index: usize| {
-        let start = after[..=index].iter().rposition(|line| top_level(line)).unwrap_or(0);
+        let start = after[..=index].iter().rposition(&top_level).unwrap_or(0);
         let end = after[index + 1..].iter().position(top_level).map_or(after.len(), |offset| index + 1 + offset);
         &after[start..end]
     };

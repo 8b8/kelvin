@@ -762,7 +762,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             View::Gerber => col().grow(1.0).min_h(96.0).min_w(0.0).child(gerbview::panel(s, content_h)),
             View::Board3d => {
                 if s.viewer3d.panel_shown() {
-                    viewer3d::appearance::view(s, content_h).map_or_else(|| col(), |appearance| col().grow(1.0).min_h(96.0).min_w(0.0).child(appearance))
+                    viewer3d::appearance::view(s, content_h).map_or_else(col, |appearance| col().grow(1.0).min_h(96.0).min_w(0.0).child(appearance))
                 } else {
                     col().child(header_row(s, "Appearance", Action::V3dShowLayersManager))
                 }

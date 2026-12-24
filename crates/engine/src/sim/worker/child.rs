@@ -62,7 +62,7 @@ fn answer(request: &Request, run: Run) -> (Tag, Vec<u8>) {
     let body = value.to_string().into_bytes();
     if body.len() > REPLY_LIMIT {
         let why = format!("The result is {} MB and the most is {} MB. Ask for fewer signals, a shorter time or a larger step.", body.len() >> 20, REPLY_LIMIT >> 20);
-        return (Tag::Broken, String::from(why).into_bytes());
+        return (Tag::Broken, why.into_bytes());
     }
     (tag, body)
 }

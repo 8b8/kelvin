@@ -151,7 +151,7 @@ impl ApiPlugin {
         self.name = string_at(json, "name").map_err(missing)?;
         self.description = string_at(json, "description").map_err(missing)?;
         let runtime = at(json, "runtime").map_err(missing)?;
-        match at(runtime, "type").and_then(|kind| string_of(kind)) {
+        match at(runtime, "type").and_then(string_of) {
             Ok(kind) => {
                 self.runtime = match kind.to_ascii_lowercase().as_str() {
                     "python" => PluginRuntimeType::Python,
