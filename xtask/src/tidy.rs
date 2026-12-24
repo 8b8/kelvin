@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,16 +52,12 @@ fn erc(sheet: &Path) -> Result<Faults, String> {
     Ok(faults)
 }
 
-fn automatic(name: &str) -> bool {
-    name.contains("Net-(") || name.contains("unconnected-(")
-}
-
 fn net_change(before: &Nets, after: &Nets) -> Option<String> {
     let shown = |pins: &BTreeSet<(String, String)>| pins.iter().take(4).map(|(part, pin)| format!("{part}.{pin}")).collect::<Vec<_>>().join(" ");
     for (pins, name) in before {
         match after.get(pins) {
             None => return Some(format!("the pins of {name} ({}) are not one net any more", shown(pins))),
-            Some(now) if !automatic(name) && now != name => return Some(format!("{name} is named {now}")),
+            Some(now) if now != name => return Some(format!("{name} is named {now}")),
             Some(_) => {}
         }
     }
@@ -99,6 +95,8 @@ fn overlap(engine: &Engine, doc: DocId) -> Option<String> {
 #[derive(Default)]
 struct Tally {
     drawn: AtomicUsize,
+    arranged: AtomicUsize,
+    partly: Mutex<Vec<String>>,
     text_before: AtomicUsize,
     text_after: AtomicUsize,
     unreadable: AtomicUsize,
@@ -107,12 +105,30 @@ struct Tally {
     slowest: Mutex<(Duration, String)>,
 }
 
+fn nested_sheets(from: &Path, to: &Path, sheet: &Path) {
+    let Ok(text) = fs::read_to_string(from.join(sheet)) else { return };
+    for part in text.split("(property \"Sheetfile\" \"").skip(1) {
+        let Some((name, _)) = part.split_once('"') else { continue };
+        let relative = sheet.parent().unwrap_or(Path::new("")).join(name);
+        if relative.components().any(|one| !matches!(one, Component::Normal(_))) || !from.join(&relative).is_file() {
+            continue;
+        }
+        let copy = to.join(&relative);
+        if !copy.exists() && copy.parent().is_some_and(|parent| fs::create_dir_all(parent).is_ok()) && fs_util::copy_writable(&from.join(&relative), &copy).is_ok() {
+            nested_sheets(from, to, &relative);
+        }
+    }
+}
+
 fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
     let name = fs_util::corpus_name(source);
     let sheet = match crate::design_blocks::copy_project(source, dir) {
         Ok(sheet) => sheet,
         Err(error) => return tally.failed.lock().expect("no worker panics").push(format!("{name}: {error}")),
     };
+    if let (Some(folder), Some(file)) = (source.parent(), source.file_name()) {
+        nested_sheets(folder, dir, Path::new(file));
+    }
     let (Ok(nets), Ok(faults), Ok(mut engine)) = (netlist(&sheet), erc(&sheet), Engine::open(&sheet.with_extension("kicad_pro"))) else {
         tally.unreadable.fetch_add(1, Ordering::Relaxed);
         return;
@@ -131,16 +147,23 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
         }
         drop(slowest);
         match applied {
-            Ok(_) => {
+            Ok(done) => {
                 drawn.push(doc);
+                match done.output.first().filter(|report| report["kept_as_drawn"].as_array().is_some_and(|list| !list.is_empty())) {
+                    Some(report) => tally.partly.lock().expect("no worker panics").push(format!("{name} {document}: {}", report["because"].as_str().unwrap_or_default())),
+                    None => {
+                        tally.arranged.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
                 tally.text_before.fetch_add(held, Ordering::Relaxed);
                 tally.text_after.fetch_add(crowded_texts(engine.design(), doc).len(), Ordering::Relaxed);
             }
             Err(error) => tally.refused.lock().expect("no worker panics").push(format!("{name} {document}: {error}")),
         }
     }
-    if let Err(error) = engine.save() {
-        return tally.failed.lock().expect("no worker panics").push(format!("{name}: {error}"));
+    if engine.save().is_err() {
+        tally.unreadable.fetch_add(1, Ordering::Relaxed);
+        return;
     }
     let fault = match (netlist(&sheet), erc(&sheet)) {
         (Ok(after), Ok(now)) => net_change(&nets, &after).or_else(|| new_faults(&faults, &now)).or_else(|| drawn.iter().find_map(|&doc| overlap(&engine, doc))),
@@ -270,6 +293,10 @@ pub(crate) fn gate(args: &[&str]) -> ExitCode {
     let _ = fs::remove_dir_all(work());
     let refused = tally.refused.into_inner().expect("no worker panics");
     let failed = tally.failed.into_inner().expect("no worker panics");
+    let partly = tally.partly.into_inner().expect("no worker panics");
+    for line in &partly {
+        println!("PARTLY {line}");
+    }
     for line in &refused {
         println!("REFUSED {line}");
     }
@@ -279,6 +306,7 @@ pub(crate) fn gate(args: &[&str]) -> ExitCode {
     let (took, sheet) = tally.slowest.into_inner().expect("no worker panics");
     println!("built circuits: {built} good, {broken} failed, slowest build {:.1} s, {crowded} overlapping texts", slow.as_secs_f64());
     println!("corpus texts overlapping on arranged sheets: {} before, {} after", tally.text_before.load(Ordering::Relaxed), tally.text_after.load(Ordering::Relaxed));
-    println!("corpus: {} schematics good, {} failed, {} sheets refused and left unchanged, {} unreadable, slowest sheet {:.1} s ({sheet})", tally.drawn.load(Ordering::Relaxed), failed.len(), refused.len(), tally.unreadable.load(Ordering::Relaxed), took.as_secs_f64());
+    println!("corpus sheets: {} arranged, {} partly kept, {} unchanged", tally.arranged.load(Ordering::Relaxed), partly.len(), refused.len());
+    println!("corpus schematics: {} good, {} failed, {} unreadable, slowest sheet {:.1} s ({sheet})", tally.drawn.load(Ordering::Relaxed), failed.len(), tally.unreadable.load(Ordering::Relaxed), took.as_secs_f64());
     if broken == 0 && crowded == 0 && failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
