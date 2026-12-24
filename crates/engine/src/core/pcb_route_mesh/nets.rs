@@ -185,7 +185,7 @@ impl Path {
     }
 
     pub(super) fn vias<'p>(&'p self, lattice: &'p Lattice) -> impl Iterator<Item = (i32, i32)> + 'p {
-        self.nodes.windows(2).filter(|pair| pair[0].abs_diff(pair[1]) as usize % lattice.flat == 0).map(|pair| {
+        self.nodes.windows(2).filter(|pair| lattice.stacked(pair[0], pair[1])).map(|pair| {
             let (_, x, y) = lattice.split(pair[0]);
             (x, y)
         })
@@ -195,7 +195,7 @@ impl Path {
         self.vias(lattice).zip(self.small.iter().copied())
     }
 
-    fn reached(&self, lattice: &Lattice, mut visit: impl FnMut(u32)) {
+    pub(super) fn reached(&self, lattice: &Lattice, mut visit: impl FnMut(u32)) {
         self.nodes.iter().copied().for_each(&mut visit);
         for (x, y) in self.vias(lattice) {
             (0..lattice.layers.len()).for_each(|layer| visit(lattice.node(layer, x, y)));

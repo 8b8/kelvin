@@ -20,6 +20,7 @@ use super::pcb_route_limits::{apply_to_board, written};
 use super::pcb_route_spec::Spec;
 use super::pcb_route_verify::{PLACEMENT, SIZES, violations};
 
+mod distance;
 mod ground;
 mod halo;
 mod heap;
@@ -44,8 +45,10 @@ fn knob(name: &str, or: u32) -> u32 {
 }
 
 const CELLS: i32 = 4;
+const FEW_CELLS: i32 = 2;
+const MOST_NODES: i64 = 10_000_000;
 const FINEST: i32 = 25_000;
-const COARSEST: i32 = 125_000;
+const COARSEST: i32 = 200_000;
 const VIA_LENGTH: i32 = 1_500_000;
 const PLANE_COST: u32 = 6 * search::STEP;
 const CHECKS: usize = 10;
@@ -228,8 +231,10 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
         members[index].push(net);
         style_of.insert(net, index);
     }
-    let k: i32 = std::env::var("CELLS").ok().and_then(|k| k.parse().ok()).unwrap_or(CELLS);
-    let pitch = (styles.iter().zip(&members).filter(|(_, nets)| 20 * nets.len() >= starts.len()).map(|(style, _)| style.unit()).min().unwrap_or(COARSEST) / k).clamp(FINEST, COARSEST);
+    let unit = styles.iter().zip(&members).filter(|(_, nets)| 20 * nets.len() >= starts.len()).map(|(style, _)| style.unit()).min().unwrap_or(COARSEST);
+    let pitch_at = |cells: i32| (unit / cells.max((unit + COARSEST - 1) / COARSEST)).max(FINEST);
+    let nodes = |pitch: i32| area.width() / i64::from(pitch) * (area.height() / i64::from(pitch)) * layers.len() as i64;
+    let pitch = Some(pitch_at(knob("CELLS", CELLS as u32) as i32)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
     let lattice = Lattice::over(&area, pitch, lattice::phase(base, pitch), layers);
     eprintln!("MESH pitch {pitch} lattice {}x{}x{} styles {} nets {}", lattice.nx, lattice.ny, lattice.layers.len(), styles.len(), starts.len());
     for style in &styles {

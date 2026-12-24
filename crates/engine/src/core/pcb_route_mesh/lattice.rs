@@ -74,6 +74,10 @@ impl Lattice {
         (layer * self.flat + self.spot(x, y)) as u32
     }
 
+    pub(super) fn stacked(&self, a: u32, b: u32) -> bool {
+        (a.abs_diff(b) as usize).is_multiple_of(self.flat)
+    }
+
     pub(super) fn row(&self, y: i32, first: i32, last: i32) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
         let side = SIDE as i32;
         (first / side..=last / side).map(move |tile| {
