@@ -245,6 +245,9 @@ fn entries(expr: &ExprBoard, target: &Target, layer: PcbLayerId) -> Vec<Entry> {
     let board = expr.board;
     let mut out = Vec::new();
     let mut push = |item: ItemId, tag: Tag| {
+        if matches!(tag, Tag::Item(_)) && !item.is_on_layer(board, layer) {
+            return;
+        }
         let shape = expr.effective_shape(item, match tag {
             Tag::Courtyard(fp) if board.footprints[fp as usize].layer.is_back() => B_CRTYD,
             Tag::Courtyard(_) => F_CRTYD,
@@ -821,6 +824,28 @@ mod tests {
         let gap = engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), None).unwrap();
         assert_eq!((gap.gap_mm * 1000.0).round() as i64, (expected * 1000.0).round() as i64, "{gap:?} brute {expected}");
         assert!(gap.a.id.is_some() && gap.b.id.is_some(), "{gap:?}");
+    }
+
+    #[test]
+    fn nets_are_measured_only_where_both_have_copper_on_the_same_layer() {
+        let on_the_back = |mut track: BoardTrack| {
+            if let BoardTrack::Track(segment) = &mut track {
+                segment.layer = crate::pcb::layer::B_CU;
+            }
+            track
+        };
+        let mut board = Board::default();
+        *board.tracks = vec![
+            track(1, [10.0, 20.0], [20.0, 20.0], 0.25, 1),
+            on_the_back(track(1, [15.0, 5.0], [15.0, 20.0], 0.25, 2)),
+            track(2, [10.0, 10.0], [20.0, 10.0], 0.25, 3),
+            on_the_back(track(2, [10.0, 40.0], [20.0, 40.0], 0.25, 4)),
+        ];
+        let (engine, _dir) = opened("measure-layers", board);
+        let between = |layer| engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), layer).unwrap();
+        let gap = between(None);
+        assert_eq!((gap.gap_mm, gap.layer.as_deref()), (9.75, Some("F.Cu")), "a back track that crosses a front track is no overlap: {gap:?}");
+        assert_eq!(between(Some("B.Cu")).gap_mm, 19.75);
     }
 
     #[test]
