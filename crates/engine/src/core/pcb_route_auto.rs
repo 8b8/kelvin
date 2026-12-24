@@ -867,7 +867,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         if job.stopped_because().is_none() {
             job.set_phase(Phase::Finishing);
         }
-        loop {
+        while !from_mesh {
             let checked = settle(plan, base_board, inputs, &mut log, &mut failed, job);
             if checked.unjoined == 0 && checked.dangling_removed == 0 {
                 break;
@@ -876,7 +876,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             pairs.clear();
             read_back.unjoined += checked.unjoined;
             read_back.dangling_removed += checked.dangling_removed;
-            while !from_mesh && job.stop() == Stop::Run {
+            while job.stop() == Stop::Run {
                 let mut found = breaches(plan, base_board, inputs, &log, &mut fills, job);
                 if found.is_empty() || job.stop() != Stop::Run {
                     break;

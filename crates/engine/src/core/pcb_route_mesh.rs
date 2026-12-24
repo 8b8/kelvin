@@ -77,7 +77,7 @@ fn retie(mesh: &mut Mesh<'_>, board: &Board, base_tracks: usize) {
     }
 }
 
-const POURED: [DrcCode; 3] = [DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
+const POURED: [DrcCode; 4] = [DrcCode::DanglingTrack, DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
 
 type Issue = (DrcCode, Vec<Kiid>, Option<PcbLayerId>);
 
@@ -236,12 +236,10 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
         if stopped() || best.as_ref().is_some_and(|&(_, at, _)| check > at + PATIENCE) {
             break;
         }
+        let first = lay::lay(&mesh, base);
+        let misplaced = judge.placed(&mut mesh, &first);
+        mesh.remove(&misplaced);
         let laid = lay::lay(&mesh, base);
-        let bad = judge.placed(&mut mesh, &laid);
-        mesh.remove(&bad);
-        if !bad.is_empty() {
-            continue;
-        }
         let Some(board) = judge.pour(&laid) else { break };
         let (bad, unjoined) = judge.poured(&mut mesh, &laid, &board);
         retie(&mut mesh, &board, base.tracks.len());
@@ -250,7 +248,7 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
         for edge in ConnectivityData::build(&mut board.clone()).unconnected_edges() { eprintln!("MESH  edge {} {:?} {:?} {:?} {:?}", base.nets[edge.net as usize], edge.source, edge.source_pos, edge.target, edge.target_pos); }
         eprintln!("MESH poured: {open} open, {} bad, unjoined {unjoined} at {:.1} s", bad.len(), clock.elapsed().as_secs_f64());
         mesh.remove(&bad);
-        let faults = bad.len() + usize::from(unjoined);
+        let faults = misplaced.len() + bad.len() + usize::from(unjoined);
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
             best = Some((open + faults, check, mesh.nets.clone()));
         }
