@@ -60,6 +60,9 @@ fn main() {
     if let Some((_, words)) = words.split_first().filter(|(first, _)| *first == kelvin_ax::sim_worker::SIM_WORKER) {
         leave(kelvin_ax::sim_worker::sim_worker(words));
     }
+    if let Some((_, words)) = words.split_first().filter(|(first, _)| *first == kelvin_ax::opencode::RUN) {
+        leave(kelvin_ax::opencode::run(words));
+    }
     #[cfg(feature = "mem-probe")]
     kelvin_engine::kprobe::start();
     kelvin_ax::this_program_is_kelvin();
