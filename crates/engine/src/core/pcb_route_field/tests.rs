@@ -182,14 +182,14 @@ fn probe_tile(tool: &mut RouterTool, store: &mut TileStore, reuse: bool, net: i3
     let job = Job::default();
     let no_via = |_: V2| false;
     let at_end = |_: V2| false;
-    let request = Request { retry_max: None, keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own, area: None, allows: None, bias: None, guard: None };
+    let request = Request { retry_max: None, keepouts:None, experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own, area: None, allows: None, bias: None, guard: None, scope: super::Scope::Wide };
     let radius = match probe {
         FieldProbe::Track { width, .. } => width / 2,
         FieldProbe::Via { diameter, .. } => diameter / 2,
     };
     let window = Window { min_x: 0, max_x: TILE - 1, min_y: 0, max_y: TILE - 1 };
     let clearance = tool.max_clearance().max(tool.hole_to_hole_min());
-    let mut field = Field { clearance, tool, request: &request, pitch: PITCH, tiles: Vec::new(), track_grid: Grid::new(window, 2), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed: &[], store, reuse, work: Work::default() };
+    let mut field = Field { clearance, tool, request: &request, pitch: PITCH, tiles: Vec::new(), track_grid: Grid::new(window, 2), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed: &[], store, reuse, reads: Vec::new(), asked: Vec::new(), work: Work::default() };
     let cells = field.board_tile(probe, 0, 0, radius);
     (cells, field.work.tile_hits)
 }

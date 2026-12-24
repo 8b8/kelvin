@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::geom::V2;
 use crate::geom::rtree::RTree;
@@ -143,7 +144,7 @@ impl PlaneMap {
         planes.iter().map(|key| self.copper[key].covers(at)).find(|&net| net > 0).unwrap_or(-1)
     }
 
-    pub(in crate::core) fn penalty(&self, plan: &Plan, net: i32, relaxed: bool, avoid: Option<(PcbLayerId, i32)>) -> Option<Penalty<'_>> {
+    pub(in crate::core) fn penalty<'p>(self: &'p Arc<Self>, plan: &Plan, net: i32, relaxed: bool, avoid: Option<(PcbLayerId, i32)>) -> Option<Penalty<'p>> {
         if !plan.plane_cost || self.adjacent.is_empty() && avoid.is_none() {
             return None;
         }
@@ -161,12 +162,16 @@ impl PlaneMap {
 }
 
 pub(in crate::core) struct Penalty<'a> {
-    map: &'a PlaneMap,
+    map: &'a Arc<PlaneMap>,
     cost: Option<u32>,
     avoid: Option<(PcbLayerId, i32)>,
 }
 
 impl Penalty<'_> {
+    pub(in crate::core) fn identity(&self) -> (Arc<PlaneMap>, Option<u32>, Option<(PcbLayerId, i32)>) {
+        (self.map.clone(), self.cost, self.avoid)
+    }
+
     pub(in crate::core) fn crosses(&self, changes: &[crate::router::pns_kicad_iface::BoardChange], net: i32) -> bool {
         if self.cost.is_some() && self.avoid.is_none() {
             return false;
