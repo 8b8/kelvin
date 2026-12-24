@@ -1318,7 +1318,7 @@
       layers: (options) => call("export_layers", typeof options?.layers === "string" ? { ...options, layers: [options.layers] } : (options ?? {})),
     }),
     fab: Object.assign((options) => call("export_fab", { house: "kicad", ...(options ?? {}) }), Object.freeze({
-      check: (options) => call("fab_check", options ?? {}),
+      check: (options) => call("fab_check", typeof options === "string" ? { folder: options } : options ?? {}),
       read: (options) => call("fab_read", typeof options === "string" ? { folder: options } : options ?? {}),
     })),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),

@@ -188,7 +188,7 @@ fn sibling_names(engine: &Engine, folder: &str, staging: &str) -> Result<(String
 
 pub(super) fn resolve_package(engine: &Engine, op: &str, name: String) -> Result<(String, PathBuf), Failure> {
     let folder = outputs::inside(engine, op, &name)?;
-    let read_error = |error: std::io::Error| Failure::new("cannot list package", op, error.to_string(), "pass a readable folder in the project");
+    let read_error = |error: std::io::Error| Failure::new("cannot list package", op, format!("{name}: {error}"), "name the folder that holds the gerbers; kelvin.files() lists the project, and kelvin.export.fab({folder:\"fab\"}) writes a new package");
     let mut choices = Vec::new();
     for entry in std::fs::read_dir(&folder).map_err(read_error)? {
         let entry = entry.map_err(read_error)?;
