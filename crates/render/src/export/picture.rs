@@ -225,7 +225,7 @@ impl Composition {
             Self::Macro => 39.0,
             Self::Diagonal => 49.0,
             Self::Rim => (elevation - 8.0).max(25.0),
-            Self::Hero => 51.0,
+            Self::Hero => 46.0,
             Self::Editorial => 90.0,
             Self::Product => elevation + 4.0,
         };
@@ -255,11 +255,11 @@ impl Composition {
             score / total.max(1.0)
         };
         if close {
-            let offset: f32 = if self == Self::Macro { 34.0 } else { -41.0 };
+            let offset: f32 = match self { Self::Macro => 34.0, Self::Hero => -35.0, _ => -41.0 };
             for part in parts.iter().filter(|p| (!auto_hero || p.score > 0.0) && selected.is_none_or(|i| i == p.index)).take(12) {
                 let size = 2.0 * part.half[0].hypot(part.half[1]);
                 let height = if self == Self::Hero {
-                    (size * 1.62 / aspect.min(1.0)).max(5.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill)
+                    (size * 3.02 / aspect).max(5.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill)
                 } else { field.max(size * 1.17 / aspect.min(1.0)).min(field * 1.6) };
                 let crop = [height * aspect * 0.5, height * 0.5];
                 let distance = height / (2.0 * tangent);
@@ -287,7 +287,8 @@ impl Composition {
                     let cuts = margin.iter().filter(|gap| **gap < 0.0).count();
                     if self != Self::Hero && (cuts > 2 || sliver) { continue; }
                     let penalty = if cuts > 2 || sliver { 1.2 } else { 0.0 };
-                    let score = part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 3.6 + penalty + if delta > 90.0 { 0.65 } else { 0.0 });
+                    let diagonal = if self == Self::Hero && delta.abs() > 25.0 { 1.35 } else { 1.0 };
+                    let score = diagonal * part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 3.6 + penalty + if delta > 90.0 { 0.65 } else { 0.0 });
                     if score > best {
                         (turn, subject, best, chosen) = (angle, part.top, score, height);
                     }
@@ -344,7 +345,11 @@ impl Composition {
             if close && best.is_finite() {
                 let depth = chosen / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
-                camera.camera_pos_t1 = [0.0, 0.0, -depth];
+                camera.camera_pos_t1 = if self == Self::Hero {
+                    let (s, c) = turn.to_radians().sin_cos();
+                    let side = (c * (subject[0] * sign - centre[0]) - s * (subject[1] - centre[1])).signum();
+                    [0.06 * chosen * aspect * side, -0.035 * chosen, -depth]
+                } else { [0.0, 0.0, -depth] };
                 camera.zoom_t1 = depth / -camera.camera_pos_init[2];
                 camera.interpolate(1.0);
             } else {

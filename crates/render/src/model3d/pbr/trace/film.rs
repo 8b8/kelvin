@@ -58,7 +58,8 @@ fn filter(image: &[Pixel], width: usize, step: usize, dst: &mut [[f32; 4]]) {
     });
 }
 
-pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8, hero: bool) -> Vec<u8> {
+pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8, subject: Option<[f32; 2]>) -> Vec<u8> {
+    let hero = subject.is_some();
     image.par_iter_mut().for_each(|p| {
         let alpha = p.light[3] / samples as f32;
         let coverage = p.light[3].max(1.0);
@@ -98,9 +99,11 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         let ground = usize::from(p.normal[3] < 0.0);
         let y = luminance(p.light);
         if ground == 0 {
-            let x = (i % width).abs_diff(width / 2);
-            let row = (i / width).abs_diff(height / 2);
-            if hero && x < height / 9 && row < height / 10 { lid.push(y); }
+            if let Some([cx, cy]) = subject {
+                let x = (i % width).abs_diff(cx as usize);
+                let row = (i / width).abs_diff(cy as usize);
+                if x < width / 19 && row < width / 25 { lid.push(y); }
+            }
             shadows.push(y);
             highlights.push(p.light[0].max(p.light[1]).max(p.light[2]));
         }

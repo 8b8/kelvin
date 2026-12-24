@@ -177,7 +177,9 @@ impl Photographer {
         let p = camera.projection_matrix;
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
-        let aperture = if close {
+        let aperture = if shot == Some(Composition::Hero) {
+            (f.plane[2] * 4.2).min(focus * 0.019)
+        } else if close {
             (f.plane[2] * 3.2).min(focus * 0.016)
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
@@ -395,6 +397,10 @@ impl Photographer {
                 done += 1;
             }
         }
-        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8, self.frame.base[3] != 0.0))
+        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8, (self.frame.base[3] != 0.0).then(|| {
+            let [x, y, z] = view.camera.camera_pos;
+            let [u, v, _, _] = self.frame.lens;
+            [(0.5 - 0.5 * x / (z * u)) * width as f32, (0.5 + 0.5 * y / (z * v)) * height as f32]
+        })))
     }
 }
