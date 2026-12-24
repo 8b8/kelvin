@@ -423,6 +423,7 @@ fn remove_active(s: &mut State) {
     crate::project_manager::close_current(s);
     s.workspace.ensure_first();
     if s.workspace.tabs.len() == 1 {
+        s.agents_forget_project();
         s.switch_project(None);
         s.palette.swap_fields(&mut Default::default(), &[Class::Tab]);
         s.palette.menu = None;
