@@ -1,7 +1,8 @@
 use crate::geom::V2;
 
 use super::super::maze::Patience;
-use super::super::part_dragger::PartDragger;
+use super::super::bundle_dragger::BundleDragger;
+use super::super::part_dragger::{Blocked, PartDragger};
 use super::super::ribbon::RibbonPlacer;
 use super::super::pns_itemset::ItemSet;
 use super::super::pns_line::Line;
@@ -75,6 +76,26 @@ impl<'r> Router<'r> {
         started
     }
 
+    pub fn start_dragging_bundle(&mut self, p: V2, items: &ItemSet) -> bool {
+        self.leader_segments.clear();
+        self.failure_reason.clear();
+        if let Some(resolver) = self.iface.get_rule_resolver() {
+            resolver.clear_caches();
+        }
+        let Some(dragger) = BundleDragger::new(&mut self.world, p, items) else { return false };
+        self.dragger = Some(DragAlgo::Bundle(dragger));
+        self.state = RouterState::DragSegment;
+        true
+    }
+
+    pub fn drag_blocked(&self) -> Option<Blocked> {
+        match &self.dragger {
+            Some(DragAlgo::Part(dragger)) if !dragger.is_unfinished() => dragger.blocked(),
+            Some(DragAlgo::Bundle(dragger)) if dragger.is_blocked() => Some(Blocked::NoRoom),
+            _ => None,
+        }
+    }
+
     pub fn settle(&mut self, patience: &Patience) {
         if let Some(Placer::Ribbon(ribbon)) = &mut self.placer {
             if ribbon.is_unfinished() {
@@ -85,14 +106,19 @@ impl<'r> Router<'r> {
             }
             return;
         }
-        let Some(DragAlgo::Part(dragger)) = &mut self.dragger else { return };
-        if !dragger.is_unfinished() {
-            return;
-        }
+        let dragger = self.dragger.as_mut();
+        let Some(dragger) = dragger.filter(|dragger| dragger.is_unfinished()) else { return };
         dragger.settle(&mut algo_ctx!(self), patience);
         let (node, dragged) = (dragger.current_node(), dragger.traces());
         self.iface.erase_view();
         self.update_view(node, &dragged, true);
+    }
+
+    pub fn is_unfinished(&self) -> bool {
+        match &self.placer {
+            Some(Placer::Ribbon(ribbon)) => ribbon.is_unfinished(),
+            _ => self.dragger.as_ref().is_some_and(DragAlgo::is_unfinished),
+        }
     }
 
     pub fn part_dragger_mut(&mut self) -> Option<&mut PartDragger> {

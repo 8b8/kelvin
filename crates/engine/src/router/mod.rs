@@ -1,4 +1,5 @@
 pub mod part_dragger;
+mod bundle_dragger;
 mod ghost;
 mod maze;
 pub mod ribbon;
@@ -49,6 +50,7 @@ pub mod pns_via;
 mod pns_via_group;
 pub mod pns_walkaround;
 pub mod pcb_tuning_pattern;
+mod room;
 pub mod router_tool;
 pub mod time_limit;
 

@@ -396,7 +396,7 @@ impl RouterTool {
         })
     }
 
-    pub fn start_drag(&mut self, at: V2, items: &[Kiid], free_angle: bool, warp_cursor: bool) -> Result<(), RouteFailure> {
+    pub fn start_drag(&mut self, at: V2, items: &[Kiid], free_angle: bool, warp_cursor: bool, together: bool) -> Result<(), RouteFailure> {
         self.with(|iface, router, state| {
             let board = iface.board();
             let Some(first) = items.first() else {
@@ -466,7 +466,7 @@ impl RouterTool {
                 let dragged = bodies.len();
                 router.start_dragging_parts(start, PartDragger::new(super::pns_node::World::ROOT, bodies, dragged))
             } else {
-                router.start_dragging_set(start, to_drag, mode)
+                together && router.start_dragging_bundle(start, &to_drag) || router.start_dragging_set(start, to_drag, mode)
             };
             state.moved_parts = tidy.then(Vec::new);
             if !started {

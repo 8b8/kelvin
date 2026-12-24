@@ -13,9 +13,9 @@ use super::pns_node::{NodeId, World};
 use super::pns_router::commit_routing;
 use super::pns_routing_settings::PnsMode;
 use super::pns_sizes_settings::SizesSettings;
-use super::pns_shove::{Shove, ShoveStatus, SHP_SHOVE};
 use super::pns_via::{Via, ViaType};
 use super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
+use super::room::{drop_branch, shoved_aside};
 
 mod bank;
 mod frame;
@@ -28,7 +28,8 @@ mod thread;
 mod ways;
 
 use bank::{exits, via_bank, Exit, Spacing, ViaSpacing};
-use frame::{Frame, Heading};
+use frame::Frame;
+pub(super) use frame::Heading;
 use knot::Knot;
 use loom::Loom;
 use ways::{ways, Bends};
@@ -537,20 +538,8 @@ impl RibbonPlacer {
 
     fn shoved(&self, ctx: &mut AlgoCtx<'_, '_>, plan: Plan) -> Option<Shown> {
         let heads = self.clear(ctx.world, self.stop().node, &plan, SOLID_T)?;
-        let top = ctx.world.branch(self.stop().node);
-        let mut shove = Shove::new(top);
-        for head in &heads {
-            shove.add_heads_line(ctx.world, head, SHP_SHOVE);
-        }
-        let ran = shove.run(ctx) == ShoveStatus::Ok;
-        let node = shove.current_node();
-        let kept = |index: usize| !shove.heads_modified(index as i32) || shove.get_modified_head(index).line.cpoints() == heads[index].line.cpoints();
-        if ran && (0..heads.len()).all(kept) && heads.iter().all(|head| ctx.world.check_colliding(node, ItemRef::from(head), ANY_T).is_none()) {
-            return Some(Shown::new(plan, Some(top), node, heads));
-        }
-        ctx.world.kill_children(top);
-        ctx.world.delete_node(top);
-        None
+        let room = shoved_aside(ctx, self.stop().node, &heads)?;
+        Some(Shown::new(plan, Some(room.top), room.node, heads))
     }
 
     fn loosen(&mut self) {
@@ -561,8 +550,7 @@ impl RibbonPlacer {
 
     fn drop_shown(&mut self, world: &mut World<'_>) {
         if let Some(top) = self.shown.take().and_then(|shown| shown.top) {
-            world.kill_children(top);
-            world.delete_node(top);
+            drop_branch(world, top);
         }
     }
 
@@ -632,8 +620,7 @@ impl RibbonPlacer {
                 let farther = |before: &Shown| before.aim == Aim::Cursor && aim == Aim::Cursor && short(shown.end.origin) > short(before.end.origin).max(FAR);
                 if self.shown.as_ref().is_some_and(farther) {
                     if let Some(top) = shown.top.take() {
-                        ctx.world.kill_children(top);
-                        ctx.world.delete_node(top);
+                        drop_branch(ctx.world, top);
                     }
                     self.blocked = Some(RibbonBlocked::NoRoom);
                     return true;

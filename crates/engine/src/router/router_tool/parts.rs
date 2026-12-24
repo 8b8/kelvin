@@ -12,7 +12,6 @@ use super::super::part_dragger::{Blocked, PartBody};
 use super::super::pns_item::ItemId;
 use super::super::pns_kicad_iface::KicadIface;
 use super::super::pns_node::World;
-use super::super::pns_placement_algo::Placer;
 use super::RouterTool;
 
 pub(super) fn copper_of(footprint: &Footprint) -> impl Iterator<Item = Kiid> + '_ {
@@ -66,7 +65,7 @@ impl RouterTool {
     }
 
     pub fn drag_blocked_by(&mut self) -> Option<Blocked> {
-        self.with(|_, router, _| router.part_dragger_mut().filter(|dragger| !dragger.is_unfinished()).and_then(|dragger| dragger.blocked()))
+        self.with(|_, router, _| router.drag_blocked())
     }
 
     pub fn could_push_part(&mut self) -> bool {
@@ -78,10 +77,7 @@ impl RouterTool {
     }
 
     pub fn is_unfinished(&mut self) -> bool {
-        self.with(|_, router, _| match router.placer() {
-            Some(Placer::Ribbon(ribbon)) => ribbon.is_unfinished(),
-            _ => router.part_dragger_mut().is_some_and(|dragger| dragger.is_unfinished()),
-        })
+        self.with(|_, router, _| router.is_unfinished())
     }
 
     pub fn settle(&mut self) {

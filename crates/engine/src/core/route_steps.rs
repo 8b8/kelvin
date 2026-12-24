@@ -392,7 +392,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
             ArgDef::new("layer", ArgKind::Text, "The active copper layer, such as F.Cu.").default("\"F.Cu\""),
             ArgDef::new("free_angle", ArgKind::Bool, "Drag a joint with no limit on the angle of the tracks it joins.").default("false"),
             ArgDef::new("warp_cursor", ArgKind::Bool, "Start the drag of a single footprint at its anchor, as the setting Move Warps Cursor does.").default("false"),
-            ArgDef::new("pair", ArgKind::Bool, "When the one item is a track or via of a differential pair, drag the track or via of the other net beside it too, so that the gap stays.").default("false"),
+            ArgDef::new("pair", ArgKind::Bool, "Drag as one bundle: a track or via of a differential pair takes the other net beside it along, and parallel tracks of one layer keep their spacing.").default("false"),
             ArgDef::new("mode", ArgKind::Text, "The router mode.").default("\"walkaround\"").values(&["walkaround", "shove", "mark_obstacles"]),
         ],
         kicad_actions: &["pcbnew.InteractiveRouter.InlineDrag", "pcbnew.InteractiveRouter.Drag45Degree", "pcbnew.InteractiveRouter.DragFreeAngle"],
@@ -802,7 +802,7 @@ fn drag(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<Stri
     }
     tool.set_mode(mode(args.text("mode")));
     tool.set_active_layer(layer);
-    tool.start_drag(at, &items, args.bool("free_angle"), args.bool("warp_cursor")).map(|()| None).map_err(refusal)
+    tool.start_drag(at, &items, args.bool("free_angle"), args.bool("warp_cursor"), args.bool("pair")).map(|()| None).map_err(refusal)
 }
 
 fn break_track(tool: &mut RouterTool, _: &Board, args: &Args) -> Result<Option<String>, CommandError> {

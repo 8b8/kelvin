@@ -286,9 +286,11 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
 
 fn pair(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
     let board = engine.design().pcb();
-    let paired = |net: i32| board.net_name(net).ends_with(['P', 'N', '+', '-']);
-    let mut tracks: Vec<_> = board.tracks.iter().filter_map(|track| if let BoardTrack::Track(track) = track { Some(track) } else { None }).filter(|track| paired(track.net)).collect();
-    tracks.sort_by_key(|track| (std::cmp::Reverse((track.end - track.start).squared_euclidean_norm()), track.uuid));
+    let names: BTreeSet<&str> = board.nets.iter().map(String::as_str).collect();
+    let paired = |net: i32| [("P", "N"), ("+", "-")].iter().any(|(one, other)| board.net_name(net).strip_suffix(one).is_some_and(|stem| names.contains(format!("{stem}{other}").as_str())));
+    let ordinary = 3e6..12e6;
+    let mut tracks: Vec<_> = board.tracks.iter().filter_map(|track| if let BoardTrack::Track(track) = track { Some(track) } else { None }).filter(|track| paired(track.net) && ordinary.contains(&(track.end - track.start).euclidean_norm().into())).collect();
+    tracks.sort_by_key(|track| track.uuid);
     let mut seen = BTreeSet::new();
     let tracks: Vec<_> = tracks.into_iter().filter(|track| seen.insert(track.net)).take(options.paths).map(|track| (track.uuid, track.start + (track.end - track.start) / 2.0, track.layer)).collect();
     for (uuid, middle, layer) in tracks {
@@ -300,8 +302,14 @@ fn pair(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
         for step in 0..60 {
             let far = options.radius * (f64::from(step) / 30.0 * std::f64::consts::PI).sin();
             replay.step(engine, "route.move", json!({ "at": at(middle + V2::new((far * 0.6) as i32, far as i32)) }), || format!("{uuid} step {step}"));
-            if step == 15 {
-                draw(engine, board_layer.0, &format!("pair-{}", &uuid.to_string()[..8]), options, &[middle]);
+            if step % 5 == 4 && engine.route_unfinished() {
+                let started = Instant::now();
+                let settled = engine.route_step("route.settle", &json!({}));
+                replay.ghosts.push(started.elapsed().as_secs_f64() * 1000.0);
+                replay.shown += usize::from(settled.is_ok_and(|step| step.note.is_none()));
+            }
+            if [9, 14].contains(&step) {
+                draw(engine, board_layer.0, &format!("pair-{}-{step:02}", &uuid.to_string()[..8]), options, &[middle]);
             }
         }
         if options.save.is_some() {

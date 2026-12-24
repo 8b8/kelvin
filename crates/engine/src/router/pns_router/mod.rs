@@ -685,7 +685,7 @@ impl<'r> Router<'r> {
     fn update_view(&mut self, node: NodeId, current: &ItemSet, dragging: bool) {
         let mut removed = Vec::new();
 
-        let checked = matches!(self.dragger, Some(DragAlgo::Part(_))) || matches!(self.placer, Some(Placer::Ribbon(_)));
+        let checked = matches!(self.dragger, Some(DragAlgo::Part(_) | DragAlgo::Bundle(_))) || matches!(self.placer, Some(Placer::Ribbon(_)));
         if !checked && (self.mode == RouterMode::RouteSingle || self.mode == RouterMode::RouteDiffPair) {
             self.mark_violations(node, current, &mut removed);
         }
