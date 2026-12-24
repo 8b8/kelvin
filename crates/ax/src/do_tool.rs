@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use kelvin_engine::ax::toon;
 use serde_json::{Map, Value, json};
 
-use crate::ax::{Format, Out, Syntax};
+use crate::ax::{AHEAD, Format, Out, Syntax};
 use crate::do_keys::{Keys, take_kept};
 
 mod brief;
@@ -120,34 +120,47 @@ fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
     })
 }
 
-fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool, every: bool) -> Result<Value, String> {
+fn check_args(erc: bool, every: bool) -> Value {
     let mut args = json!({ "erc": erc, "per_rule": if every { EVERY_LISTED } else { LISTED }, "identities": true });
-    if saved {
-        args["saved"] = json!(true);
-    }
     if every {
         args["every"] = json!(true);
     }
+    args
+}
+
+fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool, every: bool) -> Result<Value, String> {
+    let mut args = check_args(erc, every);
+    if saved {
+        args["saved"] = json!(true);
+    }
     inner(state, "check", with_json(args)).and_then(as_json)
+}
+
+fn check_ahead<S>(state: &mut S, inner: Inner<S>, wanted: Vec<Value>) -> bool {
+    inner(state, "check", with_json(json!({ "ahead": wanted }))).is_ok_and(|answer| answer.text == AHEAD)
 }
 
 fn capped(report: &Value) -> bool {
     report["rules"].as_array().into_iter().flatten().any(|group| group["capped"] == true)
 }
 
-fn checked_pair<S>(state: &mut S, inner: Inner<S>, erc: bool) -> Result<(Value, Result<Value, String>), String> {
+fn checked_pair<S>(state: &mut S, inner: Inner<S>, erc: bool, mut ahead: bool) -> Result<(Value, Result<Value, String>), String> {
     let mut every = false;
     loop {
-        let before = check(state, inner, erc, true, every)?;
-        if let Some(why) = before["unread"].as_str() {
-            return Err(format!("the saved files could not be read: {why}"));
+        let early = ahead.then(|| check(state, inner, erc, false, every));
+        let outgrown = !erc && !every && early.as_ref().is_some_and(|after| after.as_ref().is_ok_and(capped));
+        if !outgrown {
+            let before = check(state, inner, erc, true, every)?;
+            if let Some(why) = before["unread"].as_str() {
+                return Err(format!("the saved files could not be read: {why}"));
+            }
+            let after = early.unwrap_or_else(|| check(state, inner, erc, false, every));
+            if erc || every || !(capped(&before) || after.as_ref().is_ok_and(capped)) {
+                return Ok((before, after));
+            }
         }
-        let after = check(state, inner, erc, false, every);
-        if !erc && !every && (capped(&before) || after.as_ref().is_ok_and(capped)) {
-            every = true;
-            continue;
-        }
-        return Ok((before, after));
+        every = true;
+        ahead = check_ahead(state, inner, vec![check_args(erc, every)]);
     }
 }
 
@@ -399,12 +412,13 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
             holds.entry(Held::NotChecked).or_default().push(why.lines().next().unwrap_or_default().to_owned());
         }
         Some(Ok(facts)) if applied || !facts.unsaved.is_empty() => {
-            for (name, erc, present, asked) in [("drc", false, facts.board, Verify::Drc), ("erc", true, facts.schematic, Verify::Erc)] {
-                let gated = save && present;
-                if !gated && (!(verify == asked || (verify == Verify::All && present)) || erc && verify == Verify::All && only_the_board_is_unsaved(&facts.unsaved)) {
-                    continue;
-                }
-                let verdict = match checked_pair(state, inner, erc) {
+            let wanted: Vec<_> = [("drc", false, facts.board, Verify::Drc), ("erc", true, facts.schematic, Verify::Erc)]
+                .into_iter()
+                .filter(|&(_, erc, present, asked)| save && present || (verify == asked || (verify == Verify::All && present)) && !(erc && verify == Verify::All && only_the_board_is_unsaved(&facts.unsaved)))
+                .collect();
+            let ahead = check_ahead(state, inner, wanted.iter().map(|&(_, erc, ..)| check_args(erc, false)).collect());
+            for (name, erc, ..) in wanted {
+                let verdict = match checked_pair(state, inner, erc, ahead) {
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
                         let mut verdict = delta(&before, &after);
@@ -468,6 +482,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                 };
                 verified.insert(name.to_owned(), verdict);
             }
+            check_ahead(state, inner, Vec::new());
         }
         Some(Ok(_)) => clean = true,
         None => {}

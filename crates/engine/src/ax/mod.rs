@@ -70,6 +70,7 @@ struct Slots {
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
+    ahead: Mutex<Vec<check::Ahead>>,
     saved: Mutex<Option<Arc<saved::Kept>>>,
 }
 

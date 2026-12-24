@@ -102,6 +102,8 @@ mod system {
     pub(super) fn start(program: &Path, library: &Path, folder: &Path, environment: Vec<(String, OsString)>, memory: u64) -> io::Result<(Process, Pipes)> {
         let mut command = Command::new(program);
         command.arg(crate::sim::worker::ARGUMENT).arg(library).arg(memory.to_string()).current_dir(folder).env_clear().envs(environment);
+        // Forced by mimalloc: the 1 GiB it reserves at its start counts against RLIMIT_DATA.
+        command.env("MIMALLOC_ARENA_RESERVE", "0");
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
         let (Some(to), Some(from)) = (child.stdin.take(), child.stdout.take()) else { return Err(io::ErrorKind::BrokenPipe.into()) };
         let id = child.id();
@@ -179,6 +181,7 @@ mod system {
             checked(unsafe { libc::setrlimit(what, &libc::rlimit { rlim_cur: most, rlim_max: most }) })?;
         }
         unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
+        unsafe { std::env::remove_var("MIMALLOC_ARENA_RESERVE") };
         end_with_the_editor()?;
         Ok(unsafe { (File::from_raw_fd(from), File::from_raw_fd(to)) })
     }

@@ -13,7 +13,7 @@ use crate::pcb::drc::incremental::{Outside, hash_bytes, hash_file};
 use crate::project::user_settings_dir;
 
 use super::Slots;
-use super::check::{CheckArgs, CheckCoverage, Checked, Report, library_line_at};
+use super::check::{CheckArgs, CheckCoverage, CheckJob, Checked, Report, library_line_at};
 
 pub(super) struct SavedFiles {
     open: Option<(PathBuf, PathBuf)>,
@@ -59,28 +59,58 @@ impl SavedCheck {
     }
 
     pub(super) fn report(self) -> Report {
-        let started = Instant::now();
-        let SavedCheck { files, live, args, slots } = self;
-        let held = slots.saved.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let reused = held.filter(|kept| files.key(&args, &kept.inputs) == Some(kept.key));
-        let (mut report, rules) = match reused {
-            Some(kept) => (Report { took_ms: Some(started.elapsed().as_millis() as u64), ..kept.report.clone() }, Some(kept.rules.clone())),
-            None => {
-                let (report, rules, kept) = files.read(&args);
-                if let Some(kept) = kept {
-                    *slots.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(kept));
-                }
-                (report, rules)
-            }
-        };
-        report.coverage = report.coverage.map(|coverage| CheckCoverage { input: "saved", ..coverage });
-        if let Some(rules) = rules {
-            (report.rules_changed, report.rule_diff) = live.rules.changed_from(&rules, &live.libraries);
-        }
-        report.revision = live.revision;
-        report.project = live.design;
-        report
+        reports(vec![self]).pop().expect("one check has one report")
     }
+}
+
+struct Begun {
+    engine: Arc<Engine>,
+    files: Vec<PathBuf>,
+    held: u64,
+}
+
+type Read = (Report, Option<RuleState>, Option<Kept>);
+
+pub(super) fn reports(checks: Vec<SavedCheck>) -> Vec<Report> {
+    let started = Instant::now();
+    let mut opened: Vec<(PathBuf, Arc<Engine>)> = Vec::new();
+    let mut begun: Vec<Result<(CheckJob, Begun), Read>> = Vec::new();
+    let befores: Vec<u64> = checks.iter().map(|check| stamp(&check.files.files)).collect();
+    for check in &checks {
+        let held = check.slots.saved.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        begun.push(match held.filter(|kept| check.files.key(&check.args, &kept.inputs) == Some(kept.key)) {
+            Some(kept) => Err((Report { took_ms: Some(started.elapsed().as_millis() as u64), ..kept.report.clone() }, Some(kept.rules.clone()), None)),
+            None => check.files.begin(&check.args, &mut opened),
+        });
+    }
+    let alone = begun.len() == 1;
+    let ran: Vec<Result<(Begun, Report), Read>> = std::thread::scope(|scope| {
+        let joined = |thread: std::thread::ScopedJoinHandle<'_, Report>| thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        let running: Vec<_> = begun.into_iter().map(|begun| begun.map(|(job, read)| (if alone { Err(job.run_aside()) } else { Ok(scope.spawn(move || job.run_aside())) }, read))).collect();
+        running.into_iter().map(|running| running.map(|(run, read)| (read, run.map_or_else(|report| report, joined)))).collect()
+    });
+    checks
+        .into_iter()
+        .zip(befores)
+        .zip(ran)
+        .map(|((check, before), ran)| {
+            let SavedCheck { files, live, args, slots } = check;
+            let (mut report, rules, kept) = match ran {
+                Ok((read, report)) => files.end(&args, read, report, before),
+                Err(read) => read,
+            };
+            if let Some(kept) = kept {
+                *slots.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(kept));
+            }
+            report.coverage = report.coverage.map(|coverage| CheckCoverage { input: "saved", ..coverage });
+            if let Some(rules) = rules {
+                (report.rules_changed, report.rule_diff) = live.rules.changed_from(&rules, &live.libraries);
+            }
+            report.revision = live.revision;
+            report.project = live.design;
+            report
+        })
+        .collect()
 }
 
 pub(super) fn identity(engine: &Engine) -> Option<String> {
@@ -123,40 +153,52 @@ impl SavedFiles {
         Some(hasher.finalize())
     }
 
-    fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>, Option<Kept>) {
+    fn begin(&self, args: &CheckArgs, opened: &mut Vec<(PathBuf, Arc<Engine>)>) -> Result<(CheckJob, Begun), Read> {
         let erc = args.erc;
         let checked = if erc { Checked::Erc } else { Checked::Drc };
-        let unread = |why: String| (Report { unread: Some(why), ..Report::of_nothing(checked) }, None, None);
+        let unread = |why: String| unread(checked, why);
         let Some((path, expected)) = &self.open else {
-            return match self.project.as_ref().filter(|project| project.is_file() && !self.never_written) {
+            return Err(match self.project.as_ref().filter(|project| project.is_file() && !self.never_written) {
                 Some(project) => unread(format!("{} is there and the file to check beside it is not, so its rules cannot be compared", project.display())),
                 None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None, None),
-            };
+            });
         };
-        let before = stamp(&self.files);
-        let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|mut engine| {
-            if self.default_project {
-                engine.start_board_project();
+        let shared = opened.iter().find(|(from, engine)| from == path && !self.default_project && checked_file(engine, erc).as_ref() == Some(expected)).map(|(_, engine)| engine.clone());
+        let engine = match shared {
+            Some(engine) => engine,
+            None => {
+                let mut engine = Engine::open(path).map_err(|error| unread(error.to_string()))?;
+                if self.default_project {
+                    engine.start_board_project();
+                }
+                if checked_file(&engine, erc).as_ref() != Some(expected) {
+                    return Err(unread(format!("{} does not open {}", path.display(), expected.display())));
+                }
+                let engine = Arc::new(engine);
+                opened.push((path.clone(), engine.clone()));
+                engine
             }
-            if checked_file(&engine, erc).as_ref() != Some(expected) {
-                return Err(format!("{} does not open {}", path.display(), expected.display()));
-            }
-            let files = SavedFiles::of(&engine, erc).files;
-            let held = stamp(&files);
-            let aside = CheckArgs { saved: false, ..args.clone() };
-            let report = engine.ax().check(&aside).map_err(|error| error.cause)?.run_aside();
-            let rules = RuleState::of(&engine);
-            let kept = inputs_of(&engine).filter(|_| report.unread.is_none()).and_then(|inputs| Some(Kept { key: self.key(args, &inputs)?, inputs, report: report.clone(), rules: rules.clone() }));
-            if stamp(&self.files) != before || stamp(&files) != held {
-                return Err("the files changed while they were read".to_owned());
-            }
-            Ok((report, rules, kept))
-        });
-        match read {
-            Ok((report, rules, kept)) => (report, Some(rules), kept),
-            Err(why) => unread(why),
-        }
+        };
+        let files = SavedFiles::of(&engine, erc).files;
+        let held = stamp(&files);
+        let aside = CheckArgs { saved: false, ..args.clone() };
+        let job = engine.ax().check(&aside).map_err(|error| unread(error.cause))?;
+        Ok((job, Begun { engine, files, held }))
     }
+
+    fn end(&self, args: &CheckArgs, read: Begun, report: Report, before: u64) -> Read {
+        let Begun { engine, files, held } = read;
+        let rules = RuleState::of(&engine);
+        let kept = inputs_of(&engine).filter(|_| report.unread.is_none()).and_then(|inputs| Some(Kept { key: self.key(args, &inputs)?, inputs, report: report.clone(), rules: rules.clone() }));
+        if stamp(&self.files) != before || stamp(&files) != held {
+            return unread(report.check, "the files changed while they were read".to_owned());
+        }
+        (report, Some(rules), kept)
+    }
+}
+
+fn unread(checked: Checked, why: String) -> Read {
+    (Report { unread: Some(why), ..Report::of_nothing(checked) }, None, None)
 }
 
 fn inputs_of(engine: &Engine) -> Option<Inputs> {
