@@ -17,6 +17,7 @@ use super::super::pcb_escape::laid::{push_track, refused};
 use super::super::pcb_escape::outline::Bounds;
 use super::super::pcb_escape::problem::Rules;
 use super::super::pcb_escape::walls::Walls;
+use super::super::pcb_pair::windows;
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_spec::{Spec, Window};
 use super::super::pcb_route_tune::{measured, whole_length};
@@ -49,6 +50,7 @@ pub(super) struct Signal {
     pub(super) nets: Vec<i32>,
     pub(super) partners: Vec<i32>,
     pub(super) window: Option<Window>,
+    skew: bool,
     pub(super) before: i64,
     pub(super) after: i64,
     pub(super) target: i64,
@@ -274,12 +276,6 @@ fn drawn(hosts: &[Host], bumps: &[Vec<Bump>]) -> Changed {
     changed
 }
 
-fn windows(spec: &Spec, net: i32) -> Vec<Window> {
-    let Some(net) = spec.net(net) else { return Vec::new() };
-    let skew = net.skew.iter().filter(|skew| !skew.within_pair).map(|skew| skew.window.clone());
-    net.length.iter().cloned().chain(skew).collect()
-}
-
 fn unjoined(board: &Board) -> Vec<i32> {
     ConnectivityData::build(&mut board.clone()).unconnected_edges().iter().map(|edge| edge.net).collect()
 }
@@ -298,8 +294,8 @@ fn signals(board: &Board, spec: &Spec, chains: &Chains, nets: &BTreeSet<i32>, by
         let (nets, partners) = (chain(net), partner.map_or_else(Vec::new, chain));
         seen.extend(nets.iter().chain(&partners).copied());
         let open = nets.iter().chain(&partners).any(|net| unjoined.contains(net));
-        let kinds: Vec<Option<Window>> = if windows.is_empty() { vec![None] } else { windows.into_iter().map(Some).collect() };
-        found.extend(kinds.into_iter().map(|window| Signal { nets: nets.clone(), partners: partners.clone(), window, before: 0, after: 0, target: 0, within: 0, state: if open { State::Open } else { State::Matched } }));
+        let kinds: Vec<(Option<Window>, bool)> = if windows.is_empty() { vec![(None, false)] } else { windows.into_iter().map(|(window, skew)| (Some(window), skew)).collect() };
+        found.extend(kinds.into_iter().map(|(window, skew)| Signal { nets: nets.clone(), partners: partners.clone(), window, skew, before: 0, after: 0, target: 0, within: 0, state: if open { State::Open } else { State::Matched } }));
     }
     found
 }
@@ -316,7 +312,9 @@ fn aim(signals: &mut [Signal], goal: &Goal) {
         (signal.target, signal.within) = match signal.window.as_ref().map(|window| (window.min, window.max)) {
             Some((Some(min), Some(max))) => (min + (max - min) / 2, (max - min) / 2),
             Some((Some(min), None)) => (min.max(signal.before), goal.within),
-            Some((None, Some(most))) => (longest, goal.within.max(most / 2)),
+            Some((None, Some(most))) if signal.skew => (longest, goal.within.max(most / 2).min(most)),
+            Some((None, Some(most))) if signal.before <= most => (signal.before, signal.before),
+            Some((None, Some(most))) => (most - goal.within.min(most / 2), goal.within.min(most / 2)),
             _ => (goal.target.unwrap_or(longest), goal.within),
         };
     }
