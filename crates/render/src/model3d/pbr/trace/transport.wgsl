@@ -142,7 +142,10 @@ fn path(pixel: vec2u) -> Pixel {
                 let key = f.lights[0];
                 let direction = normalize(key.center.xyz + key.u.xyz * (2.0 * rand() - 1.0) + key.v.xyz * (2.0 * rand() - 1.0) - pos);
                 let shadow = intersect(pos + m.n * 0.000006, direction, range * 2.0, true);
-                sum += throughput * m.base * select(0.21, 1.0, shadow.index == MISS);
+                let grazing = normalize(probe * vec3f(1.0, 1.0, 0.23));
+                let nearby = intersect(pos + m.n * 0.000006, grazing, range, false);
+                let contact = select(0.05 + 0.95 * smoothstep(0.0, 0.60 * range, nearby.t), 1.0, nearby.index == MISS);
+                sum += throughput * m.base * contact * select(0.24, 1.0, shadow.index == MISS);
                 break;
             }
         }

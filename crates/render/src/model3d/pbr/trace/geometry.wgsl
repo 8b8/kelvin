@@ -146,8 +146,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let offset = (pos.xy - f.board.xy - 0.5 * f.board.zw) / max(f.board.z, f.board.w);
         let x = dot(offset, f.eye[0].xy);
         let y = dot(offset, vec2f(-f.eye[0].y, f.eye[0].x)) * f.plane.y;
-        let sweep = smoothstep(-0.8, 0.6, 0.52 * x + y);
-        let paper = f.floor.rgb * mix(vec3f(1.05, 1.02, 0.98), vec3f(0.14, 0.16, 0.20), sweep);
+        let sweep = smoothstep(-0.68, 0.71, 0.56 * x + y);
+        let paper = f.floor.rgb * mix(vec3f(1.03, 1.01, 0.99), vec3f(0.53, 0.56, 0.60), sweep);
         return Material(up, up, paper, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
@@ -264,6 +264,10 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         return Material(n, geo, srgb(c.rgb) * (0.55 + 0.45 * seat * foot), vec3f(0.035) * (0.4 + 0.6 * seat), 0.43 + wear * 0.075, vec3f(0.0));
     }
     if params.y > 0.5 {
+        if obj.kind == 4u && abs(local.z) > 0.55 && abs(local.z) < 0.85 && uvw.z > 0.48 {
+            let tarnish = grain(point * 0.44);
+            return Material(normalize(n + fine * 0.05), geo, vec3f(0.0), conductor * (0.57 + tarnish * 0.11), 0.43 + 0.06 * tarnish, vec3f(0.0));
+        }
         let streak = grain(point * vec3f(0.075, 1.6, 1.6)) * detail;
         let texture = grain(point * 2.4) * detail;
         n = normalize(n + normalize(normals[1]) * streak * 0.075 + fine * 0.036);
@@ -291,8 +295,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     if mould {
         let peel = vec3f(grain(mm * 0.43), grain(mm * 0.43 + 0.9), grain(mm * 0.43 + 1.4));
         n = normalize(n + fine * 0.12 + peel * select(0.045, 0.105, ceramic));
-        let peak = smoothstep(0.81, 1.0, bright);
-        base = mix(base, base * 0.65 + 0.026, peak);
+        let peak = smoothstep(0.68, 1.0, bright);
+        base = mix(base, base * 0.59 + 0.018, peak);
         base *= 1.0 + 0.26 * fleck + 0.118 * batch + 0.075 * peel.y;
         if obj.kind == 5u {
             n = normalize(n + sin(point.yzx * 4.2 + point.zxy) * 0.058);

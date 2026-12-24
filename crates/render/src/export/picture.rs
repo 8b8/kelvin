@@ -162,10 +162,10 @@ impl Composition {
         let elevation = match self {
             Self::Macro => 39.0,
             Self::Diagonal => 49.0,
-            Self::Rim => (elevation - 15.0).max(21.0),
+            Self::Rim => (elevation - 10.0).max(24.0),
             Self::Hero if narrow < 0.25 => (elevation - 7.0).max(28.0),
             Self::Editorial => 90.0,
-            Self::Hero => elevation,
+            Self::Hero => elevation - 5.0 * narrow,
         };
         let tilt = elevation - 90.0;
         let mut turn = front;
@@ -189,16 +189,24 @@ impl Composition {
                 }
             }
         } else if self != Self::Editorial {
-            let offset = if self == Self::Rim { azimuth * 0.76 } else { azimuth };
+            let offset = azimuth + 12.0 * (1.0 - narrow);
+            let prominence = |part: &Subject| part.half[0].hypot(part.half[1]) * part.height;
+            let ports = parts.iter().filter(|p| p.connector && p.height < short * 0.30);
+            let total = ports.clone().map(prominence).sum::<f32>().max(1e-6);
             for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
                 let angle = front + delta;
-                let mut loss = if delta > 90.0 { 3.25 } else { 0.0 };
+                let mut loss = if delta > 90.0 { 0.85 } else { 0.0 };
+                let (s, c) = angle.to_radians().sin_cos();
+                for port in ports.clone() {
+                    let [x, y, _] = glm::sub(port.top, centre);
+                    loss += (s * x + c * y) / span * prominence(port) / total * 16.0 * (1.0 - narrow);
+                }
                 for part in parts.iter().take(40) {
                     let weight = if part.angle.is_some() { 3.0 } else { 0.25 };
                     loss += weight * obstruction(&parts, part.top, angle, elevation, None).min(1.0);
                 }
                 for &pos in text_points.iter().take(48) {
-                    loss += obstruction(&parts, pos, angle, elevation, None).min(1.0);
+                    loss += 0.28 * obstruction(&parts, pos, angle, elevation, None).min(1.0);
                 }
                 if -loss > best { (turn, best) = (angle, -loss); }
             }
@@ -207,8 +215,8 @@ impl Composition {
         let focal_length = match self {
             Self::Macro => 115.0,
             Self::Diagonal => 135.0,
-            Self::Rim => 150.0,
-            _ => 165.0,
+            Self::Rim => 118.0,
+            _ => 125.0,
         };
         let tangent = 18.0 / (focal_length * aspect.max(1.0));
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
