@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { guideLinks } from './docs-chrome.ts';
 import { comparisonPath } from './src/content/compare.ts';
 import { loadEnv, type Plugin } from 'vite';
 import { jobNames, jobs, largestGainFirst, mebibytes, peakJobs, shorter } from './src/ui/jobs.ts';
@@ -118,15 +119,6 @@ export function render(c: any, version: string): string {
         downloads,
         ...Object.values(c.download.notes ?? {}).map((n) => tag('p', n)),
       ),
-    `<footer><nav aria-label="Guides">${[
-      a('/manual/', 'Manual'),
-      a('/mcp/', 'MCP server'),
-      a('/kicad/', 'Kelvin vs KiCad'),
-      a('/speed/', 'Speed benchmarks'),
-      a('/ci/', 'GitHub Actions'),
-      a('/pricing/', 'Pricing and licence'),
-      a('/llms.txt', 'llms.txt'),
-    ].join(' · ')}</nav>${tag('p', c.legal)}</footer>`,
   ]
     .filter(Boolean)
     .join('')}</main>`;
@@ -145,8 +137,9 @@ export function staticContent(copyPath = 'src/content/copy.json'): Plugin {
       const copy = JSON.parse(readFileSync(copyPath, 'utf8'));
       const marker = '<div id="app"></div>';
       if (!html.includes(marker)) throw new Error(`static content: ${marker} not found in index.html`);
+      const footer = `<footer class="legal"><nav class="legal-guides" aria-label="Guides">${guideLinks.join(' ')}</nav>${tag('p', copy.legal)}</footer>`;
       return {
-        html: html.replace(marker, () => `<div id="app">${render(copy, version)}</div>`),
+        html: html.replace(marker, () => `<div id="app">${render(copy, version)}</div>${footer}`),
         tags: [
           {
             tag: 'script',

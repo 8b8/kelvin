@@ -37,14 +37,14 @@ export function fillStars(a: HTMLAnchorElement): void {
   void release().then((r) => {
     if (r?.stars == null || r.stars < STARS_SHOWN_FROM) return;
     count.textContent = compact.format(r.stars).toLowerCase();
-    a.setAttribute('aria-label', `${copy.nav.github}, ${count.textContent}`);
+    a.setAttribute('aria-label', `${copy.nav.github} ${count.textContent} on GitHub`);
     stars.classList.add('is-here');
   });
 }
 
 function star(): HTMLAnchorElement {
   const a = link('nav-pill nav-star', REPO, '');
-  a.setAttribute('aria-label', copy.nav.github);
+  a.setAttribute('aria-label', `${copy.nav.github} on GitHub`);
   const stars = el('span', 'nav-count');
   stars.append(el('span', '', ''));
   a.append(svg(line(ICONS.star)), el('span', 'nav-pill-name', copy.nav.github), stars);

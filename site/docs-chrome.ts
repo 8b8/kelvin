@@ -126,14 +126,15 @@ function anchors(main: string): string {
   );
 }
 
+export const guideLinks = [
+  ...DOCS.filter((d) => d.group === 'Guides' || d.href === '/manual/').map(
+    (d) => `<a href="${d.href}">${esc(d.group === 'Manual' ? 'Manual' : d.label)}</a>`,
+  ),
+  '<a href="/llms.txt">llms.txt</a>',
+];
+
 function footer(note: string, legal: string): string {
-  const links = [
-    ...DOCS.filter((d) => d.group === 'Guides' || d.href === '/manual/').map(
-      (d) => `<a href="${d.href}">${esc(d.group === 'Manual' ? 'Manual' : d.label)}</a>`,
-    ),
-    '<a href="/llms.txt">llms.txt</a>',
-    `<a href="${REPO}">GitHub</a>`,
-  ].join('');
+  const links = [...guideLinks, `<a href="${REPO}">GitHub</a>`].join('');
   return `<footer class="legal doc-foot"><nav class="legal-guides" aria-label="Guides">${links}</nav><p>${esc(note)}</p><p>${esc(legal)}</p></footer>`;
 }
 

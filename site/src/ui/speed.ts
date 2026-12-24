@@ -63,8 +63,8 @@ export function buildSpeed(): HTMLElement {
   const key = el('div', 'job-key');
   const bySpeed = el('button', '', 'Speedup');
   const byMemory = el('button', '', 'Less RAM');
-  bySpeed.setAttribute('aria-label', 'Sort by largest speedup');
-  byMemory.setAttribute('aria-label', 'Sort by largest memory saving');
+  bySpeed.setAttribute('aria-label', 'Speedup, sort by largest gain');
+  byMemory.setAttribute('aria-label', 'Less RAM, sort by largest memory saving');
   key.append(el('span', '', 'Job'), bySpeed, byMemory);
   const list = el('div', 'job-list');
   list.setAttribute('role', 'radiogroup');
