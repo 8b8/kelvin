@@ -92,20 +92,27 @@ impl BSpline {
         if !knots_equal(knot, knots[last]) {
             let (mut low, mut high) = (0, last);
             index = last / 2;
+            let mut bounds = (low, high);
             while knot < knots[index] || knot >= knots[index + 1] {
                 if knot < knots[index] {
                     high = index;
                 } else {
                     low = index;
                 }
-                index = (low + high) / 2;
+                let next = (low + high) / 2;
+                if next == index && (low, high) == bounds {
+                    return Err(SplineError);
+                }
+                bounds = (low, high);
+                index = next;
             }
         }
         index += knots[index + 1..].iter().take_while(|&&next| knots_equal(knot, next)).count();
         if knots_equal(knot, knots[index]) {
             knot = knots[index];
         }
-        let span = &knots[index - self.deg..=index];
+        let first = index.checked_sub(self.deg).ok_or(SplineError)?;
+        let span = knots.get(first..=index).ok_or(SplineError)?;
         let multiplicity = span.iter().position(|&other| knots_equal(knot, other)).map_or(0, |first| span.len() - first);
         Ok(KnotSpan { u: knot, index, multiplicity })
     }
@@ -120,7 +127,7 @@ impl BSpline {
             return Err(SplineError);
         }
         let first = index - self.deg;
-        let mut row = self.ctrlp[first..first + added].to_vec();
+        let mut row = self.ctrlp.get(first..first + added).ok_or(SplineError)?.to_vec();
         let mut left = Vec::with_capacity(2 * added);
         let mut right = Vec::with_capacity(added);
         for r in 1..=added {
@@ -155,8 +162,14 @@ impl BSpline {
             self.check_order()?;
         }
         let mut k = self.order();
+        let mut unchanged = 0;
         while k < self.ctrlp.len() {
+            let points = self.ctrlp.len();
             k = self.split(self.knots[k])? + 1;
+            unchanged = if self.ctrlp.len() == points { unchanged + 1 } else { 0 };
+            if unchanged > points {
+                return Err(SplineError);
+            }
         }
         Ok(self)
     }

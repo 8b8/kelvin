@@ -1756,6 +1756,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 
 ## Lane 024-rust-io (0.2.4)
 
+### A DXF spline whose knots nearly touch ends with an error
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `thirdparty/tinyspline_lib/tinyspline.c` (`ts_int_bspline_find_knot`, `ts_bspline_to_beziers`)
+- KiCad does: compares knots with a tolerance in one place and exactly in another, and can repeat the same steps forever.
+- Kelvin does: `crates/engine/src/import_gfx/tinyspline.rs` stops the search for a knot when a step changes nothing, and stops the split into curves after more steps without a new point than the spline has points. Each step depends only on the spline and one index, so such a run has repeated an index and cannot end. The spline is then handled as one that KiCad cannot convert.
+- Why: the import never ended.
+- Test: none; the damaged files and the crash runs over the importers in `docs/progress/024-rust-io.md` show it.
+- Outputs: none where KiCad ends: the added checks change no value.
+- Decided: the orchestrator, 2026-12-24.
+
 ### A very large angle is reduced in one step
 
 - Lane: 024-rust-io
