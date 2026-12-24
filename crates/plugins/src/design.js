@@ -76,7 +76,7 @@
         fixed("fields", fieldsOf(fields, (change) => edit({ ref, fields: change })), extra);
         for (const [name, on] of Object.entries(flags)) live(name, on, name === "dnp" ? on : !on);
         if (rest.symbol || seat) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(first, () => ref), set: (wanted) => {
-          if (!isObject(wanted)) throw bad("kelvin.parts", `pins of ${ref} is ${shown(wanted)}`, 'p.pins = {1: "GND", 2: p.pins[1]}, or one pin: p.pins[1] = "GND"');
+          if (!isObject(wanted)) throw bad("kelvin.parts", `pins of ${ref} is ${JSON.stringify(wanted)}; expected nets by pin`, 'p.pins = {1: "GND", 2: p.pins[1]}, or one pin: p.pins[1] = "GND"');
           const pins = Object.fromEntries(Object.entries(wanted).map(([pin, net]) => [pin, net ?? null]));
           netsOf(first, () => ref);
           edit({ ref, pins });

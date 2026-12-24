@@ -1027,7 +1027,7 @@
     const pads = new Map();
     for (const pad of find({ kind: "pad", fields: ["ref", "net"], limit: 1000000 })) {
       pads.set(pad.ref, (pads.get(pad.ref) ?? 0) + 1);
-      if (pad.net) wired.add(pad.ref);
+      if (pad.net && !pad.net.startsWith("unconnected-(")) wired.add(pad.ref);
     }
     const old = cuts.flatMap(({ x, y }) => [...centres.values()].filter((part) => pads.get(part.ref) === 1 && !wired.has(part.ref) && Math.hypot(part.x - x, part.y - y) < 0.001));
     if (old.length) apply("item.delete", { ids: [...new Set(old.map((part) => part.id))] });
