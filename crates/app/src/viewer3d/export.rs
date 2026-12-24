@@ -187,6 +187,15 @@ mod tests {
         let directory = crate::test_ref::scratch("3d-export");
         let rgba: Vec<u8> = (0..4 * 4 * 4).map(|i| (i * 7) as u8).collect();
         let mut s = State::blank();
+        s.viewer3d.look.studio = true;
+        for (black, label) in [(false, "As built"), (true, "Black")] {
+            s.viewer3d.effects.black_mask = black;
+            let path = directory.join(format!("{label}.png"));
+            s.save_3d_image(path.clone(), &rgba, [4, 4]);
+            let tag = format!("tEXtSolder mask\0{label}");
+            assert!(std::fs::read(path).unwrap().windows(tag.len()).any(|part| part == tag.as_bytes()));
+        }
+        s.viewer3d.look.studio = false;
         s.save_3d_image(directory.join("view.png"), &rgba, [4, 4]);
         s.save_3d_image(directory.join("view.JPG"), &rgba, [4, 4]);
         s.save_3d_image(directory.join("plain"), &rgba, [4, 4]);
