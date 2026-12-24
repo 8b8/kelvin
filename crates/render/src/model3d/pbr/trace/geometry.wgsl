@@ -307,7 +307,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let streak = grain(point * vec3f(0.075, 1.6, 1.6)) * detail;
         let texture = fine.y;
         n = normalize(n + normalize(normals[1]) * streak * 0.075 + fine * 0.036);
-        let rough = select(0.285, 0.225, c.r - c.b > 0.22) + texture * 0.087 + batch * 0.085;
+        let satin = select(0.285, select(0.24, 0.38, size.x * size.y > 45.0), f.base.w != 0.0 && min(size.x, size.y) > 2.0 && abs(local.z) > 0.90);
+        let rough = select(satin, 0.225, c.r - c.b > 0.22) + texture * 0.087 + batch * 0.085;
         return Material(n, geo, vec3f(0.0), conductor * (0.97 + streak * 0.065), rough, vec3f(0.0));
     }
     if obj.count > 0u {
@@ -349,11 +350,11 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         }
         if dark {
             base *= 1.0 + 0.34 * fine.y;
-            rough = 0.37 + fine.x * 0.034;
+            rough = select(0.37, 0.43, f.base.w != 0.0) + fine.x * 0.034;
             let crown = vec3f((uvw.xy - 0.5) * 0.093, 0.0);
             if local.z > 0.95 && uvw.z > 0.99 && min(size.x, size.y) > 2.0 {
                 let inset = max(vec2f(0.0), min(point.xy - obj.lo.xy, obj.hi.xy - point.xy));
-                let width = min(select(0.098, pixel * f32(f.tree.z) * 0.0034, f.base.w != 0.0), min(size.x, size.y) * 0.022);
+                let width = min(select(0.098, pixel * f32(f.tree.z) * 0.00145, f.base.w != 0.0), min(size.x, size.y) * 0.022);
                 let edge = sign(uvw.xy - 0.5) * (1.0 - smoothstep(vec2f(0.0), vec2f(width), inset));
                 let bevel = vec3f(select(edge * 0.67, edge * (0.90 - 0.48 * abs(edge)), f.base.w != 0.0), 0.0);
                 rough = mix(rough, 0.18, smoothstep(0.08, 0.48, length(edge)));
