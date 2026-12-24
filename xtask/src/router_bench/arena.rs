@@ -253,7 +253,14 @@ fn run_all(options: &Options) -> Result<bool, String> {
 }
 
 fn records(dir: &str) -> Result<Vec<Value>, String> {
-    super::read_runs(&Path::new(dir).join("records.jsonl").to_string_lossy())
+    let whole = Path::new(dir).join("records.jsonl");
+    if whole.is_file() {
+        return super::read_runs(&whole.to_string_lossy());
+    }
+    let mut done: Vec<PathBuf> = fs::read_dir(dir).map_err(|e| format!("read {dir}: {e}"))?.flatten().map(|entry| entry.path().join("record.json")).filter(|record| record.is_file()).collect();
+    done.sort();
+    eprintln!("{dir} is not finished: {} boards so far", done.len());
+    done.iter().map(|record| serde_json::from_str(&read(record)?).map_err(|e| format!("{}: {e}", record.display()))).collect()
 }
 
 pub(crate) fn run(args: &[&str]) -> ExitCode {
