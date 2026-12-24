@@ -82,7 +82,6 @@ struct Grid {
 impl Table<'_> {
     fn taken(&self, state: &State, index: usize, turns: u8, grid: &mut Grid) {
         let block = &self.problem.blocks[index];
-        let mine = &self.shapes[index][usize::from(turns)].rects;
         let [wide, high] = grid.size;
         grid.taken.clear();
         grid.taken.resize(wide * high, false);
@@ -93,7 +92,7 @@ impl Table<'_> {
             let seat = state.seats[other];
             for b in &self.shape(other, seat).rects {
                 let b = b.at(seat.at);
-                for a in mine {
+                for a in self.facing(index, turns, other) {
                     let solid = |r: &Rect| r.x2 - r.x1 > 2.0 * SURELY && r.y2 - r.y1 > 2.0 * SURELY;
                     if !solid(a) || !solid(&b) {
                         continue;
@@ -296,7 +295,8 @@ impl Table<'_> {
         for other in self.around(state, block, BESIDE_ROOM) {
             let held = &self.problem.blocks[other];
             let room = if other == host { 0.0 } else { BESIDE_ROOM };
-            if !self.rects(state, block).any(|a| self.rects(state, other).any(|b| a.overlap(&b, room) > 1e-6)) {
+            let room = if held.printed { 0.0 } else { room };
+            if !self.rects(state, block, other).any(|a| self.rects(state, other, block).any(|b| a.overlap(&b, room) > 1e-6)) {
                 continue;
             }
             over.push(other);

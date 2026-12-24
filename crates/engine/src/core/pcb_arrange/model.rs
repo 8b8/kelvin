@@ -53,6 +53,8 @@ pub(super) struct Block {
     pub edge: Edge,
     pub pads: Vec<(usize, [f64; 2])>,
     pub busy: bool,
+    pub copper: Vec<Rect>,
+    pub printed: bool,
     pub movable: bool,
     pub at: [f64; 2],
 }

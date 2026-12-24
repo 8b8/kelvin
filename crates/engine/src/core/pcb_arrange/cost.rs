@@ -18,6 +18,7 @@ pub(super) struct Shape {
     pub rects: Vec<Rect>,
     pub body: Rect,
     pub hull: Rect,
+    copper: Vec<Rect>,
     pub pads: Vec<[f64; 2]>,
     pub face: Option<u8>,
 }
@@ -140,8 +141,10 @@ impl<'a> Table<'a> {
             .map(|block| {
                 [0, 1, 2, 3].map(|turns| {
                     let rects: Vec<Rect> = block.rects.iter().map(|rect| rect.turned(turns)).collect();
+                    let copper: Vec<Rect> = block.copper.iter().map(|pad| pad.turned(turns)).collect();
                     Shape {
-                        hull: rects.iter().copied().fold(NOWHERE, union),
+                        hull: rects.iter().chain(&copper).copied().fold(NOWHERE, union),
+                        copper,
                         rects,
                         body: block.body.turned(turns),
                         pads: block.pads.iter().map(|(_, at)| turn(*at, turns)).collect(),
@@ -360,9 +363,14 @@ impl<'a> Table<'a> {
         }
     }
 
-    pub fn rects<'s>(&'s self, state: &'s State, index: usize) -> impl Iterator<Item = Rect> + 's {
+    pub fn facing(&self, index: usize, turns: u8, against: usize) -> &[Rect] {
+        let shape = &self.shapes[index][usize::from(turns)];
+        if self.problem.blocks[against].printed { &shape.copper } else { &shape.rects }
+    }
+
+    pub fn rects<'s>(&'s self, state: &'s State, index: usize, against: usize) -> impl Iterator<Item = Rect> + 's {
         let seat = state.seats[index];
-        self.shape(index, seat).rects.iter().map(move |rect| rect.at(seat.at))
+        self.facing(index, seat.turns, against).iter().map(move |rect| rect.at(seat.at))
     }
 
     pub fn around<'s>(&'s self, state: &'s State, index: usize, room: f64) -> impl Iterator<Item = usize> + 's {
@@ -378,9 +386,10 @@ impl<'a> Table<'a> {
     pub fn clashes(&self, state: &State, index: usize, gap: f64, mut found: impl FnMut(f64, f64) -> bool) {
         let busy = self.problem.blocks[index].busy;
         for other in self.around(state, index, gap.max(0.0) * 1.5) {
-            let room = if gap > 0.0 && (busy || self.problem.blocks[other].busy) { gap * 1.5 } else { gap };
-            for a in self.rects(state, index) {
-                for b in self.rects(state, other) {
+            let printed = self.problem.blocks[other].printed;
+            let room = if printed { 0.0 } else if gap > 0.0 && (busy || self.problem.blocks[other].busy) { gap * 1.5 } else { gap };
+            for a in self.rects(state, index, other) {
+                for b in self.rects(state, other, index) {
                     let soft = a.overlap(&b, room);
                     if soft > 0.0 && !found(a.overlap(&b, 0.0), soft) {
                         return;
