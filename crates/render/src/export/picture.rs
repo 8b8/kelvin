@@ -139,7 +139,8 @@ impl Composition {
                     neighbours += density[j][i] / (1 + i.abs_diff(u).pow(2) + j.abs_diff(v).pow(2)) as f32;
                 }
             }
-            let priority = if part.angle.is_some() { 3.5 } else if part.connector { 0.34 } else { 1.0 };
+            let footprint = part.half[0].hypot(part.half[1]) / short;
+            let priority = if part.angle.is_some() { 3.5 / (1.0 + (footprint / 0.25).powi(4)) } else if part.connector { 0.34 } else { 1.0 };
             part.score = neighbours * size.sqrt() * priority;
         }
         parts.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -161,7 +162,8 @@ impl Composition {
         let elevation = match self {
             Self::Macro => 39.0,
             Self::Diagonal => 49.0,
-            Self::Rim => (elevation - 10.0).max(24.0),
+            Self::Rim => (elevation - 15.0).max(21.0),
+            Self::Hero if narrow < 0.25 => (elevation - 7.0).max(28.0),
             Self::Editorial => 90.0,
             Self::Hero => elevation,
         };
@@ -180,7 +182,7 @@ impl Composition {
                 for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
                     let angle = part.angle.map_or(front, |a| -a) + delta;
                     let loss = obstruction(&parts, part.top, angle, elevation, Some(crop));
-                    let score = part.score / (1.0 + loss * 4.0 + if delta > 90.0 { 0.18 } else { 0.0 });
+                    let score = part.score / (1.0 + loss * 1.55 + if delta > 90.0 { 0.18 } else { 0.0 });
                     if score > best {
                         (turn, subject, best, chosen) = (angle, part.top, score, height);
                     }
@@ -190,9 +192,9 @@ impl Composition {
             let offset = if self == Self::Rim { azimuth * 0.76 } else { azimuth };
             for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
                 let angle = front + delta;
-                let mut loss = if delta > 90.0 { 0.15 } else { 0.0 };
+                let mut loss = if delta > 90.0 { 3.25 } else { 0.0 };
                 for part in parts.iter().take(40) {
-                    let weight = if part.angle.is_some() { 3.0 } else { 0.5 };
+                    let weight = if part.angle.is_some() { 3.0 } else { 0.25 };
                     loss += weight * obstruction(&parts, part.top, angle, elevation, None).min(1.0);
                 }
                 for &pos in text_points.iter().take(48) {

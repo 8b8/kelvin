@@ -133,7 +133,7 @@ impl Photographer {
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
         let aperture = if close {
-            (f.plane[2] * 1.65).min(focus * 0.008)
+            (f.plane[2] * 1.95).min(focus * 0.014)
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
         } else {
@@ -161,10 +161,10 @@ impl Photographer {
         let separation = ((edge - f.floor[1]).abs() / (edge + f.floor[1] + 0.08)).min(1.0);
         let overlap = (1.0 - separation).powi(2);
         if view.preset == Preset::DarkLab {
-            f.floor = [0.008 + 0.048 * overlap, 0.011 + 0.061 * overlap, 0.018 + 0.097 * overlap, 1.0];
+            f.floor = [0.005 + 0.016 * overlap, 0.007 + 0.022 * overlap, 0.011 + 0.036 * overlap, 1.0];
         } else if view.preset == Preset::Porcelain {
             for channel in &mut f.floor[..3] {
-                *channel *= 1.46 - 0.86 * overlap;
+                *channel *= 1.08 - 0.72 * overlap;
             }
         }
         f.sky[3] = if view.preset == Preset::DarkLab { 0.225 } else { view.preset.lighting().mask_gloss * 0.8 };
@@ -186,12 +186,12 @@ impl Photographer {
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
         f.lights = match view.preset {
             Preset::DarkLab => [
-                panel(-0.73, -0.58, 0.53 + rise, 0.44, 0.55, [4.0, 4.65, 5.9]),
-                panel(0.41, depth * 0.87, elevation * 0.87 + 0.16, 0.51, 0.064, [15.8, 12.6, 9.1]),
+                panel(-0.73, -0.58, 0.53 + rise, 0.38, 0.52, [4.0, 4.65, 5.9]),
+                panel(0.41, depth * 0.87, elevation * 0.87 + 0.16, 0.48, 0.048, [17.8, 13.6, 9.8]),
                 panel(0.79, -0.28, strip_z, 0.105, 0.54, [11.8, 9.1, 7.3]),
             ],
             Preset::Porcelain => [
-                panel(-0.64, -0.32, 0.86 + rise, 0.57, 0.47, [9.1, 8.7, 8.4]),
+                panel(-0.64, -0.32, 0.86 + rise, 0.53, 0.43, [9.1, 8.7, 8.4]),
                 panel(-0.42, depth * 0.94, elevation * 0.94 + 0.13, 0.51, 0.113, [6.7, 7.2, 7.9]),
                 panel(0.77, 0.25, strip_z, 0.125, 0.54, [7.2, 7.9, 9.1]),
             ],

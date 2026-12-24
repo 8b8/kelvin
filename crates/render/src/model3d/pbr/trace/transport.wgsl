@@ -135,11 +135,14 @@ fn path(pixel: vec2u) -> Pixel {
             let phi = 2.0 * PI * rand();
             let r = sqrt(rand());
             let probe = vec3f(r * cos(phi), r * sin(phi), sqrt(1.0 - r * r) * f.plane.y);
-            let range = min(19.0 * f.plane.z, max(f.board.z, f.board.w) * 0.21);
+            let range = min(27.0 * f.plane.z, max(f.board.z, f.board.w) * 0.29);
             let blocker = intersect(pos + m.n * 0.000006, probe, range, false);
-            if blocker.index != MISS { throughput *= 0.09 + 0.91 * smoothstep(0.0, range, blocker.t); }
+            if blocker.index != MISS { throughput *= 0.035 + 0.965 * smoothstep(0.0, range, blocker.t); }
             if f.floor.w == 1.0 {
-                sum += throughput * m.base;
+                let key = f.lights[0];
+                let direction = normalize(key.center.xyz + key.u.xyz * (2.0 * rand() - 1.0) + key.v.xyz * (2.0 * rand() - 1.0) - pos);
+                let shadow = intersect(pos + m.n * 0.000006, direction, range * 2.0, true);
+                sum += throughput * m.base * select(0.21, 1.0, shadow.index == MISS);
                 break;
             }
         }
