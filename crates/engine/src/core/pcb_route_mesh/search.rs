@@ -160,7 +160,7 @@ impl Scratch {
         if errand.pool.is_empty() {
             self.look_back(terrain, errand, &mut distance);
         } else {
-            distance.start(window);
+            distance.start(window, home(lattice, errand), terrain.via_cost);
             errand.goals.iter().chain(errand.doors.keys()).chain(errand.pool).for_each(|&node| distance.seed(lattice, node, 0));
             distance.spread();
         }
@@ -173,10 +173,10 @@ impl Scratch {
     fn reach(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, distance: &Distance) -> Option<Vec<u32>> {
         let lattice = terrain.lattice;
         let window = errand.window;
-        let left = |x: i32, y: i32| distance.left(x, y);
+        let left = |layer: usize, x: i32, y: i32| distance.left(layer, x, y);
         let inside = |node: u32| {
-            let (_, x, y) = lattice.split(node);
-            window.holds(x, y).then(|| (node, left(x, y)))
+            let (layer, x, y) = lattice.split(node);
+            window.holds(x, y).then(|| (node, left(layer, x, y)))
         };
         for (goal, _) in errand.goals.iter().copied().filter_map(inside) {
             self.cell(goal).mark |= GOAL;
@@ -195,7 +195,7 @@ impl Scratch {
             }
             let (layer, x, y) = lattice.split(node);
             let Cell { cost, from, mark } = *self.cell(node);
-            if key > cost.saturating_add(left(x, y)) {
+            if key > cost.saturating_add(left(layer, x, y)) {
                 continue;
             }
             if mark & GOAL != 0 || (errand.lands)(node) {
@@ -223,14 +223,17 @@ impl Scratch {
                         continue;
                     }
                     let next = lattice.node(layer, tx, ty);
-                    let Some(ground) = terrain.ground(next) else { continue };
                     let base = if direction % 2 == 0 { STEP } else { DIAGONAL };
-                    let step = base * terrain.layer_cost[layer] / STEP + ground + turn;
-                    self.improve(next, cost.saturating_add(step), direction, left(tx, ty));
+                    let reached = cost.saturating_add(base * terrain.layer_cost[layer] / STEP + turn);
+                    if self.cell(next).cost <= reached {
+                        continue;
+                    }
+                    let Some(ground) = terrain.ground(next) else { continue };
+                    self.improve(next, reached.saturating_add(ground), direction, left(layer, tx, ty));
                 }
             }
             if from < 8 || from == START {
-                self.dive(terrain, errand, (layer, x, y), cost, left(x, y));
+                self.dive(terrain, errand, (layer, x, y), cost, distance);
             }
         }
         None
@@ -259,7 +262,7 @@ impl Scratch {
             self.step_back(terrain, errand.window, node, cost, goal);
         }
         self.behind += settled.len();
-        distance.start(errand.window);
+        distance.start(errand.window, home(lattice, errand), terrain.via_cost);
         while let Some((cost, node)) = self.heap.pop() {
             if self.back.at(node).from != SETTLED {
                 distance.seed(lattice, node, cost);
@@ -298,16 +301,19 @@ impl Scratch {
         }
     }
 
-    fn dive(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, (layer, x, y): (usize, i32, i32), cost: u32, left: u32) {
+    fn dive(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, (layer, x, y): (usize, i32, i32), cost: u32, distance: &Distance) {
         let lattice = terrain.lattice;
         let spot = lattice.spot(x, y);
         let Some((hole, _)) = terrain.hole(spot).filter(|_| (errand.via_clear)(x, y)) else { return };
         let cost = cost.saturating_add(terrain.via_cost + hole);
         for other in (0..lattice.layers.len()).filter(|&other| other != layer) {
             let node = lattice.node(other, x, y);
+            if self.cell(node).cost <= cost {
+                continue;
+            }
             let goal = self.cell(node).mark & (GOAL | DOOR) != 0 || (errand.lands)(node);
             if goal || (terrain.allowed >> other & 1 == 1 && terrain.ground(node).is_some()) {
-                self.improve(node, cost, 8 + layer as u8, left);
+                self.improve(node, cost, 8 + layer as u8, distance.left(other, x, y));
             }
         }
     }
@@ -326,6 +332,12 @@ impl Scratch {
         path.reverse();
         path
     }
+}
+
+fn home(lattice: &Lattice, errand: &Errand<'_>) -> Option<usize> {
+    let mut layers = errand.goals.iter().chain(errand.doors.keys()).chain(errand.pool).map(|&node| lattice.split(node).0);
+    let first = layers.next()?;
+    layers.all(|layer| layer == first).then_some(first)
 }
 
 impl Terrain<'_> {

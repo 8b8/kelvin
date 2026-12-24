@@ -3,35 +3,74 @@ use super::search::{Bounds, DIAGONAL, STEP};
 
 const FAR: u32 = u32::MAX / 4;
 
-pub(super) struct Distance {
-    low: (i32, i32),
+struct Sheet {
     across: usize,
     cells: Vec<u32>,
 }
 
+pub(super) struct Distance {
+    low: (i32, i32),
+    home: Option<usize>,
+    via: u32,
+    away: Sheet,
+    near: Sheet,
+}
+
 impl Distance {
     pub(super) fn unset() -> Distance {
-        Distance { low: (0, 0), across: 0, cells: Vec::new() }
+        Distance { low: (0, 0), home: None, via: 0, away: Sheet::unset(), near: Sheet::unset() }
     }
 
-    pub(super) fn start(&mut self, window: Bounds) {
-        self.low = window.low;
-        self.across = (window.high.0 - window.low.0 + 1) as usize;
-        self.cells.clear();
-        self.cells.resize(self.across * (window.high.1 - window.low.1 + 1) as usize, FAR);
+    pub(super) fn start(&mut self, window: Bounds, home: Option<usize>, via: u32) {
+        (self.low, self.home, self.via) = (window.low, home, via);
+        let (across, down) = ((window.high.0 - window.low.0 + 1) as usize, (window.high.1 - window.low.1 + 1) as usize);
+        self.away.start(across, down);
+        self.near.start(across, if home.is_some() { down } else { 0 });
     }
 
     pub(super) fn seed(&mut self, lattice: &Lattice, node: u32, cost: u32) {
-        let (_, x, y) = lattice.split(node);
-        if (0..self.across as i32).contains(&(x - self.low.0)) && y >= self.low.1 {
+        let (layer, x, y) = lattice.split(node);
+        if (0..self.away.across as i32).contains(&(x - self.low.0)) && y >= self.low.1 {
             let at = self.spot(x, y);
-            if let Some(cell) = self.cells.get_mut(at) {
+            let sheet = if self.home == Some(layer) { &mut self.near } else { &mut self.away };
+            if let Some(cell) = sheet.cells.get_mut(at) {
                 *cell = cost.min(*cell);
             }
         }
     }
 
     pub(super) fn spread(&mut self) {
+        self.away.spread();
+        self.near.spread();
+    }
+
+    fn spot(&self, x: i32, y: i32) -> usize {
+        (y - self.low.1) as usize * self.away.across + (x - self.low.0) as usize
+    }
+
+    pub(super) fn left(&self, layer: usize, x: i32, y: i32) -> u32 {
+        let at = self.spot(x, y);
+        let away = self.away.cells[at];
+        match self.home {
+            None => away,
+            Some(home) if home == layer => self.near.cells[at].min(away + self.via),
+            Some(_) => away.min(self.near.cells[at] + self.via),
+        }
+    }
+}
+
+impl Sheet {
+    fn unset() -> Sheet {
+        Sheet { across: 0, cells: Vec::new() }
+    }
+
+    fn start(&mut self, across: usize, down: usize) {
+        self.across = across;
+        self.cells.clear();
+        self.cells.resize(across * down, FAR);
+    }
+
+    fn spread(&mut self) {
         let down = self.cells.len() / self.across;
         for row in 0..down {
             self.sweep(row, row.checked_sub(1));
@@ -68,13 +107,5 @@ impl Distance {
         for x in (1..across).rev() {
             near[x - 1] = near[x - 1].min(near[x] + STEP);
         }
-    }
-
-    fn spot(&self, x: i32, y: i32) -> usize {
-        (y - self.low.1) as usize * self.across + (x - self.low.0) as usize
-    }
-
-    pub(super) fn left(&self, x: i32, y: i32) -> u32 {
-        self.cells[self.spot(x, y)]
     }
 }

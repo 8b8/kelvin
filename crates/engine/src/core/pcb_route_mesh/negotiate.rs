@@ -44,6 +44,7 @@ pub(super) struct Mesh<'a> {
     pub(super) via_cost: u32,
     pub(super) hole_to_hole: i32,
     pub(super) unreachable: BTreeSet<(usize, usize)>,
+    workers: rayon::ThreadPool,
 }
 
 impl<'a> Mesh<'a> {
@@ -57,14 +58,16 @@ impl<'a> Mesh<'a> {
             })
         })).collect();
         let reaches = styles.iter().map(|owner| grades.iter().map(|seen_by| Reach::between(seen_by, owner, gaps, lattice.pitch)).collect()).collect();
+        let threads = std::thread::available_parallelism().map_or(1, |cores| cores.get()).min(super::knob("THREADS", 16) as usize);
+        let workers = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("the search threads start");
         Mesh {
             crowds: grades.iter().map(|_| Crowd::empty(lattice)).collect(),
             seen_as,
             history: vec![0; lattice.nodes() + lattice.flat],
-            scratch: (0..rayon::current_num_threads()).map(|_| Mutex::new(Scratch::new(lattice))).collect(),
+            scratch: (0..workers.current_num_threads()).map(|_| Mutex::new(Scratch::new(lattice))).collect(),
             unreachable: BTreeSet::new(),
             hole_to_hole: gaps.hole_to_hole,
-            lattice, styles, walls, reaches, layer_cost, nets, via_cost,
+            lattice, styles, walls, reaches, layer_cost, nets, via_cost, workers,
         }
     }
 
@@ -228,7 +231,7 @@ impl<'a> Mesh<'a> {
         let mut taken: Vec<Bounds> = Vec::new();
         let mut later = Vec::new();
         for (at, &index) in queue.iter().enumerate() {
-            if batch.len() == BATCH || later.len() == LOOKAHEAD {
+            if batch.len() == super::knob("BATCH", BATCH as u32) as usize || later.len() == super::knob("AHEAD", LOOKAHEAD as u32) as usize {
                 later.extend_from_slice(&queue[at..]);
                 break;
             }
@@ -251,10 +254,10 @@ impl<'a> Mesh<'a> {
 
     fn reroute(&mut self, batch: Vec<usize>, present: u32) {
         let mesh = &*self;
-        let joined: Vec<Joined> = batch.into_par_iter().map(|index| {
+        let joined: Vec<Joined> = self.workers.install(|| batch.into_par_iter().map(|index| {
             let mut scratch = mesh.scratch[rayon::current_thread_index().unwrap_or(0)].lock().expect("one search per thread");
             mesh.connect(index, mesh.nets[index].paths.clone(), present, &mut scratch)
-        }).collect();
+        }).collect());
         for Joined { index, paths, lost } in joined {
             self.unreachable.extend(lost.into_iter().map(|root| (index, root)));
             self.nets[index].paths = paths;
@@ -278,16 +281,18 @@ impl<'a> Mesh<'a> {
         let mut best: Option<(usize, usize, Vec<Vec<Path>>)> = None;
         for round in 0..ROUNDS {
             let mut moved = 0;
+            let (clock, mut batches) = (std::time::Instant::now(), 0);
             let grudge = u16::try_from(GRUDGE + present * GRUDGE_SHARE / 100).unwrap_or(u16::MAX);
             let mut queue = if round == 0 && !first { self.broken(order) } else { order.to_vec() };
             while !queue.is_empty() && !stopped() {
                 let batch = self.batch(&mut queue, round > 0 || !first, round > 0);
                 moved += batch.len();
+                batches += 1;
                 batch.iter().for_each(|&index| self.lift_sore(index, grudge));
                 self.reroute(batch, present);
             }
             let left = self.conflicts();
-            eprintln!("MESH round {round} moved {moved} conflicts {left} present {present} expanded {} back {}", self.scratch.iter().map(|scratch| scratch.lock().unwrap().expanded).sum::<usize>(), self.scratch.iter().map(|scratch| scratch.lock().unwrap().behind).sum::<usize>());
+            eprintln!("MESH round {round} moved {moved} in {batches} {:.1} s conflicts {left} present {present} expanded {} back {}", clock.elapsed().as_secs_f64(), self.scratch.iter().map(|scratch| scratch.lock().unwrap().expanded).sum::<usize>(), self.scratch.iter().map(|scratch| scratch.lock().unwrap().behind).sum::<usize>());
             if best.as_ref().is_none_or(|(count, ..)| left < *count) {
                 best = Some((left, round, self.nets.iter().map(|net| net.paths.clone()).collect()));
             }
