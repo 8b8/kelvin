@@ -20,16 +20,18 @@ pub(crate) struct Pin {
     pub(crate) outline: Outline,
     pub(crate) want: Want,
     pub(crate) mate: Option<usize>,
+    /// The via of the pin may lie in its pad.
+    pub(crate) open: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rules {
     pub(crate) width: i32,
     pub(crate) clearance: i32,
     pub(crate) via: i32,
     pub(crate) drill: i32,
     pub(crate) hole_gap: i32,
-    pub(crate) via_in_pad: bool,
+    pub(crate) hole_clearance: i32,
 }
 
 impl Rules {
@@ -39,6 +41,11 @@ impl Rules {
 
     pub(crate) fn via_step(&self) -> i32 {
         (self.via + self.clearance).max(self.drill + self.hole_gap)
+    }
+
+    /// The gap from the ring of a via to a track of another net.
+    pub(crate) fn via_gap(&self) -> i32 {
+        self.clearance.max(self.hole_clearance - (self.via - self.drill) / 2)
     }
 }
 
@@ -66,9 +73,35 @@ impl Problem {
         Bounds::of(self.pins.iter().map(|pin| pin.at)).expect("a chip has pins")
     }
 
+    /// The area that the copper of the pads takes.
+    pub(crate) fn outlines(&self) -> Bounds {
+        Bounds::of(self.pins.iter().flat_map(|pin| {
+            let Bounds { low, high } = pin.outline.bounds();
+            [low, high]
+        }))
+        .expect("a chip has pins")
+    }
+
+    /// The places where a via has room for a track around it before the edge of the area.
+    pub(crate) fn via_area(&self) -> Bounds {
+        self.pads().grown(self.margin - self.rules.via / 2 - self.rules.via_gap() - 2 * self.rules.width)
+    }
+
     pub(crate) fn middle(&self) -> V2 {
         let Bounds { low, high } = self.pads();
         V2::new(low.x + (high.x - low.x) / 2, low.y + (high.y - low.y) / 2)
+    }
+
+    /// Whether the pads fill the area inside, as the balls of a ball grid do.
+    pub(crate) fn is_array(&self) -> bool {
+        let count = |place: fn(V2) -> i32| {
+            let mut places: Vec<i32> = self.pins.iter().map(|pin| place(pin.at)).collect();
+            places.sort_unstable();
+            places.dedup_by(|next, kept| *next - *kept <= self.pitch / 10);
+            places.len()
+        };
+        let (across, along) = (count(|at| at.x), count(|at| at.y));
+        across.min(along) >= 4 && 4 * self.pins.len() >= across * along
     }
 
     pub(crate) fn pad_block(&self, pin: &Pin) -> Block {
@@ -81,7 +114,7 @@ impl Problem {
     }
 
     pub(crate) fn via_block(&self, net: i32, at: V2) -> Block {
-        Block { outline: Outline::Disc { at, radius: self.rules.via / 2 }, net, gap: self.rules.clearance }
+        Block { outline: Outline::Disc { at, radius: self.rules.via / 2 }, net, gap: self.rules.via_gap() }
     }
 }
 

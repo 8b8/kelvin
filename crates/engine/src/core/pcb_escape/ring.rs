@@ -32,7 +32,7 @@ impl Ring {
 
     /// The place of a point on the ring, clockwise from the lower corner; a point elsewhere is moved along the ray from the middle.
     pub(crate) fn place(&self, at: V2) -> i64 {
-        let Bounds { low, high } = self.bounds;
+        let low = self.bounds.low;
         let (wide, tall) = self.sides();
         let middle = (f64::from(low.x) + wide as f64 / 2.0, f64::from(low.y) + tall as f64 / 2.0);
         let (dx, dy) = (f64::from(at.x) - middle.0, f64::from(at.y) - middle.1);

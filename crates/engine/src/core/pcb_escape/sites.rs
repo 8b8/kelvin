@@ -3,9 +3,12 @@ use std::collections::BTreeMap;
 use crate::geom::V2;
 
 use super::lattice::Block;
+use super::outline::Bounds;
 use super::problem::{Pin, Problem, SURFACE, Want, apart};
 
 const NEIGHBOURS: usize = 2;
+const ROWS: i32 = 6;
+const SHORTEST_STUB: i32 = 50_000;
 
 fn axis(mut values: Vec<i32>, near: i32) -> Vec<i32> {
     values.sort_unstable();
@@ -32,9 +35,29 @@ struct Ground<'a> {
     xs: Vec<i32>,
     ys: Vec<i32>,
     middle: V2,
+    perimeter: bool,
 }
 
 impl Ground<'_> {
+    /// Places in line with a pad of a perimeter chip, on all four sides and in staggered rows.
+    fn rows(&self, pin: &Pin) -> Vec<V2> {
+        if !self.perimeter {
+            return Vec::new();
+        }
+        let rules = &self.problem.rules;
+        let Bounds { low, high } = pin.outline.bounds();
+        let beside = rules.via / 2 + SHORTEST_STUB;
+        let sides = [(1, 0, high.x - pin.at.x), (-1, 0, pin.at.x - low.x), (0, 1, high.y - pin.at.y), (0, -1, pin.at.y - low.y)];
+        let shift = self.problem.pitch / 2;
+        let places = sides.into_iter().flat_map(|(dx, dy, pad)| {
+            (0..ROWS).flat_map(move |row| {
+                let along = pad + beside + row * rules.via_step() / 2;
+                [0, -shift, shift].map(|aside| V2::new(pin.at.x + dx * along + dy * aside, pin.at.y + dy * along + dx * aside))
+            })
+        });
+        places.collect()
+    }
+
     fn choices(&self, pin: &Pin) -> Vec<V2> {
         let rules = &self.problem.rules;
         let ring = f64::from(rules.via / 2);
@@ -45,17 +68,20 @@ impl Ground<'_> {
             .collect();
         let fits = |at: V2| {
             walls.iter().all(|(block, surface, vias)| {
-                (!vias || block.outline.distance(at, at) >= ring + f64::from(block.gap))
+                (!vias || block.outline.distance(at, at) >= ring + f64::from(block.gap.max(if *surface { rules.via_gap() } else { 0 })))
                     && (!surface || block.outline.distance(pin.at, at) >= f64::from(block.gap + rules.width / 2))
             })
         };
         let outward = |at: V2| i64::from((at.x - pin.at.x).signum() * (pin.at.x - self.middle.x).signum() + (at.y - pin.at.y).signum() * (pin.at.y - self.middle.y).signum());
-        let beside = around(&self.ys, pin.at.y).iter().flat_map(|&y| around(&self.xs, pin.at.x).iter().map(move |&x| V2::new(x, y)));
+        let area = self.problem.via_area();
+        let side = if self.perimeter && pin.want == Want::Plane { -1 } else { 1 };
+        let array = around(&self.ys, pin.at.y).iter().flat_map(|&y| around(&self.xs, pin.at.x).iter().map(move |&x| V2::new(x, y)));
+        let beside = array.chain(self.rows(pin));
         let mut found: Vec<(i64, V2)> = beside
-            .filter(|&at| pin.outline.distance(at, at) >= ring)
-            .map(|at| (apart(at, pin.at) as i64 / i64::from(self.problem.pitch / 16) * 16 - outward(at), at))
+            .filter(|&at| area.holds(at) && pin.outline.distance(at, at) >= ring)
+            .map(|at| (apart(at, pin.at) as i64 / i64::from(self.problem.pitch / 16) * 16 - side * outward(at), at))
             .collect();
-        if rules.via_in_pad {
+        if pin.open {
             found.push((i64::MIN, pin.at));
         }
         found.sort_by_key(|&(cost, at)| (cost, at.y, at.x));
@@ -115,6 +141,7 @@ pub(crate) fn assign(problem: &Problem) -> Vec<Option<V2>> {
         xs: axis(problem.pins.iter().map(|pin| pin.at.x).collect(), near),
         ys: axis(problem.pins.iter().map(|pin| pin.at.y).collect(), near),
         middle: problem.middle(),
+        perimeter: !problem.is_array(),
     };
     let choices: Vec<Vec<V2>> = problem.pins.iter().map(|pin| if pin.want == Want::Nothing { Vec::new() } else { ground.choices(pin) }).collect();
     let mut seats = vec![None; choices.len()];

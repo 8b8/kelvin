@@ -27,9 +27,10 @@ fn grid(problem: &Problem, layer: usize, seats: &[Option<V2>]) -> Lattice {
             along.push(Column { at: pin.at.y, half: y });
         }
     } else {
+        let half = rules.via / 2 + rules.via_gap() - rules.clearance;
         for at in seats.iter().flatten() {
-            across.push(Column { at: at.x, half: rules.via / 2 });
-            along.push(Column { at: at.y, half: rules.via / 2 });
+            across.push(Column { at: at.x, half });
+            along.push(Column { at: at.y, half });
         }
     }
     let Bounds { low, high } = problem.pads().grown(problem.margin);
@@ -95,6 +96,18 @@ impl Field {
         let layer = self.layer_of(node);
         let offset = self.offset[layer];
         self.layers[layer].neighbours(node - offset).map(move |(next, owner)| (next + offset, owner))
+    }
+
+    /// Whether a path from an earlier choice of vias is still one that this field allows.
+    pub(crate) fn allows(&self, path: &[u32]) -> bool {
+        let last = path[path.len() - 1] as usize;
+        self.owner(last) == FREE && path.windows(2).all(|pair| self.joins(pair[0] as usize, pair[1] as usize))
+    }
+
+    fn joins(&self, from: usize, to: usize) -> bool {
+        let owner = self.owner(from);
+        let open = |other: i32| other == FREE || owner != FREE && other == owner;
+        owner != SHUT && (owner != FREE || !self.is_exit(from)) && open(self.owner(to)) && self.neighbours(from).any(|(next, way)| next == to && open(way))
     }
 
     /// Where the paths of a pin can start: its pad on the surface, and its via on every other layer.

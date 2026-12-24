@@ -1,0 +1,154 @@
+use crate::geom::V2;
+use crate::geom::shape::ErrorLoc;
+use crate::pcb::board::Board;
+use crate::pcb::board_outline::board_polygon_outlines;
+use crate::pcb::design_settings::BoardDesignSettings;
+use crate::pcb::item_polygons::pad_effective_polygon;
+use crate::pcb::layer::{Lset, PcbLayerId};
+use crate::pcb::pad::{Pad, PadAttrib};
+use crate::pcb::track::{BoardTrack, Track, Via};
+
+use super::frame::Frame;
+use super::lattice::{Block, SHUT};
+use super::outline::{Bounds, Outline};
+use super::problem::{Rules, Wall};
+
+const POLYGON_ERROR: i32 = 1_000;
+const NO_LAYER: u64 = 0;
+
+/// The copper of a pad on one layer, in the coordinates of the chip.
+pub(super) fn pad_outline(pad: &Pad, layer: PcbLayerId, frame: &Frame) -> Option<Outline> {
+    let polygon = pad_effective_polygon(pad, layer, POLYGON_ERROR, ErrorLoc::Outside);
+    let widest = (0..polygon.outline_count()).max_by_key(|&index| polygon.coutline(index).point_count())?;
+    let points: Vec<V2> = polygon.coutline(widest).cpoints().iter().map(|&at| frame.local(at)).collect();
+    (points.len() > 2).then_some(Outline::Polygon { points, radius: 0 })
+}
+
+/// Collects what is in the way around one chip.
+pub(super) struct Walls<'a> {
+    board: &'a Board,
+    design: &'a BoardDesignSettings,
+    frame: Frame,
+    area: Bounds,
+    layers: &'a [PcbLayerId],
+    rules: Rules,
+    found: Vec<Wall>,
+}
+
+impl<'a> Walls<'a> {
+    pub(super) fn new(board: &'a Board, design: &'a BoardDesignSettings, frame: Frame, area: Bounds, layers: &'a [PcbLayerId], rules: Rules) -> Walls<'a> {
+        Walls { board, design, frame, area, layers, rules, found: Vec::new() }
+    }
+
+    /// `own` tells the pads that are pins of the chip. `gap` gives the clearance of a net.
+    pub(super) fn collect(mut self, own: impl Fn(usize, usize) -> bool, mut gap: impl FnMut(i32) -> i32) -> Vec<Wall> {
+        for (footprint, owner) in self.board.footprints.iter().enumerate() {
+            for (index, pad) in owner.pads.iter().enumerate() {
+                if !own(footprint, index) {
+                    self.pad(pad, &mut gap);
+                }
+            }
+        }
+        for track in self.board.tracks.iter() {
+            match track {
+                BoardTrack::Track(track) => self.track(track, &mut gap),
+                BoardTrack::Via(via) => self.via(via, &mut gap),
+            }
+        }
+        self.keepouts();
+        self.edges();
+        self.found
+    }
+
+    fn mask(&self, layers: Lset) -> u64 {
+        self.layers.iter().enumerate().filter(|(_, layer)| layers.contains(**layer)).map(|(index, _)| 1 << index).sum()
+    }
+
+    fn all(&self) -> u64 {
+        (1 << self.layers.len()) - 1
+    }
+
+    fn add(&mut self, layers: u64, vias: bool, outline: Outline, net: i32, gap: i32) {
+        if outline.bounds().grown(gap).meets(self.area) {
+            self.found.push(Wall { layers, vias, block: Block { outline, net: if net > 0 { net } else { SHUT }, gap } });
+        }
+    }
+
+    fn is_far(&self, at: V2, reach: i32) -> bool {
+        !self.area.grown(reach).holds(self.frame.local(at))
+    }
+
+    fn hole(&mut self, a: V2, b: V2, radius: i32, net: i32) {
+        let outline = Outline::Capsule { a: self.frame.local(a), b: self.frame.local(b), radius };
+        self.add(self.all(), false, outline.clone(), net, self.design.hole_clearance);
+        let ring = (self.rules.via - self.rules.drill) / 2;
+        self.add(NO_LAYER, true, outline, SHUT, self.rules.hole_gap - ring);
+    }
+
+    fn pad(&mut self, pad: &Pad, gap: &mut impl FnMut(i32) -> i32) {
+        let copper = pad.padstack.layer_set.and(self.board.enabled_layers).copper_only();
+        let size = copper.cu_stack().iter().map(|&layer| pad.size(layer)).fold(pad.padstack.drill.size, |most, size| V2::new(most.x.max(size.x), most.y.max(size.y)));
+        if self.is_far(pad.pos, size.x.saturating_add(size.y).saturating_mul(2)) {
+            return;
+        }
+        let gap = gap(pad.net);
+        let holds = pad.attribute != PadAttrib::Npth;
+        for layer in copper.cu_stack().into_iter().filter(|_| holds) {
+            if let Some(outline) = pad_outline(pad, layer, &self.frame) {
+                self.add(self.mask(Lset::of(&[layer])), true, outline, pad.net, gap);
+            }
+        }
+        if pad.padstack.drill.size.x > 0 {
+            let hole = pad.effective_hole_shape();
+            self.hole(hole.get_start(), hole.get_end(), hole.width() / 2, if holds { pad.net } else { SHUT });
+        }
+    }
+
+    fn track(&mut self, track: &Track, gap: &mut impl FnMut(i32) -> i32) {
+        let points: Vec<V2> = [Some(track.start), track.mid, Some(track.end)].into_iter().flatten().collect();
+        for pair in points.windows(2) {
+            let outline = Outline::Capsule { a: self.frame.local(pair[0]), b: self.frame.local(pair[1]), radius: track.width / 2 };
+            if outline.bounds().grown(self.rules.clearance).meets(self.area) {
+                self.add(self.mask(Lset::of(&[track.layer])), true, outline, track.net, gap(track.net));
+            }
+        }
+    }
+
+    fn via(&mut self, via: &Via, gap: &mut impl FnMut(i32) -> i32) {
+        if self.is_far(via.pos, 2_000_000) {
+            return;
+        }
+        let gap = gap(via.net);
+        let layers = via.layer_set(self.board.copper_layer_count, false, false).copper_only();
+        for layer in layers.cu_stack() {
+            let outline = Outline::Disc { at: self.frame.local(via.pos), radius: via.width(layer) / 2 };
+            self.add(self.mask(Lset::of(&[layer])), true, outline, via.net, gap);
+        }
+        self.hole(via.pos, via.pos, via.padstack.drill.size.x / 2, via.net);
+    }
+
+    fn keepouts(&mut self) {
+        let board = self.board;
+        for zone in board.zones.iter().filter(|zone| zone.is_rule_area && (zone.do_not_allow_tracks || zone.do_not_allow_vias)) {
+            let layers = if zone.do_not_allow_tracks { self.mask(zone.layers) } else { NO_LAYER };
+            if let Some(outline) = zone.outline.first() {
+                let points = outline.points.iter().map(|&at| self.frame.local(at)).collect();
+                self.add(layers, zone.do_not_allow_vias, Outline::Polygon { points, radius: 0 }, SHUT, 0);
+            }
+        }
+    }
+
+    fn edges(&mut self) {
+        let (_, outlines) = board_polygon_outlines(self.board, true);
+        for index in 0..outlines.outline_count() {
+            let holes = (0..outlines.hole_count(index)).map(|hole| outlines.chole(index, hole));
+            for chain in std::iter::once(outlines.coutline(index)).chain(holes) {
+                let points = chain.cpoints();
+                for (&a, &b) in points.iter().zip(points.iter().cycle().skip(1)) {
+                    let outline = Outline::Capsule { a: self.frame.local(a), b: self.frame.local(b), radius: 0 };
+                    self.add(self.all(), true, outline, SHUT, self.design.copper_edge_clearance);
+                }
+            }
+        }
+    }
+}

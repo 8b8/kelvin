@@ -168,6 +168,7 @@ mod pcb_create;
 mod pcb_dimension;
 mod pcb_table_board;
 mod pcb_via;
+mod pcb_escape;
 mod pcb_fanout;
 mod stitch_vias;
 mod impedance_targets;

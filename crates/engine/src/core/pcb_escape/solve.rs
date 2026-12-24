@@ -60,7 +60,8 @@ fn leaves(field: &Field, path: &Path) -> usize {
 fn round(problem: &Problem, seats: &[Option<V2>], dives: &[Option<V2>], before: Option<&Round>) -> Round {
     let field = Field::new(problem, seats, dives);
     let starts: Vec<Vec<usize>> = (0..problem.pins.len()).map(|pin| field.starts(problem, pin, seats[pin].filter(|_| dives[pin].is_some()))).collect();
-    let kept = before.map_or_else(|| vec![None; problem.pins.len()], |before| before.most.paths.clone());
+    let keep = |path: &Option<Path>| path.clone().filter(|path| field.allows(path));
+    let kept = before.map_or_else(|| vec![None; problem.pins.len()], |before| before.most.paths.iter().map(keep).collect());
     let mut search = Search::new(problem, &field, &starts, kept);
     search.greedy();
     let mut most = most(&field, &starts, &search.paths);

@@ -407,6 +407,7 @@ pub static COMMANDS: &[CommandDef] = &[
     pcb_create::PLACE_FOOTPRINT,
     pcb_via::ADD_VIA,
     super::stitch_vias::STITCH_VIAS,
+    super::pcb_escape::ESCAPE,
     super::pcb_fanout::FANOUT,
     super::stackup_preset::APPLY,
     super::fab_apply::APPLY_HOUSE,
