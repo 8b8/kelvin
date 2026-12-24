@@ -22,7 +22,7 @@ A release without `SHA256SUMS.sig` is not installed by Kelvin; the card says so 
 
 ## The Linux AppImage
 
-`xtask package` writes `Kelvin-<version>-x86_64.AppImage` beside the staged install folder, from the same files as the archive, with the official `appimagetool` and the static type 2 runtime (both pinned by version and SHA-256 in `xtask/src/package/appimage.rs`; no FUSE 2). It needs the glibc of the build machine or a later one: `tools/release/linux.sh` builds on Ubuntu 22.04, so glibc 2.35.
+`xtask package` writes `Kelvin-linux-x86_64.AppImage` beside the staged install folder, from the same files as the archive, with the official `appimagetool` and the static type 2 runtime (both pinned by version and SHA-256 in `xtask/src/package/appimage.rs`; no FUSE 2). It needs the glibc of the build machine or a later one: `tools/release/linux.sh` builds on Ubuntu 22.04, so glibc 2.35.
 
 The first argument decides which program runs: none, an option, or a path (it has a `/` or a `.`) starts the window; a bare word (`mcp`, `pcb`, `sch`, ...) and `--version`, `--help`, `-h` go to the command line. Agent registrations name the AppImage file, so they keep working while it stays in one place.
 
