@@ -1,6 +1,14 @@
 version = "0.2.4"
 
 [[item]]
+id = "whole-board-router"
+title = "A new autorouter"
+sentence = "It plans the whole board at once, up to eight layers, with BGA exits and differential pairs. You choose which nets to keep."
+button = "Autoroute"
+action = "pcbnew.InteractiveRouter.Autoroute"
+view = "board"
+
+[[item]]
 id = "ribbon-routing"
 title = "Route a whole bus"
 sentence = "Select pads on two or more nets and start a track. The traces move together, and F lays the dashed path."

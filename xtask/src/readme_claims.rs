@@ -54,7 +54,8 @@ fn speed(text: &str, rows: &[Value], errors: &mut Vec<String>) -> Result<(), Str
     Ok(())
 }
 
-const PACKAGES: [&str; 3] = ["Kelvin-windows-x64.exe", "Kelvin-macos-arm64.dmg", "Kelvin-linux-x86_64.tar.xz"];
+const PACKAGES: [&str; 4] = ["Kelvin-windows-x64.exe", "Kelvin-macos-arm64.dmg", "Kelvin-linux-x86_64.tar.xz", "Kelvin-linux-x86_64.AppImage"];
+const FIRST_IN_0_2_4: &str = "Kelvin-linux-x86_64.AppImage";
 
 fn one_line<'a>(text: &'a str, key: &str) -> Result<&'a str, String> {
     let mut lines = text.lines().filter(|line| line.contains(key));
@@ -88,10 +89,12 @@ pub(crate) fn archive_records<'a>(sizes: &'a str, notes: &str) -> Result<Vec<(&'
         if *file != format!("`{name}`") || hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("missing or malformed release measurement for {name}: {row}"));
         }
-        let old = one_line(earlier, name)?;
-        let digest = old.strip_suffix(&format!("  {name}")).unwrap_or_default();
-        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("invalid earlier release checksum for {name}"));
+        if name != FIRST_IN_0_2_4 || earlier.contains(name) {
+            let old = one_line(earlier, name)?;
+            let digest = old.strip_suffix(&format!("  {name}")).unwrap_or_default();
+            if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(format!("invalid earlier release checksum for {name}"));
+            }
         }
         if earlier.to_ascii_lowercase().contains(&hash.to_ascii_lowercase()) {
             return Err(format!("{name}: an earlier release hash cannot verify this release"));

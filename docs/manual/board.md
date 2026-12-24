@@ -123,11 +123,11 @@ Differential pair lines, lines with arcs and locked tracks stay as they are. One
 
 ### Autoroute
 
-<!-- TODO router -->
-
 Run **Attempt Finish Selected (Autoroute)** (`Shift+F`) to open the **Autoroute** tab in the bottom panel. It routes the whole board, the selected items, or a list of nets in the background. You can stop a run while it is working, inspect routed and failed connections, choose which nets to keep, and press **Keep** (`Ctrl+Enter`) or **Discard** (`Ctrl+Backspace`). One undo removes everything the run added. Existing tracks and vias stay in place unless you allow Kelvin to move them.
 
-The autorouter uses through vias and targets small and medium two-layer boards and selected nets. Dense or multilayer boards can leave connections open, and Kelvin does not plan BGA escapes. Check its report, refill zones, and run DRC before fabrication. See the [router guide](https://github.com/hridaya423/kelvin/blob/main/docs/release/0.2.0-router.md) for the full checks and limits.
+When you route the whole board, Kelvin plans every net together and lets nets trade places until none of them overlap. It plans the way out of BGA and QFN chips and keeps differential pairs side by side. Every route passes Kelvin's design rules before you see it.
+
+Very dense boards can still leave connections open, and boards with thousands of connections can run into the time limit. Kelvin uses through vias only. Check the report, refill zones, and run DRC before fabrication. See the [router guide](https://github.com/hridaya423/kelvin/blob/main/docs/release/0.2.0-router.md) for the full checks and limits.
 
 ## Zones
 

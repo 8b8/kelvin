@@ -393,7 +393,7 @@
       },
       {
         "q": "Does Kelvin have a built-in autorouter?",
-        "a": "Yes. Kelvin can route small and medium two-layer boards in the background. You can preview changes, keep or discard each net, and undo the result. Use the interactive push-and-shove router for dense BGA layouts."
+        "a": "Yes. Kelvin routes a whole board in the background, including boards with four to eight layers, BGA chips and differential pairs. You can preview changes, keep or discard each net, and undo the result. Very dense boards can leave some connections for you to finish by hand."
       },
       {
         "q": "How do I connect Claude Code, Codex, or Cursor?",

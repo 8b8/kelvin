@@ -161,6 +161,13 @@ fn item_row(s: &State, item: &'static Item, width: f32) -> El {
         "chip-check" => &icons::CHECKS,
         "kicad-11" => &icons::SHEETS,
         "agent-simulation" => &icons::BEZIER,
+        "whole-board-router" => &icons::ROUTE,
+        "ribbon-routing" => &icons::BUS,
+        "drag-parts" => &icons::PART,
+        "opencode" => &icons::SIDEBAR,
+        "work-together" => &icons::POINTER,
+        "studio-stills" => &icons::CAMERA,
+        "close-project" => &icons::CROSS_SMALL,
         _ => &icons::MARK,
     };
     let title = row().gap(step::S2).items_center().flex_wrap()
