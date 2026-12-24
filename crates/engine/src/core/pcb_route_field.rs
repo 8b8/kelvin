@@ -32,7 +32,7 @@ use memo::{Memo, Read, Record, Seed, trace};
 use open::{Entry, Open};
 pub(super) use stamp::stamp;
 use store::Key;
-pub(super) use store::{Footprint, TileStore};
+pub(super) use store::TileStore;
 
 pub(super) const PITCH: i32 = 50_000;
 const REFINE: [i32; 5] = [6_000, 600, 60, 6, 1];
@@ -99,14 +99,6 @@ pub(super) struct Request<'r> {
     pub(super) bias: Option<&'r Bias>,
     pub(super) guard: Option<&'r super::pcb_route_intent::Guard>,
     pub(super) job: &'r Job,
-    pub(super) scope: Scope,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Scope {
-    Wide,
-    Near,
-    Probe,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -677,7 +669,7 @@ pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool,
             }
         }
         match outcome {
-            Err(blocked) if blocked.window && !spent && request.scope == Scope::Wide && reach < WIDEST_REACH => {
+            Err(blocked) if blocked.window && !spent && reach < WIDEST_REACH => {
                 before.add(blocked.work);
                 reach *= 2;
             }
@@ -856,15 +848,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let cut_by_window = record.cut_by_window;
     let path = record.path.clone();
     let spent = field.work.expanded > budget;
-    let seed = if path.is_none() && !(spent && !last) && request.scope != Scope::Probe { widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)) } else { None };
-    if let Some(footprint) = field.store.footprint.as_mut() {
-        let side = TILE * pitch;
-        let reach = request.width.max(request.diameter) / 2 + field.clearance + CAP;
-        for read in &field.reads {
-            let corner = V2::new(request.from.x + read.tx * side, request.from.y + read.ty * side);
-            footprint.add(Box2I::new(corner, V2L::new(side.into(), side.into())).inflate_by(reach));
-        }
-    }
+    let seed = if path.is_none() && !(spent && !last) { widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)) } else { None };
     if let Some(key) = key {
         field.store.paths.keep(key, record);
     }
