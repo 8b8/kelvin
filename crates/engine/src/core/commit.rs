@@ -47,7 +47,7 @@ pub(super) enum Picker {
     BoardEmbeddedFiles { other: (EmbeddedFiles, bool) },
     BoardMarkers { other: Vec<crate::pcb::marker::PcbMarker> },
     RepeatItems { other: Vec<(SchItem, Option<LibSymbol>)> },
-    SchEmbeddedFiles { index: usize, other: (crate::sch::embedded::EmbeddedFiles, bool) },
+    SchEmbeddedFiles { index: usize, other: (crate::pcb::embedded::EmbeddedFiles, bool) },
     Library { index: usize, file: PathBuf },
 }
 
@@ -583,7 +583,7 @@ impl<'a> Commit<'a> {
         }
     }
 
-    pub fn edit_schematic_embedded_files(&mut self, change: impl FnOnce(&mut crate::sch::embedded::EmbeddedFiles, &mut bool)) {
+    pub fn edit_schematic_embedded_files(&mut self, change: impl FnOnce(&mut crate::pcb::embedded::EmbeddedFiles, &mut bool)) {
         let schematic = self.design.schematic();
         let (mut files, mut embedded_fonts) = (schematic.embedded_files.clone(), schematic.embedded_fonts);
         change(&mut files, &mut embedded_fonts);

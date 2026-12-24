@@ -876,8 +876,8 @@ impl Design {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScreenSettings {
-    pub page: crate::sch::screen::PageInfo,
-    pub title_block: crate::sch::screen::TitleBlock,
+    pub page: crate::drawing_sheet::PageInfo,
+    pub title_block: crate::drawing_sheet::TitleBlock,
     pub root_page: Option<String>,
 }
 

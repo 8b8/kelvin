@@ -13,7 +13,7 @@ use crate::geom::trigo::{get_rotated, rotate_point_around};
 use crate::geom::util::ki_round;
 use crate::geom::{V2, V2L};
 
-use super::common::{EdaText, FillType, HAlign, VAlign, unescape_string};
+use super::common::{EdaText, FillType, unescape_string};
 use super::connectivity::items::transform_coordinate;
 use super::field::{Field, FieldId};
 use super::format::mils_to_iu;
@@ -95,16 +95,8 @@ pub fn text_item(text: &EdaText, shown: &str) -> TextItem {
         draw_pos: text.pos,
         attributes: TextAttributes {
             font_name: text.font.clone(),
-            halign: match text.h_align {
-                HAlign::Left => font::HAlign::Left,
-                HAlign::Center => font::HAlign::Center,
-                HAlign::Right => font::HAlign::Right,
-            },
-            valign: match text.v_align {
-                VAlign::Top => font::VAlign::Top,
-                VAlign::Center => font::VAlign::Center,
-                VAlign::Bottom => font::VAlign::Bottom,
-            },
+            halign: text.h_align,
+            valign: text.v_align,
             angle: Angle::from_degrees(text.angle),
             line_spacing: text.line_spacing,
             stroke_width: text.thickness,
@@ -499,7 +491,7 @@ fn global_label_shape(label: &Label, shown: &str, settings: &DrawingSettings) ->
     global_label_outline(label, text_width, label_box_expansion(&label.text, settings), label_pen_width(label, settings))
 }
 
-pub(super) fn global_label_outline(label: &Label, text_width: i32, margin: i32, line_width: i32) -> Vec<V2> {
+pub fn global_label_outline(label: &Label, text_width: i32, margin: i32, line_width: i32) -> Vec<V2> {
     let half_size = label.text.size.y / 2 + margin;
     let symbol_length = text_width + 2 * margin;
     let x = symbol_length + line_width + 3;
@@ -528,7 +520,7 @@ pub(super) fn global_label_outline(label: &Label, text_width: i32, margin: i32, 
     points
 }
 
-pub(super) fn directive_shape(label: &Label) -> Vec<V2> {
+pub fn directive_shape(label: &Label) -> Vec<V2> {
     let symbol = mils_to_iu(20.0);
     let pin = label.pin_length;
     let points: Vec<V2> = match label.shape {

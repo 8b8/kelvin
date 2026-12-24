@@ -201,14 +201,7 @@ pub(super) fn v_align(name: &str) -> VAlign {
 }
 
 pub(crate) fn line_style(name: &str) -> LineStyle {
-    match name {
-        "solid" => LineStyle::Solid,
-        "dash" => LineStyle::Dash,
-        "dot" => LineStyle::Dot,
-        "dash_dot" => LineStyle::DashDot,
-        "dash_dot_dot" => LineStyle::DashDotDot,
-        _ => LineStyle::Default,
-    }
+    LineStyle::from_token(name).unwrap_or(LineStyle::Default)
 }
 
 pub(super) fn line_width(args: &Args, name: &str) -> Result<i32, CommandError> {

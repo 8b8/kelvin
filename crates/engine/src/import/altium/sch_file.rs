@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::drawing_sheet::TitleBlock;
 use crate::import::common::imported_schematic::imported_schematic;
 use crate::import::common::sch_screen::append_symbol;
 use crate::import::common::wx_log::WxLog;
@@ -12,7 +13,7 @@ use crate::sch::field::FieldId;
 use crate::sch::hierarchy::{LoadedScreen, Schematic, TopLevelSheetInfo};
 use crate::sch::items::LineLayer;
 use crate::sch::lib_symbol::LibSymbol;
-use crate::sch::screen::{SchItem, Screen, TitleBlock};
+use crate::sch::screen::{SchItem, Screen};
 
 use super::ascii_parser::AltiumAsciiParser;
 use super::binary_parser::{AltiumBinaryParser, AltiumCompoundFile};

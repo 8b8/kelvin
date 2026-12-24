@@ -151,7 +151,7 @@ impl State {
 
     fn embedded_datasheet(&self, name: &str) -> Option<Embedded> {
         let design = self.engine.as_ref()?.design();
-        let taken = |file: &kelvin_engine::sch::embedded::EmbeddedFile| Embedded { compressed_encoded_data: file.compressed_encoded_data.clone(), data_hash: file.data_hash.clone() };
+        let taken = |file: &kelvin_engine::pcb::embedded::EmbeddedFile| Embedded { compressed_encoded_data: file.compressed_encoded_data.clone(), data_hash: file.data_hash.clone() };
         match self.ui.view {
             View::Footprint => {
                 let doc = self.footprint_document(self.footprint_editor.open.as_deref()?)?;
@@ -160,17 +160,17 @@ impl State {
             View::Symbol => {
                 let (library, symbol) = self.symbol_editor.open.as_deref()?.split_once(':')?;
                 let library = design.library_view(library).ok()?;
-                library.symbol(symbol)?.embedded_files.0.get(name).map(taken)
+                library.symbol(symbol)?.embedded_files.get(name).map(taken)
             }
             View::Schematic => {
                 let schematic = design.schematic.as_ref()?;
                 let sheets = self.sheets.as_ref()?;
-                if let Some(file) = schematic.embedded_files.0.get(name) {
+                if let Some(file) = schematic.embedded_files.get(name) {
                     return Some(taken(file));
                 }
                 let screen = sheets.screen(schematic);
                 screen.items.iter().find_map(|item| match item {
-                    SchItem::Symbol(symbol) if self.selected.contains(&symbol.uuid) => screen.lib_symbols.get(&symbol.sch_symbol_library_name())?.embedded_files.0.get(name).map(taken),
+                    SchItem::Symbol(symbol) if self.selected.contains(&symbol.uuid) => screen.lib_symbols.get(&symbol.sch_symbol_library_name())?.embedded_files.get(name).map(taken),
                     _ => None,
                 })
             }

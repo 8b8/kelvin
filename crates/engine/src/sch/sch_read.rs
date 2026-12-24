@@ -2,6 +2,7 @@
 // parseSchematicSymbol, parseSheet, parseSchSheetPin, the instance sections, page and title block) and
 // eeschema/sch_screen.cpp (UpdateLocalLibSymbolLinks, FixupEmbeddedData).
 
+use crate::drawing_sheet::{PageInfo, PageSizeType, TitleBlock};
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::sexpr::{self, List};
@@ -16,7 +17,7 @@ use super::read::{
     parse_header, parse_stroke, string_arg, token, xy_arg,
 };
 use super::sch_read_items::GroupInfo;
-use super::screen::{LegacySymbolInstance, PageInfo, PageType, SchItem, Screen, TitleBlock};
+use super::screen::{LegacySymbolInstance, SchItem, Screen};
 use super::sheet::{Sheet, SheetInstance, SheetPin, SheetSide};
 use super::plot::{inverse_transform, transform_coordinate};
 use super::symbol::{SYM_MIRROR_X, SYM_MIRROR_Y, Symbol, SymbolInstance, SymbolPin, Transform, Variant};
@@ -191,10 +192,10 @@ pub fn update_local_lib_symbol_links(screen: &mut Screen) {
     }
 }
 
-pub fn fixup_embedded_data(screen: &mut Screen, schematic_files: &super::embedded::EmbeddedFiles) {
+pub fn fixup_embedded_data(screen: &mut Screen, schematic_files: &crate::pcb::embedded::EmbeddedFiles) {
     for symbol in screen.lib_symbols.values_mut() {
-        for (name, file) in symbol.embedded_files.0.iter_mut() {
-            if let Some(source) = schematic_files.0.get(name) {
+        for (name, file) in symbol.embedded_files.iter_mut() {
+            if let Some(source) = schematic_files.get(name) {
                 file.compressed_encoded_data = source.compressed_encoded_data.clone();
                 file.data_hash = source.data_hash.clone();
             }
@@ -203,10 +204,10 @@ pub fn fixup_embedded_data(screen: &mut Screen, schematic_files: &super::embedde
 }
 
 fn parse_page_info(list: &List<'_>) -> R<PageInfo> {
-    let kind = PageType::parse(&string_arg(list, 0)?).ok_or_else(|| parse_err(list.span.start, "Invalid page type"))?;
-    let mut page = PageInfo::new(kind);
+    let kind = PageSizeType::from_name(&string_arg(list, 0)?).ok_or_else(|| parse_err(list.span.start, "Invalid page type"))?;
+    let mut page = PageInfo::with_user_size(kind);
     let mut next = 1;
-    if kind == PageType::User {
+    if kind == PageSizeType::User {
         let width = f64_arg(list, 1)?.clamp(25.4, 120000.0 * 0.0254);
         let height = f64_arg(list, 2)?.clamp(25.4, 120000.0 * 0.0254);
         page.set_user_size_mm(width, height);

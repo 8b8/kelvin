@@ -695,7 +695,7 @@ mod tests {
         assert!(!b.intersects_circle_edge(V2D::new(14.0, 6.0), 5, 1));
     }),
         ];
-        crate::geom::test_cases::run_cases(cases);
+        crate::test_ref::run_cases(cases);
     }
 
 }

@@ -98,7 +98,7 @@ fn issue24360_root_sheet_name_cases() {
             assert_eq!(root_sheet_name("issue24360_project/issue24360_project.kicad_sch").as_deref(), Some("Custom Display Name"));
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 const FONT: &str = "(effects (font (size 1.27 1.27)))";

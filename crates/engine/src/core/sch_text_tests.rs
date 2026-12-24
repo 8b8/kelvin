@@ -131,11 +131,7 @@ fn label_swaps_cases() {
                 assert_eq!(labels(&engine), vec![(V2::new(1_016_000, 469_900), "Y".to_string()), (V2::new(1_270_000, 469_900), "X".to_string())]);
                         }),
     ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
-        }
-    }
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

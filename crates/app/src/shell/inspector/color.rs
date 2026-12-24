@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_color_picker.cpp.
 
-use kelvin_engine::properties::value::Rgba;
+use kelvin_engine::sch::common::Color as Rgba;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use rune::{Cursor, Drag, El, Key, Phase, TextEdit, Tx, col, el, row, spacer, text, text_input};
 

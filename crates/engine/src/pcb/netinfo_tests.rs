@@ -18,7 +18,7 @@ fn net_display_name_cases() {
             assert_eq!(names(&["/GND", "GND"]), ["/GND", "GND"]);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

@@ -127,15 +127,8 @@ pub fn parse_stroke(list: &List<'_>, stroke: &mut Stroke) -> R<()> {
         match child.name() {
             "width" => stroke.width = ki_round(f64_arg(child, 0)? * IU_PER_MM),
             "type" => {
-                stroke.style = match child.args().first().and_then(token) {
-                    Some("dash") => LineStyle::Dash,
-                    Some("dot") => LineStyle::Dot,
-                    Some("dash_dot") => LineStyle::DashDot,
-                    Some("dash_dot_dot") => LineStyle::DashDotDot,
-                    Some("solid") => LineStyle::Solid,
-                    Some("default") => LineStyle::Default,
-                    _ => return Err(parse_err(child.span.start, "Expecting solid, dash, dash_dot, dash_dot_dot, dot or default")),
-                }
+                let style = child.args().first().and_then(token).and_then(LineStyle::from_token);
+                stroke.style = style.ok_or_else(|| parse_err(child.span.start, "Expecting solid, dash, dash_dot, dash_dot_dot, dot or default"))?;
             }
             "color" => stroke.color = stroke_color_args(child)?,
             _ => return Err(parse_err(child.span.start, "Expecting width, type, or color")),

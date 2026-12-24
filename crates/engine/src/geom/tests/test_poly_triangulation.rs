@@ -84,7 +84,7 @@ fn triangulation_basic_cases() {
     assert_eq!(result.get_triangle_count(), 4);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn triangulation_degenerate_cases() {
     assert!(tesselate(&chain(&[(0, 0), (100, 0), (50, 0), (25, 0)]), None).0);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn triangulation_edge_inputs() {
     assert!(validate_triangulation(&result, &extreme, false));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]

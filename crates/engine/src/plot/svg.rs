@@ -1,8 +1,5 @@
 // Port of KiCad 10.0.8 common/plotters/SVG_plotter.cpp.
 
-use std::fmt::Write as _;
-use std::io::Write as _;
-
 use crate::font::{self, Font, Metrics, TextAttributes};
 use crate::geom::box2::Box2D;
 use crate::geom::eda_angle::{ANGLE_180, EdaAngle};

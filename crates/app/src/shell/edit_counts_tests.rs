@@ -1,3 +1,4 @@
+#[cfg(feature = "count-allocs")]
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -12,9 +13,11 @@ use serde_json::json;
 
 use super::{BOARD, State, View};
 
+#[cfg(feature = "count-allocs")]
 const BIG: u64 = 128 * 1024;
 const LOG: usize = 512;
 
+#[cfg(feature = "count-allocs")]
 struct Counting;
 
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
@@ -43,6 +46,7 @@ fn thread_id() -> u64 {
     })
 }
 
+#[cfg(feature = "count-allocs")]
 fn note(size: u64) {
     ALLOCS.fetch_add(1, Relaxed);
     BYTES.fetch_add(size, Relaxed);
@@ -69,6 +73,7 @@ fn note(size: u64) {
     }
 }
 
+#[cfg(feature = "count-allocs")]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         LIVE.fetch_add(layout.size() as i64, Relaxed);

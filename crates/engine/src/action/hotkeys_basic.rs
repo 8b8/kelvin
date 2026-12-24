@@ -300,15 +300,6 @@ impl<'a> Tokenizer<'a> {
             }
         }
     }
-
-    fn get_string(&self) -> &'a str {
-        self.rest
-    }
-
-    fn set_string(&mut self, text: &'a str, delimiters: &'a [char]) {
-        self.rest = text;
-        self.delimiters = delimiters;
-    }
 }
 
 pub fn parse_hot_key_config(input: &str, hot_keys: &mut HotkeyMap) {

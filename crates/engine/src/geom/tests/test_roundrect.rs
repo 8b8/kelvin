@@ -40,5 +40,5 @@ fn roundrect_cases() {
     check_polygon_fits_rect(20000000, 10000000, 0);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }

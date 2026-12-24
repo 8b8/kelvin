@@ -23,7 +23,7 @@ fn contract_the_worker_process_is_gone_after_a_cancel_and_the_deadline_and_an_an
             (said, Instant::now())
         });
         let worker = WorkerWatch::of_the_running_worker();
-        assert!(worker.still_runs());
+        assert!(worker.0.try_recv() == Err(std::sync::mpsc::TryRecvError::Empty));
         let asked = Instant::now();
         cancel.store(true, Ordering::Relaxed);
         let (said, answered) = running.join().unwrap();

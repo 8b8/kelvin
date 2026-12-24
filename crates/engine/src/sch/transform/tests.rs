@@ -222,6 +222,6 @@ fn transform_mirror_twice_cases() {
             mirror_twice(FlipDirection::TopBottom);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 

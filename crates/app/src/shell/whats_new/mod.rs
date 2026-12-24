@@ -88,7 +88,7 @@ fn decide(seen: Option<&str>, running: &str, sessions: u64, listed: bool) -> Ver
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct Origin {
+pub(crate) struct Origin {
     view: View,
     tab: usize,
     revision: u64,

@@ -3,11 +3,12 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::drawing_sheet::TitleBlock;
 use crate::geom::V2;
 use crate::sch::common::{HAlign, KiidPath, VAlign};
 use crate::sch::field::{Field, FieldId};
 use crate::sch::label::{set_spin_style, Label, LabelKind, LabelShape, SpinStyle};
-use crate::sch::screen::{SchItem, TitleBlock};
+use crate::sch::screen::SchItem;
 use crate::sch::sheet::Sheet;
 use crate::sch::symbol::Symbol;
 use crate::sch::transform::sheet_autoplace_fields;

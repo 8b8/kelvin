@@ -147,7 +147,7 @@ fn step_unclamped_bspline_loads_cases() {
             assert!(triangles > 10, "{triangles} triangles");
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

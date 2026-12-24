@@ -76,7 +76,7 @@ fn backdrill_slot_mapping_cases() {
             assert_eq!(stack.backdrill_size(false), None);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn backdrill_editing_cases() {
             assert_eq!(stack.backdrill_mode(), BackdrillMode::NoBackdrill);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 fn pad(attribute: PadAttrib, mask: Lset, mm: f64, drill_mm: f64, at: V2) -> Pad {
@@ -182,7 +182,7 @@ fn tenting_write_cases() {
             assert!(written_after(&board_with_via(Some(false), Some(false)), "(via").contains("(tenting"));
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 fn board_with_via(front: Option<bool>, back: Option<bool>) -> Board {

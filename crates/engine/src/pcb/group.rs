@@ -263,7 +263,7 @@ mod tests {
                 assert_eq!(members(&board), [(kiid(4), vec![kiid(9)]), (kiid(2), vec![kiid(3)]), (kiid(3), vec![])]);
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
 }

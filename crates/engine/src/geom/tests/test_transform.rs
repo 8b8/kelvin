@@ -20,5 +20,5 @@ fn map_angles_cases() {
     assert!(close(a1, -340.0) && close(a2, 10.0), "{a1:?} {a2:?}");
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }

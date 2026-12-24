@@ -171,5 +171,5 @@ fn rule_reach_parse_cases() {
                 assert!(RuleReach::of(Some(&rule("insideArea ('KEEP')"))).reads_places());
                         }),
     ];
-    run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }

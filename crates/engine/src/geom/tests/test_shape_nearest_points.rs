@@ -207,7 +207,7 @@ fn nearest_points_cases() {
     assert_eq!(np(ShapeRef::Circle(&a), ShapeRef::Circle(&b)), (true, V2::new(5, 0), V2::new(5, 0)));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
