@@ -21,6 +21,7 @@ use super::util::{
 
 pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const AO: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 const SHADOW_SIZE: u32 = 2048;
@@ -258,7 +259,7 @@ impl Pipelines {
             shadow_model: occluder("studio shadow model", "vs_model", &models, false),
             cover_surface: occluder("studio cover", "vs_surface", &surface, true),
             cover_model: occluder("studio cover model", "vs_model", &models, true),
-            ssao: post_pipeline("studio ssao", "fs_ssao", &ssao_layout, wgpu::TextureFormat::R8Unorm),
+            ssao: post_pipeline("studio ssao", "fs_ssao", &ssao_layout, AO),
             composite: post_pipeline("studio composite", "fs_composite", &composite_layout, OUTPUT_FORMAT),
             accumulate: post_pipeline("studio accumulate", "fs_accumulate", &composite_layout, HDR),
             resolve: post_pipeline("studio resolve", "fs_resolve", &composite_layout, OUTPUT_FORMAT),
@@ -505,7 +506,7 @@ impl Studio {
             hdr_multisampled: make("studio hdr multisampled", SAMPLES, HDR, attachment),
             hdr: make("studio hdr", 1, HDR, attachment | binding),
             depth: make("studio depth", SAMPLES, DEPTH, attachment | binding),
-            ao: texture(device, TextureSpec { label: "studio ao", size: (size.0.div_ceil(2), size.1.div_ceil(2)), layers: 1, mips: 1, samples: 1, format: wgpu::TextureFormat::R8Unorm, usage: attachment | binding })
+            ao: texture(device, TextureSpec { label: "studio ao", size: (size.0.div_ceil(2), size.1.div_ceil(2)), layers: 1, mips: 1, samples: 1, format: AO, usage: attachment | binding })
                 .create_view(&Default::default()),
         });
         self.groups = None;

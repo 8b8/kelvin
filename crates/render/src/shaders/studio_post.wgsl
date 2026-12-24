@@ -92,7 +92,8 @@ fn fs_ssao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let range = smoothstep(0.0, 1.0, radius / max(abs(p.z - sp.z), 1e-6));
         occlusion += select(0.0, range, sp.z >= s.z + radius * 0.02);
     }
-    return vec4<f32>(1.0 - occlusion / f32(count));
+    let ao = round(255.0 * (1.0 - occlusion / f32(count))) / 255.0;
+    return vec4<f32>(ao, d, 0.0, 1.0);
 }
 
 fn film(color: vec3<f32>) -> vec3<f32> {
@@ -123,9 +124,9 @@ fn blurred_ao(px: vec2<i32>, centre_depth: f32) -> f32 {
     for (var y = 0; y < 4; y++) {
         for (var x = 0; x < 4; x++) {
             let at = clamp(base + vec2<i32>(x - 1, y - 1), vec2<i32>(0), size - 1);
-            let d = depth_at(at * AO_STEP);
-            let w = across[x] * down[y] / (1.0 + abs(d - centre_depth) * 4000.0);
-            sum += textureLoad(ao_texture, at, 0).r * w;
+            let sample = textureLoad(ao_texture, at, 0).rg;
+            let w = across[x] * down[y] / (1.0 + abs(sample.g - centre_depth) * 4000.0);
+            sum += sample.r * w;
             weight += w;
         }
     }
