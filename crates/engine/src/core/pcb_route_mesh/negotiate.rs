@@ -10,7 +10,7 @@ use super::halo::{Crowd, Reach, halo};
 use super::lattice::Lattice;
 use super::nets::{Net, Part, Path};
 use super::search::{Bounds, Errand, Scratch, Terrain};
-use super::style::{Gaps, Style};
+use super::style::{Gaps, Grade, Style};
 use super::walls::{SHUT, Walls};
 
 const LAST_PRESSURE: u32 = 30_000;
@@ -33,6 +33,7 @@ pub(super) struct Mesh<'a> {
     pub(super) styles: Vec<Style>,
     pub(super) walls: Vec<Walls>,
     pub(super) crowds: Vec<Crowd>,
+    seen_as: Vec<[usize; 2]>,
     pub(super) reaches: Vec<Vec<Reach>>,
     pub(super) history: Vec<u16>,
     pub(super) layer_cost: Vec<u32>,
@@ -45,11 +46,20 @@ pub(super) struct Mesh<'a> {
 
 impl<'a> Mesh<'a> {
     pub(super) fn new(lattice: &'a Lattice, styles: Vec<Style>, walls: Vec<Walls>, nets: Vec<Net>, layer_cost: Vec<u32>, via_cost: u32, gaps: &Gaps) -> Mesh<'a> {
-        let reaches = styles.iter().map(|owner| styles.iter().flat_map(|seen_by| [false, true].map(|thin| Reach::between((seen_by, thin), owner, gaps, lattice.pitch))).collect()).collect();
+        let mut grades: Vec<Grade> = Vec::new();
+        let seen_as = styles.iter().map(|style| [false, true].map(|thin| {
+            let grade = style.grade(thin);
+            grades.iter().position(|known| *known == grade).unwrap_or_else(|| {
+                grades.push(grade);
+                grades.len() - 1
+            })
+        })).collect();
+        let reaches = styles.iter().map(|owner| grades.iter().map(|seen_by| Reach::between(seen_by, owner, gaps, lattice.pitch)).collect()).collect();
         Mesh {
-            crowds: styles.iter().flat_map(|_| [Crowd::empty(lattice), Crowd::empty(lattice)]).collect(),
+            crowds: grades.iter().map(|_| Crowd::empty(lattice)).collect(),
+            seen_as,
             history: vec![0; lattice.nodes() + lattice.flat],
-            scratch: (0..rayon::current_num_threads()).map(|_| Mutex::new(Scratch::new())).collect(),
+            scratch: (0..rayon::current_num_threads()).map(|_| Mutex::new(Scratch::new(lattice))).collect(),
             unreachable: BTreeSet::new(),
             hole_to_hole: gaps.hole_to_hole,
             lattice, styles, walls, reaches, layer_cost, nets, via_cost,
@@ -58,7 +68,7 @@ impl<'a> Mesh<'a> {
 
     fn lift(&mut self, index: usize) {
         for (crowd, spans) in self.crowds.iter_mut().zip(std::mem::take(&mut self.nets[index].halo)) {
-            crowd.take(&spans);
+            crowd.take(self.lattice, &spans);
         }
     }
 
@@ -67,7 +77,7 @@ impl<'a> Mesh<'a> {
         let pieces = net.pieces(self.lattice);
         net.halo = self.reaches[net.style].iter().map(|reach| halo(self.lattice, &pieces, reach)).collect();
         for (crowd, spans) in self.crowds.iter_mut().zip(&net.halo) {
-            crowd.add(spans);
+            crowd.add(self.lattice, spans);
         }
     }
 
@@ -102,12 +112,12 @@ impl<'a> Mesh<'a> {
     fn clashes(&self, net: &Net, path: &Path) -> Vec<usize> {
         let [wide, thin] = self.seen_by(net.style);
         let flat = path.nodes.iter().zip(&path.thin).filter(|&(&node, &narrow)| if narrow { thin[node as usize] > 1 } else { wide[node as usize] > 1 }).map(|(&node, _)| node as usize);
-        let vias = path.vias(self.lattice).map(|(x, y)| self.lattice.nodes() + y as usize * self.lattice.nx + x as usize).filter(|&at| wide[at] > 1);
+        let vias = path.vias(self.lattice).map(|(x, y)| self.lattice.nodes() + self.lattice.spot(x, y)).filter(|&at| wide[at] > 1);
         flat.chain(vias).collect()
     }
 
     fn seen_by(&self, style: usize) -> [&[u8]; 2] {
-        [self.crowds[2 * style].counts(), self.crowds[2 * style + 1].counts()]
+        self.seen_as[style].map(|grade| self.crowds[grade].counts())
     }
 
     fn connect(&self, index: usize, mut paths: Vec<Path>, present: u32, scratch: &mut Scratch) -> Joined {
@@ -199,7 +209,7 @@ impl<'a> Mesh<'a> {
             let net = &self.nets[index];
             let sore: Vec<usize> = net.paths.iter().flat_map(|path| self.clashes(net, path)).collect();
             for at in sore {
-                self.history[at] = self.history[at].saturating_add(GRUDGE);
+                self.history[at] = self.history[at].saturating_add(super::knob("GRUDGE", u32::from(GRUDGE)) as u16);
             }
             self.lift(index);
             let mut bad = bad.into_iter();
@@ -245,7 +255,7 @@ impl<'a> Mesh<'a> {
             if left == 0 || stopped() || best.as_ref().is_some_and(|&(_, at, _)| round > at + STALE) {
                 break;
             }
-            present = (present * 3 / 2).min(LAST_PRESSURE);
+            present = (present * super::knob("GROW", 150) / 100).min(super::knob("LAST", LAST_PRESSURE));
         }
         let Some((left, _, paths)) = best else { return 0 };
         if left != self.conflicts() {
@@ -283,7 +293,7 @@ impl<'a> Mesh<'a> {
             for dy in -radius..=radius {
                 for dx in -radius..=radius {
                     if dx * dx + dy * dy <= radius * radius && self.lattice.holds(x + dx, y + dy) {
-                        let at = layer * self.lattice.flat + (y + dy) as usize * self.lattice.nx + (x + dx) as usize;
+                        let at = layer * self.lattice.flat + self.lattice.spot(x + dx, y + dy);
                         self.history[at] = self.history[at].saturating_add(depth);
                     }
                 }

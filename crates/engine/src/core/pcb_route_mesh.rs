@@ -37,13 +37,17 @@ use nets::Net;
 use style::{Gaps, Style};
 use walls::Mason;
 
+fn knob(name: &str, or: u32) -> u32 {
+    std::env::var(name).ok().and_then(|text| text.parse().ok()).unwrap_or(or)
+}
+
 const CELLS: i32 = 4;
 const FINEST: i32 = 25_000;
 const COARSEST: i32 = 125_000;
 const VIA_LENGTH: i32 = 1_500_000;
 const PLANE_COST: u32 = 6 * search::STEP;
 const CHECKS: usize = 10;
-const FIRST_PRESSURE: u32 = 120;
+const FIRST_PRESSURE: u32 = 300;
 const REPAIR_PRESSURE: u32 = 3_000;
 const OPENING: u16 = 3_000;
 const PATIENCE: usize = 4;
@@ -215,12 +219,12 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     for style in &styles {
         eprintln!("MESH style {style:?}");
     }
-    let mut mason = Mason { lattice: &lattice, tool: &mut tool, board: base, spec };
+    let mut mason = Mason { ties: walls::Ties::of(base), lattice: &lattice, tool: &mut tool, board: base, spec };
     let walls: Vec<_> = styles.iter().zip(&members).map(|(style, nets)| mason.build(style, nets)).collect();
     eprintln!("MESH walls at {:.1} s", clock.elapsed().as_secs_f64());
     let every: BTreeSet<i32> = base.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| zone.net).collect();
     let nets = starts.keys().map(|&code| Net::unset(code, style_of[&code], lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index), every.contains(&code))).collect();
-    let mut mesh = Mesh::new(&lattice, styles, walls, nets, layer_costs(plan, &lattice), (VIA_LENGTH / pitch) as u32 * search::STEP, &Gaps::of(base, inputs.project_file()));
+    let mut mesh = Mesh::new(&lattice, styles, walls, nets, layer_costs(plan, &lattice), (knob("VIAL", VIA_LENGTH as u32) / pitch as u32) * search::STEP, &Gaps::of(base, inputs.project_file()));
     let room = mesh.styles.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
     openings::price_openings(base, &lattice, room, OPENING, &mut mesh.history);
     retie(&mut mesh, base, base.tracks.len());
@@ -230,7 +234,7 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     let mut judge = Judge { plan, base, inputs, job, before: None };
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
     for check in 0..CHECKS {
-        let left = mesh.negotiate(&order, if check == 0 { FIRST_PRESSURE } else { REPAIR_PRESSURE }, &stopped);
+        let left = mesh.negotiate(&order, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { REPAIR_PRESSURE }, &stopped);
         let dropped = mesh.prune();
         eprintln!("MESH check {check} left {left} dropped {dropped} unreachable {:?} at {:.1} s", mesh.unreachable, clock.elapsed().as_secs_f64());
         if stopped() || best.as_ref().is_some_and(|&(_, at, _)| check > at + PATIENCE) {

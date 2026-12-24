@@ -50,9 +50,9 @@ pub(super) fn fill_rows(lattice: &Lattice, points: &[V2], mut fill: impl FnMut(s
     for (row, mut xs) in crossings {
         xs.sort_by(f64::total_cmp);
         for pair in xs.chunks_exact(2) {
-            let (first, last) = (pair[0].ceil().max(0.0) as usize, pair[1].floor().min(lattice.nx as f64 - 1.0));
-            if last >= first as f64 {
-                fill(row * lattice.nx + first..row * lattice.nx + last as usize + 1);
+            let (first, last) = (pair[0].ceil().max(0.0), pair[1].floor().min(lattice.nx as f64 - 1.0));
+            if last >= first {
+                lattice.row(row as i32, first as i32, last as i32).for_each(&mut fill);
             }
         }
     }

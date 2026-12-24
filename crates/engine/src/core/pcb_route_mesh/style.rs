@@ -41,17 +41,39 @@ impl Style {
         if thin { self.neck[layer] } else { self.width[layer] }
     }
 
-    pub(super) fn track_gap(&self, thin: bool, other: &Style, other_thin: bool, layer: usize) -> f64 {
-        f64::from(self.width_at(layer, thin) + other.width_at(layer, other_thin)) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]))
+    pub(super) fn necks(&self) -> bool {
+        self.neck != self.width
     }
 
-    pub(super) fn via_gap(&self, other: &Style, other_thin: bool, layer: usize, gaps: &Gaps) -> f64 {
-        let width = other.width_at(layer, other_thin);
-        let ring = f64::from(self.via + width) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]));
-        ring.max(f64::from(self.drill + width) / 2.0 + f64::from(gaps.hole_clearance))
+    pub(super) fn grade(&self, thin: bool) -> Grade {
+        let width = if thin { &self.neck } else { &self.width };
+        Grade { width: width.clone(), clearance: self.clearance.clone(), via: self.via, drill: self.drill }
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) struct Grade {
+    width: Vec<i32>,
+    clearance: Vec<i32>,
+    via: i32,
+    drill: i32,
+}
+
+impl Grade {
+    pub(super) fn layers(&self) -> usize {
+        self.width.len()
     }
 
-    pub(super) fn vias_gap(&self, other: &Style, gaps: &Gaps) -> f64 {
+    pub(super) fn track_gap(&self, other: &Grade, layer: usize) -> f64 {
+        f64::from(self.width[layer] + other.width[layer]) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]))
+    }
+
+    pub(super) fn via_gap(&self, track: &Grade, layer: usize, gaps: &Gaps) -> f64 {
+        let ring = f64::from(self.via + track.width[layer]) / 2.0 + f64::from(self.clearance[layer].max(track.clearance[layer]));
+        ring.max(f64::from(self.drill + track.width[layer]) / 2.0 + f64::from(gaps.hole_clearance))
+    }
+
+    pub(super) fn vias_gap(&self, other: &Grade, gaps: &Gaps) -> f64 {
         let clearance = self.clearance.iter().zip(&other.clearance).map(|(a, b)| *a.max(b)).max().unwrap_or(0);
         let ring = f64::from(self.via + other.via) / 2.0 + f64::from(clearance);
         let hole = (f64::from(self.drill + other.via) / 2.0).max(f64::from(self.via + other.drill) / 2.0) + f64::from(gaps.hole_clearance);

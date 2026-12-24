@@ -5,6 +5,8 @@ use crate::pcb::layer::PcbLayerId;
 use super::super::pcb_route_field::TILE;
 
 pub(super) const SIDE: usize = TILE as usize;
+pub(super) const TILE_NODES: usize = SIDE * SIDE;
+const SIDE_BITS: u32 = SIDE.trailing_zeros();
 pub(super) const DX: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
 pub(super) const DY: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
 
@@ -36,7 +38,9 @@ impl Lattice {
     pub(super) fn split(&self, node: u32) -> (usize, i32, i32) {
         let node = node as usize;
         let (layer, flat) = (node / self.flat, node % self.flat);
-        (layer, (flat % self.nx) as i32, (flat / self.nx) as i32)
+        let (tile, cell) = (flat / TILE_NODES, flat % TILE_NODES);
+        let across = self.nx / SIDE;
+        (layer, (tile % across * SIDE + cell % SIDE) as i32, (tile / across * SIDE + cell / SIDE) as i32)
     }
 
     pub(super) fn at(&self, node: u32) -> V2 {
@@ -44,8 +48,23 @@ impl Lattice {
         self.place(x, y)
     }
 
+    pub(super) fn spot(&self, x: i32, y: i32) -> usize {
+        let (x, y) = (x as usize, y as usize);
+        let tile = (y >> SIDE_BITS) * (self.nx >> SIDE_BITS) + (x >> SIDE_BITS);
+        tile * TILE_NODES + (y % SIDE) * SIDE + x % SIDE
+    }
+
     pub(super) fn node(&self, layer: usize, x: i32, y: i32) -> u32 {
-        (layer * self.flat + y as usize * self.nx + x as usize) as u32
+        (layer * self.flat + self.spot(x, y)) as u32
+    }
+
+    pub(super) fn row(&self, y: i32, first: i32, last: i32) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+        let side = SIDE as i32;
+        (first / side..=last / side).map(move |tile| {
+            let (from, to) = (first.max(tile * side), last.min(tile * side + side - 1));
+            let start = self.spot(from, y);
+            start..start + (to - from) as usize + 1
+        })
     }
 
     pub(super) fn holds(&self, x: i32, y: i32) -> bool {

@@ -111,17 +111,16 @@ impl Net {
         }
         for (index, path) in paths.iter().enumerate().filter(|&(index, _)| Some(index) != without) {
             let own = self.groups + index;
+            let mut last = None;
             path.reached(lattice, |node| {
                 let first = *owner.entry(node).or_insert(own);
                 forest.join(first, own);
-            });
-            if let Some(cover) = &self.cover {
-                for end in [path.nodes[0], path.nodes[path.nodes.len() - 1]] {
-                    if let Some(group) = cover.group(lattice, end) {
-                        forest.join(group, own);
-                    }
+                let island = self.cover.as_ref().and_then(|cover| cover.group(lattice, node));
+                if let Some(group) = island.filter(|_| island != last) {
+                    forest.join(group, own);
                 }
-            }
+                last = island;
+            });
         }
         forest
     }
@@ -221,7 +220,7 @@ fn pad_node(lattice: &Lattice, walls: &Walls, pad: &Pad, on: PcbLayerId, layer: 
                 continue;
             }
             let node = lattice.node(layer, x, y);
-            let wall = walls.neck[node as usize];
+            let wall = walls.narrowest()[node as usize];
             let at = lattice.place(x, y);
             let key = (wall != OPEN && wall != net, i64::from(at.x - pad.pos.x).pow(2) + i64::from(at.y - pad.pos.y).pow(2), node);
             if best.is_none_or(|best| key < best) && pad.hit_test_on_layer(at, 0, on, PAD_ERROR) {
@@ -302,7 +301,7 @@ pub(super) fn ties(board: &Board, data: &ConnectivityData, lattice: &Lattice, wa
     for (zone, layer, fill) in lone {
         let Some(layer) = lattice.layer_index(layer) else { continue };
         let own = Cover::of(lattice, std::iter::once((groups, layer, fill.as_ref())));
-        let open = |&node: &u32| [OPEN, u16::try_from(net.code).unwrap_or(SHUT)].contains(&walls.neck[node as usize]);
+        let open = |&node: &u32| [OPEN, u16::try_from(net.code).unwrap_or(SHUT)].contains(&walls.narrowest()[node as usize]);
         let nodes: Vec<u32> = own.iter().flat_map(|own| own.nodes(lattice, |_| true)).filter(open).collect();
         terminals.push(Terminal { item: ItemRef::Zone(zone), nodes, group: groups });
         islands.push((groups, layer, fill));
