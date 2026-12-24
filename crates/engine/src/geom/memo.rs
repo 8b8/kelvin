@@ -37,7 +37,7 @@ impl Store {
             let cheapest = self
                 .map
                 .iter()
-                .min_by(|a, b| (a.1.nanos as u128 * b.1.bytes.max(1) as u128).cmp(&(b.1.nanos as u128 * a.1.bytes.max(1) as u128)).then_with(|| a.0.cmp(b.0)))
+                .min_by(|a, b| (u128::from(a.1.nanos) * b.1.bytes.max(1) as u128).cmp(&(u128::from(b.1.nanos) * a.1.bytes.max(1) as u128)).then_with(|| a.0.cmp(b.0)))
                 .map(|(key, _)| *key);
             let Some(cheapest) = cheapest else { break };
             if let Some(entry) = self.map.remove(&cheapest) {
@@ -182,7 +182,7 @@ pub struct Hasher {
 }
 
 fn mix(value: u64, constant: u64) -> u64 {
-    let product = value as u128 * constant as u128;
+    let product = u128::from(value) * u128::from(constant);
     (product as u64) ^ ((product >> 64) as u64)
 }
 
@@ -207,7 +207,7 @@ impl Hasher {
     }
 
     pub fn flag(&mut self, value: bool) -> &mut Hasher {
-        self.word(value as u64)
+        self.word(u64::from(value))
     }
 
     pub fn poly(&mut self, poly: &ShapePolySet) -> bool {
@@ -228,9 +228,9 @@ impl Hasher {
             return false;
         }
         let points = chain.cpoints();
-        self.word(points.len() as u64).flag(chain.is_closed()).int(chain.width() as i64);
+        self.word(points.len() as u64).flag(chain.is_closed()).int(i64::from(chain.width()));
         for point in points {
-            self.word((point.x as u32 as u64) | ((point.y as u32 as u64) << 32));
+            self.word(u64::from(point.x as u32) | (u64::from(point.y as u32) << 32));
         }
         true
     }
@@ -238,7 +238,7 @@ impl Hasher {
     pub fn finish(&self) -> Digest {
         let a = mix(self.a ^ 0x1234_5678_9ABC_DEF1, 0xA076_1D64_78BD_642F);
         let b = mix(self.b ^ self.a, 0xE703_7ED1_A0B4_28DB);
-        (a as u128) | ((b as u128) << 64)
+        u128::from(a) | (u128::from(b) << 64)
     }
 }
 

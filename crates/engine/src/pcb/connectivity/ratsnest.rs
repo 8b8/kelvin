@@ -214,7 +214,7 @@ impl RnNet {
     fn kruskal_mst(&mut self, edges: &[CnEdge], list: &CnList) -> Vec<(AnchorId, i32)> {
         let mut dset = DisjointSet::new(self.nodes.len());
         self.rn_edges.clear();
-        let tags: Vec<(AnchorId, i32)> = self.nodes.iter().enumerate().map(|(i, &node)| (node, i as i32)).collect();
+        let tags: Vec<(AnchorId, i32)> = (0..).zip(self.nodes.iter()).map(|(i, &node)| (node, i)).collect();
         let tag_of: HashMap<AnchorId, usize> = tags.iter().map(|&(node, tag)| (node, tag as usize)).collect();
         for edge in edges {
             let (Some(source), Some(target)) = (edge.source, edge.target) else { continue };
@@ -245,7 +245,7 @@ impl RnNet {
                 let connected = &list.items[c];
                 if connected.kicad_type == PCB_ZONE_T {
                     let ItemRef::Zone(z) = connected.parent else { unreachable!() };
-                    board.zones[z as usize].hit_test_filled_area(connected.board_layer(), anchor.pos, 0)
+                    board.zone(z).hit_test_filled_area(connected.board_layer(), anchor.pos, 0)
                 } else {
                     board.item_hit_test(connected.parent, anchor.pos, 0)
                 }
@@ -290,15 +290,11 @@ impl RnNet {
         let connected_a = list.items[item_a].connected_items();
         let connected_b = list.items[item_b].connected_items();
         let center = |c: ItemId| list.items[c].zone.as_ref().map(|z| z.outline().bbox(0).centre());
-        let centers_a: Vec<Option<V2>> = connected_a.iter().map(|&c| center(c)).collect();
-        let centers_b: Vec<Option<V2>> = connected_b.iter().map(|&c| center(c)).collect();
+        let centers = |connected: &[ItemId]| connected.iter().map(|&c| center(c)).enumerate().filter_map(|(i, c)| Some((i, V2L::from(c?)))).collect::<Vec<_>>();
+        let centers_b = centers(connected_b);
         let mut pairs: Vec<(i64, usize, usize)> = Vec::new();
-        for (ia, ca) in centers_a.iter().enumerate() {
-            for (ib, cb) in centers_b.iter().enumerate() {
-                if let (Some(pa), Some(pb)) = (ca, cb) {
-                    pairs.push(((V2L::from(*pb) - V2L::from(*pa)).squared_euclidean_norm(), ia, ib));
-                }
-            }
+        for (ia, pa) in centers(connected_a) {
+            pairs.extend(centers_b.iter().map(|&(ib, pb)| ((pb - pa).squared_euclidean_norm(), ia, ib)));
         }
         #[cfg(test)]
         let start = std::time::Instant::now();
@@ -414,7 +410,7 @@ impl RnNet {
                     return true;
                 }
                 let pb = pos(node_b);
-                let dx = pa.x as i64 - pb.x as i64;
+                let dx = i64::from(pa.x) - i64::from(pb.x);
                 if dx * dx > *dist_max_sq {
                     return false;
                 }
@@ -458,8 +454,8 @@ fn triangulate(all_nodes: &[AnchorId], list: &CnList, board: &Board, mst_edges: 
     let mut prev: Option<AnchorId> = None;
     for &n in all_nodes {
         if prev.is_none_or(|p| pos(p) != pos(n)) {
-            node_pts.push(pos(n).x as f64);
-            node_pts.push(pos(n).y as f64);
+            node_pts.push(f64::from(pos(n).x));
+            node_pts.push(f64::from(pos(n).y));
             anchors.push(n);
             prev = Some(n);
         }

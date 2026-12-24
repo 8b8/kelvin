@@ -210,12 +210,12 @@ fn nav_item(s: &State, index: usize, panel: &'static Panel, current: bool) -> El
         .cursor(Cursor::Pointer)
         .motion(motion::FAST)
         .role("tab")
-        .label(panel.title.to_owned())
+        .label(panel.title)
         .on_press_tx(move |s: &mut State, tx| {
             tx.instant();
             report(calc(s).go(index), s);
         })
-        .child(text(panel.title.to_owned()).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
+        .child(text(panel.title).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
 }
 
 fn nav(s: &State, calculator: &Calculator, titled: bool, width: f32) -> El {
@@ -252,7 +252,7 @@ fn body(s: &State, calculator: &Calculator) -> El {
             row().h(space::CONTROL + space::EDGE)
                 .px(space::EDGE * 2.0)
                 .items_center()
-                .child(text(form.panel.title.to_owned()).font(ty::BODY_STRONG).color(c.ink)),
+                .child(text(form.panel.title).font(ty::BODY_STRONG).color(c.ink)),
         )
         .child(crate::shell::chrome::scrolled(col().key("calculator-scroll").grow(1.0).min_h(0.0).px(space::EDGE * 2.0).pb(space::EDGE * 2.0)).child(content))
 }

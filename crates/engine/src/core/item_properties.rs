@@ -167,7 +167,7 @@ fn choices(kind: ValueKind, limit: Option<LayerLimit>, cx: &Cx) -> Vec<(i32, Str
             .map(|layer| (layer.0, layer.name()))
             .collect(),
         Choices::FootprintLayers => [F_CU, B_CU].into_iter().map(|layer| (layer.0, layer.name())).collect(),
-        Choices::Nets => cx.nets.iter().enumerate().map(|(code, name)| (code as i32, name.clone())).collect(),
+        Choices::Nets => (0..).zip(cx.nets.iter()).map(|(code, name)| (code, name.clone())).collect(),
         Choices::Dynamic => Vec::new(),
     }
 }
@@ -319,6 +319,37 @@ pub fn describe(design: &Design, project: Option<&ProjectFile>, doc: DocId, item
     let around = surroundings(design, doc, item).with_component_class(component_class(design, project, doc, item));
     let mut item = item.clone();
     with_target(&mut item, target, &around, &Sink::default(), |item, cx| (item.as_ref().variant_name(), describe_view(doc, item, cx)))
+}
+
+pub struct Positions<'a> {
+    design: &'a Design,
+    board: Option<Surroundings>,
+}
+
+impl<'a> Positions<'a> {
+    pub fn new(design: &'a Design) -> Positions<'a> {
+        Positions { design, board: None }
+    }
+
+    pub fn of(&mut self, id: Kiid) -> Option<(i64, i64)> {
+        let design = self.design;
+        let (doc, holder) = holder(design, id).ok()?;
+        let item = design.get(doc, design.locate(doc, holder)?);
+        let around = match (doc, &item) {
+            (DocId::Screen(_), Item::Sch(_)) | (DocId::Footprint(_), _) => surroundings(design, doc, &item),
+            _ => self.board.get_or_insert_with(|| Surroundings::of_whole_board(design.pcb(), Vec::new())).for_item(design.pcb(), item.uuid()),
+        };
+        let mut item = item.clone();
+        with_target(&mut item, Target { id, field: None }, &around, &Sink::default(), |item, cx| {
+            let view = item.as_ref();
+            let available = properties::available(cx, &view);
+            let read = |name: &str| {
+                let prop = available.iter().find(|listed| listed.prop.name == name)?.prop;
+                value_to_json(prop, &properties::get(cx, &view, name).ok()?, doc, cx).as_i64()
+            };
+            read("Position X").zip(read("Position Y"))
+        })?
+    }
 }
 
 fn describe_view(doc: DocId, item: &ItemMut, cx: &Cx) -> Vec<Json> {

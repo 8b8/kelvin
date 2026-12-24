@@ -60,9 +60,9 @@ pub(super) fn set_drawing_sheet_file(commit: &mut Commit, key: &str, name: &str)
                 let design = commit.design();
                 let found = embedded_sheet_path(name, |wanted| {
                     if key == BOARD_KEY {
-                        design.board.as_ref()?.1.embedded_files.get(wanted).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
+                        design.board.as_ref()?.1.embedded_files.get(wanted)
                     } else {
-                        design.schematic.as_ref()?.embedded_files.get(wanted).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone()))
+                        design.schematic.as_ref()?.embedded_files.get(wanted)
                     }
                 });
                 let (_, path) = found.ok_or_else(|| CommandError::argument("drawing_sheet", format!("there is no embedded file {embedded}")))?;
@@ -112,7 +112,7 @@ fn set_page_settings(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
         let portrait = args.opt_bool("portrait");
         if user && (named.is_some() || width.is_some() || height.is_some()) {
             if portrait.is_some_and(|portrait| portrait != page.portrait) {
-                return Err(CommandError::argument("portrait", "it contradicts the width and height, which set the orientation of User paper".to_string()));
+                return Err(CommandError::bad_argument("portrait", "it contradicts the width and height, which set the orientation of User paper"));
             }
         } else if named.is_some() {
             page.set_portrait(portrait.unwrap_or(current.portrait));

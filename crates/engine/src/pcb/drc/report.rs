@@ -398,7 +398,7 @@ impl<'a> ReportContext<'a> {
     }
 
     fn message_text(&self, value: i32) -> String {
-        message_text_from_value(&PCB_IU_SCALE, self.units, value as f64, true, EdaDataType::Distance)
+        message_text_from_value(&PCB_IU_SCALE, self.units, f64::from(value), true, EdaDataType::Distance)
     }
 
     fn show_report(&self, violation: &Violation, severity: Severity) -> String {
@@ -493,9 +493,9 @@ impl<'a> ReportContext<'a> {
             out.key("pos");
             out.open('{');
             out.key("x");
-            out.raw(&json_number(to_user_unit(&PCB_IU_SCALE, self.units, pos.x as f64)));
+            out.raw(&json_number(to_user_unit(&PCB_IU_SCALE, self.units, f64::from(pos.x))));
             out.key("y");
-            out.raw(&json_number(to_user_unit(&PCB_IU_SCALE, self.units, pos.y as f64)));
+            out.raw(&json_number(to_user_unit(&PCB_IU_SCALE, self.units, f64::from(pos.y))));
             out.close('}');
             out.key("uuid");
             out.string(&uuid.to_string());

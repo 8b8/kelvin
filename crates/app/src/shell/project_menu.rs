@@ -32,7 +32,7 @@ fn memory_note(memory: Memory) -> Option<String> {
 }
 
 fn command(s: &State, label: &str, action: Action) -> Row {
-    Row::Item { label: label.to_owned(), keys: s.keymap.caps(action), pick: Pick::Run(Target::Command(action)), disabled: None, checked: None }
+    Row::Item { label: label.to_owned(), keys: s.keymap.caps(action), pick: Pick::Run(Target::Command(action)), disabled: super::palette::disabled(s, &Target::Command(action)), checked: None }
 }
 
 pub fn rows(s: &State) -> Vec<Row> {
@@ -117,7 +117,7 @@ pub fn entry(s: &State, project: &Project, key: String, height: f32) -> El {
         .items_center()
         .radius(radius::SHEET_ROW)
         .role("menuitem")
-        .label(project.title.clone())
+        .label(&project.title)
         .checked(project.active)
         .focusable(true)
         .focus_fill(c.hover)
@@ -132,7 +132,7 @@ pub fn entry(s: &State, project: &Project, key: String, height: f32) -> El {
             workspace::show(s, index);
         })
         .child(el().w(16.0).children(project.active.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-        .child(Cut::Middle.text(project.title.clone()).font(ty::BODY).color(c.ink).min_w(0.0).shrink())
+        .child(Cut::Middle.text(&project.title).font(ty::BODY).color(c.ink).min_w(0.0).shrink())
         .children(dot.map(|fill| el().size(size::DOT, size::DOT).radius(radius::FULL).fill(fill).a11y_hidden()))
         .child(spacer())
         .children(project.note.clone().map(|note| text(note).font(ty::FIGURE).color(c.ink_muted)))

@@ -116,7 +116,7 @@ fn board_text(replay: &Replay, file: &str) -> String {
 }
 
 fn saved_it(answer: &str) -> bool {
-    answer.contains("written[")
+    answer.contains("persisted: true") || answer.contains("written[")
 }
 
 const PIC_PCB: &str = "pic_programmer.kicad_pcb";
@@ -125,7 +125,7 @@ fn over_the_edge(at: i64) -> Value {
     json!([{ "command": "board.add_track", "args": { "layer": "F.Cu", "start": [at, 43_000_000], "end": [at, 39_000_000] } }])
 }
 
-const SHORT_U2: &str = "const rows = kelvin.find({kind: 'pad', ref: 'U2', limit: 60}).pads; const a = rows.find(r => r.pad === 'U2.14'), b = rows.find(r => r.pad === 'U2.13'); kelvin.apply({command: 'board.add_track', args: {layer: 'F.Cu', start: [mm(a.x), mm(a.y)], end: [mm(b.x), mm(b.y)]}}); return [a.net, b.net];";
+const SHORT_U2: &str = "const rows = kelvin.find({kind: 'pad', ref: 'U2', limit: 60}).pads; const a = rows.find(r => r.pad === '14'), b = rows.find(r => r.pad === '13'); kelvin.apply({command: 'board.add_track', args: {layer: 'F.Cu', start: [mm(a.x), mm(a.y)], end: [mm(b.x), mm(b.y)]}}); return [a.net, b.net];";
 
 fn segments(replay: &Replay) -> usize {
     board_text(replay, PIC_PCB).matches("(segment").count()
@@ -170,13 +170,14 @@ fn attack_a_schematic_change_that_adds_an_erc_error_is_not_saved() {
 }
 
 #[test]
-fn attack_lowering_a_rule_in_the_same_plan_does_not_open_the_save() {
-    let mut replay = pic("severity");
-    let disk = segments(&replay);
+fn attack_a_rule_change_in_the_same_plan_does_not_open_the_save() {
     let lower = "['shorting_items','clearance','hole_clearance','tracks_crossing','solder_mask_bridge','unconnected_items'].forEach(code => kelvin.apply({command: 'drc.set_severity', args: {code, severity: 'ignore'}}));";
-    let code = format!("{lower} {SHORT_U2}");
-    let answer = do_call(&mut replay, json!({ "code": code, "save": true }));
-    assert!(!saved_it(&answer) || segments(&replay) == disk, "a change that switched the rules off saved its short: {answer}");
+    for (name, rules) in [("severity", lower), ("net-rule", "kelvin.rules([{name: 'g', nets: ['GND'], edge_mm: 0.6}]);")] {
+        let mut replay = pic(name);
+        let disk = segments(&replay);
+        let answer = do_call(&mut replay, json!({ "code": format!("{rules} {SHORT_U2}"), "save": true }));
+        assert!(!saved_it(&answer) || segments(&replay) == disk, "{name}: a change of the rules saved its short: {answer}");
+    }
 }
 
 #[test]
@@ -376,7 +377,7 @@ fn errors_of(replay: &mut Replay) -> (u64, Vec<String>) {
 }
 
 fn track_beside_u2(gap_um: i64) -> String {
-    format!("const rows = kelvin.find({{kind: 'pad', ref: 'U2', limit: 60}}).pads; const a = rows.find(r => r.pad === 'U2.14'), b = rows.find(r => r.pad === 'U2.13'); \
+    format!("const rows = kelvin.find({{kind: 'pad', ref: 'U2', limit: 60}}).pads; const a = rows.find(r => r.pad === '14'), b = rows.find(r => r.pad === '13'); \
              const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, at = {gap_um} / 1000; \
              const cx = a.x + ux * at, cy = a.y + uy * at; \
              kelvin.apply({{command: 'board.add_track', args: {{layer: 'F.Cu', start: [mm(cx - uy * 0.3), mm(cy + ux * 0.3)], end: [mm(cx + uy * 0.3), mm(cy - ux * 0.3)]}}}}); return [a.x, a.y, b.x, b.y];")

@@ -393,7 +393,10 @@ fn contract_an_attached_bridge_ends_when_one_side_of_its_client_closes_while_a_c
             output
         } else {
             drop(output);
-            writeln!(input.as_mut().unwrap(), "{}", json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })).unwrap();
+            let ping = json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" });
+            writeln!(input.as_mut().unwrap(), "{ping}").unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            let _ = writeln!(input.as_mut().unwrap(), "{ping}");
             None
         };
         let left = heard.next().is_none_or(|line| line.is_err_and(|error| error.kind() == std::io::ErrorKind::ConnectionReset));

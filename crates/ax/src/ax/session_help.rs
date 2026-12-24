@@ -117,7 +117,7 @@ pub fn session_search(args: &Value, attached: bool) -> Option<String> {
             name: help.tool.to_owned(), via, about: help.about.to_owned(), example: None,
             read: None, effect: None, call: None, returns: None, args: Vec::new(),
         }).into_iter().collect();
-        Some(out.text(&Detailed { needs: Vec::new(), recipe, matches: 1, showing: None, next_from: None, results }, &[]))
+        Some(out.text(&Detailed { needs: Vec::new(), recipe, matches: 1, showing: None, next_from: None, results, also: Vec::new() }, &[]))
     } else {
         let results = first.then(|| format!("{} [{via}] {}", help.tool, help.about)).into_iter().collect();
         Some(out.text(&Searched { needs: Vec::new(), matches: 1, showing: None, recipe, next_from: None, results }, &[]))

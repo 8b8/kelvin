@@ -138,7 +138,7 @@ impl Ledger {
                 lines.push(Err(raw.to_string()));
                 continue;
             }
-            let cells: Vec<String> = raw.split('\t').map(str::to_string).collect();
+            let cells: Vec<String> = raw.split('\t').map(str::to_owned).collect();
             let cells: [String; 10] = cells.try_into().map_err(|_| format!("line {}: a ledger line has the {} tab-separated columns {COLUMNS:?}", at + 1, COLUMNS.len()))?;
             if !header_seen {
                 header_seen = true;

@@ -344,7 +344,7 @@ fn apply_editing_options(s: &State, command: &str, fields: &mut [Field]) {
             if let Some(at) = field("angle", fields)
                 && let Input::Text(edit) = &mut fields[at].input
             {
-                *edit = TextEdit::new(&field_angle(f64::from(decidegrees) / 10.0));
+                *edit = TextEdit::new(field_angle(f64::from(decidegrees) / 10.0));
             }
         }
         "board_item.set_vertices" => {
@@ -418,7 +418,7 @@ impl Form {
                 if ids && !selected.is_empty() && prefill == selected.join(", ") {
                     field.named = super::form_names::named_selection(s, &selected);
                     if let Input::Text(edit) = &mut field.input {
-                        *edit = TextEdit::new(&super::form_names::shown(&field.named));
+                        *edit = TextEdit::new(super::form_names::shown(&field.named));
                     }
                 } else if let Input::Text(edit) = &mut field.input {
                     *edit = TextEdit::new(&prefill);
@@ -679,7 +679,7 @@ impl Form {
             match (&mut f.input, saved.get(f.def.name)) {
                 (Input::Text(edit), Some(Value::Number(n))) if is_length => {
                     if let Some(nm) = n.as_i64() {
-                        *edit = TextEdit::new(&field_length(nm, units));
+                        *edit = TextEdit::new(field_length(nm, units));
                     }
                 }
                 (Input::Toggle(on), Some(Value::Bool(saved))) => *on = Some(*saved),
@@ -1278,7 +1278,7 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
     };
     if form.name == "board.add_microwave_polygon" {
         let label = el().w(DIALOG_LABEL_W).child(text(field.label.clone()).font(ty::LABEL).color(c.ink_muted));
-        let error = field.error.as_ref().map(|reason| text(reason.clone()).font(ty::LABEL).color(c.error).wrap());
+        let error = field.error.as_ref().map(|reason| text(reason).font(ty::LABEL).color(c.error).wrap());
         return col().key(format!("field-{}", field.def.name)).w_full().child(parts::field_row(label, control.grow(1.0).min_w(0.0), false)).children(error);
     }
     let head = if matches!(field.input, Input::Text(_)) { focus_on_press(row(), field.def.name) } else { row() }
@@ -1290,7 +1290,7 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
         None if form.name == "pcb.plot" && field.def.name == "layers" && !form.ticks("layers").contains(&("Edge.Cuts", true)) => {
             Some(text("No outline: fab cannot cut the board.").font(ty::LABEL).color(c.warning).wrap())
         }
-        Some(error) => Some(text(error.clone()).font(ty::LABEL).color(c.error).wrap()),
+        Some(error) => Some(text(error).font(ty::LABEL).color(c.error).wrap()),
         None => Some(field.note(form.units)).filter(|note| !note.is_empty()).map(|note| text(note).font(ty::LABEL).color(c.ink_muted).wrap()),
     };
     col().key(format!("field-{}", field.def.name)).gap(crate::theme::step::S1H).w_full().child(head).child(control).children(note)
@@ -1394,7 +1394,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         label = label.help(help);
     }
     let inline_error = inline.and_then(|(_, name)| form.fields.iter().find(|f| f.def.name == name)).and_then(|f| f.error.as_ref());
-    let error = field.error.as_ref().or(inline_error).map(|error| row().pl(label_w + 16.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
+    let error = field.error.as_ref().or(inline_error).map(|error| row().pl(label_w + 16.0).child(text(error).font(ty::LABEL).color(c.error).wrap()));
     col().key(format!("field-{}", field.def.name))
         .gap(4.0)
         .w_full()

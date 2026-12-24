@@ -30,7 +30,7 @@ impl Engine {
             routing: status.routing,
             corner_mode: route_steps::corner_mode_name(status.corner_mode),
             nets,
-            layer: self.design.pcb().layer_name(status.active_layer).to_string(),
+            layer: self.design.pcb().layer_name(status.active_layer),
             start: [status.start.x, status.start.y],
             end: [status.end.x, status.end.y],
             placing_via: status.placing_via,

@@ -32,7 +32,7 @@ impl Arguments {
     }
 
     pub(super) fn strings(&self, name: &str) -> Vec<String> {
-        self.0.get(name).and_then(Value::as_array).map_or_else(Vec::new, |values| values.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        self.0.get(name).and_then(Value::as_array).map_or_else(Vec::new, |values| values.iter().filter_map(Value::as_str).map(str::to_owned).collect())
     }
 
     pub(super) fn value(&self, name: &str) -> Option<&Value> {

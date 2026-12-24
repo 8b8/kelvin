@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::io_error::IoError;
 use crate::pcb::footprint::{Footprint, LibId};
 use crate::pcb::units::{IU_PER_MILS, IU_PER_MM};
 
 use super::board::LegacyBoard;
 use super::cline::{from_utf8, replace_illegal_file_name_chars, str_purge, CLine, LineReader};
-use super::IoError;
 
 fn units_are_mm(line: &CLine) -> bool {
     let rest = line.c_str(5);
@@ -19,10 +19,10 @@ fn units_are_mm(line: &CLine) -> bool {
 
 fn read_and_verify_header(reader: &mut LineReader, source: &str) -> Result<(f64, Option<CLine>), IoError> {
     let Some(first) = reader.read_line() else {
-        return Err(IoError(format!("File '{source}' is empty.")));
+        return Err(IoError::new(format!("File '{source}' is empty.")));
     };
     if !first.testline("PCBNEW-LibModule-V1") {
-        return Err(IoError(format!("File '{source}' is not a legacy library.")));
+        return Err(IoError::new(format!("File '{source}' is not a legacy library.")));
     }
     let mut disk_to_biu = IU_PER_MILS / 10.0;
     while let Some(line) = reader.read_line() {
@@ -96,7 +96,7 @@ pub fn read_library(source: &str, bytes: &[u8]) -> Result<BTreeMap<String, Footp
 
 pub fn read_library_file(path: &Path) -> Result<BTreeMap<String, Footprint>, IoError> {
     let source = path.display().to_string();
-    let bytes = fs::read(path).map_err(|_| IoError(format!("Unable to open file '{source}'")))?;
+    let bytes = fs::read(path).map_err(|_| IoError::new(format!("Unable to open file '{source}'")))?;
     read_library(&source, &bytes)
 }
 
@@ -155,8 +155,8 @@ mod tests {
 
     #[test]
     fn a_wrong_header_is_refused() {
-        assert_eq!(read_library("x.mod", b"").unwrap_err().0, "File 'x.mod' is empty.");
-        assert_eq!(read_library("x.mod", b"PCBNEW-BOARD Version 1\n").unwrap_err().0, "File 'x.mod' is not a legacy library.");
+        assert_eq!(read_library("x.mod", b"").unwrap_err().message(), "File 'x.mod' is empty.");
+        assert_eq!(read_library("x.mod", b"PCBNEW-BOARD Version 1\n").unwrap_err().message(), "File 'x.mod' is not a legacy library.");
     }
 
     #[test]

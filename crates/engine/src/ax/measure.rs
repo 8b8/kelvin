@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::geom::rtree::RTree;
 use crate::geom::seg::Seg;
 use crate::geom::shape::{ErrorLoc, Shape};
@@ -187,27 +187,29 @@ fn resolve(ax: &Ax, place: &Place) -> Result<Target, AxError> {
     }
 }
 
-fn side_layers(board: &Board, target: &Target) -> Option<Vec<PcbLayerId>> {
+fn side_layers(board: &Board, target: &Target) -> Option<Lset> {
     let mut set = Lset::EMPTY;
     match target {
         Target::Items(items) => items.iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Net(code) => net_items(board, *code).iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Outline | Target::Point(_) | Target::Courtyard(_) => return None,
     }
-    Some(set.copper_only().seq())
+    Some(set.copper_only())
 }
 
 fn common_layers(board: &Board, a: &Target, b: &Target, only: Option<PcbLayerId>) -> Vec<PcbLayerId> {
     if let Some(layer) = only {
-        let fits = |target: &Target| side_layers(board, target).is_none_or(|layers| layers.contains(&layer));
+        let fits = |target: &Target| side_layers(board, target).is_none_or(|layers| layers.contains(layer));
         return if fits(a) && fits(b) { vec![layer] } else { Vec::new() };
     }
     match (side_layers(board, a), side_layers(board, b)) {
-        (Some(x), Some(y)) => x.into_iter().filter(|layer| y.contains(layer)).collect(),
+        (Some(x), Some(y)) => x.and(y),
         (Some(x), None) => x,
         (None, Some(y)) => y,
-        (None, None) => board.enabled_layers.copper_only().seq(),
+        (None, None) => board.enabled_layers.copper_only(),
     }
+    .seq()
+    .collect()
 }
 
 fn cloned_item(expr: &ExprBoard, orig: &Board, item: ItemId) -> Option<ItemId> {
@@ -245,6 +247,9 @@ fn entries(expr: &ExprBoard, target: &Target, layer: PcbLayerId) -> Vec<Entry> {
     let board = expr.board;
     let mut out = Vec::new();
     let mut push = |item: ItemId, tag: Tag| {
+        if matches!(tag, Tag::Item(_)) && !item.is_on_layer(board, layer) {
+            return;
+        }
         let shape = expr.effective_shape(item, match tag {
             Tag::Courtyard(fp) if board.footprints[fp as usize].layer.is_back() => B_CRTYD,
             Tag::Courtyard(_) => F_CRTYD,
@@ -312,8 +317,8 @@ fn penetration(a: &Shape, b: &Shape) -> i64 {
 fn point_seg(at: V2, seg: &Seg) -> f64 {
     let delta = seg.b - seg.a;
     let span = delta.squared_euclidean_norm() as f64;
-    let t = if span <= 0.0 { 0.0 } else { (((at - seg.a).x as f64 * delta.x as f64 + (at - seg.a).y as f64 * delta.y as f64) / span).clamp(0.0, 1.0) };
-    let near = V2::new((seg.a.x as f64 + t * delta.x as f64) as i32, (seg.a.y as f64 + t * delta.y as f64) as i32);
+    let t = if span <= 0.0 { 0.0 } else { ((f64::from((at - seg.a).x) * f64::from(delta.x) + f64::from((at - seg.a).y) * f64::from(delta.y)) / span).clamp(0.0, 1.0) };
+    let near = V2D::new(f64::from(seg.a.x) + t * f64::from(delta.x), f64::from(seg.a.y) + t * f64::from(delta.y)).to_v2();
     (at - near).squared_euclidean_norm() as f64
 }
 
@@ -323,15 +328,15 @@ fn primitive_gap(a: &Shape, b: &Shape) -> Option<i64> {
     match (a.as_ref(), b.as_ref()) {
         (ShapeRef::Segment(x), ShapeRef::Segment(y)) => {
             let (sx, sy) = (x.get_seg(), y.get_seg());
-            let dist_sq = if sx.intersect(&sy, false, false).is_some() {
+            let dist_sq = if sx.intersect(sy, false, false).is_some() {
                 0.0
             } else {
-                [point_seg(sx.a, &sy), point_seg(sx.b, &sy), point_seg(sy.a, &sx), point_seg(sy.b, &sx)].into_iter().fold(f64::INFINITY, f64::min)
+                [point_seg(sx.a, sy), point_seg(sx.b, sy), point_seg(sy.a, sx), point_seg(sy.b, sx)].into_iter().fold(f64::INFINITY, f64::min)
             };
             Some(signed(dist_sq, i64::from(x.width() / 2 + y.width() / 2)))
         }
-        (ShapeRef::Circle(x), ShapeRef::Segment(y)) => Some(signed(point_seg(x.center(), &y.get_seg()), i64::from(x.radius() + y.width() / 2))),
-        (ShapeRef::Segment(x), ShapeRef::Circle(y)) => Some(signed(point_seg(y.center(), &x.get_seg()), i64::from(y.radius() + x.width() / 2))),
+        (ShapeRef::Circle(x), ShapeRef::Segment(y)) => Some(signed(point_seg(x.center(), y.get_seg()), i64::from(x.radius() + y.width() / 2))),
+        (ShapeRef::Segment(x), ShapeRef::Circle(y)) => Some(signed(point_seg(y.center(), x.get_seg()), i64::from(y.radius() + x.width() / 2))),
         (ShapeRef::Circle(x), ShapeRef::Circle(y)) => {
             let dist_sq = (x.center() - y.center()).squared_euclidean_norm() as f64;
             Some(signed(dist_sq, i64::from(x.radius() + y.radius())))
@@ -443,12 +448,13 @@ fn offer(best: &mut Option<(i64, V2, PcbLayerId, Kiid)>, width: i64, at: V2, lay
     }
 }
 
-impl<'e> Ax<'e> {
+impl Ax<'_> {
     fn drc_board(&self, path: &std::path::Path, orig: &Board) -> DrcBoard {
         let mut board = orig.clone();
-        crate::pcb::text_vars::set_project(&mut board, path);
+        let project = self.engine.project.as_ref().map(|project| &project.file);
+        crate::pcb::text_vars::set_project_from(&mut board, path, project);
         board.synchronize_properties();
-        DrcBoard::new(path, board, self.engine.project.as_ref().map(|project| project.file.clone()))
+        DrcBoard::new(path, board, project.cloned())
     }
 
     pub fn measure(&self, a: &Place, b: &Place, layer: Option<&str>) -> Result<Gap, AxError> {
@@ -549,7 +555,7 @@ impl<'e> Ax<'e> {
         let mut widths: Vec<i64> = Vec::new();
         let mut length: i64 = 0;
         let mut vias = 0usize;
-        for track in orig.tracks.iter() {
+        for track in &orig.tracks {
             match track {
                 BoardTrack::Track(segment) => {
                     if segment.net != code || only.is_some_and(|wanted| wanted != segment.layer) {
@@ -694,7 +700,7 @@ mod tests {
     use crate::core::Engine;
     use crate::kiid::Kiid;
     use crate::pcb::board::Board;
-    use crate::pcb::layer::{F_CU, Lset};
+    use crate::pcb::layer::{B_CU, F_CU, Lset};
     use crate::pcb::polyline::LineChain;
     use crate::pcb::track::Track;
     use crate::pcb::zone::{Zone, ZoneFill};
@@ -706,7 +712,7 @@ mod tests {
     }
 
     fn at(x: f64, y: f64) -> V2 {
-        V2::new((x * 1e6).round() as i32, (y * 1e6).round() as i32)
+        V2D::new((x * 1e6).round(), (y * 1e6).round()).to_v2()
     }
 
     fn track(net: i32, start: [f64; 2], end: [f64; 2], width_mm: f64, n: u32) -> BoardTrack {
@@ -812,6 +818,11 @@ mod tests {
             rows_b.push(([x, y], [x + 20.0, y]));
             tracks.push(track(2, [x, y], [x + 20.0, y], 0.25, 300 + i));
         }
+        for (net, x, n) in [(1, 200.0, 500), (2, 15.0, 501)] {
+            let BoardTrack::Track(mut under) = track(net, [x, 0.0], [x, 140.0], 0.25, n) else { unreachable!() };
+            under.layer = B_CU;
+            tracks.push(BoardTrack::Track(under));
+        }
         *board.tracks = tracks;
         let (engine, _dir) = opened("measure-nets", board);
         let expected = rows_a
@@ -821,6 +832,25 @@ mod tests {
         let gap = engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), None).unwrap();
         assert_eq!((gap.gap_mm * 1000.0).round() as i64, (expected * 1000.0).round() as i64, "{gap:?} brute {expected}");
         assert!(gap.a.id.is_some() && gap.b.id.is_some(), "{gap:?}");
+
+        let on_the_back = |mut track: BoardTrack| {
+            if let BoardTrack::Track(segment) = &mut track {
+                segment.layer = crate::pcb::layer::B_CU;
+            }
+            track
+        };
+        let mut crossing = Board::default();
+        *crossing.tracks = vec![
+            track(1, [10.0, 20.0], [20.0, 20.0], 0.25, 1),
+            on_the_back(track(1, [15.0, 5.0], [15.0, 20.0], 0.25, 2)),
+            track(2, [10.0, 10.0], [20.0, 10.0], 0.25, 3),
+            on_the_back(track(2, [10.0, 40.0], [20.0, 40.0], 0.25, 4)),
+        ];
+        let (engine, _dir) = opened("measure-layers", crossing);
+        let between = |layer| engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), layer).unwrap();
+        let gap = between(None);
+        assert_eq!((gap.gap_mm, gap.layer.as_deref()), (9.75, Some("F.Cu")), "a back track that crosses a front track is no overlap: {gap:?}");
+        assert_eq!(between(Some("B.Cu")).gap_mm, 19.75);
     }
 
     #[test]

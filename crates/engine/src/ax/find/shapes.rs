@@ -16,36 +16,49 @@ const CHAINING_EPSILON_NM: i64 = 10_000;
 pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
     let max_error = board.design.max_error;
     let outline = Outline::of(board);
-    board
-        .drawings
-        .iter()
-        .filter_map(|drawing| {
+    let drawn: Vec<(Option<&str>, &Drawing)> = match &filter.reference {
+        Some(glob) => board.footprints.iter().filter(|footprint| glob.matches(footprint.reference())).flat_map(|footprint| footprint.drawings.iter().map(|drawing| (Some(footprint.reference()), drawing))).collect(),
+        None => board.drawings.iter().map(|drawing| (None, drawing)).collect(),
+    };
+    drawn
+        .into_iter()
+        .filter_map(|(owner, drawing)| {
             let Drawing::Shape(shape) = drawing else { return None };
             if filter.layer.is_some_and(|layer| shape.layer != layer) {
                 return None;
             }
             let bbox = shape.base.bounding_box(max_error);
             let distance_to = |target: &Box2I| reach(shape, max_error, &bbox, target);
-            if !filter.keeps_area(&distance_to) {
+            if !filter.keeps_area(distance_to) {
                 return None;
             }
-            let distance = filter.keep(&bbox, &distance_to)?;
+            let distance = filter.keep(&bbox, distance_to)?;
             let (points, more) = shape_numbers(shape);
             let ends = path_ends(shape);
-            let loose = if shape.layer == EDGE_CUTS { ends.map_or_else(Vec::new, |ends| outline.loose(shape.uuid, ends)) } else { Vec::new() };
+            let [from, to] = ends.unwrap_or_else(|| {
+                let drawn = bbox.inflated_by(-(shape.base.width() / 2));
+                [V2::new(drawn.left(), drawn.top()), V2::new(drawn.right(), drawn.bottom())]
+            });
+            let loose = if owner.is_none() && shape.layer == EDGE_CUTS { ends.map_or_else(Vec::new, |ends| outline.loose(shape.uuid, ends)) } else { Vec::new() };
             let gap = loose.iter().filter_map(|&point| outline.gap(shape.uuid, point)).reduce(f64::min);
+            let round = shape.base.shape == ShapeType::Circle;
             let mut row = vec![
+                ("ref", owner.map_or(Cell::Empty, |owner| Cell::Text(owner.to_owned()))),
                 ("id", Cell::Text(shape.uuid.to_string())),
                 ("layer", Cell::Text(shape.layer.standard_name())),
                 ("shape", Cell::Text(shape_kind(shape.base.shape).to_owned())),
                 ("width", Cell::Number(mm(shape.base.stroke.width.into()))),
-                ("x1", Cell::Number(mm(bbox.left().into()))),
-                ("y1", Cell::Number(mm(bbox.top().into()))),
-                ("x2", Cell::Number(mm(bbox.right().into()))),
-                ("y2", Cell::Number(mm(bbox.bottom().into()))),
+                ("x1", Cell::Number(mm(from.x.into()))),
+                ("y1", Cell::Number(mm(from.y.into()))),
+                ("x2", Cell::Number(mm(to.x.into()))),
+                ("y2", Cell::Number(mm(to.y.into()))),
+                ("cx", if round { Cell::Number(mm(shape.base.start.x.into())) } else { Cell::Empty }),
+                ("cy", if round { Cell::Number(mm(shape.base.start.y.into())) } else { Cell::Empty }),
+                ("d", if round { Cell::Number(mm(i64::from(shape.base.radius()) * 2)) } else { Cell::Empty }),
                 ("points", Cell::Numbers(points)),
                 ("closed", Cell::Flag(shape_closed(shape))),
                 ("filled", Cell::Flag(shape.base.is_any_fill())),
+                ("locked", Cell::Flag(shape.locked)),
                 ("name", Cell::Text(drawing_name(board, drawing))),
                 ("ends", ends.map_or(Cell::Empty, |ends| Cell::Numbers(flat(&ends)))),
                 ("loose", if loose.is_empty() { Cell::Empty } else { Cell::Numbers(flat(&loose)) }),
@@ -79,7 +92,7 @@ fn trail(points: &[V2], closed: bool, target: &Box2I) -> i64 {
         [one] => point_box_distance(*one, target),
         _ => {
             let closing = closed.then(|| (points[points.len() - 1], points[0]));
-            points.windows(2).map(|pair| (pair[0], pair[1])).chain(closing).map(|(a, b)| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX)
+            points.array_windows().map(|&[a, b]| (a, b)).chain(closing).map(|(a, b)| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX)
         }
     }
 }

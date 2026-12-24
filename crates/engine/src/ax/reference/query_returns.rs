@@ -20,6 +20,7 @@ pub(super) fn query_returns(name: &str) -> Option<&'static str> {
         "symbol.fields_table" => r#"{reference_column:string,preset:{name:string,sort_field:string,sort_asc:boolean,filter_string:string,group_symbols:boolean,exclude_dnp:boolean,include_excluded_from_bom:boolean,fields_ordered?:{name:string,label:string,show:boolean,group_by:boolean}[]},columns:{name:string,label:string,show:boolean,group_by:boolean}[],rows:{cells:string[],inherited:boolean[],symbols:{id:string,reference:string,unit:number,sheet:string}[]}[],export?:string}"#,
         "schematic.find" => r#"{matches:{document:string,sheet:string,item:string,kind:string,name:string|null,text:string}[]}"#,
         "schematic.search" => r#"{columns:string[],rows:{id:string,sheet:string,cells:string[]}[]}"#,
+        "board.footprint_pins" => r#"{ref:string,value:string,footprint:string,fields:Record<string,string>,dnp:boolean,in_bom:boolean,board_only:boolean,x:number,y:number,pads:{number:string,net:string,copper:boolean,through:boolean,name:string,type:string}[]}[]"#,
         "board.search" => r#"{columns:string[],rows:{id:string,cells:string[],members?:string[],keys?:number[]}[]}; id is a net code on tab nets|ratsnest; members,keys only on tab drills"#,
 
         "drc.markers" => r#"{pages:{title:string,markers:{key:string,severity:"error"|"warning"|"exclusion",text:string,items:{id:string,text:string}[],comment?:string}[]}[],errors:number,errors_overflowed:boolean,warnings:number,warnings_overflowed:boolean,exclusions:number,ignored:{title:string,tests:{code:string,text:string}[]},zone_fill?:{refilled:true,complete:boolean,zones:number,filled:number,empty:string[],refused:string[],refill_converged:boolean,footprint_zones_as_filled:number,warnings?:string[]}}; pages=[violations,unconnected,parity]; zone_fill only with refill"#,
@@ -70,6 +71,7 @@ pub(super) fn query_returns(name: &str) -> Option<&'static str> {
         "board_item.vertices" => r#"{vertices:[number,number][]}"#,
         "board_stackup.report" => r#"{report:string}"#,
         "pcb.courtyard_conflicts" => r#"{conflicts:{item:string,kind:"footprint"|"zone",outlines:[number,number][][]}[]}"#,
+        "board.paste" => r#"{foil_mm:number,pads:{pads:string,copper_mm:string,coverage:number,openings:number,largest_mm2:number,area_ratio:number|null,side?:"front"|"back"}[],too_small:string[],off_pad?:number}"#,
         "zone.auto_assigned_priorities" => r#"{changed:boolean,priorities:Record<string,number>}"#,
         "tuning_profile.calculate" => r#"{width?:number,diff_pair_gap?:number,delay:number}; width for solve=width, diff_pair_gap for solve=diff_pair_gap"#,
 

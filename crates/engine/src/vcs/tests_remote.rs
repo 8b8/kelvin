@@ -246,22 +246,57 @@ fn a_reset_to_the_upstream_discards_local_work() {
 }
 
 #[test]
-fn a_push_publishes_and_a_rejected_push_needs_force() {
+fn a_forced_push_replaces_only_the_old_versions_of_your_own_commits() {
     let temp = Temp::new();
     let (repo, work, other) = tracked(&temp);
-    commit_file(&work, "local.txt", "local change\n", "local");
-    assert_eq!(repo.push(false, LIMIT), (PushResult::Success, String::new()));
     let bare = temp.path().join("remote.git");
-    assert_eq!(head(&bare), head(&work));
+    commit_file(&work, "local.txt", "local change\n", "mine");
+    assert_eq!(repo.push(None, LIMIT), (PushResult::Success, String::new()));
     git_in(&other, &["pull", "-q", "--ff-only"]);
-    commit_file(&other, "remote.txt", "remote change\n", "remote");
+    commit_file(&other, "remote.txt", "remote change\n", "theirs");
     git_in(&other, &["push", "-q", "origin", "main"]);
-    commit_file(&work, "shared.txt", "again\n", "again");
-    let (result, message) = repo.push(false, LIMIT);
-    assert_eq!(result, PushResult::NonFastForward);
-    assert!(message.starts_with("Could not push to remote: "), "{message}");
+    let theirs = head(&other);
+
+    git_in(&work, &["commit", "-q", "--amend", "-m", "mine, rewritten"]);
+    assert_eq!(repo.push(None, LIMIT).0, PushResult::NonFastForward);
+    assert_eq!(repo.replaceable(LIMIT), None);
+    assert_eq!(repo.push(Some(&theirs), LIMIT).0, PushResult::NonFastForward);
+    assert_eq!(head(&bare), theirs);
+    assert_eq!(repo.pull(LIMIT).result, PullResult::Success);
+    assert_eq!(repo.push(None, LIMIT).0, PushResult::Success);
+    git_in(&bare, &["merge-base", "--is-ancestor", &theirs, "main"]);
+    git_in(&bare, &["merge-base", "--is-ancestor", &head(&work), "main"]);
+
+    git_in(&other, &["pull", "-q", "--ff-only"]);
+    git_in(&other, &["switch", "-q", "-c", "side"]);
+    commit_file(&other, "side.txt", "their side branch\n", "side");
+    git_in(&other, &["push", "-q", "origin", "side"]);
+    git_in(&work, &["fetch", "-q", "origin"]);
+    let before = head(&work);
+    git_in(&work, &["merge", "-q", "--ff-only", "origin/side"]);
+    assert_eq!(repo.push(None, LIMIT).0, PushResult::Success);
+    git_in(&work, &["reset", "-q", "--hard", &before]);
+    assert_eq!(repo.replaceable(LIMIT), None);
+
+    git_in(&work, &["pull", "-q", "--ff-only"]);
+    commit_file(&work, "local.txt", "pushed, then amended\n", "draft");
+    assert_eq!(repo.push(None, LIMIT).0, PushResult::Success);
+    let old = head(&work);
+    git_in(&work, &["commit", "-q", "--amend", "-m", "final"]);
+    assert_eq!(repo.push(None, LIMIT).0, PushResult::NonFastForward);
+    assert_eq!(repo.replaceable(LIMIT), Some(old.clone()));
+
+    git_in(&other, &["switch", "-q", "main"]);
+    git_in(&other, &["pull", "-q", "--ff-only"]);
+    commit_file(&other, "remote.txt", "arrives after the check\n", "late");
+    git_in(&other, &["push", "-q", "origin", "main"]);
+    let (result, message) = repo.push(Some(&old), LIMIT);
+    assert_eq!(result, PushResult::NonFastForward, "{message}");
     assert_eq!(head(&bare), head(&other));
-    assert_eq!(repo.push(true, LIMIT).0, PushResult::Success);
+
+    git_in(&other, &["reset", "-q", "--hard", &old]);
+    git_in(&other, &["push", "-q", "--force", "origin", "main"]);
+    assert_eq!(repo.push(Some(&old), LIMIT), (PushResult::Success, String::new()));
     assert_eq!(head(&bare), head(&work));
 }
 
@@ -274,7 +309,7 @@ fn the_first_push_of_a_branch_sets_its_upstream() {
     commit_file(&work, "topic.txt", "t\n", "topic");
     let upstream = || repo.git().try_run(&["rev-parse", "--abbrev-ref", "@{upstream}"]).map(|name| name.trim().to_string());
     assert_eq!(upstream(), None);
-    assert_eq!(repo.push(false, LIMIT).0, PushResult::Success);
+    assert_eq!(repo.push(None, LIMIT).0, PushResult::Success);
     assert_eq!(upstream(), Some("origin/topic".to_string()));
     assert_eq!(git_in(&temp.path().join("remote.git"), &["rev-parse", "topic"]).trim(), head(&work));
 }

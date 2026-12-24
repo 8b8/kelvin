@@ -180,7 +180,7 @@ pub fn follow(s: &mut State) {
     };
     for (key, by_default) in [net_open, sheet_open] {
         if !navigator.is_open(&key, by_default) {
-            navigator.flipped.insert(key.clone());
+            navigator.flipped.insert(key);
         }
     }
 }
@@ -217,7 +217,7 @@ fn selected_net(s: &State) -> Option<String> {
     if ids.is_empty() {
         return None;
     }
-    let page = s.sheets.as_ref().and_then(|sheets| engine.design().schematic.as_ref().map(|schematic| schematic.hierarchy[sheets.current].page_number.clone()));
+    let page = s.sheets.as_ref().and_then(|sheets| engine.design().schematic.as_ref().map(|schematic| &schematic.hierarchy[sheets.current].page_number));
     let reply = engine.query("schematic.net_navigator", &json!({ "ids": ids, "page": page })).ok()?;
     reply["selection_net"].as_str().filter(|net| !net.is_empty()).map(str::to_owned)
 }
@@ -308,7 +308,7 @@ fn node_row(s: &State, navigator: &NetNavigator, index: usize, node: Node) -> El
         .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
-        .help(label.clone())
+        .help(&label)
         .on_press(move |s: &mut State| pick(s, index))
         .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(label).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if chevron.is_some() { c.ink } else { c.ink_muted })))
@@ -372,7 +372,7 @@ fn filter_row(s: &State, navigator: &NetNavigator) -> El {
         .child(text(".*").font(ty::FIGURE).color(c.ink));
     let field = row().grow(1.0).min_w(0.0).h(28.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(input);
     let field_row = row().h(space::CONTROL).px(8.0).gap(6.0).items_center().child(field).child(regex);
-    let error = navigator.error.as_ref().map(|error| row().px(12.0).pb(4.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
+    let error = navigator.error.as_ref().map(|error| row().px(12.0).pb(4.0).child(text(error).font(ty::LABEL).color(c.error).wrap()));
     col().child(field_row).children(error)
 }
 
@@ -380,7 +380,7 @@ pub fn view(s: &State) -> Option<El> {
     let navigator = s.net_navigator.as_ref()?;
     let c = &s.theme.c;
     let nodes = navigator.visible();
-    let rows: Vec<El> = nodes.iter().enumerate().map(|(i, node)| node_row(s, navigator, i, *node)).collect();
+    let rows = nodes.iter().enumerate().map(|(i, node)| node_row(s, navigator, i, *node));
     let list = col().px(4.0).pb(LIST_PAD).gap(ROW_GAP).children(rows);
     let list = if nodes.len() as f32 > VISIBLE_ROWS { crate::shell::chrome::scrolled(list.max_h((space::ROW_H + ROW_GAP) * VISIBLE_ROWS + LIST_PAD - ROW_GAP)) } else { list };
     Some(

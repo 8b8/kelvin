@@ -439,7 +439,7 @@ pub fn move_track_ratsnest_scene(s: &mut State) {
 
 pub fn propose_move(s: &mut State) {
     let current = s.sheets.as_ref().map_or(0, |x| x.current);
-    let Some((reference, id)) = s.doc.components.iter().find_map(|c| c.symbols.iter().find(|r| r.sheet == current).map(|r| (c.reference.clone(), r.id))) else { return };
+    let Some((reference, id)) = s.doc.components.iter().find_map(|c| c.symbols.iter().find(|r| r.sheet == current).map(|r| (&c.reference, r.id))) else { return };
     s.agents.seat(1, "Agent");
     let (reply, _) = std::sync::mpsc::channel();
     let asked = Call { command: "item.move".into(), args: json!({ "ids": [reference], "dx": 2.54 }) };

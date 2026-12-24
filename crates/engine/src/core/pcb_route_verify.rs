@@ -86,7 +86,7 @@ impl Breach {
 }
 
 pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, mut board: Board, codes: Option<&[DrcCode]>, filled: &[u32], job: &Job) -> Vec<Violation> {
-    text_vars::set_project(&mut board, file);
+    text_vars::set_project_from(&mut board, file, project);
     board.synchronize_properties();
     if codes.is_none_or(|codes| codes.contains(&DrcCode::LengthOutOfRange) || codes.contains(&DrcCode::SkewOutOfRange)) {
         crate::pcb::sort::stable_sort_by_less(&mut board.tracks, &|a, b| crate::pcb::track::cmp_tracks(&a, &b));
@@ -304,7 +304,7 @@ impl<'a> After<'a> {
 
     fn in_skew_rule(&self, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, rule: Option<&str>, named: &BTreeSet<i32>) -> BTreeSet<i32> {
         let mut board = self.board.clone();
-        text_vars::set_project(&mut board, file);
+        text_vars::set_project_from(&mut board, file, project);
         board.synchronize_properties();
         let drc = DrcBoard::new(file, board, project.cloned());
         let expr = drc.expr_board();

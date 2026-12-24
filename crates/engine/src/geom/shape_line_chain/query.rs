@@ -92,13 +92,13 @@ impl LineChainBase for ShapeLineChain {
                 if actual.is_none() {
                     return true;
                 }
-                if (dist as i64) < closest_dist {
-                    closest_dist = dist as i64;
+                if i64::from(dist) < closest_dist {
+                    closest_dist = i64::from(dist);
                     nearest = pos;
                 }
             }
         }
-        if closest_dist == 0 || closest_dist < clearance as i64 {
+        if closest_dist == 0 || closest_dist < i64::from(clearance) {
             if let Some(l) = location {
                 *l = nearest;
             }
@@ -184,8 +184,8 @@ impl ShapeLineChain {
                     continue;
                 }
                 let mut dist = (cb.center.to_v2l() - ca.center.to_v2l()).euclidean_norm();
-                dist -= ca.radius as i64;
-                dist -= cb.radius as i64;
+                dist -= i64::from(ca.radius);
+                dist -= i64::from(cb.radius);
                 pairs_to_test.push((dist, ia, ib));
             }
         }
@@ -741,8 +741,8 @@ impl ShapeLineChain {
             let centroid = |pts: &[V2]| {
                 let (mut sx, mut sy) = (0.0, 0.0);
                 for p in pts {
-                    sx += p.x as f64;
-                    sy += p.y as f64;
+                    sx += f64::from(p.x);
+                    sy += f64::from(p.y);
                 }
                 (sx / pts.len() as f64, sy / pts.len() as f64)
             };
@@ -750,7 +750,7 @@ impl ShapeLineChain {
             let mut b_verts = b.points.clone();
             let a_c = centroid(&a_verts);
             let b_c = centroid(&b_verts);
-            let angle = |c: (f64, f64), p: &V2| (p.y as f64 - c.1).atan2(p.x as f64 - c.0);
+            let angle = |c: (f64, f64), p: &V2| (f64::from(p.y) - c.1).atan2(f64::from(p.x) - c.0);
             sort_by(&mut a_verts, |p1, p2| angle(a_c, p1) < angle(a_c, p2));
             sort_by(&mut b_verts, |p1, p2| angle(b_c, p1) < angle(b_c, p2));
             return a_verts.iter().zip(&b_verts).all(|(p, q)| close(*p, *q));
@@ -818,8 +818,8 @@ impl ShapeLineChain {
         let size = self.points.len();
         let mut j = size.wrapping_sub(1);
         for i in 0..size {
-            area += (self.points[j].x as f64 + self.points[i].x as f64)
-                * (self.points[j].y as f64 - self.points[i].y as f64);
+            area += (f64::from(self.points[j].x) + f64::from(self.points[i].x))
+                * (f64::from(self.points[j].y) - f64::from(self.points[i].y));
             j = i;
         }
         if absolute { (area * 0.5).abs() } else { -area * 0.5 }

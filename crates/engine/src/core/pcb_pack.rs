@@ -207,7 +207,7 @@ fn pack_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
     }
     refuse_locked(commit, &selection)?;
     if selection.is_empty() {
-        return Err(CommandError::argument("ids", "no footprint among the ids".to_string()));
+        return Err(CommandError::bad_argument("ids", "no footprint among the ids"));
     }
     let board = commit.design().pcb();
     let mut items = Vec::new();
@@ -224,9 +224,9 @@ fn pack_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
     for (id, offset) in selection.into_iter().zip(offsets) {
         let total = V2::new(
             i32::try_from(i64::from(offset.x) + i64::from(delta.x))
-                .map_err(|_| CommandError::argument("dx", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+                .map_err(|_| CommandError::bad_argument("dx", "the item would leave the board range of about 1 m; move it less"))?,
             i32::try_from(i64::from(offset.y) + i64::from(delta.y))
-                .map_err(|_| CommandError::argument("dy", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+                .map_err(|_| CommandError::bad_argument("dy", "the item would leave the board range of about 1 m; move it less"))?,
         );
         commit.translate(DocId::Board, id, total)?;
     }

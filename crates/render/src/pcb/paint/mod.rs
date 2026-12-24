@@ -279,13 +279,13 @@ impl<'a> Painter<'a> {
     }
 
     pub fn any_flash_visible(&self, candidates: Lset, flashes: impl Fn(PcbLayerId) -> bool) -> bool {
-        let flashing: Vec<PcbLayerId> = candidates.seq().into_iter().filter(|&l| flashes(l)).collect();
+        let flashing: Vec<PcbLayerId> = candidates.seq().filter(|&l| flashes(l)).collect();
         self.any_visible(Lset::of(&flashing))
     }
 
     pub fn any_physical_visible(&self) -> bool {
         self.physical.set(true);
-        self.st.visibility.layers.and(self.st.board.enabled_layers).seq().iter().any(|l| is_physical_layer(l.0))
+        self.st.visibility.layers.and(self.st.board.enabled_layers).seq().any(|l| is_physical_layer(l.0))
     }
 
     pub fn net_name(&self, net: i32) -> String {

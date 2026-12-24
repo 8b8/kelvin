@@ -107,7 +107,7 @@ pub(super) fn resolve(design: &Design, ids: &[Kiid]) -> Result<(DocId, Vec<Node>
         });
         let (found_doc, node) = found.ok_or(CommandError::UnknownItem(id))?;
         if doc.is_some_and(|doc| doc != found_doc) {
-            return Err(CommandError::argument("ids", "the selection is on more than one sheet".to_string()));
+            return Err(CommandError::bad_argument("ids", "the selection is on more than one sheet"));
         }
         doc = Some(found_doc);
         let accepted = match node {
@@ -127,7 +127,7 @@ pub(super) fn resolve(design: &Design, ids: &[Kiid]) -> Result<(DocId, Vec<Node>
             nodes.push(node);
         }
     }
-    let doc = doc.ok_or_else(|| CommandError::argument("ids", "the selection is empty".to_string()))?;
+    let doc = doc.ok_or_else(|| CommandError::bad_argument("ids", "the selection is empty"))?;
     Ok((doc, nodes))
 }
 
@@ -276,7 +276,7 @@ impl Expansion<'_> {
             } else {
                 Vec::new()
             };
-            for neighbor in self.graph.connected_items(id, self.sheet) {
+            for &neighbor in self.graph.connected_items(id, self.sheet) {
                 if gated && !open.iter().any(|&point| self.is_connected(neighbor, point)) {
                     continue;
                 }
@@ -340,14 +340,14 @@ impl Expansion<'_> {
         let mut pins = Vec::new();
         for &node in selected {
             match node {
-                Node::Item(index) => items.push(self.screen.items[index].uuid().to_string()),
+                Node::Item(index) => items.push(self.screen.items[index].uuid()),
                 Node::SheetPin(index, pin) => {
                     let SchItem::Sheet(sheet) = &self.screen.items[index] else { unreachable!("a sheet pin belongs to a sheet") };
-                    items.push(sheet.pins[pin].uuid.to_string());
+                    items.push(sheet.pins[pin].uuid);
                 }
                 Node::Pin(index, pin) => {
                     let SchItem::Symbol(symbol) = &self.screen.items[index] else { unreachable!("a pin belongs to a symbol") };
-                    pins.push(json!({ "symbol": symbol.uuid.to_string(), "pin": symbol.pins[pin].number, "uuid": symbol.pins[pin].uuid.to_string() }));
+                    pins.push(json!({ "symbol": symbol.uuid, "pin": symbol.pins[pin].number, "uuid": symbol.pins[pin].uuid }));
                 }
             }
         }

@@ -138,11 +138,11 @@ pub fn run(args: &[String]) -> i32 {
     let stopped_api = Arc::clone(&api);
     let callback_api = Arc::clone(&api);
     let callback: Box<Callback> = Box::new(move |connection, bytes| {
-        callback_api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).handle(connection, bytes)
+        callback_api.lock().unwrap_or_else(std::sync::PoisonError::into_inner).handle(connection, bytes)
     });
     let closed_api = Arc::clone(&api);
     let closed: Box<ConnectionClosed> = Box::new(move |connection| {
-        closed_api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).connection_closed(connection);
+        closed_api.lock().unwrap_or_else(std::sync::PoisonError::into_inner).connection_closed(connection);
     });
     match server.run(callback, closed) {
         Ok(()) => {

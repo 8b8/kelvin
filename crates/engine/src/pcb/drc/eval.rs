@@ -585,7 +585,7 @@ impl DrcEngine {
             && !b_is_non_copper
         {
             let class_clearance = |item: Option<ItemId>| {
-                item.and_then(|item| self.netclass_clearances.get(&board.effective_net_class(item).name()).copied())
+                item.and_then(|item| self.netclass_clearances.get(board.effective_net_class(item).shared_name().as_ref()).copied())
             };
             let mut clearance = class_clearance(ac).unwrap_or(0);
             if let Some(b_clearance) = class_clearance(bc) {
@@ -841,11 +841,11 @@ pub fn is_net_tie_exclusion(board: &ExprBoard, track_net: i32, layer: PcbLayerId
         return false;
     }
     let groups = map_pad_numbers_to_net_tie_groups(fp);
-    fp.pads.iter().enumerate().any(|(index, pad)| {
+    (0..).zip(fp.pads.iter()).any(|(index, pad)| {
         groups.get(&pad.number).copied().unwrap_or(-1) >= 0
             && pad.net == track_net
             && board
-                .effective_shape(ItemId::Pad { footprint: footprint as u32, pad: index as u32 }, layer)
+                .effective_shape(ItemId::Pad { footprint: footprint as u32, pad: index }, layer)
                 .as_ref()
                 .collide_point(position, board.drc_epsilon(), None, None)
     })

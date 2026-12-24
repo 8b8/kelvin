@@ -9,7 +9,7 @@ AI is optional. Designing, checking, and exporting a board need no AI, no accoun
 | | Agent bar | Outside agent over MCP | Headless command line |
 | --- | --- | --- | --- |
 | Where you type | Inside Kelvin (`Ctrl+J`) | In your agent's own terminal or editor (for example, Claude Code, Codex, or Cursor) | In a shell or script |
-| Who starts the agent | Kelvin launches an agent you installed (`claude`, `codex`, or `droid`) | You start it | You, or CI |
+| Who starts the agent | Kelvin launches an agent you installed (`claude`, `codex`, `droid`, or `opencode`) | You start it | You, or CI |
 | What it can touch | The design open in Kelvin, through Kelvin's tools only | Project files on disk (`kelvin mcp`) or the design open in the app (`kelvin mcp --attach`) | Project files on disk |
 | Who reviews changes | You, in Kelvin (**Review**, **Auto-apply** or **Trusted**) | With `--attach`: you, in Kelvin. With `kelvin mcp`: the checked save, then you in the app or git | The checked save, then you |
 | Needs the app open | Yes | Only for `--attach` | No |
@@ -44,11 +44,13 @@ The button with the small bar at the top of the sidebar moves the chat back to t
 
 ### Choose a model and reasoning effort
 
-Open the agent menu on the left of the bar and select **Codex** or **Claude**. Open the menu again and choose **Model** or **Reasoning effort**. On wider windows, the model button also opens the list directly. Choose **Default** in either list to let the agent decide that setting.
+Open the agent menu on the left of the bar and select **Codex**, **Claude** or **OpenCode**. Open the menu again and choose **Model** or **Reasoning effort**. On wider windows, the model button also opens the list directly. Choose **Default** in either list to let the agent decide that setting.
 
 Kelvin remembers both choices for each agent in each project. Changing a choice starts a fresh agent session on the next message. Earlier messages remain in **History**. Wait for any active request to finish before switching.
 
 Codex lists visible models from its local `models_cache.json`. If the list is empty, sign in and run Codex once, then reopen the menu. Choosing a model shows its reported effort levels and resets any incompatible effort to **Default**. Kelvin still ignores the user's Codex configuration and keeps the same tool restrictions. Claude Code uses model aliases. Availability and effort support depend on your CLI version and account.
+
+OpenCode lists the models that `opencode models` shows for your providers, with your own providers before the free `opencode/` models. The list takes a few seconds the first time. **Reasoning effort** appears only for a model that has variants.
 
 ### What it needs
 
@@ -59,6 +61,7 @@ The bar contains no model. It runs an agent program already installed on your co
 | Claude Code | `claude` | |
 | Codex | `codex` | Not offered on Windows yet. Kelvin starts Codex without your `config.toml`, so sign in with `codex login` or set your key in `agents.json` |
 | Droid | `droid` | |
+| OpenCode | `opencode` | Version 1.19 or later. Works with cloud providers and with local model servers such as Ollama and LM Studio. The model must be able to use tools |
 
 Kelvin searches your `PATH` and common install folders for these programs. Open the provider menu in the bar to see what Kelvin found, or choose **Rescan for agents** to search again.
 
@@ -73,9 +76,23 @@ To add another copy, or an agent with its own API key, create `agents.json` insi
 }
 ```
 
-Set `like` to `claude`, `codex`, or `droid` to pick the command-line syntax Kelvin uses. Set `program` to a name on your `PATH` or a full path. Any value in `env` starting with `$` is read from your environment, and `$$` writes a literal `$`.
+Set `like` to `claude`, `codex`, `droid`, or `opencode` to pick the command-line syntax Kelvin uses. Set `program` to a name on your `PATH` or a full path. Any value in `env` starting with `$` is read from your environment, and `$$` writes a literal `$`.
 
-For each request, Kelvin starts the agent with Kelvin's tools only, so the agent cannot run shell commands from the bar. Claude Code runs with its own tools disabled and only Kelvin allowed, Droid runs with `--only-tools MCP:kelvin`, and Codex runs with its shell, browser, and web search disabled and read-only file access.
+For each request, Kelvin starts the agent with Kelvin's tools only, so the agent cannot run shell commands from the bar. Claude Code runs with its own tools disabled and only Kelvin allowed, Droid runs with `--only-tools MCP:kelvin`, Codex runs with its shell, browser, and web search disabled and read-only file access, and OpenCode runs as an agent that may call only Kelvin's tools. In the datasheet check, after you press **Allow downloads**, the agent may also use its own web search.
+
+### OpenCode
+
+Kelvin starts OpenCode with your sign-in and your model settings: `provider`, `model`, `small_model`, `enabled_providers` and `disabled_providers` from your global OpenCode configuration. It leaves out everything else, including your MCP servers, plugins, custom tools, agents, permissions, instructions, formatters and any configuration in the project folder. A provider that signs in through a plugin does not work in the agent bar. If a setting that OpenCode takes from your organization or your computer's management adds tools, MCP servers or plugins, Kelvin does not start OpenCode and tells you why.
+
+An API key held in an environment variable is not passed on by itself. Name it in `agents.json`:
+
+```json
+{
+  "agents": [
+    { "name": "OpenCode (OpenRouter)", "like": "opencode", "program": "opencode", "env": { "OPENROUTER_API_KEY": "$OPENROUTER_API_KEY" } }
+  ]
+}
+```
 
 ### Review, accept, reject and undo
 
@@ -112,7 +129,7 @@ Follow-up requests continue the same agent session until you start a new one. Op
 
 ## An outside agent over MCP
 
-Kelvin includes an MCP server that works with any MCP client. Kelvin can configure Claude Code, Codex, Cursor, Droid, Claude Desktop, VS Code, Windsurf, Gemini CLI, and Zed automatically. There is no terminal inside Kelvin for this: you work in your agent's terminal or editor, while Kelvin acts as the tool server and (with `--attach`) the window where you review edits.
+Kelvin includes an MCP server that works with any MCP client. Kelvin can configure Claude Code, Codex, Cursor, Droid, OpenCode, Claude Desktop, VS Code, Windsurf, Gemini CLI, and Zed automatically. There is no terminal inside Kelvin for this: you work in your agent's terminal or editor, while Kelvin acts as the tool server and (with `--attach`) the window where you review edits.
 
 ### Connect an agent
 
@@ -124,7 +141,7 @@ From a shell, run `kelvin ax setup --print` to see what Kelvin writes, or instal
 kelvin ax setup --install claude-code
 ```
 
-Supported client names are `claude-code`, `codex`, `droid`, `cursor`, `claude-desktop`, `vscode`, `windsurf`, `gemini`, and `zed`. Pass `--force` to replace an existing configuration after saving a `.bak` copy.
+Supported client names are `claude-code`, `codex`, `droid`, `opencode`, `cursor`, `claude-desktop`, `vscode`, `windsurf`, `gemini`, and `zed`. Pass `--force` to replace an existing configuration after saving a `.bak` copy.
 
 For any other MCP client, add Kelvin to its MCP configuration using the full path to the `kelvin` binary:
 

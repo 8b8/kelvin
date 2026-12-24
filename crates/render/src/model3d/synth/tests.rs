@@ -3,6 +3,7 @@ use std::fs;
 
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::model3d::cache::ModelCache;
+use kelvin_engine::pcb::model3d::resolver::ModelOrigin;
 use kelvin_engine::pcb::model3d::s3d_model::S3dModel;
 use kelvin_engine::pcb::parse_board;
 
@@ -159,8 +160,8 @@ fn holes_test_points_and_hidden_models_stay_empty() {
     assert!(synthesize(&board, &board.footprints[1]).is_none());
     let dir = std::env::temp_dir();
     let mut cache = ModelCache::new(None, &dir);
-    assert!(!is_missing(&board.footprints[2], "", &mut cache));
-    assert!(is_missing(&board.footprints[3], "", &mut cache));
+    assert!(!is_missing(&board.footprints[2], &ModelOrigin::default(), &mut cache));
+    assert!(is_missing(&board.footprints[3], &ModelOrigin::default(), &mut cache));
 }
 
 #[test]
@@ -172,7 +173,7 @@ fn a_written_stand_in_loads_as_the_same_solid() {
     assert_eq!(made.len(), 1);
     assert_eq!(board.footprints[0].models.len(), 0);
     let filename = display.footprints[0].models[0].filename.clone();
-    let loaded = cache.get_model(&filename, "").expect("the stand-in loads").clone();
+    let loaded = cache.get_model(&filename, &ModelOrigin::default()).expect("the stand-in loads").clone();
     let original = synthesize(&board, &board.footprints[0]).expect("a part").model;
     let (low, high) = bounds(&original);
     let (loaded_low, loaded_high) = bounds(&loaded);

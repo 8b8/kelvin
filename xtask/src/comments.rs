@@ -225,7 +225,7 @@ fn code_words(source: &str) -> impl Iterator<Item = String> {
         cursor = comment.end;
     }
     code.push_str(&source[cursor..]);
-    code.split_whitespace().map(str::to_string).collect::<Vec<_>>().into_iter()
+    code.split_whitespace().map(str::to_owned).collect::<Vec<_>>().into_iter()
 }
 
 #[cfg(test)]
