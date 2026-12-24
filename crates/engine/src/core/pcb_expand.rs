@@ -346,7 +346,7 @@ pub(super) fn connected_refs(scope: &Scope) -> HashMap<Kiid, ItemRef> {
     let mut refs = HashMap::new();
     for (index, footprint) in (0..).zip(board.footprints.iter()) {
         for (pad, item) in (0..).zip(footprint.pads.iter()) {
-            refs.insert(item.uuid, ItemRef::Pad { footprint: index, pad: pad });
+            refs.insert(item.uuid, ItemRef::Pad { footprint: index, pad });
         }
     }
     for (index, track) in (0..).zip(board.tracks.iter()) {
@@ -457,7 +457,7 @@ fn expand_connection(engine: &Engine, args: &Args) -> Result<Json, CommandError>
             match scope.find(id) {
                 Some(Candidate::Item(BoardRef::Footprint(footprint))) => {
                     let index = board.footprints.iter().position(|item| item.uuid == footprint.uuid).expect("a found footprint is on the board");
-                    start_items.extend(indices(&footprint.pads).map(|pad| ItemRef::Pad { footprint: index as u32, pad: pad }));
+                    start_items.extend(indices(&footprint.pads).map(|pad| ItemRef::Pad { footprint: index as u32, pad }));
                 }
                 Some(Candidate::Item(BoardRef::Generator(generator))) => {
                     start_items.extend(generator.members.iter().filter_map(|member| refs.get(member).copied()));

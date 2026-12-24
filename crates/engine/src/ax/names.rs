@@ -320,7 +320,7 @@ fn similar<'a>(wanted: &str, known: impl Iterator<Item = &'a String>) -> Vec<&'a
             name.contains(&lower) || (!stem.is_empty() && name.starts_with(stem) && name.len() <= lower.len() + 2) || lower.contains(&name) && name.len() > 2
         })
         .collect();
-    near.sort_by(|a, b| natural(a).cmp(&natural(b)));
+    near.sort_by_key(|a| natural(a));
     near.truncate(5);
     near
 }

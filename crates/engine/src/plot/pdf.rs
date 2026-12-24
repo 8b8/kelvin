@@ -342,7 +342,7 @@ impl Plotter for PdfPlotter {
         };
         let width = if width == 0 { 1 } else { width };
         if width != self.base.current_pen_width {
-            let line = format!("{} w\n", encode_double(self.base.user_to_device_size(width as f64)));
+            let line = format!("{} w\n", encode_double(self.base.user_to_device_size(f64::from(width))));
             self.base.write(&line);
         }
         self.base.current_pen_width = width;
@@ -422,7 +422,7 @@ impl Plotter for PdfPlotter {
         self.set_current_line_width(width, None);
         let pos_dev = self.dev(pos);
         let effective_width = self.base.current_pen_width;
-        let mut radius = self.base.user_to_device_size(diametre as f64 / 2.0);
+        let mut radius = self.base.user_to_device_size(f64::from(diametre) / 2.0);
         let mut paint_op = if fill == FillT::NoFill {
             's'
         } else if width == 0 {
@@ -431,7 +431,7 @@ impl Plotter for PdfPlotter {
             'b'
         };
         if fill == FillT::NoFill && diametre < effective_width {
-            radius = self.base.user_to_device_size((diametre as f64 / 2.0) + (effective_width as f64 / 2.0));
+            radius = self.base.user_to_device_size((f64::from(diametre) / 2.0) + (f64::from(effective_width) / 2.0));
             paint_op = 'f';
         }
         let magic = radius * 0.551784;
@@ -569,8 +569,8 @@ impl Plotter for PdfPlotter {
             recording.needs_document = true;
             return;
         }
-        let draw_size = V2D { x: scale_factor * image.width as f64, y: scale_factor * image.height as f64 };
-        let start = V2::new((pos.x as f64 - draw_size.x / 2.0) as i32, (pos.y as f64 + draw_size.y / 2.0) as i32);
+        let draw_size = V2D { x: scale_factor * f64::from(image.width), y: scale_factor * f64::from(image.height) };
+        let start = V2D::new(f64::from(pos.x) - draw_size.x / 2.0, f64::from(pos.y) + draw_size.y / 2.0).to_v2();
         let dev_start = self.dev(start);
         let same = |other: &PlotImage| (other.width, other.height, other.kind, other.has_alpha, other.mask) == (image.width, image.height, image.kind, image.has_alpha, image.mask) && other.rgba == image.rgba;
         let existing = self.image_handles.iter().find(|(_, other)| same(other)).map(|(&handle, _)| handle);

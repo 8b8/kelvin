@@ -111,7 +111,7 @@ fn sheet_fields(sheet: Option<&Sheet>) -> Vec<(String, String)> {
         .fields
         .iter()
         .filter(|field| !matches!(field.id, FieldId::SheetName | FieldId::SheetFilename))
-        .map(|field| (field.canonical_name(FieldParent::Sheet), field.text.text.clone()))
+        .map(|field| (field.canonical_name(FieldParent::Sheet).to_owned(), field.text.text.clone()))
         .collect()
 }
 

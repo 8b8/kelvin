@@ -262,11 +262,17 @@ fn text_line_box(board: &Board, arguments: &Arguments) -> Result<Value, ApiRespo
 }
 
 fn bezier_points(arguments: &Arguments) -> Value {
-    use kelvin_engine::font::{bezier::flatten, geometry::V2D};
-    use kelvin_engine::geom::util::ki_round;
+    use kelvin_engine::font::bezier::{cubic_poly, quad_poly};
+    use kelvin_engine::geom::{V2, V2D};
     let coordinates = arguments.integers("points");
-    let control = coordinates.chunks(2).map(|pair| V2D::new(f64::from(pair[0]), f64::from(pair[1]))).collect();
-    let points: Vec<Value> = flatten(control, f64::from(arguments.integer("max_error") as i32)).into_iter().map(|p| json!([ki_round(p.x), ki_round(p.y)])).collect();
+    let control: Vec<V2D> = coordinates.as_chunks().0.iter().map(|&[x, y]| V2::new(x, y).into()).collect();
+    let max_error = f64::from(arguments.integer("max_error") as i32);
+    let points = match control.as_slice() {
+        &[start, control, end] => quad_poly([start, control, end], max_error),
+        &[start, control1, control2, end, ..] => cubic_poly([start, control1, control2, end], max_error),
+        _ => Vec::new(),
+    };
+    let points: Vec<Value> = points.into_iter().map(V2D::round).map(|p| json!([p.x, p.y])).collect();
     json!({ "points": points })
 }
 

@@ -5,6 +5,7 @@ pub mod background_jobs;
 pub mod bitmap2component;
 pub mod cache;
 pub mod calc;
+pub(crate) mod claimed;
 pub mod command_line;
 #[cfg(test)]
 mod csv_tests;
@@ -24,6 +25,7 @@ pub mod http_lib;
 pub mod i18n;
 pub mod import;
 pub mod import_gfx;
+pub mod io_error;
 pub mod jobs;
 pub mod kicad11;
 pub mod json_schema;

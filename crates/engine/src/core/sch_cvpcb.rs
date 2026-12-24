@@ -3,6 +3,7 @@
 // cvpcb_association_tool.cpp, readwrite_dlgs.cpp: guessNickname and the legacy conversion of readNetListAndFpFiles)
 // over the netlist that eeschema sends to cvpcb (SCH_EDIT_FRAME::sendNetlistToCvpcb).
 
+use crate::io_error::IoError;
 use crate::core::FileArg;
 use crate::core::ReadScope;
 use std::collections::BTreeMap;
@@ -203,8 +204,8 @@ pub(super) fn loaded_schematic(design: &Design, project: Option<&Project>) -> Re
 
 fn component_list(design: &Design, project: Option<&Project>) -> Result<Netlist, CommandError> {
     let loaded = loaded_schematic(design, project)?;
-    let text = export_loaded(&loaded, SchNetlistFormat::KicadSexpr).map_err(CommandError::Refused)?;
-    Netlist::read(&text).map_err(CommandError::Refused)
+    let text = export_loaded(&loaded, SchNetlistFormat::KicadSexpr)?;
+    Netlist::read(&text).map_err(CommandError::from)
 }
 
 pub fn footprint_list(manager: &LibraryManager) -> FootprintList {
@@ -227,7 +228,7 @@ pub fn footprint_list_timestamp(manager: &LibraryManager) -> i64 {
 pub fn footprint_list_counting(manager: &LibraryManager, done: &std::sync::atomic::AtomicUsize) -> FootprintList {
     manager.load_all_counting(LibraryKind::Footprint, done);
     let rows = manager.rows(LibraryKind::Footprint).iter().filter(|row| !row.disabled);
-    let libraries: Vec<_> = rows.map(|row| manager.footprint_library(&row.nickname).map_err(|error| error.to_string())).collect();
+    let libraries: Vec<_> = rows.map(|row| manager.footprint_library(&row.nickname).map_err(|error| IoError::new(error.to_string()))).collect();
     FootprintList::read(&libraries)
 }
 
@@ -364,7 +365,7 @@ fn footprint_candidates(engine: &Engine, args: &Args) -> Result<Value, CommandEr
     assignments.footprints = if options.by_library && !library.is_empty() {
         let selected: Vec<_> = manager.rows(LibraryKind::Footprint).iter()
             .filter(|row| !row.disabled && row.nickname == library)
-            .map(|row| manager.footprint_library(&row.nickname).map_err(|error| error.to_string()))
+            .map(|row| manager.footprint_library(&row.nickname).map_err(|error| IoError::new(error.to_string())))
             .collect();
         FootprintList::read(&selected)
     } else {

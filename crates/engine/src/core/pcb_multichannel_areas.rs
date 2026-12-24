@@ -86,7 +86,7 @@ fn find_components(expr: &ExprBoard, zone: usize) -> BTreeSet<usize> {
         PlacementSource::ComponentClass => format!("A.hasComponentClass('{}')", zone.placement_source),
         PlacementSource::GroupPlacement => format!("A.memberOfGroup('{}')", zone.placement_source),
     };
-    let footprints = indices(&expr.board.footprints).map(|at| ItemId::Footprint(at));
+    let footprints = indices(&expr.board.footprints).map(ItemId::Footprint);
     matching_items(expr, &rule, footprints)
         .into_iter()
         .filter_map(|item| if let ItemId::Footprint(at) = item { Some(at as usize) } else { None })

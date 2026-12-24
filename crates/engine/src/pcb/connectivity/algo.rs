@@ -185,9 +185,9 @@ impl ConnectivityAlgo {
         let pads = (0..).zip(board.footprints.iter()).flat_map(|(fi, footprint)| (0..footprint.pads.len()).map(move |pi| ItemRef::Pad { footprint: fi, pad: pi as u32 }));
         let parents = (0..board.zones.len())
             .map(|zi| ItemRef::Zone(zi as u32))
-            .chain(indices(&board.tracks).map(|ti| ItemRef::Track(ti)))
+            .chain(indices(&board.tracks).map(ItemRef::Track))
             .chain(pads)
-            .chain(indices(&board.drawings).map(|di| ItemRef::Shape(di)));
+            .chain(indices(&board.drawings).map(ItemRef::Shape));
         let order: Vec<ItemId> = parents.flat_map(|parent| self.item_entry(parent).iter().copied()).collect();
         if order.len() != self.list.order.len() {
             return None;

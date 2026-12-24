@@ -184,7 +184,7 @@ pub fn build_net_tie_cache(board: &ExprBoard, index: u32) -> NetTieCache {
         if !matches!(item, Drawing::Shape(_)) {
             continue;
         }
-        let shape = ItemId::FpDrawing { footprint: index, drawing: drawing };
+        let shape = ItemId::FpDrawing { footprint: index, drawing };
         for layer in shape.layer_set(board.board).seq() {
             if layer.is_copper() && board.board.enabled_layers.contains(layer) {
                 layer_shapes.entry(layer).or_default().push(shape);

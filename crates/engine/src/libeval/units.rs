@@ -48,7 +48,7 @@ impl IuScale {
     }
 
     pub fn mils_to_iu(&self, mils: i32) -> i32 {
-        let x = mils as f64 * self.iu_per_mils;
+        let x = f64::from(mils) * self.iu_per_mils;
         (if x < 0.0 { x - 0.5 } else { x + 0.5 }) as i32
     }
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::sim::SimError;
+use crate::io_error::IoError;
 
 use super::circuit_model::{command_to_sim_type, vector_to_signal};
 use super::frame::Simulation;
@@ -15,13 +15,13 @@ fn analysis_line(line: &str) -> bool {
     line.split_whitespace().next().is_some_and(|word| ANALYSES.iter().any(|one| word.eq_ignore_ascii_case(one)))
 }
 
-pub fn analysis_of(netlist: &str, command: &str) -> Result<String, SimError> {
+pub fn analysis_of(netlist: &str, command: &str) -> Result<String, IoError> {
     Ok(deck(netlist, command)?.1)
 }
 
-fn deck(netlist: &str, command: &str) -> Result<(String, String), SimError> {
+fn deck(netlist: &str, command: &str) -> Result<(String, String), IoError> {
     let mut lines = netlist.trim_start().lines();
-    let title = lines.next().ok_or_else(|| SimError("The netlist is empty. Its first line is the title.".to_string()))?;
+    let title = lines.next().ok_or_else(|| IoError::new("The netlist is empty. Its first line is the title."))?;
     let (mut body, mut own) = (vec![title], Vec::new());
     for line in lines {
         if line.trim().eq_ignore_ascii_case(".end") {
@@ -35,19 +35,19 @@ fn deck(netlist: &str, command: &str) -> Result<(String, String), SimError> {
     }
     let command = match (command.trim(), own.as_slice()) {
         ("", [only]) => only.to_string(),
-        ("", []) => return Err(SimError("The netlist has no analysis line. Pass command, such as '.ac dec 20 10 1meg'.".to_string())),
-        ("", _) => return Err(SimError("The netlist has several analysis lines. Pass command to choose one.".to_string())),
+        ("", []) => return Err(IoError::new("The netlist has no analysis line. Pass command, such as '.ac dec 20 10 1meg'.")),
+        ("", _) => return Err(IoError::new("The netlist has several analysis lines. Pass command to choose one.")),
         (given, _) => given.to_string(),
     };
     body.extend([command.as_str(), ".end"]);
     Ok((body.join("\n"), command))
 }
 
-pub fn simulate(ngspice: &Ngspice, netlist: &str, command: &str, extras: &RunExtras, folder: &Path, timeout: Option<Duration>) -> Result<Simulation, SimError> {
+pub fn simulate(ngspice: &Ngspice, netlist: &str, command: &str, extras: &RunExtras, folder: &Path, timeout: Option<Duration>) -> Result<Simulation, IoError> {
     let (text, command) = deck(netlist, command)?;
     let sim_type = command_to_sim_type(&command);
     if sim_type == SimType::Fft {
-        return Err(SimError("A netlist takes no FFT command; use .tran with fourier.".to_string()));
+        return Err(IoError::new("A netlist takes no FFT command; use .tran with fourier."));
     }
     let mut after_run = Vec::new();
     let measured = is_plottable(sim_type) && extras.measurements.iter().any(|text| !text.is_empty());

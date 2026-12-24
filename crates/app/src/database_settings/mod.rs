@@ -150,7 +150,7 @@ impl State {
                     }
                 }
             }
-            Err(message) => opened.connection_failed(message),
+            Err(error) => opened.connection_failed(error.into()),
         }
     }
 

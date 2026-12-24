@@ -75,11 +75,7 @@ impl EdaShape {
     }
 
     pub fn bezier_points(&self, max_error: i32) -> Vec<V2> {
-        let control = [self.start, self.bezier_c1, self.bezier_c2, self.end]
-            .iter()
-            .map(|p| crate::font::geometry::V2D::new(f64::from(p.x), f64::from(p.y)))
-            .collect();
-        bezier::flatten(control, f64::from(max_error)).into_iter().map(|p| V2::new(ki_round(p.x), ki_round(p.y))).collect()
+        bezier::cubic_points([self.start, self.bezier_c1, self.bezier_c2, self.end], max_error)
     }
 
     pub fn bounding_box(&self, max_error: i32) -> Box2I {

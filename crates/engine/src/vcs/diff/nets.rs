@@ -24,7 +24,7 @@ struct Use {
 
 fn uses(board: &Board) -> BTreeMap<&str, Use> {
     let mut nets: BTreeMap<&str, Use> = BTreeMap::new();
-    for footprint in board.footprints.iter() {
+    for footprint in &board.footprints {
         for pad in &footprint.pads {
             let name = board.net_name(pad.net);
             if name.is_empty() {
@@ -37,7 +37,7 @@ fn uses(board: &Board) -> BTreeMap<&str, Use> {
             net.area = joined(net.area, Some(pad_bbox(pad, board.design.max_error)));
         }
     }
-    for track in board.tracks.iter() {
+    for track in &board.tracks {
         let (code, via) = match track {
             BoardTrack::Track(track) => (track.net, false),
             BoardTrack::Via(via) => (via.net, true),
@@ -54,7 +54,7 @@ fn uses(board: &Board) -> BTreeMap<&str, Use> {
         }
         net.items.push(track.uuid());
     }
-    for zone in board.zones.iter() {
+    for zone in &board.zones {
         let name = board.net_name(zone.net);
         if !name.is_empty() {
             let net = nets.entry(name).or_default();

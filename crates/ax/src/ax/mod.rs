@@ -1,4 +1,5 @@
 mod clients;
+mod create;
 mod diff;
 #[cfg(test)]
 mod help_tests;
@@ -20,8 +21,7 @@ use std::path::Path;
 use kelvin_engine::ax::{self as facade, AxError, CheckArgs, Compared, DEFAULT_RADIUS_MM, Doc, DocArg, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm, Need};
 use kelvin_engine::vcs::{HistoryConfig, LocalHistory};
 use kelvin_render::diff::StripOptions;
-use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine, project_op};
-use kelvin_engine::project::create::new_project_file;
+use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine};
 use kelvin_engine::sch::items::base64_encode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::{Preview, connect, disconnect, preview};
 pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views, sheet_scene};
+pub use create::create_project;
 use picture::Look;
 use reply::trimmed;
 pub use query::simulation;
@@ -232,46 +233,6 @@ fn shown_intent(engine: &Engine, summary: &mut facade::Summary) {
     if !dir.as_os_str().is_empty() {
         kelvin_plugins::intent::shown(dir, summary);
     }
-}
-
-pub fn create_project(args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
-    with_path(args, syntax, new_project)
-}
-
-fn new_project(args: OpenArgs, out: Out) -> Result<(Engine, Reply), AxError> {
-    let chosen = Path::new(&args.path);
-    let last = args.path.split(std::path::is_separator).rfind(|part| !part.is_empty()).unwrap_or_default();
-    if matches!(last.strip_suffix(".kicad_pro").unwrap_or(last).trim(), "" | "." | "..") {
-        return Err(AxError::argument("path", format!("{:?} names no project", args.path), "end the path with the project's name, such as node or node.kicad_pro, with create: true"));
-    }
-    let create_folder = match chosen.extension() {
-        None => true,
-        Some(extension) if extension == "kicad_pro" => false,
-        Some(_) => {
-            return Err(AxError::argument("path", format!("{} is not a .kicad_pro path or a name with no extension", args.path), "pass a .kicad_pro path, or a new folder name with no extension, with create: true"));
-        }
-    };
-    let project_file = new_project_file(chosen, create_folder);
-    let files: Vec<std::path::PathBuf> = ["kicad_pro", "kicad_sch", "kicad_pcb"].into_iter().map(|extension| project_file.with_extension(extension)).collect();
-    let mut existing = Vec::new();
-    for file in &files {
-        match std::fs::symlink_metadata(file) {
-            Ok(_) => existing.push(shown_path(file)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(AxError::new(Fault::Refused, Some(&args.path), format!("cannot check {}: {error}", shown_path(file)), "check folder permissions before creating the project")),
-        }
-    }
-    if !existing.is_empty() {
-        return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} already exists", existing.join(", ")), "open it without create"));
-    }
-    let made = project_op("project.new", &json!({ "path": args.path, "create_folder": create_folder }))
-        .map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "check that the folder can be written"))?;
-    let project = made["project"].as_str().map(Path::new).unwrap_or(&project_file);
-    Ok(first_summary(read_design(project, &args.path)?, out, |_, summary| summary.created = files.iter().map(|file| shown_path(file)).collect()))
-}
-
-fn shown_path(file: &Path) -> String {
-    file.strip_prefix(".").unwrap_or(file).to_string_lossy().replace('\\', "/")
 }
 
 pub fn base64(bytes: &[u8]) -> String {

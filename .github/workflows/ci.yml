@@ -83,6 +83,11 @@ jobs:
       - run: python3 .github/unchanged_files.py apply target/built-from.json
       - if: matrix.kind == 'check'
         run: cargo +stable check --locked --workspace --all-targets
+      - name: Lints that stay at zero
+        if: matrix.kind == 'check' && runner.os == 'Linux'
+        run: |
+          rustup component add clippy --toolchain stable
+          cargo +stable clippy --locked --workspace --all-targets
       - name: Test parsing, file integrity, fonts and text evaluation
         if: matrix.kind == 'test'
         run: |

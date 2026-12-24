@@ -54,10 +54,9 @@ impl WildcardAnchored {
 fn regex(pattern: &str) -> Option<Regex> {
     let source = if pattern.starts_with('^') && pattern.ends_with('$') {
         pattern
-    } else if let Some(rest) = pattern.strip_prefix('/') {
-        rest.strip_suffix('/').unwrap_or(rest)
     } else {
-        return None;
+        let rest = pattern.strip_prefix('/')?;
+        rest.strip_suffix('/').unwrap_or(rest)
     };
     Regex::new(source).ok()
 }

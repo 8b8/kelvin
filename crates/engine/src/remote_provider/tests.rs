@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
+use crate::io_error::IoError;
 use super::client::{HttpMethod, HttpResponse, RemoteProviderClient};
 use super::metadata::{AuthType, RemoteProviderMetadata};
 use super::models::{ErrorKind, OauthServerMetadata, PartManifest, SigninState};
@@ -48,7 +49,7 @@ pub(super) fn provider_json(auth_type: &str) -> Value {
     })
 }
 
-fn parse(json: &Value) -> Result<RemoteProviderMetadata, String> {
+fn parse(json: &Value) -> Result<RemoteProviderMetadata, IoError> {
     RemoteProviderMetadata::from_json(json, &metadata_schema())
 }
 
@@ -98,11 +99,11 @@ fn metadata_that_breaks_the_schema_or_the_rules_is_refused_with_the_reason() {
     let mut json = provider_json("oauth2");
     json["auth"].as_object_mut().unwrap().remove("metadata_url");
     let error = parse(&json).unwrap_err();
-    assert!(error.contains("schema validation") && error.contains("metadata_url"), "{error}");
+    assert!(error.message().contains("schema validation") && error.message().contains("metadata_url"), "{error}");
 
     let mut json = provider_json("oauth2");
     json["api_base_url"] = "http://provider.example.test/api".into();
-    assert!(parse(&json).unwrap_err().contains("api_base_url"));
+    assert!(parse(&json).unwrap_err().message().contains("api_base_url"));
     json["allow_insecure_localhost"] = true.into();
     json["api_base_url"] = "http://127.0.0.1:8080/api".into();
     json["auth"]["metadata_url"] = "http://127.0.0.1:8080/.well-known/oauth-authorization-server".into();
@@ -111,26 +112,26 @@ fn metadata_that_breaks_the_schema_or_the_rules_is_refused_with_the_reason() {
     let mut json = provider_json("oauth2");
     json["capabilities"]["future_magic_v9"] = true.into();
     let error = parse(&json).unwrap_err();
-    assert!(error.contains("Unsupported provider capability") || error.contains("schema validation"), "{error}");
+    assert!(error.message().contains("Unsupported provider capability") || error.message().contains("schema validation"), "{error}");
 
     let mut json = provider_json("oauth2");
     json.as_object_mut().unwrap().remove("panel_url");
-    assert!(parse(&json).unwrap_err().contains("panel_url"));
+    assert!(parse(&json).unwrap_err().message().contains("panel_url"));
 
     let mut json = provider_json("oauth2");
     json.as_object_mut().unwrap().remove("session_bootstrap_url");
-    assert!(parse(&json).unwrap_err().contains("session_bootstrap_url"));
+    assert!(parse(&json).unwrap_err().message().contains("session_bootstrap_url"));
 
     let mut json = provider_json("oauth2");
     json["session_bootstrap_url"] = "https://tokens.example.test/session/bootstrap".into();
-    assert!(parse(&json).unwrap_err().contains("session_bootstrap_url"));
+    assert!(parse(&json).unwrap_err().message().contains("session_bootstrap_url"));
 
     let mut json = provider_json("oauth2");
     json["capabilities"] = json!({ "web_ui_v1": true });
-    assert!(parse(&json).unwrap_err().contains("direct_downloads_v1"));
+    assert!(parse(&json).unwrap_err().message().contains("direct_downloads_v1"));
     let mut json = provider_json("oauth2");
     json["capabilities"]["web_ui_v1"] = false.into();
-    assert!(parse(&json).unwrap_err().contains("web_ui_v1"));
+    assert!(parse(&json).unwrap_err().message().contains("web_ui_v1"));
 }
 
 #[test]
@@ -138,7 +139,7 @@ fn urls_are_checked_for_https_loopback_and_origin() {
     assert!(validate_remote_url_security("", false, "x").is_ok());
     assert!(validate_remote_url_security("https://a.test/x", false, "x").is_ok());
     assert!(validate_remote_url_security("HTTPS://a.test/x", false, "x").is_ok());
-    assert_eq!(validate_remote_url_security("http://a.test/x", true, "label"), Err("label must use HTTPS unless allow_insecure_localhost is enabled for a loopback URL.".to_owned()));
+    assert_eq!(validate_remote_url_security("http://a.test/x", true, "label"), Err("label must use HTTPS unless allow_insecure_localhost is enabled for a loopback URL.".into()));
     assert!(validate_remote_url_security("http://localhost:8080/x", false, "x").is_err());
     assert!(validate_remote_url_security("http://localhost:8080/x", true, "x").is_ok());
     assert!(validate_remote_url_security("http://[::1]:8080/x", true, "x").is_ok());
@@ -230,8 +231,8 @@ fn discovery_reads_the_well_known_document_and_the_oauth_server_metadata() {
     assert_eq!(seen.borrow().len(), 1, "a provider without oauth asks no server");
 
     let bad = OauthServerMetadata::from_json(&json!({ "authorization_endpoint": "http://a.test/a", "token_endpoint": "https://a.test/t" }), false);
-    assert!(bad.unwrap_err().contains("authorization_endpoint"));
-    assert!(OauthServerMetadata::from_json(&json!({ "token_endpoint": "https://a.test/t" }), false).unwrap_err().contains("must include"));
+    assert!(bad.unwrap_err().message().contains("authorization_endpoint"));
+    assert!(OauthServerMetadata::from_json(&json!({ "token_endpoint": "https://a.test/t" }), false).unwrap_err().message().contains("must include"));
 }
 
 #[test]
@@ -258,10 +259,10 @@ fn a_manifest_comes_from_the_parts_endpoint_with_the_bearer_token_and_keeps_dige
 
     let mut insecure = manifest_json();
     insecure["assets"][0]["download_url"] = "http://provider.example.test/a".into();
-    assert!(PartManifest::from_json(&insecure, &schema("kicad-remote-symbol-manifest-v1.schema.json"), false).unwrap_err().contains("download_url"));
+    assert!(PartManifest::from_json(&insecure, &schema("kicad-remote-symbol-manifest-v1.schema.json"), false).unwrap_err().message().contains("download_url"));
     let mut broken = manifest_json();
     broken["assets"][0].as_object_mut().unwrap().remove("sha256");
-    assert!(PartManifest::from_json_default(&broken, false).unwrap_err().contains("schema validation"));
+    assert!(PartManifest::from_json_default(&broken, false).unwrap_err().message().contains("schema validation"));
 }
 
 #[test]
@@ -308,7 +309,7 @@ fn a_status_or_a_transport_failure_becomes_the_error_kind_of_kicad() {
     }
     let (client, _) = client_with("{ nope");
     assert_eq!(client.fetch_manifest(&metadata, "x", "").unwrap_err().kind, ErrorKind::InvalidResponse);
-    let down = RemoteProviderClient::with_handler(Box::new(|_| Err("Couldn't connect to server".to_owned())));
+    let down = RemoteProviderClient::with_handler(Box::new(|_| Err("Couldn't connect to server".into())));
     let error = down.fetch_manifest(&metadata, "x", "").unwrap_err();
     assert_eq!((error.kind, error.message.as_str()), (ErrorKind::Network, "Couldn't connect to server"));
 }
@@ -499,12 +500,12 @@ fn the_interactive_sign_in_waits_for_the_browser_callback_and_exchanges_the_code
 
     let pending = start_interactive_login(&client, &metadata).unwrap().unwrap();
     call_back(&pending.authorization_url(), "code-2", Some("wrong"));
-    assert_eq!(pending.wait_for_tokens(&client, std::time::Duration::from_secs(20)).unwrap_err(), "Remote provider sign-in was cancelled or failed.");
+    assert_eq!(pending.wait_for_tokens(&client, std::time::Duration::from_secs(20)).unwrap_err().message(), "Remote provider sign-in was cancelled or failed.");
 
     let (refusing, _) = scripted(|url| if url.ends_with("/oauth/token") { (400, String::new()) } else { (200, oauth_server_json()) });
     let pending = start_interactive_login(&refusing, &metadata).unwrap().unwrap();
     call_back(&pending.authorization_url(), "code-3", None);
-    assert_eq!(pending.wait_for_tokens(&refusing, std::time::Duration::from_secs(20)).unwrap_err(), "Remote provider request failed with HTTP 400.");
+    assert_eq!(pending.wait_for_tokens(&refusing, std::time::Duration::from_secs(20)).unwrap_err().message(), "Remote provider request failed with HTTP 400.");
 }
 
 #[test]
