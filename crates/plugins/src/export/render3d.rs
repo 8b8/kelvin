@@ -51,15 +51,17 @@ fn wide() -> u32 {
 fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
     let invalid = |reason| Failure::new("invalid Studio options", OP, reason, "use shot, or set side and angled");
     let manual = args.side.is_some() || args.angled.is_some();
-    let preset = Preset::from_key(args.preset.as_deref().unwrap_or("porcelain")).ok_or_else(|| invalid("preset must be porcelain, dark or warm"))?;
+    let preset = Preset::from_key(args.preset.as_deref().unwrap_or("porcelain")).ok_or_else(|| invalid("preset must be porcelain, dark, warm or diagonal"))?;
     let composition = match args.shot.as_deref() {
         Some(_) if manual => return Err(invalid("shot conflicts with side or angled")),
         None if manual => None,
         None => Some(Composition::for_preset(preset)),
         Some("hero") => Some(Composition::Hero),
+        Some("rim") => Some(Composition::Rim),
         Some("macro") => Some(Composition::Macro),
+        Some("diagonal") => Some(Composition::Diagonal),
         Some("editorial") => Some(Composition::Editorial),
-        _ => return Err(invalid("shot must be hero, macro or editorial")),
+        _ => return Err(invalid("shot must be hero, rim, macro, diagonal or editorial")),
     };
     let samples = args.samples.unwrap_or(PHOTO_SAMPLES);
     if !(1..=4096).contains(&samples) || args.height.is_some_and(|h| !(1..=4000).contains(&h)) {

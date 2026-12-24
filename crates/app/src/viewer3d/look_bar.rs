@@ -129,7 +129,7 @@ pub(super) fn look_bar(s: &State, room: f32) -> El {
     let layers = !custom && room >= 88.0 + 2.0 * slot;
     let camera = !custom && room >= 88.0 + 3.0 * slot;
     let styles = !custom && room >= 244.0 + 3.0 * slot;
-    let lighting = styles && room >= 256.0 + 6.0 * slot;
+    let lighting = styles && room >= 256.0 + (3 + Preset::ALL.len()) as f32 * slot;
     let mut bar = pill(&s.theme.c)
         .key("viewer3d-tools")
         .px(space::STRIP_PAD)

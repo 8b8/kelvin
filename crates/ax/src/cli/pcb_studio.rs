@@ -60,9 +60,11 @@ pub fn run(argv: &[String]) -> Outcome {
         Ok(None) => Some(Composition::for_preset(preset)),
         Ok(Some(name)) => match name.as_str() {
             "hero" => Some(Composition::Hero),
+            "rim" => Some(Composition::Rim),
             "macro" => Some(Composition::Macro),
+            "diagonal" => Some(Composition::Diagonal),
             "editorial" => Some(Composition::Editorial),
-            _ => return Outcome::failed(ERR_ARGS, "Choose --shot hero, macro or editorial"),
+            _ => return Outcome::failed(ERR_ARGS, "Choose --shot hero, rim, macro, diagonal or editorial"),
         },
         Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
@@ -190,7 +192,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             let drawn = Instant::now();
             let rgba = if let Some(photo) = &mut photo {
                 let mut last = 0;
-                photo.picture(&view, composition == Some(Composition::Macro), samples, |fraction| {
+                photo.picture(&view, composition.is_some_and(Composition::close), samples, |fraction| {
                     let percent = (fraction * 100.0) as u32;
                     if percent >= last + 10 {
                         eprintln!("Studio {}/{}: {percent}%", frame + 1, frames);

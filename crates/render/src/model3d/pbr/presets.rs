@@ -9,16 +9,18 @@ pub enum Preset {
     Porcelain,
     DarkLab,
     WarmDesk,
+    Diagonal,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 3] = [Preset::Porcelain, Preset::DarkLab, Preset::WarmDesk];
+    pub const ALL: [Preset; 4] = [Preset::Porcelain, Preset::DarkLab, Preset::WarmDesk, Preset::Diagonal];
 
     pub fn name(self) -> &'static str {
         match self {
             Preset::Porcelain => "Bright hero",
             Preset::DarkLab => "Dark rim",
             Preset::WarmDesk => "Warm macro",
+            Preset::Diagonal => "Tight diagonal",
         }
     }
 
@@ -27,6 +29,7 @@ impl Preset {
             Preset::Porcelain => "porcelain",
             Preset::DarkLab => "dark",
             Preset::WarmDesk => "warm",
+            Preset::Diagonal => "diagonal",
         }
     }
 
@@ -38,6 +41,7 @@ impl Preset {
         match self {
             Preset::Porcelain => [[0.947, 0.951, 0.962], [0.685, 0.715, 0.756]],
             Preset::DarkLab => [[0.29, 0.323, 0.382], [0.045, 0.057, 0.083]],
+            Preset::Diagonal => [[0.39, 0.46, 0.55], [0.12, 0.15, 0.19]],
             Preset::WarmDesk => [[0.957, 0.876, 0.76], [0.61, 0.473, 0.392]],
         }
     }
@@ -127,7 +131,7 @@ fn linear(c: [f32; 3]) -> [f32; 3] {
 impl Preset {
     pub fn lighting(self) -> Lighting {
         match self {
-            Preset::Porcelain => {
+            Preset::Porcelain | Preset::Diagonal => {
                 let key_dir = normalize([-0.77, -0.28, 0.81]);
                 Lighting {
                     env: env(

@@ -21,6 +21,7 @@ pub enum Composition {
     #[default]
     Hero,
     Rim,
+    Diagonal,
     Macro,
     Editorial,
 }
@@ -31,7 +32,12 @@ impl Composition {
             Preset::Porcelain => Self::Hero,
             Preset::DarkLab => Self::Rim,
             Preset::WarmDesk => Self::Macro,
+            Preset::Diagonal => Self::Diagonal,
         }
+    }
+
+    pub fn close(self) -> bool {
+        matches!(self, Self::Macro | Self::Diagonal)
     }
 
     pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances) {
@@ -90,7 +96,7 @@ impl Composition {
                     neighbours += density[j][i] / (1 + i.abs_diff(u).pow(2) + j.abs_diff(v).pow(2)) as f32;
                 }
             }
-            let score = neighbours * size.sqrt();
+            let score = neighbours * size.sqrt() * if self.close() && angle.is_some() { 1.65 } else { 1.0 };
             if score > best {
                 best = score;
                 subject = top;
@@ -100,7 +106,7 @@ impl Composition {
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
         let sign = if edge > 0.0 { -1.0 } else { 1.0 };
         let azimuth = (16.0 + 16.0 * short / x.max(y)).min(36.0);
-        let elevation = if placed.data.is_empty() { 55.0 } else { 24.0 + (tall / short * 36.0).min(11.0) };
+        let elevation = if placed.data.is_empty() { 55.0 } else { 21.0 + (tall / short * 38.0).min(13.0) };
         let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
             let Drawing::Text(text) = drawing else { return None };
             (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
@@ -113,13 +119,15 @@ impl Composition {
             Self::Hero => (front + sign * azimuth, elevation - 90.0),
             Self::Rim => (front + sign * azimuth * 0.72, (elevation - 8.0).max(20.0) - 90.0),
             Self::Macro => (label_angle.map_or(front, |angle| -angle) + sign * 34.0, -56.0),
+            Self::Diagonal => (label_angle.map_or(front, |angle| -angle) - sign * 41.0, -42.0),
             Self::Editorial => (front, 0.0),
         };
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
         let focal_length = match self {
-            Self::Macro => 100.0,
-            Self::Rim => 115.0,
-            _ => 145.0,
+            Self::Macro => 115.0,
+            Self::Diagonal => 135.0,
+            Self::Rim => 150.0,
+            _ => 165.0,
         };
         let tangent = 18.0 / (focal_length * aspect.max(1.0));
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
@@ -140,9 +148,10 @@ impl Composition {
         } else {
             camera.set_look_at_pos_t1(subject);
             camera.interpolate(1.0);
-            frame(camera, &points, 0.085);
-            if self == Self::Macro {
-                let depth = (short * 0.62).min(22.0 * studio.units_per_mm).max(4.0 * studio.units_per_mm) / (2.0 * tangent);
+            frame(camera, &points, if self == Self::Rim { 0.025 } else { 0.055 });
+            if self.close() {
+                let field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.92).min(41.0 * studio.units_per_mm) };
+                let depth = field.max(4.0 * studio.units_per_mm) / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
                 camera.camera_pos_t1 = [0.0, 0.0, -depth];
                 camera.zoom_t1 = depth / -camera.camera_pos_init[2];
@@ -224,7 +233,7 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
         let view = View { preset: photo.preset, ..view };
         let arrays = ModelArrays { vertices: &vertices, indices: &indices };
         let mut rig = headless.photographer(&studio, arrays, &placed, view.key.layers, photo.dress_parts).map_err(ExportError::Board)?;
-        let rgba = rig.picture(&view, photo.composition == Some(Composition::Macro), photo.samples, |_| true).expect("uninterrupted exposure");
+        let rgba = rig.picture(&view, photo.composition.is_some_and(Composition::close), photo.samples, |_| true).expect("uninterrupted exposure");
         return Ok((size, rgba));
     }
     headless.draw(&studio, &view, &|| placed.clone());

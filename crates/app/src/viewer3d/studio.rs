@@ -141,6 +141,7 @@ fn preset_of(action: Action) -> Option<Preset> {
         Action::V3dLightingPorcelain => Some(Preset::Porcelain),
         Action::V3dLightingDarkLab => Some(Preset::DarkLab),
         Action::V3dLightingWarmDesk => Some(Preset::WarmDesk),
+        Action::V3dLightingDiagonal => Some(Preset::Diagonal),
         _ => None,
     }
 }
@@ -150,6 +151,7 @@ pub fn lighting_action(preset: Preset) -> Action {
         Preset::Porcelain => Action::V3dLightingPorcelain,
         Preset::DarkLab => Action::V3dLightingDarkLab,
         Preset::WarmDesk => Action::V3dLightingWarmDesk,
+        Preset::Diagonal => Action::V3dLightingDiagonal,
     }
 }
 

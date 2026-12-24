@@ -153,6 +153,7 @@ impl Photographer {
         (f.floor, f.sky) = match view.preset {
             Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.048, 0.056, 0.078, 0.0]),
             Preset::Porcelain => ([0.84, 0.87, 0.91, 0.77], [0.34, 0.36, 0.41, 0.0]),
+            Preset::Diagonal => ([0.043, 0.058, 0.077, 0.69], [0.24, 0.27, 0.32, 0.0]),
             Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
         f.sky[3] = if view.preset == Preset::DarkLab { 0.165 } else { view.preset.lighting().mask_gloss * 0.8 };
@@ -182,6 +183,11 @@ impl Photographer {
                 panel(-0.48, -0.40, 0.96 + rise, 0.66, 0.55, [6.1, 5.98, 5.86]),
                 panel(-0.29, depth * 0.94, elevation * 0.94 + 0.09, 0.44, 0.104, [8.8, 9.4, 10.3]),
                 panel(0.80, 0.08, strip_z, 0.16, 0.58, [6.2, 6.6, 7.4]),
+            ],
+            Preset::Diagonal => [
+                panel(-0.70, -0.24, 0.82 + rise, 0.62, 0.40, [5.9, 6.35, 7.2]),
+                panel(0.47, depth * 1.10, elevation * 1.10 + 0.14, 0.51, 0.19, [9.7, 8.5, 6.85]),
+                panel(0.69, -0.64, strip_z, 0.12, 0.54, [6.8, 7.3, 8.0]),
             ],
             Preset::WarmDesk => [
                 panel(-0.65, -0.45, 0.75 + rise * 0.45, 0.64, 0.43 + 0.08 * aspect, [5.4, 5.12, 4.72]),
