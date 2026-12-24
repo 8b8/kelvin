@@ -364,6 +364,10 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     }
     let declared = (matches!(action, Some(Action::Setup)) || keys.local && matches!(action, Some(Action::Code(_)))).then(|| reply.as_object_mut()?.remove("declared_rules")).flatten();
     let only_rules = reply.as_object_mut().and_then(|reply| reply.remove("only_rules")).is_some();
+    let old_fills = reply.as_object_mut().and_then(|reply| reply.remove("old_fills")).is_some();
+    if matches!(action, Some(Action::Code(_))) {
+        keys.old_fills = old_fills;
+    }
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && (save || applied && verify != Verify::Off);
     let facts = checks.then(|| facts_of(state, inner));
@@ -414,7 +418,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                         if !first_schematic && breaks_parity(&verdict, &facts.unsaved) {
                             holds.entry(Held::Parity).or_default();
                         }
-                        if !erc && !copper_as_saved && after["coverage"]["zones"] == "may_be_stale" {
+                        if !erc && keys.old_fills && after["coverage"]["zones"] == "may_be_stale" {
+                            verdict["old_fills"] = json!("pours filled before this edit are saved as they were; zone.fill_dirty refills them");
+                        } else if !erc && !copper_as_saved && after["coverage"]["zones"] == "may_be_stale" {
                             let why = "DRC used stale copper. Refill the affected pours with zone.fill_selected or use zone.fill_dirty to include unfilled zones. Resolve any refill warnings before saving.";
                             holds.entry(Held::NotChecked).or_default().push(why.into());
                             verdict["not_checked"] = json!(why);

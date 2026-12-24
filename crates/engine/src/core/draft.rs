@@ -259,9 +259,10 @@ impl Engine {
         let project = self.project.as_ref().map(|project| &project.file);
         let mut damaged = pcb_zone_damage::damaged_within_reach(&self.design, project, edits.clone());
         damaged.extend(pcb_zone_damage::settings_damage(&self.design, project, edits));
+        let damaging = board.zones.iter().any(|zone| holds_pour(zone) && damaged.contains(&zone.uuid));
         let targets: Vec<u32> = (0u32..)
             .zip(board.zones.iter())
-            .filter(|(_, zone)| holds_pour(zone) && (damaged.contains(&zone.uuid) || self.dirty_zones.contains(&zone.uuid)))
+            .filter(|(_, zone)| holds_pour(zone) && (damaged.contains(&zone.uuid) || damaging && self.dirty_zones.contains(&zone.uuid)))
             .map(|(at, _)| at)
             .collect();
         if targets.is_empty() {

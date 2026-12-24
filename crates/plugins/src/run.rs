@@ -165,7 +165,7 @@ pub struct Session {
 
 impl HostState {
     fn refill_edits(&mut self, engine: &mut Engine) -> Result<Refill, Failure> {
-        if !self.auto_refill || self.by_user || !self.draft.damages_zones() && engine.stale_pours().next().is_none() || engine.draft_diff(&self.draft).is_empty() {
+        if !self.auto_refill || self.by_user || !self.draft.damages_zones() || engine.draft_diff(&self.draft).is_empty() {
             return Ok(Refill::default());
         }
         let clock = self.clock.clone();
@@ -410,6 +410,7 @@ impl Session {
             self.state.outputs.changed = crate::changed::properties(was, now);
             self.state.outputs.only_rules = self.saved_before && crate::changed::only_rules(&diff, was, now);
         }
+        self.state.outputs.old_fills = !diff.modified.is_empty() && self.state.auto_refill && refill.left_stale.is_empty() && engine.stale_pours().next().is_some();
         if result.is_ok() && !diff.modified.is_empty() {
             let mut pours = self.state.refilled;
             pours.extend(refill.filled);
