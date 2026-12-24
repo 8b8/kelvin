@@ -31,6 +31,7 @@ pub(super) struct Path {
     pub(super) stubs: Vec<usize>,
     pub(super) nodes: Vec<u32>,
     pub(super) thin: Vec<bool>,
+    pub(super) small: Vec<bool>,
 }
 
 pub(super) struct Run {
@@ -190,6 +191,10 @@ impl Path {
         })
     }
 
+    pub(super) fn holes<'p>(&'p self, lattice: &'p Lattice) -> impl Iterator<Item = ((i32, i32), bool)> + 'p {
+        self.vias(lattice).zip(self.small.iter().copied())
+    }
+
     fn reached(&self, lattice: &Lattice, mut visit: impl FnMut(u32)) {
         self.nodes.iter().copied().for_each(&mut visit);
         for (x, y) in self.vias(lattice) {
@@ -219,7 +224,7 @@ impl Path {
     pub(super) fn pieces(&self, lattice: &Lattice) -> Vec<Piece> {
         let spot = |(x, y): (i32, i32)| (f64::from(x), f64::from(y));
         let mut pieces: Vec<Piece> = self.runs(lattice).into_iter().map(|Run { layer, a, b, thin }| Piece::Track { layer, a: spot(a), b: spot(b), thin }).collect();
-        pieces.extend(self.vias(lattice).map(|at| Piece::Via { at: spot(at) }));
+        pieces.extend(self.holes(lattice).map(|(at, thin)| Piece::Via { at: spot(at), thin }));
         pieces
     }
 }

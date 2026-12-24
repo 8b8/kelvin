@@ -2,6 +2,7 @@ use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::layer::PcbLayerId;
+use crate::pcb::units::mm_to_iu;
 use crate::project::project_file::ProjectFile;
 
 use super::super::pcb_route_auto::Plan;
@@ -13,23 +14,24 @@ pub(super) struct Style {
     pub(super) width: Vec<i32>,
     pub(super) neck: Vec<i32>,
     pub(super) clearance: Vec<i32>,
-    pub(super) via: i32,
-    pub(super) drill: i32,
+    pub(super) via: (i32, i32),
+    pub(super) small: (i32, i32),
 }
 
 impl Style {
-    pub(super) fn of(plan: &Plan, spec: &mut Spec, layers: &[PcbLayerId], net: i32, at: V2, narrowest: &[i32]) -> Style {
+    pub(super) fn of(plan: &Plan, spec: &mut Spec, layers: &[PcbLayerId], net: i32, at: V2, narrowest: &[i32], presets: &[(i32, i32)]) -> Style {
         let intent = plan.net_intent(net);
         let sizes: Vec<_> = layers.iter().map(|&layer| spec.sizes(net, layer, at)).collect();
         let width: Vec<i32> = sizes.iter().zip(narrowest).map(|(sizes, &least)| intent.map_or(sizes.width, |intent| intent.width(sizes.width)).max(least)).collect();
         let least = intent.and_then(|intent| intent.min_width_nm).unwrap_or(0);
+        let via = (sizes[0].via_diameter, sizes[0].via_drill);
         Style {
             class: spec.class_name(net),
             neck: width.iter().zip(narrowest).map(|(&width, &rule)| least.max(width / 2).max(rule).min(width)).collect(),
             width,
             clearance: sizes.iter().map(|sizes| sizes.clearance).collect(),
-            via: sizes[0].via_diameter,
-            drill: sizes[0].via_drill,
+            small: presets.iter().copied().filter(|&(size, drill)| size < via.0 && drill <= via.1).min().unwrap_or(via),
+            via,
         }
     }
 
@@ -41,13 +43,18 @@ impl Style {
         if thin { self.neck[layer] } else { self.width[layer] }
     }
 
+    pub(super) fn via_at(&self, thin: bool) -> (i32, i32) {
+        if thin { self.small } else { self.via }
+    }
+
     pub(super) fn necks(&self) -> bool {
         self.neck != self.width
     }
 
     pub(super) fn grade(&self, thin: bool) -> Grade {
         let width = if thin { &self.neck } else { &self.width };
-        Grade { width: width.clone(), clearance: self.clearance.clone(), via: self.via, drill: self.drill }
+        let (via, drill) = self.via_at(thin);
+        Grade { width: width.clone(), clearance: self.clearance.clone(), via, drill }
     }
 }
 
@@ -84,6 +91,13 @@ impl Grade {
 pub(super) struct Gaps {
     pub(super) hole_clearance: i32,
     pub(super) hole_to_hole: i32,
+}
+
+pub(super) fn preset_vias(board: &Board, project: Option<&ProjectFile>) -> Vec<(i32, i32)> {
+    let design = BoardDesignSettings::load(project, board);
+    let lists = project.map(|file| file.board_design_settings()).unwrap_or_default();
+    let sizes = lists.via_dimensions.iter().map(|size| (mm_to_iu(size.diameter), mm_to_iu(size.drill)));
+    sizes.filter(|&(size, drill)| size >= design.vias_min_size && drill >= design.min_through_drill.max(1) && size - drill >= 2 * design.vias_min_annular_width).collect()
 }
 
 impl Gaps {

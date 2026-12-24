@@ -19,7 +19,7 @@ fn track(net: &Net, mesh: &Mesh<'_>, layer: usize, start: V2, end: V2, thin: boo
     BoardTrack::Track(Track { start, mid: None, end, width, layer: mesh.lattice.layers[layer], has_solder_mask: false, local_solder_mask_margin: None, net: net.code, locked: false, uuid: Kiid::NIL })
 }
 
-fn through(at: V2, net: i32, diameter: i32, drill: i32) -> BoardTrack {
+fn through(at: V2, net: i32, (diameter, drill): (i32, i32)) -> BoardTrack {
     let mut via = Via { pos: at, net, ..Via::new() };
     via.padstack.copper_layer_mut(F_CU).shape.size = V2::new(diameter, diameter);
     via.padstack.drill.start = F_CU;
@@ -36,7 +36,7 @@ fn copper(mesh: &Mesh<'_>, net: &Net, path: &Path) -> Vec<BoardTrack> {
         items.extend(stub.points.windows(2).map(|ends| track(net, mesh, stub.layer, ends[0], ends[1], stub.thin)));
     }
     let style = &mesh.styles[net.style];
-    items.extend(path.vias(lattice).map(|(x, y)| through(lattice.place(x, y), net.code, style.via, style.drill)));
+    items.extend(path.holes(lattice).map(|((x, y), small)| through(lattice.place(x, y), net.code, style.via_at(small))));
     items
 }
 

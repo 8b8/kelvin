@@ -6,7 +6,7 @@ const EPSILON: f64 = 1e-6;
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Piece {
     Track { layer: usize, a: (f64, f64), b: (f64, f64), thin: bool },
-    Via { at: (f64, f64) },
+    Via { at: (f64, f64), thin: bool },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,8 +20,8 @@ pub(super) struct Span {
 pub(super) struct Reach {
     track: [Vec<f64>; 2],
     track_to_via: [Vec<f64>; 2],
-    via_to_track: Vec<f64>,
-    vias: f64,
+    via_to_track: [Vec<f64>; 2],
+    vias: [f64; 2],
 }
 
 impl Reach {
@@ -31,8 +31,8 @@ impl Reach {
         Reach {
             track: [false, true].map(|thin| layers.clone().map(|layer| seen_by.track_gap(&owner.grade(thin), layer) / scale).collect()),
             track_to_via: [false, true].map(|thin| layers.clone().map(|layer| seen_by.via_gap(&owner.grade(thin), layer, gaps) / scale).collect()),
-            via_to_track: layers.map(|layer| owner.grade(false).via_gap(seen_by, layer, gaps) / scale).collect(),
-            vias: seen_by.vias_gap(&owner.grade(false), gaps) / scale,
+            via_to_track: [false, true].map(|thin| layers.clone().map(|layer| owner.grade(thin).via_gap(seen_by, layer, gaps) / scale).collect()),
+            vias: [false, true].map(|thin| seen_by.vias_gap(&owner.grade(thin), gaps) / scale),
         }
     }
 }
@@ -101,11 +101,11 @@ pub(super) fn halo(lattice: &Lattice, pieces: &[Piece], reach: &Reach) -> Vec<Sp
                 raster.capsule(layer, a, b, reach.track[usize::from(thin)][layer]);
                 raster.capsule(vias, a, b, reach.track_to_via[usize::from(thin)][layer]);
             }
-            Piece::Via { at } => {
+            Piece::Via { at, thin } => {
                 for layer in 0..vias {
-                    raster.capsule(layer, at, at, reach.via_to_track[layer]);
+                    raster.capsule(layer, at, at, reach.via_to_track[usize::from(thin)][layer]);
                 }
-                raster.capsule(vias, at, at, reach.vias);
+                raster.capsule(vias, at, at, reach.vias[usize::from(thin)]);
             }
         }
     }

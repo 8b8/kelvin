@@ -114,7 +114,7 @@ impl<'a> Mesh<'a> {
     fn clashes(&self, net: &Net, path: &Path) -> Vec<usize> {
         let [wide, thin] = self.seen_by(net.style);
         let flat = path.nodes.iter().zip(&path.thin).filter(|&(&node, &narrow)| if narrow { thin[node as usize] > 1 } else { wide[node as usize] > 1 }).map(|(&node, _)| node as usize);
-        let vias = path.vias(self.lattice).map(|(x, y)| self.lattice.nodes() + self.lattice.spot(x, y)).filter(|&at| wide[at] > 1);
+        let vias = path.holes(self.lattice).map(|((x, y), small)| (self.lattice.nodes() + self.lattice.spot(x, y), if small { thin } else { wide })).filter(|&(at, crowd)| crowd[at] > 1).map(|(at, _)| at);
         let stubs = path.stubs.iter().map(|&stub| &net.stubs[stub]).flat_map(|stub| {
             let crowd = if stub.thin { thin } else { wide };
             stub.beside.iter().filter(|&&[a, b]| crowd[a as usize].min(crowd[b as usize]) > 1).flat_map(|pair| pair.map(|node| node as usize))
@@ -160,7 +160,7 @@ impl<'a> Mesh<'a> {
         };
         let style = &self.styles[net.style];
         let vias: Vec<(i32, i32)> = paths.iter().flat_map(|path| path.vias(lattice)).collect();
-        let apart = (i64::from(style.drill + self.hole_to_hole) / i64::from(lattice.pitch) + 1).pow(2);
+        let apart = (i64::from(style.via.1 + self.hole_to_hole) / i64::from(lattice.pitch) + 1).pow(2);
         let via_clear = |x: i32, y: i32| vias.iter().all(|&(vx, vy)| i64::from(x - vx).pow(2) + i64::from(y - vy).pow(2) >= apart);
         let terrain = Terrain {
             lattice,
@@ -199,7 +199,11 @@ impl<'a> Mesh<'a> {
             let start = out.get(&first).filter(|_| !plain[0].contains(&first));
             let end = into.get(&last).filter(|_| !plain[1].contains(&last) && !lands(last));
             (start.into_iter().chain(end).map(|&(_, stub)| stub).collect::<Vec<usize>>(), nodes)
-        }).filter(|(stubs, nodes)| nodes.len() > 1 || !stubs.is_empty()).map(|(stubs, nodes)| Path { stubs, thin: nodes.iter().map(|&node| terrain.narrows(node)).collect(), nodes })
+        }).filter(|(stubs, nodes)| nodes.len() > 1 || !stubs.is_empty()).map(|(stubs, nodes)| {
+            let mut path = Path { stubs, thin: nodes.iter().map(|&node| terrain.narrows(node)).collect(), small: Vec::new(), nodes };
+            path.small = path.vias(lattice).map(|(x, y)| terrain.hole(lattice.spot(x, y)).is_some_and(|(_, small)| small)).collect();
+            path
+        })
     }
 
     fn batch(&self, queue: &mut Vec<usize>, spread: bool, sore: bool) -> Vec<(usize, Vec<bool>)> {

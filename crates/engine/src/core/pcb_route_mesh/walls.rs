@@ -22,6 +22,7 @@ pub(super) struct Walls {
     pub(super) track: Vec<u16>,
     pub(super) neck: Option<Vec<u16>>,
     pub(super) via: Vec<u16>,
+    pub(super) small: Option<Vec<u16>>,
 }
 
 fn block(cell: &mut u16, owner: u16) {
@@ -83,13 +84,19 @@ impl Mason<'_> {
                 self.shapes(FieldProbe::Track { layer, width: style.neck[index] }, style.neck[index] / 2, nets, &mut neck[range]);
             }
         }
-        let mut via = vec![OPEN; self.lattice.flat];
-        self.shapes(FieldProbe::Via { diameter: style.via, drill: style.drill }, style.via / 2, nets, &mut via);
-        self.ban(style, &mut via);
+        let mut via = self.holes(style.via, nets);
+        let mut small = (style.small != style.via).then(|| self.holes(style.small, nets));
         if self.spec.borrow().has_disallows() {
-            self.disallow(nets[0], &mut track, neck.as_deref_mut(), &mut via);
+            self.disallow(nets[0], &mut track, neck.as_deref_mut(), &mut via, small.as_deref_mut());
         }
-        Walls { track, neck, via }
+        Walls { track, neck, via, small }
+    }
+
+    fn holes(&mut self, size: (i32, i32), nets: &[i32]) -> Vec<u16> {
+        let mut via = vec![OPEN; self.lattice.flat];
+        self.shapes(FieldProbe::Via { diameter: size.0, drill: size.1 }, size.0 / 2, nets, &mut via);
+        self.ban(size, &mut via);
+        via
     }
 
     fn shapes(&mut self, probe: FieldProbe, reach: i32, nets: &[i32], out: &mut [u16]) {
@@ -133,8 +140,8 @@ impl Mason<'_> {
         }
     }
 
-    fn ban(&mut self, style: &Style, via: &mut [u16]) {
-        let ban = ViaBan::of(self.board, &[], style.via, style.drill, self.tool.hole_to_hole_min());
+    fn ban(&mut self, (diameter, drill): (i32, i32), via: &mut [u16]) {
+        let ban = ViaBan::of(self.board, &[], diameter, drill, self.tool.hole_to_hole_min());
         for (index, cell) in via.iter_mut().enumerate().filter(|(_, cell)| **cell != SHUT) {
             if !ban.clear(self.lattice.at(index as u32)) {
                 *cell = SHUT;
@@ -142,7 +149,7 @@ impl Mason<'_> {
         }
     }
 
-    fn disallow(&mut self, net: i32, track: &mut [u16], mut neck: Option<&mut [u16]>, via: &mut [u16]) {
+    fn disallow(&mut self, net: i32, track: &mut [u16], mut neck: Option<&mut [u16]>, via: &mut [u16], small: Option<&mut [u16]>) {
         let lattice = self.lattice;
         let mut spec = self.spec.borrow_mut();
         let shut = |cells: &mut [&mut [u16]], base: usize, allows: &mut dyn FnMut(V2) -> bool| {
@@ -170,6 +177,7 @@ impl Mason<'_> {
             let mut cells: Vec<&mut [u16]> = std::iter::once(&mut *track).chain(neck.as_deref_mut()).collect();
             shut(&mut cells, index * lattice.flat, &mut |at| spec.allows_track(net, layer, at));
         }
-        shut(&mut [via], 0, &mut |at| spec.allows_via(net, at));
+        let mut cells: Vec<&mut [u16]> = std::iter::once(via).chain(small).collect();
+        shut(&mut cells, 0, &mut |at| spec.allows_via(net, at));
     }
 }

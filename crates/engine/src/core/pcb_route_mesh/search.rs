@@ -10,6 +10,7 @@ const DIAGONAL: u32 = 141;
 const SOFT_TURN: u32 = 60;
 const HARD_TURN: u32 = 400;
 const NECK: u32 = 200;
+const SMALL: u32 = 800;
 const START: u8 = 255;
 const MANY: u32 = 4;
 
@@ -210,10 +211,8 @@ impl Scratch {
     fn dive(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, (layer, x, y): (usize, i32, i32), cost: u32, left: u32) {
         let lattice = terrain.lattice;
         let spot = lattice.spot(x, y);
-        if !terrain.passes(terrain.walls.via[spot]) || !(errand.via_clear)(x, y) {
-            return;
-        }
-        let cost = cost.saturating_add(terrain.via_cost + terrain.pressure(terrain.crowd[0], lattice.nodes() + spot));
+        let Some((hole, _)) = terrain.hole(spot).filter(|_| (errand.via_clear)(x, y)) else { return };
+        let cost = cost.saturating_add(terrain.via_cost + hole);
         for other in (0..lattice.layers.len()).filter(|&other| other != layer) {
             let node = lattice.node(other, x, y);
             let goal = self.cell(node).mark != 0 || (errand.lands)(node);
@@ -251,6 +250,13 @@ impl Terrain<'_> {
     pub(super) fn through(&self, stub: &Stub) -> u32 {
         let crowd = self.crowd[usize::from(stub.thin)];
         stub.beside.iter().map(|&[a, b]| self.pressure(crowd, a as usize).min(self.pressure(crowd, b as usize))).fold(stub.cost, u32::saturating_add)
+    }
+
+    pub(super) fn hole(&self, spot: usize) -> Option<(u32, bool)> {
+        let at = self.lattice.nodes() + spot;
+        let wide = self.passes(self.walls.via[spot]).then(|| (self.pressure(self.crowd[0], at), false));
+        let small = self.walls.small.as_ref().filter(|small| self.passes(small[spot])).map(|_| (SMALL + self.pressure(self.crowd[1], at), true));
+        wide.into_iter().chain(small).min()
     }
 
     fn wide(&self, at: usize) -> Option<u32> {

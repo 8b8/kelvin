@@ -213,12 +213,13 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     let mut tool = inputs.build(&plan.world_board(base))?;
     tool.use_command_settings();
     let board_least = tool.board_min_track_width();
+    let presets = style::preset_vias(base, inputs.project_file());
     let mut styles: Vec<Style> = Vec::new();
     let mut members: Vec<Vec<i32>> = Vec::new();
     let mut style_of = BTreeMap::new();
     for (&net, &at) in &starts {
         let narrowest: Vec<i32> = layers.iter().map(|&layer| tool.width_rule_min(at, net_handle(net), layer).unwrap_or(0).max(board_least)).collect();
-        let style = Style::of(plan, &mut spec.borrow_mut(), &layers, net, at, &narrowest);
+        let style = Style::of(plan, &mut spec.borrow_mut(), &layers, net, at, &narrowest, &presets);
         let index = styles.iter().position(|known| *known == style).unwrap_or_else(|| {
             styles.push(style);
             members.push(Vec::new());
@@ -251,11 +252,11 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     order.sort_by_key(|&index| (mesh.nets[index].bounds(&lattice).map_or(0, |bounds| bounds.span()), index));
     let stopped = || job.cancelled();
         let mut best: Option<(usize, usize, Vec<Net>)> = None;
-    for check in 0..CHECKS {
-        let left = mesh.negotiate(&order, check == 0, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { REPAIR_PRESSURE }, &stopped);
+    for check in 0..knob("CHECKS", CHECKS as u32) as usize {
+        let left = mesh.negotiate(&order, check == 0, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { 2 * REPAIR_PRESSURE * check as u32 }, &stopped);
         let dropped = mesh.prune();
         eprintln!("MESH check {check} left {left} dropped {dropped} unreachable {:?} at {:.1} s", mesh.unreachable, clock.elapsed().as_secs_f64());
-        if stopped() || best.as_ref().is_some_and(|&(_, at, _)| check > at + PATIENCE) {
+        if stopped() || best.as_ref().is_some_and(|&(_, at, _)| check > at + knob("PATIENCE", PATIENCE as u32) as usize) {
             break;
         }
         let first = lay::lay(&mesh, base);
