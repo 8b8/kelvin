@@ -824,24 +824,21 @@ mod tests {
         let gap = engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), None).unwrap();
         assert_eq!((gap.gap_mm * 1000.0).round() as i64, (expected * 1000.0).round() as i64, "{gap:?} brute {expected}");
         assert!(gap.a.id.is_some() && gap.b.id.is_some(), "{gap:?}");
-    }
 
-    #[test]
-    fn nets_are_measured_only_where_both_have_copper_on_the_same_layer() {
         let on_the_back = |mut track: BoardTrack| {
             if let BoardTrack::Track(segment) = &mut track {
                 segment.layer = crate::pcb::layer::B_CU;
             }
             track
         };
-        let mut board = Board::default();
-        *board.tracks = vec![
+        let mut crossing = Board::default();
+        *crossing.tracks = vec![
             track(1, [10.0, 20.0], [20.0, 20.0], 0.25, 1),
             on_the_back(track(1, [15.0, 5.0], [15.0, 20.0], 0.25, 2)),
             track(2, [10.0, 10.0], [20.0, 10.0], 0.25, 3),
             on_the_back(track(2, [10.0, 40.0], [20.0, 40.0], 0.25, 4)),
         ];
-        let (engine, _dir) = opened("measure-layers", board);
+        let (engine, _dir) = opened("measure-layers", crossing);
         let between = |layer| engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), layer).unwrap();
         let gap = between(None);
         assert_eq!((gap.gap_mm, gap.layer.as_deref()), (9.75, Some("F.Cu")), "a back track that crosses a front track is no overlap: {gap:?}");
