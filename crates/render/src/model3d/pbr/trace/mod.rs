@@ -11,7 +11,7 @@ use super::util::{bind_group, data_buffer, linear_sampler, shader, uniform_buffe
 use super::{Backdrop, Instances, ModelArrays, Preset, StudioHeadless, StudioScene, View};
 use film::Pixel;
 
-pub const PHOTO_SAMPLES: u32 = 64;
+pub const PHOTO_SAMPLES: u32 = 96;
 const TILE: u32 = 128;
 const BYTES: u64 = (TILE * TILE) as u64 * std::mem::size_of::<Pixel>() as u64;
 
@@ -156,7 +156,18 @@ impl Photographer {
             Preset::Diagonal => ([0.043, 0.058, 0.077, 0.69], [0.24, 0.27, 0.32, 0.0]),
             Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
-        f.sky[3] = if view.preset == Preset::DarkLab { 0.165 } else { view.preset.lighting().mask_gloss * 0.8 };
+        let [r, g, b, _] = f.mask[usize::from(up[2] < 0.0)];
+        let edge = 0.2126 * r.powf(2.2) + 0.7152 * g.powf(2.2) + 0.0722 * b.powf(2.2);
+        let separation = ((edge - f.floor[1]).abs() / (edge + f.floor[1] + 0.08)).min(1.0);
+        let overlap = (1.0 - separation).powi(2);
+        if view.preset == Preset::DarkLab {
+            f.floor = [0.008 + 0.048 * overlap, 0.011 + 0.061 * overlap, 0.018 + 0.097 * overlap, 1.0];
+        } else if view.preset == Preset::Porcelain {
+            for channel in &mut f.floor[..3] {
+                *channel *= 1.46 - 0.86 * overlap;
+            }
+        }
+        f.sky[3] = if view.preset == Preset::DarkLab { 0.225 } else { view.preset.lighting().mask_gloss * 0.8 };
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));
@@ -175,13 +186,13 @@ impl Photographer {
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
         f.lights = match view.preset {
             Preset::DarkLab => [
-                panel(-0.82, -0.70, 0.45 + rise, 0.30, 0.49, [4.2, 4.8, 6.2]),
-                panel(0.41, depth * 0.87, elevation * 0.87 + 0.16, 0.47, 0.029, [21.2, 16.7, 11.7]),
-                panel(0.79, -0.28, strip_z, 0.075, 0.48, [11.8, 9.1, 7.3]),
+                panel(-0.73, -0.58, 0.53 + rise, 0.44, 0.55, [4.0, 4.65, 5.9]),
+                panel(0.41, depth * 0.87, elevation * 0.87 + 0.16, 0.51, 0.064, [15.8, 12.6, 9.1]),
+                panel(0.79, -0.28, strip_z, 0.105, 0.54, [11.8, 9.1, 7.3]),
             ],
             Preset::Porcelain => [
-                panel(-0.64, -0.32, 0.86 + rise, 0.52, 0.43, [9.4, 9.0, 8.7]),
-                panel(-0.42, depth * 0.94, elevation * 0.94 + 0.13, 0.46, 0.083, [7.2, 7.7, 8.4]),
+                panel(-0.64, -0.32, 0.86 + rise, 0.57, 0.47, [9.1, 8.7, 8.4]),
+                panel(-0.42, depth * 0.94, elevation * 0.94 + 0.13, 0.51, 0.113, [6.7, 7.2, 7.9]),
                 panel(0.77, 0.25, strip_z, 0.125, 0.54, [7.2, 7.9, 9.1]),
             ],
             Preset::Diagonal => [
@@ -195,6 +206,9 @@ impl Photographer {
                 panel(0.75, -0.48, strip_z, 0.25, 0.48, [3.4, 3.6, 3.8]),
             ],
         };
+        for channel in &mut f.lights[2].emission[..3] {
+            *channel *= 1.0 + 0.54 * overlap;
+        }
     }
 
     pub fn picture(&mut self, view: &View, close: bool, samples: u32, mut progress: impl FnMut(f32) -> bool) -> Option<Vec<u8>> {

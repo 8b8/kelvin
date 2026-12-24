@@ -138,6 +138,10 @@ fn path(pixel: vec2u) -> Pixel {
             let range = min(19.0 * f.plane.z, max(f.board.z, f.board.w) * 0.21);
             let blocker = intersect(pos + m.n * 0.000006, probe, range, false);
             if blocker.index != MISS { throughput *= 0.09 + 0.91 * smoothstep(0.0, range, blocker.t); }
+            if f.floor.w == 1.0 {
+                sum += throughput * m.base;
+                break;
+            }
         }
         let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
@@ -156,7 +160,7 @@ fn path(pixel: vec2u) -> Pixel {
         let brdf = ggx(m, -d, next, chance);
         if brdf.w < 1e-8 { break; }
         previous_pdf = brdf.w;
-        throughput = min(throughput * brdf.rgb / previous_pdf, vec3f(8.0));
+        throughput = min(throughput * brdf.rgb / previous_pdf, vec3f(5.0));
         if depth >= 2u {
             let survive = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.08, 0.94);
             if rand() >= survive { break; }
@@ -179,8 +183,10 @@ fn trace(@builtin(global_invocation_id) id: vec3u) {
         sample_id = f.tile.z + j;
         seed = hash(pixel.x + pixel.y * f.tree.z);
         let s = path(pixel);
-        p.light += s.light;
-        let luminance = dot(s.light.rgb, vec3f(0.2126, 0.7152, 0.0722));
+        let peak = max(s.light.r, max(s.light.g, s.light.b));
+        let light = s.light.rgb * (10.0 / max(peak, 10.0));
+        p.light += vec4f(light, s.light.a);
+        let luminance = dot(light, vec3f(0.2126, 0.7152, 0.0722));
         p.color += vec4f(s.color.rgb, luminance * luminance + s.color.w * dot(f.floor.rgb, f.floor.rgb));
         p.normal += s.normal;
     }

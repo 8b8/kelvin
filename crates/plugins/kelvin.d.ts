@@ -236,7 +236,7 @@ interface KelvinExport {
    */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number]; would_write?: string };
   /**
-   * Path-traced Studio PNG. Defaults to porcelain at 1600 × 900 and 64 samples. Dark uses a low rim light, warm takes a close-up and diagonal frames a dense group of parts. Set dress_parts to false to omit bevels, surface textures, resistor bands and design values on parts. Width 200 to 4000, height 1 to 4000, samples 1 to 4096. Fill sets automatic framing from 50 to 95 percent and defaults to 86. Use side or angled instead of shot for manual views.
+   * Path-traced Studio PNG. Defaults to porcelain at 1600 × 900 and 96 samples. Dark uses a low rim light, warm takes a close-up and diagonal frames a dense group of parts. Set dress_parts to false to omit bevels, surface textures, resistor bands and design values on parts. Width 200 to 4000, height 1 to 4000, samples 1 to 4096. Fill sets automatic framing from 50 to 95 percent and defaults to 86. Use side or angled instead of shot for manual views.
    * The file defaults to 3d/<board>-<side>.png. Set picture to show it. A preview returns only would_write.
    * Example: return kelvin.export.render3d({side: "bottom"})
    */
