@@ -22,6 +22,7 @@ mod grid;
 mod levels;
 mod memo;
 mod open;
+mod reach;
 mod stamp;
 mod store;
 
@@ -31,7 +32,7 @@ use memo::{Memo, Read, Record, Seed, trace};
 use open::{Entry, Open};
 pub(super) use stamp::stamp;
 use store::Key;
-pub(super) use store::{Footprint, TileStore};
+pub(super) use store::TileStore;
 
 pub(super) const PITCH: i32 = 50_000;
 const REFINE: [i32; 5] = [6_000, 600, 60, 6, 1];
@@ -47,6 +48,7 @@ const VIA_NEAR_END: i32 = 200_000;
 const REACH: i32 = 12_000_000;
 const WIDEST_REACH: i32 = 4 * REACH;
 const BUDGET: usize = 3_000_000;
+const SEALED_CAP: usize = 1 << 16;
 const EFFORTS: [(u32, usize); 2] = [(4, BUDGET), (12, 10 * BUDGET)];
 const DX: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
 const DY: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -97,14 +99,6 @@ pub(super) struct Request<'r> {
     pub(super) bias: Option<&'r Bias>,
     pub(super) guard: Option<&'r super::pcb_route_intent::Guard>,
     pub(super) job: &'r Job,
-    pub(super) scope: Scope,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Scope {
-    Wide,
-    Near,
-    Probe,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -315,7 +309,11 @@ struct Field<'t> {
     work: Work,
 }
 
-impl Field<'_> {
+impl<'t> Field<'t> {
+    fn new(tool: &'t mut RouterTool, request: &'t Request<'t>, closed: &'t [Closed], store: &'t mut TileStore, (pitch, window, reuse, clearance): (i32, Window, bool, i32)) -> Field<'t> {
+        Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, reads: Vec::new(), asked: Vec::new(), work: Work::default() }
+    }
+
     fn corner(&self, tx: i32, ty: i32) -> V2 {
         V2::new(self.request.from.x + tx * TILE * self.pitch, self.request.from.y + ty * TILE * self.pitch)
     }
@@ -583,12 +581,14 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
         if expanded > BUDGET || (expanded & 0xFFF == 0 && request.job.cancelled()) {
             return None;
         }
+        let (lx, ly) = (x.rem_euclid(TILE), y.rem_euclid(TILE));
         for direction in 0..8u8 {
-            let (nx, ny) = (x + DX[direction as usize], y + DY[direction as usize]);
+            let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
+            let (nx, ny) = (x + dx, y + dy);
             if nx < window.0 || nx > window.1 || ny < window.2 || ny > window.3 {
                 continue;
             }
-            let (next_tile, next_slot) = field.at(layer, nx, ny);
+            let (next_tile, next_slot) = if (0..TILE).contains(&(lx + dx)) && (0..TILE).contains(&(ly + dy)) { (tile, (slot as i32 + dy * TILE + dx) as usize) } else { field.at(layer, nx, ny) };
             let next = &mut field.tiles[next_tile][next_slot];
             let next_worst = worst.max(badness(next.slack));
             if next_worst < next.cost {
@@ -669,7 +669,7 @@ pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool,
             }
         }
         match outcome {
-            Err(blocked) if blocked.window && !spent && request.scope == Scope::Wide && reach < WIDEST_REACH => {
+            Err(blocked) if blocked.window && !spent && reach < WIDEST_REACH => {
                 before.add(blocked.work);
                 reach *= 2;
             }
@@ -713,12 +713,23 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let window = Window { min_x, max_x, min_y, max_y };
     let reuse = pitch == PITCH && tool.clearances_read_only_item_classes();
     let clearance = tool.max_clearance().max(tool.hole_to_hole_min()).max(request.own.as_ref().map_or(0, |own| own.ends.gap));
-    let mut field = Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, reads: Vec::new(), asked: Vec::new(), work: Work::default() };
+    let shape = (pitch, window, reuse, clearance);
     let key = memo::Key::of(request, strict, closed, (greed, budget), reach_nm);
+    let proof = if key.as_ref().is_none_or(|key| !store.paths.holds(key)) {
+        let mut probe = Field::new(tool, request, closed, store, shape);
+        reach::sealed(&mut probe, window, goal, &is_target, floor, if last { usize::MAX } else { SEALED_CAP }).map(|sealed| (sealed, std::mem::take(&mut probe.reads), probe.asked()))
+    } else {
+        None
+    };
+    let mut field = Field::new(tool, request, closed, store, shape);
     let record = key.as_ref().and_then(|key| field.store.paths.take(key)).filter(|record| field.replays(&record.reads, &record.asked));
-    let record = match record {
-        Some(record) => record,
-        None => {
+    let record = match (record, proof) {
+        (Some(record), _) => record,
+        (None, Some((sealed, reads, asked))) => {
+            field.replays(&reads, &asked);
+            Record { reads, asked, expanded: sealed.seen, cut_by_window: sealed.cut, path: None }
+        }
+        (None, None) => {
             let guarded = |layer: u8, x: i32, y: i32| if request.guard.is_some_and(|guard| guard.crowds(request.layers[layer as usize], place(x, y))) { STEP } else { 0 };
             let mut open = Open::default();
             let entry = |cost: u32, layer: u8, x: i32, y: i32| {
@@ -837,15 +848,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let cut_by_window = record.cut_by_window;
     let path = record.path.clone();
     let spent = field.work.expanded > budget;
-    let seed = if path.is_none() && !(spent && !last) && request.scope != Scope::Probe { widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)) } else { None };
-    if let Some(footprint) = field.store.footprint.as_mut() {
-        let side = TILE * pitch;
-        let reach = request.width.max(request.diameter) / 2 + field.clearance + CAP;
-        for read in &field.reads {
-            let corner = V2::new(request.from.x + read.tx * side, request.from.y + read.ty * side);
-            footprint.add(Box2I::new(corner, V2L::new(side.into(), side.into())).inflate_by(reach));
-        }
-    }
+    let seed = if path.is_none() && !(spent && !last) { widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)) } else { None };
     if let Some(key) = key {
         field.store.paths.keep(key, record);
     }

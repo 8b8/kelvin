@@ -1,0 +1,128 @@
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use serde_json::{Value, json};
+
+use super::*;
+
+const NO_ROOM: &str = "no path: every way to the end is taken by other nets";
+
+impl Laid {
+    pub(super) fn of(log: Vec<Entry>) -> Laid {
+        Laid { log, failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool: None }
+    }
+}
+
+fn joined(log: &[Entry]) -> BTreeSet<usize> {
+    log.iter().flat_map(|entry| &entry.of).copied().collect()
+}
+
+pub(super) struct Search<'a> {
+    pub(super) plan: &'a Plan,
+    pub(super) base_board: &'a Board,
+    pub(super) inputs: &'a RouterInputs,
+    pub(super) rules: &'a RefCell<Spec>,
+    pub(super) job: &'a Job,
+    pub(super) checkpoints: &'a mut Checkpoints,
+    pub(super) closed: &'a mut BTreeSet<i32>,
+}
+
+impl Search<'_> {
+    pub(super) fn after_mesh(&mut self, meshed: &[Entry]) -> Laid {
+        let (count, held) = (self.plan.connections.len(), joined(meshed));
+        if held.len() < count && self.job.stop() == Stop::Run {
+            let more = catch_unwind(AssertUnwindSafe(|| self.run(None, Some(Laid::of(meshed.to_vec())))));
+            if let Ok(Ok(more)) = more
+                && self.job.stop() == Stop::Run
+                && joined(&more.log).len() > held.len()
+            {
+                return more;
+            }
+        }
+        self.closed.clear();
+        self.checkpoints.clean = meshed.to_vec();
+        let failed = (0..count).filter(|index| !held.contains(index)).map(|index| (index, NO_ROOM.to_string())).collect();
+        Laid { failed, ..Laid::of(meshed.to_vec()) }
+    }
+
+    pub(super) fn run(&mut self, tool: Option<RouterTool>, seeded: Option<Laid>) -> Result<Laid, CommandError> {
+        let Search { plan, base_board, inputs, rules, job, ref mut checkpoints, ref mut closed } = *self;
+        let connections = &plan.connections;
+        let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
+        let mut pass_started = job.elapsed();
+        let mut laid = lay(plan, base_board, inputs, tool, &limits, seeded, checkpoints, job, rules)?;
+        if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
+        close_open_lengths(plan, base_board, inputs, &mut laid, closed, job, Some(rules));
+        while job.stop() == Stop::Run && laid.log != checkpoints.clean {
+            job.set_phase(Phase::Checking);
+            checkpoints.fills.rejoin_first = plan.full_check && plan.whole;
+            let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
+            checkpoints.fills.rejoin_first = false;
+            if job.stop() != Stop::Run {
+                break;
+            }
+            let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
+            laid.tool = None;
+            if rejoin::mend(plan, base_board, inputs, &mut laid.log, &found, &mut checkpoints.fills, rules, job)? {
+                continue;
+            }
+            let defer_cut = plan.retry && !plan.second_pass && plan.repair.is_none() && job.search_time_left().is_some()
+                && !limits.is_empty() && laid.log.len() - first > found.len()
+                && found.iter().all(|(_, breach)| matches!(kind_of(&breach.reason, &Value::Null), FailureKind::PlaneSplit | FailureKind::StarvedThermal));
+            if job.cancelled() || defer_cut {
+                for (_, breach) in &mut found {
+                    breach.remedy = Remedy::Refuse;
+                }
+            }
+            if found.iter().any(|(_, breach)| breach.remedy == Remedy::Refuse) {
+                refuse(&mut laid.log, &mut laid.failed, connections, closed, &found);
+                continue;
+            }
+            let mut limited = BTreeSet::new();
+            let mut progressed = false;
+            for (at, breach) in &found {
+                if limited.insert(*at) {
+                    progressed |= limit(&mut limits, &laid.log[*at], breach);
+                }
+            }
+            let last_pass = job.elapsed().saturating_sub(pass_started);
+            if !progressed || job.search_time_left().is_some_and(|left| left < last_pass) {
+                let found: Vec<(usize, Breach)> = found.into_iter().map(|(at, breach)| (at, Breach { remedy: Remedy::Refuse, ..breach })).collect();
+                refuse(&mut laid.log, &mut laid.failed, connections, closed, &found);
+                continue;
+            }
+            let first = lowered(&laid.log, connections, closed, first);
+            let again = laid.log[first..].iter().flat_map(|entry| entry.of.iter().copied()).min().unwrap_or(0);
+            laid.log.truncate(first);
+            laid.failed.retain(|&index, _| index < again);
+            laid.stages.retain(|&index, _| index < again);
+            laid.necks.retain(|&index, _| index < again);
+            let done = laid.log.iter().map(|entry| entry.of.len()).sum::<usize>() + laid.failed.len();
+            pass_started = job.elapsed();
+            job.begin_phase(Phase::RoutingAgain, connections.len().saturating_sub(done));
+            laid = lay(plan, base_board, inputs, None, &limits, Some(laid), checkpoints, job, rules)?;
+            close_open_lengths(plan, base_board, inputs, &mut laid, closed, job, None);
+            laid.tool = None;
+        }
+        Ok(laid)
+    }
+}
+
+fn close_open_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, laid: &mut Laid, closed: &mut BTreeSet<i32>, job: &Job, rules: Option<&RefCell<Spec>>) {
+    if plan.windows.is_empty() || job.cancelled() {
+        return;
+    }
+    job.set_phase(Phase::Tuning);
+    let retry = close_lengths(plan, base_board, inputs, &mut laid.log, &mut laid.failed, closed, job);
+    if let Some(rules) = rules && plan.field && plan.repair.is_none() && !plan.experiment.shove_first {
+        for index in retry.into_iter().take(2) {
+            if job.cancelled() {
+                break;
+            }
+            if retry::reverse(plan, base_board, inputs, laid, index, rules, job) {
+                closed.insert(plan.connections[index].net);
+            }
+        }
+    }
+}
