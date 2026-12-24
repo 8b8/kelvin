@@ -563,22 +563,33 @@
     pin: ["net", "name", "type", "x", "y", "unit", "ref", "pin", "number", "id", "sheet"],
     hole: ["x", "y", "drill", "shape", "net", "type", "pad", "ref", "plated", "layers", "id"],
   };
+  const HELD = Symbol("held");
+  const accessors = new Map();
+  const accessor = (kind, name) => {
+    const key = `${kind} ${name}`;
+    let made = accessors.get(key);
+    if (!made) accessors.set(key, made = {
+      enumerable: true, configurable: true,
+      get() { return this[HELD][name]; },
+      set(next) {
+        if (next === this[HELD][name]) return;
+        let entry = assigned.get(this);
+        if (!entry) assigned.set(this, entry = { taken: patcher().snapshot(this), change: {}, at: `${kind} ${this.ref ?? this.text ?? this.name ?? this.id}` });
+        entry.change[name] = next;
+        this[HELD][name] = next;
+      },
+    });
+    return made;
+  };
   const settable = (kind, value) => {
     const names = value.__document !== undefined ? Object.keys(value).filter((name) => name !== "id") : BOARD_ROWS[kind] ?? fields().writable(kind, value);
+    const held = Object.getOwnPropertyDescriptor(value, HELD)?.value ?? {};
+    if (!Object.hasOwn(value, HELD)) Object.defineProperty(value, HELD, { value: held });
     for (const name of names) {
       const slot = Object.getOwnPropertyDescriptor(value, name);
-      if (!slot || !("value" in slot)) continue;
-      let held = slot.value;
-      Object.defineProperty(value, name, {
-        enumerable: slot.enumerable, configurable: true, get: () => held,
-        set: (next) => {
-          if (next === held) return;
-          let entry = assigned.get(value);
-          if (!entry) assigned.set(value, entry = { taken: patcher().snapshot(value), change: {}, at: `${kind} ${value.ref ?? value.text ?? value.name ?? value.id}` });
-          entry.change[name] = next;
-          held = next;
-        },
-      });
+      if (!slot || !("value" in slot) || !slot.enumerable) continue;
+      held[name] = slot.value;
+      Object.defineProperty(value, name, accessor(kind, name));
     }
   };
   const told = new Set();

@@ -67,7 +67,9 @@ impl Observations {
         if let Some(map) = live.as_object_mut() {
             map.remove("saved");
         }
-        let mut asked = vec![first.clone(), live];
+        let mut saved = live.clone();
+        saved["saved"] = json!(true);
+        let mut asked = vec![saved, live];
         if first["erc"] != true && self.erc_follows() {
             for mut args in asked.clone() {
                 args["erc"] = json!(true);
@@ -213,12 +215,15 @@ pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Resul
 }
 
 pub(crate) fn observed(remote: &mut Remote, tool: &str, args: Value) -> Result<ToolOutput, String> {
+    if tool == "check" && args["ahead"].is_array() {
+        return Ok(ToolOutput { text: String::new(), png_base64: Vec::new() });
+    }
     let wanted = call(tool, &args);
     if let Some(reply) = take(remote, &wanted)? {
         return reply;
     }
     remote.observed.held.clear();
-    if tool == "check" && args["saved"] == true {
+    if tool == "check" && (args["saved"] == true || args["identities"] == true) {
         let calls = remote.observed.checks(&args);
         observe(remote, calls)?;
         if let Some(reply) = take(remote, &wanted)? {

@@ -283,15 +283,27 @@ fn find(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     Ok(Reply::text(out.text(&found, &found.next)))
 }
 
-fn check(engine: &Engine, args: Value, out: Out) -> Result<Started, AxError> {
+pub const AHEAD: &str = "ahead";
+
+fn check(engine: &Engine, mut args: Value, out: Out) -> Result<Started, AxError> {
+    if let Some(wanted) = args.as_object_mut().and_then(|args| args.remove("ahead")) {
+        engine.ax().check_ahead(&parse::<Vec<CheckArgs>>("check", wanted)?);
+        return Ok(Started::Away(Box::new(|_| Ok(Reply::text(AHEAD.to_owned())))));
+    }
     let args: CheckArgs = parse("check", facade::facade_lengths(args)?)?;
-    let job = engine.ax().check(&args)?;
+    let run: Box<dyn FnOnce() -> Report + Send> = match engine.ax().started(&args) {
+        Some(started) => Box::new(move || started.wait()),
+        None => {
+            let job = engine.ax().check(&args)?;
+            Box::new(move || job.run())
+        }
+    };
     let pages: Vec<String> = match (out.syntax, &engine.design().schematic) {
         (Syntax::Shell, Some(schematic)) => schematic.hierarchy.iter().map(|path| path.page_number.clone()).collect(),
         _ => Vec::new(),
     };
     Ok(Started::Away(Box::new(move |_| {
-        let mut report = job.run();
+        let mut report = run();
         if out.syntax == Syntax::Shell {
             shell_render_hints(&pages, &mut report);
         } else if out.format == Format::Toon {

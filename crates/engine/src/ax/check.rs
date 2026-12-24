@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::kicad11::{incomplete_check, rules_note};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -336,7 +337,54 @@ enum Run {
     Erc(Box<LoadedSchematic>),
 }
 
+#[derive(Debug)]
+pub(super) struct Ahead {
+    args: CheckArgs,
+    revision: u64,
+    drafted: bool,
+    report: Receiver<Report>,
+}
+
+pub struct Started(Receiver<Report>);
+
+impl Started {
+    pub fn wait(self) -> Report {
+        self.0.recv().expect("a check that ran beside the others did not finish")
+    }
+}
+
 impl Ax<'_> {
+    pub fn check_ahead(&self, wanted: &[CheckArgs]) {
+        let mut saved = Vec::new();
+        let mut started = Vec::new();
+        for live in wanted {
+            let Ok(job) = self.check(live) else { continue };
+            let aside = CheckArgs { saved: true, ..live.clone() };
+            let (to_live, from_live) = mpsc::sync_channel(1);
+            let (to_saved, from_saved) = mpsc::sync_channel(1);
+            saved.push((SavedCheck::of(self.engine, &aside), to_saved));
+            started.extend([(live.clone(), from_live), (aside, from_saved)]);
+            std::thread::spawn(move || to_live.send(job.run()).is_ok());
+        }
+        std::thread::spawn(move || {
+            let (checks, senders): (Vec<_>, Vec<_>) = saved.into_iter().unzip();
+            senders.into_iter().zip(super::saved::reports(checks)).all(|(sender, report)| sender.send(report).is_ok())
+        });
+        let (revision, drafted) = (self.engine.revision(), self.engine.drafting());
+        let started = started.into_iter().map(|(args, report)| Ahead { args, revision, drafted, report });
+        let mut ahead = self.engine.ax_cache.0.ahead.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if wanted.is_empty() {
+            ahead.clear();
+        }
+        ahead.extend(started);
+    }
+
+    pub fn started(&self, args: &CheckArgs) -> Option<Started> {
+        let mut ahead = self.engine.ax_cache.0.ahead.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let found = ahead.iter().position(|ahead| ahead.args == *args && ahead.revision == self.engine.revision() && ahead.drafted == self.engine.drafting())?;
+        Some(Started(ahead.swap_remove(found).report))
+    }
+
     pub fn scope(&self, args: &CheckArgs) -> Result<Scope, AxError> {
         if args.radius.is_some() && args.near.is_none() {
             return Err(AxError::argument("radius", "radius needs near", "pass near: \"U1\" or near: [x, y] with it"));
