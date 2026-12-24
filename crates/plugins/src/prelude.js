@@ -504,6 +504,7 @@
     message: (row) => row.text, description: (row) => row.text, detail: (row) => row.text, type: (row) => row.rule, code: (row) => row.rule, pos: (row) => row.at, position: (row) => row.at, at_mm: (row) => row.at, x: (row) => row.at?.[0], y: (row) => row.at?.[1],
     refs: (row) => [...new Set((row.items ?? []).map((one) => one.reference).filter(Boolean))], nets: (row) => [...new Set((row.items ?? []).map((one) => one.net).filter(Boolean))],
   };
+  const textWrites = { x: ["Position X", (value) => units.mm(value)], y: ["Position Y", (value) => units.mm(value)], text: ["Text", String], layer: ["Layer", String] };
   const told = new Set();
   const shapes = new Map();
   const forgiving = (kind, names) => {
@@ -536,6 +537,19 @@
       if (value.ref === undefined) hide(value, { ref });
     }
     if ((kind === "part" || kind === "symbol" || kind === "power") && value.ref !== undefined) hide(value, { reference: value.ref });
+    if (kind === "text" && value.id) {
+      for (const [key, [property, sent]] of Object.entries(textWrites)) {
+        if (!own(value, key)) continue;
+        let held = value[key];
+        Object.defineProperty(value, key, {
+          enumerable: true, configurable: true, get: () => held,
+          set: (next) => {
+            if (next !== held) apply("item.set", { id: value.id, property, value: sent(next) });
+            held = next;
+          },
+        });
+      }
+    }
     return Object.setPrototypeOf(value, forgiving(kind, spelled));
   };
 
