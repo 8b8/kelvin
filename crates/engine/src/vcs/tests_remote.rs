@@ -76,6 +76,8 @@ fn connection_types_and_remote_addresses_follow_kicad() {
         ("d:console/lpt/com0/aux_1", Local, Ssh),
         (r"d:a\prn  .x", Ssh, Ssh),
         ("d:what?", Ssh, Ssh),
+        ("d:com1", Ssh, Ssh),
+        ("d:lpt0/x", Ssh, Ssh),
         ("d:trailing./x", Ssh, Ssh),
         ("dd:board", Ssh, Ssh),
         ("/home/a:b", Local, Local),

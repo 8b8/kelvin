@@ -135,7 +135,7 @@ fn check_rows(engine: &Engine, xs: [i32; 3]) {
 
 #[test]
 fn drag_moves_all_selected_vias_and_both_exits_in_either_order_with_one_undo() {
-    for mode in ["walkaround", "shove"] {
+    for mode in ["mark_obstacles", "walkaround", "shove"] {
         for (index, ids) in [[SECOND, THIRD], [THIRD, SECOND]].into_iter().enumerate() {
             let (mut engine, file) = drag_board(&format!("drag-group-{mode}-{index}"), &via_rows(), 2);
             let original = copper(&engine);

@@ -302,7 +302,7 @@ fn a_track_that_only_a_via_joins_to_a_deleted_track_is_checked_again() {
         engine.apply_batch(&calls).map(|_| ()).map_err(|error| error.to_string())
     };
     let mut engine = Engine::open(&reporting(copied("pic_programmer", "pic_programmer"), &[DrcCode::TrackNotCenteredOnVia])).unwrap();
-    let mut dice = Dice(11);
+    let mut dice = Dice(22);
     let end = dice.pick(&segments(engine.ax().board().unwrap())).unwrap().end;
     let at = near(&mut dice, end, 2_000_000);
     let beside = |dx: i32| point(V2::new(at.x + dx, at.y));

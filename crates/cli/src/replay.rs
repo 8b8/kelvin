@@ -447,7 +447,7 @@ fn gate3_a_held_save_leaves_every_file_of_the_project_as_it_was() {
     let again = surface_call(&mut replay, "open", path);
     let third = do_call(&mut replay, json!({ "save": true }));
     assert!(third.contains("an error is new"), "{again}\n{third}");
-    let narrowed = do_call(&mut replay, json!({ "save": true, "verify": "none" }));
+    let narrowed = do_call(&mut replay, json!({ "save": true, "verify": "erc" }));
     assert!(!saved_it(&narrowed), "{narrowed}");
     assert_eq!(changed_files(&disk, &replay.dir), Vec::<String>::new(), "after save, undo, redo, open and an unverified save");
     replay.session.keep_copy(true);

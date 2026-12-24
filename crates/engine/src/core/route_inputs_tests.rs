@@ -129,7 +129,7 @@ fn a_connection_that_ends_in_a_zone_is_listed_as_skipped() {
 
 #[test]
 fn a_detour_longer_than_the_window_is_found() {
-    let items = [outline((90.0, 76.0), (130.0, 116.0)), smd(1, (100.0, 100.0), (1.0, 1.0), "A"), smd(2, (120.0, 100.0), (1.0, 1.0), "A"), rule_area("wall", "not_allowed", (108.0, 86.0), (112.0, 116.0))].concat();
+    let items = [outline((90.0, 50.0), (140.0, 170.0)), smd(1, (100.0, 100.0), (1.0, 1.0), "A"), smd(2, (120.0, 100.0), (1.0, 1.0), "A"), rule_area("wall", "not_allowed", (108.0, 65.0), (112.0, 170.0))].concat();
     let (mut engine, _) = on_disk("inputs-detour", &items, "", "{}");
     let output = run(&mut engine, json!({}));
     assert_eq!(output["routed"].as_u64(), Some(1), "{output}");

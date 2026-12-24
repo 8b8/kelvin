@@ -245,6 +245,7 @@ mod tests {
             ("align_with_origin_offset", || {
                     let helper = helper(100.0, V2::new(25, 25));
                     assert_eq!(helper.align_grid(V2::new(149, 251)), V2::new(125, 225));
+                    assert_eq!(helper.align(V2::new(149, 251)), V2::new(125, 225));
                                         }),
             ("align_with_auxiliary_axes", || {
                     let mut helper = helper(100.0, V2::ZERO);

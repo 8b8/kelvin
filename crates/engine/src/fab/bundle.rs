@@ -330,9 +330,8 @@ mod tests {
         let directory = crate::test_ref::scratch("fab-refused-zone");
         let file = directory.join("r.kicad_pcb");
         std::fs::write(&file, crate::pcb::write_board(&board)).unwrap();
-        let options = Options { house: House::Jlcpcb, board: file, out: directory.join("out"), check_zones: true, smd_only: false, drc: false };
-        let (_, refused) = export(&options, &board, "r").unwrap();
-        let named: Vec<&str> = refused.iter().filter(|check| check.title == "Zone not filled").map(|check| check.detail.as_str()).collect();
+        let built = build(&Options { house: House::Jlcpcb, board: file, out: directory.join("out"), check_zones: true, smd_only: false, drc: false }).unwrap();
+        let named: Vec<&str> = built.checks.iter().filter(|check| check.title == "Zone not filled").map(|check| check.detail.as_str()).collect();
         assert_eq!(named.len(), 1, "{named:?}");
         assert!(named[0].contains("99999999-0000-4000-8000-000000000001"), "{named:?}");
         std::fs::remove_dir_all(&directory).unwrap();
