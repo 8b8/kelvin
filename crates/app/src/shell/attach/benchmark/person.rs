@@ -15,6 +15,9 @@ impl Person {
     pub(super) fn new(job: &Value) -> Result<Person, String> {
         let mut steps: Vec<(u64, Value)> = job["person"].as_array().into_iter().flatten().map(|step| (step["after"].as_u64().unwrap_or(0), step.clone())).collect();
         steps.sort_by_key(|step| step.0);
+        if let Some(unknown) = steps.iter().filter_map(|step| step.1.as_object()).flat_map(|step| step.keys()).find(|key| !["after", "view", "sheet", "select", "calls", "undo", "save"].contains(&key.as_str())) {
+            return Err(format!("the person cannot do a step of kind {unknown}"));
+        }
         let decisions = job["decisions"].as_array().into_iter().flatten().map(|one| one.as_bool().ok_or("decisions are true or false")).collect::<Result<_, _>>()?;
         Ok(Person { steps: steps.into(), decisions, saves_at_end: job["save_at_end"] == true })
     }
@@ -30,6 +33,7 @@ impl Person {
             }
             let (_, step) = self.steps.pop_front().expect("checked above");
             perform(state, &step).map_err(|error| format!("the person could not do {step}: {error}"))?;
+            eprintln!("person step done at call {}", calls.min(9999));
         }
         Ok(())
     }
