@@ -33,6 +33,7 @@ mod stubs;
 mod style;
 mod walls;
 mod warm;
+mod ways;
 mod web;
 
 use couples::Couple;
@@ -290,6 +291,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
     let mut next = FIRST_HARVEST;
     let (mut clean, mut halved) = (false, false);
+    let mut steady = (usize::MAX / 4, 0);
     let first = usize::from(warm.is_some_and(|warm| warm.into(&mut mesh)));
     let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, stray: BTreeSet::new(), state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
     for check in first..CHECKS {
@@ -324,8 +326,11 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
                 desk.harvest(&mut mesh, checkpoints);
             }
         }
+        if 4 * (open + faults) <= 3 * steady.0 {
+            steady = (open + faults, check);
+        }
         clean = open + faults == 0;
-        if clean {
+        if clean || !couples.is_empty() && check > steady.1 + 1 {
             break;
         }
     }
@@ -335,6 +340,10 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         mesh.adopt(nets);
         desk.harvest(&mut mesh, checkpoints);
     }
-    let (open, blockers) = (mesh.open(), couples::blockers(couples, &mesh));
+    let blockers = couples::blockers(couples, &mesh, |stuck| {
+        let starts = &starts.iter().filter(|(net, _)| stuck.contains(net)).map(|(&net, &at)| (net, at)).collect();
+        ways::in_the_way(&setup::Survey { base: before, starts, coupled: 0, ..survey }, spec, &desk.judge.bridged, couples, &mesh)
+    })?;
+    let open = mesh.open();
     Ok(ended(mesh, Some(open), blockers))
 }

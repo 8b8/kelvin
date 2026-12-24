@@ -352,14 +352,8 @@ impl<'a> Mesh<'a> {
         self.nets.iter().any(|net| net.code == code && self.open_in(net) > 0)
     }
 
-    pub(super) fn stuck(&self) -> Vec<(i32, Vec<V2>)> {
-        self.nets.iter().filter_map(|net| {
-            let web = Web::of(net, self.lattice, &net.paths);
-            let parts = web.parts();
-            let least = parts.iter().filter(|_| web.open() > 0).min_by_key(|part| (part.nodes.len(), part.root))?;
-            let stubs = least.stubs.iter().map(|&stub| net.stubs[stub].node);
-            Some((net.code, least.nodes.iter().copied().chain(stubs).map(|node| self.lattice.at(node)).collect()))
-        }).collect()
+    pub(super) fn stuck(&self) -> BTreeSet<i32> {
+        self.nets.iter().filter(|net| self.open_in(net) > 0).map(|net| net.code).collect()
     }
 
     pub(super) fn conflicts(&self) -> usize {

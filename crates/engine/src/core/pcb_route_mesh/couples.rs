@@ -20,7 +20,6 @@ use super::Request;
 use super::negotiate::Mesh;
 
 const SHARE: u32 = 4;
-const IN_THE_WAY: i32 = 3_000_000;
 
 pub(super) struct Couple {
     pub(super) nets: [i32; 2],
@@ -92,17 +91,16 @@ pub(super) fn again(request: &Request<'_>, finished: &Board, couples: &[&Couple]
     self::couples(&board, request.inputs, nets, request.job)
 }
 
-pub(super) fn blockers(couples: &[&Couple], mesh: &Mesh<'_>) -> BTreeSet<usize> {
-    let mut blockers = BTreeSet::new();
-    for (net, stuck) in mesh.stuck() {
-        let own: Vec<usize> = (0..couples.len()).filter(|&couple| couples[couple].nets.contains(&net)).collect();
-        if own.is_empty() {
-            let near = couples.iter().enumerate().filter_map(|(index, couple)| Some((couple.distance_to(&stuck)?, index)));
-            blockers.extend(near.min().filter(|&(away, _)| away < IN_THE_WAY).map(|(_, index)| index));
-        }
-        blockers.extend(own);
+pub(super) fn blockers(couples: &[&Couple], mesh: &Mesh<'_>, in_the_way: impl FnOnce(&BTreeSet<i32>) -> Result<BTreeSet<usize>, CommandError>) -> Result<BTreeSet<usize>, CommandError> {
+    let stuck = mesh.stuck();
+    let holds = |nets: [i32; 2]| nets.iter().any(|net| stuck.contains(net));
+    let mut blockers: BTreeSet<usize> = (0..couples.len()).filter(|&couple| holds(couples[couple].nets)).collect();
+    let paired = |net: &i32| couples.iter().any(|couple| couple.nets.contains(net));
+    let single: BTreeSet<i32> = stuck.iter().copied().filter(|net| !paired(net)).collect();
+    if !couples.is_empty() && !single.is_empty() {
+        blockers.extend(in_the_way(&single)?);
     }
-    blockers
+    Ok(blockers)
 }
 
 impl Couple {
@@ -110,12 +108,11 @@ impl Couple {
         self.copper.retain(|item| !stray.contains(&item.uuid()));
     }
 
-    fn distance_to(&self, spots: &[V2]) -> Option<i32> {
-        let reach = |item: &BoardTrack, at: V2| match item {
-            BoardTrack::Track(track) => Seg::new(track.start, track.end).distance(at),
-            BoardTrack::Via(via) => (via.pos - at).euclidean_norm(),
-        };
-        self.copper.iter().flat_map(|item| spots.iter().map(move |&at| reach(item, at))).min()
+    pub(super) fn distance_to(&self, layer: Option<PcbLayerId>, at: V2) -> Option<i32> {
+        self.copper.iter().filter_map(|item| match item {
+            BoardTrack::Track(track) => layer.is_none_or(|layer| layer == track.layer).then(|| Seg::new(track.start, track.end).distance(at)),
+            BoardTrack::Via(via) => Some((via.pos - at).euclidean_norm()),
+        }).min()
     }
 }
 
