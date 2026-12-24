@@ -60,9 +60,9 @@ class Model(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         note("requests", json.dumps(body))
         offered = [tool["function"]["name"] for tool in body.get("tools", [])]
-        last = body["messages"][-1]["role"]
+        answered = [message for message in body["messages"] if message["role"] == "assistant"]
         wanted = []
-        if offered and last == "user":
+        if offered and not (answered and answered[-1].get("tool_calls")):
             wanted = calls(self.server.server_port)
             wanted += [(name, {}) for name in offered if name.startswith("kelvin_")]
         self.send_response(200)
