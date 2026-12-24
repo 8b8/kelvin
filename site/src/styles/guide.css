@@ -311,7 +311,7 @@
 .all-results {
   max-height: clamp(370px, 60svh, 620px);
 }
-html:not(.js) :is(.benchmark-tools, .find-doc, .doc-tabs .tab-list, [data-widget]),
+html:not(.js) :is(.benchmark-tools, .format-search, .find-doc, .doc-tabs .tab-list, [data-widget]),
 .js:not([data-ready]) .tab-panel + .tab-panel,
 .js:not([data-ready]) .all-results table:nth-of-type(2),
 .js:not([data-ready]) .all-results tr[data-kind]:not([data-kind="process"]) {
@@ -863,7 +863,11 @@ html:not(.js) :is(.benchmark-tools, .find-doc, .doc-tabs .tab-list, [data-widget
   }
 }
 
-.format-search:not([hidden]) {
+.js:not([data-ready]) .format-search {
+  visibility: hidden;
+}
+
+.format-search {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 8px;
@@ -1024,7 +1028,7 @@ html:not(.js) :is(.benchmark-tools, .find-doc, .doc-tabs .tab-list, [data-widget
 }
 
 @media print {
-  .format-search:not([hidden]) {
+  .format-search {
     display: none;
   }
 }

@@ -218,7 +218,6 @@ function filterEditors() {
   };
   input.oninput = update;
   update();
-  input.parentElement!.hidden = false;
 }
 
 export function enhance(path: string) {

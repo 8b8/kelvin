@@ -158,4 +158,5 @@ else {
 
 trackSections(document.querySelectorAll('.doc h2[id]'));
 
+document.documentElement.classList.add('js');
 document.documentElement.dataset.ready = '1';
