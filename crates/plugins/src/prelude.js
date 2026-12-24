@@ -693,6 +693,7 @@
     if (filter.kind === "violation" || filter.kind === "violations") {
       throw bad("kelvin.find", "Use kelvin.drc() for board violations or kelvin.erc() for schematic violations.", "For a full review return kelvin.inspect({refill:true}).");
     }
+    if (typeof filter.document === "string" && !filter.document.includes(":") && ["text", "field", "group"].includes(filter.kind)) delete filter.document;
     if (filter.document !== undefined) {
       const reply = libraries().find(filter);
       return found(reply, filter.kind === "keepout" ? "zone" : filter.kind, "rows");

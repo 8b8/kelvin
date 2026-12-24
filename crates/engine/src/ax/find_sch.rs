@@ -7,6 +7,7 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::PcbLayerId;
+use crate::sch::label::{SpinStyle, spin_style};
 use crate::sch::connectivity::connection::NO_NET;
 use crate::sch::connectivity::items::transform_coordinate;
 use crate::sch::items::LineLayer;
@@ -287,12 +288,21 @@ pub(super) fn labels(engine: &Engine, names: &Names, query: &Query) -> Result<Ve
                 ("net", Cell::Text(net_name)),
                 ("id", Cell::Text(label.uuid.to_string())),
                 ("size", Cell::Number(sch_mm(i64::from(label.text.size.y)))),
-                ("angle", Cell::Number(label.text.angle)),
+                ("angle", Cell::Number(spin_degrees(spin_style(&label.text)))),
             ];
             found.push(Candidate { distance: distance.map(|distance| distance * 100), uuid: label.uuid, part: None, net: None, row });
         }
     }
     Ok(found)
+}
+
+fn spin_degrees(spin: SpinStyle) -> f64 {
+    match spin {
+        SpinStyle::Right => 0.0,
+        SpinStyle::Up => 90.0,
+        SpinStyle::Left => 180.0,
+        SpinStyle::Bottom => 270.0,
+    }
 }
 
 pub(super) fn sheets(engine: &Engine, names: &Names, _query: &Query) -> Result<Vec<Candidate>, AxError> {
@@ -395,7 +405,9 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
         for drawing in &board.drawings {
             board_text(drawing, "", "", &mut push);
         }
-        return Ok(found);
+        if layer.is_some() {
+            return Ok(found);
+        }
     }
     if let Some(schematic) = &design.schematic {
         let at = |pos: V2| [sch_mm(i64::from(pos.x)), sch_mm(i64::from(pos.y))];
@@ -416,7 +428,7 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             }
         }
     }
-    if let Some((_, board)) = &design.board {
+    if let Some((_, board)) = design.board.as_ref().filter(|_| !notes_only) {
         board_fields(board, &mut push);
     }
     Ok(found)

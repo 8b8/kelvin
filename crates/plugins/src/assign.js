@@ -46,7 +46,7 @@
     out.resized = true;
     const found = k.query("item", { id: row.id });
     const size = `(size ${positive(change.w ?? row.w, "w")} ${positive(change.h ?? row.h, "h")})`;
-    out.push({ command: "item.replace", args: { id: row.id, text: found.text.replace(/\(size [^)]*\)/, size) } });
+    out.unshift({ command: "item.replace", args: { id: row.id, text: found.text.replace(/\(size [^)]*\)/, size) } });
   };
   const SHAPES = ["input", "output", "bidirectional", "tri_state", "passive"];
   const pinned = (row, value, out, name, change) => {
@@ -58,7 +58,7 @@
     if (change.shape !== undefined && !SHAPES.includes(change.shape)) fail(`shape is ${SHAPES.join(", ")}`);
     block = block.replace(/^\(pin "((?:[^"\\]|\\.)*)" (\S+)/, (all, text, shape) => `(pin ${JSON.stringify(string(change.text ?? row.text, "text"))} ${change.shape ?? shape}`)
       .replace(/\(at (\S+) (\S+)/, (all) => `(at ${number(change.x ?? row.x, "x")} ${number(change.y ?? row.y, "y")}`);
-    out.push({ command: "item.replace", args: { id: owner.id, text: owner.text.slice(0, start) + block + owner.text.slice(end) } });
+    out.unshift({ command: "item.replace", args: { id: owner.id, text: owner.text.slice(0, start) + block + owner.text.slice(end) } });
   };
   const replaced = (row, out, edit) => {
     const found = k.query("item", { document: "board", id: row.id });
@@ -93,7 +93,19 @@
     const layers = [].concat(value).flatMap((one) => String(one).split(/[ ,]+/)).filter(Boolean);
     out.push({ command: "board.edit_zone", args: { selection: [row.id], layers } });
   };
-  const vertices = (row, value, out) => out.push({ command: "board_item.set_vertices", args: { id: row.id, vertices: points(value).map((one) => one.map(nm)) } });
+  const vertices = (row, value, out) => {
+    const corners = points(value);
+    const { text } = k.query("item", { id: row.id });
+    const from = text.indexOf("(pts");
+    let to = from;
+    for (let depth = 0; to < text.length;) {
+      const next = text[to++];
+      if (next === "(") depth += 1;
+      else if (next === ")" && --depth === 0) break;
+    }
+    const pts = `(pts ${corners.map(([x, y]) => `(xy ${x} ${y})`).join(" ")})`;
+    out.unshift({ command: "item.replace", args: { id: row.id, text: text.slice(0, from) + pts + text.slice(to) } });
+  };
 
   const footprintField = (row) => k.query("board.footprint_field_table", { footprint: row.id }).fields.find((one) => one.name === row.field);
   const boardField = (writer) => (row, value, out, name, change) => {
@@ -256,7 +268,8 @@
     if (change === null) return table.remove(row);
     const wanted = canonical(kind, change);
     const out = [];
-    for (const [name, value] of Object.entries(wanted)) {
+    const late = ([name, value]) => name === "locked" ? (value === false ? -1 : 1) : 0;
+    for (const [name, value] of Object.entries(wanted).sort((a, b) => late(a) - late(b))) {
       if (own(table.computed, name)) {
         if (JSON.stringify(value) === JSON.stringify(row[name])) continue;
         fail(`${name} of a ${row.kind} is computed: ${table.computed[name]}`);
