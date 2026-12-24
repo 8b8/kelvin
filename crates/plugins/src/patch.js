@@ -281,18 +281,14 @@
       if (drop.size) k.apply("item.delete", { ids: [...drop] });
     }
     let copper = 0;
-    const sweep = () => {
-      for (let round = 0; board && round < 100; round++) {
-        const fresh = [...dangling()].filter((id) => !before.has(id));
-        if (!fresh.length) break;
-        copper += fresh.length;
-        k.apply("item.delete", { ids: fresh });
-      }
-    };
-    sweep();
+    for (let round = 0; board && round < 100; round++) {
+      const fresh = [...dangling()].filter((id) => !before.has(id));
+      if (!fresh.length) break;
+      copper += fresh.length;
+      k.apply("item.delete", { ids: fresh });
+    }
     const cut = Object.entries(opens()).filter(([net, count]) => count > (linked[net] ?? 0)).map(([net]) => net);
     const joined = cut.length ? k.board.autoroute({ nets: cut }) : undefined;
-    if (joined) sweep();
     return { removed: [...gone], ...(joined ? { joined_again: cut } : {}), ...(copper ? { tracks_removed: copper } : {}) };
   };
 
