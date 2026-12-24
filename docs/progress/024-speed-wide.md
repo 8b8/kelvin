@@ -30,3 +30,28 @@ Open 0.8 s, ERC 0.56 s, netlist 0.60 s, BOM 0.67 s, schematic PDF 0.87 s, board 
 - Not measured: undo/redo, copy/paste (app only), annotation, warm 3D picture, `kelvin ax render`.
 - STEP export of video, pic_programmer and kit-dev fails with "Cannot use VRML models when exporting to non-mesh formats", also at the branch start.
 - Deleting 100 capacitors in one patch on vme-wren takes 118 s (autoroute, router lanes). `inspect()` takes about 6 s there, not profiled.
+
+## Second round (last speed round)
+
+Box `kelvin-tok2`, median of 5 alternating for the save, single runs for move and delete. The save base is the merged `024-tokens` head; the move and delete base is this branch's start, because a move fails at the merged head.
+
+| Job (`kelvin do`) | Before | After | Commit |
+| --- | --- | --- | --- |
+| Value edit with `--save`, vme-wren | 20.09 s | 15.10 s (memory 1.1 -> 1.6 GB) | cdc0148202 |
+| Same, jetson / video | 11.04 / 2.30 s | 8.87 / 1.86 s | cdc0148202 |
+| Same, held out: kit-dev / interf_u | 1.08 / 0.93 s | 0.97 / 0.81 s | cdc0148202 |
+| Delete 100 capacitors, vme-wren | 115 s, stopped at the time limit, 3 opens left untried | 74 s, finishes, 0 to 1 open (router time budget) | 92c2278f81 |
+| Dangling-track dry run, vme-wren | 16.3 s | 0.67 s | 92c2278f81 |
+| Move one resistor, vme-wren | 91 s, 3.1 GB, 2 opens (failed with "memory limit" at the merged head) | 65 s, 1.6 GB, 2 opens | 09e5080422 |
+| Move one resistor, jetson | 17.9 s | 17.0 s | 09e5080422 |
+
+Proof: replies, refusals and written files of a saved edit match on six boards (random UUIDs aside). Track cleanup with every option gives the same report, tracks and vias on 18 corpus boards; three corpus paths fail the same way in both builds. Tests of `kelvin-plugins`, `kelvin-ax`, `kelvin-cli`, engine `ax::` and `cleanup` pass, `cargo check --workspace --all-targets` and the seven xtask source checks are clean. Not checked: DRC findings after a move or delete against the base, and the attached-app path beyond its tests.
+
+Fixed on the way, both from the merge: the simulator worker could not start under mimalloc on Linux (its 1 GiB reservation is over the 512 MB limit), and a move ran out of script memory.
+
+## Left open
+
+- Save under 4 s is not reached. Of vme-wren's 15 s, writing the files takes about 2.6 s and recording local history about 2.3 s (save code, order unchanged here). The capped DRC still needs a second full run, about 3 s. Reusing the saved report as an incremental base was not tried.
+- Move one resistor under 8 s is not reached. About 43 s is the router: two connections that do not fit (270 um available, 309 um needed) are tried for 30 s and twice more for 15 s. About 6 s is one zone fill. Cutting the retries would change what gets routed; it belongs to the router lanes.
+- Delete 100 capacitors under 10 s is not reached. 57 s of the 74 s is the autoroute of GND, P0V85 and P3V3 (four connections), most of it filling zones and building the router's board. Its result depends on a time budget.
+- Not started, by the owner's order: undo/redo, copy/paste, annotation, `inspect()`, the warm 3D picture.
