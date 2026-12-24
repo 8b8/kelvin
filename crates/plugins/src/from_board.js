@@ -2,11 +2,12 @@
 (({ bad, logicalNumbers }) => {
   const k = globalThis.kelvin;
   const USE = 'kelvin.build({from: "board"}), with link: true to also write the footprint links, parts: {J1: {symbol: "Connector_Generic:Conn_01x04"}} to choose a symbol';
-  const PIN_TYPES = ["input", "output", "bidirectional", "tri_state", "passive", "free", "unspecified", "power_in", "power_out", "open_collector", "open_emitter", "no_connect"];
   const NOT_A_PART = /fiducial|logo|mountinghole|^symbol:/i;
   const SKIPPED_LIBRARIES = /^(power|Simulation_SPICE|pspice|Graphic|Mechanical):/;
   const POLARIZED = /(^|[:_])(CP|C_Polarized|C_Tantalum)([_:]|$)|elec|tantal|polar/i;
   const LISTED = 60;
+  const SPLIT_OVER = 250;
+  const PER_SHEET = 150;
 
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const prefixOf = (ref) => (/^[A-Za-z]+/.exec(ref) ?? [""])[0].toUpperCase();
@@ -100,7 +101,7 @@
     const pad = part.pads.find((one) => one.number === number);
     const name = pad.name.endsWith(`_${number}`) ? pad.name.slice(0, -number.length - 1) : pad.name;
     const type = pad.type.split("+")[0];
-    return { number, name, type: PIN_TYPES.includes(type) ? type : "passive" };
+    return { number, name, type: type === "power_in" ? type : "passive" };
   });
 
   const choose = (part, asked) => {
@@ -123,8 +124,12 @@
   const boardParts = (skipped) => {
     const taken = new Set();
     const parts = [];
-    for (const row of k.query("board.footprint_pins")) {
-      const pads = row.pads.filter((pad) => pad.copper && pad.number !== "");
+    const rows = k.query("board.footprint_pins");
+    const fromASchematic = rows.some((row) => row.pads.some((pad) => pad.net.startsWith("unconnected-(")));
+    for (const row of rows) {
+      const copper = row.pads.filter((pad) => pad.copper && pad.number !== "");
+      const netted = new Set(copper.filter((pad) => pad.net).map((pad) => pad.number));
+      const pads = fromASchematic && netted.size ? copper.filter((pad) => netted.has(pad.number)) : copper;
       const wired = pads.some((pad) => isNet(pad.net));
       if (!wired && (row.board_only || !pads.length || /^(FID|LOGO)/i.test(row.ref) || NOT_A_PART.test(row.footprint))) continue;
       if (!pads.length) continue;
@@ -133,7 +138,8 @@
         continue;
       }
       if (taken.has(row.ref)) {
-        skipped.push({ ref: row.ref, why: "a second footprint has this reference" });
+        const why = "more than one footprint has this reference; the first is drawn";
+        if (!skipped.some((one) => one.ref === row.ref && one.why === why)) skipped.push({ ref: row.ref, why });
         continue;
       }
       taken.add(row.ref);
@@ -158,7 +164,20 @@
     return powerNames.get(name);
   };
 
-  const netsOfBoard = (parts, link, skipped) => {
+  const sheetsFor = (parts, stem, document) => {
+    if (parts.length <= SPLIT_OVER) return 1;
+    const count = Math.ceil(parts.length / PER_SHEET);
+    const across = [...parts].sort((a, b) => a.x - b.x || a.y - b.y);
+    for (let at = 0; at < count; at += 1) {
+      const name = `Board ${at + 1}`;
+      const corner = [25_400_000 + (at % 6) * 38_100_000, 25_400_000 + Math.floor(at / 6) * 25_400_000];
+      k.apply("sheet.add", { document, name, file: `${stem}-${at + 1}.kicad_sch`, at: corner, size: [25_400_000, 12_700_000] });
+      for (const part of across.slice(at * PER_SHEET, (at + 1) * PER_SHEET)) part.sheet = name;
+    }
+    return count;
+  };
+
+  const netsOfBoard = (parts, link, global, skipped) => {
     const nets = new Map();
     for (const part of parts) {
       for (const number of part.numbers) {
@@ -172,17 +191,23 @@
     const used = new Set([...nets.keys()].map((name) => name.replace(/^\//, "")));
     const info = new Map();
     let renamed = 0;
+    const unused = (label) => {
+      while (used.has(label)) label += "_";
+      used.add(label);
+      return label;
+    };
     for (const [name, pins] of nets) {
-      const local = /^\/[^/]+$/.test(name);
       if (name.startsWith("Net-(") && !link) {
         const [first] = [...pins].sort((a, b) => natural(a.ref, b.ref) || natural(a.token, b.token));
-        let label = `${first.ref}_${first.token}`;
-        while (used.has(label)) label += "_";
-        used.add(label);
-        info.set(name, { label });
+        info.set(name, { label: unused(`${first.ref}_${first.token}`), global });
         renamed += 1;
       } else if (isPower(name)) info.set(name, { label: name, power: true });
-      else info.set(name, local ? { label: name.slice(1) } : { label: name, global: true });
+      else if (/^\/[^/]+$/.test(name)) info.set(name, { label: name.slice(1), global });
+      else if (name.startsWith("/")) {
+        const last = name.slice(name.lastIndexOf("/") + 1);
+        info.set(name, { label: unused(used.has(last) ? name.slice(1).replace(/\//g, ".") : last), global });
+        renamed += 1;
+      } else info.set(name, { label: name, global: true });
     }
     return { nets: Object.fromEntries(nets), info, renamed };
   };
@@ -199,7 +224,7 @@
 
     let report;
     const run = () => {
-      const file = k.apply("schematic.create").output.at(-1).file;
+      const { file, document } = k.apply("schematic.create").output.at(-1);
       const stem = file.slice(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1).replace(/\.kicad_sch$/, "");
       const skipped = [];
       const parts = boardParts(skipped);
@@ -232,9 +257,10 @@
         k.apply("lib_symbol.add", { library, text: [...boxes.values()].map((box) => box.text).join("\n") });
       }
 
-      const { nets, info, renamed } = netsOfBoard(parts, spec.link === true, skipped);
+      const sheets = sheetsFor(parts, stem, document);
+      const { nets, info, renamed } = netsOfBoard(parts, spec.link === true, sheets > 1, skipped);
       const built = draw({
-        parts: parts.map(({ ref, symbol, value, footprint }) => ({ ref, symbol, value, footprint })),
+        parts: parts.map(({ ref, symbol, value, footprint, sheet }) => ({ ref, symbol, value, footprint, ...(sheet ? { sheet } : {}) })),
         nets,
       }, info);
       if (built.error) throw bad("kelvin.build", `the drawing stopped: ${built.problems.slice(0, 3).map((one) => `${one.part ?? one.net}: ${one.why}`).join("; ")}`, "choose other symbols with parts");
@@ -248,6 +274,7 @@
         if (ids.length) k.apply("item.set_attribute", { ids, attribute, value: true });
       }
 
+      const link = spec.link === true ? k.apply("board.link_symbols").output.at(-1) : null;
       report = {
         schematic: file,
         parts: parts.length,
@@ -258,8 +285,10 @@
         ...(guessed.length > LISTED ? { guessed_more: guessed.length - LISTED } : {}),
         ...(skipped.length ? { skipped: skipped.slice(0, LISTED) } : {}),
         ...(boxes.size ? { library: `${library}.kicad_sym` } : {}),
-        ...(renamed ? { plain_names: `${renamed} automatic nets have plain names here; the board keeps its own. link: true keeps the board's names` } : {}),
-        ...(spec.link === true ? { linked: k.apply("board.link_symbols").output.at(-1).linked } : {}),
+        ...(renamed ? { plain_names: `${renamed} nets (automatic names, or names from other sheets) have plain names here; the board keeps its own. link: true keeps the board's names` } : {}),
+        ...(link ? { linked: link.linked } : {}),
+        ...(link?.renamed_nets ? { renamed_nets: `${link.renamed_nets} nets on the board took the schematic's name, because this schematic has no sheet of that path; no connection changed` } : {}),
+        ...(sheets > 1 ? { sheets } : {}),
         ...(built.next.length ? { next: built.next.slice(0, 8) } : {}),
       };
       return spec.dry_run !== true;

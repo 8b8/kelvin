@@ -68,7 +68,7 @@ fn other_fields(footprint: &Footprint) -> Map<String, Value> {
 pub(super) fn link_symbols(commit: &mut Commit, _: &Args) -> Result<(), CommandError> {
     commit.design().open_board()?;
     commit.design().loaded_schematic()?;
-    let linked = link_board(commit)?;
-    commit.output(json!({ "linked": linked }));
+    let (linked, renamed_nets) = link_board(commit)?;
+    commit.output(json!({ "linked": linked, "renamed_nets": renamed_nets }));
     Ok(())
 }

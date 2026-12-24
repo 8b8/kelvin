@@ -24,13 +24,15 @@
     return a.localeCompare(b);
   };
   const byClass = (a, b) => rankOf(a.ref) - rankOf(b.ref) || natural(a.ref, b.ref);
+  const TIDY_PARTS = 120;
   const PAPERS = [["A4", 297, 210], ["A3", 420, 297], ["A2", 594, 420], ["A1", 841, 594], ["A0", 1189, 841]];
   const textMm = (text) => String(text).length * 1.1;
   const grid = (mm) => mm100(Math.round(mm / 1.27) * 1.27);
   const powerAngle = (name, side) => (/GND|VSS|VEE|Earth|^-/i.test(name) ? { left: 270, right: 90, top: 180, bottom: 0 } : { left: 90, right: 270, top: 0, bottom: 180 })[side];
   const shelve = (boxes, top) => {
+    const wide = Math.ceil(Math.sqrt(boxes.reduce((area, [w, h]) => area + (w + 5) * (h + 5), 0) * 1.6));
     let found;
-    for (const [paper, width, height] of PAPERS) {
+    for (const [paper, width, height] of [...PAPERS, ["A0", Math.max(PAPERS.at(-1)[1], wide), Infinity]]) {
       let x = 12, y = top, tall = 0, fits = true;
       const spots = boxes.map(([w, h]) => {
         const blocked = () => x + w > width - 12 || (x + w > width - 120 && y + h > height - 46);
@@ -970,8 +972,21 @@
       }
       return rows;
     };
+    const rowsByRef = new WeakMap();
+    const rowsOf = (rows, ref) => {
+      let held = rowsByRef.get(rows);
+      if (!held) {
+        held = new Map();
+        for (const row of rows) {
+          if (!held.has(row.ref)) held.set(row.ref, []);
+          held.get(row.ref).push(row);
+        }
+        rowsByRef.set(rows, held);
+      }
+      return held.get(ref) ?? [];
+    };
     const rowFor = (rows, pin) => {
-      const byNumber = rows.filter((row) => row.ref === pin.ref && String(row.pin).slice(row.pin.lastIndexOf(".") + 1) === String(pin.number));
+      const byNumber = rowsOf(rows, pin.ref).filter((row) => String(row.pin).slice(row.pin.lastIndexOf(".") + 1) === String(pin.number));
       if (byNumber.length === 1) return byNumber[0];
       const byUnit = byNumber.filter((row) => Number(row.unit) === Number(pin.unit));
       if (byUnit.length === 1) return byUnit[0];
@@ -1205,7 +1220,7 @@
           }
           if (!net.rail && !unflagged || !row) continue;
           const point = [mm100(row.x), mm100(row.y)];
-          if (powered.has(String(point))) continue;
+          if (powered.has(`${document}:${point}`)) continue;
           const card = partsByRef.get(pin.ref).card;
           const side = card.sides?.find((one) => one.n === pin.number && (!one.unit || one.unit === pin.unit))?.side;
           if (powerId) {
@@ -1220,20 +1235,22 @@
               powerSymbols += 1;
             }
           }
-          powered.add(String(point));
+          powered.add(`${document}:${point}`);
         }
       }
       let noConnects = 0;
       if ((spec.unused || "no_connect") === "no_connect") {
-        const spot = (x, y) => `${Math.round(x / 100)},${Math.round(y / 100)}`;
+        const spot = (document, x, y) => `${document}:${Math.round(x / 100)},${Math.round(y / 100)}`;
         const taken = new Set();
-        for (const item of k.items({ kind: "no_connect" })) {
-          if (typeof item.x === "number" && typeof item.y === "number") taken.add(spot(item.x, item.y));
+        for (const document of new Set([top, ...sheets].map((one) => one.document))) {
+          for (const item of k.items({ kind: "no_connect", document })) {
+            if (typeof item.x === "number" && typeof item.y === "number") taken.add(spot(document, item.x, item.y));
+          }
         }
         for (const net of nets) {
           for (const pin of net.pins) {
             const row = rowFor(rows, pin);
-            if (row) taken.add(spot(mm100(row.x), mm100(row.y)));
+            if (row) taken.add(spot(partsByRef.get(pin.ref).home.document, mm100(row.x), mm100(row.y)));
           }
         }
         for (const part of fresh) {
@@ -1243,7 +1260,7 @@
             const resolved = { ref: part.ref, number: pin.n, unit: pin.unit, name: pin.name || "", kind: pin.kind || "" };
             const { row, at } = anchorOf(resolved);
             if (row) {
-              const here = spot(mm100(row.x), mm100(row.y));
+              const here = spot(part.home.document, mm100(row.x), mm100(row.y));
               if (taken.has(here)) continue;
               taken.add(here);
             }
@@ -1277,7 +1294,9 @@
       for (const sheet of new Set(addedRows.map((row) => row.sheet))) {
         const rows = addedRows.filter((row) => row.sheet === sheet);
         const document = placeOf(sheet).document;
-        const tidied = k.attempt(() => k.apply("schematic.tidy", { document, refs: [...new Set(rows.map((row) => row.ref))], added: fromBuild }));
+        const tidied = traced && rows.length > TIDY_PARTS
+          ? { error: new Error(`${rows.length} parts are more than the ${TIDY_PARTS} that are laid out from a board`) }
+          : k.attempt(() => k.apply("schematic.tidy", { document, refs: [...new Set(rows.map((row) => row.ref))], added: fromBuild }));
         if (tidied.error) {
           if (pages.has(document)) k.apply("schematic.set_page_settings", { document, paper: pages.get(document) });
           undrawn.push(`The new parts on ${sheet} stay in rows with labels: ${causeOf(tidied.error)}`);

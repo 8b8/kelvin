@@ -1155,10 +1155,10 @@ declare namespace kelvin {
   /**
    * Draws the schematic of an open board that has none: a lost schematic, a reverse engineered or imported board (Gerber, Eagle, Altium). Every footprint that is a part gets a symbol with its reference, value, footprint, fields and DNP, and every pad is connected as on the board.
    * A symbol is the library symbol named like the value with the pad numbers as pins, else the usual one for the reference (R, C, L, D, connector), else a box in the project's own library. guessed lists those that are not read from the value, with why; parts: {J1: {symbol: "Lib:Name"}} chooses.
-   * The board's copper and nets do not change. link: true writes the footprint to symbol links, so Update PCB from Schematic matches, and keeps the board's automatic net names.
+   * The board does not change. link: true writes the footprint to symbol links, so Update PCB from Schematic finds nothing to do; it keeps the automatic net names, and renames the nets whose sheet paths the new schematic cannot give (connections stay). A board of more than 250 parts is drawn on several sheets.
    * Example: return kelvin.build({from: "board", link: true})
    */
-  function build(spec: { from: "board"; link?: boolean; parts?: Record<string, { symbol: string }>; dry_run?: boolean }): { applied?: false; schematic: string; parts: number; nets: number; power_symbols: number; no_connects: number; guessed: { ref: string; symbol: string; why: string }[]; guessed_more?: number; skipped?: { ref: string; why: string }[]; library?: string; plain_names?: string; linked?: number; next?: string[] };
+  function build(spec: { from: "board"; link?: boolean; parts?: Record<string, { symbol: string }>; dry_run?: boolean }): { applied?: false; schematic: string; parts: number; nets: number; power_symbols: number; no_connects: number; guessed: { ref: string; symbol: string; why: string }[]; guessed_more?: number; skipped?: { ref: string; why: string }[]; library?: string; plain_names?: string; linked?: number; renamed_nets?: string; sheets?: number; next?: string[] };
 
   /**
    * Adds a line to the run's log, values shown as JSON. A line is cut at 2000 characters.
