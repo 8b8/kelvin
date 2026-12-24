@@ -417,7 +417,7 @@
     args: { selection: [move.ref], x: Math.round(move.x * 1e6), y: Math.round(move.y * 1e6), orientation: move.angle },
   });
 
-  const build = (spec, pourForBuild, copperState, layouts, hideReferences) => {
+  const build = (spec, pourForBuild, copperState, layouts, hideReferences, traced) => {
     const problems = [];
     const problem = (entry) => {
       if (problems.length < 100) problems.push(entry);
@@ -565,7 +565,7 @@
       }
       const ref = raw.ref;
       checkKeys(raw, at, typeof ref === "string" && ref || at, ["ref", "pick", "symbol", "value", "footprint", "sheet", "at_mm"]);
-      if (typeof ref !== "string" || !/^[A-Za-z][A-Za-z0-9_]*$/.test(ref)) {
+      if (typeof ref !== "string" || (!traced && !/^[A-Za-z][A-Za-z0-9_]*$/.test(ref))) {
         problem({ part: typeof ref === "string" && ref ? ref : at, why: `${shown(ref)} is not a reference such as R1`, fix: 'write ref: "R1"' });
         continue;
       }
@@ -653,6 +653,7 @@
       return `use a pin of ${part.symbol} such as ${part.ref}.${pins[0].n} (pins: ${pins.slice(0, 8).map(pinLabel).join(", ")}${pins.length > 8 ? `, ... ${pins.length} in all` : ""}); ${lists}`;
     };
     const parseRefPin = (entry) => {
+      if (traced && isObject(entry)) return entry;
       if (typeof entry !== "string") return null;
       const match = /^([A-Za-z][A-Za-z0-9_]*)\.(.+)$/.exec(entry.trim());
       return match ? { ref: match[1], token: match[2] } : null;
@@ -698,16 +699,17 @@
       problem({ part: "spec", why: `nets is ${shown(spec.nets)}`, fix: 'write nets: {"EN": ["U1.45", "R1.2"]}' });
     }
     for (const [rawName, rawPins] of Object.entries(wantedNets)) {
-      const asked = rawName.replace(/^\/+/, "");
-      const name = asked.includes("/") && design.has(`/${asked}`) ? lastName(asked) : asked;
+      const given = traced?.get(rawName);
+      const asked = given ? given.label : rawName.replace(/^\/+/, "");
+      const name = !given && asked.includes("/") && design.has(`/${asked}`) ? lastName(asked) : asked;
       if (!name) {
         problem({ net: rawName, why: "a net has no name", fix: 'write nets: {"EN": ["U1.45", "R1.2"]}' });
         continue;
       }
-      const held = asked === name ? heldNet(name) : `/${asked}`;
+      const held = given ? undefined : asked === name ? heldNet(name) : `/${asked}`;
       const port = ports.some((one) => one.outside.some(({ net }) => net === name) || one.name === name);
-      const rail = railsGiven?.has(name) || (held ? !held.startsWith("/") && !held.startsWith("Net-(") : !railsGiven && railByName(name));
-      const net = { name, rail, pins: [], held };
+      const rail = given ? Boolean(given.power) : railsGiven?.has(name) || (held ? !held.startsWith("/") && !held.startsWith("Net-(") : !railsGiven && railByName(name));
+      const net = { name, rail, pins: [], held, wide: Boolean(given?.global) };
       nets.push(net);
       if (!Array.isArray(rawPins)) {
         problem({ net: name, why: `net ${name} is ${shown(rawPins)}`, fix: `write "${name}": ["U1.3", "R1.1"]` });
@@ -733,7 +735,7 @@
           problem({ net: name, why: `${part.ref} has no pin ${shown(parsed.token)}`, fix: pinFix(part, group ? parsed.token.slice(0, -3) : parsed.token) });
           continue;
         }
-        if (found.length > 1 && !group && !isOnePin(found)) {
+        if (found.length > 1 && !group && !traced && !isOnePin(found)) {
           problem({ net: name, why: `${part.ref}.${parsed.token} matches pins ${pinsShown(found, parsed.token)} of ${part.symbol}`, fix: `write a pin number such as "${part.ref}.${(found.find((pin) => pin.n !== parsed.token) || found[0]).n}"` + (found.every(pin => pin.name === parsed.token) ? `, or "${entry}[*]" for all of them` : "") });
           continue;
         }
@@ -766,7 +768,7 @@
         }
       }
       if (!rawPins.length && !port) problem({ net: name, why: `net ${name} has no pins`, fix: `connect at least two pins to ${name}, or remove the net` });
-      else if (rawPins.length - aliases === 1 && net.pins.length === 1 && !rail && !held && !port) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
+      else if (rawPins.length - aliases === 1 && net.pins.length === 1 && !traced && !rail && !held && !port) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
     }
 
     const unwired = [];
@@ -784,7 +786,7 @@
         if (pin.kind !== "no_connect" && pin.n) terminals.add(pin.n);
         if (ignoreResolved.has(key)) continue;
         if (pin.kind !== "no_connect") unchecked = true;
-        if (pin.kind === "power_in" && !part.implied) {
+        if (pin.kind === "power_in" && !part.implied && !traced) {
           problem({ part: part.ref, why: `${part.ref}.${pin.n} (${pin.name || pin.n}) is power_in and in no net`, fix: `connect ${part.ref}.${pin.n}, or add "${part.ref}.${pin.n}" to ignore` });
         }
       }
@@ -1237,7 +1239,7 @@
         for (const part of fresh) {
           for (const pin of part.card.pins || []) {
             const key = `${part.ref}.${pin.n}#${pin.unit}`;
-            if (visited.has(key) || ignoreResolved.has(key) || pin.kind === "power_in") continue;
+            if (visited.has(key) || ignoreResolved.has(key) || (pin.kind === "power_in" && !traced)) continue;
             const resolved = { ref: part.ref, number: pin.n, unit: pin.unit, name: pin.name || "", kind: pin.kind || "" };
             const { row, at } = anchorOf(resolved);
             if (row) {
@@ -1581,7 +1583,7 @@
         const boardName = targetNet(net);
         if (boardName !== net.name && Object.keys(boardNetNames).length < 10) boardNetNames[net.name] = boardName;
       }
-      const onBoard = boardSpec ? new Set() : partRefs();
+      const onBoard = boardSpec || traced ? new Set() : partRefs();
       if (onBoard.size) {
         const added = fresh.filter((part) => part.footprint).flatMap((part) => [part.ref, ...(repeats[part.ref] ?? [])]);
         const { references, changed } = netChanges();
@@ -1870,5 +1872,5 @@
     return report;
   };
 
-  return { build, resolve };
+  return { build, resolve, logicalNumbers };
 })();

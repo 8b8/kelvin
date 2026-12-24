@@ -787,7 +787,7 @@ pub struct Engine {
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
-    disk: DiskStamps,
+    pub(crate) disk: DiskStamps,
     identity: Arc<()>,
     interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }

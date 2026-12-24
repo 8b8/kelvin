@@ -15,6 +15,7 @@ pub(super) struct SavedFiles {
     files: Vec<PathBuf>,
     project: Option<PathBuf>,
     default_project: bool,
+    never_written: bool,
 }
 
 struct Live {
@@ -69,7 +70,8 @@ impl SavedFiles {
         let project = engine.project.as_ref().map(|project| project.path.clone());
         let open = checked_file(engine, erc).filter(|file| file.is_file()).map(|file| (project.clone().filter(|project| project.is_file()).unwrap_or_else(|| file.clone()), file));
         let default_project = engine.holds_unwritten_project() || project.as_ref().is_some_and(|project| !project.is_file());
-        SavedFiles { open, project, default_project, files: engine.stamped_files() }
+        let never_written = checked_file(engine, erc).is_some_and(|file| !file.is_file() && engine.disk.changed(std::slice::from_ref(&file)).is_empty());
+        SavedFiles { open, project, default_project, never_written, files: engine.stamped_files() }
     }
 
     fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>) {
@@ -77,7 +79,7 @@ impl SavedFiles {
         let checked = if erc { Checked::Erc } else { Checked::Drc };
         let unread = |why: String| (Report { unread: Some(why), ..Report::of_nothing(checked) }, None);
         let Some((path, expected)) = &self.open else {
-            return match self.project.as_ref().filter(|project| project.is_file()) {
+            return match self.project.as_ref().filter(|project| project.is_file() && !self.never_written) {
                 Some(project) => unread(format!("{} is there and the file to check beside it is not, so its rules cannot be compared", project.display())),
                 None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None),
             };

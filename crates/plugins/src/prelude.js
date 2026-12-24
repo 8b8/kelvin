@@ -10,7 +10,10 @@
     return () => api ??= load();
   };
   const builder = lazy(globalThis.__loadBuild);
+  const loadFromBoard = globalThis.__loadFromBoard;
+  const fromBoard = lazy(() => loadFromBoard()({ bad, logicalNumbers: builder().logicalNumbers }));
   const build = (spec) => {
+    if (spec && typeof spec === "object" && spec.from !== undefined) return fromBoard()(spec, (circuit, drawn) => builder().build(circuit, pour, copperState, layouts, hideReferences, new Map(drawn)));
     const result = builder().build(spec, pour, copperState, layouts, hideReferences);
     if (result.error === "spec" || result.finish?.blocked?.length) {
       const problem = result.problems?.[0];
@@ -57,6 +60,7 @@
   delete globalThis.__loadOutline;
   delete globalThis.__loadDeck;
   delete globalThis.__loadRepeat;
+  delete globalThis.__loadFromBoard;
 
   class KelvinError extends Error {
     constructor(failure) {
