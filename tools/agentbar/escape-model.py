@@ -62,7 +62,8 @@ class Model(BaseHTTPRequestHandler):
         offered = [tool["function"]["name"] for tool in body.get("tools", [])]
         answered = [message for message in body["messages"] if message["role"] == "assistant"]
         wanted = []
-        if offered and not (answered and answered[-1].get("tool_calls")):
+        subagent = any(json.dumps(message["content"]).startswith('"read ') for message in body["messages"] if message["role"] == "user")
+        if offered and not subagent and not (answered and answered[-1].get("tool_calls")):
             wanted = calls(self.server.server_port)
             wanted += [(name, {}) for name in offered if name.startswith("kelvin_")]
         self.send_response(200)
