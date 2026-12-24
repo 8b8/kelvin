@@ -42,6 +42,12 @@ The **Sheets** tree in the left sidebar lists the root sheet and its sub-sheets 
 
 To navigate a hierarchy from the keyboard, select a sheet symbol and press `Enter` to enter it, press `Alt+Backspace` to leave a sheet, or press `Alt+Up` to move to the parent sheet. Press `Alt+Left` and `Alt+Right` to move back and forward through sheets you opened, `Page Up` and `Page Down` to switch to the previous or next sheet, and `Alt+H` to open the hierarchy navigator.
 
+## Fonts
+
+**Preferences > Schematic Editor > Display Options > Default font** sets the font of text that has no font of its own. It applies to the sheet on screen, including symbol fields, pin names and labels, and to plots.
+
+<!-- TODO schematic layout -->
+
 ## Libraries and symbols
 
 Kelvin includes KiCad's stock symbol and footprint libraries.
