@@ -2,13 +2,14 @@
 ((layouts, fields, library, rowsOfKind) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "drill", "label", "unit", "models", "shape", "number", "type", "w", "h"];
+  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "drill", "label", "unit", "models", "shape", "number", "type", "w", "h", "mask", "paste", "mask_mm", "paste_mm"];
   const TAKES = {
     symbol: ["symbol", "fields", "flags", "pos", "angle", "pins", "unit"],
     part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins", "label", "models"],
-    pad: ["net", "pos", "angle", "size", "drill", "shape", "number", "type", "w", "h"],
+    pad: ["net", "pos", "angle", "size", "drill", "shape", "number", "type", "w", "h", "mask", "paste", "mask_mm", "paste_mm"],
   };
   const SET = { shown: "Visible", text: "Text", size: ["Width", "Height"], angle: "Orientation", layer: "Layer", locked: "Locked" };
+  const SIDES = { both: ["F", "B"], front: ["F"], back: ["B"], none: [] };
   const PAD = /^[^\s.:]+[.:][^\s.:]+$/;
   const ID = /^(id:)?(#[0-9a-fA-F]{4,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
   const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
@@ -180,6 +181,16 @@
     for (const key of ["w", "h"]) {
       if (entry[key] === undefined) continue;
       if (!finite(entry[key]) || entry[key] <= 0) note(`${key} is a positive number in mm`);
+      else set[key] = entry[key];
+    }
+    for (const key of ["mask", "paste"]) {
+      if (entry[key] === undefined) continue;
+      if (!own(SIDES, entry[key])) note(`${key} is ${Object.keys(SIDES).join(", ")}: the sides where the solder ${key} is open`);
+      else set[key] = entry[key];
+    }
+    for (const key of ["mask_mm", "paste_mm"]) {
+      if (entry[key] === undefined) continue;
+      if (entry[key] !== null && !finite(entry[key])) note(`${key} is the margin around the pad in mm, or null for the board's value`);
       else set[key] = entry[key];
     }
     if (entry.drill !== undefined) {
@@ -414,6 +425,11 @@
     let swap = false;
     const wires = {};
     const touched = new Set();
+    let tech;
+    const techOf = (id) => {
+      tech ??= new Map([...k.find({ kind: "pad", ref: [...new Set([...plan.values()].filter((one) => one.kind === "pad").map((one) => one.name))], fields: ["id", "tech"], limit: 1000000 })].map((pad) => [pad.id, pad.tech.split(" ").filter(Boolean)]));
+      return tech.get(id) ?? [];
+    };
     const groups = new Map();
     const group = (command, args, id) => {
       const key = command + JSON.stringify(args);
@@ -537,6 +553,11 @@
         }
         for (const key of ["shape", "number", "type"]) if (row.set[key] !== undefined) args[key] = key === "type" ? PAD_TYPES[row.set.type] ?? row.set.type : row.set[key];
         if (row.set.drill) Object.assign(args, { hole_x: row.set.drill[0], hole_shape: row.set.drill.length > 1 ? "oblong" : "round" }, row.set.drill.length > 1 ? { hole_y: row.set.drill[1] } : {});
+        for (const [key, name] of [["mask_mm", "solder_mask_margin"], ["paste_mm", "solder_paste_margin"]]) if (row.set[key] !== undefined) args[name] = row.set[key] === null ? null : k.mm(row.set[key]);
+        if (row.set.mask !== undefined || row.set.paste !== undefined) {
+          const other = techOf(row.id).filter((layer) => !(row.set.mask !== undefined && layer.endsWith(".Mask")) && !(row.set.paste !== undefined && layer.endsWith(".Paste")));
+          args.technical_layers = [...other, ...SIDES[row.set.mask ?? "none"].map((side) => `${side}.Mask`), ...SIDES[row.set.paste ?? "none"].map((side) => `${side}.Paste`)];
+        }
         group("board.set_pad_properties", args, row.id);
       }
     }

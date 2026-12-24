@@ -31,7 +31,7 @@ kelvin.measure.neck	narrowest track width along a net|bottleneck of a power path
 kelvin.measure.coverage	fraction of an area covered by filled copper|how much ground pour lies under a region
 kelvin.erc	run the electrical rules check of the schematic and return violations to a script
 kelvin.rules	design rule minimums net classes stackup and custom rules in millimetres|current clearance track and via limits
-kelvin.spacing	keep a mains or high-voltage distance between two groups of nets|set creepage or clearance between nets|isolation barrier spacing|design rule for every net whose name starts with a text|minimum track width rule for some nets|custom design rule condition
+kelvin.spacing	keep a mains or high-voltage distance between two groups of nets|set creepage or clearance between nets|isolation barrier spacing|design rule for every net whose name starts with a text|minimum track width rule for some nets|custom design rule condition|forbid vias or inner layers for a net|keep a net away from the board edge|write a kicad_dru custom rules file|disallow via or layer for nets
 kelvin.setup	change the title block stackup net classes and text variables together|patch project settings in one atomic call|solve class track width for an impedance target|apply a board house stackup preset
 kelvin.review	design review findings with evidence and fixes for power decoupling and signals
 kelvin.lib.create	generate a matching land pattern from the component pinout|make a library symbol and linked footprint together from pins and pads|custom connector QFN SOIC BGA package part from dimensions|antenna keep-out area inside a footprint

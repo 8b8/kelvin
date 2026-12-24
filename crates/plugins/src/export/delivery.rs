@@ -133,7 +133,7 @@ enum Layout {
 
 fn as_delivered(folder: &Path) -> bool {
     let record = std::fs::read(folder.join(MANIFEST)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    !folder.is_symlink() && record.is_some_and(|manifest| package(folder).is_ok_and(|files| !files.is_empty() && manifest["files"] == hashes(&files)))
+    !folder.is_symlink() && record.is_some_and(|manifest| package(folder).is_ok_and(|files| !files.is_empty() && files.iter().all(|(name, (_, hash))| manifest["files"][name] == *hash)))
 }
 
 fn layout(engine: &Engine, args: &mut Map<String, Value>) -> Result<Layout, Failure> {

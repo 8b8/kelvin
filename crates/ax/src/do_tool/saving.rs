@@ -63,6 +63,23 @@ impl Held {
 
 pub(super) type Holds = BTreeMap<Held, Vec<String>>;
 
+pub(super) fn only_rules_changed(only_rules: bool, unsaved: &[String]) -> bool {
+    only_rules || !unsaved.iter().any(|file| file.ends_with(".kicad_pcb") || file.ends_with(".kicad_sch"))
+}
+
+pub(super) fn keep_only_opens(verdict: &mut Value) -> bool {
+    let mut dropped = false;
+    if let Some(rows) = verdict["worse"].as_array_mut() {
+        let all = rows.len();
+        rows.retain(|row| row["rule"] == "unconnected_items");
+        dropped = rows.len() < all;
+    }
+    if let Some(rules) = verdict["not_countable"].as_array_mut() {
+        rules.retain(|rule| rule == "unconnected_items");
+    }
+    dropped
+}
+
 pub(super) fn gate_holds(holds: &mut Holds, before: &Value, after: &Value, verdict: &Value) {
     let (was, _) = counts(before);
     let (now, _) = counts(after);
@@ -214,7 +231,7 @@ pub(super) fn validate(args: &Value, create: bool, preview: bool, save: bool) ->
             _ => false,
         };
         if !valid {
-            return Err(format!("do: invalid deliver.{name}. Use a folder and optional fab settings. DRC and refill must stay enabled."));
+            return Err(format!("do: invalid deliver.{name}. deliver takes {{folder, house?: kicad|jlcpcb|pcbway|oshpark, layers?: [\"F.Cu\", …], layout?: flat|stamped, bom_fields?: [\"Reference\", …], smd_only?: bool, view3d?: bool}}. DRC and refill stay on."));
         }
     }
     Ok(())

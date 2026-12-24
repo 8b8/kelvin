@@ -96,7 +96,7 @@ fn check_schema() -> Value {
         json!({
             "erc": { "type": "boolean" },
             "review": { "type": "boolean" },
-            "checks": { "type": "array", "items": { "type": "string" }, "description": "Review: power, decoupling, crystal, pairs, thermal." },
+            "checks": { "type": "array", "items": { "type": "string" }, "description": "Review: power, decoupling, crystal, pairs, thermal, fab." },
             "pin": { "type": "boolean" },
             "box": mm_box(),
             "near": place(),

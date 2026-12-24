@@ -160,6 +160,7 @@ pub struct Session {
     author: Author,
     file: String,
     before: Option<Arc<Board>>,
+    saved_before: bool,
 }
 
 impl HostState {
@@ -202,6 +203,7 @@ impl Session {
         let guest = sandbox::spawn(request, clock.clone(), logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
         let mut session = Session::over(state, script, mode, clock, heap, guest);
         session.before = engine.design().board.as_ref().map(|(_, board)| board.clone());
+        session.saved_before = engine.modified().is_empty();
         Ok(session)
     }
 
@@ -211,7 +213,7 @@ impl Session {
             Ok(guest) => (vec![Frame { guest, clock: clock.clone(), file: script.file.clone(), outer: None }], None),
             Err(failure) => (Vec::new(), Some(Err(failure))),
         };
-        Session { state, frames, clock, heap, held: None, aside: None, prepared: false, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None }
+        Session { state, frames, clock, heap, held: None, aside: None, prepared: false, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None, saved_before: false }
     }
 
     pub fn review_file_writes(&mut self) {
@@ -406,6 +408,7 @@ impl Session {
             && let (Some(was), Some((_, now))) = (&self.before, &engine.design().board)
         {
             self.state.outputs.changed = crate::changed::properties(was, now);
+            self.state.outputs.only_rules = self.saved_before && crate::changed::only_rules(&diff, was, now);
         }
         if result.is_ok() && !diff.modified.is_empty() {
             let mut pours = self.state.refilled;

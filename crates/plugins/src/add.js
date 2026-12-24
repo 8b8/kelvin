@@ -14,6 +14,7 @@
     zone: ["layer", "net", "name", "points", "x1", "y1", "x2", "y2"],
     keepout: ["layer", "name", "points", "x1", "y1", "x2", "y2"],
     via: ["x", "y", "net", "size", "drill"],
+    track: ["net", "layer", "width", "points", "x1", "y1", "x2", "y2"],
     hole: ["x", "y", "drill"],
     sheet: ["name", "file", "x", "y", "w", "h", "page", "sheet"],
     wire: ["points", "x1", "y1", "x2", "y2", "sheet"],
@@ -22,7 +23,7 @@
     pin: ["number", "name", "type", "shape", "x", "y", "orientation", "length", "unit"],
   };
   const NEED = {
-    text: ["text", "x", "y"], label: ["text", "x", "y"], shape: ["shape", "layer"], zone: ["layer"], keepout: ["layer"], via: ["x", "y"], hole: ["x", "y", "drill"], sheet: ["name", "file", "x", "y", "w", "h"], wire: [], junction: ["x", "y"], pad: ["number", "x", "y", "w", "h"], pin: ["number", "x", "y"],
+    text: ["text", "x", "y"], label: ["text", "x", "y"], shape: ["shape", "layer"], zone: ["layer"], keepout: ["layer"], via: ["x", "y"], track: ["layer"], hole: ["x", "y", "drill"], sheet: ["name", "file", "x", "y", "w", "h"], wire: [], junction: ["x", "y"], pad: ["number", "x", "y", "w", "h"], pin: ["number", "x", "y"],
   };
   const SYNONYMS = { rotation: "angle", rot: "angle", orientation: "angle", width_mm: "width", size_mm: "size", diameter: "size", netname: "net", net_name: "net", drill_mm: "drill" };
 
@@ -42,6 +43,12 @@
   const optional = (spec, names) => Object.fromEntries(names.filter((name) => spec[name] !== undefined).map((name) => [name, spec[name]]));
   const sized = (spec, ...names) => Object.fromEntries(names.filter((name) => spec[name] !== undefined).map((name) => [name, nm(spec[name])]));
 
+  const laid = (net) => (args) => {
+    const reply = apply("board.add_track", args);
+    if (net !== undefined) apply("board_item.set_track_via_properties", { selection: reply.diff.added.map(({ id }) => id), net, connected_pads: "leave" });
+    return reply;
+  };
+
   const onBoard = {
     text: (spec) => [["board.add_text", { text: spec.text, at: point(spec.x, spec.y), layer: layer(spec.layer), ...(spec.size === undefined ? {} : { size: [].concat(spec.size, spec.size).slice(0, 2).map(nm) }), ...sized(spec, "thickness"), ...optional(spec, ["angle", "bold", "italic", "locked"]) }]],
     shape: (spec) => {
@@ -57,6 +64,10 @@
     zone: (spec) => [["board.add_zone", { layer: layer(spec.layer), points: corners(spec).map((one) => point(...one)), ...optional(spec, ["net", "name"]) }]],
     keepout: (spec) => [["board.add_rule_area", { layer: layer(spec.layer), points: corners(spec).map((one) => point(...one)), ...optional(spec, ["name"]) }]],
     via: (spec) => [["board.add_via", { at: point(spec.x, spec.y), ...optional(spec, ["net"]), ...(spec.size === undefined ? {} : { diameter: nm(spec.size) }), ...sized(spec, "drill") }]],
+    track: (spec) => {
+      const points = spec.points ?? [[spec.x1, spec.y1], [spec.x2, spec.y2]];
+      return points.slice(1).map((end, at) => [laid(spec.net), { layer: layer(spec.layer), start: point(...points[at]), end: point(...end), ...sized(spec, "width") }]);
+    },
     hole: (spec) => [[holes, [{ at_mm: [spec.x, spec.y], drill_mm: spec.drill }]]],
   };
   const direction = (angle) => {
@@ -130,6 +141,7 @@
     const missing = NEED[kind].filter((key) => given[key] === undefined);
     if (missing.length) throw `a new ${kind} needs ${missing.join(", ")}`;
     if ((kind === "zone" || kind === "keepout") && !corners(given)) throw `a new ${kind} needs points [[x,y],…] or x1, y1, x2, y2`;
+    if (kind === "track" && !(given.points?.length > 1) && given.x2 === undefined) throw "a new track needs points [[x,y],…] or x1, y1, x2, y2";
     if (kind === "wire" && !given.points && given.x1 === undefined) throw "a new wire needs points [[x,y],…] or x1, y1, x2, y2";
     if (inPart) {
       if (kind === "pin") return { calls: [inSymbol.pin(given, document)] };

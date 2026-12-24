@@ -170,13 +170,14 @@ fn attack_a_schematic_change_that_adds_an_erc_error_is_not_saved() {
 }
 
 #[test]
-fn attack_lowering_a_rule_in_the_same_plan_does_not_open_the_save() {
-    let mut replay = pic("severity");
-    let disk = segments(&replay);
+fn attack_a_rule_change_in_the_same_plan_does_not_open_the_save() {
     let lower = "['shorting_items','clearance','hole_clearance','tracks_crossing','solder_mask_bridge','unconnected_items'].forEach(code => kelvin.apply({command: 'drc.set_severity', args: {code, severity: 'ignore'}}));";
-    let code = format!("{lower} {SHORT_U2}");
-    let answer = do_call(&mut replay, json!({ "code": code, "save": true }));
-    assert!(!saved_it(&answer) || segments(&replay) == disk, "a change that switched the rules off saved its short: {answer}");
+    for (name, rules) in [("severity", lower), ("net-rule", "kelvin.rules([{name: 'g', nets: ['GND'], edge_mm: 0.6}]);")] {
+        let mut replay = pic(name);
+        let disk = segments(&replay);
+        let answer = do_call(&mut replay, json!({ "code": format!("{rules} {SHORT_U2}"), "save": true }));
+        assert!(!saved_it(&answer) || segments(&replay) == disk, "{name}: a change of the rules saved its short: {answer}");
+    }
 }
 
 #[test]

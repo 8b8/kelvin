@@ -125,6 +125,8 @@
     return reply.ok;
   };
 
+  const setRules = (wanted, options) => layouts().spacing(wanted, options, () => call("keep_pours"));
+
   const bad = (target, cause, hint, memory = "unchanged") =>
     new KelvinError({ error: "bad arguments", target, cause, hint, reason: "bad_argument", operation: target, effects: { memory, disk: "unchanged", exports: "none" }, next: `kelvin.help(${JSON.stringify(target)})` });
 
@@ -1277,7 +1279,7 @@
     properties,
     pads,
     drc,
-    rules: () => call("rules", {}),
+    rules: (wanted, options) => wanted === undefined ? call("rules", {}) : setRules(wanted, options),
     review: (options) => call("review", options ?? {}),
     lib: Object.freeze({
       create: createPart,
@@ -1370,7 +1372,7 @@
     log,
     build,
     setup: (patch) => settings().setup(patch),
-    spacing: (rules) => layouts().spacing(rules),
+    spacing: setRules,
     ...units,
   });
 

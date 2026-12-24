@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use kelvin_engine::core::Diff;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item::Drawing;
@@ -87,6 +88,14 @@ fn footprint(tally: &mut Tally, was: &Footprint, now: &Footprint) {
             }
         }
     }
+}
+
+pub(crate) fn only_rules(diff: &Diff, was: &Board, now: &Board) -> bool {
+    let kinds = |kind: &str| diff.modified.iter().any(|item| item.kind == kind);
+    let unfilled = |board: &Board| board.zones.iter().map(|zone| { let mut zone = (**zone).clone(); zone.un_fill(); zone.fills.clear(); (zone.uuid, zone) }).collect::<HashMap<_, _>>();
+    diff.added.is_empty() && diff.removed.is_empty() && kinds("drc_rules")
+        && diff.modified.iter().all(|item| ["drc_rules", "zone"].contains(&item.kind))
+        && unfilled(was) == unfilled(now)
 }
 
 pub(crate) fn properties(was: &Board, now: &Board) -> Vec<String> {

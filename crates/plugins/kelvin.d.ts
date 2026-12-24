@@ -115,6 +115,8 @@ interface KelvinSetupPages {}
 type KelvinSetupName = [keyof KelvinSetupPages] extends [never] ? string : keyof KelvinSetupPages;
 type KelvinSetupReads = Partial<Omit<KelvinSetupPages, "constraints" | "board_layers" | "title_block" | "board_stackup" | "net_classes" | "text_variables">>;
 type KelvinReply<K, P> = K extends "setup" & keyof KelvinQueryResults ? ([P] extends [never] ? {pages:string[]} : P extends keyof KelvinSetupPages ? KelvinSetupPages[P] : KelvinQueryResults[K]) : K extends keyof KelvinQueryResults ? KelvinQueryResults[K] : any;
+type KelvinLimit = number | [number | null, number | null];
+type KelvinNetRule = { name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean } | { name?: string; nets: string | string[]; width_mm?: KelvinLimit; via_mm?: KelvinLimit; drill_mm?: KelvinLimit; edge_mm?: KelvinLimit; length_mm?: KelvinLimit; vias?: false | number; layers?: string | string[] };
 type KelvinLibraryNeed = string | {ref: string} | {symbol: string; footprint?: string} | {symbol: string; footprint_query: string} | {pick: string; footprint?: string};
 type KelvinAnyName = string & {};
 type KelvinName<M, K> = string extends K ? unknown : [keyof M] extends [never] ? unknown : K extends keyof M ? unknown : never;
@@ -175,6 +177,8 @@ interface BoardText { text: string; near?: string | [number, number]; at_mm?: [n
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
   value?: string | number; footprint?: string; symbol?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean; text?: string; size?: number | [number, number]; drill?: number | [number, number];
+  /** Pads: the sides where solder mask or paste is open, and the margin around the pad (null: the board's value). kelvin.find gives them with fields: ["mask", "paste", "mask_mm", "paste_mm"]. */
+  mask?: "both" | "front" | "back" | "none"; paste?: "both" | "front" | "back" | "none"; mask_mm?: number | null; paste_mm?: number | null;
   label?: boolean | { field?: string; shown?: boolean; pos?: [number, number]; size?: number; angle?: number; layer?: string };
 }
 /**
@@ -567,9 +571,11 @@ declare namespace kelvin {
    * The design rules of the open project in mm: board minima, net classes with the nets in each, the patterns that assign them,
    * the copper layer count, the stackup, the custom rules file and count, and the severities that differ from the defaults.
    * The command constraints.set takes each min_..._mm value back under the same name, in mm; its other names are in nm.
+   * With a list, the same as kelvin.spacing: writes custom design rules for nets.
    * Example: return kelvin.rules()
    */
   function rules(): { min_track_mm: number; min_clearance_mm: number; min_via_diameter_mm: number; min_via_drill_mm: number; min_annular_mm: number; min_hole_to_hole_mm: number; min_copper_edge_mm: number; min_silk_clearance_mm: number; classes: { name: string; track_mm: number; clearance_mm: number; via_mm: number; via_drill_mm: number; nets: number; diff_width_mm?: number; diff_gap_mm?: number }[]; patterns: { pattern: string; class: string }[]; patterns_more?: number; classes_more?: number; layers: number; stackup: { layer: string; type: string; thickness_mm: number }[]; custom_rules: { file: string; rules: number } | "none"; severities_changed: string[] };
+  function rules(wanted: KelvinNetRule[], options?: { refill?: boolean }): ReturnType<typeof kelvin.spacing>;
 
   /**
    * Without arguments, read the current constraints, enabled layers, board title, stackup, net classes and text variables.
@@ -587,11 +593,13 @@ declare namespace kelvin {
   function setup(patch?: KelvinSetupName | readonly KelvinSetupName[] | { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; title_block?: object; board_stackup?: {preset?: string; copper_layers?: number; impedance_controlled?: boolean; copper_mm?: number[]; dielectric_mm?: number[]; items?: object[]}; impedance_targets?: {netclass: string; ohms: number; type?: "single" | "differential"; gap?: number}[]; net_classes?: { replace?: boolean; classes?: object[]; patterns?: "keep" | { pattern: string; netclass: string }[] }; text_variables?: Record<string, string | null> | { replace: true; variables: Record<string, string> } }): KelvinSetupReads & { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; impedance_report?: {planes: string[]; targets: {netclass: string; profile: string; widths_mm: Record<string, number>; gap_mm?: number; kept_own_width_mm?: number}[]; warnings: string[]}; title_block?: Record<string, string>; board_stackup?: { copper_layers: number; impedance_controlled: boolean; items: object[] }; net_classes?: { classes: object[]; patterns: { pattern: string; netclass: string }[] }; text_variables?: Record<string, string> };
 
   /**
-   * Rules that a class of nets must hold from now on: writes each as a design rule in the project's rules file, so that every later check and the router hold it, measures the smallest gap that the board has now, and tries the rule with a trial track that it takes away again (tested).
-   * between takes two nets, or two lists of nets; * matches any text and covers nets that come later; !name leaves nets out, so ["MAINS_*", "!MAINS_*"] is mains against everything else, and the same group twice is its nets against each other. nets with width_mm sets the least track width. creepage: true measures along the board surface, around slots. Calling it again with the same name replaces that rule. With a gap too small the reply lists the parts to move and the nets to reroute. smallest_mm compares copper on one layer.
-   * Example: return kelvin.spacing([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains to each other", between: ["MAINS_*", "MAINS_*"], mm: 2.5}, {name: "mains width", nets: "MAINS_*", width_mm: 1.5}])
+   * Custom design rules (the .kicad_dru file) that named nets must hold from now on: a distance to other nets, no vias, allowed layers, distance to the board edge, track width. Each is written to the project's rules file, so that every later check and the router hold it, counted on the board of now, and tried with trial copper that is taken away again (tested).
+   * between takes two nets, or two lists of nets, with mm; * matches any text and covers nets that come later; !name leaves nets out, so ["MAINS_*", "!MAINS_*"] is mains against everything else, and the same group twice is its nets against each other. creepage: true measures along the board surface, around slots. Where two distances meet, the larger one counts, except when the smaller one is for nets inside the larger rule's groups.
+   * nets takes one or more of width_mm, via_mm, drill_mm, edge_mm (board edge), length_mm, each the least value or [least, most], vias (false, or the most a net may have) and layers (the copper layers these nets may use); several in one row become rules named "<name> <key>".
+   * Calling it again with the same name replaces that rule. A board that breaks a new rule can be saved: the reply counts what breaks it and says what to move or reroute. Pours are filled again to follow the rules; {refill: false} as second argument leaves all copper as it is. smallest_mm compares copper on one layer.
+   * Example: return kelvin.rules([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains", nets: ["MAINS_*"], vias: false, layers: ["F.Cu", "B.Cu"], edge_mm: 5, width_mm: 1.5}])
    */
-  function spacing(rules: ({ name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean } | { name?: string; nets: string | string[]; width_mm: number })[]): { rules: { name: string; mm?: number; width_mm?: number; ok: boolean; violations: number; nets: string | string[]; new_nets?: string; smallest_mm?: number; between?: string; at?: [number, number]; tested?: string; untested?: string }[]; parts_too_close?: string[]; next?: string };
+  function spacing(rules: KelvinNetRule[], options?: { refill?: boolean }): { rules: { name: string; mm?: number; width_mm?: KelvinLimit; via_mm?: KelvinLimit; drill_mm?: KelvinLimit; edge_mm?: KelvinLimit; length_mm?: KelvinLimit; vias?: number; layers?: string[]; ok: boolean; violations: number; nets: string | string[]; new_nets?: string; smallest_mm?: number; between?: string; at?: [number, number]; tested?: string; untested?: string }[]; parts_too_close?: string[]; next?: string };
 
   /**
    * The design review: a rubric of what was checked, what was not and what does not apply, then findings with stable ids, evidence and a fix sentence.
@@ -702,7 +710,7 @@ declare namespace kelvin {
   function patch(target: object | object[] | string, change: Record<string, unknown> | null, options?: { document?: string }): { patched: number; names: string[] };
 
   /**
-   * Adds things that stand alone, one object or a list, checked together as one undo step, in mm: text {text, x, y, layer? (schematic without), size}, label {text, x, y, scope?: "local"|"global"|"hierarchical"}, shape {shape: "line"|"rect"|"circle"|"arc"|"poly", layer, x1, y1, x2, y2 or cx, cy, d or points}, zone and keepout {layer, points or x1..y2, net?, name?}, via {x, y, net?, size?, drill?}, hole {x, y, drill}, sheet {name, file, x, y, w, h}, wire {points or x1..y2}, junction {x, y}. On a schematic with several sheets give sheet: "/name". With document: "Library:Name": pad, text, shape (footprint) or pin (symbol).
+   * Adds things that stand alone, one object or a list, checked together as one undo step, in mm: text {text, x, y, layer? (schematic without), size}, label {text, x, y, scope?: "local"|"global"|"hierarchical"}, shape {shape: "line"|"rect"|"circle"|"arc"|"poly", layer, x1, y1, x2, y2 or cx, cy, d or points}, zone and keepout {layer, points or x1..y2, net?, name?}, via {x, y, net?, size?, drill?}, track {layer, points or x1..y2, net?, width?} (laid as given; kelvin.layout.route finds a path itself), hole {x, y, drill}, sheet {name, file, x, y, w, h}, wire {points or x1..y2}, junction {x, y}. On a schematic with several sheets give sheet: "/name". With document: "Library:Name": pad, text, shape (footprint) or pin (symbol).
    * Example: return kelvin.add({kind: "text", text: "3V3", x: 10, y: 12, layer: "F.Silkscreen", size: 1})
    */
   function add(items: Record<string, unknown> | Record<string, unknown>[]): { added: number; ids: string[] };

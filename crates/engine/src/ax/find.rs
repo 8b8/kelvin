@@ -15,7 +15,8 @@ use crate::pcb::expr::item::ItemId;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_courtyard::courtyard;
 use crate::pcb::item_bbox::{pad_bbox, track_bbox};
-use crate::pcb::layer::{B_CRTYD, B_CU, F_CRTYD, F_CU, PcbLayerId};
+use crate::pcb::layer::{B_CRTYD, B_CU, B_MASK, B_PASTE, F_CRTYD, F_CU, F_MASK, F_PASTE, PcbLayerId};
+use crate::pcb::pad::Pad;
 use crate::pcb::track::BoardTrack;
 
 use super::error::{AxError, Fault};
@@ -87,7 +88,7 @@ impl Kind {
             Kind::Part => (&["ref", "value", "x", "y", "side"], &["footprint", "angle", "rot", "pads", "dnp", "id", "x1", "y1", "x2", "y2", "sheet_path", "models", "courtyard", "locked"]),
             Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint", "angle", "rot"]),
             Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint", "angle", "rot"]),
-            Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill"]),
+            Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill", "mask", "paste", "mask_mm", "paste_mm", "tech"]),
             Kind::Net => (&["net", "pads", "unrouted"], &["class", "tracks", "vias", "length"]),
             Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length", "locked"]),
             Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers", "locked"]),
@@ -678,6 +679,15 @@ pub fn copper_layers(board: &Board, layers: impl IntoIterator<Item = PcbLayerId>
     layers.into_iter().filter(|layer| layer.is_copper() && board.is_layer_enabled(*layer)).map(|layer| layer.standard_name()).collect()
 }
 
+fn open_sides(pad: &Pad, front: PcbLayerId, back: PcbLayerId) -> &'static str {
+    match (pad.padstack.layer_set.contains(front), pad.padstack.layer_set.contains(back)) {
+        (true, true) => "both",
+        (true, false) => "front",
+        (false, true) => "back",
+        (false, false) => "none",
+    }
+}
+
 fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
     let mut found = Vec::new();
     let max_error = board.design.max_error;
@@ -708,6 +718,11 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("h", Cell::Number(mm(bbox.height().into()))),
                 ("shape", Cell::Text(format!("{:?}", pad.shape(if footprint.layer == B_CU { B_CU } else { F_CU })).to_lowercase())),
                 ("drill", if pad.padstack.drill.size.x > 0 { Cell::Number(mm(pad.padstack.drill.size.x.into())) } else { Cell::Empty }),
+                ("mask", Cell::Text(open_sides(pad, F_MASK, B_MASK).to_owned())),
+                ("paste", Cell::Text(open_sides(pad, F_PASTE, B_PASTE).to_owned())),
+                ("mask_mm", pad.padstack.solder_mask_margin.map_or(Cell::Empty, |margin| Cell::Number(mm(margin.into())))),
+                ("paste_mm", pad.padstack.solder_paste_margin.map_or(Cell::Empty, |margin| Cell::Number(mm(margin.into())))),
+                ("tech", Cell::Text(pad.padstack.layer_set.seq().into_iter().filter(|layer| !layer.is_copper()).map(|layer| layer.standard_name()).collect::<Vec<_>>().join(" "))),
             ];
             found.push(Candidate { distance, uuid: pad.uuid, part: Some(f), net: Some(pad.net), row });
         }
