@@ -4,29 +4,33 @@ Branch `040-router-core`, box `kelvin-c-1`. Design: `docs/plans/040-router-core.
 
 ## State
 
-- 030-router is merged. `core/pcb_route_mesh.rs` and `core/pcb_route_mesh/` hold the whole-board router. It runs for a whole-board request with vias and no repair; every other request still takes the old path.
-- Temporary code to remove before hand-over: `knob()`, every `eprintln!("MESH …")` in the mesh, the `eprintln!("T …")` timers and `KELVIN_NO_MESH` in `pcb_route_auto.rs`.
+- `core/pcb_route_mesh.rs` and `core/pcb_route_mesh/` hold the whole-board router. It runs for a whole-board request with vias and no repair; every other request takes the old path. Merged: 024-tokens (be3fae5805), `040-router-hand`, `040-router-arena`, `040-router-escape` (e9f4d7ceb9).
+- Two commits are named to the arena: 66c527f597 (the clock state) and the merge with the escape lane on top.
+- When the mesh leaves connections open and time is left, the old path runs from the mesh's copper, then from nothing (`one_by_one.rs::after_mesh`). The board with more joined connections wins, a tie goes to the mesh.
+- The mesh leaves nets with a length window, a skew rule or a via-count rule to the old path, which checks those rules. A guarded analog net that the mesh lays more than 5 mm beside a clock is routed again by the old path, if no connection is lost.
+- The pair stage gets a quarter of the time left. A set-up that uses the whole limit returns what the run holds.
+- `places.rs`: nets, pads and tracks that no rule can tell apart share a rule answer. The key holds the net class, the match with every quoted name in the rules, same net, coupled pair, layers and the named courtyards and areas that the item touches. Re-check of cached answers against fresh ones on zynq7035: every 97th answer with free probes and pads, every 1,009th with laid tracks, no difference.
+- No debug output and no switches are left.
 
 ## Numbers
 
-Judge: `kicad-cli pcb drc` with refilled zones, on stripped boards, box with 16 cores. Commit c33e00cd7e, three boards at one time, so the times are upper values.
+The arena's judge, 757756ad25: 18 of 21 finished on `core`, 0 new KiCad errors on 41 boards (`~/kelvin-build/040/arena/results/kelvin-757756ad25/`). Old router 44464a067b: 1 of 21.
 
-| Board | Layers | Open | Time |
-| --- | ---: | ---: | ---: |
-| cm5 | 6 | 0 | 16.5 s |
-| coldfire | 4 | 0 | 24.7 s |
-| tinytapeout | 4 | 0 | 29.9 s |
-| video (binary of 4821854785, half lattice) | 4 | 0 | 83.5 s |
-| royalblue | 8 | 0 | 7.4 s |
-| qa22826 | 2 | 0 | 5.1 s |
-| stickhub | 2 | 0 | 1.7 s |
-| interf | 2 | 0 | 4.0 s |
-| mixer | 2 | 0 | 1.6 s |
-| onair | 4 | 4 | 11.1 s |
-| qa22475 | 4 | 4 | 10.7 s |
+Own harness (`kicad-cli pcb drc` with refilled zones, stripped boards, 16 cores, two or three boards at a time), 66c527f597:
 
-The old router (44464a067b) finished 1 of 21 arena boards, mean 67.3 %. Freerouting 2.6.0 finished 4 of 21, mean 89.9 %.
-The arena run of the mesh before exact stubs: 11 of 18 finished, mean 96.3 %. A run of all 21 with the present code is not done.
+| Board | Open | Segments | Vias | Seconds |
+| --- | ---: | ---: | ---: | ---: |
+| cm5 | 0 | 1307 | 198 | 124.5 |
+| coldfire | 0 | 2596 | 308 | 115.1 |
+| onair | 0 | 1577 | 137 | 88.0 |
+| qa14559 | 0 | 1033 | 170 | 45.0 |
+| stickhub | 0 | 512 | 53 | 20.9 |
+| mixer | 0 | 503 | 20 | 5.2 |
+| thor, limit 240 s | 499 or more | 6799 | 410 | 240.0 |
+| vme, limit 240 s | 499 or more | 5049 | 554 | 224.2 |
+| zynq7035, limit 240 s | 499 or more | 18 | 6 | 231.6 |
+
+KiCad's report stops at 499 open items.
 
 ## Refuted
 
@@ -39,6 +43,10 @@ The arena run of the mesh before exact stubs: 11 of 18 finished, mean 96.3 %. A 
 | More patience or more checks | same opens |
 | Weighted A* (1.1) | staircases, more conflicts later |
 | The same repair pressure in every check | twice the opens of a rising pressure |
+| Overlapping batches, also with an ordered commit | no gain |
+| Tracks to the pad centre, haste in the search | no gain |
+| Other via prices | 12 mm first, 6 mm in the polish won the sweep; on boards over 3,000 connections the first price is the plain one |
+| Skew and via-count nets in the mesh | 31 new skew findings on zynq7035 at 900 s, two failing rule tests |
 
 ## Advice
 
@@ -57,9 +65,7 @@ The arena run of the mesh before exact stubs: 11 of 18 finished, mean 96.3 %. A 
 
 ## Next
 
-1. thor and vme under 10 minutes.
-2. onair (mask openings over a pour of another net), qa22475 (0.4 mm pins with 0.2/0.2 mm rules), qa14559 (connection width).
-3. All 21 boards of `--set core`, then compare pictures with the human layout.
-4. Fewer vias, tracks in lanes (the quarter-cost idea of the escape lane), ends at pad centres.
-5. The faults of `astra-diagnosis.md` in the old path; the via rejoin measured alone.
-6. Remove temporary code, run the source checks and the route tests.
+1. zynq7035: the set-up takes 100 s after the pairs. Most of it is rule evaluation: 172 clearance and 104 hole rules per question.
+2. vme: more than 500 open at every limit measured so far.
+3. The fallback measured against a binary without the mesh on two small boards.
+4. Progress of the mesh in the job status.

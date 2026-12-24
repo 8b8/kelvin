@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use crate::geom::V2;
+use crate::geom::{V2, seg::Seg};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::drc::code::DrcCode;
@@ -10,6 +10,7 @@ use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::report::{MarkerLayer, Violation};
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::PcbLayerId;
+use crate::pcb::track::BoardTrack;
 
 use super::super::job::Job;
 use super::super::pcb_route::RouterInputs;
@@ -133,6 +134,16 @@ impl<'a> Judge<'a> {
         laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written).map(move |item| (item.uuid(), (laid.net, laid.path)))).collect()
     }
 
+    fn closest_couple(&self, layer: Option<PcbLayerId>, at: V2) -> Option<(i32, usize)> {
+        let away = |item: &BoardTrack| match item {
+            BoardTrack::Via(via) => Some(Seg::new(via.pos, via.pos)),
+            BoardTrack::Track(track) => layer.is_none_or(|layer| track.layer == layer).then(|| Seg::new(track.start, track.end)),
+        };
+        let couples = self.base.tracks.iter().filter_map(|item| Some((item, self.couple_of.get(&item.uuid())?.couple)));
+        let nearest = couples.filter_map(|(item, couple)| Some((away(item)?.squared_distance(at), couple))).min()?;
+        Some(((nearest.0 as f64).sqrt() as i32, nearest.1))
+    }
+
     fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation]) -> Verdict {
         let mut verdict = Verdict::default();
         for violation in found {
@@ -170,13 +181,17 @@ impl<'a> Judge<'a> {
                 verdict.scars.extend([layers, every..every + 1].map(|layers| Scar { layers, at, reach, depth: SPOKE_SCAR }));
             } else {
                 let net = self.base.zones.iter().find(|zone| violation.items.contains(&zone.uuid)).map_or(0, |zone| zone.net);
-                let reach = if violation.code == DrcCode::IsolatedCopper { i32::MAX } else { NEARBY };
+                let couple = self.closest_couple(layer_of(violation), violation.position).filter(|_| violation.code == DrcCode::IsolatedCopper);
+                let reach = couple.map_or(if violation.code == DrcCode::IsolatedCopper { i32::MAX } else { NEARBY }, |(away, _)| away / mesh.lattice.pitch);
                 match mesh.closest(net, layers.clone(), at, reach) {
                     Some(path) => {
                         verdict.bad.insert(path);
                         verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
                     }
-                    None => verdict.unowned += 1,
+                    None => match couple {
+                        Some((_, couple)) => _ = verdict.couples.insert(couple),
+                        None => verdict.unowned += 1,
+                    },
                 }
             }
         }
