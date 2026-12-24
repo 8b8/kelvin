@@ -63,9 +63,16 @@ impl State {
         }
         self.selected = std::sync::Arc::new(ids);
         self.selection_order.retain(|id| self.selected.contains(id));
-        let mut added: Vec<Kiid> = self.selected.iter().filter(|id| !self.selection_order.contains(id)).copied().collect();
-        added.sort();
-        self.selection_order.extend(added);
+        if self.selection_order.len() < self.selected.len() {
+            let mut added: Vec<Kiid> = if self.selection_order.len() < 64 {
+                self.selected.iter().filter(|id| !self.selection_order.contains(id)).copied().collect()
+            } else {
+                let retained = self.selection_order.iter().copied().collect();
+                self.selected.difference(&retained).copied().collect()
+            };
+            added.sort();
+            self.selection_order.extend(added);
+        }
         self.emphasize();
         self.doc.selection = self.describe_selection();
         self.sync_inspector_drafts();
