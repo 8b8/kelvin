@@ -232,7 +232,6 @@ impl<'a> Mesh<'a> {
             via_cost: self.via_price(net),
             lone: self.lone,
             soft: self.soft_turn,
-            haste: super::knob("HASTE", 0),
         };
         let ways = |stubs: &mut dyn Iterator<Item = usize>| {
             let mut ways: FxHashMap<u32, (u32, usize)> = FxHashMap::default();
@@ -368,20 +367,15 @@ impl<'a> Mesh<'a> {
         let mut best: Option<(usize, usize, Vec<Vec<Path>>)> = None;
         let mut steady = (usize::MAX / 10, 0);
         for round in 0..ROUNDS {
-            let mut moved = 0;
-            let (clock, mut batches) = (std::time::Instant::now(), 0);
             let grudge = u16::try_from(GRUDGE + present * GRUDGE_SHARE / 100).unwrap_or(u16::MAX);
             let mut queue = if round == 0 && !first { self.broken(order) } else { order.to_vec() };
             while !queue.is_empty() && !self.job.cancelled() {
                 let batch = self.batch(&mut queue, round > 0 || !first, round > 0);
-                moved += batch.len();
-                batches += 1;
                 batch.iter().for_each(|&index| self.lift_sore(index, grudge));
                 self.reroute(batch, present);
                 between(self);
             }
             let left = self.conflicts();
-            eprintln!("MESH round {round} moved {moved} in {batches} {:.1} s conflicts {left} present {present} expanded {} back {}", clock.elapsed().as_secs_f64(), self.scratch.iter().map(|scratch| scratch.lock().unwrap().expanded).sum::<usize>(), self.scratch.iter().map(|scratch| scratch.lock().unwrap().behind).sum::<usize>());
             if best.as_ref().is_none_or(|(count, ..)| left < *count) {
                 best = Some((left, round, self.nets.iter().map(|net| net.paths.clone()).collect()));
             }

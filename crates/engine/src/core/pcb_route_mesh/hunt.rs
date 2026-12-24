@@ -45,7 +45,6 @@ impl<'a> Hunt<'a> {
             let missing = self.missing(&now);
             let last = missing.is_empty() || puts == PUT_BACKS;
             let tried = attempt(self.request, recipe, self.starts, &couples, warm.take(), last, checkpoints)?;
-            eprintln!("MESH held {:?} at {:?}", checkpoints.held_open(), self.request.job.elapsed());
             self.spent += tried.effort;
             let Tried { open, bad, stray, state: Some((finished, state)), .. } = tried else { break };
             self.all.iter_mut().for_each(|couple| couple.drop_stray(&stray));

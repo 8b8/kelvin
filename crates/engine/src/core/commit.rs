@@ -740,6 +740,23 @@ impl<'a> Commit<'a> {
         Finished { pickers: self.pickers, edited: self.edited, outputs: self.outputs, files: self.files }
     }
 
+    pub(super) fn trial<T, E>(&mut self, run: impl FnOnce(&mut Commit) -> Result<T, E>) -> Result<T, E> {
+        let mut sub = Commit::new(self.design, self.project);
+        sub.edited.clone_from(&self.edited);
+        match run(&mut sub) {
+            Ok(value) => {
+                self.pickers.append(&mut sub.pickers);
+                self.outputs.append(&mut sub.outputs);
+                self.edited = sub.edited;
+                Ok(value)
+            }
+            Err(error) => {
+                sub.revert();
+                Err(error)
+            }
+        }
+    }
+
     pub(super) fn revert(self) {
         put_data_in_previous_state(self.design, None, self.pickers);
     }

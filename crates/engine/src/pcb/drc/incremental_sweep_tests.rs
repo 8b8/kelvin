@@ -323,7 +323,8 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         0 => Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false, every: false },
         1 => Wanted { units: EdaUnits::Mm, report_all_track_errors: true, refill: true, parity: false, every: false },
         2 => Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false, parity: false, every: false },
-        _ => Wanted { units: EdaUnits::Mm, report_all_track_errors: true, refill: false, parity: true, every: false },
+        3 => Wanted { units: EdaUnits::Mm, report_all_track_errors: true, refill: false, parity: true, every: false },
+        _ => Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false, parity: false, every: true },
     };
     let (cap, anchors) = (env_number("KELVIN_SWEEP_CAP", 12) as usize, env_number("KELVIN_SWEEP_ANCHORS", 3) as usize);
     let seconds = env_number("KELVIN_SWEEP_SECONDS", 60);

@@ -670,11 +670,3 @@ fn plated_ends_can_change_side_between_a_ground_strip_and_a_front_barrier() {
         assert_eq!(issues.get(code), None, "{issues:?}");
     }
 }
-
-#[test]
-fn only_pads_footprints_tracks_and_vias_of_a_selection_are_routable() {
-    let line = "(gr_line (start 5 5) (end 8 5) (stroke (width 0.1) (type default)) (layer \"F.SilkS\") (uuid \"eeeeeeee-0000-4000-8000-000000000777\"))";
-    let engine = board("route-safety-selection", &format!("{}{}{line}", pad(1, (10.0, 10.0), "A"), pad(2, (30.0, 10.0), "A")));
-    let ids: Vec<crate::kiid::Kiid> = ["eeeeeeee-0000-4000-8000-000000000101", "eeeeeeee-0000-4000-8000-000000000777"].iter().map(|id| crate::kiid::Kiid::parse(id).unwrap()).collect();
-    assert_eq!(engine.routable_items(&ids), ids[..1]);
-}

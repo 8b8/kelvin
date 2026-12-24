@@ -1,4 +1,30 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct Cells(u64);
+
+impl Hasher for Cells {
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u32(u32::from(byte));
+        }
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(value)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_i32(&mut self, value: i32) {
+        self.write_u32(value.cast_unsigned());
+    }
+
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
+
+type CellMap<V> = HashMap<Pt, V, BuildHasherDefault<Cells>>;
 
 pub(super) type Pt = (i32, i32);
 
@@ -77,14 +103,20 @@ pub(super) struct Extra {
     pub wires: Vec<(usize, Vec<Pt>)>,
 }
 
+fn buckets(rect: Rect) -> impl Iterator<Item = Pt> {
+    let span = |from: i32, to: i32| from.div_euclid(32)..=to.div_euclid(32);
+    span(rect.y0, rect.y1).flat_map(move |y| span(rect.x0, rect.x1).map(move |x| (x, y)))
+}
+
 #[derive(Debug, Clone, Default)]
 pub(super) struct World {
     pub solids: Vec<Rect>,
-    blocked: HashSet<Pt>,
-    pub pins: HashMap<Pt, usize>,
-    wires: HashMap<Pt, Vec<(usize, u8)>>,
+    near: CellMap<Vec<Rect>>,
+    blocked: HashSet<Pt, BuildHasherDefault<Cells>>,
+    pub pins: CellMap<usize>,
+    wires: CellMap<Vec<(usize, u8)>>,
     pub edges: BTreeMap<(Pt, Pt), usize>,
-    reserved: HashMap<Pt, usize>,
+    reserved: CellMap<usize>,
     pub frame: Option<Rect>,
 }
 
@@ -100,6 +132,9 @@ impl World {
             }
         }
         self.solids.push(rect);
+        for bucket in buckets(rect) {
+            self.near.entry(bucket).or_default().push(rect);
+        }
     }
 
     pub(super) fn reserve(&mut self, at: Pt, net: usize) {
@@ -150,7 +185,7 @@ impl World {
         let crowds = self.frame.is_some() && touched.cells().any(|cell| self.wires.get(&cell).is_some_and(|list| list.iter().any(|(held, _)| Some(*held) != net)));
         !crowds
             && self.frame.is_none_or(|frame| frame.holds_all(rect))
-            && !self.solids.iter().any(|held| held.overlaps(rect))
+            && !buckets(rect).any(|bucket| self.near.get(&bucket).is_some_and(|held| held.iter().any(|held| held.overlaps(rect))))
             && rect.cells().all(|cell| !self.has_wire(cell) && !self.pins.contains_key(&cell) && self.reserved.get(&cell).is_none_or(|held| Some(*held) == net))
     }
 

@@ -69,7 +69,6 @@ pub(super) struct Terrain<'a> {
     pub(super) via_cost: u32,
     pub(super) lone: u32,
     pub(super) soft: u32,
-    pub(super) haste: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -138,12 +137,11 @@ pub(super) struct Scratch {
     heap: RadixHeap,
     distance: Distance,
     pub(super) expanded: usize,
-    pub(super) behind: usize,
 }
 
 impl Scratch {
     pub(super) fn new(lattice: &Lattice) -> Scratch {
-        Scratch { front: Cells::over(lattice), back: Cells::over(lattice), heap: RadixHeap::new(), distance: Distance::unset(), expanded: 0, behind: 0 }
+        Scratch { front: Cells::over(lattice), back: Cells::over(lattice), heap: RadixHeap::new(), distance: Distance::unset(), expanded: 0 }
     }
 
     fn cell(&mut self, node: u32) -> &mut Cell {
@@ -161,7 +159,6 @@ impl Scratch {
 
     pub(super) fn find(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>) -> Option<Vec<u32>> {
         let mut distance = std::mem::replace(&mut self.distance, Distance::unset());
-        distance.haste = terrain.haste;
         let found = if errand.pool.is_empty() {
             let mut found = Err(TooLong);
             for (back, most) in LOOK_BACK.into_iter().zip([LONG, usize::MAX]) {
@@ -282,7 +279,6 @@ impl Scratch {
             settled.push((node, cost));
             self.step_back(terrain, errand.window, node, cost, goal);
         }
-        self.behind += settled.len();
         let sealed = settled.len() < most && !errand.sources.iter().any(|&(source, _)| self.back.at(source).from == SETTLED);
         distance.start(errand.window, home(lattice, errand), terrain.via_cost);
         while let Some((cost, node)) = self.heap.pop() {

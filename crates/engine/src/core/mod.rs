@@ -32,6 +32,7 @@ pub use edit_log::{EditNote, EditsAfter};
 mod write_targets;
 mod effects;
 pub use effects::{Effect, FileArg, ReadScope};
+pub use sch_tidy::crowded_texts;
 pub mod drawing_sheet;
 pub mod footprint_edit;
 mod drc_rules;
@@ -46,7 +47,6 @@ mod board_save_as;
 mod embedded_sheets;
 mod sch_embedded;
 mod pcb_from_board;
-mod sch_new;
 mod sch_project;
 mod sch_save_as;
 mod pcb_align;
@@ -876,7 +876,6 @@ impl Engine {
     pub fn modified(&self) -> &BTreeSet<DocId> {
         &self.modified
     }
-
 }
 
 pub fn describe(calls: &[Call]) -> String {

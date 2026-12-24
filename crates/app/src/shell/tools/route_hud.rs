@@ -284,7 +284,7 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
         if longest == 0 {
             return format!("{} traces", meter.nets.len());
         }
-        format!("{} traces, {} to {}", meter.nets.len(), measure::dimension_label("", shortest as f64, units, false), length(longest))
+        format!("{} traces, {}", meter.nets.len(), measure::short_range(shortest as f64, longest as f64, units))
     });
     let pad_exits = if meter.pad_entry { "Straight pad exits" } else { "Free pad exits" };
     Some(Lines { layer: board.layer_name(meter.layer).to_string(), length: length(meter.length), size, impedance, model, pad_exits, total, pair, ribbon })

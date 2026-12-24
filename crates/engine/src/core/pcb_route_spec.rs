@@ -57,6 +57,7 @@ pub(super) struct NetSpec {
     pub(super) skew: Option<Skew>,
     pub(super) uncoupled_max: Option<i64>,
     pub(super) via_count_max: Option<u32>,
+    pub(super) counted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,11 +205,13 @@ fn net_spec(engine: &DrcEngine, expr: &ExprBoard, net: i32, pads: &[ItemId], tra
     use DrcConstraintType::{Length, MaxUncoupled, Skew as SkewConstraint, ViaCount};
     let pcb = expr.board;
     let mut matched = BTreeSet::new();
+    let mut counted = false;
     for &item in pads.iter().chain(tracks).chain(dummies) {
         for ty in [Length, SkewConstraint, ViaCount] {
             let constraint = engine.eval_rules(expr, ty, Some(item), None, item.layer(pcb));
             if !constraint.is_null() {
                 matched.extend(constraint.parent_rule);
+                counted |= ty != Length && constraint.severity(engine) != Severity::Ignore;
             }
         }
     }
@@ -228,7 +231,7 @@ fn net_spec(engine: &DrcEngine, expr: &ExprBoard, net: i32, pads: &[ItemId], tra
     let via_count_max = windows(engine, &matched, ViaCount, paired).filter_map(|(window, _)| u32::try_from(window.max?).ok()).min();
     let length = windows(engine, &matched, Length, paired).map(|(window, _)| window).collect();
     let skew = windows(engine, &matched, SkewConstraint, paired).next().map(|(window, within_pair)| Skew { window, within_pair });
-    NetSpec { net, class, partner, length, skew, uncoupled_max, via_count_max }
+    NetSpec { net, class, partner, length, skew, uncoupled_max, via_count_max, counted }
 }
 
 fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSettings, project: Option<&ProjectFile>, engine: &DrcEngine, nets: &BTreeSet<i32>, first_dummy: usize, job: Option<&Job>) -> BTreeMap<i32, NetSpec> {

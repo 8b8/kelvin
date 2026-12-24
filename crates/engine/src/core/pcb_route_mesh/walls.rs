@@ -16,7 +16,6 @@ use super::super::pcb_route_spec::Spec;
 use super::crew::Crew;
 use super::lattice::{Lattice, SIDE};
 use super::setup::Styles;
-use super::style::Style;
 
 pub(super) const OPEN: u16 = 0;
 pub(super) const SHUT: u16 = u16::MAX;
@@ -82,6 +81,13 @@ enum Course {
     Via((i32, i32)),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ban {
+    Nothing,
+    Some,
+    All,
+}
+
 type Laid = [Vec<u16>; 2];
 
 impl Mason<'_> {
@@ -91,23 +97,34 @@ impl Mason<'_> {
             let vias = std::iter::once(style.via).chain((style.small != style.via).then_some(style.small));
             courses.extend((0..self.lattice.layers.len()).map(Course::Track).chain(vias.map(Course::Via)).map(|course| (index, course)));
         }
-        let mut laid = crew.each(courses.len(), |tool, at| self.course(tool, courses[at].0, courses[at].1)).into_iter();
+        let bans: Vec<Vec<Ban>> = if spec.borrow().has_disallows() {
+            (0..self.styles.all.len()).map(|style| self.bans(&mut spec.borrow_mut(), style)).collect()
+        } else {
+            Vec::new()
+        };
+        let mut laid = crew.each(courses.len(), |tool, at| self.course(tool, courses[at].0, courses[at].1, bans.get(courses[at].0).filter(|bans| !bans.is_empty()).map(Vec::as_slice))).into_iter();
         let mut walls = Vec::new();
-        for (style, nets) in self.styles.all.iter().zip(&self.styles.members) {
+        for (index, style) in self.styles.all.iter().enumerate() {
             let sheets: Vec<Laid> = laid.by_ref().take(self.lattice.layers.len()).collect();
             let [track, neck] = [0, 1].map(|side| sheets.iter().flat_map(|sheet| sheet[side].iter().copied()).collect::<Vec<u16>>());
-            let mut via = laid.next().map(|[via, _]| via).unwrap_or_default();
-            let mut small = (style.small != style.via).then(|| laid.next().map(|[small, _]| small).unwrap_or_default());
-            let (mut track, mut neck) = (track, style.necks().then_some(neck));
-            if spec.borrow().has_disallows() && !self.job.cancelled() {
-                self.disallow(&mut spec.borrow_mut(), style, nets[0], &mut track, neck.as_deref_mut(), &mut via, small.as_deref_mut());
+            let via = laid.next().map(|[via, _]| via).unwrap_or_default();
+            let small = (style.small != style.via).then(|| laid.next().map(|[small, _]| small).unwrap_or_default());
+            let mut built = Walls { track, neck: style.necks().then_some(neck), via, small };
+            if let Some(bans) = bans.get(index).filter(|_| !self.job.cancelled()) {
+                self.disallow(&mut spec.borrow_mut(), index, bans, &mut built);
             }
-            walls.push(Walls { track, neck, via, small });
+            walls.push(built);
         }
         walls
     }
 
-    fn course(&self, tool: &mut RouterTool, style: usize, course: Course) -> Laid {
+    fn course(&self, tool: &mut RouterTool, style: usize, course: Course, bans: Option<&[Ban]>) -> Laid {
+        let tiles = self.lattice.flat / (SIDE * SIDE);
+        let sheet = match course {
+            Course::Track(layer) => layer,
+            Course::Via(_) => self.lattice.layers.len(),
+        };
+        let bans = bans.map(|bans| &bans[sheet * tiles..(sheet + 1) * tiles]);
         let nets = &self.styles.members[style];
         let style = &self.styles.all[style];
         let mut out = [vec![OPEN; self.lattice.flat], Vec::new()];
@@ -120,9 +137,9 @@ impl Mason<'_> {
             }
             Course::Via((diameter, drill)) => (FieldProbe::Via { diameter, drill }, diameter / 2, 0),
         };
-        self.shapes_seen_by(tool, probe, (reach, thinner), nets[0], None, &mut out);
+        self.shapes_seen_by(tool, probe, (reach, thinner), (nets[0], None), bans, &mut out);
         if let Some(&second) = nets.get(1) {
-            self.shapes_seen_by(tool, probe, (reach, thinner), second, Some(nets[0]), &mut out);
+            self.shapes_seen_by(tool, probe, (reach, thinner), (second, Some(nets[0])), bans, &mut out);
         }
         if let Course::Via(size) = course {
             self.ban(tool, size, &mut out[0]);
@@ -130,7 +147,7 @@ impl Mason<'_> {
         out
     }
 
-    fn shapes_seen_by(&self, tool: &mut RouterTool, probe: FieldProbe, (reach, thinner): (i32, i32), net: i32, only: Option<i32>, out: &mut Laid) {
+    fn shapes_seen_by(&self, tool: &mut RouterTool, probe: FieldProbe, (reach, thinner): (i32, i32), (net, only): (i32, Option<i32>), bans: Option<&[Ban]>, out: &mut Laid) {
         let Lattice { pitch, nx, ny, .. } = *self.lattice;
         let half = TILE * pitch / 2;
         let radius = (f64::from(half) * std::f64::consts::SQRT_2).ceil() as i32 + reach + CAP;
@@ -141,6 +158,9 @@ impl Mason<'_> {
                 return;
             }
             for tx in 0..nx / SIDE {
+                if bans.is_some_and(|bans| bans[ty * (nx / SIDE) + tx] == Ban::All) {
+                    continue;
+                }
                 let corner = self.lattice.place((tx * SIDE) as i32, (ty * SIDE) as i32);
                 let centre = V2::new(corner.x + half, corner.y + half);
                 tool.visit_obstacle_items(net_handle(net), None, only.map(net_handle), None, probe, centre, radius, &mut |shape, reach, owner, id| {
@@ -175,34 +195,55 @@ impl Mason<'_> {
         }
     }
 
-    fn disallow(&self, spec: &mut Spec, style: &Style, net: i32, track: &mut [u16], mut neck: Option<&mut [u16]>, via: &mut [u16], small: Option<&mut [u16]>) {
+    fn permits(&self, spec: &mut Spec, style: usize, layer: usize, at: V2) -> bool {
+        let (net, style) = (self.styles.members[style][0], &self.styles.all[style]);
+        match self.lattice.layers.get(layer) {
+            Some(&copper) => spec.permits_track(net, copper, at, style.width[layer]),
+            None => spec.permits_via(net, at, style.via.0, style.via.1),
+        }
+    }
+
+    fn bans(&self, spec: &mut Spec, style: usize) -> Vec<Ban> {
         let lattice = self.lattice;
-        let shut = |cells: &mut [&mut [u16]], base: usize, allows: &mut dyn FnMut(V2) -> bool| {
+        let last = SIDE as i32 - 1;
+        let mut bans = Vec::with_capacity((lattice.layers.len() + 1) * lattice.flat / (SIDE * SIDE));
+        for layer in 0..=lattice.layers.len() {
             for ty in (0..lattice.ny as i32).step_by(SIDE) {
+                if self.job.cancelled() {
+                    return Vec::new();
+                }
                 for tx in (0..lattice.nx as i32).step_by(SIDE) {
-                    let last = SIDE as i32 - 1;
-                    let probes = [(0, 0), (last, 0), (0, last), (last, last), (last / 2, last / 2)].map(|(x, y)| allows(lattice.place(tx + x, ty + y)));
-                    if probes == [true; 5] {
-                        continue;
-                    }
-                    let none = probes == [false; 5];
-                    for y in ty..=ty + last {
-                        for x in tx..=tx + last {
-                            if none || !allows(lattice.place(x, y)) {
-                                for map in cells.iter_mut() {
-                                    map[base + lattice.spot(x, y)] = SHUT;
-                                }
-                            }
-                        }
-                    }
+                    let probes = [(0, 0), (last, 0), (0, last), (last, last), (last / 2, last / 2)].map(|(x, y)| self.permits(spec, style, layer, lattice.place(tx + x, ty + y)));
+                    bans.push(match probes {
+                        [true, true, true, true, true] => Ban::Nothing,
+                        [false, false, false, false, false] => Ban::All,
+                        _ => Ban::Some,
+                    });
                 }
             }
-        };
-        for (index, &layer) in lattice.layers.iter().enumerate() {
-            let mut cells: Vec<&mut [u16]> = std::iter::once(&mut *track).chain(neck.as_deref_mut()).collect();
-            shut(&mut cells, index * lattice.flat, &mut |at| spec.permits_track(net, layer, at, style.width[index]));
         }
-        let mut cells: Vec<&mut [u16]> = std::iter::once(via).chain(small).collect();
-        shut(&mut cells, 0, &mut |at| spec.permits_via(net, at, style.via.0, style.via.1));
+        bans
+    }
+
+    fn disallow(&self, spec: &mut Spec, style: usize, bans: &[Ban], walls: &mut Walls) {
+        let lattice = self.lattice;
+        let tiles = lattice.flat / (SIDE * SIDE);
+        for (index, &ban) in bans.iter().enumerate().filter(|&(_, &ban)| ban != Ban::Nothing) {
+            let (layer, tile) = (index / tiles, index % tiles);
+            let (tx, ty) = ((tile % (lattice.nx / SIDE) * SIDE) as i32, (tile / (lattice.nx / SIDE) * SIDE) as i32);
+            for (x, y) in (0..(SIDE * SIDE) as i32).map(|cell| (tx + cell % SIDE as i32, ty + cell / SIDE as i32)) {
+                if ban == Ban::Some && self.permits(spec, style, layer, lattice.place(x, y)) {
+                    continue;
+                }
+                let spot = lattice.spot(x, y);
+                if layer == lattice.layers.len() {
+                    walls.via[spot] = SHUT;
+                    walls.small.iter_mut().for_each(|small| small[spot] = SHUT);
+                } else {
+                    walls.track[layer * lattice.flat + spot] = SHUT;
+                    walls.neck.iter_mut().for_each(|neck| neck[layer * lattice.flat + spot] = SHUT);
+                }
+            }
+        }
     }
 }

@@ -708,7 +708,11 @@ pub(super) fn collide_simple(
                 return cl;
             }
             let use_epsilon = ctx.as_ref().is_some_and(|c| c.options.use_clearance_epsilon);
-            let resolve = || world.get_clearance(item, hitem, use_epsilon);
+            let rounding = ctx.as_ref().map_or(0, |c| c.options.rounding);
+            let resolve = || match world.get_clearance(item, hitem, use_epsilon) {
+                gap if gap > rounding => gap - rounding,
+                gap => gap,
+            };
             match (via_clearances.take(), item.id, head.key) {
                 (Some(cache), Some(id), ItemKey::Head | ItemKey::HeadHole) if this.key == ItemKey::Stored(id) => {
                     *cache.entry((id, head.key)).or_insert_with(resolve)

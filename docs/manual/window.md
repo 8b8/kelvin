@@ -12,6 +12,12 @@ When you start Kelvin, the start screen lists **Recent projects**, or **Demo pro
 
 Each project opens in its own tab. Click the project name in the title bar to open the project menu, where you can switch between open projects or use **Open Recent**, **Open Project...**, **New Project...**, **Editors**, **Show in Finder** (**Show in File Manager** on Windows and Linux), and **Close Project**. If the project is under version control, the menu also shows **Edit history** and the current git **Branch**.
 
+**Close Project** (`Cmd+W` on macOS) asks to save and then shows the next tab or the start screen. With a dialog or palette open, `Cmd+W` closes only that layer. With no project open it closes the window.
+
+### When a push is refused
+
+If the remote has commits that you do not have, Kelvin offers **Pull first**. It brings them in and keeps yours, and you push again. If the remote only has the old version of commits you rewrote, Kelvin offers **Force push**. It replaces only those old versions, so it cannot delete someone else's commits.
+
 - To open another project in a new tab, run **Open Another Project** (`Ctrl+Alt+T`).
 - To switch to the next or previous project tab, press `Ctrl+Shift+]` or `Ctrl+Shift+[`.
 - To return to the start screen, run **Switch to Project Manager** (`Alt+M`).
@@ -115,6 +121,8 @@ When a newer version exists, an item in the status bar reads **Kelvin 0.2.1 is a
 | Kelvin cannot update this copy, for example because its folder is not writable | **Open release page**, **Remind me later** |
 
 Kelvin installs a release only when its checksums carry a valid signature that the app can verify, and it checks the download against them before it unpacks anything. On Windows and Linux it unpacks the new version into its own folder next to the old one, so the old version stays until the new one has opened. If the new version does not open, the next start uses the previous one. On macOS it keeps the previous app in `~/Library/Application Support/Kelvin/previous` until the next update. Open that app yourself if the new version does not start. Updating a copy of 0.2.0 is not supported, because 0.2.0 has no launcher: the first automatic update starts from 0.2.1.
+
+An AppImage on Linux is a single file that Kelvin does not replace. The update card says that a new version exists and links to the release page. Download the new AppImage and use it in place of the old one.
 
 From a terminal, `kelvin update --check` only looks for a newer release. See [Command line](command-line.md#update-kelvin).
 

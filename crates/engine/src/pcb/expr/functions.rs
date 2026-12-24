@@ -178,7 +178,7 @@ fn is_plated(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     push_number(ctx, result);
 }
 
-fn test_footprint_selector(board: &ExprBoard, footprint: usize, selector: &str) -> bool {
+pub(crate) fn test_footprint_selector(board: &ExprBoard, footprint: usize, selector: &str) -> bool {
     let fp = &board.board.footprints[footprint];
     if selector.is_empty() {
         return false;

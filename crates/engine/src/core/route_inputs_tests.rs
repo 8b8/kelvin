@@ -77,7 +77,7 @@ fn a_layer_with_a_pour_and_no_tracks_is_searched() {
 fn a_pad_that_leaves_no_room_for_the_class_width_gets_a_narrower_track() {
     let items = [outline((96.0, 96.0), (120.0, 112.0)), smd(1, (100.0, 104.0), (0.3, 0.3), "A"), smd(2, (99.05, 104.0), (1.0, 1.0), "B"), smd(3, (108.0, 104.0), (1.5, 1.5), "A")].concat();
     let (mut engine, _) = on_disk("inputs-narrow", &items, "", &project(0.5, 0.25, 0.25));
-    let output = run(&mut engine, json!({}));
+    let output = run(&mut engine, json!({"nets":["A"]}));
     assert_eq!(output["routed"].as_u64(), Some(1), "{output}");
     let narrowed = output["narrowed"].as_array().unwrap();
     let width = narrowed.first().and_then(|entry| entry["width_nm"].as_i64()).unwrap_or(0);
@@ -87,11 +87,11 @@ fn a_pad_that_leaves_no_room_for_the_class_width_gets_a_narrower_track() {
     let first = [smd(3, (100.0, 104.0), (1.5, 1.5), "A"), smd(4, (97.5, 104.0), (1.0, 1.0), "A")].concat();
     let narrow = [smd(1, (108.0, 104.0), (0.3, 0.3), "A"), smd(2, (108.95, 104.0), (1.0, 1.0), "B")].concat();
     let (mut tracked, _) = on_disk("inputs-narrow-tracked", &format!("{}{first}{narrow}", outline((96.0, 96.0), (120.0, 112.0))), "", &project(0.5, 0.25, 0.25));
-    let output = run(&mut tracked, json!({}));
+    let output = run(&mut tracked, json!({"nets":["A"]}));
     assert_eq!(output["routed"].as_u64(), Some(2), "{output}");
 
     let (mut strict, _) = on_disk("inputs-narrow-floor", &items, "", &project(0.5, 0.25, 0.45));
-    let output = run(&mut strict, json!({}));
+    let output = run(&mut strict, json!({"nets":["A"]}));
     assert_eq!(output["routed"].as_u64(), Some(0), "{output}");
     assert!(output["failed"][0]["reason"].as_str().unwrap().contains("no room"), "{output}");
 }
@@ -324,7 +324,7 @@ fn a_plane_drop_can_leave_an_elongated_pad_off_centre() {
         r#"(zone (net "GND") (layer "B.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000411") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.1) (fill yes (island_removal_mode 1) (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 99.8 99.85) (xy 100.4 99.85) (xy 101.15 99.1) (xy 101.4 99.1) (xy 101.4 99.4) (xy 100.65 100.15) (xy 99.8 100.15))))"#.to_string(),
         smd(1,(100.,100.),(1.55,0.6),"GND")].concat();
     let (mut engine, path) = on_disk("offset-drop", &items, "", &project(0.15,0.15,0.1));
-    let report = run(&mut engine, json!({}));
+    let report = run(&mut engine, json!({"nets":["GND"]}));
     assert_eq!(report["routed"], 1, "{report}");
     let pcb = engine.design().pcb();
     let via = pcb.tracks.iter().find_map(|t| match t { BoardTrack::Via(v) => Some(v.pos), _ => None });

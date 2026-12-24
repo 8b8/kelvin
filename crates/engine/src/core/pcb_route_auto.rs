@@ -741,8 +741,10 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let connections = &plan.connections;
     job.begin_phase(Phase::Routing, connections.len());
     let mut checkpoints = Checkpoints::default();
-    eprintln!("T pre {:?}", job.elapsed());
-    if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && std::env::var_os("KELVIN_NO_MESH").is_none() {
+    let by_mesh = plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && !connections.is_empty();
+    #[cfg(test)]
+    let by_mesh = by_mesh && job.stop_at_checkpoint.is_none();
+    if by_mesh {
         let request = super::pcb_route_mesh::Request { plan, base: base_board, inputs, spec: &rules, job };
         let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::pcb_route_mesh::route(&request, &mut checkpoints)));
         match ended {
@@ -750,16 +752,13 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             _ => {}
         }
     }
-    eprintln!("T mesh {:?} held {:?}", job.elapsed(), checkpoints.held_open());
     let mesh_log = checkpoints.clean.clone();
     let mut closed = BTreeSet::new();
     let mut search = one_by_one::Search { plan, base_board, inputs, rules: &rules, job, checkpoints: &mut checkpoints, closed: &mut closed };
     let laid = if mesh_log.is_empty() { search.run(tool, None)? } else { search.after_mesh(&mesh_log) };
-    eprintln!("T lay {:?}", job.elapsed());
     let from_mesh = !mesh_log.is_empty() && laid.log == mesh_log;
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool } = laid;
     let mut fills = checkpoints.fills;
-    eprintln!("T checked {:?}", job.elapsed());
     let mut pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
         match_lengths(plan, base_board, inputs, &rules.borrow(), &mut log, &mut fills, job)
@@ -773,19 +772,15 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         }
         finished => finished?,
     };
-    eprintln!("T power {:?}", job.elapsed());
     let (reshaped, dfm) = if plan.dfm && !from_mesh && !job.cancelled() && !log.is_empty() {
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
-    eprintln!("T dfm {:?}", job.elapsed());
     let completed = !from_mesh && power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
-    eprintln!("T complete {:?}", job.elapsed());
     let stitched = !from_mesh && stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
     let rerouted = !from_mesh && reroute::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
     if power_changed || reshaped || completed || stitched || rerouted {
         tool = None;
     }
-    eprintln!("T rerouted {:?}", job.elapsed());
     let mut read_back = ReadBack::default();
     let mut warnings_found = Vec::new();
     if job.stop() == Stop::Run {
@@ -819,12 +814,10 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             super::pcb_route_verify::high_voltage::check(plan, base_board, &log, inputs, job)?;
         }
     }
-    eprintln!("T settled {:?}", job.elapsed());
     let verified = job.stop();
     if plan.full_check && verified == Stop::Run {
         warnings_found = warnings(plan, base_board, inputs, &log, &mut fills, job);
     }
-    eprintln!("T warnings {:?}", job.elapsed());
     let checked_whole = plan.full_check && job.stop() == Stop::Run;
     if !checked_whole {
         warnings_found.clear();
