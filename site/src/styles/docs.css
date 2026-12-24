@@ -356,7 +356,7 @@
 }
 
 .doc code.long {
-  white-space: normal;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
