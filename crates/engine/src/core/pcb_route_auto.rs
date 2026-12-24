@@ -28,16 +28,15 @@ use super::job::{Job, Phase, Stop};
 mod checkpoint;
 pub(in crate::core) mod draft;
 pub(super) mod dfm;
-mod failures;
+mod one_by_one;
 mod power;
 mod promote;
-mod relay;
 mod retry;
 mod reroute;
 pub(in crate::core) mod rejoin;
 mod stitch;
 pub(super) mod planes;
-pub(super) use checkpoint::Checkpoints;
+pub(super) use checkpoint::{Checked, Checkpoints};
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
 use super::pcb_route_connect::{field_route, FieldStats, STOPPED};
@@ -575,20 +574,6 @@ pub(super) struct Laid {
     cut: BTreeSet<usize>,
     rebuilt: bool,
     tool: Option<RouterTool>,
-    failures: failures::Failures,
-}
-
-const NO_ROOM: &str = "no path: every way to the end is taken by other nets";
-
-impl Laid {
-    fn of(log: Vec<Entry>) -> Laid {
-        Laid { log, failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool: None, failures: Default::default() }
-    }
-
-    fn whole(log: Vec<Entry>, plan: &Plan) -> Result<Laid, Laid> {
-        let joined: BTreeSet<usize> = log.iter().flat_map(|entry| &entry.of).copied().collect();
-        if joined.len() == plan.connections.len() { Ok(Laid::of(log)) } else { Err(Laid::of(log)) }
-    }
 }
 
 pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, checkpoints: &mut Checkpoints, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
@@ -620,9 +605,8 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let mut passes = Vec::new();
     let mut spent: BTreeMap<usize, [u64; 2]> = BTreeMap::new();
     let mut stages: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-    let mut failures = failures::Failures::default();
     if let Some(before) = before {
-        (log, failed, spent, stages, necks, field_stats, failures) = (before.log, before.failed, before.spent, before.stages, before.necks, before.field, before.failures);
+        (log, failed, spent, stages, necks, field_stats) = (before.log, before.failed, before.spent, before.stages, before.necks, before.field);
         main.reset(log.iter().flat_map(|entry| entry.changes.clone()).collect()).map_err(CommandError::Refused)?;
     }
 
@@ -658,16 +642,6 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
             break;
         }
         let limit = limits.get(&index);
-        if let Some((reason, neck)) = failures.still(base_board, index, &connections[index], limit, &main.kept) {
-            stages.entry(index).or_default().push(format!("walkaround: {reason}"));
-            if let Some(neck) = neck {
-                necks.insert(index, neck);
-            }
-            failed.insert(index, reason);
-            job.step();
-            continue;
-        }
-        field_stats.watch();
         let before = pns_counters::get(Counter::CollisionPairs);
         let started = std::time::Instant::now();
         let routed = match limit {
@@ -685,12 +659,8 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
                 }),
         };
         spent.entry(index).or_default()[0] += pns_counters::get(Counter::CollisionPairs) - before;
-        let footprint = field_stats.watched();
         match routed {
-            Ok(changes) => {
-                failures.forget(index);
-                log.push(Entry { of: vec![index], changes, narrowed: field_stats.narrowing.take() });
-            }
+            Ok(changes) => log.push(Entry { of: vec![index], changes, narrowed: field_stats.narrowing.take() }),
             Err(reason) if reason == STOPPED => break,
             Err(reason) => {
                 let neck = field_stats.neck.take();
@@ -698,10 +668,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
                     Some(at) if limit.is_none() => reroute_around(&mut main, base_board, plan, &layers, index, at, &mut log, &mut field_stats).map_err(CommandError::Refused)?,
                     _ => false,
                 };
-                if rerouted {
-                    failures.forget(index);
-                } else {
-                    failures.note(base_board, index, limit, &main.kept, footprint, &reason, neck.as_ref());
+                if !rerouted {
                     stages.entry(index).or_default().push(format!("walkaround: {reason}"));
                     failed.insert(index, reason);
                     if let Some(neck) = neck {
@@ -752,12 +719,11 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let keeps_its_world = *shove && !main.rebuilt;
     let rebuilt = main.rebuilt;
     let tool = keeps_its_world.then_some(main.tool).and_then(|mut tool| tool.idle().then_some(tool));
-    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, cut, tool, failures })
+    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, cut, tool })
 }
 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
-    crate::pcb::zone_fill::set_fill_memo_enabled(true);
     if !plan.second_pass {
         job.clear_checkpoint();
     }
@@ -773,87 +739,25 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     ordered.windows = length_windows(&ordered, &rules.borrow());
     let plan = &ordered;
     let connections = &plan.connections;
-    let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
     job.begin_phase(Phase::Routing, connections.len());
     let mut checkpoints = Checkpoints::default();
-    let mut pass_started = job.elapsed();
     eprintln!("T pre {:?}", job.elapsed());
-    let meshed = if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && std::env::var_os("KELVIN_NO_MESH").is_none() {
-        super::pcb_route_mesh::route(&super::pcb_route_mesh::Request { plan, base: base_board, inputs, spec: &rules, job }, &mut checkpoints)?
-    } else {
-        Vec::new()
-    };
-    eprintln!("T mesh {:?}", job.elapsed());
-    let mesh_log = meshed.clone();
-    let mut laid = match Laid::whole(meshed, plan) {
-        Ok(whole) => whole,
-        Err(part) => {
-            let seeded = Some(part).filter(|part| !part.log.is_empty());
-            lay(plan, base_board, inputs, tool.filter(|_| seeded.is_none()), &limits, seeded, &mut checkpoints, job, &rules)?
+    if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && std::env::var_os("KELVIN_NO_MESH").is_none() {
+        let request = super::pcb_route_mesh::Request { plan, base: base_board, inputs, spec: &rules, job };
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::pcb_route_mesh::route(&request, &mut checkpoints)));
+        match ended {
+            Ok(Err(error)) if checkpoints.held_open().is_none() => return Err(error),
+            _ => {}
         }
-    };
-    eprintln!("T lay {:?}", job.elapsed());
-    if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
+    }
+    eprintln!("T mesh {:?} held {:?}", job.elapsed(), checkpoints.held_open());
+    let mesh_log = checkpoints.clean.clone();
     let mut closed = BTreeSet::new();
-    close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
-    while job.stop() == Stop::Run && laid.log != checkpoints.clean {
-        job.set_phase(Phase::Checking);
-        checkpoints.fills.rejoin_first = plan.full_check && plan.whole;
-        let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
-        checkpoints.fills.rejoin_first = false;
-        if job.stop() != Stop::Run {
-            break;
-        }
-        let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
-        for (at, breach) in &found { eprintln!("T breach {at} {} {:?} {:?}", breach.reason, laid.log[*at].of.iter().map(|&i| &plan.net_names[connections[i].net as usize]).collect::<Vec<_>>(), job.elapsed()); }
-        laid.tool = None;
-        if rejoin::mend(plan, base_board, inputs, &mut laid.log, &found, &mut checkpoints.fills, &rules, job)? {
-            continue;
-        }
-        let defer_cut = plan.retry && !plan.second_pass && plan.repair.is_none() && job.search_time_left().is_some()
-            && !limits.is_empty() && laid.log.len() - first > found.len()
-            && found.iter().all(|(_, breach)| matches!(kind_of(&breach.reason, &Value::Null), FailureKind::PlaneSplit | FailureKind::StarvedThermal));
-        if job.cancelled() || defer_cut {
-            for (_, breach) in &mut found {
-                breach.remedy = Remedy::Refuse;
-            }
-        }
-        if found.iter().any(|(_, breach)| breach.remedy == Remedy::Refuse) {
-            refuse(&mut laid.log, &mut laid.failed, connections, &closed, &found);
-            continue;
-        }
-        let mut limited = BTreeSet::new();
-        let mut progressed = false;
-        for (at, breach) in &found {
-            if limited.insert(*at) {
-                progressed |= limit(&mut limits, &laid.log[*at], breach);
-            }
-        }
-        let last_pass = job.elapsed().saturating_sub(pass_started);
-        if !progressed || job.search_time_left().is_some_and(|left| left < last_pass) {
-            let found: Vec<(usize, Breach)> = found.into_iter().map(|(at, breach)| (at, Breach { remedy: Remedy::Refuse, ..breach })).collect();
-            refuse(&mut laid.log, &mut laid.failed, connections, &closed, &found);
-            continue;
-        }
-        let lowest = lowered(&laid.log, connections, &closed, first);
-        pass_started = job.elapsed();
-        let alone = (lowest == first && relay::fits(plan, &laid, &limited)).then_some(&limited);
-        laid = relay::again(plan, base_board, inputs, &limits, laid, alone, lowest, &mut checkpoints, job, &rules)?;
-        close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, None);
-        laid.tool = None;
-    }
-    let joined = |log: &[Entry]| log.iter().map(|entry| entry.of.len()).sum::<usize>();
-    if !mesh_log.is_empty() && joined(&laid.log) <= joined(&mesh_log) {
-        laid.log = mesh_log.clone();
-        laid.tool = None;
-        let done: BTreeSet<usize> = laid.log.iter().flat_map(|entry| &entry.of).copied().collect();
-        laid.failed.retain(|index, _| !done.contains(index));
-        for index in (0..connections.len()).filter(|index| !done.contains(index)) {
-            laid.failed.entry(index).or_insert_with(|| NO_ROOM.to_string());
-        }
-    }
+    let mut search = one_by_one::Search { plan, base_board, inputs, rules: &rules, job, checkpoints: &mut checkpoints, closed: &mut closed };
+    let laid = if mesh_log.is_empty() { search.run(tool, None)? } else { search.after_mesh(&mesh_log) };
+    eprintln!("T lay {:?}", job.elapsed());
     let from_mesh = !mesh_log.is_empty() && laid.log == mesh_log;
-    let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool, .. } = laid;
+    let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool } = laid;
     let mut fills = checkpoints.fills;
     eprintln!("T checked {:?}", job.elapsed());
     let mut pairs = if plan.pairs && !job.cancelled() {
@@ -862,7 +766,13 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     } else {
         Vec::new()
     };
-    let (power_changed, mut vias_short) = power::finish(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)?;
+    let (power_changed, mut vias_short) = match power::finish(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job) {
+        Err(_) if from_mesh => {
+            log = mesh_log;
+            (false, Vec::new())
+        }
+        finished => finished?,
+    };
     eprintln!("T power {:?}", job.elapsed());
     let (reshaped, dfm) = if plan.dfm && !from_mesh && !job.cancelled() && !log.is_empty() {
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
@@ -1023,24 +933,6 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut routed = Routed { open, repair: plan.repair.as_ref().map(|s|s.region), changes, entries, shoved: plan.shove, output };
     if let Some(scope) = &plan.repair { scope.finish(base_board,&mut routed,job)?; }
     Ok((routed, tool))
-}
-
-fn close_open_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInputs, laid: &mut Laid, closed: &mut BTreeSet<i32>, job: &Job, rules: Option<&RefCell<Spec>>) {
-    if plan.windows.is_empty() || job.cancelled() {
-        return;
-    }
-    job.set_phase(Phase::Tuning);
-    let retry = close_lengths(plan, base_board, inputs, &mut laid.log, &mut laid.failed, closed, job);
-    if let Some(rules) = rules && plan.field && plan.repair.is_none() && !plan.experiment.shove_first {
-        for index in retry.into_iter().take(2) {
-            if job.cancelled() {
-                break;
-            }
-            if retry::reverse(plan, base_board, inputs, laid, index, rules, job) {
-                closed.insert(plan.connections[index].net);
-            }
-        }
-    }
 }
 
 pub(super) fn lands(changes: &[BoardChange], p: &Connection, n: &Connection, leg: &PairLeg) -> bool {

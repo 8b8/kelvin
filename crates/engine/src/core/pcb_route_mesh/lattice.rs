@@ -10,6 +10,7 @@ use super::super::pcb_route_field::TILE;
 pub(super) const SIDE: usize = TILE as usize;
 pub(super) const TILE_NODES: usize = SIDE * SIDE;
 const PHASE_STEP: i32 = 1_000;
+const TIGHT_VOTES: usize = 100;
 const SIDE_BITS: u32 = SIDE.trailing_zeros();
 pub(super) const DX: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
 pub(super) const DY: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -23,15 +24,25 @@ pub(super) struct Lattice {
     pub(super) layers: Vec<PcbLayerId>,
 }
 
-pub(super) fn phase(board: &Board, pitch: i32) -> V2 {
-    let common = |along: fn(V2) -> i32| {
-        let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
-        for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net > 0) {
-            *counts.entry(along(pad.pos).rem_euclid(pitch) / PHASE_STEP * PHASE_STEP).or_default() += 1;
+pub(super) fn phase(board: &Board, pitch: i32, unit: i32) -> V2 {
+    let mut votes: [BTreeMap<i32, usize>; 2] = Default::default();
+    for pads in board.footprints.iter().map(|footprint| &footprint.pads) {
+        let mut spots: Vec<V2> = pads.iter().map(|pad| pad.pos).collect();
+        spots.sort_unstable_by_key(|at| (at.x, at.y));
+        for pad in pads.iter().filter(|pad| pad.net > 0) {
+            let near = spots.partition_point(|at| at.x < pad.pos.x - unit - pitch)..spots.partition_point(|at| at.x <= pad.pos.x + unit + pitch);
+            let tight = |across: fn(V2) -> i32, along: fn(V2) -> i32| spots[near.clone()].iter().any(|&at| {
+                across(at) == across(pad.pos) && at != pad.pos && (along(at) - along(pad.pos)).abs() < unit + pitch
+            });
+            let axes: [(fn(V2) -> i32, fn(V2) -> i32); 2] = [(|at| at.y, |at| at.x), (|at| at.x, |at| at.y)];
+            for (votes, (across, along)) in votes.iter_mut().zip(axes) {
+                let weight = if tight(across, along) { TIGHT_VOTES } else { 1 };
+                *votes.entry(along(pad.pos).rem_euclid(pitch) / PHASE_STEP * PHASE_STEP).or_default() += weight;
+            }
         }
-        counts.into_iter().max_by_key(|&(phase, count)| (count, -phase)).map_or(0, |(phase, _)| phase)
-    };
-    V2::new(common(|at| at.x), common(|at| at.y))
+    }
+    let [x, y] = votes.map(|votes| votes.into_iter().max_by_key(|&(phase, count)| (count, -phase)).map_or(0, |(phase, _)| phase));
+    V2::new(x, y)
 }
 
 impl Lattice {

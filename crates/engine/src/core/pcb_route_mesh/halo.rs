@@ -112,6 +112,13 @@ pub(super) fn halo(lattice: &Lattice, pieces: &[Piece], reach: &Reach) -> Vec<Sp
     raster.merged()
 }
 
+pub(super) fn covers(lattice: &Lattice, spans: &[Span], node: u32) -> bool {
+    let (layer, x, y) = lattice.split(node);
+    let key = (layer as u16, y as u16);
+    let next = spans.partition_point(|span| (span.plane, span.row, span.first) <= (key.0, key.1, x as u16));
+    next.checked_sub(1).is_some_and(|at| (spans[at].plane, spans[at].row) == key && spans[at].last >= x as u16)
+}
+
 pub(super) struct Crowd {
     counts: Vec<u8>,
 }

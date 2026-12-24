@@ -19,13 +19,13 @@ use super::super::pcb_route_verify::{PLACEMENT, SIZES, violations};
 use super::lay::Laid;
 use super::negotiate::Mesh;
 
-const POURED: [DrcCode; 5] = [DrcCode::DanglingTrack, DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge, DrcCode::ConnectionWidth];
+const POURED: [DrcCode; 6] = [DrcCode::IsolatedCopper, DrcCode::DanglingTrack, DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge, DrcCode::ConnectionWidth];
 const ISOLATED: &str = "spokes connected to isolated island";
-const SCAR: u16 = 4_000;
+const SCAR: u16 = 15_000;
 const SCAR_REACH: i32 = 3;
 const SPOKE_SCAR: u16 = 500;
 
-type Issue = (DrcCode, Vec<Kiid>, Option<PcbLayerId>);
+type Issue = (DrcCode, Vec<Kiid>, Option<PcbLayerId>, Option<V2>);
 
 pub(super) struct Scar {
     pub(super) layers: Range<usize>,
@@ -59,7 +59,8 @@ fn layer_of(violation: &Violation) -> Option<PcbLayerId> {
 fn issue(violation: &Violation) -> Issue {
     let mut items = violation.items.clone();
     items.sort_unstable();
-    (violation.code, items, layer_of(violation))
+    let at = matches!(violation.code, DrcCode::ConnectionWidth | DrcCode::IsolatedCopper).then_some(violation.position);
+    (violation.code, items, layer_of(violation), at)
 }
 
 pub(super) struct Judge<'a> {

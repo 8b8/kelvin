@@ -3,15 +3,15 @@ use std::collections::BTreeMap;
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_connected_item::{Item, ItemRef};
+use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::layer::{B_CU, F_CU};
-use crate::pcb::pad::Pad;
 use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::router::pns_kicad_iface::BoardChange;
 
-use super::super::pcb_route_auto::{Connection, Entry, PAD_ERROR};
+use super::super::pcb_route_auto::{Connection, Entry};
 use super::super::pcb_route_limits::CopperIds;
 use super::negotiate::Mesh;
+use super::web::Joints;
 use super::nets::{Net, Path};
 
 fn track(net: &Net, mesh: &Mesh<'_>, layer: usize, start: V2, end: V2, thin: bool) -> BoardTrack {
@@ -29,28 +29,13 @@ fn through(at: V2, net: i32, (diameter, drill): (i32, i32)) -> BoardTrack {
     BoardTrack::Via(via)
 }
 
-fn to_centre(mesh: &Mesh<'_>, board: &Board, net: &Net, node: u32, thin: bool) -> Option<BoardTrack> {
-    let (layer, x, y) = mesh.lattice.split(node);
-    let from = mesh.lattice.place(x, y);
-    let pads = net.terminals.iter().filter(|terminal| terminal.nodes.contains(&node)).filter_map(|terminal| match board.item(terminal.item) {
-        Item::Pad(pad) => Some(pad),
-        _ => None,
-    });
-    let on = mesh.lattice.layers[layer];
-    let inside = |pad: &&Pad| [from, (from + pad.pos) / 2.0, pad.pos].into_iter().all(|at| pad.hit_test_on_layer(at, 0, on, PAD_ERROR));
-    let pad = pads.filter(|pad| pad.pos != from).find(inside)?;
-    Some(track(net, mesh, layer, from, pad.pos, thin))
-}
-
-fn copper(mesh: &Mesh<'_>, board: &Board, net: &Net, path: &Path) -> Vec<BoardTrack> {
+fn copper(mesh: &Mesh<'_>, net: &Net, path: &Path) -> Vec<BoardTrack> {
     let lattice = mesh.lattice;
     let place = |(x, y): (i32, i32)| lattice.place(x, y);
     let mut items: Vec<BoardTrack> = path.runs(lattice).into_iter().map(|run| track(net, mesh, run.layer, place(run.a), place(run.b), run.thin)).collect();
     for stub in path.stubs.iter().map(|&stub| &net.stubs[stub]) {
         items.extend(stub.points.windows(2).map(|ends| track(net, mesh, stub.layer, ends[0], ends[1], stub.thin)));
     }
-    let (first, last) = (0, path.nodes.len() - 1);
-    items.extend([first, last].into_iter().filter_map(|at| to_centre(mesh, board, net, path.nodes[at], path.thin[at])));
     let style = &mesh.styles[net.style];
     items.extend(path.holes(lattice).map(|((x, y), small)| through(lattice.place(x, y), net.code, style.via_at(small))));
     items
@@ -67,7 +52,7 @@ pub(super) fn lay(mesh: &Mesh<'_>, board: &Board) -> Vec<Laid> {
     let mut laid = Vec::new();
     for (index, net) in mesh.nets.iter().enumerate() {
         for (slot, path) in net.paths.iter().enumerate() {
-            let changes = copper(mesh, board, net, path)
+            let changes = copper(mesh, net, path)
                 .into_iter()
                 .map(|mut item| {
                     ids.assign(&mut item);
@@ -103,11 +88,12 @@ fn assigned(mesh: &Mesh<'_>, net: &Net, connections: &[(usize, &Connection)]) ->
         _ => net.terminals.iter().find(|terminal| terminal.item == item).map(|terminal| terminal.group),
     };
     let ends: Vec<Option<(usize, usize)>> = connections.iter().map(|(_, c)| group(c.source).zip(group(c.target))).collect();
-    let whole = net.links(mesh.lattice, None);
+    let joints = Joints::of(net, mesh.lattice);
+    let whole = joints.links(None);
     let joined: Vec<bool> = ends.iter().map(|ends| ends.is_some_and(|(a, b)| whole[a] == whole[b])).collect();
     let wants: Vec<Vec<usize>> = (0..net.paths.len())
         .map(|path| {
-            let links = net.links(mesh.lattice, Some(path));
+            let links = joints.links(Some(path));
             (0..ends.len()).filter(|&at| joined[at] && ends[at].is_some_and(|(a, b)| links[a] != links[b])).collect()
         })
         .collect();

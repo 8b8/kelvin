@@ -18,14 +18,14 @@ use super::pcb_route_field::Bias;
 use super::pcb_route_auto::{Connection, Entry, Layers, PAD_ERROR, Plan};
 use super::pcb_route_verify::{Breach, Remedy};
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub(super) struct Crossing {
     pub(super) width: i32,
     pub(super) side: PcbLayerId,
     pub(super) short: bool,
 }
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Default)]
 pub(super) struct Limit {
     pub(super) banned: Vec<PcbLayerId>,
     pub(super) avoid_pour: Option<i32>,

@@ -70,23 +70,23 @@ impl Surveyor<'_> {
     fn along(&mut self, ray: &Ray<'_>, length: i32, style: &Style, walls: &Walls, stubs: &mut Vec<Stub>) {
         let lattice = self.lattice;
         let net = u16::try_from(ray.pad.net).unwrap_or(SHUT);
-        let open = |along: f64| {
-            let (x, y) = lattice.nearest(ray.at(along));
-            let wall = walls.narrowest()[lattice.node(ray.layer, x, y) as usize];
-            wall == OPEN || wall == net
-        };
+        let free = |node: u32| [OPEN, net].contains(&walls.narrowest()[node as usize]);
         let mut clear = None;
         let mut more = 0;
         let mut was_open = true;
         for step in 0..=length / lattice.pitch {
             let along = f64::from(step * lattice.pitch);
-            let is_open = open(along);
+            let ends = ray.beside(lattice, ray.at(along));
+            let is_open = free(ends[0]);
             more = if !is_open { 0 } else if was_open { more - more.min(1) } else { LONGER };
             if more > 0 {
                 let clear = *clear.get_or_insert_with(|| self.clear(ray, length, style));
                 let found = [false, true].into_iter().filter(|&thin| !thin || style.necks()).find(|&thin| clear[usize::from(thin)] >= along);
                 let Some(thin) = found else { return };
-                stubs.push(ray.stub(lattice, along, thin));
+                stubs.push(ray.stub(lattice, along, thin, ends[0]));
+                if ends[1] != ends[0] && lattice.at(ends[0]) != ray.at(along) && free(ends[1]) {
+                    stubs.push(ray.stub(lattice, along, thin, ends[1]));
+                }
             }
             was_open = is_open;
         }
@@ -121,9 +121,8 @@ impl Ray<'_> {
         V2::new(self.pad.pos.x + (self.toward.0 * along).round() as i32, self.pad.pos.y + (self.toward.1 * along).round() as i32)
     }
 
-    fn stub(&self, lattice: &Lattice, along: f64, thin: bool) -> Stub {
-        let (x, y) = lattice.nearest(self.at(along));
-        let end = lattice.place(x, y);
+    fn stub(&self, lattice: &Lattice, along: f64, thin: bool, node: u32) -> Stub {
+        let end = lattice.at(node);
         let (dx, dy) = (f64::from(end.x - self.pad.pos.x), f64::from(end.y - self.pad.pos.y));
         let ahead = dx * self.toward.0 + dy * self.toward.1;
         let aside = (dx * self.toward.1 - dy * self.toward.0).abs();
@@ -131,7 +130,7 @@ impl Ray<'_> {
         points.dedup();
         let steps = (along / f64::from(lattice.pitch)) as i32;
         let beside = (0..=steps).map(|step| self.beside(lattice, self.at(f64::from(step * lattice.pitch)))).collect();
-        Stub { item: self.item, layer: self.layer, node: lattice.node(self.layer, x, y), points, thin, beside, cost: steps as u32 * STEP }
+        Stub { item: self.item, layer: self.layer, node, points, thin, beside, cost: steps as u32 * STEP + aside as u32 / (lattice.pitch as u32 / STEP) }
     }
 
     fn beside(&self, lattice: &Lattice, at: V2) -> [u32; 2] {
