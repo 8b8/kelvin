@@ -211,7 +211,7 @@ fn slim_reviews(value: &mut Value) {
                 map.entry(key).or_insert(json!(0));
             }
         }
-        Value::Object(map) if map.contains_key("rule") && map.contains_key("severity") && map["items"].is_array() => *value = review_row(value),
+        Value::Object(map) if map.contains_key("rule") && map.contains_key("severity") && map.get("items").is_some_and(Value::is_array) => *value = review_row(value),
         Value::Object(map) => map.values_mut().for_each(slim_reviews),
         Value::Array(items) => items.iter_mut().for_each(slim_reviews),
         _ => {}
