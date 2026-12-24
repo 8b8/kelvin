@@ -12,6 +12,7 @@ use kelvin_engine::core::{Applied, Author, COMMANDS, Call, DocId, Editor, Engine
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use rune::Waker;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::model::{AgentMode, AgentSession, Proposal};
@@ -180,7 +181,7 @@ fn in_memory_only(calls: &[Call]) -> bool {
 
 fn calls_of(tool: &str, args: &Value) -> Result<Option<Vec<Call>>, String> {
     if tool == "apply_batch" {
-        return serde_json::from_value(args["calls"].clone()).map(Some).map_err(|error| format!("argument `calls`: {error}"));
+        return Vec::deserialize(&args["calls"]).map(Some).map_err(|error| format!("argument `calls`: {error}"));
     }
     Ok(COMMANDS.iter().find(|def| tool_name(def.name) == tool).map(|def| vec![Call { command: def.name.to_owned(), args: args.clone() }]))
 }
@@ -530,7 +531,7 @@ impl State {
                 match tool {
                     "open" => Err(out.error(&AxError::new(Fault::Refused, None, "the app holds its own project", "open the other project in the app"))),
                     "edit" if args["preview"].as_bool() != Some(true) => {
-                        let asked = serde_json::from_value::<Vec<Call>>(args["calls"].clone()).map_err(|error| AxError::argument("calls", error.to_string(), "pass [{command, args}]"));
+                        let asked = Vec::<Call>::deserialize(&args["calls"]).map_err(|error| AxError::argument("calls", error.to_string(), "pass [{command, args}]"));
                         match asked.and_then(|asked| engine.ax().resolve(&asked).map(|calls| (asked, calls))) {
                             Ok((asked, calls)) => return self.propose(session, calls, Some(asked), Some(out), reply),
                             Err(error) => Err(out.error(&error)),

@@ -131,11 +131,11 @@ impl PostShaderSsao {
         let mut ao = 0.0;
         let mut gi = [0.0f32; 3];
         const LIMIT: [i32; ROUNDS] = [0x01, 0x03, 0x03];
-        for i in 0..ROUNDS {
-            let pw = rng.rand() & LIMIT[i];
-            let ph = rng.rand() & LIMIT[i];
-            let npw = ((pw + i as i32) as f32 * cdepth) as i32 + (i as i32 + 1);
-            let nph = ((ph + i as i32) as f32 * cdepth) as i32 + (i as i32 + 1);
+        for (i, limit) in (0..).zip(LIMIT) {
+            let pw = rng.rand() & limit;
+            let ph = rng.rand() & limit;
+            let npw = ((pw + i) as f32 * cdepth) as i32 + (i + 1);
+            let nph = ((ph + i) as f32 * cdepth) as i32 + (i + 1);
             let offsets = [(npw, nph), (npw, -nph), (-npw, nph), (-npw, -nph), (pw, nph), (pw, -nph), (npw, ph), (-npw, ph)];
             for (dx, dy) in offsets {
                 let [at_x, at_y] = [shader_pos[0] + dx, shader_pos[1] + dy];

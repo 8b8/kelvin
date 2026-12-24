@@ -497,8 +497,8 @@ fn entry_row(s: &State, compare: &Compare, at: usize, entry: &Entry, rail: bool)
         .then(|| compare.loaded.as_ref().and_then(|loaded| loaded.pages.iter().find(|page| page.sheet == entry.sheet)).map(|page| &page.title))
         .flatten()
         .filter(|_| compare.pages() > 1);
-    let unsaid: Vec<&String> = entry.details.iter().filter(|line| focused && !entry.headline.contains(line.as_str())).collect();
-    let details = (!unsaid.is_empty()).then(|| col().pt(4.0).gap(2.0).children(entry.details.iter().map(|line| text(line).font(ty::LABEL).color(c.ink_muted).wrap())));
+    let unsaid = focused && entry.details.iter().any(|line| !entry.headline.contains(line.as_str()));
+    let details = unsaid.then(|| col().pt(4.0).gap(2.0).children(entry.details.iter().map(|line| text(line).font(ty::LABEL).color(c.ink_muted).wrap())));
     let headline = (focused || !rail).then(|| text(&entry.headline).font(ty::LABEL).color(if focused { c.ink } else { c.ink_muted }));
     row().key(format!("compare-entry-{at}"))
         .px(PAD - space::ROW_PAD)

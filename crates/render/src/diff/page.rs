@@ -101,9 +101,9 @@ impl Page {
         }
         let at = ((y as u32 * self.width + x as u32) * 4) as usize;
         let alpha = alpha.min(1.0);
-        for channel in 0..3 {
-            let under = f32::from(self.rgba[at + channel]) / 255.0;
-            self.rgba[at + channel] = byte(under + (color[channel] - under) * alpha);
+        for (channel, over) in self.rgba[at..at + 3].iter_mut().zip(color) {
+            let under = f32::from(*channel) / 255.0;
+            *channel = byte(under + (over - under) * alpha);
         }
     }
 
@@ -187,8 +187,8 @@ impl Page {
                         continue;
                     }
                     let (from, to) = (a.0 - left as f32, b.0 - left as f32);
-                    for cell in from.floor().max(0.0) as usize..(to.ceil() as usize).min(width) {
-                        coverage[cell] += (to.min(cell as f32 + 1.0) - from.max(cell as f32)).max(0.0) / ROWS as f32;
+                    for (cell, covered) in coverage.iter_mut().enumerate().take(to.ceil() as usize).skip(from.floor().max(0.0) as usize) {
+                        *covered += (to.min(cell as f32 + 1.0) - from.max(cell as f32)).max(0.0) / ROWS as f32;
                     }
                 }
             }

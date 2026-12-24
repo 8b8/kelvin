@@ -13,6 +13,7 @@ use kelvin_engine::ax::Doc;
 use kelvin_engine::core::project::find_project_op;
 use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, find_vcs_command, project_op, vcs_command as run_vcs_command};
 use kelvin_engine::core::job::Job;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::plugin_tools;
@@ -444,7 +445,7 @@ fn redo(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> 
 }
 
 fn calls(args: Value) -> Result<Vec<Call>, String> {
-    serde_json::from_value(args["calls"].clone()).map_err(|error| format!("argument `calls`: {error}"))
+    Vec::deserialize(&args["calls"]).map_err(|error| format!("argument `calls`: {error}"))
 }
 
 fn apply_batch(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {

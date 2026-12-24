@@ -297,12 +297,9 @@ fn run_job<'a>(state: &'a State, mut guard: MutexGuard<'a, Shared>, job: Job) ->
         guard.busy.remove(&job.identifier);
         return guard;
     };
-    let spawned = match python::spawn(&plan.interpreter, &plan.args, &plan.environment, None) {
-        Ok(spawned) => spawned,
-        Err(_) => {
-            guard.finish(&job, &ProcessResult { code: -1, error: python::PROCESS_NOT_CREATED.to_owned(), stopped: false, timed_out: false });
-            return guard;
-        }
+    let Ok(spawned) = python::spawn(&plan.interpreter, &plan.args, &plan.environment, None) else {
+        guard.finish(&job, &ProcessResult { code: -1, error: python::PROCESS_NOT_CREATED.to_owned(), stopped: false, timed_out: false });
+        return guard;
     };
     guard.running_pids.insert(job.identifier.clone(), spawned.id());
     drop(guard);

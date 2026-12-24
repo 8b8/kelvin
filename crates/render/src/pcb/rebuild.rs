@@ -127,14 +127,14 @@ impl Pairing<'_> {
     fn pair_in_place(&mut self, kind: usize, len: usize, new: &dyn Fn(usize) -> Kiid, item: fn(usize) -> ItemId) -> Option<()> {
         let mut map: Vec<Option<usize>> = (0..len).map(Some).collect();
         let mut hits: FxHashSet<Kiid> = FxHashSet::default();
-        for j in 0..len {
+        for (j, kept) in map.iter_mut().enumerate() {
             let uuid = new(j);
             if self.note(uuid) {
                 if !hits.insert(uuid) {
                     return None;
                 }
                 self.plan.again.insert(item(j), item(j));
-                map[j] = None;
+                *kept = None;
             }
         }
         self.plan.remap.tops[kind] = map;

@@ -190,14 +190,13 @@ fn analysis_tabs(s: &State, c: &Colors, compact: bool) -> El {
 
 fn tabs(s: &State, c: &Colors) -> El {
     let Some(simulator) = s.simulator.as_ref() else { return el() };
-    let shown: Vec<Bottom> = [Bottom::Console, Bottom::Netlist, Bottom::Measurements, Bottom::UserSignals, Bottom::Cursors]
+    let shown = [Bottom::Console, Bottom::Netlist, Bottom::Measurements, Bottom::UserSignals, Bottom::Cursors]
         .into_iter()
         .filter(|b| match b {
             Bottom::Cursors => simulator.cursors.iter().any(Option::is_some),
             _ => true,
-        })
-        .collect();
-    strip(TABS_H).px(12.0).gap(4.0).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(shown.into_iter().map(|bottom| {
+        });
+    strip(TABS_H).px(12.0).gap(4.0).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(shown.map(|bottom| {
         let on = simulator.bottom == bottom;
         el().key(format!("sim-bottom-{}", bottom as usize))
             .h(space::FIELD_H)

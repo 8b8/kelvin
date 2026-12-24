@@ -13,6 +13,7 @@ use kelvin_engine::sch::netlist::export_loaded;
 use kelvin_engine::sch::items::LineLayer;
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::sexpr;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::fs_util::{copy_writable, kicad_ref, oracle_dir};
@@ -133,7 +134,7 @@ pub fn build() -> ExitCode {
 fn run_build() -> Result<bool, String> {
     let script: Value = serde_json::from_str(BUILD_SCRIPT).map_err(|error| format!("sch-build.json: {error}"))?;
     let names = |key: &str| -> Vec<String> { script[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() };
-    let calls: Vec<Call> = serde_json::from_value(script["calls"].clone()).map_err(|error| format!("sch-build.json calls: {error}"))?;
+    let calls = Vec::<Call>::deserialize(&script["calls"]).map_err(|error| format!("sch-build.json calls: {error}"))?;
     let dir = oracle_dir("sch-edit").join("build");
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;

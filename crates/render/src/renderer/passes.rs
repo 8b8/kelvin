@@ -244,9 +244,9 @@ impl Renderer {
         }
         if let Some(culls) = self.culls.as_mut().filter(|c| c.counts != counts) {
             for (i, now) in counts.iter().enumerate() {
-                for kind in 0..2 {
-                    if culls.counts[i][kind] != now[kind] {
-                        queue.write_buffer(&culls.start, draw_slot(i, kind) + 16, bytemuck::bytes_of(&now[kind]));
+                for (kind, (held, now)) in culls.counts[i].iter().zip(now).enumerate() {
+                    if held != now {
+                        queue.write_buffer(&culls.start, draw_slot(i, kind) + 16, bytemuck::bytes_of(now));
                     }
                 }
             }

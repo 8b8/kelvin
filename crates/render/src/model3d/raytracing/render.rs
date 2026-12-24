@@ -333,9 +333,9 @@ impl Tracer<'_> {
         let rand_disp = if self.camera.projection_type == ProjectionType::Ortho { [0.0, 0.0] } else { [DISP_FACTOR, DISP_FACTOR] };
         let rays = self.init_rays([block_pos_i_x as f32 + rand_disp[0], block_pos_i_y as f32 + rand_disp[1]], rand_disp, &mut rng);
         let mut bg_color = [[0.0f32; 4]; RAYPACKET_DIM];
-        for y in 0..RAYPACKET_DIM {
-            let pos_y_factor = (block_pos_i_y + y as i32) as f32 / self.window_size[1] as f32;
-            bg_color[y] = v4_add(v4_scale(self.bg_top, pos_y_factor), v4_scale(self.bg_bottom, 1.0 - pos_y_factor));
+        for (y, color) in (0..).zip(&mut bg_color) {
+            let pos_y_factor = (block_pos_i_y + y) as f32 / self.window_size[1] as f32;
+            *color = v4_add(v4_scale(self.bg_top, pos_y_factor), v4_scale(self.bg_bottom, 1.0 - pos_y_factor));
         }
         let post = self.settings.post_processing;
         let (mut hits_x0y0, any_hit) = self.intersect_packet(&rays);

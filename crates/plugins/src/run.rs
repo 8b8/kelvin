@@ -336,10 +336,7 @@ impl Session {
     }
 
     pub fn finish(mut self, engine: &mut Engine) -> Outcome {
-        let result = match self.result.take() {
-            Some(result) => result,
-            None => return self.cancel(engine),
-        };
+        let Some(result) = self.result.take() else { return self.cancel(engine) };
         let result = result.and_then(|text| returned(&text, &self.file));
         let taken_back = result.is_ok() && self.state.outputs.build_failure.is_some();
         let result = result.and_then(|value| {

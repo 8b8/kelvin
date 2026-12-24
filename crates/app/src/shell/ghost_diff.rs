@@ -11,6 +11,7 @@ use kelvin_engine::pcb::item_bbox::{drawing_bbox, footprint_bbox, pad_bbox};
 use kelvin_engine::pcb::layer::F_CU;
 use kelvin_engine::pcb::track::BoardTrack;
 use rune::{El, LineCap, Shape, canvas, el, text};
+use serde::Deserialize;
 
 use super::tools::{board as board_tool, draw_marks, screen};
 use super::plugins::Change;
@@ -349,7 +350,7 @@ fn track_owners(calls: &[Call], ghost: &Ghost) -> Option<Vec<HashSet<Kiid>>> {
         }
     }
     calls.iter().map(|call| {
-        let point = |name: &str| serde_json::from_value::<[i32; 2]>(call.args[name].clone()).ok();
+        let point = |name: &str| <[i32; 2]>::deserialize(&call.args[name]).ok();
         let key = (call.args["layer"].as_str()?, point("start")?, point("end")?);
         Some(HashSet::from([tracks.remove(&key)?]))
     }).collect()

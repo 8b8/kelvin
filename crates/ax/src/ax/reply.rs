@@ -275,7 +275,7 @@ const ACCEPTED: [(&str, &str); 9] = [
 
 pub fn parse<T: DeserializeOwned>(tool: &str, args: Value) -> Result<T, AxError> {
     let args = if args.is_null() { Value::Object(serde_json::Map::new()) } else { args };
-    serde_json::from_value(args.clone()).map_err(|error| {
+    T::deserialize(&args).map_err(|error| {
         let message = error.to_string();
         let culprit = args.as_object().and_then(|given| {
             given.iter().find(|(name, _)| {

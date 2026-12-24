@@ -8,6 +8,7 @@ use kelvin_engine::pcb::length_delay::tuning_profiles::read_tuning_profiles;
 use kelvin_engine::settings::color4d::Color4d;
 use rune::{Color, Cursor, El, TextEdit, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Combobox, ComboboxOption, ComboboxState, IconButton, IconButtonVariant, Kit, Select, SelectAppearance, TextInput, glyphs};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::fields::{INPUT_W, Length, input, unit_input, labelled_at, optional, units_label};
@@ -99,7 +100,7 @@ impl Draft {
     }
 
     pub fn load(value: &Value, units: EdaUnits, schematic: bool) -> Draft {
-        let rows: Vec<NetClassRow> = serde_json::from_value(value["classes"].clone()).expect("the setup query writes net class rows");
+        let rows: Vec<NetClassRow> = Vec::deserialize(&value["classes"]).expect("the setup query writes net class rows");
         let classes = rows
             .iter()
             .enumerate()

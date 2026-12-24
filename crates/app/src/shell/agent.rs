@@ -1,6 +1,7 @@
 use kelvin_engine::core::{Call, Diff, describe};
 use rune::{El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::State;
@@ -43,7 +44,7 @@ pub(super) fn activity(tool: &str, args: &Value) -> String {
         "query" if args["name"].as_str().is_some_and(|name| name.starts_with("schematic.")) => "Reading the schematic",
         "summary" | "query" => "Reading the design",
         "find" => "Finding items in the design",
-        "edit" | "apply_batch" => return serde_json::from_value::<Vec<Call>>(args["calls"].clone()).map_or_else(|_| "Working".to_owned(), |calls| short(describe(&calls))),
+        "edit" | "apply_batch" => return Vec::<Call>::deserialize(&args["calls"]).map_or_else(|_| "Working".to_owned(), |calls| short(describe(&calls))),
         "execute" => "Running a script",
         "save" => "Saving the design",
         "undo" => "Taking the last change back",

@@ -1,5 +1,6 @@
 use kelvin_engine::core::Engine;
 use kelvin_engine::parts::{NamedSpec, PartError, plan_named, write_all};
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::{CreateArgs, confined, paired, refused, relative};
@@ -10,7 +11,7 @@ const OP: &str = "kelvin.lib.create";
 
 pub(super) fn create(engine: &mut Engine, reach: &Reach, written: &mut Outputs, args: &CreateArgs) -> Result<Value, Failure> {
     outputs::project_dir(engine, OP)?;
-    let spec: NamedSpec = serde_json::from_value(args.spec.clone()).map_err(|error| refused(OP, PartError::Spec(error.to_string())))?;
+    let spec = NamedSpec::deserialize(&args.spec).map_err(|error| refused(OP, PartError::Spec(error.to_string())))?;
     if args.replace {
         return Err(refused(OP, PartError::Spec("replace does not apply to a named library; this call never overwrites a symbol or footprint".to_owned())));
     }
