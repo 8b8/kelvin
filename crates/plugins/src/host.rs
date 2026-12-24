@@ -59,6 +59,8 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
+    nothing_open: bool,
+    folder: Option<std::path::PathBuf>,
     pub(crate) simulated: Option<Result<Value, Failure>>,
     pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
@@ -70,6 +72,9 @@ pub(crate) struct HostState {
 
 impl HostState {
     pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink, clock: Arc<Clock>) -> Result<HostState, Failure> {
+        if script.permissions.has(Permission::ProjectWrite) {
+            engine.start_board_project();
+        }
         let draft = engine.begin_draft().map_err(|busy| Failure::new("the design is busy", &script.label, busy.to_string(), "run it again when the other run ends"))?;
         let clean = draft.mark();
         Ok(HostState {
@@ -94,6 +99,8 @@ impl HostState {
             mode,
             by_user: false,
             attached: matches!(script.caller, Caller::Attached(_)),
+            nothing_open: script.nothing_open,
+            folder: script.folder.clone(),
             simulated: None,
             app: script.app.clone(),
             doubtful: false,
@@ -112,7 +119,7 @@ impl HostState {
     }
 
     pub(crate) fn simulates_apart(&self, op: &str) -> bool {
-        self.attached && op == "sim_run"
+        op == "sim_run" && (self.attached || self.permissions.simulates_strictly())
     }
 
     pub(crate) fn for_agent(&self) -> bool {
@@ -255,6 +262,7 @@ fn writes_or_starts(op: &str) -> Option<&'static str> {
     })
 }
 
+#[derive(PartialEq)]
 enum Need {
     AnyRead,
     Of(Permission),
@@ -267,6 +275,7 @@ const WRITES_FILES: Need = Need::Of(Permission::FilesWrite);
 const OPENS_PROGRAMS: Need = Need::Of(Permission::ProgramsOpen);
 
 const NEEDS: &[(&str, &str, &[Need])] = &[
+    ("import", "kelvin.import", &[Need::Of(Permission::ProjectWrite), WRITES_FILES]),
     ("pads", "kelvin.pads", &[READS_BOARD]),
     ("properties", "kelvin.properties", &[Need::AnyRead]),
     ("routing", "kelvin.inspect", &[READS_BOARD]),
@@ -446,13 +455,33 @@ impl Host<'_> {
         let permissions = &self.state.permissions;
         if let Some((_, target, needed)) = NEEDS.iter().find(|(name, ..)| *name == op) {
             for needed in *needed {
+                if op == "sim_run" && *needed == OPENS_PROGRAMS && permissions.simulates_strictly() {
+                    continue;
+                }
                 match needed {
                     Need::AnyRead => permissions.require_any_read(target)?,
                     Need::Of(permission) => permissions.require(*permission, target)?,
                 }
             }
         }
+        let engine_free = matches!(op, "commands" | "help" | "import" | "plugins" | "selection" | "mark" | "release");
+        if self.state.nothing_open && op == "part_create" {
+            let folder = self.state.folder.clone();
+            return parts::create_loose(self.engine, folder.as_deref(), &self.state.reach, &mut self.state.outputs, parse(op, args)?);
+        }
+        if self.state.nothing_open && !engine_free {
+            return Err(Failure::new("no design", op, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}; a library part needs no project: kelvin.lib.create({register: true, library, ...}); another tool's files come in with kelvin.import({file: \"board.brd\", to: \"board.kicad_pro\"})"));
+        }
+        if self.state.outputs.imported.is_some() && !engine_free {
+            return Err(Failure::new("imported", op, "the imported design opens with your next call", "return the import report, then work on the new design"));
+        }
         match op {
+            "import" => {
+                if self.state.attached || self.state.mode == Mode::Preview {
+                    return Err(Failure::new("not allowed", "kelvin.import", "an import writes files at once: it does not run in a preview or in the running app", "run it without preview in a standalone session"));
+                }
+                crate::import::run(self.engine, permissions, self.state.folder.as_deref(), &mut self.state.outputs, parse(op, args)?)
+            }
             "query" => self.query(parse(op, args)?),
             "apply" => self.apply(parse(op, args)?),
             "try_copper" => self.try_candidates(try_copper::Trial::Copper, parse(op, args)?),

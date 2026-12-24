@@ -663,7 +663,11 @@ pub(super) fn miss(manager: &LibraryManager, what: &str, wanted: &str, kind: Lib
 }
 
 pub(super) fn search_names(manager: &LibraryManager, kind: LibraryKind, text: &str) -> Vec<(String, String, String)> {
-    library_search(manager, kind, text, 60, None)
+    search_names_to(manager, kind, text, 60)
+}
+
+pub(super) fn search_names_to(manager: &LibraryManager, kind: LibraryKind, text: &str, most: usize) -> Vec<(String, String, String)> {
+    library_search(manager, kind, text, most, None)
         .hits
         .into_iter()
         .map(|hit| {

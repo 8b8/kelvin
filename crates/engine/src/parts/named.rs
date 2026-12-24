@@ -120,8 +120,8 @@ fn check_file_name(what: &str, name: &str) -> Result<(), PartError> {
     Ok(())
 }
 
-fn library_place(what: &str, given: Option<&str>, library: &str, extension: &str) -> Result<String, PartError> {
-    let Some(given) = given else { return Ok(format!("libs/{library}.{extension}")) };
+fn library_place(what: &str, given: Option<&str>, library: &str, extension: &str, loose: bool) -> Result<String, PartError> {
+    let Some(given) = given else { return Ok(format!("{}{library}.{extension}", if loose { "" } else { "libs/" })) };
     let plain = given.replace('\\', "/");
     let parts: Vec<&str> = plain.split('/').collect();
     let safe = parts.iter().all(|part| !part.is_empty() && !part.starts_with('.') && cleaned(part) == *part);
@@ -197,10 +197,13 @@ fn existing_symbols(file: &Path) -> Result<SymbolLib, PartError> {
     Ok(SymbolLib { version: SEXPR_SYMBOL_LIB_FILE_VERSION, generator_version: GENERATOR_VERSION.to_string(), symbols: Vec::new(), kicad11: None })
 }
 
-pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, PartError> {
+pub fn plan_named(design: &Design, spec: &NamedSpec, loose_in: Option<&Path>) -> Result<PlannedNamed, PartError> {
     let library = spec.library.as_str();
     check_nickname(library)?;
-    let project = PartLibrary::open(&design.dir)?.project_dir;
+    let project = match loose_in {
+        Some(folder) => std::path::absolute(folder).map_err(|error| bad(format!("{}: {error}", folder.display())))?,
+        None => PartLibrary::open(&design.dir)?.project_dir,
+    };
     let name = spec.name.as_str();
     if name.is_empty() || dialog_symbol_name(name) != name {
         return Err(bad(format!("name {name:?} must not be empty or hold spaces or library separators")));
@@ -227,20 +230,26 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
     }
     let symbol = linked_symbol(library, name, reference, &spec.description, &spec.pins, &footprint)?;
 
-    let symbol_place = library_place("symbol_file", spec.symbol_file.as_deref(), library, "kicad_sym")?;
-    let folder_place = library_place("footprint_folder", spec.footprint_folder.as_deref(), library, "pretty")?;
+    let symbol_place = library_place("symbol_file", spec.symbol_file.as_deref(), library, "kicad_sym", loose_in.is_some())?;
+    let folder_place = library_place("footprint_folder", spec.footprint_folder.as_deref(), library, "pretty", loose_in.is_some())?;
     let symbol_file = project.join(&symbol_place);
     let folder = project.join(&folder_place);
     let symbol_uri = format!("${{KIPRJMOD}}/{symbol_place}");
     let folder_uri = format!("${{KIPRJMOD}}/{folder_place}");
-    let (symbol_table, symbol_registered) = table_state(&project, "sym-lib-table", LibraryTableType::Symbol, library, &symbol_uri)?;
-    let (folder_table, folder_registered) = table_state(&project, "fp-lib-table", LibraryTableType::Footprint, library, &folder_uri)?;
-    if symbol_registered != folder_registered {
-        let (names, lacks) = if symbol_registered { ("sym-lib-table", "fp-lib-table") } else { ("fp-lib-table", "sym-lib-table") };
-        return Err(bad(format!("{names} registers the library {library} and {lacks} does not; complete or remove that registration first, or name another library")));
-    }
+    let tables = match loose_in {
+        Some(_) => None,
+        None => {
+            let (symbols, symbol_registered) = table_state(&project, "sym-lib-table", LibraryTableType::Symbol, library, &symbol_uri)?;
+            let (footprints, folder_registered) = table_state(&project, "fp-lib-table", LibraryTableType::Footprint, library, &folder_uri)?;
+            if symbol_registered != folder_registered {
+                let (names, lacks) = if symbol_registered { ("sym-lib-table", "fp-lib-table") } else { ("fp-lib-table", "sym-lib-table") };
+                return Err(bad(format!("{names} registers the library {library} and {lacks} does not; complete or remove that registration first, or name another library")));
+            }
+            Some((symbols, footprints, symbol_registered))
+        }
+    };
     let staged = design.library_manager.staged(library);
-    let registered = symbol_registered || staged.is_some();
+    let registered = tables.as_ref().is_none_or(|(_, _, registered)| *registered) || staged.is_some();
     if !registered {
         for kind in [LibraryKind::Symbol, LibraryKind::Footprint] {
             if design.library_manager.row(kind, library).is_ok() {
@@ -274,7 +283,7 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
         FileWrite { path: symbol_file.clone(), bytes: write_symbol_lib(&symbols).into_bytes() },
     ];
     let rows = (!registered).then(|| staged_rows(&project, library, [(&symbol_uri, &symbol_file), (&folder_uri, &folder)]));
-    if !registered {
+    if let Some((symbol_table, folder_table, _)) = tables.filter(|_| !registered) {
         writes.push(table_write(&project, "sym-lib-table", symbol_table, library, symbol_uri));
         writes.push(table_write(&project, "fp-lib-table", folder_table, library, folder_uri));
     }
@@ -289,7 +298,9 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
         units: symbol.unit_count,
         drawn: super::text::land_line(&footprint),
         verification: verify(Some(&symbol), Some(&footprint)),
-        notes: vec![if registered {
+        notes: vec![if loose_in.is_some() {
+            "no project is in this folder, so no library table names the library; a project that uses it adds it to its tables".to_string()
+        } else if registered {
             format!("added to the library {library}, which the project already registers; nothing else in it changed")
         } else {
             format!("created the library {library} and registered it in sym-lib-table and fp-lib-table")

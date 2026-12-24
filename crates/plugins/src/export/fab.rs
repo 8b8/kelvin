@@ -218,7 +218,6 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     }
     let beside = snapshot.schematic.is_some();
     let mut parity_why = (!beside).then(|| "not checked: no schematic beside the board".to_string());
-    let board_only = !beside && engine.design().schematic.is_none() && !holds_a_schematic(&snapshot.origin);
     if snapshot.unsaved_schematic
         && let Err(error) = input.use_open_schematic(engine)
     {
@@ -264,8 +263,9 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     } else {
         row("drc", "pass", "0 errors, 0 unconnected")
     };
-    let parity_row = if board_only {
-        row("parity", "warn", "not checked: the board folder holds no KiCad schematic")
+    let schematic_named = engine.project.as_ref().is_some_and(|project| project.root_schematics.iter().any(|sheet| sheet.exists())) || engine.design().file(DocId::Board).with_extension("kicad_sch").exists();
+    let parity_row = if !beside && engine.design().schematic.is_none() && !schematic_named {
+        row("parity", "n/a", "not applicable: the design has no schematic")
     } else if !footprint_tests {
         row("parity", "FAIL", parity_why.unwrap_or_else(|| "not checked: schematic netlist could not be loaded".to_string()))
     } else if parity_errors > 0 {
@@ -276,11 +276,6 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
         row("parity", "pass", "0 mismatches")
     };
     Ok((drc_row, parity_row))
-}
-
-fn holds_a_schematic(board: &Path) -> bool {
-    let entries = board.parent().and_then(|folder| std::fs::read_dir(folder).ok());
-    entries.is_none_or(|mut entries| entries.any(|entry| entry.is_ok_and(|entry| entry.path().extension().is_some_and(|extension| extension == "kicad_sch"))))
 }
 
 fn without_libraries(engine: &Engine) -> bool {

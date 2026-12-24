@@ -345,21 +345,22 @@ interface KelvinCheck {
 }
 
 /**
- * ngspice simulation of the open schematic, in-process: no shell and no file.
- * Needs schematic.read and programs.open: SPICE text can run programs, so a session needs level all, as for every sim.* operation.
+ * ngspice simulation of the open schematic or of netlist text: no shell and no file.
+ * Level project runs only text that cannot read files outside the project or run programs; the refusal names the line. Other sim.* operations need level all.
  * A run never changes the design. The reply is bounded: at most 3 KB by default, 12 KB with detail: true, numbers rounded to
  * 6 significant digits, each trace cut to points evenly spaced points, with the first, last, minimum and maximum kept.
  * A run that outlives the call's wait is a job; stopping it returns ok: false with cancelled: true and the points taken so far.
  * Example: return kelvin.sim.run({command: ".tran 1u 5m", signals: ["V(out)"], measure: ["max V(out)"]})
+ * Example without a schematic: return kelvin.sim.run({netlist: "rc\nV1 in 0 AC 1\nR1 in out 1k\nC1 out 0 100n", command: ".ac dec 20 10 1meg", signals: ["V(out)"], measure: ["find vdb(out) at=1k"]})
  */
 interface KelvinSim {
   /**
-   * One analysis such as ".op", ".tran 1u 5m" or ".ac dec 10 1 1meg". Omit command when the schematic has one analysis. Choose one explicitly when it has several. signals are names as the reply lists them (such as "V(/out)"); an unknown signal is named in problems with the nearest names. measure holds simulator measurements such as "MAX V(/out)". tune maps a reference to a value such as {R1: "4.7k"}. fourier holds "SIGNAL=FUNDAMENTAL" entries such as "V(/out)=1k". Keep at least one period in a .tran run. Harmonic 0 is DC. brief omits phase. timeout is seconds (default 30, at most 300); points is per trace (default 64, at most 256); detail raises the reply cap to 12 KB; ngspice names the shared library to load.
+   * netlist is SPICE text whose first line is the title; it replaces the schematic. One analysis such as ".op", ".tran 1u 5m" or ".ac dec 10 1 1meg". Omit command when the schematic has one analysis. Choose one explicitly when it has several. signals are names as the reply lists them (such as "V(/out)"); an unknown signal is named in problems with the nearest names. measure holds simulator measurements such as "MAX V(/out)". tune maps a reference to a value such as {R1: "4.7k"}. fourier holds "SIGNAL=FUNDAMENTAL" entries such as "V(/out)=1k". Keep at least one period in a .tran run. Harmonic 0 is DC. brief omits phase. timeout is seconds (default 30, at most 300); points is per trace (default 64, at most 256); detail raises the reply cap to 12 KB; ngspice names the shared library to load.
    * Defaults: command is the schematic's own simulation directive, timeout 30, points 64, brief false, detail false. With brief:true, traces give extremes and their positions or an AC peak and half-power band. Read problems even on success.
    * A missing signal, measurement or Fourier result or a solver failure sets ok:false. With brief:true the signals list appears only if no signals, measurements or Fourier results were requested.
    * Example: return kelvin.sim.run({command: ".op"})
    */
-  run(options: { command?: string; signals?: string[]; measure?: string[]; tune?: Record<string, string | number>; fourier?: string[]; timeout?: number; points?: number; brief?: boolean; detail?: boolean; ngspice?: string }): { type: string; command: string; ok: boolean; cancelled?: boolean; signals?: string[]; operating_points: { name: string; value: number; unit: string }[]; measurements: { expr: string; value: number | null; unit: string | null; text: string }[]; fourier?: {signal:string; unit:string; fundamental_hz:number; thd_percent:number|null; magnitude:(number|null)[]; phase_deg?:(number|null)[]}[]; integrated_noise?: {name:string; value:number|null; unit:string}[]; traces: ({signal:string; unit:string} & ({min:number|null; max:number|null; final:number|null; points:[number,number][]} | {x_unit:string; sweeps?:number; min?:number|null; min_at?:number|null; max?:number|null; max_at?:number|null; final?:number|null; final_at?:number|null; peak?:number|null; peak_at?:number|null; width?:number|null; half_power_rising?:number[]; half_power_falling?:number[]; crossings_omitted?:number; note?:string}))[]; problems: string[] };
+  run(options: { netlist?: string; command?: string; signals?: string[]; measure?: string[]; tune?: Record<string, string | number>; fourier?: string[]; timeout?: number; points?: number; brief?: boolean; detail?: boolean; ngspice?: string }): { type: string; command: string; ok: boolean; cancelled?: boolean; signals?: string[]; operating_points: { name: string; value: number; unit: string }[]; measurements: { expr: string; value: number | null; unit: string | null; text: string }[]; fourier?: {signal:string; unit:string; fundamental_hz:number; thd_percent:number|null; magnitude:(number|null)[]; phase_deg?:(number|null)[]}[]; integrated_noise?: {name:string; value:number|null; unit:string}[]; traces: ({signal:string; unit:string} & ({min:number|null; max:number|null; final:number|null; points:[number,number][]} | {x_unit:string; sweeps?:number; min?:number|null; min_at?:number|null; max?:number|null; max_at?:number|null; final?:number|null; final_at?:number|null; peak?:number|null; peak_at?:number|null; width?:number|null; half_power_rising?:number[]; half_power_falling?:number[]; crossings_omitted?:number; note?:string}))[]; problems: string[] };
 }
 
 declare namespace kelvin {
@@ -777,6 +778,14 @@ declare namespace kelvin {
    * Example: return kelvin.commands()
    */
   function commands(): { commands: number; queries: number; groups: string; hint: string };
+  /**
+   * Imports another tool's design (Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, legacy KiCad) into a new KiCad project and opens it. No design needs to be open. file is the schematic or the board; the other one is found beside it. to is the new .kicad_pro, default the file's name. sch_id picks one schematic of an EasyEDA Pro project. Source layers with no KiCad layer go to user layers, and notes says which and what could not be carried over. Existing files are kept unless overwrite is true. The new design is open from the next call.
+   * At level project the files must be inside the project folder; gEDA, LTspice and Altium schematics need level all.
+   * Example: return kelvin.import({file: "sensor.brd", to: "sensor-rev-e.kicad_pro"})
+   */
+  function importDesign(options: { file: string; to?: string; sch_id?: string; overwrite?: boolean }): { project: string; files: string[]; notes: string[]; design: any; next: string };
+  export { importDesign as import };
+
   /**
    * The calls for a need in your own words, best first; the first three carry their arguments in use.
    * Example: return kelvin.commands("keep copper out of an area")

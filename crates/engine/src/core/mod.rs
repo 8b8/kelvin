@@ -288,6 +288,8 @@ mod save;
 pub use save::{Editor, LaterWrites, TextKind};
 pub mod pcb_transform;
 pub mod project;
+mod import_any;
+pub use import_any::{import_any, import_stays_inside};
 mod project_import;
 mod project_import_board;
 mod project_import_geda;

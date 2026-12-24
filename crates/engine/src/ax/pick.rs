@@ -1,6 +1,6 @@
 use crate::library::{LibraryKind, LibraryManager};
 
-use super::library::{Pick, alternatives, exists, find_footprint, footprint_exists, metric_of, miss, search_names, smd_name};
+use super::library::{Pick, alternatives, exists, find_footprint, footprint_exists, metric_of, miss, search_names, search_names_to, smd_name};
 use super::{AxError, Fault};
 
 const PACKAGES: [&str; 26] = [
@@ -218,7 +218,9 @@ fn by_name(manager: &LibraryManager, need: &Need) -> Option<(String, String)> {
 const STOCKED: [&str; 10] = ["AP2112K", "AMS1117", "MCP1700", "LM7805", "L7805", "LM358", "TP4056", "MCP73831", "2N7002", "MMBT3904"];
 
 fn by_description(manager: &LibraryManager, need: &Need) -> Option<(String, String)> {
-    let telling: Vec<&str> = need.lower.iter().map(String::as_str).filter(|word| !NOISE.contains(word) && !package_word(word)).collect();
+    let mut telling: Vec<&str> = need.lower.iter().map(|word| if word == "ldo" { "regulator" } else { word.as_str() }).filter(|word| !NOISE.contains(word) && !package_word(word)).collect();
+    telling.sort_unstable();
+    telling.dedup();
     if telling.len() < 2 {
         return None;
     }
@@ -226,7 +228,7 @@ fn by_description(manager: &LibraryManager, need: &Need) -> Option<(String, Stri
     let stocked = |name: &str| STOCKED.iter().position(|part| name.starts_with(part));
     let folded = |text: &str| text.to_lowercase().replace(['-', '_'], "");
     let fits = |footprint: &str| package.is_none_or(|package| folded(footprint).split(':').next_back().is_some_and(|name| name == folded(package) || name.starts_with(&folded(package)) && !name[folded(package).len()..].starts_with(|c: char| c.is_ascii_digit())));
-    search_names(manager, LibraryKind::Symbol, &telling.join(" "))
+    search_names_to(manager, LibraryKind::Symbol, &telling.join(" "), 400)
         .into_iter()
         .filter(|(_, name, footprint)| (package.is_some() || stocked(name).is_some()) && !footprint.is_empty() && fits(footprint) && footprint_exists(manager, footprint))
         .min_by_key(|(_, name, _)| (stocked(name).unwrap_or(STOCKED.len()), name.len()))

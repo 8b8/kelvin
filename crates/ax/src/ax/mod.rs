@@ -162,6 +162,10 @@ fn design_choices(path: &Path) -> std::io::Result<Vec<std::path::PathBuf>> {
     Ok(Vec::new())
 }
 
+pub fn designs_in(folder: &Path) -> usize {
+    design_choices(folder).map_or(0, |files| files.len())
+}
+
 pub fn design_file(path: &Path) -> Option<std::path::PathBuf> {
     if !path.is_dir() {
         if path.extension().is_none() && path.file_name().is_some()
@@ -183,7 +187,15 @@ fn with_path<T>(mut args: Value, syntax: Syntax, run: impl FnOnce(OpenArgs, Out)
 }
 
 fn read_design(path: &Path, asked: &str) -> Result<Engine, AxError> {
-    Engine::open(path).map_err(|error| AxError::new(Fault::Refused, Some(asked), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file"))
+    Engine::open(path).map_err(|error| AxError::new(Fault::Refused, Some(asked), error.to_string(), open_hint(path)))
+}
+
+fn open_hint(path: &Path) -> String {
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    if path.extension().is_some_and(|extension| extension.to_string_lossy().starts_with("kicad_")) {
+        return "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file".to_owned();
+    }
+    format!("another tool's design is imported first: do {{code: \"return kelvin.import({{file: '{name}', to: '{}.kicad_pro'}})\"}}", path.file_stem().unwrap_or_default().to_string_lossy())
 }
 
 fn first_summary(engine: Engine, out: Out, complete: impl FnOnce(&Engine, &mut facade::Summary)) -> (Engine, Reply) {
@@ -201,7 +213,7 @@ pub fn open(args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
             let choices = design_choices(Path::new(&args.path)).map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass a readable design file"))?;
             match choices.as_slice() {
                 [file] => args.path = file.to_string_lossy().into_owned(),
-                [] => return Err(AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, or create a new project")),
+                [] => return Err(AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, create a new project, or bring in another tool's files with do {code: \"return kelvin.import({file: 'x.brd'})\"}")),
                 _ => {
                     let names = choices.iter().take(8).filter_map(|file| file.file_name()).map(|name| name.to_string_lossy()).collect::<Vec<_>>().join(", ");
                     return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} designs in this folder: {names}", choices.len()), "pass the intended file as path"));
@@ -533,7 +545,7 @@ fn signature(doc: &Doc) -> String {
 
 fn access_hint(doc: &Doc) -> &'static str {
     if doc.name == "kelvin.sim.run" {
-        return "Requires level all. Shell alternative for trusted input: kelvin sch sim --command '.tran 1u 5m' --signal 'V(/out)' --brief FILE.kicad_sch. ";
+        return "Level project runs plain parts, .model and .subckt; files outside the project and commands need level all. ";
     }
     if matches!(doc.via, "plan" | "edit" | "query")
         && kelvin_plugins::operation(&doc.name).is_some_and(|op| kelvin_plugins::level_for(&op, &Value::Null) == kelvin_plugins::Level::All)
@@ -598,7 +610,7 @@ fn best_of(need: &Need, short: bool) -> String {
     }
     let Some(best) = need.hits.first() else { return format!("{text}: no match") };
     if best.name == "kelvin.sim.run" && text.to_lowercase().split_whitespace().any(|word| word == "netlist" || word.ends_with(".cir")) {
-        return format!("{text}: run kelvin sim netlist FILE --signal 'V(out)' in the shell. kelvin.sim.run uses the open schematic and takes no netlist file.");
+        return format!("{text}: kelvin.sim.run({{netlist: 'title\\nV1 in 0 AC 1\\n...', command: '.ac dec 20 10 1meg', signals: ['V(out)']}}) [query]; netlist is the SPICE text, not a file name");
     }
     let read_as = need.read_as.as_ref().map(|meant| format!(" (read {meant})")).unwrap_or_default();
     if !need.choices.is_empty() {

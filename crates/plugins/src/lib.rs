@@ -14,6 +14,7 @@ mod insight;
 mod guest;
 mod heap;
 mod host;
+mod import;
 pub mod intent;
 mod invoke;
 mod logs;
