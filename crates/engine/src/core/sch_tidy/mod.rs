@@ -1,5 +1,6 @@
 mod beside;
 mod declutter;
+mod fit;
 mod guard;
 mod layout;
 mod nets;
@@ -21,6 +22,7 @@ use crate::sch::label::Label;
 use crate::sch::screen::SchItem;
 
 use self::declutter::declutter;
+use self::fit::{fit_page, is_new_sheet};
 use self::layout::Drawing;
 use self::nets::Sheetwork;
 use self::world::{Pt, Rect};
@@ -129,7 +131,11 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let added: BTreeSet<Kiid> = args.opt_ids("added").into_iter().flatten().copied().collect();
     let alone = BTreeSet::new();
     let alone_refs = BTreeSet::new();
+    let new_sheet = is_new_sheet(commit.design(), doc, &added);
     let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, if grow { &added } else { &alone }, grow), |commit| draw(commit, doc, Some(&alone_refs), &added, false).map(drop))?;
+    if new_sheet {
+        fit_page(commit, doc)?;
+    }
     commit.output(report);
     Ok(())
 }

@@ -1156,8 +1156,7 @@
       return low;
     };
     const pages = new Map();
-    const drawnIds = () => new Set(["label", "symbol"].flatMap((kind) => (kind === "label" ? [{}] : [{ ref: "*" }, { ref: "#*" }])
-      .flatMap((filter) => [...k.find({ kind, ...filter, fields: ["id"], limit: 1000000 })].map((row) => row.id))));
+    const drawnIds = () => new Set(["label", "symbol", "power", "sheet"].flatMap((kind) => [...k.find({ kind, fields: ["id"], limit: 1000000 })].map((row) => row.id)));
     const layout = (fresh, { sheet, document }) => {
       const units = fresh.flatMap((part) => Array.from({ length: Math.max(1, part.card.units || 1) }, (_, index) => ({ part, unit: index + 1 })));
       const commandAt = ({ part, unit }, at) => {
