@@ -308,7 +308,7 @@ fn connection(net: i32, length: i64) -> Connection {
 
 fn spec_of(net: i32, partner: Option<i32>, rule: Option<&str>) -> (i32, NetSpec) {
     let length = rule.into_iter().map(|rule| Window { min: Some(1), max: Some(2), rule: rule.to_string() }).collect();
-    (net, NetSpec { net, class: String::new(), partner, length, skew: None, uncoupled_max: None, via_count_max: None })
+    (net, NetSpec { net, class: String::new(), partner, length, skew: None, uncoupled_max: None, via_count_max: None, counted: false })
 }
 
 #[test]

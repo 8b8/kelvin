@@ -57,6 +57,10 @@ pub trait Resolver<F: EnvFamily>: Send + Sync {
     fn reads_only_item_classes(&self) -> bool {
         false
     }
+
+    fn reads_only_places(&self) -> bool {
+        false
+    }
 }
 
 pub struct NullResolver;

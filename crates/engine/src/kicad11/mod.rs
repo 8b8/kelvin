@@ -67,6 +67,10 @@ impl Origin {
         &self.unseen
     }
 
+    pub(crate) fn net_chains(&self) -> Vec<Vec<String>> {
+        view::tree(&self.renamed).map(|root| view::net_chains(&root)).unwrap_or_default()
+    }
+
     pub(crate) fn save(&self, written: String, mode: FormatMode) -> String {
         if written == self.base {
             return self.original.clone();

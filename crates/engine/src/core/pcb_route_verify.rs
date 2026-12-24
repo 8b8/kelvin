@@ -17,17 +17,13 @@ use crate::pcb::pad::PadAttrib;
 use crate::router::pns_kicad_iface::BoardChange;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::drc::cache::RunCaches;
-use crate::pcb::drc::code::DrcCode;
-use crate::pcb::drc::dp_suffix::match_dp_suffix;
-use crate::pcb::drc::job::DrcBoard;
-use crate::pcb::drc::matched_length::matched_rules;
-use crate::pcb::drc::provider::{for_each_geometry_item, RunOptions};
-use crate::pcb::drc::report::{MarkerLayer, MeasuredBound, Violation};
-use crate::pcb::drc::run::run_tests;
+use crate::pcb::drc::{cache::RunCaches, code::DrcCode, job::DrcBoard, run::run_tests};
+use crate::pcb::drc::{dp_suffix::match_dp_suffix, matched_length::matched_rules};
+use crate::pcb::drc::{provider::{for_each_geometry_item, RunOptions}, report::{MarkerLayer, MeasuredBound, Violation}};
 use crate::pcb::item::{PCB_ARC_T, PCB_PAD_T, PCB_TRACE_T, PCB_VIA_T};
 use crate::pcb::item_bbox::track_bbox;
-use crate::pcb::layer::Lset;
+use crate::geom::V2;
+use crate::pcb::layer::{Lset, PcbLayerId};
 use crate::pcb::shared::Shared;
 use crate::pcb::text_vars;
 use crate::pcb::track::BoardTrack;
@@ -65,8 +61,10 @@ pub(super) enum Remedy {
     AroundPour(i32),
     ChangeSide,
     NoVias,
+    KeepOff(PcbLayerId, V2, i32),
     Refuse,
     Discarded,
+    Rejoin,
 }
 
 pub(super) struct Breach {
@@ -370,6 +368,10 @@ struct FilledNet {
 
 #[derive(Default)]
 pub(super) struct BaseFills {
+    pub(super) severed: Option<(Board, Vec<i32>)>,
+    pub(super) starved: Option<(Board, Vec<(V2, PcbLayerId, i32)>)>,
+    pub(super) rejoin_first: bool,
+    pub(super) mended: [Option<usize>; 2],
     fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
     pub(super) timing: VerifyTiming,
     violations: Option<Vec<Violation>>,
@@ -496,6 +498,19 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
     Some(Pours { cut, filled, zones })
 }
 
+const SPOKE_ROOM: i32 = 300_000;
+const ISOLATED: &str = "spokes connected to isolated island";
+
+fn keep_off(board: &Board, violation: &Violation) -> Option<Remedy> {
+    let MarkerLayer::Board(layer) = violation.layer else { return None };
+    if violation.code != DrcCode::StarvedThermal {
+        return None;
+    }
+    let pad = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| violation.items.contains(&pad.uuid))?;
+    let gap = board.zones.iter().filter(|zone| zone.net == pad.net).map(|zone| zone.thermal_gap).max()?;
+    Some(Remedy::KeepOff(layer, pad.pos, pad.bounding_radius(board.design.max_error) + gap + SPOKE_ROOM))
+}
+
 type FillIssue = (Identity, Option<crate::pcb::layer::PcbLayerId>);
 
 fn fill_issue(violation: &Violation) -> FillIssue {
@@ -564,6 +579,7 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
         fills.timing.violations_s += start.elapsed().as_secs_f64();
         return Some(Vec::new());
     }
+    let kept = (fills.rejoin_first && fills.mended[1] != Some(log.len()) && found.iter().any(|v| v.code == DrcCode::StarvedThermal)).then(|| filled.clone());
     if found.iter().any(|v| MEASURED.contains(&v.code) || PAIRED.contains(&v.code)) {
         let between: Vec<_> = MEASURED.iter().chain(&PAIRED).copied().collect();
         let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base.clone(), Some(&between), &[], job));
@@ -589,6 +605,15 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
     if !locate && !found.is_empty() {
         return None;
     }
+    let isolated: Vec<(V2, PcbLayerId, i32)> = found.iter().filter(|v| v.code == DrcCode::StarvedThermal && v.message.contains(ISOLATED)).filter_map(|v| {
+        let MarkerLayer::Board(layer) = v.layer else { return None };
+        let zone = base.zones.iter().find(|zone| v.items.contains(&zone.uuid))?;
+        Some((v.position, layer, zone.net))
+    }).collect();
+    if let Some(kept) = kept.filter(|_| !isolated.is_empty()) {
+        fills.starved = Some((kept, isolated));
+        return Some(vec![(log.len() - 1, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Rejoin })]);
+    }
     let mut prefixes = BTreeMap::<usize, BTreeSet<FillIssue>>::new();
     let mut refused = Vec::new();
     for violation in found {
@@ -596,7 +621,7 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
             break;
         }
         if let Some(at) = log.iter().rposition(|entry| names(entry, &violation.items)) {
-            let remedy = if violation.code == DrcCode::SoldermaskBridge { Remedy::Elsewhere } else { Remedy::Refuse };
+            let remedy = if violation.code == DrcCode::SoldermaskBridge { Remedy::Elsewhere } else { keep_off(base, &violation).unwrap_or(Remedy::Refuse) };
             refused.push((at, Breach::of(violation, remedy)));
         } else {
             let issue = fill_issue(&violation);
@@ -608,7 +633,8 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
             let seconds = start.elapsed().as_secs_f64();
             fills.timing.fill_issue_bisection_s += seconds;
             fills.timing.bisection_s += seconds;
-            refused.push((first - 1, Breach::of(violation, Remedy::Refuse)));
+            let remedy = keep_off(base, &violation).unwrap_or(Remedy::Refuse);
+            refused.push((first - 1, Breach::of(violation, remedy)));
         }
     }
     Some(refused)
@@ -646,6 +672,8 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     if new.is_empty() {
         return Some(Vec::new());
     }
+    fills.severed = None;
+    fills.starved = None;
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let of_new = |violation: &Violation| violation.items.iter().any(|id| new.contains(id));
     let attributed = |found: Vec<Violation>| -> Vec<(usize, Breach)> {
@@ -692,6 +720,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
         }
         return found;
     }
+    fills.severed = Some((poured.filled.clone(), poured.cut.iter().map(|&(net, _)| net).collect()));
     fills.timing.island_cuts += poured.cut.len();
     if plan.timing {
         for &(net, _) in &poured.cut {
@@ -700,6 +729,9 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     }
     if !locate {
         return None;
+    }
+    if fills.rejoin_first && fills.mended[0] != Some(log.len()) {
+        return Some(vec![(log.len() - 1, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Rejoin })]);
     }
     let common = log.iter().zip(&fills.cut_log).take_while(|(a, b)| a == b).count();
     fills.prefix_cuts.retain(|len, _| *len <= common);

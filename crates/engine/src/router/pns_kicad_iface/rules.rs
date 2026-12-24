@@ -25,6 +25,7 @@ use crate::pcb::net_settings::NetSettings;
 use crate::pcb::track::{BoardTrack, Track, Via, ViaType};
 use crate::project::project_file::ProjectFile;
 use crate::kiid::Kiid;
+use super::places::{NetMarks, Places};
 use crate::router::pns_counters::{self, Counter};
 use super::BoardChange;
 
@@ -79,6 +80,7 @@ pub struct BoardRules {
     engine: DrcEngine,
     zone_names: Option<HashMap<String, Vec<ItemId>>>,
     pub(in crate::router) class_only_clearances: bool,
+    pub(super) places: Option<Places>,
     pub(in crate::router) clearance_ceiling: Option<i32>,
     first_dummy: usize,
     has_connectivity: bool,
@@ -160,10 +162,9 @@ impl BoardRules {
             Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
             None => DrcEngine::with_rules_text(&expr, None, ""),
         };
-        let class_only_clearances = GAP_CONSTRAINTS
-            .into_iter()
-            .flat_map(|kind| engine.constraints(kind))
-            .all(|constraint| engine.condition(constraint).is_none_or(DrcRuleCondition::reads_only_item_classes));
+        let conditions = GAP_CONSTRAINTS.into_iter().flat_map(|kind| engine.constraints(kind)).filter_map(|constraint| engine.condition(constraint));
+        let class_only_clearances = conditions.clone().all(DrcRuleCondition::reads_only_item_classes);
+        let places = (!class_only_clearances && conditions.clone().all(Places::cover)).then(|| Places::of(&expr, conditions));
         let clearance_ceiling = (!class_only_clearances).then(|| widest_clearance(&board, &design, &engine));
         drop(engine_span);
         let zone_names = engine.has_geometry_dependent_rules.then(|| {
@@ -176,7 +177,7 @@ impl BoardRules {
         });
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { answers: RefCell::default(), board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, clearance_ceiling, first_dummy, has_connectivity }
+        BoardRules { answers: RefCell::default(), board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, places, clearance_ceiling, first_dummy, has_connectivity }
     }
 
     pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {
@@ -348,6 +349,20 @@ impl BoardRules {
             }
         };
         ItemId::Track(slot as u32)
+    }
+
+    pub(super) fn place_of(&self, item: DummyUpdate) -> Vec<u32> {
+        let item = self.resolve(RuleItem::Dummy(item));
+        self.places.as_ref().map_or_else(Vec::new, |places| self.with(|expr| places.around(expr, item)))
+    }
+
+    pub(super) fn plain_item(&self, item: ItemId) -> Option<Vec<u32>> {
+        let places = self.places.as_ref()?;
+        self.with(|expr| if matches!(item, ItemId::Track(_)) { places.plain_track(expr, item) } else { places.plain_pad(expr, item) })
+    }
+
+    pub(super) fn net_marks(&self, net: i32) -> Option<NetMarks> {
+        self.places.as_ref().map(|places| self.with(|expr| places.net_marks(expr, net)))
     }
 
     pub fn eval_tool(&self, ty: DrcConstraintType, a: ToolItem, b: Option<ToolItem>, layer: PcbLayerId) -> Constraint {

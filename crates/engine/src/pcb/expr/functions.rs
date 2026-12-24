@@ -178,7 +178,7 @@ fn is_plated(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     push_number(ctx, result);
 }
 
-fn test_footprint_selector(board: &ExprBoard, footprint: usize, selector: &str) -> bool {
+pub(crate) fn test_footprint_selector(board: &ExprBoard, footprint: usize, selector: &str) -> bool {
     let fp = &board.board.footprints[footprint];
     if selector.is_empty() {
         return false;
@@ -193,7 +193,7 @@ fn test_footprint_selector(board: &ExprBoard, footprint: usize, selector: &str) 
     }
 }
 
-fn collides_with_courtyard(board: &ExprBoard, item: ItemId, thin: Option<&Shape>, layer: PcbLayerId, footprint: usize, side: PcbLayerId) -> bool {
+pub(crate) fn collides_with_courtyard(board: &ExprBoard, item: ItemId, thin: Option<&Shape>, layer: PcbLayerId, footprint: usize, side: PcbLayerId) -> bool {
     let courtyard = board.courtyard(footprint, side);
     if courtyard.outline_count() == 0 {
         return false;

@@ -22,10 +22,22 @@ use super::{LayerChoices, PcbContext, PcbExpr};
 pub struct PcbUcode {
     has_geometry_dependent_functions: bool,
     reads_beyond_item_classes: bool,
+    reads_beyond_places: bool,
 }
 
 const ITEM_CLASS_FIELDS: [&str; 5] = ["netclass", "netname", "type", "layer", "net"];
 const ITEM_CLASS_FUNCTIONS: [&str; 4] = ["indiffpair", "iscoupleddiffpair", "hasnetclass", "hasexactnetclass"];
+const PLACE_FUNCTIONS: [&str; 9] = [
+    "insidecourtyard",
+    "insidefrontcourtyard",
+    "insidebackcourtyard",
+    "intersectscourtyard",
+    "intersectsfrontcourtyard",
+    "intersectsbackcourtyard",
+    "insidearea",
+    "intersectsarea",
+    "intersectskeepout",
+];
 
 impl Resolver<PcbExpr> for PcbUcode {
     fn create_var_ref(&mut self, var: &str, field: &str) -> Option<Box<dyn VarRef<PcbExpr>>> {
@@ -34,6 +46,7 @@ impl Resolver<PcbExpr> for PcbUcode {
         let known_field = field.is_empty() || ITEM_CLASS_FIELDS.iter().any(|name| field.eq_ignore_ascii_case(name));
         if !is_null && !(known_var && known_field) {
             self.reads_beyond_item_classes = true;
+            self.reads_beyond_places |= !(known_var && field.eq_ignore_ascii_case("name"));
         }
         create_var_ref(var, field).map(|vref| Box::new(vref) as Box<dyn VarRef<PcbExpr>>)
     }
@@ -42,6 +55,7 @@ impl Resolver<PcbExpr> for PcbUcode {
         let lower = name.to_lowercase();
         if !ITEM_CLASS_FUNCTIONS.contains(&lower.as_str()) {
             self.reads_beyond_item_classes = true;
+            self.reads_beyond_places |= !PLACE_FUNCTIONS.contains(&lower.as_str());
         }
         if functions::is_geometry_dependent(&lower) {
             self.has_geometry_dependent_functions = true;
@@ -55,6 +69,10 @@ impl Resolver<PcbExpr> for PcbUcode {
 
     fn reads_only_item_classes(&self) -> bool {
         !self.reads_beyond_item_classes
+    }
+
+    fn reads_only_places(&self) -> bool {
+        !self.reads_beyond_places
     }
 }
 

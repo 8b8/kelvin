@@ -10,6 +10,7 @@ use self::ledger::{Ledger, Stage, State};
 use self::record::{Identity, Machine, Record, SCHEMA};
 use self::rows::{ROWS, Row};
 
+pub(crate) mod arena;
 pub(crate) mod child;
 mod compare;
 mod contract;

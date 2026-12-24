@@ -25,6 +25,7 @@ use crate::router::pns_node::{Constraint, ConstraintType, RuleResolver};
 use crate::router::pns_router::RouterIface;
 use crate::settings::layer_ids::PCB_LAYER_ID_COUNT;
 
+use super::places::NetMarks;
 use super::rules::{BoardRules, DummyKind, DummyUpdate, RuleItem};
 use super::{board_layer_from_pns, net_code};
 
@@ -40,6 +41,31 @@ struct TempSide {
     free_pad: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct NetKind {
+    kind: u32,
+    partner: NetHandle,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct PlacedSide {
+    board_item: Option<Kiid>,
+    net: u32,
+    layer_start: i32,
+    layer_end: i32,
+    kind: i32,
+    free_pad: bool,
+    place: u32,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct PlacedKey {
+    sides: [PlacedSide; 2],
+    same_net: bool,
+    coupled: bool,
+    use_clearance_epsilon: bool,
+}
+
 impl TempSide {
     fn of(item: ItemRef<'_>) -> TempSide {
         let layers = item.layers();
@@ -51,6 +77,23 @@ impl TempSide {
             kind: item.kind(),
             free_pad: item.is_free_pad(),
         }
+    }
+}
+
+#[derive(Default)]
+struct PlaceBook {
+    known: HashMap<Vec<u32>, u32>,
+    last: Option<((i32, V2, Option<V2>, bool), u32)>,
+    pads: HashMap<Kiid, (Option<Kiid>, u32)>,
+    tracks: HashMap<ItemId, Option<u32>>,
+    net_kinds: HashMap<NetMarks, u32>,
+    nets: HashMap<NetHandle, NetKind>,
+}
+
+impl PlaceBook {
+    fn number(&mut self, marks: Vec<u32>) -> u32 {
+        let next = self.known.len() as u32 + 1;
+        *self.known.entry(marks).or_insert(next)
     }
 }
 
@@ -138,6 +181,8 @@ pub struct PcbnewRuleResolver<'b> {
     has_user_physical_constraint: Cell<Option<bool>>,
     clearance_cache: RefCell<OwnedClearances>,
     class_clearances: RefCell<ClassClearances>,
+    place_clearances: RefCell<HashMap<PlacedKey, i32>>,
+    places: RefCell<PlaceBook>,
     hull_cache: RefCell<HashMap<ItemId, Vec<(HullSizes, Rc<ShapeLineChain>)>>>,
 }
 
@@ -201,6 +246,8 @@ impl<'b> PcbnewRuleResolver<'b> {
             has_user_physical_constraint: Cell::new(None),
             clearance_cache: RefCell::default(),
             class_clearances: RefCell::default(),
+            place_clearances: RefCell::default(),
+            places: RefCell::default(),
             hull_cache: RefCell::default(),
         }
     }
@@ -255,6 +302,78 @@ impl<'b> PcbnewRuleResolver<'b> {
         let Some(id) = self.board_id(item.and_then(|i| i.board_item())) else { return false };
         matches!(id.kicad_type(self.board), PCB_SHAPE_T | PCB_TEXTBOX_T | PCB_TABLECELL_T)
             && matches!(id.layer(self.board), EDGE_CUTS | MARGIN)
+    }
+
+    fn place_of(&self, item: ItemRef<'_>) -> Option<(Option<Kiid>, u32)> {
+        self.rules.places.as_ref()?;
+        if let Some(parent) = item.board_item() {
+            let moves = item.of_kind(SEGMENT_T | ARC_T | VIA_T | LINE_T);
+            return if moves { self.place_of_track(item).map(|place| (None, place)) } else { self.place_of_pad(parent.uuid) };
+        }
+        if !item.of_kind(SEGMENT_T | VIA_T | HOLE_T) {
+            return None;
+        }
+        let Some(RuleItem::Dummy(dummy)) = Self::get_board_item(item, self.board_layer(item.layers().start()), 0) else { return None };
+        let spot = (item.kind(), dummy.start, dummy.end, item.parent_pad_via().is_some());
+        if let Some((_, place)) = self.places.borrow().last.filter(|(last, _)| *last == spot) {
+            return Some((None, place));
+        }
+        let mut around = self.rules.place_of(dummy);
+        around.extend([self.is_drilled_hole(item), self.is_non_plated_slot(item)].map(u32::from));
+        let mut book = self.places.borrow_mut();
+        let place = book.number(around);
+        book.last = Some((spot, place));
+        Some((None, place))
+    }
+
+    fn place_of_pad(&self, uuid: Kiid) -> Option<(Option<Kiid>, u32)> {
+        if let Some(&known) = self.places.borrow().pads.get(&uuid) {
+            return Some(known);
+        }
+        let id = self.item_of(uuid).filter(|id| !matches!(id, BoardId::Track(_)))?;
+        let plain = self.rules.plain_item(id);
+        let mut book = self.places.borrow_mut();
+        let placed = plain.map_or((Some(uuid), 0), |marks| (None, book.number(marks)));
+        book.pads.insert(uuid, placed);
+        Some(placed)
+    }
+
+    fn place_of_track(&self, item: ItemRef<'_>) -> Option<u32> {
+        let slot = item.id?;
+        if let Some(&known) = self.places.borrow().tracks.get(&slot) {
+            return known;
+        }
+        let marks = self.rules_id(item.board_item()).filter(|id| matches!(id, BoardId::Track(_))).and_then(|id| self.rules.plain_item(id));
+        let mut book = self.places.borrow_mut();
+        let place = marks.map(|marks| book.number(marks));
+        book.tracks.insert(slot, place);
+        place
+    }
+
+    fn net_kind(&self, net: NetHandle) -> Option<NetKind> {
+        if let Some(&known) = self.places.borrow().nets.get(&net) {
+            return Some(known);
+        }
+        let marks = self.rules.net_marks(if net.is_null() { -1 } else { net_code(net) })?;
+        let partner = self.dp_coupled_net(net);
+        let mut book = self.places.borrow_mut();
+        let next = book.net_kinds.len() as u32;
+        let kind = NetKind { kind: *book.net_kinds.entry(marks).or_insert(next), partner };
+        book.nets.insert(net, kind);
+        Some(kind)
+    }
+
+    fn placed_key(&self, a: ItemRef<'_>, b: ItemRef<'_>, use_clearance_epsilon: bool) -> Option<PlacedKey> {
+        let side = |item: ItemRef<'_>, net: NetKind| {
+            let (board_item, place) = self.place_of(item)?;
+            let layers = item.layers();
+            Some(PlacedSide { board_item, net: net.kind, layer_start: layers.start(), layer_end: layers.end(), kind: item.kind(), free_pad: item.is_free_pad(), place })
+        };
+        let (net_a, net_b) = (self.net_kind(a.net())?, self.net_kind(b.net())?);
+        let mut sides = [side(a, net_a)?, side(b, net_b)?];
+        sides.sort_unstable();
+        let coupled = !b.net().is_null() && net_a.partner == b.net() || !a.net().is_null() && net_b.partner == a.net();
+        Some(PlacedKey { sides, same_net: a.net() == b.net(), coupled, use_clearance_epsilon })
     }
 
     fn hole_parent(&self, item: ItemRef<'_>) -> Option<BoardId> {
@@ -342,6 +461,7 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
         let class_only = self.rules.class_only_clearances;
         let class_key = b.filter(|_| class_only).map(|b| self.class_clearances.borrow_mut().key(a, b, use_clearance_epsilon));
         let owned_key = b.filter(|_| !class_only).and_then(|b| Some((a.id?.min(b.id?), a.id?.max(b.id?), use_clearance_epsilon)));
+        let place_key = b.filter(|_| !class_only && owned_key.is_none()).and_then(|b| self.placed_key(a, b, use_clearance_epsilon));
 
         if let Some(key) = class_key {
             if let Some(&rv) = self.class_clearances.borrow().values.get(&key) {
@@ -349,6 +469,10 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
             }
         } else if let Some(key) = owned_key {
             if let Some(&rv) = self.clearance_cache.borrow().values.get(&key) {
+                return rv;
+            }
+        } else if let Some(key) = &place_key {
+            if let Some(&rv) = self.place_clearances.borrow().get(key) {
                 return rv;
             }
         }
@@ -407,6 +531,8 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
             self.class_clearances.borrow_mut().values.insert(key, rv);
         } else if let Some(key) = owned_key {
             self.clearance_cache.borrow_mut().insert(key, rv);
+        } else if let Some(key) = place_key {
+            self.place_clearances.borrow_mut().insert(key, rv);
         }
 
         rv
@@ -610,7 +736,9 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
 
     fn clear_cache_for_items(&self, items: &[ItemId]) {
         let (mut classes, mut clearances, mut hulls) = (self.class_clearances.borrow_mut(), self.clearance_cache.borrow_mut(), self.hull_cache.borrow_mut());
+        let mut places = self.places.borrow_mut();
         for item in items {
+            places.tracks.remove(item);
             classes.forget(*item);
             clearances.forget(*item);
             hulls.remove(item);
@@ -619,6 +747,7 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
 
     fn clear_caches(&self) {
         self.clearance_cache.borrow_mut().clear();
+        self.places.borrow_mut().tracks.clear();
         *self.class_clearances.borrow_mut() = ClassClearances::default();
         self.hull_cache.borrow_mut().clear();
         self.has_user_physical_constraint.set(None);

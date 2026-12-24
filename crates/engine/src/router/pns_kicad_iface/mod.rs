@@ -2,6 +2,7 @@
 
 mod commit;
 mod length;
+mod places;
 mod preview;
 mod rule_resolver;
 mod rules;
