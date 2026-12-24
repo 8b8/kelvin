@@ -127,7 +127,8 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         ),
     };
     let added: BTreeSet<Kiid> = args.opt_ids("added").into_iter().flatten().copied().collect();
-    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, &added, grow))?;
+    let alone = BTreeSet::new();
+    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, if grow { &added } else { &alone }, grow))?;
     commit.output(report);
     Ok(())
 }
