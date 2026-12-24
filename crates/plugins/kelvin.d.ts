@@ -171,7 +171,7 @@ interface LabelLayout {
 }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
-  value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean;
+  value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean; text?: string; size?: number;
 }
 /**
  * One part with its schematic and board halves together. value, footprint, fields, dnp, in_bom, on_board, x, y, rot, side and locked can be assigned;
@@ -665,7 +665,7 @@ declare namespace kelvin {
   /**
    * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
    * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
-   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle.
+   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
    * pins rewires a part on the schematic, the board follows and the changed nets are routed: a net name connects the pin, null leaves it unconnected.
    * Example: return kelvin.patch({J2: {pins: {1: "GND", 2: "+5V"}}})
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
@@ -844,15 +844,15 @@ declare namespace kelvin {
     /**
      * Replaces the board outline (the Edge.Cuts shapes on the board) with one rectangle or polygon in mm, in one undo step:
      * {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, optional width in mm (default: the current Edge.Cuts width).
-     * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. An outline that leaves a
-     * footprint courtyard outside is refused unless allow_cut: true.
-     * Defaults: keep_cutouts and allow_cut false. radius takes only 0; rounded corners are not supported yet.
+     * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. parts_outside names the
+     * footprints that the new outline cuts or leaves outside; kelvin.layout.arrange({parts: parts_outside}) brings them in.
+     * Defaults: keep_cutouts false, radius 0.
      * With dxf the edge comes from that layer of a DXF file, arcs and cutouts included, and holes names the layer whose circles become mounting holes. The outline keeps the present top left corner unless at_mm gives one; dxf_origin_mm is where the file's 0,0 landed (its y axis points up). Parts left outside are listed.
      * Example: return kelvin.board.setOutline({rect: [100, 100, 130, 145]})
      * Example: return kelvin.board.setOutline({dxf: "case.dxf", layer: "OUTLINE", holes: "HOLES"})
      */
     function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
-    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number };
+    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number; parts_outside?: string[] };
 
     /**
      * For each point, the filled copper zones that cover it, one entry per net and layer. Points are [x, y] or {x, y} in whole nanometres.
@@ -996,6 +996,7 @@ declare namespace kelvin {
    * For new parts a connected pin with no copper pad stops the build before placement. board.anchors_mm pins new footprints by their library origin in absolute mm, e.g. {J1:[108,112,90]}. Use board.preferred_mm for approximate origins and board.preferred_max_shift_mm to bound the shift. board.preferred reports the largest shifts. The optional third value for parts sets absolute rotation in 90 degree steps. Existing footprints keep their positions.
    * A pin is "REF.PIN", by number, full name or a unique slash-separated segment. "U2.XTAL1" matches "XTAL1/PB6". "U1.GND[*]" joins all pins named exactly GND. A power_in pin in no net is refused unless listed in ignore.
    * A symbol pin numbered as a group, such as [1,15,38,39], is one pin on all those pads: any one of the numbers names it, and two numbers of the group in different nets are refused.
+   * On an existing design, list only the new parts and name the pins of parts already there in nets: {parts: {R9: "10k 0603"}, nets: {EN: ["R9.1", "U1.3"], GND: ["R9.2"]}}. A net name of the design is joined, and an unnamed net takes the name given. A pin on another named net moves to the net given; rewired lists each such pin. Without board, the new parts are placed near what they connect to and the changed nets are routed.
    * Repeating the spec keeps existing parts. Unknown build or part keys and conflicting values or footprints stop the build. Compare current and requested before editing an existing part. A refused spec returns
    * {error: "spec", problems} with up to 20 problems. dry_run checks placement without keeping edits. It skips routing even with finish enabled.
    * With nets and finish, a new part with multiple terminals left entirely unwired stops the build. Check nets before explicitly setting unused to "no_connect" for intentional spares.

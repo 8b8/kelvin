@@ -174,11 +174,12 @@
     const moved = [...spot()].filter(([ref, at]) => before.get(ref) !== at).map(([ref]) => ref);
     const nets = new Set([...k.find({ kind: "pad", ref: moved, fields: ["net"], limit: 1000000 })].map((pad) => pad.net).filter(Boolean));
     const ids = new Set(moved.length ? copperOf([...nets]) : []);
+    const cut = new Set(nets);
     if (moved.length) for (const part of k.find({ kind: "part", ref: moved, fields: ["ref", "x1", "y1", "x2", "y2"], limit: 1000000 })) {
-      for (const kind of ["track", "via"]) for (const row of k.find({ kind, box: [part.x1, part.y1, part.x2, part.y2], fields: ["id"], limit: 1000000 })) ids.add(row.id);
+      for (const kind of ["track", "via"]) for (const row of k.find({ kind, box: [part.x1, part.y1, part.x2, part.y2], fields: ["id", "net"], limit: 1000000 })) ids.add(row.id), cut.add(row.net);
     }
     if (ids.size) k.apply("item.delete", { ids: [...ids] });
-    return { ...done, ...(ids.size ? { unrouted: ids.size, next: "route all" } : {}) };
+    return Object.defineProperty({ ...done, ...(ids.size ? { unrouted: ids.size, next: "route all" } : {}) }, "cut", { value: [...cut].filter(Boolean) });
   };
 
   const copperOf = (nets) => {
@@ -281,9 +282,9 @@
     for (let i = 0; i <= steps; i += 1) if (reaches(pad, x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, margin)) return true;
     return false;
   };
-  const follow = (refs, before) => {
+  const follow = (refs, before, cut = []) => {
     const copper = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: kind === "via" ? ["id", "net", "x", "y", "size", "layers"] : ["id", "net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })]);
-    if (!copper.length) return undefined;
+    if (!copper.length && !cut.length) return undefined;
     const pads = padRows();
     const moved = new Set(padRows(refs).map((pad) => pad.pad));
     const ends = (row) => row.x1 === undefined ? [[row.x, row.y]] : [[row.x1, row.y1], [row.x2, row.y2]];
@@ -313,7 +314,7 @@
     for (const pad of pads.filter((pad) => moved.has(pad.pad))) {
       for (const row of copper) if (!gone.has(row) && row.net !== pad.net && shares(pad, row) && passes(pad, row, 0.2 + (row.width ?? row.size) / 2)) gone.add(row);
     }
-    const nets = [...new Set([...before.map((pad) => pad.net), ...padRows(refs).map((pad) => pad.net), ...[...gone].map((row) => row.net)].filter(Boolean))];
+    const nets = [...new Set([...cut, ...before.map((pad) => pad.net), ...padRows(refs).map((pad) => pad.net), ...[...gone].map((row) => row.net)].filter(Boolean))];
     if (gone.size) k.apply("item.delete", { ids: [...gone].map((row) => row.id) });
     const poured = new Set(pourNets().map((row) => row.net));
     const signals = nets.filter((net) => !poured.has(net));

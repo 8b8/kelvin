@@ -2,7 +2,7 @@
 ((layouts) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked"];
+  const KEYS = ["ref", "id", "value", "footprint", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked", "text", "size"];
   const TAKES = {
     symbol: ["fields", "flags", "pos", "angle", "pins"],
     part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins"],
@@ -10,7 +10,9 @@
     via: ["width", "net", "locked", "pos"],
     zone: ["net", "layer", "locked"],
     pad: ["net", "pos", "angle"],
+    text: ["text", "pos", "angle", "size", "layer", "locked"],
   };
+  const SET = { text: "Text", size: ["Width", "Height"], angle: "Orientation", layer: "Layer", locked: "Locked" };
   const PAD = /^[A-Za-z]+[0-9]+[.:][A-Za-z0-9]+$/;
   const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -79,7 +81,7 @@
       if (!finite(entry.angle)) note("angle is degrees");
       else set.angle = ((entry.angle % 360) + 360) % 360;
     }
-    for (const key of ["layer", "net"]) {
+    for (const key of ["layer", "net", "text"]) {
       if (entry[key] === undefined) continue;
       if (typeof entry[key] !== "string") note(`${key} is text`);
       else set[key] = entry[key];
@@ -87,6 +89,10 @@
     if (entry.width !== undefined) {
       if (!finite(entry.width) || entry.width <= 0) note("width is a positive number in mm");
       else set.width = k.mm(entry.width);
+    }
+    if (entry.size !== undefined) {
+      if (!finite(entry.size) || entry.size <= 0) note("size is the letter height in mm");
+      else set.size = k.mm(entry.size);
     }
     if (entry.locked !== undefined) {
       if (typeof entry.locked !== "boolean") note("locked is true or false");
@@ -130,7 +136,8 @@
           problems.push({ at, why: `id ${id}: ${error.cause}` });
           continue;
         }
-        if (own(TAKES, row.kind)) out.push({ kind: row.kind, id: row.id, name: row.ref ?? id });
+        const kind = row.kind === "gr_text" ? "text" : row.kind;
+        if (own(TAKES, kind)) out.push({ kind, id: row.id, name: row.ref ?? id });
         else problems.push({ at, why: `id ${id} is a ${row.kind}; patch takes ${Object.keys(TAKES).join(", ")}` });
       }
       return out;
@@ -288,6 +295,10 @@
         }
         if (locked !== undefined) args.locked = locked;
         if (Object.keys(args).length) singles.push({ command: "board.set_footprint_properties", args: { selection: [row.id], ...args } });
+      } else if (row.kind === "text") {
+        const put = (property, value) => singles.push({ command: "item.set", args: { id: row.id, property, value } });
+        for (const [key, property] of Object.entries(SET)) if (own(row.set, key)) for (const one of [property].flat()) put(one, row.set[key]);
+        if (pos) put("Position X", pos[0]), put("Position Y", pos[1]);
       } else if (row.kind === "track" || row.kind === "via") {
         const args = {};
         if (width !== undefined) args[row.kind === "via" ? "diameter" : "width"] = width;

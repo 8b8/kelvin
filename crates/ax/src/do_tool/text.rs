@@ -12,6 +12,7 @@ EDIT parts by assignment, schematic and board change together: p.value="4k7"; p.
 BOARD kelvin.board.setOutline({rect:[x1,y1,x2,y2]} or {points} or {dxf:"case.dxf",layer:"EDGE",holes:"HOLES"}), board.holes({at_mm:[[x,y]],size:"M3"}), layout.arrange({parts:["U1"] or "all"}) places parts, board.reroute({nets:["GND"]} or {all:true}), board.pour({net,layers})
 FILES kelvin.write("answer.json",obj), write("list.csv",rows), read(path), files(), bom({columns:["Reference","Value","Footprint","Quantity","MPN"],path:"bom.csv"}) leaves out DNP parts
 NEW BOARD, finished in this call with create, save and deliver: return kelvin.build({parts:{J1:"screw terminal 2",U1:"NE555 DIP-8",R1:"10k 0805",C1:"100nF 0603",D1:"red led 0805",Q1:{symbol:"Lib:Name",footprint:"Lib:Name",value:"X"}},nets:{VCC:["J1.1","U1.VCC"],GND:["J1.2","U1.1"]},rails:["VCC","GND"],board:{size_mm:[40,25],radius_mm:3,holes:{count:4,size:"M2.5",inset_mm:3.5},labels:[{text:"5V",near:"J1.1"}],anchors_mm:{J1:[105,112,90]}},finish:{pour:{net:"GND",layers:["B.Cu"]}}}). The board's top left corner is at 100,100. It picks parts, wires, places, routes, pours and tidies.
+ADD PARTS to this design, placed and routed: kelvin.build({parts:{R9:"10k 0603"},nets:{EN:["R9.1","U1.3"],GND:["R9.2"]}}), pins of parts already there by name
 OTHER EDITS kelvin.apply("board.command",{at:[mm(10),mm(5)]}), lengths in nm: search names commands and arguments."#;
 
 #[cfg(test)]

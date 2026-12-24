@@ -407,7 +407,7 @@
     args: { selection: [move.ref], x: Math.round(move.x * 1e6), y: Math.round(move.y * 1e6), orientation: move.angle },
   });
 
-  const build = (spec, pourForBuild, copperState) => {
+  const build = (spec, pourForBuild, copperState, layouts) => {
     const problems = [];
     const problem = (entry) => {
       if (problems.length < 100) problems.push(entry);
@@ -468,6 +468,31 @@
       if (!existingByRef.has(row.ref)) existingByRef.set(row.ref, []);
       existingByRef.get(row.ref).push(row);
     }
+    const design = new Map();
+    let wantedNets = isObject(spec.nets) ? spec.nets : {};
+    const pinNumber = (row) => String(row.pin).slice(String(row.pin).lastIndexOf(".") + 1);
+    const lastName = (net) => net.slice(net.lastIndexOf("/") + 1);
+    if (existingByRef.size) {
+      for (const row of k.find({ kind: "pin", fields: ["*"], limit: 1000000 })) {
+        if (!row.net) continue;
+        if (!design.has(row.net)) design.set(row.net, []);
+        design.get(row.net).push(row);
+      }
+      wantedNets = Object.fromEntries(Object.entries(wantedNets).map(([name, pins]) => {
+        const [row] = name.startsWith("Net-(") && Array.isArray(pins) ? design.get(name) ?? [] : [];
+        return row ? [`${row.ref}_${pinNumber(row)}`, [...new Set([...pins, `${row.ref}.${pinNumber(row)}`])]] : [name, pins];
+      }));
+      for (const entry of Object.values(wantedNets).flat()) {
+        const ref = typeof entry === "string" ? entry.trim().split(".")[0] : undefined;
+        const [row] = existingByRef.get(ref) ?? [];
+        if (!row || partsByRef.has(ref) || wantedParts.some((part) => part?.ref === ref)) continue;
+        const pins = [...k.find({ kind: "pin", ref, fields: ["*"], limit: 1000000 })].map((pin) => ({ n: pinNumber(pin), name: pin.name || "", kind: pin.type || "", unit: Number(pin.unit) || 1 }));
+        const part = { ref, symbol: row.lib, footprint: row.footprint || "", value: row.value || "", card: { pins }, kept: true, blocked: false, implied: true };
+        partsByRef.set(ref, part);
+        parts.push(part);
+      }
+    }
+    const heldNet = (name) => [`/${name}`, name].find((one) => design.has(one)) ?? (([only, ...more]) => more.length ? undefined : only)([...design.keys()].filter((one) => !one.startsWith("Net-(") && lastName(one) === name));
     for (const [index, raw] of wantedParts.entries()) {
       const at = `parts[${index}]`;
       if (!isObject(raw)) {
@@ -606,14 +631,15 @@
     if (spec.nets !== undefined && spec.nets !== null && !isObject(spec.nets)) {
       problem({ part: "spec", why: `nets is ${shown(spec.nets)}`, fix: 'write nets: {"EN": ["U1.45", "R1.2"]}' });
     }
-    for (const [rawName, rawPins] of Object.entries(isObject(spec.nets) ? spec.nets : {})) {
+    for (const [rawName, rawPins] of Object.entries(wantedNets)) {
       const name = rawName.replace(/^\/+/, "");
       if (!name) {
         problem({ net: rawName, why: "a net has no name", fix: 'write nets: {"EN": ["U1.45", "R1.2"]}' });
         continue;
       }
-      const rail = railsGiven ? railsGiven.has(name) : railByName(name);
-      const net = { name, rail, pins: [] };
+      const held = heldNet(name);
+      const rail = railsGiven?.has(name) || (held ? !held.startsWith("/") && !held.startsWith("Net-(") : !railsGiven && railByName(name));
+      const net = { name, rail, pins: [], held };
       nets.push(net);
       if (!Array.isArray(rawPins)) {
         problem({ net: name, why: `net ${name} is ${shown(rawPins)}`, fix: `write "${name}": ["U1.3", "R1.1"]` });
@@ -671,7 +697,7 @@
         }
       }
       if (!rawPins.length) problem({ net: name, why: `net ${name} has no pins`, fix: `connect at least two pins to ${name}, or remove the net` });
-      else if (rawPins.length - aliases === 1 && net.pins.length === 1 && !rail) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
+      else if (rawPins.length - aliases === 1 && net.pins.length === 1 && !rail && !held) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
     }
 
     const unwired = [];
@@ -689,7 +715,7 @@
         if (pin.kind !== "no_connect" && pin.n) terminals.add(pin.n);
         if (ignoreResolved.has(key)) continue;
         if (pin.kind !== "no_connect") unchecked = true;
-        if (pin.kind === "power_in") {
+        if (pin.kind === "power_in" && !part.implied) {
           problem({ part: part.ref, why: `${part.ref}.${pin.n} (${pin.name || pin.n}) is power_in and in no net`, fix: `connect ${part.ref}.${pin.n}, or add "${part.ref}.${pin.n}" to ignore` });
         }
       }
@@ -833,7 +859,7 @@
       }
     }
 
-    const targetNet = (net) => (net.rail ? net.name : `/${net.name}`);
+    const targetNet = (net) => net.wide ? net.name : net.held ?? (net.rail ? net.name : `/${net.name}`);
     let finishing = null;
     if (spec.finish !== undefined && spec.finish !== null && spec.finish !== false) {
       const options = spec.finish === true ? {} : spec.finish;
@@ -879,6 +905,7 @@
       const byName = byNumber.filter((row) => row.name === pin.name);
       return byName.length === 1 ? byName[0] : byUnit[0] || byNumber[0] || null;
     };
+    const rewire = [];
     const keptRefs = parts.filter((part) => part.kept).map((part) => part.ref);
     if (keptRefs.length) {
       const existing = pinRowsOf(keptRefs);
@@ -887,11 +914,20 @@
         for (const pin of net.pins) {
           if (!partsByRef.get(pin.ref).kept) continue;
           const row = rowFor(existing, pin);
-          if (row && row.net && row.net !== target) {
-            problem({ net: net.name, why: `${pin.ref}.${pin.number} is already on net ${row.net}`, fix: `remove ${pin.ref}.${pin.number} from ${row.net} first, or change the spec net for it` });
-          }
+          if (!row || row.net === target) continue;
+          const joined = row.net?.startsWith("Net-(") ?? false;
+          rewire.push({ net, pin: `${pin.ref}.${pin.number}`, from: row.net, keep: joined, sheet: row.sheet });
         }
       }
+    }
+    for (const net of nets) {
+      const rows = rewire.filter((one) => one.net === net);
+      const sheets = new Set([...rows.map((one) => one.sheet), ...(design.get(net.held) ?? []).map((row) => row.sheet)]);
+      if (net.pins.some((pin) => !partsByRef.get(pin.ref).kept)) sheets.add("/");
+      if (net.rail || sheets.size < 2) continue;
+      net.wide = true;
+      const [row] = design.get(net.held) ?? [];
+      if (row) rewire.push({ net, pin: `${row.ref}.${pinNumber(row)}`, from: net.held, keep: true, named: true });
     }
     if (problems.length) return { error: "spec", problems: problems.slice(0, 20) };
 
@@ -1027,13 +1063,13 @@
         const target = targetNet(net);
         const powerId = net.rail ? powerOf(net.name) : null;
         const powered = new Set();
-        const unflagged = net.rail && !drivers.has(target) && !net.pins.some((pin) => pin.kind === "power_out" || pin.kind === "output" || rowFor(rows, pin)?.net === target);
+        const unflagged = net.rail && !net.held && !drivers.has(target) && !net.pins.some((pin) => pin.kind === "power_out" || pin.kind === "output" || rowFor(rows, pin)?.net === target);
         const first = net.rail && flagPin(net);
         for (const pin of first ? [first, ...net.pins.filter((one) => one !== first)] : net.pins) {
           const { row, at } = anchorOf(pin);
-          if (row && row.net === target) continue;
+          if ((row && row.net === target) || partsByRef.get(pin.ref).kept) continue;
           if (!powerId) {
-            connect.push({ command: "label.add", args: { document, kind: net.rail ? "global_label" : "label", text: net.name, at, auto_rotate: true } });
+            connect.push({ command: "label.add", args: { document, kind: net.rail || net.wide ? "global_label" : "label", text: net.name, at, auto_rotate: true } });
             labels += 1;
           }
           if (!net.rail || !row) continue;
@@ -1085,6 +1121,7 @@
         }
       }
       if (connect.length) k.apply(connect);
+      if (rewire.length) k.apply("pin.connect", { pins: Object.fromEntries(rewire.map(({ net, pin, keep }) => [pin, { net: net.name, keep, global: Boolean(net.rail || net.wide) }])) });
       const added = new Set(fresh.map((part) => part.ref));
       const addedRows = [...k.find({ kind: "symbol", fields: ["id", "ref", "sheet"], limit: 1000000 })].filter((row) => row.sheet === "/" && added.has(row.ref));
       const ids = addedRows.map((row) => row.id);
@@ -1370,6 +1407,24 @@
         const boardName = targetNet(net);
         if (boardName !== net.name && Object.keys(boardNetNames).length < 10) boardNetNames[net.name] = boardName;
       }
+      const onBoard = boardSpec ? new Set() : partRefs();
+      if (onBoard.size) {
+        const added = fresh.filter((part) => part.footprint).map((part) => part.ref);
+        const moved = [...new Set(rewire.filter((one) => !one.keep).map((one) => one.pin.split(".")[0]))].filter((ref) => onBoard.has(ref));
+        const targets = new Set(rewire.map((one) => targetNet(one.net)));
+        const joined = targets.size ? [...k.find({ kind: "pin", fields: ["*"], limit: 1000000 })].filter((row) => targets.has(row.net)) : [];
+        const expected = new Set(rewire.flatMap((one) => [one.pin, ...(one.keep ? design.get(one.from) ?? [] : []).concat(design.get(targetNet(one.net)) ?? []).map((row) => `${row.ref}.${pinNumber(row)}`), ...one.net.pins.map((pin) => `${pin.ref}.${pin.number}`)]));
+        const twins = joined.map((row) => `${row.ref}.${pinNumber(row)}`).filter((pin) => !expected.has(pin) && !pin.startsWith("#"));
+        const seats = moved.length ? layouts().padRows(moved) : [];
+        const references = [...new Set([...added, ...moved, ...joined.map((row) => row.ref)])].filter((ref) => !ref.startsWith("#"));
+        const copper = !noCopper();
+        if (references.length) k.apply("board.update_from_schematic", { references });
+        const placed = added.length ? layouts().arrange({ parts: added }) : undefined;
+        const routes = copper ? layouts().follow([...added, ...moved], seats, placed?.cut) : undefined;
+        const at = added.length ? Object.fromEntries([...k.find({ kind: "part", ref: added, fields: ["ref", "x", "y"], limit: 1000000 })].map((row) => [row.ref, [row.x, row.y]])) : {};
+        if (twins.length) ignored.push(`${[...new Set(rewire.map((one) => one.pin.split(".")[0]))].join(", ")} is on a sheet that the design uses more than once, so ${twins.join(", ")} joined too. Use other nets, or give each use its own sheet file.`);
+        boardReport = { placed: at, ...(routes ?? {}) };
+      }
       const report = {
         parts: parts.filter((part) => !part.hole).length,
         placed: fresh.filter((part) => !part.hole).length,
@@ -1383,10 +1438,11 @@
         board_net_names: boardNetNames,
         next: ignored,
       };
+      if (rewire.length) report.rewired = Object.fromEntries(rewire.map(({ net, pin, from, keep }) => [pin, keep ? `${from} is now ${net.name}` : `${from ?? "no net"} to ${net.name}`]));
       if (assumed.length) report.assumed_footprints = assumed;
       if (boardReport) report.board = boardReport;
       if (unresolved.length) report.next.push("Check the footprint assignments of the unresolved references before routing.");
-      if (boardReport?.outside_outline.length) {
+      if (boardReport?.outside_outline?.length) {
         report.next.unshift('Some parts did not fit. Check courtyard and keepouts. In a dry run set board.anchors_mm by reference. For placed parts use board.set_footprint_properties with selection, x and y in nm.');
       }
       return report;

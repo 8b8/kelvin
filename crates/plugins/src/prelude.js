@@ -11,7 +11,7 @@
   };
   const builder = lazy(globalThis.__loadBuild);
   const build = (spec) => {
-    const result = builder().build(spec, pour, copperState);
+    const result = builder().build(spec, pour, copperState, layouts);
     if (result.error === "spec" || result.finish?.blocked?.length) {
       const problem = result.problems?.[0];
       const reason = problem ? [problem.why, problem.fix].join(". ") : "Placement rolled back: " + result.finish.blocked.join(", ");
@@ -669,7 +669,8 @@
     }
     if (reply.matches === 0) {
       const asked = ["ref", "net", "value"].filter((name) => typeof filter[name] === "string" && !/[*?]/.test(filter[name])).map((name) => `${name} ${shown(filter[name])}`);
-      if (asked.length) log(`kelvin.find: no ${filter.kind ?? "part"} matches ${asked.join(", ")}; check the spelling with kelvin.find({kind: "net"}) or {kind: "part"}`);
+      const owned = ["pad", "pin", "hole"].includes(filter.kind) && typeof filter.ref === "string" && filter.net === undefined && findOne({ kind: "part", ref: filter.ref, fields: ["ref"] }, nested).matches > 0;
+      if (asked.length && !owned) log(`kelvin.find: no ${filter.kind ?? "part"} matches ${asked.join(", ")}; check the spelling with kelvin.find({kind: "net"}) or {kind: "part"}`);
     }
     return reply;
   };

@@ -47,13 +47,52 @@ fn shorten_routes(fields: &mut Map<String, Value>) -> bool {
         one => vec![one],
     };
     let mut all = true;
-    for run in runs {
+    let last = runs.len().saturating_sub(1);
+    for (at, run) in runs.into_iter().enumerate() {
         match finished(run) {
             Some(line) => *run = json!(line),
-            None => all = false,
+            None => {
+                all = false;
+                if let Some(short) = partial(run, at == last) {
+                    *run = short;
+                }
+            }
         }
     }
     all
+}
+
+const SAID: [&str; 19] = ["board_copper", "board_opens", "failed", "failed_cursor", "failed_total", "length_mm", "net_opens", "next", "not_tried_count", "of", "routed", "run_id", "seconds", "stage", "status", "vias", "warnings", "retry", "connections"];
+
+fn told(run: &Value) -> bool {
+    run.as_object().is_some_and(|run| run.keys().all(|key| SAID.contains(&key.as_str())))
+        && run["warnings"].as_array().into_iter().flatten().all(|row| row["code"] == "zones_filled_before_search")
+}
+
+fn line(run: &Value) -> String {
+    format!("{} of {} routed, {} open on the board, {} vias, {} mm, {} s", run["routed"], run["of"], run["board_opens"], run["vias"], run["length_mm"], run["seconds"])
+}
+
+fn partial(run: &Value, last: bool) -> Option<Value> {
+    let failed = run["failed"].as_array().filter(|rows| !rows.is_empty())?;
+    if !told(run) {
+        return None;
+    }
+    if !last {
+        return Some(json!(line(run)));
+    }
+    let mut short = json!({"run": line(run), "failed": failed});
+    for key in ["next", "not_tried_count", "retry"] {
+        if !empty(&run[key]) {
+            short[key] = run[key].clone();
+        }
+    }
+    if !empty(&run["failed_cursor"]) {
+        for key in ["failed_total", "failed_cursor", "run_id"] {
+            short[key] = run[key].clone();
+        }
+    }
+    Some(short)
 }
 
 fn empty(value: &Value) -> bool {
@@ -61,11 +100,8 @@ fn empty(value: &Value) -> bool {
 }
 
 fn finished(run: &Value) -> Option<String> {
-    const SAID: [&str; 19] = ["board_copper", "board_opens", "failed", "failed_cursor", "failed_total", "length_mm", "net_opens", "next", "not_tried_count", "of", "routed", "run_id", "seconds", "stage", "status", "vias", "warnings", "retry", "connections"];
-    let told = run.as_object()?.keys().all(|key| SAID.contains(&key.as_str()));
-    let harmless = run["warnings"].is_null() || run["warnings"].as_array().is_some_and(|rows| rows.iter().all(|row| row["code"] == "zones_filled_before_search"));
     let open = ["net_opens", "failed", "failed_total", "not_tried_count"].iter().any(|key| !empty(&run[*key]));
-    (told && harmless && !open && run["status"] == "complete").then(|| {
+    (told(run) && !open && run["status"] == "complete").then(|| {
         let left = if empty(&run["board_opens"]) { ", 0 open" } else { "" };
         format!("{} of {} routed{left}, {} vias, {} mm, {} s", run["routed"], run["of"], run["vias"], run["length_mm"], run["seconds"])
     })

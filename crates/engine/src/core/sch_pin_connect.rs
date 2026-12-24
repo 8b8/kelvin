@@ -25,13 +25,13 @@ pub(super) const PIN_CONNECT: CommandDef = CommandDef {
     effects: &[],
     title: "Connect pins to nets",
     description: "Moves symbol pins to named nets in one step. Each pin first loses its present connection: the wires, labels, power symbols and no-connect flags that serve only this pin go, and wires that also serve other pins are cut at the first branch. Then it gets the power symbol of the net when the schematic has one, else a label. A net name that no label or power symbol carries starts a new net. null leaves the pin unconnected with a no-connect flag.",
-    args: &[ArgDef::new("pins", ArgKind::Json, "An object from pin to net: {\"J2.1\": \"GND\", \"U1.EN\": \"+3V3\", \"U1.7\": null}. A net can also be another pin, such as \"R4.2\".").required()],
+    args: &[ArgDef::new("pins", ArgKind::Json, "An object from pin to net: {\"J2.1\": \"GND\", \"U1.EN\": \"+3V3\", \"U1.7\": null}. A net can also be another pin, such as \"R4.2\". {net, keep: true} names the net that the pin is on and leaves its wires; global: true asks for a global label.").required()],
     kicad_actions: &[],
     run: pin_connect,
 };
 
 enum Goal {
-    Net(String),
+    Net { name: String, keep: bool, global: bool },
     Open,
 }
 
@@ -227,20 +227,26 @@ fn pin_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     for (name, net) in given {
         let goal = match net {
             Value::Null => Goal::Open,
-            Value::String(net) if !net.trim().is_empty() => Goal::Net(net.trim().to_owned()),
+            Value::String(net) if !net.trim().is_empty() => Goal::Net { name: net.trim().to_owned(), keep: false, global: false },
+            Value::Object(wish) if wish.get("net").and_then(Value::as_str).is_some_and(|net| !net.trim().is_empty()) && wish.iter().all(|(key, value)| key == "net" || (matches!(key.as_str(), "keep" | "global") && value.is_boolean())) => {
+                let flag = |key: &str| wish.get(key).and_then(Value::as_bool).unwrap_or(false);
+                Goal::Net { name: wish["net"].as_str().unwrap_or_default().trim().to_owned(), keep: flag("keep"), global: flag("global") }
+            }
             other => return Err(CommandError::argument("pins", format!("{name} is set to {other}; give a net name or null"))),
         };
         pins.push(Pin { at: pin_of(commit, &name)?, name, goal });
     }
     let known = labels(commit);
     let mut removed = 0;
-    let powers: Vec<Option<(Symbol, LibSymbol)>> = pins.iter().map(|pin| match &pin.goal { Goal::Net(net) => power_symbol(commit, net), Goal::Open => None }).collect();
+    let powers: Vec<Option<(Symbol, LibSymbol)>> = pins.iter().map(|pin| match &pin.goal { Goal::Net { name, .. } => power_symbol(commit, name), Goal::Open => None }).collect();
     for pin in &pins {
-        removed += detach(commit, pin)?;
+        if !matches!(pin.goal, Goal::Net { keep: true, .. }) {
+            removed += detach(commit, pin)?;
+        }
     }
     let mut rows = Vec::new();
     for (pin, power) in pins.iter().zip(powers) {
-        let Goal::Net(net) = &pin.goal else {
+        let Goal::Net { name: net, global: wide, .. } = &pin.goal else {
             commit.add(pin.at.doc, Item::Sch(SchItem::NoConnect(NoConnect { position: pin.at.position, uuid: Kiid::random() })))?;
             rows.push(json!({ "pin": pin.name, "net": null, "by": "no-connect flag" }));
             continue;
@@ -262,7 +268,7 @@ fn pin_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         }
         let carried = |kind: LabelKind| known.iter().any(|(_, held, text)| *held == kind && text == bare);
         let here = known.iter().any(|(doc, _, text)| *doc == pin.at.doc && text == bare);
-        let kind = if carried(LabelKind::Global) {
+        let kind = if *wide || carried(LabelKind::Global) {
             LabelKind::Global
         } else if here || !known.iter().any(|(_, _, text)| text == bare) {
             LabelKind::Local
