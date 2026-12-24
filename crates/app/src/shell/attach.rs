@@ -27,6 +27,7 @@ mod do_tests;
 mod show_tests;
 pub(super) mod level;
 mod follow;
+pub(super) mod here;
 mod observe;
 mod outside;
 pub(super) mod owner;
@@ -92,6 +93,7 @@ pub struct Agents {
     bound: BTreeMap<u64, bound::Binding>,
     now: f64,
     seen: stale::SeenBy,
+    pub(super) told: here::Told,
     pub(super) pointing: Option<show::Pointing>,
 }
 
@@ -369,6 +371,7 @@ impl State {
         self.agents.sessions.retain(|s| s.0 != session);
         self.agents.bound.remove(&session);
         self.agents.seen.remove(&session);
+        self.agents.told.forget(session);
     }
 
     pub(crate) fn agents_forget_project(&mut self) {
@@ -416,6 +419,12 @@ impl State {
         self.agent_joined(true);
         if self.engine.is_some() {
             super::agentbar::follow_project(self);
+            let name = self.agent_name(session);
+            if let Some(news) = self.news_for(session, &name)
+                && let Some(owner) = self.agents.owners.get(session)
+            {
+                owner.tell(news);
+            }
         }
         if self.engine.is_none() {
             let _ = reply.send(Err(self.no_design_refusal(session)));

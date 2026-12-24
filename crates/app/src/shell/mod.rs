@@ -1029,7 +1029,7 @@ impl State {
         self.start_first_save_backup();
         workspace::sync::baseline(self);
         workspace::split_memory::restore(self);
-        self.clear_checks_for_a_new_document();
+        self.clear_checks_for_a_new_document(); self.remember_what_was_opened();
         kelvin_engine::trace::mark("install: done");
     }
 

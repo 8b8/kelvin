@@ -434,6 +434,12 @@ impl Session {
                 self.state.outputs.final_copper = Some(copper);
             }
         }
+        if result.is_ok() && !taken_back
+            && let Some(run) = self.state.outputs.autoroute.iter_mut().rev().find(|run| run["board_opens"].as_u64().is_some_and(|open| open > 0))
+            && let Ok(ratsnest) = engine.query("board.ratsnest", &json!({ "limit": 0 }))
+        {
+            run["board_opens"] = ratsnest["total"].clone();
+        }
         let undo_before = engine.undo_depth();
         let marked = result.is_ok() && diff.is_empty() && (draft.has_checkpoints() || draft.has_route_changes());
         match self.mode {

@@ -2,7 +2,7 @@
 ((layouts) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked", "text", "size", "label"];
+  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "label"];
   const TAKES = {
     symbol: ["symbol", "fields", "flags", "pos", "angle", "pins"],
     part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins", "label"],
@@ -136,6 +136,17 @@
       if (entry[key] === undefined) continue;
       if (typeof entry[key] !== "boolean") note(`${key} is true or false`);
       else (set.flags ??= {})[attribute] = entry[key] === sense;
+    }
+    const given = [entry.x, entry.y];
+    if (given.filter((v) => v === undefined).length === 1 && typeof entry.ref === "string") {
+      const [part] = k.parts(entry.ref);
+      if (part) given.forEach((v, axis) => { if (v === undefined) given[axis] = part[["x", "y"][axis]]; });
+    }
+    const named = { pos: given.every((v) => v === undefined) ? undefined : given, angle: entry.rot, layer: entry.side && (entry.side === "back" ? "B.Cu" : "F.Cu") };
+    for (const [key, value] of Object.entries(named)) {
+      if (value === undefined) continue;
+      if (entry[key] !== undefined) note(`${key} is set twice`);
+      else entry = { ...entry, [key]: value };
     }
     if (entry.pos !== undefined) {
       if (!Array.isArray(entry.pos) || entry.pos.length !== 2 || !entry.pos.every(finite)) note("pos is [x, y] in mm");
@@ -378,7 +389,7 @@
 
     const singles = [], renewed = [];
     const swaps = new Map();
-    const symbols = [...plan.values()].filter((row) => row.kind === "symbol");
+    const symbols = [...plan.values()].filter((row) => row.kind === "symbol" && Object.keys(row.set).length);
     const drawn = new Set(symbols.map((row) => row.name));
     const known = symbols.some((row) => row.set.fields) ? new Map(k.query("symbol.fields").rows.map((row) => [row.id, row.fields])) : new Map();
     const follow = new Set();

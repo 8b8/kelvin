@@ -33,6 +33,7 @@ pub(crate) struct Remote {
     hello: Value,
     pub(crate) keys: kelvin_ax::do_keys::Keys,
     observed: Observations,
+    news: Vec<String>,
     pub(crate) source: String,
 }
 
@@ -81,7 +82,7 @@ impl Remote {
         let line = Arc::new(Mutex::new(Line { socket: stream.try_clone()?, cancelled: false, client_gone: false }));
         stream.set_nodelay(true)?;
         writer.write_all(format!("{hello}\n").as_bytes())?;
-        Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), source: String::new() })
+        Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), news: Vec::new(), source: String::new() })
     }
 
     pub(crate) fn begin_observing(&mut self, args: &Value) {
@@ -124,6 +125,14 @@ impl Remote {
     }
 }
 
+impl Remote {
+    fn heard(&mut self, line: String) -> Result<ToolOutput, String> {
+        let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+        self.news.extend(reply["note"].as_str().map(str::to_owned));
+        reply_of(&reply)
+    }
+}
+
 impl mcp::Recover for Remote {
     fn recover(&mut self) {
         self.keys = Default::default();
@@ -153,6 +162,10 @@ impl mcp::Recover for Remote {
         }))
     }
 
+    fn take_late_note(&mut self) -> Option<String> {
+        (!self.news.is_empty()).then(|| std::mem::take(&mut self.news).join("\n"))
+    }
+
     fn stops_jobs(&self) -> bool {
         false
     }
@@ -174,7 +187,7 @@ pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Resul
         return Err(format!("the call is {} bytes and the app takes at most {MAX_LINE_BYTES}; split it into smaller calls", request.len()));
     }
     match attempt(remote, &request) {
-        Attempt::Replied(line) => reply_of(line),
+        Attempt::Replied(line) => remote.heard(line),
         Attempt::Cancelled => Err(withheld()),
         Attempt::WriteFailed => {
             remote.reconnect()?;
@@ -233,7 +246,7 @@ fn observe(remote: &mut Remote, calls: Vec<Value>) -> Result<(), String> {
 
 fn resend(remote: &mut Remote, request: &str) -> Result<ToolOutput, String> {
     match attempt(remote, request) {
-        Attempt::Replied(line) => reply_of(line),
+        Attempt::Replied(line) => remote.heard(line),
         Attempt::Cancelled => Err(withheld()),
         Attempt::WriteFailed => Err(format!("Kelvin is not running on port {}; start it and call again", remote.port)),
         Attempt::ReadFailed => Err(lost_reply()),
@@ -275,8 +288,7 @@ fn attempt(remote: &mut Remote, request: &str) -> Attempt {
     }
 }
 
-fn reply_of(line: String) -> Result<ToolOutput, String> {
-    let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+fn reply_of(reply: &Value) -> Result<ToolOutput, String> {
     output_of(reply.get("error"), &reply["ok"])
 }
 

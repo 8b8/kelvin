@@ -74,6 +74,10 @@ impl Seat {
         Ok(answer)
     }
 
+    fn news(&self) -> Option<String> {
+        self.owner.news()
+    }
+
     pub(crate) fn cancel(&self) {
         self.owner.end(End::Cancelled);
         (self.waker)();
@@ -405,7 +409,7 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
             continue;
         }
         let [tool, args] = CALL_FIELDS.map(|field| &message[field]);
-        let response = match seat.call(tool.as_str().unwrap_or_default(), args.clone()) {
+        let mut response = match seat.call(tool.as_str().unwrap_or_default(), args.clone()) {
             Err(why) => json!({ "error": why.words() }),
             Ok(answer) => loop {
                 match answer.recv_timeout(Duration::from_millis(100)) {
@@ -425,6 +429,9 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
                 }
             },
         };
+        if let Some(news) = seat.news() {
+            response["note"] = json!(news);
+        }
         if !say(response) {
             return;
         }
