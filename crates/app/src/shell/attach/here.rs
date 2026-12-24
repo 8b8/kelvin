@@ -172,7 +172,9 @@ impl State {
         let mut moves: BTreeMap<(i32, i32), Vec<String>> = BTreeMap::new();
         let mut rest = Vec::new();
         let mut moved = Vec::new();
+        let mut unexplained = Vec::new();
         for reference in names {
+            let told = (moves.values().map(Vec::len).sum::<usize>(), rest.len());
             match (was.get(reference), now.get(reference)) {
                 (Some(a), Some(b)) => {
                     if let (Some(x), Some(y)) = (a.at, b.at) && x != y {
@@ -198,6 +200,12 @@ impl State {
                 (Some(_), None) => rest.push(format!("removed {reference}")),
                 (None, None) => {}
             }
+            if told == (moves.values().map(Vec::len).sum::<usize>(), rest.len()) {
+                unexplained.push(reference.clone());
+            }
+        }
+        if !unexplained.is_empty() {
+            rest.insert(0, format!("edited {}", listed(&unexplained, 20)));
         }
         let mut said: Vec<String> = moves.into_iter().map(|((dx, dy), refs)| format!("moved {} by dx={} dy={} mm", listed(&refs, 20), mm(dx), mm(dy))).collect();
         said.extend(rest.into_iter().take(12));
