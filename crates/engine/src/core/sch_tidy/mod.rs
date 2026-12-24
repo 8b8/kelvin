@@ -127,12 +127,12 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         ),
     };
     let added: BTreeSet<Kiid> = args.opt_ids("added").into_iter().flatten().copied().collect();
-    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs| draw(commit, doc, refs, &added))?;
+    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, &added, grow))?;
     commit.output(report);
     Ok(())
 }
 
-fn draw(commit: &mut Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added: &BTreeSet<Kiid>) -> Result<Value, CommandError> {
+fn draw(commit: &mut Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added: &BTreeSet<Kiid>, grow: bool) -> Result<Value, CommandError> {
     let sheet = Sheetwork::read(commit, doc, refs, added)?;
     if sheet.parts.is_empty() {
         return Ok(json!({ "arranged": 0, "left": sheet.left }));
@@ -140,7 +140,7 @@ fn draw(commit: &mut Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added:
     let page = commit.design().screen(doc).page.clone();
     let current = PAPERS.iter().position(|(kind, ..)| *kind == page.page_type);
     let (paper, drawings) = match &sheet.around {
-        Some(around) => beside::place(&sheet.parts, &sheet.nets, around, current)?,
+        Some(around) => beside::place(&sheet.parts, &sheet.nets, around, current, grow)?,
         None => packed(&sheet, current),
     };
     if current.is_some_and(|current| current != paper) {

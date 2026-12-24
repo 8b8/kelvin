@@ -229,13 +229,13 @@ fn built_case(kelvin: &Path, name: &str, spec: &Value, dir: &Path, pictures: Opt
 }
 
 fn kelvin_binary() -> Result<PathBuf, String> {
-    let mut build = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-    build.args(["build", "--quiet", "--package", "kelvin-cli", "--bin", "kelvin"]);
-    if !cfg!(debug_assertions) {
-        build.arg("--release");
-    }
-    let status = build.status().map_err(|error| error.to_string())?;
     let path = env::current_exe().map_err(|error| error.to_string())?.with_file_name(format!("kelvin{}", env::consts::EXE_SUFFIX));
+    let folder = path.parent().and_then(Path::file_name).and_then(|name| name.to_str()).ok_or("the gate has no build folder")?;
+    let profile = if folder == "debug" { "dev" } else { folder };
+    let status = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .args(["build", "--quiet", "--package", "kelvin-cli", "--bin", "kelvin", "--profile", profile])
+        .status()
+        .map_err(|error| error.to_string())?;
     if status.success() { Ok(path) } else { Err("it does not build".to_owned()) }
 }
 

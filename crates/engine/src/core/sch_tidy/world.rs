@@ -1,4 +1,30 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct Cells(u64);
+
+impl Hasher for Cells {
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u32(u32::from(byte));
+        }
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(value)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_i32(&mut self, value: i32) {
+        self.write_u32(value.cast_unsigned());
+    }
+
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
+
+type CellMap<V> = HashMap<Pt, V, BuildHasherDefault<Cells>>;
 
 pub(super) type Pt = (i32, i32);
 
@@ -80,11 +106,11 @@ pub(super) struct Extra {
 #[derive(Debug, Clone, Default)]
 pub(super) struct World {
     pub solids: Vec<Rect>,
-    blocked: HashSet<Pt>,
-    pub pins: HashMap<Pt, usize>,
-    wires: HashMap<Pt, Vec<(usize, u8)>>,
+    blocked: HashSet<Pt, BuildHasherDefault<Cells>>,
+    pub pins: CellMap<usize>,
+    wires: CellMap<Vec<(usize, u8)>>,
     pub edges: BTreeMap<(Pt, Pt), usize>,
-    reserved: HashMap<Pt, usize>,
+    reserved: CellMap<usize>,
     pub frame: Option<Rect>,
 }
 

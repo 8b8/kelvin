@@ -17,6 +17,7 @@ use crate::core::commit::Commit;
 use crate::core::design::DocId;
 
 const ATTEMPTS: usize = 24;
+const GROUP_MOST: usize = 24;
 
 struct Health {
     nets: Vec<PinNet>,
@@ -89,11 +90,11 @@ struct Guard<'a, F> {
     why: Option<String>,
 }
 
-impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError>> Guard<'_, F> {
-    fn attempt(&mut self, commit: &mut Commit, refs: Option<&BTreeSet<String>>) -> Result<bool, CommandError> {
+impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, CommandError>> Guard<'_, F> {
+    fn attempt(&mut self, commit: &mut Commit, refs: Option<&BTreeSet<String>>, grow: bool) -> Result<bool, CommandError> {
         self.attempts += 1;
         let outcome = commit.trial(|trial| {
-            let report = (self.draw)(trial, refs)?;
+            let report = (self.draw)(trial, refs, grow)?;
             match self.before.worse(&Health::read(trial, self.doc)?) {
                 Some(why) => Err(CommandError::Refused(why)),
                 None => Ok(report),
@@ -118,7 +119,7 @@ impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError
                 return Ok(());
             }
             let refs: BTreeSet<String> = half.iter().flatten().cloned().collect();
-            if self.attempt(commit, Some(&refs))? {
+            if refs.len() <= GROUP_MOST && self.attempt(commit, Some(&refs), false)? {
                 self.kept.extend(refs);
             } else if half.len() > 1 {
                 self.halve(commit, half)?;
@@ -128,10 +129,10 @@ impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError
     }
 }
 
-pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw: impl Fn(&mut Commit, Option<&BTreeSet<String>>) -> Result<Value, CommandError>) -> Result<Value, CommandError> {
+pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw: impl Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, CommandError>) -> Result<Value, CommandError> {
     let before = Health::read(commit, doc)?;
     let mut guard = Guard { doc, before: &before, draw, attempts: 0, reports: Vec::new(), kept: BTreeSet::new(), why: None };
-    if guard.attempt(commit, refs.as_ref())? {
+    if guard.attempt(commit, refs.as_ref(), true)? {
         return Ok(guard.reports.remove(0));
     }
     let groups = nets::clusters(commit, doc, refs.as_ref());
