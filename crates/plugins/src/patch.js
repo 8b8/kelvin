@@ -2,17 +2,17 @@
 ((layouts) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked", "text", "size"];
+  const KEYS = ["ref", "id", "value", "footprint", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "layer", "net", "width", "locked", "text", "size", "label"];
   const TAKES = {
     symbol: ["fields", "flags", "pos", "angle", "pins"],
-    part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins"],
+    part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins", "label"],
     track: ["width", "layer", "net", "locked"],
     via: ["width", "net", "locked", "pos"],
     zone: ["net", "layer", "locked"],
     pad: ["net", "pos", "angle"],
     text: ["text", "pos", "angle", "size", "layer", "locked"],
   };
-  const SET = { text: "Text", size: ["Width", "Height"], angle: "Orientation", layer: "Layer", locked: "Locked" };
+  const SET = { shown: "Visible", text: "Text", size: ["Width", "Height"], angle: "Orientation", layer: "Layer", locked: "Locked" };
   const PAD = /^[A-Za-z]+[0-9]+[.:][A-Za-z0-9]+$/;
   const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -93,6 +93,12 @@
     if (entry.size !== undefined) {
       if (!finite(entry.size) || entry.size <= 0) note("size is the letter height in mm");
       else set.size = k.mm(entry.size);
+    }
+    if (entry.label !== undefined) {
+      const given = typeof entry.label === "boolean" ? { shown: entry.label } : entry.label;
+      const checks = { field: (v) => typeof v === "string", shown: (v) => typeof v === "boolean", pos: (v) => Array.isArray(v) && v.length === 2 && v.every(finite), angle: finite, size: (v) => finite(v) && v > 0, layer: (v) => typeof v === "string" };
+      if (!given || typeof given !== "object" || !Object.keys(given).length || !Object.entries(given).every(([key, v]) => own(checks, key) && checks[key](v))) note('label is false to hide the printed reference, true to show it, or {pos: [x, y] in mm, size, angle, layer, shown, field: "Value"}');
+      else set.label = { ...given, ...(given.pos ? { pos: given.pos.map(k.mm) } : {}), ...(given.size ? { size: k.mm(given.size) } : {}) };
     }
     if (entry.locked !== undefined) {
       if (typeof entry.locked !== "boolean") note("locked is true or false");
@@ -232,7 +238,11 @@
       groups.get(key).ids.push(id);
     };
     for (const row of plan.values()) {
-      const { fields, flags, pos, angle, layer, net, width, locked, pins } = row.set;
+      const { fields, flags, pos, angle, layer, net, width, locked, pins, label } = row.set;
+      const put = (id, values) => {
+        for (const [key, property] of Object.entries(SET)) if (own(values, key)) for (const one of [property].flat()) singles.push({ command: "item.set", args: { id, property: one, value: values[key] } });
+        if (values.pos) ["X", "Y"].forEach((axis, at) => singles.push({ command: "item.set", args: { id, property: `Position ${axis}`, value: values.pos[at] } }));
+      };
       if (row.kind === "symbol") {
         const held = known.get(row.id);
         for (const [number, wired] of Object.entries(pins ?? {})) wires[`${row.name}.${number}`] = wired;
@@ -268,7 +278,15 @@
               const field = table.find((one) => one.name === name);
               if (name === "Footprint") {
                 if (!drawn.has(row.name)) problems.push({ at: row.at, why: `${row.name} is on the board only; change its footprint with board.change_footprints` });
-                else [swap] = [true, follow.add(row.name)];
+                else {
+                  try {
+                    k.lib.footprint(t);
+                    [swap] = [true, follow.add(row.name)];
+                  } catch (error) {
+                    if (!(error instanceof KelvinError)) throw error;
+                    problems.push({ at: row.at, why: `${row.name} footprint ${t}: ${error.cause}${error.hint ? `; ${error.hint}` : ""}` });
+                  }
+                }
               } else if (t === null) {
                 if (field) table.splice(table.indexOf(field), 1), changed = true;
               } else if (field) {
@@ -295,10 +313,14 @@
         }
         if (locked !== undefined) args.locked = locked;
         if (Object.keys(args).length) singles.push({ command: "board.set_footprint_properties", args: { selection: [row.id], ...args } });
+        if (label) {
+          const name = label.field ?? "Reference";
+          const field = k.query("board.footprint_field_table", { footprint: row.id }).fields.find((one) => one.name === name);
+          if (field) put(field.id, label);
+          else problems.push({ at: row.at, why: `${row.name} has no field ${name}` });
+        }
       } else if (row.kind === "text") {
-        const put = (property, value) => singles.push({ command: "item.set", args: { id: row.id, property, value } });
-        for (const [key, property] of Object.entries(SET)) if (own(row.set, key)) for (const one of [property].flat()) put(one, row.set[key]);
-        if (pos) put("Position X", pos[0]), put("Position Y", pos[1]);
+        put(row.id, row.set);
       } else if (row.kind === "track" || row.kind === "via") {
         const args = {};
         if (width !== undefined) args[row.kind === "via" ? "diameter" : "width"] = width;

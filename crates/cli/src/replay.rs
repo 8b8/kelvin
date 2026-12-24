@@ -116,7 +116,7 @@ fn board_text(replay: &Replay, file: &str) -> String {
 }
 
 fn saved_it(answer: &str) -> bool {
-    answer.contains("written[")
+    answer.contains("persisted: true") || answer.contains("written[")
 }
 
 const PIC_PCB: &str = "pic_programmer.kicad_pcb";

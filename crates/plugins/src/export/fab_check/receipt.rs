@@ -283,9 +283,12 @@ mod tests {
     fn a_record_beside_a_failing_or_unverifiable_design_is_not_an_approval() {
         for (name, board, schematic, status, check) in [
             ("receipt-short", with(SHORT), true, "failed", "board_preflight"),
-            ("receipt-board-only", BOARD.to_owned(), false, "unchecked", "preflight_incomplete"),
+            ("receipt-schematic-of-another-name", BOARD.to_owned(), false, "unchecked", "preflight_incomplete"),
         ] {
             let (mut engine, dir) = project(name, &board, schematic);
+            if !schematic {
+                std::fs::write(dir.join("other.kicad_sch"), "").unwrap();
+            }
             value(go(&mut engine, "return kelvin.fab({folder: 'fab', refill: false})", Mode::Apply));
             recorded(&dir.join("fab"));
             let reply = checked(&mut engine);

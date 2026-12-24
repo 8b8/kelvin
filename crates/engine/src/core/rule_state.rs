@@ -14,6 +14,25 @@ use crate::pcb::zone::{TeardropType, Zone};
 
 const PROJECT_SECTIONS: [&str; 7] = ["tuning_profiles.tuning_profiles_impedance_geometric", "erc", "schematic.connection_grid_size", "component_class_settings", "board.design_settings.rules", "board.design_settings.rule_severities", "board.design_settings.drc_exclusions"];
 const SAME_REACH_NM: i64 = 100;
+const MINIMUMS: [&str; 17] = [
+    "min_clearance",
+    "min_conn",
+    "track_min_width",
+    "vias_min_annular_width",
+    "vias_min_size",
+    "min_through_drill",
+    "micro_vias_min_size",
+    "micro_vias_min_drill",
+    "copper_edge_clearance",
+    "hole_clearance",
+    "hole_to_hole_min",
+    "silk_clearance",
+    "min_resolved_spokes",
+    "min_silk_text_height",
+    "min_silk_text_thickness",
+    "min_groove_width",
+    "solder_mask_to_copper_clearance",
+];
 
 #[derive(Debug, Clone, Default)]
 struct PartRules {
@@ -36,6 +55,7 @@ struct Part {
     fpid: String,
     reference: String,
     rules: PartRules,
+    unwired: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +63,8 @@ struct Pour {
     clearance: i32,
     name: String,
 }
+
+const BOARD_ONLY: &str = "allowed (false, false, true)";
 
 type Facts = BTreeMap<String, Value>;
 
@@ -88,6 +110,25 @@ impl Diff {
         }
     }
 
+    fn only_stricter(&self, board: bool, named_in_rules: bool, classes: bool) -> bool {
+        self.0.iter().all(|(path, (before, after))| {
+            let name = path.rsplit('.').next().unwrap_or_default();
+            if path.starts_with("rule_area.") {
+                before.is_none() && !named_in_rules
+            } else if path.starts_with("net_classes[") || path == "net_classes.order" || path == "project.net_settings.netclass_patterns" {
+                classes && !named_in_rules
+            } else if path.starts_with("project.board.design_settings.") {
+                board
+            } else if path.starts_with("board_settings.drc_severities.") {
+                severity(before.as_ref()).zip(severity(after.as_ref())).is_some_and(|(old, new)| new > old)
+            } else if path.starts_with("board_settings.") && MINIMUMS.contains(&name) {
+                before.as_ref().and_then(Value::as_f64).zip(after.as_ref().and_then(Value::as_f64)).is_some_and(|(old, new)| new > old)
+            } else {
+                false
+            }
+        })
+    }
+
     fn described(self) -> Vec<Value> {
         let side = |value: &Option<Value>, other: &Option<Value>| match value {
             Some(value) => value.clone(),
@@ -96,6 +137,18 @@ impl Diff {
         };
         self.0.into_iter().map(|(path, (before, after))| json!({ "path": path, "before": side(&before, &after), "after": side(&after, &before) })).collect()
     }
+}
+
+fn severity(value: Option<&Value>) -> Option<usize> {
+    let name = value?.as_str()?.to_lowercase();
+    ["ignore", "warning", "error"].iter().position(|known| *known == name)
+}
+
+fn class_clearances(facts: &Facts) -> Option<(f64, f64)> {
+    let (_, classes) = named_classes(facts.get("project.net_settings.classes"))?;
+    classes.get("Default")?.get("clearance")?.as_f64()?;
+    let set = classes.values().filter_map(|class| class.get("clearance").filter(|clearance| !clearance.is_null())).map(Value::as_f64).collect::<Option<Vec<f64>>>()?;
+    Some((set.iter().copied().fold(f64::INFINITY, f64::min), set.iter().copied().fold(0.0, f64::max)))
 }
 
 fn named_classes(value: Option<&Value>) -> Option<(Vec<&str>, BTreeMap<&str, &Value>)> {
@@ -161,7 +214,7 @@ impl RuleState {
     fn read(&mut self, board: &Board) {
         for footprint in &board.footprints {
             let rules = part_rules(footprint);
-            let part = self.parts.entry(footprint.uuid).or_insert_with(|| Part { fpid: footprint.fpid.format(), reference: footprint.reference().to_owned(), rules: PartRules::default() });
+            let part = self.parts.entry(footprint.uuid).or_insert_with(|| Part { fpid: footprint.fpid.format(), reference: footprint.reference().to_owned(), rules: PartRules::default(), unwired: footprint.pads.iter().all(|pad| pad.net == 0) });
             part.rules.text.push_str(&rules.text);
             part.rules.reach.extend(rules.reach);
         }
@@ -205,7 +258,7 @@ impl RuleState {
             match old.filter(|old| old.fpid == part.fpid) {
                 Some(old) if old.rules.same(&part.rules) => continue,
                 Some(_) => changed.push(format!("the check settings of {}", part.reference)),
-                None if part.rules.is_plain() => continue,
+                None if part.rules.is_plain() || part.unwired && part.rules.text == BOARD_ONLY && part.rules.reach.is_empty() => continue,
                 None if libraries.footprint(&part.fpid).is_ok_and(|original| part_rules(&original).same(&part.rules)) => continue,
                 None => changed.push(format!("{} carries check settings that its library footprint does not", part.reference)),
             }
@@ -221,6 +274,10 @@ impl RuleState {
         }
         if poured {
             changed.push("the clearance or name of a copper pour".to_owned());
+        }
+        let clearances = class_clearances(&before.shared).zip(class_clearances(&self.shared));
+        if diff.only_stricter([before, self].iter().all(|side| side.shared.contains_key("board_settings.min_clearance")), names_matter, clearances.is_some_and(|((_, highest), (lowest, _))| lowest >= highest)) {
+            return (Vec::new(), None);
         }
         let described = (!changed.is_empty()).then(|| diff.described());
         (changed, described)
@@ -361,4 +418,26 @@ fn a_setting_absent_on_one_side_and_null_on_the_other_keeps_the_rule_diff_approv
         json!({"path":"removed","before":null,"after":"(absent)"}),
         json!({"path":"width","before":null,"after":1}),
     ]);
+}
+
+#[test]
+fn a_rule_change_counts_as_stricter_only_when_no_error_can_disappear() {
+    let state = |clearance: f64, class: f64, severity: &str| RuleState {
+        shared: [
+            ("board_settings.min_clearance", json!(clearance)),
+            ("board_settings.drc_severities.Clearance", json!(severity)),
+            ("project.net_settings.classes", json!([{"name":"Default","clearance":0.2},{"name":"Power","clearance":class}])),
+        ].map(|(path, value)| (path.to_owned(), value)).into(),
+        ..RuleState::default()
+    };
+    let libraries = LibraryManager::new(Default::default(), None, None, None);
+    let held = |after: &RuleState, before: &RuleState| !after.changed_from(before, &libraries).0.is_empty();
+    let before = state(100.0, 0.2, "Warning");
+    assert!(!held(&state(150.0, 0.3, "Error"), &before));
+    for looser in [state(50.0, 0.3, "Error"), state(150.0, 0.1, "Error"), state(150.0, 0.3, "Ignore")] {
+        assert!(held(&looser, &before), "{:?}", looser.shared);
+    }
+    let mut kept_out = before.clone();
+    kept_out.areas.insert("area".into(), BTreeSet::from(["keepout".to_owned()]));
+    assert!(!held(&kept_out, &before) && held(&before, &kept_out));
 }

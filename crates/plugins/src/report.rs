@@ -258,7 +258,7 @@ fn compacted(value: &Value, routes: &[&Value], outcome: &Outcome, out: &mut Map<
     let pointed = !summed.is_empty() && point_at(&mut slim, &summed, (!outcome.diff.is_empty()).then(|| json!(outcome.diff)).as_ref(), kept);
     let cut = !fits(&slim, REPLY_RESULT_BYTES);
     let rows = slim.is_array() || slim.as_object().is_some_and(|fields| fields.values().any(Value::is_array));
-    let preview = if kept && cut && rows && !nested && !pointed { cut_to(&slim, REPLY_RESULT_BYTES / 3) } else { None };
+    let preview = if kept && cut && rows && !nested && !pointed { cut_to(&slim, REPLY_RESULT_BYTES / 5) } else { None };
     match preview.or_else(|| cut_to(&slim, REPLY_RESULT_BYTES)) {
         Some(shorter) => {
             out.insert("result".into(), shorter);
@@ -689,15 +689,15 @@ mod tests {
 
     #[test]
     fn a_large_result_is_compacted_to_the_reply_budget_and_says_its_size() {
-        let parts: Vec<_> = (0..400).map(|n| json!({ "ref": format!("R{n}"), "at": [n as f64 * 1.27, 2.54] })).collect();
-        let result = json!({ "count": 400, "parts": parts });
+        let parts: Vec<_> = (0..900).map(|n| json!({ "ref": format!("R{n}"), "at": [n as f64 * 1.27, 2.54] })).collect();
+        let result = json!({ "count": 900, "parts": parts });
         let report = reply(&returned(result.clone()));
         assert!(bytes_of(&report["result"]) <= REPLY_RESULT_BYTES, "{report}");
         assert_eq!(report["result_bytes"], json!(bytes_of(&result)));
-        assert_eq!(report["result"]["count"], json!(400));
+        assert_eq!(report["result"]["count"], json!(900));
         let shown = report["result"]["parts"].as_array().unwrap();
         assert_eq!(shown[0], json!({ "ref": "R0", "at": [0.0, 2.54] }));
-        assert_eq!(shown.last().unwrap(), &json!(format!("+{} more of 400", 400 - (shown.len() - 1))));
+        assert_eq!(shown.last().unwrap(), &json!(format!("+{} more of 900", 900 - (shown.len() - 1))));
         let small = json!({ "count": 3, "refs": ["R1", "R2", "R3"] });
         let report = reply(&returned(small.clone()));
         assert_eq!(report["result"], small);
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn a_cut_result_keeps_the_full_value_for_the_session_and_a_huge_one_does_not() {
-        let parts: Vec<_> = (0..800).map(|n| json!({ "ref": format!("R{n}") })).collect();
+        let parts: Vec<_> = (0..450).map(|n| json!({ "ref": format!("R{n:040}") })).collect();
         let result = json!({ "parts": parts });
         assert!(bytes_of(&result) > REPLY_RESULT_BYTES && bytes_of(&result) <= RESULT_LIMIT, "{}", bytes_of(&result));
         let report = reply(&returned(result.clone()));

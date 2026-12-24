@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use kelvin_engine::project::lockfile::LOCK_FILE_EXTENSION;
 use kelvin_engine::core::Engine;
 use kelvin_engine::parts::{LibraryText, footprint_text, symbols_text};
 use serde::Deserialize;
@@ -116,7 +117,7 @@ pub(crate) fn list(engine: &Engine, args: PathOf) -> Result<Value, Failure> {
         for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
             let (path, kind) = (entry.path(), entry.file_type());
             let shown = path.strip_prefix(&root).unwrap_or(&path);
-            if hidden(shown) || !kind.is_ok_and(|kind| kind.is_file() || kind.is_dir()) || names.len() >= LISTED {
+            if hidden(shown) || path.extension().is_some_and(|extension| extension == LOCK_FILE_EXTENSION) || !kind.is_ok_and(|kind| kind.is_file() || kind.is_dir()) || names.len() >= LISTED {
                 continue;
             }
             match path.is_dir() {

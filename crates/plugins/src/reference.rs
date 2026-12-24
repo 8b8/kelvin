@@ -472,7 +472,7 @@ mod tests {
                 wanted.push(format!("kelvin.{group}.{name}"));
             } else if indent == 4 {
                 wanted.push(format!("kelvin.{name}"));
-                group = rest.trim_end().ends_with("({").then_some(name);
+                group = ["({", ", {"].iter().any(|open| rest.trim_end().ends_with(open)).then_some(name);
                 if name == "blender" {
                     wanted.push("kelvin.blender.open".to_string());
                 }

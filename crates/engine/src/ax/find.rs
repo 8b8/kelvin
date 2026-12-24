@@ -90,12 +90,12 @@ impl Kind {
                 &["source", "ref", "plated", "side", "length", "slot", "from", "to", "layers", "copper_at", "part_id", "footprint", "filled", "capped", "backdrill", "post_machining"],
             ),
             Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2"]),
-            Kind::Shape => (&["id", "layer", "shape", "width", "loose", "gap"], &["x1", "y1", "x2", "y2", "points", "points_more", "closed", "filled", "name", "ends"]),
+            Kind::Shape => (&["id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends"]),
             Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref", "number"]),
             Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id"]),
             Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id"]),
             Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown"], &["x", "y", "id", "layer"]),
-            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown"]),
+            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown", "size", "angle"]),
             Kind::Wire => (&["id", "sheet", "x1", "y1", "x2", "y2"], &["net", "length"]),
         }
     }
@@ -853,8 +853,13 @@ pub fn row_of(engine: &Engine, names: &Names, uuid: Kiid) -> Result<Option<(Kind
         },
         _ => return Ok(None),
     };
-    let row = candidates(engine, names, &Query { kind: Some(kind), ..Query::default() }, kind)?.into_iter().find(|candidate| candidate.uuid == uuid).map(|candidate| Row(candidate.row));
-    Ok(row.map(|row| (kind, row)))
+    for kind in [kind].into_iter().chain((kind == Kind::Shape).then_some(Kind::Text)) {
+        let row = candidates(engine, names, &Query { kind: Some(kind), ..Query::default() }, kind)?.into_iter().find(|candidate| candidate.uuid == uuid);
+        if let Some(candidate) = row {
+            return Ok(Some((kind, Row(candidate.row))));
+        }
+    }
+    Ok(None)
 }
 
 pub fn net_of(track: &BoardTrack) -> i32 {

@@ -1475,7 +1475,7 @@
           const away = (spots) => spots.reduce((sum, [x, y], i) => sum + Math.hypot(x - rows[i].x, y - rows[i].y), 0);
           const layouts = sidesOf(rows).sort((a, b) => away(a) - away(b));
           for (let from = 0; from < layouts.length; from += 8) {
-            const candidates = layouts.slice(from, from + 8).map((spots) => spots.map((spot, i) => ({ text: rows[i].text, layer: "F.SilkS", size: [k.mm(rows[i].size), k.mm(rows[i].size)], at: spot.map(k.mm) })));
+            const candidates = layouts.slice(from, from + 8).map((spots) => spots.map((spot, i) => ({ text: rows[i].text, centered: true, layer: "F.SilkS", size: [k.mm(rows[i].size), k.mm(rows[i].size)], at: spot.map(k.mm) })));
             if (k.tryLabels({ candidates }).accepted != null) return true;
           }
           return false;

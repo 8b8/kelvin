@@ -47,6 +47,9 @@ pub fn settle(args: &mut Value) -> Result<(), String> {
         }
     }
     given.retain(|name, value| !(matches!(name.as_str(), "setup" | "plan" | "plugin") && (value.as_object().is_some_and(Map::is_empty) || value.as_array().is_some_and(Vec::is_empty))) && !(matches!(name.as_str(), "code" | "dsl" | "undo" | "checkpoint") && value.as_str().is_some_and(|text| text.trim().is_empty())));
+    if given.get("undo") == Some(&Value::Bool(true)) {
+        given.insert("undo".to_owned(), "undo".into());
+    }
     for name in ["save", "preview", "wait", "stop", "discard", "look"] {
         if let Some(value) = given.get_mut(name) && let Some(flag) = value.as_str().and_then(|text| text.trim().parse::<bool>().ok()) {
             *value = Value::Bool(flag);
@@ -62,6 +65,11 @@ pub fn settle(args: &mut Value) -> Result<(), String> {
     }
     if given.get("deliver") == Some(&Value::Bool(false)) {
         given.remove("deliver");
+    }
+    let publishes = given.get("deliver").is_some_and(|deliver| deliver.is_object() && deliver["expected_digest"].is_null());
+    let approves = given.get("expected_rules").is_some_and(|rules| !rules.is_null());
+    if (publishes || approves) && given.get("save").is_none_or(Value::is_null) && given.get("preview") != Some(&Value::Bool(true)) {
+        given.insert("save".to_owned(), Value::Bool(true));
     }
     if let (Some(code), Some(lines)) = (given.get("code").and_then(Value::as_str), given.get("dsl").and_then(Value::as_str)) {
         let both = format!("const script = (() => {{{code}\n}})(); const layout = (() => {{{}\n}})(); return {{ script, layout }};", super::dsl::compile(lines)?);

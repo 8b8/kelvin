@@ -553,7 +553,7 @@
 
   const shownColumns = {
     ...defaults, net: ["net", "pads", "unrouted"], track: ["net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], via: ["net", "x", "y", "size", "drill"],
-    hole: ["type", "pad", "net", "x", "y", "drill", "shape"], zone: ["net", "layers", "priority"], shape: ["layer", "shape", "width", "loose", "gap"], text: ["text", "layer", "x", "y"],
+    hole: ["type", "pad", "net", "x", "y", "drill", "shape"], zone: ["net", "layers", "priority"], shape: ["layer", "shape", "width", "x1", "y1", "x2", "y2", "loose", "gap"], text: ["text", "layer", "x", "y", "size"],
     wire: ["sheet", "x1", "y1", "x2", "y2"], power: ["ref", "value", "sheet", "x", "y"], field: ["on", "ref", "field", "text", "sheet", "shown"],
   };
 
@@ -1285,6 +1285,7 @@
       reroute: options => layouts().reroute(options, layoutDeps()),
       setOutline,
       holes: setHoles,
+      text: given => layouts().text(given),
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),
       pours: (net) => call("pours", { net }),

@@ -89,7 +89,7 @@ fn issue_42_a_pin_row_has_the_pin_number_and_an_unknown_field_is_refused_as_for_
     let (_dir, mut engine) = project("find-pin-fields");
     value(go(&mut engine, r#"return kelvin.build({parts: [{ref: "R1", symbol: "Device:R"}], unused: "leave"})"#, Mode::Apply));
     let pins = value(go(&mut engine, r#"return kelvin.find({kind: "pin", ref: "R1", fields: ["ref", "number", "name"]})"#, Mode::Apply));
-    let mut numbers: Vec<&str> = pins["pins"].as_array().unwrap().iter().map(|row| row["number"].as_str().unwrap()).collect();
+    let mut numbers: Vec<&str> = pins.as_array().unwrap().iter().map(|row| row["number"].as_str().unwrap()).collect();
     numbers.sort_unstable();
     assert_eq!(numbers, ["1", "2"], "{pins}");
     for kind in ["pin", "symbol"] {
@@ -204,7 +204,7 @@ fn build_gives_exactly_the_nets_of_the_spec_as_kicad_reads_them() {
     assert_eq!(reply["no_connects"], json!(3), "J1 A5, B5 and SH: {reply}");
     assert_eq!(reply["nets"], json!(4), "{reply}");
     assert_eq!(reply["rails"], json!(["+5V", "GND"]), "{reply}");
-    assert_eq!(reply["unresolved"], json!(["SW1"]), "the button pick has no footprint: {reply}");
+    assert_eq!(reply["unresolved"], json!([]), "{reply}");
     assert_eq!(reply["board_net_names"], json!({"LED_A": "/LED_A", "LED_K": "/LED_K"}), "{reply}");
     assert_eq!(spec_nets(&engine), expected_nets());
 }

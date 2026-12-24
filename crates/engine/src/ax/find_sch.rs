@@ -317,6 +317,8 @@ struct FieldRow<'a> {
     at: [f64; 2],
     layer: Option<PcbLayerId>,
     shown: bool,
+    size: f64,
+    angle: f64,
 }
 
 pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
@@ -349,6 +351,8 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             ("y", Cell::Number(held.at[1])),
             ("id", Cell::Text(held.uuid.to_string())),
             ("layer", held.layer.map_or(Cell::Empty, |layer| Cell::Text(layer.standard_name()))),
+            ("size", Cell::Number(held.size)),
+            ("angle", Cell::Number(held.angle)),
         ];
         found.push(Candidate { distance: None, uuid: held.uuid, part: None, net: None, row });
     };
@@ -367,11 +371,11 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
                     SchItem::Symbol(symbol) if !notes_only => {
                         let designator = designator_of(symbol, &path.path);
                         for field in &symbol.fields {
-                            push(FieldRow { uuid: symbol.uuid, reference: designator, field: &field.display_name(), text: &field.text.text, sheet, at: at(field.text.pos), layer: None, shown: field.text.visible });
+                            push(FieldRow { uuid: symbol.uuid, reference: designator, field: &field.display_name(), text: &field.text.text, sheet, at: at(field.text.pos), layer: None, shown: field.text.visible, size: sch_mm(i64::from(field.text.size.y)), angle: field.text.angle });
                         }
                     }
-                    SchItem::Text(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible }),
-                    SchItem::TextBox(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible }),
+                    SchItem::Text(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible, size: sch_mm(i64::from(note.text.size.y)), angle: note.text.angle }),
+                    SchItem::TextBox(note) => push(FieldRow { uuid: note.uuid, reference: "", field: "note", text: &note.text.text, sheet, at: at(note.text.pos), layer: None, shown: note.text.visible, size: sch_mm(i64::from(note.text.size.y)), angle: note.text.angle }),
                     _ => {}
                 }
             }
@@ -388,7 +392,7 @@ fn board_fields(board: &Board, push: &mut impl FnMut(FieldRow)) {
         let (reference, sheet) = (footprint.reference(), footprint.sheetname.as_str());
         for field in &footprint.fields {
             let text = &field.text;
-            push(FieldRow { uuid: footprint.uuid, reference, field: &field.name(), text: &text.base.text, sheet, at: board_at(text.base.pos), layer: Some(text.layer), shown: text.base.visible });
+            push(FieldRow { uuid: footprint.uuid, reference, field: &field.name(), text: &text.base.text, sheet, at: board_at(text.base.pos), layer: Some(text.layer), shown: text.base.visible, size: mm(text.base.size.y.into()), angle: text.base.angle.degrees() });
         }
         for drawing in &footprint.drawings {
             board_text(drawing, reference, sheet, push);
@@ -404,10 +408,10 @@ fn board_at(pos: V2) -> [f64; 2] {
 }
 
 fn board_text(drawing: &Drawing, reference: &str, sheet: &str, push: &mut impl FnMut(FieldRow)) {
-    let (uuid, text, pos, layer, shown) = match drawing {
-        Drawing::Text(held) => (held.uuid, &held.base.text, held.base.pos, held.layer, held.base.visible),
-        Drawing::TextBox(held) => (held.uuid, &held.text.text, held.shape.start, held.layer, held.text.visible),
+    let (uuid, text, pos, layer) = match drawing {
+        Drawing::Text(held) => (held.uuid, &held.base, held.base.pos, held.layer),
+        Drawing::TextBox(held) => (held.uuid, &held.text, held.shape.start, held.layer),
         _ => return,
     };
-    push(FieldRow { uuid, reference, field: "text", text, sheet, at: board_at(pos), layer: Some(layer), shown });
+    push(FieldRow { uuid, reference, field: "text", text: &text.text, sheet, at: board_at(pos), layer: Some(layer), shown: text.visible, size: mm(text.size.y.into()), angle: text.angle.degrees() });
 }

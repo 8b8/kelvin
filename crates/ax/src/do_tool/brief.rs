@@ -102,8 +102,11 @@ fn empty(value: &Value) -> bool {
 fn finished(run: &Value) -> Option<String> {
     let open = ["net_opens", "failed", "failed_total", "not_tried_count"].iter().any(|key| !empty(&run[*key]));
     (told(run) && !open && run["status"] == "complete").then(|| {
-        let left = if empty(&run["board_opens"]) { ", 0 open" } else { "" };
-        format!("{} of {} routed{left}, {} vias, {} mm, {} s", run["routed"], run["of"], run["vias"], run["length_mm"], run["seconds"])
+        if empty(&run["board_opens"]) {
+            format!("{} of {} routed, 0 open, {} vias, {} mm, {} s", run["routed"], run["of"], run["vias"], run["length_mm"], run["seconds"])
+        } else {
+            line(run)
+        }
     })
 }
 
@@ -139,20 +142,24 @@ fn delivered(delivery: &Value) -> Option<Value> {
     Some(line)
 }
 
+const NONE_NEW: &str = " (none new)";
+
 fn clean_check(block: &Value) -> Option<String> {
     let told = block.as_object()?.keys().all(|key| matches!(key.as_str(), "coverage" | "errors" | "warnings" | "scope" | "since_previous"));
     let live = block["coverage"].is_null() || block["coverage"]["input"] == "live";
     let count = |name: &str| block[name].as_str().map(str::to_owned).or_else(|| block[name].as_u64().map(|count| count.to_string()));
     let errors = count("errors")?;
-    (told && live && (errors == "0" || errors.starts_with("0 "))).then(|| Some(format!("{errors} errors, {} warnings", count("warnings")?)))?
+    let old = errors.strip_suffix(NONE_NEW);
+    (told && live && (old.is_some() || errors == "0" || errors.starts_with("0 "))).then(|| Some(format!("{} errors{}, {} warnings", old.unwrap_or(&errors), old.map_or("", |_| NONE_NEW), count("warnings")?)))?
 }
 
 fn shorten_checks(verified: &mut Map<String, Value>) {
     for name in ["drc", "erc"] {
         let Some(block) = verified.get_mut(name).and_then(Value::as_object_mut) else { continue };
+        let grew = block.contains_key("worse") || block.contains_key("not_countable");
         for name in ["errors", "warnings"] {
             if let Some([before, after]) = block.get(name).and_then(Value::as_array).map(Vec::as_slice) {
-                let line = if before == after { after.clone() } else { json!(format!("{after} (was {before})")) };
+                let line = if before == after && name == "errors" && !grew && *after != 0 { json!(format!("{after}{NONE_NEW}")) } else if before == after { after.clone() } else { json!(format!("{after} (was {before})")) };
                 block.insert(name.into(), line);
             }
         }
@@ -174,13 +181,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_route_that_left_something_open_keeps_every_field() {
+    fn a_route_that_left_something_open_says_so() {
         let whole = json!({"routed": 3, "of": 3, "status": "complete", "board_opens": 0, "failed": [], "vias": 1, "length_mm": 9.5, "seconds": 0.2});
         let mut open = whole.clone();
         open["board_opens"] = json!(1);
-        let mut reply = json!({"autoroute": open.clone(), "delivery": {"status": "not_delivered", "why": "x"}});
+        let mut reply = json!({"autoroute": open, "delivery": {"status": "not_delivered", "why": "x"}});
         shorten(&mut reply);
-        assert_eq!((&reply["autoroute"], &reply["delivery"]["why"]), (&open, &json!("x")));
+        assert_eq!((&reply["autoroute"], &reply["delivery"]["why"]), (&json!("3 of 3 routed, 1 open on the board, 1 vias, 9.5 mm, 0.2 s"), &json!("x")));
         let mut reply = json!({"autoroute": whole});
         shorten(&mut reply);
         assert_eq!(reply["autoroute"], "3 of 3 routed, 0 open, 1 vias, 9.5 mm, 0.2 s");

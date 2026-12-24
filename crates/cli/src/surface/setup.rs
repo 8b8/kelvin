@@ -174,7 +174,7 @@ mod tests {
     fn project(name: &str) -> PathBuf {
         let dir = crate::replay::scratch(name);
         std::fs::write(dir.join("t.kicad_pcb"), BOARD).unwrap();
-        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        std::fs::write(dir.join("t.kicad_pro"), r#"{"board":{"design_settings":{"rules":{"min_clearance":0.5}}}}"#).unwrap();
         dir
     }
 

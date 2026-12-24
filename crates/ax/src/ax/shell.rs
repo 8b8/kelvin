@@ -680,7 +680,7 @@ kelvin.apply("constraints.set", {min_track_mm: 0.2});
 return kelvin.rules().min_track_mm;
 ```
 
-Change only the values asked for. With `save: true` a rule change is held as `rules_changed`. Check every path, before and after value in `rule_diff`; if all match, send `do {save: true, expected_rules: "rules-…"}` with the returned `rule_id` in the same session. If the list repeats, read `rule_diff_unchanged.read`. Stop if a change is unclear. Never relax a rule to clear a violation.
+Change only the values asked for. With `save: true` a change that only makes rules stricter saves; any other is held as `rules_changed`. Check every path, before and after value in `rule_diff`; if all match, send `do {save: true, expected_rules: "rules-…"}` with the returned `rule_id` in the same session. If the list repeats, read `rule_diff_unchanged.read`. Stop if a change is unclear. Never relax a rule to clear a violation.
 
 Standalone and clean: `do {setup:{board_stackup:{preset:"jlcpcb-4-7628"},net_classes:{classes:[{name:"Bus"}]},impedance_targets:[{netclass:"Bus",ohms:50}]},save:true}`. A replacement list still needs review. Read the widths and warnings in `impedance_report`; a plane the solver assumed still needs a pour. Search `board_stackup.apply_preset` for stacks.
 

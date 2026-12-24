@@ -169,9 +169,11 @@ interface LabelLayout {
   candidates:(SilkText & {at:[number,number]})[][];
   preview?:boolean;
 }
+interface BoardText { text: string; near?: string | [number, number]; at_mm?: [number, number]; layer?: string; size_mm?: number; angle?: number }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
   value?: string | number; footprint?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean; text?: string; size?: number;
+  label?: boolean | { field?: string; shown?: boolean; pos?: [number, number]; size?: number; angle?: number; layer?: string };
 }
 /**
  * One part with its schematic and board halves together. value, footprint, fields, dnp, in_bom, on_board, x, y, rot, side and locked can be assigned;
@@ -665,7 +667,7 @@ declare namespace kelvin {
   /**
    * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
    * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
-   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
+   * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu), locked and label, its printed reference: false hides it, {pos: [x, y], size, angle, layer, shown} moves or resizes it, field: "Value" names another field; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
    * pins rewires a part on the schematic, the board follows and the changed nets are routed: a net name connects the pin, null leaves it unconnected.
    * Example: return kelvin.patch({J2: {pins: {1: "GND", 2: "+5V"}}})
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
@@ -853,6 +855,13 @@ declare namespace kelvin {
      */
     function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
     function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number; parts_outside?: string[] };
+
+    /**
+     * Prints text on the board where it causes no design-rule finding: near a pad, a part or a point, or anywhere free when near is left out. at_mm sets the centre exactly. Takes one text or a list.
+     * Defaults: layer "F.SilkS", size_mm 1, angle 0. left names each text without a clean spot.
+     * Example: return kelvin.board.text([{text: "REV E"}, {text: "5V", near: "J1.1"}])
+     */
+    function text(spec: BoardText | BoardText[]): { placed: { text: string; at_mm: [number, number] }[]; left?: { text: string; why: string }[] };
 
     /**
      * For each point, the filled copper zones that cover it, one entry per net and layer. Points are [x, y] or {x, y} in whole nanometres.
