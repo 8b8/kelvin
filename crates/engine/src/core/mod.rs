@@ -39,6 +39,7 @@ pub mod job;
 pub(crate) mod rule_state;
 mod item_effects;
 mod item_properties;
+pub use item_properties::Positions;
 pub mod library;
 pub mod listing;
 mod board_project;
