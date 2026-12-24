@@ -295,7 +295,7 @@ impl Painter<'_> {
             *token = v;
             return *token != format!("${{{original}}}");
         }
-        if let Some(v) = board.properties.get(token.as_str()) {
+        if let Some(v) = board.properties.get(token.as_str()).or_else(|| board.project.as_ref().and_then(|project| project.vars.text_vars.get(token.as_str()))) {
             *token = v.clone();
             return true;
         }
