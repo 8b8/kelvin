@@ -57,6 +57,9 @@ fn notes(record: &Value) -> String {
     if let Some(open) = record["original"]["open"].as_u64().filter(|open| *open > 0) {
         notes.push(format!("the original leaves {open} open"));
     }
+    if let Some(unread) = record["rules_unread"].as_array().filter(|unread| !unread.is_empty()) {
+        notes.push(format!("{} design rules the router could not read", unread.len()));
+    }
     if record["repeats"]["same_copper"] == false {
         notes.push("copper differs between repeats".to_string());
     }
@@ -174,17 +177,22 @@ pub(super) fn table(records: &[Value]) -> String {
 pub(super) fn compare(before: &[Value], after: &[Value]) -> String {
     let mut out = String::from("| Board | Done | Open | New errors | Vias, same nets | Length, same nets | Wall s |\n| --- | --- | --- | --- | --- | --- | --- |\n");
     let (mut a, mut b) = (Vec::new(), Vec::new());
-    let mut left_out = Vec::new();
+    let mut remarks = Vec::new();
     for old in before {
         let key = name(old);
         let Some(new) = after.iter().find(|new| name(new) == key) else {
-            left_out.push(format!("{key}: only in the first run"));
+            remarks.push(format!("{key}: only in the first run"));
             continue;
         };
         let inputs = [old, new].map(|record| record["input"]["input_sha256"].as_str());
         if inputs[0].is_none() || inputs[0] != inputs[1] {
-            left_out.push(format!("{key}: the two runs did not start from the same board"));
+            remarks.push(format!("{key}: the two runs did not start from the same board"));
             continue;
+        }
+        for (part, words) in [("limit_s", "time limits"), ("cores", "core counts"), ("kicad", "KiCad versions")] {
+            if old["identity"][part] != new["identity"][part] {
+                remarks.push(format!("{key}: different {words} ({} and {}), compare with care", old["identity"][part], new["identity"][part]));
+            }
         }
         let pair = |of: &dyn Fn(&Value) -> String| format!("{} → {}", of(old), of(new));
         out.push_str(&format!(
@@ -199,11 +207,11 @@ pub(super) fn compare(before: &[Value], after: &[Value]) -> String {
         a.push(old);
         b.push(new);
     }
-    left_out.extend(after.iter().map(name).filter(|key| !before.iter().any(|old| name(old) == *key)).map(|key| format!("{key}: only in the second run")));
+    remarks.extend(after.iter().map(name).filter(|key| !before.iter().any(|old| name(old) == *key)).map(|key| format!("{key}: only in the second run")));
     let finished = |records: &[&Value]| records.iter().filter(|record| finished(record)).count();
     let speed = mean(a.iter().zip(&b).filter_map(|(old, new)| Some((new["cost"]["wall_s"].as_f64()? / old["cost"]["wall_s"].as_f64()?).ln()))).exp();
     out.push_str(&format!("\n{} boards in both. Finished {} → {}. Mean done {:.1} % → {:.1} %. Wall time × {speed:.2} (geometric mean).\n", a.len(), finished(&a), finished(&b), mean_done(&a), mean_done(&b)));
-    for line in left_out {
+    for line in remarks {
         out.push_str(&format!("- {line}\n"));
     }
     out

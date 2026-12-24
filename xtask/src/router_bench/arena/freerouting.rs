@@ -6,6 +6,7 @@ use std::time::Duration;
 use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::track::{BoardTrack, UNDEFINED_DRILL_DIAMETER};
+use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::write_board;
 use kelvin_engine::pcb::net_settings::NetSettings;
 use kelvin_engine::project::project_file::ProjectFile;
@@ -47,9 +48,21 @@ fn java() -> PathBuf {
     env::var_os("JAVA_HOME").map_or_else(|| PathBuf::from("java"), |home| Path::new(&home).join("bin/java"))
 }
 
+fn with_standard_layer_names(board: &Board) -> Board {
+    let mut board = board.clone();
+    for layer in &mut board.layers {
+        layer.user_name.clear();
+    }
+    board
+}
+
+fn rules_unread(log: &str) -> Vec<&str> {
+    log.lines().filter(|line| line.contains("not translated") || line.contains("cannot be evaluated")).filter_map(|line| line.split_once("KiCad design rules: ")).map(|(_, told)| told).collect()
+}
+
 fn import(board: &Path, session: &Path, result: &Path) -> Result<PathBuf, String> {
     let engine = Engine::open(board).map_err(|e| format!("open {}: {e}", board.display()))?;
-    let mut routed = engine.design().pcb().clone();
+    let mut routed = with_standard_layer_names(engine.design().pcb());
     let project = ProjectFile::parse(&read(&board.with_extension("kicad_pro"))?).ok();
     import_specctra_session(&mut routed, project.as_ref(), &read(session)?).map_err(|e| format!("import Freerouting's session: {e}"))?;
     let class_drill = NetSettings::load(project.as_ref(), &routed.legacy).default_net_class.via_drill.value;
@@ -75,7 +88,7 @@ pub(super) fn route(program: &Program, prepared: &Prepared, dir: &Path, cores: u
     let project = ProjectFile::parse(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?;
     let engine = Engine::open(&board).map_err(|e| format!("open {}: {e}", board.display()))?;
     let (design, session, told, log) = (dir.join("board.dsn"), dir.join("board.ses"), dir.join("said.json"), dir.join("log.txt"));
-    write(&design, &export_board_to_specctra_file(engine.design().pcb(), Some(&project), "board.dsn").text)?;
+    write(&design, &export_board_to_specctra_file(&with_standard_layer_names(engine.design().pcb()), Some(&project), "board.dsn").text)?;
     drop(engine);
     let mut command = Command::new(java());
     command.args(["-Xmx6g", "-Djava.awt.headless=true"]);
@@ -94,7 +107,8 @@ pub(super) fn route(program: &Program, prepared: &Prepared, dir: &Path, cores: u
     }
     command.args(if program.args.is_empty() { MOST_COMPLETE.map(str::to_string).to_vec() } else { program.args.clone() }).stdin(Stdio::null()).stdout(create(&log)?).stderr(create(&dir.join("errors.txt"))?);
     let mut ended = run_measured(&mut command, program.limit_s.map(|limit| Duration::from_secs(limit + limit / 2) + GRACE))?;
-    let said: Value = read(&told).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
+    let mut said: Value = read(&told).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
+    said["rules_unread"] = json!(rules_unread(&read(&log)?));
     ended.cost.hit_limit |= program.limit_s.is_some_and(|limit| ended.cost.wall_s >= limit as f64);
     let routed = if session.is_file() {
         import(&board, &session, &dir.join("routed.kicad_pcb"))

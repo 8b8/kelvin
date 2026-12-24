@@ -25,14 +25,19 @@ Severities: a copper fault that the project ignores is raised to KiCad's default
 | 4 cap of four threads behind the 16-core claim | Holds: `auto_job.rs` caps a route run at 4 threads. The arena pins a run to its cores and reports wall and CPU seconds; `--repeat-cores 1,4,16` compares the copper. No 16-core claim can be made before core lifts the cap |
 | 5 time stops before refill and save | Taken. Time is the router's whole process, input file to saved board. Vias and length come from the judged file |
 | 6 looks reward leaving nets out | Taken. `looks.rs`, `return_path.rs`, `pairs.rs`, `liberties.rs` replace the old scorer in the arena. Corners, jogs, planes and detours compare only nets that both closed, original beside result. Straight pieces are merged first (ten pieces score like one, in `check-judge`). Wanted pairs come from the original's copper (half of it side by side), so a dropped leg counts as an open pair with 0 coupling; skew is the longest pin-to-pin path with via depth and die length. The planes are frozen from the input; a track on a plane layer without another plane beside it counts as without a plane |
-| 7 blind and sealed | Sealed: taken, see below. Blind pages: open |
-| 20 replay gate passes without the strict comparison | Open |
+| 7 blind and sealed | Sealed: taken, see below. Blind pages: taken, `router-arena blind`: original, Freerouting and Kelvin in random order under numbers, one page a board, the key in a separate file. Signs of origin that are not copper (lock marks, teardrops) are taken off all three |
+| 20 replay gate passes without the strict comparison | Taken. `xtask/src/pns/mod.rs`: the KiCad 10 replay also needs the strict comparison; 10 of 10 pass it |
 
 ## Faults found in the judge itself
 
 - **KiCad's solder mask check does not repeat.** On one board eight checks gave 11, 11, 11, 11, 11, 12, 15 and 17 bridges: it names whichever track its threads meet first. The openings are the same each time, so a bridge counts once for each opening. Limit: a second bridge at an opening that was already bridged is not seen as new.
 - **Two arena runs at once used the same cores** (Freerouting got 79 CPU seconds in 300 s). Each core is now reserved with a lock file in `~/arena/cores`.
-- **Our SES import lost the class drill**: a via with the class's own drill was written with 0.3 mm (`write_board` without the project), which gave Freerouting 5 false drill errors on sonde. The arena writes the class's drill. The same fault may hit users of `board.import_specctra_session` (not checked).
+- **KiCad names one clash for each track** unless it is asked for all, so an old clash of a locked track could look new when the track was cut elsewhere. The judge now runs with `--all-track-errors`; inputs were prepared again (`arena-2`).
+- **A build during a run changed the judge under it.** Judge and router are now copied to `<out>/programs` for the run.
+- **Blind pages told which was the original** (lock shadows and teardrops). Removed.
+- **Freerouting did not get the zone rules of boards with named copper layers** (26 of the 54 prepared inputs; vme: "applied to 0 of 134 planes"): the DSN carries the user's layer names, as KiCad's does, and Freerouting looks for `F.Cu`. The arena exports with the standard names. The first Freerouting run on `core` was started before this fix; the boards it touches are run again.
+- **Our SES import lost the class drill.** A via with the class's own drill is saved with 0.3 mm. That gave Freerouting 5 false drill errors on sonde; the arena writes the class's drill. The product has the same fault: `kelvin do` with `board.import_specctra_session` on the demo pic saves `(size 1.6) (drill 0.3)` where class and session say 0.6. Reported in `requests.md`, not fixed here.
+- Design rules that Freerouting cannot read are listed in the record (`rules_unread`) and counted in the notes. It applies a clearance rule wherever it may match, so such a rule can only make it stricter.
 
 ## Board sets
 
