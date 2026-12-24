@@ -26,6 +26,7 @@ use kelvin_engine::pcb::footprint::{Footprint, FP_BOARD_ONLY};
 use kelvin_engine::pcb::layer::{B_PASTE, F_PASTE};
 use kelvin_engine::pcb::pad::PadAttrib;
 use kelvin_engine::pcb::model3d::cache::ModelCache;
+use kelvin_engine::pcb::model3d::resolver::ModelOrigin;
 use kelvin_engine::pcb::model3d::s3d_model::S3dModel;
 
 pub use classify::Package;
@@ -42,19 +43,19 @@ pub struct Synthesized {
     pub model: S3dModel,
 }
 
-pub fn is_missing(footprint: &Footprint, base_path: &str, cache: &mut ModelCache) -> bool {
+pub fn is_missing(footprint: &Footprint, origin: &ModelOrigin, cache: &mut ModelCache) -> bool {
     if !footprint.models.is_empty() && footprint.models.iter().all(|model| !model.show) {
         return false;
     }
-    !footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).any(|model| cache.get_model(&model.filename, base_path).is_some())
+    !footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).any(|model| cache.get_model(&model.filename, origin).is_some())
 }
 
 pub fn unresolved(board: &Board, footprint: &Footprint, cache: &ModelCache) -> Option<Synthesized> {
     if !footprint.models.is_empty() && footprint.models.iter().all(|model| !model.show) {
         return None;
     }
-    let base_path = cache.footprint_library_path(footprint);
-    if footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).any(|model| cache.not_found(&model.filename, &base_path).is_none()) {
+    let origin = cache.origin(board, footprint);
+    if footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).any(|model| cache.not_found(&model.filename, &origin).is_none()) {
         return None;
     }
     synthesize(board, footprint)

@@ -205,7 +205,7 @@ fn prepared_with_models(job: &PcbRender, board: Board, board_file: &BoardFile, r
     let (board, connectivity) = loaded_board_owned(board, project.as_ref().map(|project| &project.file));
     let (board, connectivity) = (Arc::new(board), Arc::new(connectivity));
     let adapter = std::thread::scope(|scope| {
-        scope.spawn(|| cache.preload_footprints(&board.footprints));
+        scope.spawn(|| cache.preload_footprints(&board));
         prepare_adapter(job, board.clone(), connectivity, reporter, opengl_copper_thickness)
     })?;
     Some((adapter, cache))

@@ -130,7 +130,7 @@ impl LoadedBoard {
 }
 
 fn load_drawing_sheet(board_path: &Path, board: &Board, name: &str) -> Option<DrawingSheet> {
-    let embedded = embedded_sheet_path(name, |embedded| board.embedded_files.get(embedded).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone())));
+    let embedded = embedded_sheet_path(name, |embedded| board.embedded_files.get(embedded));
     let path = Path::new(name);
     let path = match embedded {
         Some((_, path)) => path,

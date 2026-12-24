@@ -17,6 +17,7 @@ use kelvin_engine::pcb::layer::{
     PcbLayerId, B_ADHES, B_CU, B_MASK, B_PASTE, B_SILKS, CMTS_USER, DWGS_USER, ECO1_USER, ECO2_USER, F_ADHES, F_CU, F_MASK, F_PASTE, F_SILKS,
 };
 use kelvin_engine::pcb::model3d::cache::ModelCache;
+use kelvin_engine::pcb::model3d::resolver::ModelOrigin;
 use kelvin_engine::pcb::model3d::viewer::board_adapter::{Bbox3d, BoardAdapter, RANGE_SCALE_3D};
 use kelvin_engine::pcb::model3d::viewer::board_item_ref::{BoardItemRef, ItemRuns};
 use kelvin_engine::pcb::model3d::viewer::object_2d::{Object2d, Sfvec2f};
@@ -685,20 +686,19 @@ fn load_3d_models(builder: &mut Builder, cache: &mut ModelCache) {
         return;
     }
     let material_mode = MaterialMode::from_setting(render.render_material_mode);
-    let mut material_map: HashMap<String, Vec<Arc<Material>>> = HashMap::new();
+    let mut material_map: HashMap<PathBuf, Vec<Arc<Material>>> = HashMap::new();
     let biu = adapter.biu_to_3d_units;
-    let base_paths: Vec<String> = adapter.board.footprints.iter().map(|footprint| cache.footprint_library_path(footprint)).collect();
+    let origins: Vec<ModelOrigin> = adapter.board.footprints.iter().map(|footprint| cache.origin(&adapter.board, footprint)).collect();
     let shown: Vec<bool> = adapter.board.footprints.iter().map(|footprint| !footprint.models.is_empty() && adapter.is_footprint_shown(footprint)).collect();
-    let requests: Vec<(&str, &str)> = adapter
+    let requests: Vec<(&str, &ModelOrigin)> = adapter
         .board
         .footprints
         .iter()
-        .zip(&base_paths)
+        .zip(&origins)
         .zip(&shown)
         .filter(|(_, shown)| **shown)
-        .flat_map(|((footprint, base_path), _)| footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).map(move |model| (model.filename.as_str(), base_path.as_str())))
+        .flat_map(|((footprint, origin), _)| footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).map(move |model| (model.filename.as_str(), origin)))
         .collect();
-    cache.load_embedded(&adapter.board);
     let resolved = cache.preload_resolved(&requests);
     let mut resolved = resolved.into_iter();
     let mut shown_models: Vec<(usize, Vec<(&Model3d, PathBuf)>)> = Vec::new();
@@ -710,7 +710,7 @@ fn load_3d_models(builder: &mut Builder, cache: &mut ModelCache) {
         for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
             let Some((full, mod_time)) = resolved.next().flatten() else { continue };
             let Some(loaded) = cache.resolved_model(&full, mod_time) else { continue };
-            material_map.entry(model.filename.clone()).or_insert_with(|| model_materials(adapter, builder.materials, loaded));
+            material_map.entry(full.clone()).or_insert_with(|| model_materials(adapter, builder.materials, loaded));
             models.push((model, full));
         }
         shown_models.push((footprint_index, models));
@@ -742,7 +742,7 @@ fn load_3d_models(builder: &mut Builder, cache: &mut ModelCache) {
                 model_matrix = glm::rotate(&model_matrix, -(rotation[0] / 180.0) * std::f32::consts::PI, [1.0, 0.0, 0.0]);
                 model_matrix = glm::scale_matrix(&model_matrix, scale);
                 let opacity = (model.opacity as f32).min(1.0).max(0.0);
-                let blinn_materials = &material_map[&model.filename];
+                let blinn_materials = &material_map[full];
                 let normal_matrix = glm::inverse_transpose3(&model_matrix);
                 for mesh in &loaded.meshes {
                     if mesh.face_idx.is_empty() || mesh.positions.is_empty() || mesh.face_idx.len() % 3 != 0 || (mesh.material_idx as usize) >= loaded.materials.len() {

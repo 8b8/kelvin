@@ -41,6 +41,7 @@ use kelvin_engine::pcb::export::vrml::loaded_board;
 use kelvin_engine::pcb::export::{Reporter, Severity};
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::model3d::cache::ModelCache;
+use kelvin_engine::pcb::model3d::resolver::model_key;
 use kelvin_engine::pcb::model3d::stock;
 use kelvin_engine::pcb::model3d::viewer::board_item_ref::BoardItemRef;
 use kelvin_engine::pcb::net_settings::NetSettings;
@@ -276,7 +277,7 @@ fn missing_models(adapter: &BoardAdapter, scene: &create_scene::OpenglScene) -> 
             continue;
         }
         for model in &footprint.models {
-            if model.show && model.opacity > f64::from(f32::EPSILON) && !model.filename.is_empty() && !scene.models.contains_key(&model.filename) {
+            if model.show && model.opacity > f64::from(f32::EPSILON) && !model.filename.is_empty() && !scene.models.contains_key(model_key(&adapter.board, footprint, &model.filename)) {
                 missing.push((footprint.reference().to_owned(), model.filename.clone()));
             }
         }

@@ -1828,6 +1828,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: none where KiCad ends: the removed turns are exact in a double, so each result has the same bits.
 - Decided: the orchestrator, 2026-12-24.
 
+### The 3D view shows the embedded model of each footprint
+
+- Lane: 024-rust-io
+- Reason class: cannot exist outside KiCad's own program (proposed; KiCad's fault is a wrong picture)
+- KiCad source: `3d-viewer/3d_rendering/opengl/create_scene.cpp` (`load3dModels`) and `render_3d_opengl.cpp` (`m_3dModelMap`)
+- KiCad does: keeps the loaded models of the OpenGL view under the file name in the footprint. Two footprints that embed different files under one name both show the first one. KiCad's ray tracer and its STEP, VRML and IDF exports read each footprint's own file.
+- Kelvin does: `model_key` (`crates/engine/src/pcb/model3d/resolver.rs`) keeps an embedded model under the checksum of its content, so that the 3D view shows what the ray tracer and the exports show.
+- Why: the view showed a part that the footprint does not have.
+- Test: `a_changed_file_is_read_again_and_an_embedded_model_loads_until_it_is_removed` (`crates/engine/src/pcb/model3d/cache.rs`) covers the lookup; the pictures in `docs/progress/024-rust-io.md` cover the view.
+- Outputs: only the picture of the 3D view, and only for a board with two such files.
+- Decided: open, waits for the orchestrator.
+
 ## Lane 024-git-appimage (0.2.4)
 
 ### A refused push offers Force push only for your own rewritten commits

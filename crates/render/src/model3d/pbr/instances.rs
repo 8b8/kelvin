@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
 use kelvin_engine::pcb::footprint::{Footprint, Model3d};
+use kelvin_engine::pcb::model3d::resolver::model_key;
 use kelvin_engine::pcb::model3d::viewer::board_adapter::BoardAdapter;
 
 use super::super::glm::{self, Mat4};
@@ -77,7 +78,7 @@ pub fn model_bounds(adapter: &BoardAdapter, scene: &StudioScene) -> Option<([f32
         }
         let fp_matrix = footprint_matrix(adapter, footprint);
         for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-            let Some(&mesh) = scene.mesh_of.get(&model.filename) else { continue };
+            let Some(&mesh) = scene.mesh_of.get(model_key(&adapter.board, footprint, &model.filename)) else { continue };
             if model.opacity <= f64::from(f32::EPSILON) {
                 continue;
             }
@@ -102,7 +103,7 @@ pub fn instances(adapter: &BoardAdapter, scene: &StudioScene, highlighted: &[usi
         let fp_matrix = footprint_matrix(adapter, footprint);
         let selected = adapter.is_board_view && highlighted.contains(&index);
         for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-            let Some(&mesh) = scene.mesh_of.get(&model.filename) else { continue };
+            let Some(&mesh) = scene.mesh_of.get(model_key(&adapter.board, footprint, &model.filename)) else { continue };
             if model.opacity <= f64::from(f32::EPSILON) {
                 continue;
             }

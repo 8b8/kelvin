@@ -353,7 +353,7 @@ pub fn board_drawing_sheet(board: &Path, contents: &Board, project: Option<&Proj
     if name.is_empty() {
         return DrawingSheet::default_sheet();
     }
-    let embedded = embedded_sheet_path(&name, |embedded| contents.embedded_files.get(embedded).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone())));
+    let embedded = embedded_sheet_path(&name, |embedded| contents.embedded_files.get(embedded));
     let path = match embedded {
         Some((_, path)) => path,
         None => drawing_sheet_file(board, &name),

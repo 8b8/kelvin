@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::pcb::model3d::resolver::FilenameResolver;
+use crate::pcb::model3d::resolver::{FilenameResolver, ModelOrigin};
 use crate::project::{Project, env_vars::Environment};
 
 fn project_with_settings(name: &str, vars: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
@@ -26,7 +26,7 @@ fn issue_23_a_path_variable_of_kicad_common_json_with_a_space_resolves_a_model()
     let project = Project::open_with(&project_file, Environment::new(), Some(settings), None).unwrap();
 
     let resolver = FilenameResolver::new(project.environment.clone(), project_file.parent());
-    let found = resolver.resolve_path("${JEP_3DMODEL_DIR}/part.step", "").expect("the model is found through the variable");
+    let found = resolver.resolve_path("${JEP_3DMODEL_DIR}/part.step", &ModelOrigin::default()).expect("the model is found through the variable");
     assert_eq!(found.file_name(), Path::new("part.step").file_name());
     assert!(found.to_string_lossy().contains("my Kicad libraries (old)"));
     let _ = std::fs::remove_dir_all(&root);
