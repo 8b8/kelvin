@@ -1838,7 +1838,7 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Why: the view showed a part that the footprint does not have.
 - Test: `a_changed_file_is_read_again_and_an_embedded_model_loads_until_it_is_removed` (`crates/engine/src/pcb/model3d/cache.rs`) covers the lookup; the pictures in `docs/progress/024-rust-io.md` cover the view.
 - Outputs: only the picture of the 3D view, and only for a board with two such files.
-- Decided: open, waits for the orchestrator.
+- Decided: approved by the orchestrator, 24 December 2026. It changes the picture on the screen only; the ray tracer and the exports follow KiCad's own rule.
 
 ## Lane 024-git-appimage (0.2.4)
 

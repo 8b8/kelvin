@@ -90,7 +90,7 @@ Together 30.1 M against 42.9 M: 30 % fewer. Set o is the best saving and the wor
 - mimalloc 2.3 crashes where a memory limit refuses it a large block (`mi_segment_alloc` hands on a null page). The simulation worker therefore keeps the system allocator (`crates/cli/src/allocator.rs`).
 - A test box can fail `a_schematic_copy_holds_every_sheet...` when someone opened a demo in place in its `~/ref` (it leaves a `.kicad_prl`): delete that file, copy before opening.
 - Running: `024-opencode` (OpenCode in the chat, issue 77), `024-speed-wide` round 2 (checks on save, moving one part), `024-speed-place` (also: parts are placed on copper text).
-- Queue: two footprints that embed different models under one file name share one model (`ModelCache.embedded` is keyed by the name; KiCad looks in the footprint first, then in the board, for each footprint); `Kelvin-linux-x86_64.AppImage` joins `PACKAGES` in `xtask/src/readme_claims.rs` together with the release documents of 0.2.4; the AppImage on a real desktop.
+- Queue: a board file stores embedded data once per name, so saving a board whose footprints embed different files under one name drops all but one of them, in KiCad too (warn before the save, or rename; after 0.2.4); `Kelvin-linux-x86_64.AppImage` joins `PACKAGES` in `xtask/src/readme_claims.rs` together with the release documents of 0.2.4; the AppImage on a real desktop.
 
 ## Waits for the owner
 
