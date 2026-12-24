@@ -118,7 +118,10 @@ fn discard(router: impl Send + 'static) {
     let _ = std::thread::Builder::new().name("kelvin-router-drop".into()).spawn(move || drop(router));
 }
 
-fn part_words(tool: &mut RouterTool, board: &Board) -> Option<String> {
+fn blocked_words(tool: &mut RouterTool, board: &Board) -> Option<String> {
+    if let Some(blocked) = tool.ribbon_blocked() {
+        return Some(format!("{blocked}."));
+    }
     tool.drag_blocked_by().map(|blocked| match blocked {
         Blocked::ByPart(uuid) => {
             let part = board.footprints.iter().find(|footprint| footprint.uuid == uuid);
@@ -426,10 +429,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         run: |tool, board, args| {
             tool.push_parts(args.bool("push_parts"));
             tool.move_to(point(args, "at")?);
-            if let Some(blocked) = tool.ribbon_blocked() {
-                return Ok(Some(format!("{blocked}.")));
-            }
-            Ok(part_words(tool, board))
+            Ok(blocked_words(tool, board))
         },
     },
     StepDef {
@@ -440,7 +440,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         kicad_actions: &[],
         run: |tool, board, _| {
             tool.settle();
-            Ok(part_words(tool, board))
+            Ok(blocked_words(tool, board))
         },
     },
     StepDef {

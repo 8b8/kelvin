@@ -56,6 +56,25 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 
 ## State (2026-12-24)
 
+Ready to merge. The eleven source checks (theme-check among them) are at 0, the app's route tests (17) and the engine's router, tool and route tests (519) pass, and KiCad's router logs pass. Replays of single traces give the same copper as before (walkaround `da459eb16cc84d52`, shove `f4c2ae3889b8abef`).
+
+Drag of one track, ms per move (median / 95 % / 99 % / worst), same replay on `040-router` and here:
+
+| Board, mode | `040-router` | here |
+| --- | --- | --- |
+| jetson walkaround | 0.42 / 15.6 / 119.5 / 2308 | 0.22 / 10.5 / 44.2 / 998 |
+| jetson shove | 3.7 / 51.5 / 88.4 / 235 | 1.7 / 9.4 / 16.4 / 37 |
+| vme walkaround | 40.4 / 398 / 408 / 1144 | 1.3 / 8.0 / 12.0 / 76 |
+| vme shove | 406 / 1009 / 1012 / 1015 | 9.9 / 19.6 / 20.5 / 34 |
+
+KiCad's check after these drags: vme shove no new error. vme walkaround 4 reports of 0.1245 against 0.125 mm, jetson walkaround 9 clearance reports and 3 pair gaps: the same counts on `040-router`. jetson shove has 5 clearance errors (down to 0.0616 against 0.1 mm, `/CSI/CAM1.CSI0_D1+` with arcs) and 1 open connection. `040-router` gives the same ones: an old fault of shoving arcs, not fixed here.
+
+Ribbons on a plain two-connector board: 2, 8, 16, 32 and 64 traces finish in both modes, 95 % of the moves within 5.5 ms, KiCad finds no error and no piece under 1 µm.
+
+Left: the arc fault above; the tail of single traces (worst 320 to 440 ms) and of the jetson walkaround drag (worst 1 s); vme ribbons past 16 ms at 95 % (23.7 ms); the escape of the 383-ball bundle on vme; a ribbon that changes the layer by itself to finish.
+
+### Earlier measurements of the day
+
 Ribbon of 8 on bare boards, ms per move (median / 95 % / 99 % / worst): video 2.9 / 9.7 / 15.8 / 17.4 (before: 12.0 / 35.5 / 41 / 42), vme, 6 bundles, 7.0 / 20.7 / 45.5 / 59.0 (before: 33.9 / 80 / 94 / 137). The finish at rest: median 137 ms, worst 364 ms, in the background. KiCad's check after the ribbons were laid: no new error in walkaround, in shove and with the ghost.
 
 Pair drag on jetson, 30 pairs: walkaround 0.14 / 0.73 / 1.33 / 17, shove 0.2 / 3.6 / 21 / 38. KiCad's check: no new error in shove, nothing open. In walkaround 6 reports of 0.0995 mm against 0.1 mm, all on pairs whose other half is locked: KiCad's dragger allows 0.0005 mm less than its checker.

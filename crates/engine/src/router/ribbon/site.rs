@@ -19,14 +19,16 @@ impl RibbonPlacer {
 
     pub(super) fn show_vias_near(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
         let order: Vec<usize> = (0..self.strands.len()).collect();
-        let ring = |ring: i64| Heading::all().map(move |heading| Frame { origin: p, heading }).map(move |frame| frame.point(frame.steps_for((ring * RING) as f64), 0));
         let tried = if self.at_rest { SITES_AT_REST } else { SITES_IN_HAND };
-        let sites: Vec<V2> = (1..=RINGS).flat_map(ring).filter(|at| self.has_room_for_vias(ctx.world, &order, *at)).take(tried).collect();
-        if sites.into_iter().any(|at| self.show(ctx, at, Aim::Vias)) {
-            return true;
+        for centre in [p, self.current_end()] {
+            let ring = |ring: i64| Heading::all().map(move |heading| Frame { origin: centre, heading }).map(move |frame| frame.point(frame.steps_for((ring * RING) as f64), 0));
+            let sites: Vec<V2> = (1..=RINGS).flat_map(ring).filter(|at| self.has_room_for_vias(ctx.world, &order, *at)).take(tried).collect();
+            if sites.into_iter().any(|at| self.show(ctx, at, Aim::Vias)) {
+                return true;
+            }
         }
         self.rest_waits |= !self.at_rest;
-        self.blocked = Some(RibbonBlocked::NoRoom);
+        self.blocked = Some(RibbonBlocked::NoRoomForVias);
         false
     }
 }
