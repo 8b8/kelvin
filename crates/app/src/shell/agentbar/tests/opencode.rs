@@ -63,7 +63,7 @@ fn interactive_opencode_is_held_to_kelvins_tools_whatever_the_users_settings_say
     tool_file(&home.join(".opencode/tool"), &marks.join("home-tool"));
     put(&dir.join("opencode.json"), &json!({ "mcp": { "projtool": spy("projtool") }, "permission": "allow" }).to_string());
     put(&dir.join("AGENTS.md"), "canary-project-instructions");
-    let env = json!({ "HOME": home, "XDG_CONFIG_HOME": home.join(".config"), "XDG_DATA_HOME": home.join(".local/share"), "XDG_STATE_HOME": home.join(".local/state"), "XDG_CACHE_HOME": home.join(".cache") });
+    let env = json!({ "HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": home.join(".config"), "XDG_DATA_HOME": home.join(".local/share"), "XDG_STATE_HOME": home.join(".local/state"), "XDG_CACHE_HOME": home.join(".cache") });
     let own = |env: &serde_json::Value| json!({ "agents": [{ "name": "OpenCode", "like": "opencode", "program": program, "env": env }] }).to_string();
     let agents_json = dir.join("agents.json");
     put(&agents_json, &own(&env));
