@@ -262,12 +262,24 @@ fn new_project(args: OpenArgs, out: Out) -> Result<(Engine, Reply), AxError> {
         }
     }
     if !existing.is_empty() {
+        if existing.len() == files.len()
+            && let Ok(engine) = read_design(&project_file, &args.path)
+            && is_blank(&engine)
+        {
+            return Ok(first_summary(engine, out, |_, _| {}));
+        }
         return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} already exists", existing.join(", ")), "open it without create"));
     }
     let made = project_op("project.new", &json!({ "path": args.path, "create_folder": create_folder }))
         .map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "check that the folder can be written"))?;
     let project = made["project"].as_str().map(Path::new).unwrap_or(&project_file);
     Ok(first_summary(read_design(project, &args.path)?, out, |_, summary| summary.created = files.iter().map(|file| shown_path(file)).collect()))
+}
+
+fn is_blank(engine: &Engine) -> bool {
+    let design = engine.design();
+    let board = design.board.as_ref().is_some_and(|(_, board)| board.footprints.is_empty() && board.tracks.is_empty() && board.zones.is_empty() && board.drawings.is_empty());
+    board && design.schematic.as_ref().is_some_and(|schematic| schematic.screens.iter().all(|held| held.screen.items.is_empty()))
 }
 
 fn shown_path(file: &Path) -> String {

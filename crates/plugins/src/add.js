@@ -16,6 +16,7 @@
     via: ["x", "y", "net", "size", "drill"],
     track: ["net", "layer", "width", "points", "x1", "y1", "x2", "y2"],
     hole: ["x", "y", "drill"],
+    part: ["ref", "footprint", "x", "y", "angle", "side", "value", "nets"],
     sheet: ["name", "file", "x", "y", "w", "h", "page", "sheet"],
     wire: ["points", "x1", "y1", "x2", "y2", "sheet"],
     junction: ["x", "y", "sheet"],
@@ -23,7 +24,7 @@
     pin: ["number", "name", "type", "shape", "x", "y", "orientation", "length", "unit"],
   };
   const NEED = {
-    text: ["text", "x", "y"], label: ["text", "x", "y"], shape: ["shape", "layer"], zone: ["layer"], keepout: ["layer"], via: ["x", "y"], track: ["layer"], hole: ["x", "y", "drill"], sheet: ["name", "file", "x", "y", "w", "h"], wire: [], junction: ["x", "y"], pad: ["number", "x", "y", "w", "h"], pin: ["number", "x", "y"],
+    text: ["text", "x", "y"], label: ["text", "x", "y"], shape: ["shape", "layer"], zone: ["layer"], keepout: ["layer"], via: ["x", "y"], track: ["layer"], hole: ["x", "y", "drill"], part: ["ref", "footprint", "x", "y"], sheet: ["name", "file", "x", "y", "w", "h"], wire: [], junction: ["x", "y"], pad: ["number", "x", "y", "w", "h"], pin: ["number", "x", "y"],
   };
   const SYNONYMS = { rotation: "angle", rot: "angle", orientation: "angle", width_mm: "width", size_mm: "size", diameter: "size", netname: "net", net_name: "net", drill_mm: "drill" };
 
@@ -69,6 +70,7 @@
       return points.slice(1).map((end, at) => [laid(spec.net), { layer: layer(spec.layer), start: point(...points[at]), end: point(...end), ...sized(spec, "width") }]);
     },
     hole: (spec) => [[holes, [{ at_mm: [spec.x, spec.y], drill_mm: spec.drill }]]],
+    part: (spec) => [["board.place_footprint", { footprint: spec.footprint, at: point(spec.x, spec.y), reference: spec.ref, ...optional(spec, ["value", "nets", "side"]), ...(spec.angle === undefined ? {} : { orientation: spec.angle }), ...(spec.nets ? { new_nets: true } : {}), board_only: true }]],
   };
   const direction = (angle) => {
     if (angle === undefined) return {};

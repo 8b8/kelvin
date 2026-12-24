@@ -303,9 +303,10 @@
 
   const KIND_OF = { R: "resistor", C: "capacitor", L: "inductor", D: "diode", LED: "led", F: "fuse", FB: "ferrite", Y: "crystal", X: "crystal", RV: "potentiometer", TP: "test point", H: "mounting", SW: "switch", TH: "thermistor" };
   const HOLE_SYMBOL = "Mechanical:MountingHole";
-  const BOARD_KEYS = ["place", "size_mm", "radius_mm", "holes", "labels", "anchors_mm", "preferred_mm", "preferred_max_shift_mm", "keepouts"];
+  const BOARD_KEYS = ["place", "size_mm", "origin_mm", "radius_mm", "holes", "labels", "anchors_mm", "preferred_mm", "preferred_max_shift_mm", "keepouts"];
   const BOARD_ADVICE = [
     [/width|height|^size|dimension/i, "write size_mm: [width, height]"],
+    [/origin|offset|top.?left/i, "write origin_mm: [x, y], the board point of the top left corner"],
     [/radius|round|corner/i, "write radius_mm: 3 for rounded corners"],
     [/label|silk|text|legend/i, 'write labels: [{text: "5V", near: "J1.1"}]'],
     [/outline|shape|polygon/i, "draw it with kelvin.board.setOutline before build"],
@@ -807,6 +808,7 @@
     const boardPlace = !isObject(boardSpec) ? undefined
       : boardSpec.place === undefined && ["size_mm", "holes", "anchors_mm", "preferred_mm", "keepouts", "radius_mm"].some((key) => boardSpec[key] != null) ? "auto" : boardSpec.place;
     const boardSize = isObject(boardSpec) ? boardSpec.size_mm : undefined;
+    const boardOrigin = isObject(boardSpec) ? boardSpec.origin_mm ?? undefined : undefined;
     const holeSpec = isObject(boardSpec) && isObject(boardSpec.holes) ? boardSpec.holes : {};
     const holePoints = Array.isArray(holeSpec.at_mm) ? holeSpec.at_mm : null;
     const holeNeed = `hole ${typeof holeSpec.size === "number" ? `M${holeSpec.size}` : holeSpec.size ?? "M2"}`;
@@ -858,6 +860,10 @@
       if (boardSize !== undefined && boardSize !== null && (!Array.isArray(boardSize) || boardSize.length !== 2 || boardSize.some((value) => typeof value !== "number" || !Number.isFinite(value) || value <= 0))) {
         problem({ part: "board", why: `board.size_mm is ${shown(boardSize)}`, fix: "give size_mm as [width, height] in millimetres, such as [30, 45]" });
       }
+      const originValid = boardOrigin === undefined || (Array.isArray(boardOrigin) && boardOrigin.length === 2 && boardOrigin.every(Number.isFinite));
+      if (!originValid || (boardOrigin !== undefined && (polygons.length || !boardSize))) {
+        problem({ part: "board", why: `board.origin_mm is ${shown(boardOrigin)}${polygons.length ? " and the board already has an outline" : ""}`, fix: polygons.length ? "leave origin_mm out" : "give origin_mm as [x, y] of the top left corner in millimetres, with size_mm" });
+      }
       if (!Number.isInteger(boardHoles) || boardHoles < 0 || boardHoles > 8) {
         problem({ part: "board", why: `board.holes is ${shown(boardSpec.holes)}`, fix: "give holes as a count from 0 to 8, such as holes: 4" });
       } else if (Object.keys(holeSpec).some((key) => !["count", "size", "inset_mm", "at_mm"].includes(key)) || typeof holeInset !== "number" || !(holeInset > 0)
@@ -891,7 +897,10 @@
         }
         outlineMm = limits;
       } else if (boardPlace === "auto") {
-        if (Array.isArray(boardSize) && boardSize.length === 2) outlineMm = [100, 100, 100 + boardSize[0], 100 + boardSize[1]];
+        if (Array.isArray(boardSize) && boardSize.length === 2) {
+          const [left, top] = originValid && boardOrigin ? boardOrigin : [100, 100];
+          outlineMm = [left, top, left + boardSize[0], top + boardSize[1]];
+        }
         else problem({ part: "board", why: "board.place auto needs a board outline and board.size_mm is not given", fix: 'give board: {place: "auto", size_mm: [30, 45]}' });
       }
       keepouts = keepoutsOf(boardSpec.keepouts, outlineMm, problem);
@@ -904,7 +913,7 @@
           } else if (!Array.isArray(at) || ![2,3].includes(at.length) || !Array.from(at).every(Number.isFinite)
               || (at.length === 3 && (!partsByRef.has(ref) || at[2] % 90 !== 0 || Math.abs(at[2]) > 360))
               || (outlineMm && at.slice(0,2).some((v, i) => v < outlineMm[i] || v > outlineMm[i+2]))) {
-            problem({part:ref, why:"invalid board anchor", fix:`give [x,y] in mm within ${shown(outlineMm)}, optionally followed for parts by a multiple of 90 degrees from -360 to 360`});
+            problem({part:ref, why:"invalid board anchor", fix:`give [x,y] in mm within ${shown(outlineMm)}${polygons.length || boardOrigin ? "" : ", or set board.origin_mm: [x,y] of the top left corner to use another board's coordinates"}, optionally followed for parts by a multiple of 90 degrees from -360 to 360`});
           } else anchors.set(ref, at);
         }
       }

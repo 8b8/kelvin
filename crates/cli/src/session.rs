@@ -722,11 +722,16 @@ mod tests {
         let made = (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return kelvin.find({kind: 'part'}).length" })).unwrap();
         assert!(made.text.contains("created[3]") && made.text.contains("sensor-node.kicad_sch"), "{}", made.text);
         assert!(dir.join("sensor-node.kicad_sch").is_file() && dir.join("sensor-node.kicad_pcb").is_file(), "the three project files are made");
+        let board = dir.join("sensor-node.kicad_pcb");
+        let text = std::fs::read_to_string(&board).unwrap();
+        let line = "(gr_line (start 1 1) (end 2 2) (stroke (width 0.1) (type solid)) (layer \"F.SilkS\"))\n)";
+        std::fs::write(&board, format!("{}{line}\n", text.trim_end().strip_suffix(')').unwrap())).unwrap();
         let refused = match (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return 1;" })) {
             Ok(made) => panic!("second create succeeded: {}", made.text),
             Err(error) => error,
         };
         assert!(refused.contains("already exists") && refused.contains("sensor-node.kicad_pro") && refused.contains("open it without create"), "{refused}");
+        assert!(std::fs::read_to_string(&board).unwrap().contains("gr_line"), "the drawn board is kept");
         drop(first);
         drop(session);
         std::fs::remove_dir_all(dir).unwrap();
