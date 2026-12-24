@@ -5,6 +5,9 @@ use std::time::Duration;
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
+use kelvin_engine::geom::corner_strategy::CornerStrategy;
+use kelvin_engine::geom::shape_line_chain::ShapeLineChain;
+use kelvin_engine::geom::shape_poly_set::ShapePolySet;
 use kelvin_engine::pcb::track::{BoardTrack, UNDEFINED_DRILL_DIAMETER};
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::design_settings::BoardDesignSettings;
@@ -26,6 +29,7 @@ const JAR_SHA256: &str = "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd
 const MOST_COMPLETE: [&str; 4] = [
     "--router.autorouter.plane_as_priority=true", "--router.autorouter.stagnation_pass_limit=40", "--router.optimizer.patience=patient", "--router.optimizer.improvement_threshold=0.5",
 ];
+const EDGE_ERROR: i32 = 5_000;
 const GRACE: Duration = Duration::from_secs(600);
 
 fn at_least(value: &mut Value, floor: f64) {
@@ -68,6 +72,26 @@ fn with_wide_hole_keepouts(mut board: Board, project: Option<&ProjectFile>) -> B
         }
     }
     board
+}
+
+fn with_edge_clearance_round_cutouts(design: &str, extra: i32) -> String {
+    const CUTOUT: &str = "(keepout \"\" (polygon signal 0";
+    let mut parts = design.split(CUTOUT);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (corners, rest) = part.split_once(')').unwrap_or((part, ""));
+        let numbers: Vec<i32> = corners.split_whitespace().filter_map(|number| number.parse::<f64>().ok()).map(|um| (um * IU_PER_MM / 1000.0) as i32).collect();
+        let points: Vec<V2> = numbers.chunks_exact(2).map(|pair| V2::new(pair[0], pair[1])).collect();
+        let mut cutout = ShapePolySet::from_outline(&ShapeLineChain::from_points(&points, true));
+        cutout.inflate(extra, CornerStrategy::RoundAllCorners, EDGE_ERROR, true);
+        out.push_str(CUTOUT);
+        for point in cutout.coutline(0).cpoints() {
+            out.push_str(&format!(" {} {}", f64::from(point.x) * 1000.0 / IU_PER_MM, f64::from(point.y) * 1000.0 / IU_PER_MM));
+        }
+        out.push(')');
+        out.push_str(rest);
+    }
+    out
 }
 
 fn with_drawn_copper_as_obstacle(board: &str) -> String {
@@ -180,12 +204,14 @@ pub(super) fn route(program: &Program, prepared: &Prepared, dir: &Path, cores: u
     let project = ProjectFile::parse(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?;
     let (design, session, told, log) = (dir.join("board.dsn"), dir.join("board.ses"), dir.join("said.json"), dir.join("log.txt"));
     let told_board = with_wide_hole_keepouts(with_standard_layer_names(engine.design().pcb()), Some(&project));
-    write(&design, &with_flat_pads_undrilled(&export_board_to_specctra_file(&told_board, Some(&project), "board.dsn").text))?;
+    let to_edge = BoardDesignSettings::load(Some(&project), &told_board).copper_edge_clearance - NetSettings::load(Some(&project), &told_board.legacy).default_net_class.clearance.value.unwrap_or(0);
+    let exported = export_board_to_specctra_file(&told_board, Some(&project), "board.dsn").text;
+    write(&design, &with_flat_pads_undrilled(&with_edge_clearance_round_cutouts(&exported, to_edge.max(0))))?;
     write(&board, &with_drawn_copper_as_obstacle(&read(&board)?))?;
     let custom_rules = board.with_extension("kicad_dru");
     let own = footprint_clearances(engine.design().pcb(), &serde_json::from_str(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?);
-    if !own.is_empty() {
-        let given = if custom_rules.is_file() { read(&custom_rules)? } else { "(version 1)\n".to_string() };
+    if custom_rules.is_file() || !own.is_empty() {
+        let given = if custom_rules.is_file() { read(&custom_rules)?.replace("constraint physical_clearance", "constraint clearance") } else { "(version 1)\n".to_string() };
         write(&custom_rules, &format!("{given}\n{own}"))?;
     }
     drop(engine);
