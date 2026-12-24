@@ -562,11 +562,8 @@ impl Renderer {
         Self::with_pipelines(device, max_binding, Pipelines::new(device))
     }
 
-    pub fn fresh_on(&self, device: &wgpu::Device) -> Renderer {
-        if device != &self.pipelines.device {
-            return Self::new(device);
-        }
-        Self::with_pipelines(device, self.max_binding, self.pipelines.clone())
+    pub fn fresh_on_same_device(&self) -> Renderer {
+        Self::with_pipelines(&self.pipelines.device, self.max_binding, self.pipelines.clone())
     }
 
     fn with_pipelines(device: &wgpu::Device, max_binding: u64, pipelines: Pipelines) -> Renderer {
