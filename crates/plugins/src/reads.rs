@@ -395,7 +395,7 @@ pub fn pads(engine: &Engine, refs: Option<&[String]>) -> Result<Vec<Value>, Fail
                     }
                 }
             }
-            let layers: Vec<String> = pad.padstack.layer_set.copper_only().seq().into_iter().map(kelvin_engine::pcb::layer::PcbLayerId::standard_name).collect();
+            let layers: Vec<String> = pad.padstack.layer_set.copper_only().seq().into_iter().map(|layer| layer.standard_name()).collect();
             out.push(json!({
                 "id": pad.uuid.to_string(),
                 "reference": footprint.reference(),

@@ -71,7 +71,7 @@ pub(crate) fn pours(engine: &Engine, net: &str) -> Result<Value, Failure> {
         if seen.contains(&outline) {
             continue;
         }
-        let layers: Vec<String> = zone.layers.copper_only().seq().into_iter().map(kelvin_engine::pcb::layer::PcbLayerId::standard_name).collect();
+        let layers: Vec<String> = zone.layers.copper_only().seq().into_iter().map(|layer| layer.standard_name()).collect();
         pours.push(json!({ "id": zone.uuid.to_string(), "name": zone.name, "layers": layers }));
         seen.push(outline);
     }

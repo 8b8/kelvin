@@ -240,7 +240,7 @@ impl PcbHandler {
         let visible = self.visible_layers(engine)?;
         let previous = board(engine)?.1.enabled_layers;
         let names: Vec<String> = unpack_layer_set(&request.layers).seq().into_iter().map(PcbLayerId::name).collect();
-        let call = Call { command: "board.set_enabled_layers".to_owned(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
+        let call = Call { command: "board.set_enabled_layers".to_string(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
         let applied = apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
         let removed = applied.output.iter().any(|output| output["removed_layers"].as_array().is_some_and(|layers| !layers.is_empty()));
         let enabled = board(engine)?.1.enabled_layers;
