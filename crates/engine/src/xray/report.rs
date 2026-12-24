@@ -300,10 +300,10 @@ pub(super) fn report_on(xray: &Xray, heat: Option<&ThermalOptions>) -> Result<Re
     let setup = &network.setup;
     let celsius = setup.copper.temperature_c;
     let started = Instant::now();
-    let dc = network.result(factored, &|_, _, _| celsius)?;
+    let dc = network.result(factored, &|_, _| celsius)?;
     let found = chips(network, setup);
     let injections: Vec<Vec<(usize, f64)>> = found.iter().map(one_amp_into).collect();
-    let probes = network.probe(factored, &|_, _, _| celsius, &injections);
+    let probes = network.probe(factored, &|_, _| celsius, &injections);
     let solve = xray.factor_seconds + started.elapsed().as_secs_f64();
     let paths = ranked(found.iter().zip(&probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect());
 

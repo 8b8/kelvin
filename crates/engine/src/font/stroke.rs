@@ -32,8 +32,8 @@ fn load_glyph(entry: &[u8]) -> StrokeGlyph {
     let mut start_x = 0.0;
     let mut width = 0.0;
     let (mut min_y, mut max_y) = (0.0_f64, 0.0_f64);
-    for (index, pair) in entry.chunks_exact(2).enumerate() {
-        let (first, second) = (i32::from(pair[0]), i32::from(pair[1]));
+    for (index, pair) in entry.as_chunks().0.iter().enumerate() {
+        let [first, second] = pair.map(i32::from);
         let r = i32::from(b'R');
         if index == 0 {
             start_x = f64::from(first - r) * STROKE_FONT_SCALE;

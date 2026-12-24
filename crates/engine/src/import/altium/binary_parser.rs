@@ -25,7 +25,7 @@ pub fn utf8_cstr(bytes: &[u8]) -> String {
 }
 
 pub fn utf16le(bytes: &[u8]) -> String {
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+    let units: Vec<u16> = bytes.as_chunks().0.iter().map(|&unit| u16::from_le_bytes(unit)).collect();
     String::from_utf16(&units).unwrap_or_default()
 }
 

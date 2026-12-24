@@ -649,7 +649,7 @@ impl<'a> ExporterPcbVrml<'a> {
         self.holes = holes;
         let Some((vertices, idx_plane)) = triangles else { return };
         assert!(idx_plane.len() % 3 == 0, "index lists are a multiple of 3");
-        let vlist: Vec<[f64; 3]> = vertices.chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect();
+        let vlist: Vec<[f64; 3]> = vertices.as_chunks().0.to_vec();
         let tx0 = self.new_transform(layer);
         let normal = sg_vector(0.0, 0.0, if top_plane { 1.0 } else { -1.0 });
         let normals = vec![normal; vlist.len()];
@@ -675,7 +675,7 @@ impl<'a> ExporterPcbVrml<'a> {
             return;
         }
         assert!(triangles.plane.len() % 3 == 0 && triangles.side.len() % 3 == 0, "index lists are a multiple of 3");
-        let vlist: Vec<[f64; 3]> = triangles.vertices.chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect();
+        let vlist: Vec<[f64; 3]> = triangles.vertices.as_chunks().0.to_vec();
         let tx0 = self.new_transform(layer);
         let j = vlist.len() / 2;
         let mut normals = vec![sg_vector(0.0, 0.0, 1.0); j];
@@ -684,8 +684,8 @@ impl<'a> ExporterPcbVrml<'a> {
         let model_color = Link::Ref(appearance.index());
         let mut side_coords = Vec::with_capacity(triangles.side.len());
         let mut side_normals = Vec::with_capacity(triangles.side.len());
-        for tri in triangles.side.chunks_exact(3) {
-            let (p1, p2, p3) = (vlist[tri[0] as usize], vlist[tri[1] as usize], vlist[tri[2] as usize]);
+        for tri in triangles.side.as_chunks().0 {
+            let [p1, p2, p3] = tri.map(|corner| vlist[corner as usize]);
             side_coords.extend([p1, p2, p3]);
             let vnorm = calc_tri_norm(p1, p2, p3);
             side_normals.extend([vnorm; 3]);

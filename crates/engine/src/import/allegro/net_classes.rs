@@ -128,8 +128,8 @@ impl<'a> Builder<'a> {
             index += 1;
             let Some(record) = constraint_set.data_b.first() else { continue };
             let mut fields = [0i32; 14];
-            for (field, bytes) in fields.iter_mut().zip(record.chunks_exact(4)) {
-                *field = i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            for (field, &bytes) in fields.iter_mut().zip(record.as_chunks().0) {
+                *field = i32::from_le_bytes(bytes);
             }
             let (line_width, clearance) = if is_v172_plus { (self.scale_int(fields[1]), self.scale_int(fields[4])) } else { (self.scale_int(fields[0]), self.scale_int(fields[1])) };
             let definition = ConstraintSetDefinition { line_width, clearance, diff_pair_gap: self.scale_int(fields[7]) };

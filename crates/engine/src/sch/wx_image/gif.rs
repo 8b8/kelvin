@@ -193,8 +193,8 @@ fn decompress(stream: &mut Stream, frame: &mut Frame, interlaced: bool, root_bit
 }
 
 fn colour_table(stream: &mut Stream, colours: usize, palette: &mut [[u8; 3]; 256]) -> Option<()> {
-    for (entry, bytes) in palette.iter_mut().zip(stream.read(3 * colours)?.chunks_exact(3)) {
-        *entry = [bytes[0], bytes[1], bytes[2]];
+    for (entry, bytes) in palette.iter_mut().zip(stream.read(3 * colours)?.as_chunks().0) {
+        *entry = *bytes;
     }
     Some(())
 }

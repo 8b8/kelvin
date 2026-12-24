@@ -553,8 +553,8 @@ impl VrmlLayer {
             if contour.len() < 3 {
                 continue;
             }
-            for pair in contour.windows(2) {
-                wall(pair[1], pair[0]);
+            for &[a, b] in contour.array_windows() {
+                wall(b, a);
             }
             wall(contour[0], *contour.last().expect("three points"));
         }
@@ -657,9 +657,9 @@ impl VrmlLayer {
             if !self.solid[contour] && self.vertex(holes, self.vertex_by_index(self.ordmap[points[0] as usize], holes)).pth {
                 continue;
             }
-            for pair in points.windows(2) {
+            for &[a, b] in points.array_windows() {
                 let separator = if wraps(&mut i, 3, 2) { format!("{mark}\n") } else { format!("{mark} ") };
-                wall(out, &separator, pair[1], pair[0]);
+                wall(out, &separator, b, a);
                 mark = ',';
             }
             let separator = if i & 3 == 2 { ",\n" } else { ", " };

@@ -118,7 +118,7 @@ fn data(board: &Board, path: &Path, tracks: bool) -> Result<(Value, usize, usize
                 "ref": part.reference,
                 "value": part.value,
                 "back": part.bottom,
-                "box": geometry::outline_box(board, footprint),
+                "box": geometry::outline_box(board, footprint).as_flattened(),
                 "pads": geometry::pads(board, footprint),
                 "group": group_of.get(&at),
                 "dnp": part.dnp,

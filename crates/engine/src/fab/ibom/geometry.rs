@@ -36,7 +36,7 @@ fn turned(point: (f64, f64), around: V2, degrees: f64) -> (f64, f64) {
     (f64::from(around.x) + x * cos + y * sin, f64::from(around.y) - x * sin + y * cos)
 }
 
-pub fn outline_box(board: &Board, footprint: &Footprint) -> [i64; 8] {
+pub fn outline_box(board: &Board, footprint: &Footprint) -> [[i64; 2]; 4] {
     let max_error = board.design.max_error;
     let angle = footprint.orient.degrees();
     let mut upright = footprint.clone();
@@ -53,23 +53,20 @@ pub fn outline_box(board: &Board, footprint: &Footprint) -> [i64; 8] {
             (x - 5e5, y - 5e5, x + 5e5, y + 5e5)
         }
     };
-    let mut corners = [0i64; 8];
-    for (index, corner) in [(left, top), (right, top), (right, bottom), (left, bottom)].into_iter().enumerate() {
+    [(left, top), (right, top), (right, bottom), (left, bottom)].map(|corner| {
         let (x, y) = if rotated { turned(corner, footprint.pos, angle) } else { corner };
-        corners[index * 2] = (x / 1000.0).round() as i64;
-        corners[index * 2 + 1] = (y / 1000.0).round() as i64;
-    }
-    corners
+        [x, y].map(|value| (value / 1000.0).round() as i64)
+    })
 }
 
 pub fn footprint_bounds(board: &Board) -> [i64; 4] {
-    let mut bounds = [i64::MAX, i64::MAX, i64::MIN, i64::MIN];
-    for footprint in &board.footprints {
-        for pair in outline_box(board, footprint).chunks(2) {
-            bounds = [bounds[0].min(pair[0]), bounds[1].min(pair[1]), bounds[2].max(pair[0]), bounds[3].max(pair[1])];
-        }
-    }
-    if bounds[0] > bounds[2] { [0, 0, 100_000, 100_000] } else { bounds }
+    board
+        .footprints
+        .iter()
+        .flat_map(|footprint| outline_box(board, footprint))
+        .map(|[x, y]| [x, y, x, y])
+        .reduce(|[left, top, right, bottom], [x, y, ..]| [left.min(x), top.min(y), right.max(x), bottom.max(y)])
+        .unwrap_or([0, 0, 100_000, 100_000])
 }
 
 fn outlines(pad: &Pad, layer: PcbLayerId, max_error: i32) -> Vec<Vec<i64>> {
@@ -179,9 +176,9 @@ pub fn tracks(board: &Board) -> Value {
                     Some(mid) => arc_points(track.start, mid, track.end),
                     None => vec![(f64::from(track.start.x), f64::from(track.start.y)), (f64::from(track.end.x), f64::from(track.end.y))],
                 };
-                for pair in points.windows(2) {
+                for [a, b] in points.array_windows() {
                     let at = |value: f64| (value / 1000.0).round() as i64;
-                    segments.push(json!([side, track.net, um(track.width), at(pair[0].0), at(pair[0].1), at(pair[1].0), at(pair[1].1)]));
+                    segments.push(json!([side, track.net, um(track.width), at(a.0), at(a.1), at(b.0), at(b.1)]));
                 }
             }
             BoardTrack::Via(via) => vias.push(json!([um(via.pos.x), um(via.pos.y), um(via.padstack.copper_layer(F_CU).shape.size.x), um(via.padstack.drill.size.x), via.net])),

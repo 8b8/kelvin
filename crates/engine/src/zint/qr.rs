@@ -464,8 +464,8 @@ fn evaluate(local: &Grid) -> i32 {
     let lines = local.rows().chain(columns.chunks_exact(size));
     let mut result: i32 = lines.map(|line| run_penalty(line) + finder_penalty(line)).sum();
     for (upper, lower) in local.rows().zip(local.rows().skip(1)) {
-        let squares = upper.windows(2).zip(lower.windows(2));
-        result += 3 * squares.filter(|(a, b)| a == b && a[0] == a[1]).count() as i32;
+        let squares = upper.array_windows().zip(lower.array_windows());
+        result += 3 * squares.filter(|(pair @ [a, b], other)| pair == other && a == b).count() as i32;
     }
     let dark_mods = local.cells.iter().filter(|&&cell| cell != 0).count();
     let percentage = (100.0 * dark_mods as f64) / (size * size) as f64;

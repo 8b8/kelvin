@@ -172,16 +172,16 @@ impl SchLoader<'_> {
     pub fn parse_bus(&mut self, props: &Props) {
         let elem = AschBus::new(props);
         let offset = self.sheet_offset;
-        for pair in elem.points.windows(2) {
-            self.append(wire_line(LineLayer::Bus, pair[0] + offset, pair[1] + offset, elem.line_width));
+        for &[start, end] in elem.points.array_windows() {
+            self.append(wire_line(LineLayer::Bus, start + offset, end + offset, elem.line_width));
         }
     }
 
     pub fn parse_wire(&mut self, props: &Props) {
         let elem = AschBus::new(props);
         let offset = self.sheet_offset;
-        for pair in elem.points.windows(2) {
-            self.append(wire_line(LineLayer::Wire, pair[0] + offset, pair[1] + offset, 0));
+        for &[start, end] in elem.points.array_windows() {
+            self.append(wire_line(LineLayer::Wire, start + offset, end + offset, 0));
         }
     }
 

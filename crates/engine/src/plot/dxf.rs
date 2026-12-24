@@ -656,8 +656,8 @@ $ANGDIR\n  70\n1\n  9\n$MEASUREMENT\n  70\n{}\n  9\n$INSUNITS\n  70\n{}\n  0\nEN
         let mut buffer_polybase = ShapePolySet::new();
         buffer_polybase.new_outline();
         let error = self.base.plotter_arc_high_def();
-        for pair in corner_list.windows(2) {
-            transform_oval_to_polygon(&mut buffer_outline, pair[0], pair[1], width, error, ErrorLoc::Inside, 0);
+        for &[start, end] in corner_list.array_windows() {
+            transform_oval_to_polygon(&mut buffer_outline, start, end, width, error, ErrorLoc::Inside, 0);
         }
         for corner in corner_list {
             buffer_polybase.append(*corner, -1, -1);

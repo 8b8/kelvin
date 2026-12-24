@@ -218,9 +218,9 @@ mod manager {
 
     fn decode(bytes: &[u8], unit: usize) -> String {
         if unit == 4 {
-            bytes.chunks_exact(4).map(|chunk| char::from_u32(u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])).unwrap_or(char::REPLACEMENT_CHARACTER)).collect()
+            bytes.as_chunks().0.iter().map(|&unit| char::from_u32(u32::from_ne_bytes(unit)).unwrap_or(char::REPLACEMENT_CHARACTER)).collect()
         } else {
-            let units: Vec<u16> = bytes.chunks_exact(2).map(|chunk| u16::from_ne_bytes([chunk[0], chunk[1]])).collect();
+            let units: Vec<u16> = bytes.as_chunks().0.iter().map(|&unit| u16::from_ne_bytes(unit)).collect();
             String::from_utf16_lossy(&units)
         }
     }

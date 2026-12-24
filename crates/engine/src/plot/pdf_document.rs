@@ -487,8 +487,8 @@ impl PdfPlotter {
             let background = self.base.render_settings.background_color.to_colour();
             let background = [background.red, background.green, background.blue];
             let mut pixels = Vec::new();
-            for pixel in image.rgba.chunks_exact(4) {
-                let [r, g, b] = if image.mask == Some([pixel[0], pixel[1], pixel[2]]) { background } else { [pixel[0], pixel[1], pixel[2]] };
+            for &[r, g, b, _] in image.rgba.as_chunks().0 {
+                let [r, g, b] = if image.mask == Some([r, g, b]) { background } else { [r, g, b] };
                 if self.base.color_mode {
                     pixels.extend_from_slice(&[r, g, b]);
                 } else {
@@ -510,8 +510,8 @@ impl PdfPlotter {
                 );
                 self.out(&s);
                 let alpha: Vec<u8> = match image.mask {
-                    Some(mask) => image.rgba.chunks_exact(4).map(|pixel| if pixel[..3] == mask { 0 } else { 255 }).collect(),
-                    None => image.rgba.chunks_exact(4).map(|pixel| pixel[3]).collect(),
+                    Some(mask) => image.rgba.as_chunks().0.iter().map(|&[r, g, b, _]| if [r, g, b] == mask { 0 } else { 255 }).collect(),
+                    None => image.rgba.as_chunks().0.iter().map(|&[_, _, _, alpha]| alpha).collect(),
                 };
                 let stream = self.defer_stream(alpha);
                 self.out("\nendstream\n");

@@ -40,7 +40,7 @@ impl Glyph {
         glyph
             .strokes
             .iter()
-            .flat_map(|stroke| stroke.windows(2).map(|pair| Segment { start: pair[0].to_v2(), end: pair[1].to_v2() }))
+            .flat_map(|stroke| stroke.array_windows().map(|[start, end]| Segment { start: start.to_v2(), end: end.to_v2() }))
             .collect()
     }
 }

@@ -123,8 +123,8 @@ fn winding(points: &[V2D]) -> i32 {
         return 0;
     }
     let mut sum = 0.0;
-    for pair in points.windows(2) {
-        sum += (pair[1].x - pair[0].x) * (pair[1].y + pair[0].y);
+    for [a, b] in points.array_windows() {
+        sum += (b.x - a.x) * (b.y + a.y);
     }
     let (first, last) = (points[0], points[points.len() - 1]);
     sum += (first.x - last.x) * (first.y + last.y);
@@ -350,8 +350,8 @@ impl OutlineFont {
             return (scaled, font_units);
         }
         for subtable in kern.subtables.into_iter().filter(|subtable| !subtable.variable && subtable.horizontal && !subtable.has_state_machine && !subtable.has_cross_stream) {
-            for (index, pair) in infos.windows(2).enumerate() {
-                let kerning = subtable.glyphs_kerning(GlyphId(pair[0].glyph_id as u16), GlyphId(pair[1].glyph_id as u16)).map_or(0, i64::from);
+            for (index, [left, right]) in infos.array_windows().enumerate() {
+                let kerning = subtable.glyphs_kerning(GlyphId(left.glyph_id as u16), GlyphId(right.glyph_id as u16)).map_or(0, i64::from);
                 if kerning == 0 {
                     continue;
                 }

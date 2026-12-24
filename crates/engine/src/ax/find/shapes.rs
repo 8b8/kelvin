@@ -79,7 +79,7 @@ fn trail(points: &[V2], closed: bool, target: &Box2I) -> i64 {
         [one] => point_box_distance(*one, target),
         _ => {
             let closing = closed.then(|| (points[points.len() - 1], points[0]));
-            points.windows(2).map(|pair| (pair[0], pair[1])).chain(closing).map(|(a, b)| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX)
+            points.array_windows().map(|&[a, b]| (a, b)).chain(closing).map(|(a, b)| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX)
         }
     }
 }

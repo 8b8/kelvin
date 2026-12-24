@@ -1,7 +1,7 @@
 use crate::geom::convert_basic_shapes_to_polygon::{transform_arc_to_polygon, transform_circle_to_polygon_min_segs, transform_oval_to_polygon};
 use crate::geom::shape::ErrorLoc;
 use crate::geom::shape_poly_set::ShapePolySet;
-use crate::geom::vector2d::V2;
+use crate::geom::vector2d::{V2, V2D};
 use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::pad::{Pad, PadAttrib};
@@ -20,13 +20,13 @@ pub struct Barrel {
 }
 
 impl Barrel {
-    pub fn wall_distance(&self, x: f64, y: f64) -> f64 {
-        let (a, b) = self.ends;
-        let (ax, ay, bx, by) = (f64::from(a.x), f64::from(a.y), f64::from(b.x), f64::from(b.y));
-        let (dx, dy) = (bx - ax, by - ay);
-        let length = dx * dx + dy * dy;
-        let along = if length > 0.0 { (((x - ax) * dx + (y - ay) * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
-        ((x - ax - along * dx).hypot(y - ay - along * dy) - f64::from(self.radius)).abs()
+    pub fn wall_distance(&self, at: V2D) -> f64 {
+        let (from, to) = (self.ends.0.to_v2d(), self.ends.1.to_v2d());
+        let (slot, away) = (to - from, at - from);
+        let length = slot.dot(slot);
+        let along = if length > 0.0 { (away.dot(slot) / length).clamp(0.0, 1.0) } else { 0.0 };
+        let off = away - slot * along;
+        (off.x.hypot(off.y) - f64::from(self.radius)).abs()
     }
 }
 

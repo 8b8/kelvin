@@ -192,11 +192,11 @@ impl LibShape {
         }
         let mut package_name = format!("Unknown_{}_{}", params_root[1], params_root[2]);
         let mut params = BTreeMap::new();
-        for pair in wx_split(&params_root[3], '`').chunks_exact(2) {
-            if pair[0] == "package" {
-                package_name = pair[1].clone();
+        for [name, value] in wx_split(&params_root[3], '`').as_chunks().0 {
+            if name == "package" {
+                package_name.clone_from(value);
             }
-            params.insert(pair[0].clone(), pair[1].clone());
+            params.insert(name.clone(), value.clone());
         }
         Some(LibShape { params_root, package_name, params, children: parts })
     }

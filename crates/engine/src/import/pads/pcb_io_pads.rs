@@ -526,8 +526,7 @@ impl PcbIoPads<'_> {
     }
 
     fn add_polyline(&mut self, pts: &[pads::ArcPoint], closed: bool, width: f64, layer: PcbLayerId) {
-        for pair in pts.windows(2) {
-            let (p1, p2) = (&pair[0], &pair[1]);
+        for [p1, p2] in pts.array_windows() {
 
             if (p1.x - p2.x).abs() < 0.001 && (p1.y - p2.y).abs() < 0.001 {
                 continue;

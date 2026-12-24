@@ -48,9 +48,9 @@ impl Canvas {
     }
 
     pub fn rgba(&mut self, x: i64, y: i64, width: u32, pixels: &[u8]) {
-        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+        for (index, &[r, g, b, alpha]) in pixels.as_chunks().0.iter().enumerate() {
             let (column, row) = (index as u32 % width, index as u32 / width);
-            self.blend(x + i64::from(column), y + i64::from(row), [pixel[0], pixel[1], pixel[2]], f64::from(pixel[3]) / 255.0);
+            self.blend(x + i64::from(column), y + i64::from(row), [r, g, b], f64::from(alpha) / 255.0);
         }
     }
 
@@ -87,8 +87,8 @@ impl Canvas {
                     })
                     .collect();
                 crossings.sort_by(f64::total_cmp);
-                for pair in crossings.chunks_exact(2) {
-                    let (from, to) = (pair[0].max(0.0), pair[1].min(f64::from(self.width)));
+                for &[enter, leave] in crossings.as_chunks().0 {
+                    let (from, to) = (enter.max(0.0), leave.min(f64::from(self.width)));
                     for column in from.floor() as i64..=to.floor() as i64 {
                         let part = (to.min(column as f64 + 1.0) - from.max(column as f64)).max(0.0);
                         *covered.entry(column).or_default() += part / 4.0;

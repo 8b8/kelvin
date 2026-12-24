@@ -180,7 +180,7 @@ impl AltiumPcb<'_> {
         }
     }
 
-    fn via_diameter_on(&self, via: &AVia6, layer: PcbLayerId) -> u32 {
+    fn via_diameter_on(&self, via: &AVia6, layer: PcbLayerId) -> i32 {
         match via.viamode {
             pad_mode::TOP_MIDDLE_BOTTOM if layer == F_CU => via.diameter_by_layer[ALTIUM_TOP_PADSTACK_IDX],
             pad_mode::TOP_MIDDLE_BOTTOM if layer == B_CU => via.diameter_by_layer[ALTIUM_BOTTOM_PADSTACK_IDX],
@@ -266,7 +266,7 @@ impl AltiumPcb<'_> {
                 let netcode = self.get_net_code(via.net)?;
                 let mut touched = None;
                 for layer in board_copper.seq() {
-                    let land = ShapeCircle::new(via.position, (self.via_diameter_on(&via, layer) / 2) as i32);
+                    let land = ShapeCircle::new(via.position, (self.via_diameter_on(&via, layer).cast_unsigned() / 2).cast_signed());
                     touched = altium_find_touching_pad(self.board, footprint, layer, netcode, ShapeRef::Circle(&land), None);
                     if touched.is_some() {
                         break;

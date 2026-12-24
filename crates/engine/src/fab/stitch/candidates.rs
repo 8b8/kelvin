@@ -277,9 +277,9 @@ pub fn grid(set: &ShapePolySet, spacing: i32) -> Vec<V2> {
         let at = |edge: &Seg| f64::from(edge.a.x) + (y - i64::from(edge.a.y)) as f64 * f64::from(edge.b.x - edge.a.x) / f64::from(edge.b.y - edge.a.y);
         let mut crossings: Vec<f64> = edges.iter().filter(crossing).map(at).collect();
         crossings.sort_by(f64::total_cmp);
-        for inside in crossings.chunks_exact(2) {
-            let mut x = left + ((inside[0] - left as f64) / step as f64).ceil() as i64 * step;
-            while x as f64 <= inside[1] {
+        for &[enter, leave] in crossings.as_chunks().0 {
+            let mut x = left + ((enter - left as f64) / step as f64).ceil() as i64 * step;
+            while x as f64 <= leave {
                 places.push(V2::new(x as i32, y as i32));
                 x += step;
             }

@@ -156,9 +156,8 @@ pub fn check_annotation(references: &[Reference]) -> i32 {
             break;
         }
     }
-    for pair in list.windows(2) {
-        let (first, second) = (&pair[0], &pair[1]);
-        if cmp_no_case(&first.reference, &second.reference) != Ordering::Equal || first.num_ref != second.num_ref {
+    for [first, second] in list.array_windows() {
+                if cmp_no_case(&first.reference, &second.reference) != Ordering::Equal || first.num_ref != second.num_ref {
             continue;
         }
         if first.unit == second.unit {

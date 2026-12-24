@@ -335,8 +335,7 @@ impl<'a> PadsSchSymbolBuilder<'a> {
         let line_style = pads_line_style_to_kicad(graphic.line_style);
         let mut result = Vec::new();
 
-        for pair in graphic.points.windows(2) {
-            let (cur, next) = (&pair[0], &pair[1]);
+        for [cur, next] in graphic.points.array_windows() {
             let start_pt = self.point(cur.coord.x, cur.coord.y);
             let end_pt = self.point(next.coord.x, next.coord.y);
 

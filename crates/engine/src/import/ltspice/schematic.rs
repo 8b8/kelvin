@@ -90,7 +90,7 @@ fn safe_read_file(path: &str) -> Result<String, IoError> {
     let bytes = fs::read(path).map_err(|_| IoError::new(format!("Cannot open file '{path}'.")))?;
     let utf16le = bytes.get(1).copied().unwrap_or(0) == 0;
     let mut contents = if utf16le {
-        let units: Vec<u16> = bytes.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+        let units: Vec<u16> = bytes.as_chunks().0.iter().map(|&unit| u16::from_le_bytes(unit)).collect();
         String::from_utf16(&units).unwrap_or_default()
     } else {
         String::from_utf8(bytes.clone()).unwrap_or_default()

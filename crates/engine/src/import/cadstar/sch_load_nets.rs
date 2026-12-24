@@ -267,8 +267,7 @@ impl SchLoad<'_> {
 
         let points = wire_chain.cpoints().to_vec();
         let mut last_wire: Option<(V2, V2)> = None;
-        for pair in points.windows(2) {
-            let (last, pt) = (pair[0], pair[1]);
+        for &[last, pt] in points.array_windows() {
             if last_wire.is_none() {
                 self.fix_net_labels_and_sheet_pins(net, EdaAngle::from_vector(last - pt), &conn.base.start_node, netlabels)?;
             }

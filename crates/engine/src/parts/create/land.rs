@@ -594,8 +594,8 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             let (x, y) = (bw / 2.0 + SILK_OFFSET_MM, bl / 2.0 + SILK_OFFSET_MM);
             let cut = (bw.min(bl) / 8.0).min(1.0);
             let outline = [(-x + cut, -y), (x, -y), (x, y), (-x, y), (-x, -y + cut), (-x + cut, -y)];
-            for pair in outline.windows(2) {
-                line(footprint, pair[0], pair[1], F_SILKS, SILK_WIDTH_MM);
+            for &[start, end] in outline.array_windows() {
+                line(footprint, start, end, F_SILKS, SILK_WIDTH_MM);
             }
             dot(footprint, (-x - 0.25, -y - 0.25), 0.15);
             let name = format!(
@@ -682,8 +682,8 @@ fn draw(package: &Package, reference: &str, footprint: &mut Footprint, notes: &m
             fab_body(footprint, bw, bl, true);
             let (x, y) = (bw / 2.0 + SILK_OFFSET_MM, bl / 2.0 + SILK_OFFSET_MM);
             let outline = [(-x, -y), (x, -y), (x, y), (-x, y), (-x, -y)];
-            for pair in outline.windows(2) {
-                line(footprint, pair[0], pair[1], F_SILKS, SILK_WIDTH_MM);
+            for &[start, end] in outline.array_windows() {
+                line(footprint, start, end, F_SILKS, SILK_WIDTH_MM);
             }
             let shift = point(centre.0, centre.1);
             for drawing in &mut footprint.drawings {

@@ -304,29 +304,29 @@ pub fn select_altium_polygon_rule(rules_by_priority_asc: &[ARule6]) -> Option<&A
     })
 }
 
-pub fn altium_via_side_is_tented(tent_flag: bool, manual: bool, from_hole: bool, hole_size: u32, mask_expansion: i32, land_diameter: i32) -> bool {
+pub fn altium_via_side_is_tented(tent_flag: bool, manual: bool, from_hole: bool, hole_size: i32, mask_expansion: i32, land_diameter: i32) -> bool {
     if tent_flag {
         return true;
     }
     if manual && from_hole {
-        let opening = i64::from(hole_size) + 2 * i64::from(mask_expansion);
+        let opening = i64::from(hole_size.cast_unsigned()) + 2 * i64::from(mask_expansion);
         return opening <= i64::from(land_diameter);
     }
     false
 }
 
-pub fn altium_slot_drill_size(hole_size: u32, slot_size: u32, slot_rotation: f64) -> (V2, bool) {
+pub fn altium_slot_drill_size(hole_size: i32, slot_size: i32, slot_rotation: f64) -> (V2, bool) {
     let mut rotation = slot_rotation % 360.0;
     if rotation < 0.0 {
         rotation += 360.0;
     }
     if rotation.abs() < 1e-9 || (rotation - 180.0).abs() < 1e-9 {
-        return (V2::new(slot_size as i32, hole_size as i32), true);
+        return (V2::new(slot_size, hole_size), true);
     }
     if (rotation - 90.0).abs() < 1e-9 || (rotation - 270.0).abs() < 1e-9 {
-        return (V2::new(hole_size as i32, slot_size as i32), true);
+        return (V2::new(hole_size, slot_size), true);
     }
-    (V2::new(slot_size as i32, hole_size as i32), false)
+    (V2::new(slot_size, hole_size), false)
 }
 
 pub fn altium_layer_from_name(name: &str, log: &mut Log) -> u32 {

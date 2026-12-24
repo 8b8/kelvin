@@ -220,9 +220,9 @@ impl AltiumPcb<'_> {
         pad.number.clear();
         pad.net = self.get_net_code(elem.net)?;
         pad.pos = elem.position;
-        let diameter = elem.diameter as i32;
+        let diameter = elem.diameter;
         pad.padstack.set_size(V2::new(diameter, diameter), F_CU);
-        pad.padstack.drill.size = V2::new(elem.holesize as i32, elem.holesize as i32);
+        pad.padstack.drill.size = V2::new(elem.holesize, elem.holesize);
         pad.padstack.drill.shape = DrillShape::Circle;
         pad.padstack.copper_layer_mut(F_CU).shape.shape = PadShape::Circle;
         pad.set_attribute(PadAttrib::Pth);
@@ -235,15 +235,15 @@ impl AltiumPcb<'_> {
             pad_mode::SIMPLE => pad.padstack.mode = PadstackMode::Normal,
             pad_mode::TOP_MIDDLE_BOTTOM => {
                 pad.padstack.mode = PadstackMode::FrontInnerBack;
-                circle(&mut pad.padstack, F_CU, elem.diameter_by_layer[ALTIUM_TOP_PADSTACK_IDX] as i32);
-                circle(&mut pad.padstack, INNER_LAYERS, elem.diameter_by_layer[ALTIUM_MID1_PADSTACK_IDX] as i32);
-                circle(&mut pad.padstack, B_CU, elem.diameter_by_layer[ALTIUM_BOTTOM_PADSTACK_IDX] as i32);
+                circle(&mut pad.padstack, F_CU, elem.diameter_by_layer[ALTIUM_TOP_PADSTACK_IDX]);
+                circle(&mut pad.padstack, INNER_LAYERS, elem.diameter_by_layer[ALTIUM_MID1_PADSTACK_IDX]);
+                circle(&mut pad.padstack, B_CU, elem.diameter_by_layer[ALTIUM_BOTTOM_PADSTACK_IDX]);
             }
             _ => {
                 pad.padstack.mode = PadstackMode::Custom;
                 for layer in self.board_copper_layers().seq() {
                     let idx = self.helper_get_padstack_layer_index(layer);
-                    let d = if idx < 0 { diameter } else { elem.diameter_by_layer[idx as usize] as i32 };
+                    let d = if idx < 0 { diameter } else { elem.diameter_by_layer[idx as usize] };
                     circle(&mut pad.padstack, layer, d);
                 }
             }
@@ -305,7 +305,7 @@ impl AltiumPcb<'_> {
                 self.report(format!("{prefix} pad {} is not marked as multilayer, but is a TH pad.", elem.name), Severity::Error);
             }
             pad.set_attribute(if elem.plated { PadAttrib::Pth } else { PadAttrib::Npth });
-            let hole = V2::new(elem.holesize as i32, elem.holesize as i32);
+            let hole = V2::new(elem.holesize, elem.holesize);
             match elem.size_and_shape.as_deref() {
                 Some(sizes) if sizes.holeshape == pad_hole_shape::SLOT => {
                     pad.padstack.drill.shape = DrillShape::Oblong;
@@ -412,7 +412,7 @@ impl AltiumPcb<'_> {
     pub(super) fn convert_vias6_to_board_item(&mut self, elem: &AVia6) -> Result<(), IoError> {
         let mut via = Via::new();
         via.pos = elem.position;
-        via.padstack.drill.size = V2::new(elem.holesize as i32, elem.holesize as i32);
+        via.padstack.drill.size = V2::new(elem.holesize, elem.holesize);
         via.net = self.get_net_code(elem.net)?;
         via.locked = elem.is_locked;
         let outside = |layer: u32| layer == layer::TOP_LAYER || layer == layer::BOTTOM_LAYER;
@@ -429,7 +429,7 @@ impl AltiumPcb<'_> {
         via.padstack.drill.start = start_klayer;
         via.padstack.drill.end = end_klayer;
         via.sanitize_layers(self.copper_layer_count());
-        let width = |ps: &mut Padstack, layer: PcbLayerId, d: u32| ps.set_size(V2::new(d as i32, d as i32), layer);
+        let width = |ps: &mut Padstack, layer: PcbLayerId, d: i32| ps.set_size(V2::new(d, d), layer);
         match elem.viamode {
             pad_mode::TOP_MIDDLE_BOTTOM => {
                 via.padstack.mode = PadstackMode::FrontInnerBack;
