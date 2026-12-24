@@ -509,6 +509,29 @@ fn presets(s: &State, adapter: &BoardAdapter) -> El {
         }))
 }
 
+fn studio_subject(s: &State) -> El {
+    use crate::shell::chrome::{Weight, button};
+    use kelvin_render::export::Composition;
+    let v = &s.viewer3d;
+    let selected = v.built.as_ref().and_then(|built| {
+        let mut parts = built.adapter.board.footprints.iter().filter(|fp| s.selected.contains(&fp.uuid));
+        let part = parts.next()?;
+        parts.next().is_none().then(|| part.reference().to_owned())
+    });
+    let shot = v.pending_shot.unwrap_or(v.studio_shot);
+    let label = selected.as_ref().map_or_else(|| "Hero".to_owned(), |name| format!("Hero · {name}"));
+    row().px(8.0).gap(space::STRIP_GAP)
+        .child(button(&s.theme.kit, "studio-product", "Product", Weight::of(shot == Composition::Product))
+            .help("Show the whole board. Capture saves the product and hero images.")
+            .on_press(|s: &mut State| s.run(Action::V3dProduct)))
+        .child(button(&s.theme.kit, "studio-hero", &label, Weight::of(shot == Composition::Hero && selected == v.studio_reference))
+            .help("Select one part on the board to focus on it. Clear the selection for automatic focus.")
+            .on_press(move |s: &mut State| {
+                s.viewer3d.studio_reference = selected.clone();
+                s.run(Action::V3dHero);
+            }))
+}
+
 fn studio_fill(s: &State) -> El {
     let c = &s.theme.c;
     let step = |key: &str, name: &str, delta: i8| {
@@ -551,7 +574,7 @@ fn missing_model_rows(s: &State) -> El {
         })
         .help("Adds rounded edges, surface textures, resistor bands and labels from design values to stills. Live views and turntables omit them.")
     });
-    col().key("missing-models3d").children(fill).children(s.viewer3d.studio_shown().then(|| studio_fill(s))).children(names).children(hide)
+    col().key("missing-models3d").children(fill).children(s.viewer3d.studio_shown().then(|| studio_subject(s))).children(s.viewer3d.studio_shown().then(|| studio_fill(s))).children(names).children(hide)
 }
 
 pub fn view(s: &State, room: f32) -> Option<El> {

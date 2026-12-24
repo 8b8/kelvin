@@ -19,6 +19,7 @@ const HEIGHT_PASSES: usize = 3;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Composition {
     #[default]
+    Product,
     Hero,
     Rim,
     Diagonal,
@@ -27,6 +28,7 @@ pub enum Composition {
 }
 
 struct Subject {
+    index: usize,
     top: [f32; 3],
     half: [f32; 2],
     height: f32,
@@ -66,11 +68,11 @@ fn obstruction(parts: &[Subject], origin: [f32; 3], angle: f32, elevation: f32, 
 }
 
 impl Composition {
-    pub const DEFAULT_FILL: u8 = 86;
+    pub const DEFAULT_FILL: u8 = 78;
 
     pub fn for_preset(preset: Preset) -> Self {
         match preset {
-            Preset::Auto | Preset::Stone | Preset::BlackGlass | Preset::Sun | Preset::Colour | Preset::Porcelain => Self::Hero,
+            Preset::Auto | Preset::Stone | Preset::BlackGlass | Preset::Sun | Preset::Colour | Preset::Porcelain => Self::Product,
             Preset::DarkLab => Self::Rim,
             Preset::WarmDesk => Self::Macro,
             Preset::Diagonal => Self::Diagonal,
@@ -78,10 +80,10 @@ impl Composition {
     }
 
     pub fn close(self) -> bool {
-        matches!(self, Self::Macro | Self::Diagonal)
+        matches!(self, Self::Hero | Self::Macro | Self::Diagonal)
     }
 
-    pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances, fill: u8) {
+    pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances, fill: u8, reference: Option<&str>) -> Result<(), String> {
         let [width, height] = camera.window_size.map(|v| v.max(1) as f32);
         let [x, y] = studio.extent;
         let short = x.min(y).max(studio.units_per_mm);
@@ -99,7 +101,14 @@ impl Composition {
                 }
             }
         }
-        let bottom = area[1] > area[0];
+        let selected = if let Some(name) = reference {
+            let mut matching = placed.data.iter().map(|inst| inst.params[2] as usize)
+                .filter(|&i| studio.design.footprints[i].reference().eq_ignore_ascii_case(name));
+            let index = matching.next().ok_or_else(|| format!("No visible 3D model for {name}"))?;
+            if matching.any(|i| i != index) { return Err(format!("Multiple footprints named {name}")); }
+            Some(index)
+        } else { None };
+        let bottom = selected.map_or(area[1] > area[0], |i| studio.design.footprints[i].is_flipped());
         let sign = if bottom { -1.0 } else { 1.0 };
         let surface = studio.surface_z[usize::from(bottom)] * sign;
         let tall = if bottom { -placed.bounds_min[2] } else { placed.bounds_max[2] } - surface;
@@ -149,7 +158,7 @@ impl Composition {
                         .then(|| inst.world[0][1].atan2(sign * inst.world[0][0]).to_degrees());
                     let half = [0, 1].map(|i| (high[i] - low[i]) * 0.5);
                     let connector = fp.reference().starts_with('J') || fp.models.iter().any(|m| m.filename.contains("Connector_"));
-                    parts.push(Subject { top, half, height: high[2] - low[2], angle, connector, score: 0.0 });
+                    parts.push(Subject { index: inst.params[2] as usize, top, half, height: high[2] - low[2], angle, connector, score: 0.0 });
                     candidates.push((u, v, area.sqrt().min(short * 0.15)));
                 }
             }
@@ -163,9 +172,20 @@ impl Composition {
             }
             let footprint = part.half[0].hypot(part.half[1]) / short;
             let priority = if part.angle.is_some() { 3.5 / (1.0 + (footprint / 0.25).powi(4)) } else if part.connector { 0.34 } else { 1.0 };
-            part.score = neighbours * size.sqrt() * priority;
+            let fp = &studio.design.footprints[part.index];
+            let centrality = 1.0 / (1.0 + 75.0 * ((part.top[0] - centre[0]).hypot(part.top[1] - centre[1]) / span).powi(4));
+            let pins = (fp.pads.len() as f32).ln_1p();
+            let marked = part.angle.is_some() && !fp.value().trim().is_empty();
+            let package = (part.half[0] * part.half[1]).sqrt().min(0.32 * short);
+            part.score = if matches!(self, Self::Hero | Self::Product) {
+                package * (1.0 + pins) * centrality * (1.0 + neighbours.ln_1p() * 0.15)
+                    * if marked { 3.0 } else if part.connector { 0.18 } else { 1.0 }
+            } else { neighbours * size.sqrt() * priority };
         }
         parts.sort_by(|a, b| b.score.total_cmp(&a.score));
+        if let Some(index) = selected && !parts.iter().any(|p| p.index == index) {
+            return Err(format!("No visible surface for {}", studio.design.footprints[index].reference()));
+        }
         let narrow = ((span / short - 1.25) * 0.55).clamp(0.0, 1.0);
         let elevation = if placed.data.is_empty() { 55.0 } else { 33.0 + (tall / short * 36.0).min(12.0) + 5.0 * narrow };
         let diagonal = if aspect >= 1.0 { (1.0 / (aspect * elevation.to_radians().sin())).atan() } else { (aspect * elevation.to_radians().sin()).atan() };
@@ -190,9 +210,9 @@ impl Composition {
             Self::Macro => 39.0,
             Self::Diagonal => 49.0,
             Self::Rim => (elevation - 8.0).max(25.0),
-            Self::Hero if narrow < 0.25 => (elevation - 4.0).max(30.0),
+            Self::Hero => 51.0,
             Self::Editorial => 90.0,
-            Self::Hero => elevation - 5.0 * narrow,
+            Self::Product => elevation + 4.0,
         };
         let tilt = elevation - 90.0;
         let mut turn = front;
@@ -208,7 +228,7 @@ impl Composition {
         let tangent = 18.0 / (focal_length * aspect.max(1.0));
         let mut chosen = field;
         let sparse = area[usize::from(bottom)] < 0.06 * x * y && parts.len() >= 4;
-        let close = self.close() || (sparse && self != Self::Editorial);
+        let close = self.close() || (sparse && self == Self::Rim);
         if sparse && !self.close() { field = (short * 0.35).min(28.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill); }
         let upright = |turn: f32| {
             let mut total = 0.0;
@@ -221,12 +241,14 @@ impl Composition {
         };
         if close {
             let offset = if self == Self::Macro { 34.0 } else { -41.0 };
-            for part in parts.iter().take(12) {
+            for part in parts.iter().filter(|p| selected.is_none_or(|i| i == p.index)).take(12) {
                 let size = 2.0 * part.half[0].hypot(part.half[1]);
-                let height = field.max(size * 1.17 / aspect.min(1.0)).min(field * 1.6);
+                let height = if self == Self::Hero {
+                    (size * 1.62 / aspect.min(1.0)).max(5.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill)
+                } else { field.max(size * 1.17 / aspect.min(1.0)).min(field * 1.6) };
                 let crop = [height * aspect * 0.5, height * 0.5];
                 let distance = height / (2.0 * tangent);
-                for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
+                for delta in [offset, -offset, 180.0 + offset, 180.0 - offset, 18.0, -18.0, 162.0, 198.0] {
                     let angle = part.angle.map_or(front, |a| -a) + delta;
                     let loss = obstruction(&parts, part.top, angle, elevation, Some(crop));
                     let (s, c) = angle.to_radians().sin_cos();
@@ -247,8 +269,9 @@ impl Composition {
                     }
                     let sliver = margin.iter().any(|gap| gap.abs() < height * 0.05);
                     let cuts = margin.iter().filter(|gap| **gap < 0.0).count();
-                    if cuts > 2 || sliver { continue; }
-                    let score = part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 1.55 + if delta > 90.0 { 0.55 } else { 0.0 });
+                    if self != Self::Hero && (cuts > 2 || sliver) { continue; }
+                    let penalty = if cuts > 2 || sliver { 1.2 } else { 0.0 };
+                    let score = part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 3.6 + penalty + if delta > 90.0 { 0.65 } else { 0.0 });
                     if score > best {
                         (turn, subject, best, chosen) = (angle, part.top, score, height);
                     }
@@ -259,13 +282,16 @@ impl Composition {
             let prominence = |part: &Subject| part.half[0].hypot(part.half[1]) * part.height;
             let ports = parts.iter().filter(|p| p.connector && p.height < short * 0.30);
             let total = ports.clone().map(prominence).sum::<f32>().max(1e-6);
-            for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
+            for delta in [offset, -offset, 180.0 + offset, 180.0 - offset, 18.0, -18.0, 162.0, 198.0] {
                 let angle = front + delta;
                 let mut loss = -12.0 * upright(angle) + if delta > 90.0 { 0.85 } else { 0.0 };
                 let (s, c) = angle.to_radians().sin_cos();
                 for port in ports.clone() {
                     let [x, y, _] = glm::sub(port.top, centre);
                     loss += (s * x + c * y) / span * prominence(port) / total * 16.0 * (1.0 - narrow);
+                }
+                if let Some(hero) = parts.first() {
+                    loss += 4.0 * obstruction(&parts, hero.top, angle, elevation, Some([span * 0.38, short * 0.32]));
                 }
                 for part in parts.iter().take(40) {
                     let weight = if part.angle.is_some() { 3.0 } else { 0.25 };
@@ -281,6 +307,7 @@ impl Composition {
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
         camera.max_zoom = camera.max_zoom.max(2.0 / tangent);
         camera.set_t0_and_t1_current_t();
+        camera.rotate_aux_t0 = [0.0; 3];
         camera.view_command_t1(if bottom { View3dType::Bottom } else { View3dType::Top });
         camera.rotate_x_t1(tilt.to_radians());
         camera.rotate_z_t1((turn * sign).to_radians());
@@ -313,6 +340,7 @@ impl Composition {
             }
         }
         camera.set_t0_and_t1_current_t();
+        Ok(())
     }
 }
 
@@ -336,7 +364,8 @@ pub fn studio_picture(input: &Input, shot: Shot, reporter: &mut Reporter) -> Res
 }
 
 #[derive(Clone, Copy)]
-pub struct Photo {
+pub struct Photo<'a> {
+    pub reference: Option<&'a str>,
     pub composition: Option<Composition>,
     pub preset: Preset,
     pub samples: u32,
@@ -344,11 +373,11 @@ pub struct Photo {
     pub fill: u8,
 }
 
-pub fn studio_photo(input: &Input, shot: Shot, photo: Photo, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>, bool), ExportError> {
+pub fn studio_photo(input: &Input, shot: Shot, photo: Photo<'_>, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>, bool), ExportError> {
     render(input, shot, Some(photo), reporter)
 }
 
-fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>, bool), ExportError> {
+fn render(input: &Input, shot: Shot, photo: Option<Photo<'_>>, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>, bool), ExportError> {
     super::refuse_unread(input)?;
     let mut adapter = board3d::viewer_adapter(&sanitize::without_placeholder_drills(input.board), input.project, false, reporter)?;
     let mut cache = model_cache(input);
@@ -369,8 +398,8 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
     let studio = StudioScene::new(&adapter, &scene, None);
     let placed = instances(&adapter, &studio, &[]);
     let points = drawn_points(&studio, &placed);
-    if let Some(Photo { composition: Some(composition), fill, .. }) = photo {
-        composition.compose(&mut camera, &studio, &placed, fill);
+    if let Some(Photo { composition: Some(composition), fill, reference, .. }) = photo {
+        composition.compose(&mut camera, &studio, &placed, fill, reference).map_err(ExportError::Board)?;
     } else if !flat || shot.height.is_none() {
         frame(&mut camera, &points, MARGIN);
     }

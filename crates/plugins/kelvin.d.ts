@@ -255,11 +255,14 @@ interface KelvinExport {
    */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size?: [number, number]; bytes?: number; would_write?: string };
   /**
-   * Path-traced Studio PNG. Defaults to porcelain at 1600 × 900 and 96 samples. Dark uses a low rim light, warm takes a close-up and diagonal frames a dense group of parts. Set dress_parts to false to omit bevels, surface textures, resistor bands and design values on parts. Width 200 to 4000, height 1 to 4000, samples 1 to 4096. Fill sets automatic framing from 50 to 95 percent and defaults to 86. Use side or angled instead of shot for manual views.
-   * The file defaults to 3d/<board>-<side>.png. Set picture to show it. A preview returns only would_write.
-   * Example: return kelvin.export.render3d({side: "bottom"})
+   * Studio writes a whole-board product PNG and a hero close-up at 1600 × 900 and 96 samples by default.
+   * Set shot for one image or reference for a close-up of a visible part. Use side or angled for a manual view.
+   * Width 200 to 4000, height 1 to 4000, samples 1 to 4096, fill 50 to 95 percent (default 78).
+   * Set dress_parts to false to omit bevels, textures, bands and component labels. Set picture to show the primary PNG.
+   * Preview returns would_write and, for a pair, would_write_hero.
+   * Example: return kelvin.export.render3d({reference: "U3"})
    */
-  render3d(options?: { shot?: "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { reference?: string; shot?: "product" | "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; hero?: string; would_write_hero?: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**

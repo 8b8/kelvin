@@ -20,7 +20,7 @@ const NAVIGATION: &str = if cfg!(target_os = "macos") {
 };
 const SIDES: [Action; 9] = [Action::ZoomFit, Action::V3dViewFront, Action::V3dViewBack, Action::V3dViewLeft, Action::V3dViewRight, Action::V3dViewTop, Action::V3dViewBottom, Action::V3dFlip, Action::V3dToggleOrtho];
 const ROTATE: &[Action] = &[Action::V3dRotateXcw, Action::V3dRotateXccw, Action::V3dRotateYcw, Action::V3dRotateYccw, Action::V3dRotateZcw, Action::V3dRotateZccw];
-const SHOTS: &[Action] = &[Action::V3dHero, Action::V3dMacro, Action::V3dEditorial];
+const SHOTS: &[Action] = &[Action::V3dProduct, Action::V3dHero, Action::V3dMacro, Action::V3dEditorial];
 const MOVE: &[Action] = &[Action::V3dMoveLeft, Action::V3dMoveRight, Action::V3dMoveUp, Action::V3dMoveDown];
 const ZOOM: &[Action] = &[Action::V3dZoomInCenter, Action::V3dZoomOutCenter, Action::ZoomRedraw];
 

@@ -29,7 +29,7 @@ fn studio(engine: &Engine, board: &Path, shot: Shot) -> Result<Image, String> {
     picture3d(engine, board, shot, None).map(|(image, _)| image)
 }
 
-fn picture3d(engine: &Engine, board: &Path, shot: Shot, photo: Option<Photo>) -> Result<(Image, bool), String> {
+fn picture3d(engine: &Engine, board: &Path, shot: Shot, photo: Option<Photo<'_>>) -> Result<(Image, bool), String> {
     let name = board.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let input = Input { board: engine.design().pcb(), project: engine.project.as_ref(), file: board, name: &name };
     let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match photo {

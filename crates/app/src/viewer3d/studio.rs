@@ -178,6 +178,7 @@ struct Job {
     vertices: Vec<ModelVertex>,
     indices: Vec<u32>,
     macro_lens: bool,
+    companion_fill: Option<u8>,
     dress_parts: bool,
     instances: Instances,
     key: PlaceKey,
@@ -215,19 +216,33 @@ fn shoot(job: Job, size: (u32, u32), shot: Shot, dir: &Path, stem: &str, watch: 
         if watch.cancelled() {
             return Ok(None);
         }
-        let view = View { camera: &camera, preset: job.preset, key: job.key.clone(), backdrop: Backdrop::Studio, selection: job.selection };
-        let Some(rgba) = photo.picture(&view, job.macro_lens, PHOTO_SAMPLES, |fraction| {
-            if (fraction * 100.0) as u32 > watch.done() {
-                watch.advance();
-            }
-            !watch.cancelled()
-        }) else { return Ok(None) };
-        let png = encode_png(&rgba, size);
+        let render = |photo: &mut kelvin_render::model3d::pbr::Photographer, camera: &TrackBall, close, start, span| {
+            let view = View { camera, preset: job.preset, key: job.key.clone(), backdrop: Backdrop::Studio, selection: job.selection };
+            photo.picture(&view, close, PHOTO_SAMPLES, |fraction| {
+                if (start + fraction * span) as u32 > watch.done() {
+                    watch.advance();
+                }
+                !watch.cancelled()
+            }).map(|rgba| encode_png(&rgba, size))
+        };
+        let portion = if job.companion_fill.is_some() { 50.0 } else { 100.0 };
+        let Some(png) = render(&mut photo, &camera, job.macro_lens, 0.0, portion) else { return Ok(None) };
+        let hero = if let Some(fill) = job.companion_fill {
+            Composition::Hero.compose(&mut camera, &job.scene, &job.instances, fill, None)
+                .map_err(|reason| explain(ErrorKind::CannotWrite, &reason, Some(dir)))?;
+            let Some(close) = render(&mut photo, &camera, true, 50.0, 50.0) else { return Ok(None) };
+            Some(close)
+        } else { None };
         if watch.cancelled() {
             return Ok(None);
         }
         let path = free_path(dir, &format!("{stem}-studio"), "png");
         std::fs::write(&path, png).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&path)))?;
+        if let Some(bytes) = hero {
+            let companion = free_path(dir, &format!("{stem}-studio-hero"), "png");
+            std::fs::write(&companion, bytes).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&companion)))?;
+            return Ok(Some(format!("{} and {}", path.display(), companion.display())));
+        }
         return Ok(Some(path.display().to_string()));
     }
     camera = turntable_camera(camera, job.instances.bounds_min, job.instances.bounds_max, TURNTABLE_FRAMES);
@@ -352,14 +367,16 @@ impl State {
         self.set_look(Look { studio: true, preset });
         self.viewer3d.moving = None;
         self.viewer3d.navigation.stop();
+        if shot != Composition::Hero { self.viewer3d.studio_reference = None; }
         self.viewer3d.pending_shot = Some(shot);
     }
 
     pub(super) fn run_studio(&mut self, action: Action) -> bool {
         let look = self.viewer3d.look;
         match action {
-            Action::V3dHero | Action::V3dMacro | Action::V3dEditorial => {
+            Action::V3dProduct | Action::V3dHero | Action::V3dMacro | Action::V3dEditorial => {
                 self.compose_studio(look.preset, match action {
+                    Action::V3dProduct => Composition::Product,
                     Action::V3dMacro => Composition::Macro,
                     Action::V3dEditorial => Composition::Editorial,
                     _ => Composition::Hero,
@@ -374,7 +391,10 @@ impl State {
             Action::V3dCaptureTurntable => self.start_studio_capture(Shot::Turntable),
             Action::V3dFetchModels => self.fetch_stock_models(),
             _ => match preset_of(action) {
-                Some(preset) => self.compose_studio(preset, Composition::for_preset(preset)),
+                Some(preset) => {
+                    let shot = if self.viewer3d.studio_shot == Composition::Hero { Composition::Hero } else { Composition::for_preset(preset) };
+                    self.compose_studio(preset, shot);
+                }
                 None => return false,
             },
         }
@@ -422,7 +442,8 @@ impl State {
         let size = fitted(viewer.camera.window_size, if shot == Shot::Still { STILL_SIZE } else { TURNTABLE_SIZE });
         let job = Job {
             scene: built.studio.clone(), instances, key, camera: viewer.camera.clone(), preset: viewer.look.preset, selection: viewer.selection_color(),
-            vertices: built.lists.model_vertices.clone(), indices: built.lists.model_indices.clone(), macro_lens: viewer.macro_lens, dress_parts: viewer.dress_parts,
+            vertices: built.lists.model_vertices.clone(), indices: built.lists.model_indices.clone(), macro_lens: viewer.macro_lens,
+            companion_fill: (viewer.studio_shot == Composition::Product).then_some(viewer.studio_fill), dress_parts: viewer.dress_parts,
         };
         let (send, result) = channel();
         let watch = Watch { waker: self.waker.clone(), ..Watch::default() };

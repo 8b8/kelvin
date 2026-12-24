@@ -53,21 +53,31 @@ pub fn run(argv: &[String]) -> Outcome {
         Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
     let manual = argv.iter().any(|arg| matches!(arg.split('=').next(), Some("--side" | "--rotate" | "--pivot" | "--pan" | "--zoom" | "--perspective")));
+    let reference = match take_value(&mut argv, "--reference") {
+        Ok(name) => name,
+        Err(message) => return Outcome::failed(ERR_ARGS, message),
+    };
+    let paired = !manual && reference.is_none() && !argv.iter().any(|arg| matches!(arg.as_str(), "--shot" | "--bench" | "--turntable"));
     let composition = match take_value(&mut argv, "--shot") {
         Ok(None) if manual => None,
         Ok(Some(_)) if manual => return Outcome::failed(ERR_ARGS, "Choose either --shot or manual camera options"),
-        Ok(None) if argv.iter().any(|arg| arg == "--turntable") => Some(Composition::Hero),
+        Ok(None) if reference.is_some() => Some(Composition::Hero),
+        Ok(None) if paired || argv.iter().any(|arg| arg == "--turntable") => Some(Composition::Product),
         Ok(None) => Some(Composition::for_preset(preset)),
         Ok(Some(name)) => match name.as_str() {
+            "product" => Some(Composition::Product),
             "hero" => Some(Composition::Hero),
             "rim" => Some(Composition::Rim),
             "macro" => Some(Composition::Macro),
             "diagonal" => Some(Composition::Diagonal),
             "editorial" => Some(Composition::Editorial),
-            _ => return Outcome::failed(ERR_ARGS, "Choose --shot hero, rim, macro, diagonal or editorial"),
+            _ => return Outcome::failed(ERR_ARGS, "Choose --shot product, hero, rim, macro, diagonal or editorial"),
         },
         Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
+    if reference.is_some() && (composition != Some(Composition::Hero) || argv.iter().any(|arg| arg == "--turntable")) {
+        return Outcome::failed(ERR_ARGS, "--reference needs a hero still");
+    }
     let fill = match take_value(&mut argv, "--fill") {
         Ok(None) => Composition::DEFAULT_FILL,
         Ok(Some(_)) if manual => return Outcome::failed(ERR_ARGS, "--fill needs an automatic camera"),
@@ -117,7 +127,7 @@ pub fn run(argv: &[String]) -> Outcome {
     let (outcome, job) = execute_to_job(&argv);
     let Some(Job::PcbRender(job)) = job else { return outcome };
     let mut reporter = Reporter::default();
-    let code = render(&job, preset, missing, composition, fill, turntable, bench, samples, dress_parts, &mut reporter);
+    let code = render(&job, preset, missing, composition, paired, reference.as_deref(), fill, turntable, bench, samples, dress_parts, &mut reporter);
     let mut out = Outcome { code, ..Outcome::default() };
     if !ignored.is_empty() {
         out.stderr.push_str(&format!("Ignored with --studio, which has its own lighting and quality: {}\n", ignored.join(", ")));
@@ -135,7 +145,7 @@ fn frame_path(path: &Path, frame: u32) -> PathBuf {
     path.with_file_name(format!("{stem}-{frame:04}.png"))
 }
 
-fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, fill: u8, turntable: Option<u32>, bench: Option<u32>, samples: u32, dress_parts: bool, reporter: &mut Reporter) -> i32 {
+fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, paired: bool, reference: Option<&str>, fill: u8, turntable: Option<u32>, bench: Option<u32>, samples: u32, dress_parts: bool, reporter: &mut Reporter) -> i32 {
     if job.width <= 0 || job.height <= 0 || job.width > 7680 || job.height > 4320 {
         reporter.report("Image size must be from 1x1 to 7680x4320", Severity::Error);
         return ERR_ARGS;
@@ -153,8 +163,8 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             .flat_map(|fp| &fp.models)
             .filter(|m| m.show && !m.filename.is_empty() && m.opacity > f64::from(f32::EPSILON))
             .count();
-        if let Some(shot) = composition {
-            shot.compose(camera, &studio_scene, &placed, fill);
+        if let Some(shot) = composition && let Err(reason) = shot.compose(camera, &studio_scene, &placed, fill, reference) {
+            return (Vec::new(), Err(reason));
         }
         let scene_seconds = started.elapsed().as_secs_f64();
         let (vertices, indices) = model_arrays(scene);
@@ -174,7 +184,11 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             let ms = headless.bench(&studio_scene, &view, &|| instances(adapter, &studio_scene, &[]), frames);
             lines.push(format!("Frame time over {frames} frames submitted back to back: {ms:.2} ms ({:.0} fps)", 1000.0 / ms));
         }
-        let frames = turntable.unwrap_or(1);
+        let frames = turntable.unwrap_or(if paired { 2 } else { 1 });
+        let hero = out_path.with_file_name(format!("{}-hero.png", out_path.file_stem().unwrap_or_default().to_string_lossy()));
+        if paired && hero.exists() {
+            return (lines, Err(format!("{} already exists. Choose a new output name or a single --shot.", hero.display())));
+        }
         if turntable.is_some() {
             *camera = turntable_camera(camera.clone(), placed.bounds_min, placed.bounds_max, frames);
         }
@@ -194,14 +208,19 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             None
         };
         for frame in 0..frames {
-            if frame > 0 {
+            let second = paired && frame == 1;
+            if second {
+                if let Err(reason) = Composition::Hero.compose(camera, &studio_scene, &placed, fill, None) {
+                    return (lines, Err(reason));
+                }
+            } else if frame > 0 {
                 camera.rotate_z(std::f32::consts::TAU / frames as f32);
             }
             let view = View { camera, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
             let drawn = Instant::now();
             let rgba = if let Some(photo) = &mut photo {
                 let mut last = 0;
-                photo.picture(&view, composition.is_some_and(Composition::close), samples, |fraction| {
+                photo.picture(&view, second || composition.is_some_and(Composition::close), samples, |fraction| {
                     let percent = (fraction * 100.0) as u32;
                     if percent >= last + 10 {
                         eprintln!("Studio {}/{}: {percent}%", frame + 1, frames);
@@ -219,8 +238,13 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             } else {
                 times.push(spent);
             }
-            let path = if turntable.is_some() { frame_path(&out_path, frame + 1) } else { out_path.clone() };
-            if kelvin_engine::atomic_file::write(&path, &encode_png(&rgba, size)).is_err() {
+            let path = if second { hero.clone() } else if turntable.is_some() { frame_path(&out_path, frame + 1) } else { out_path.clone() };
+            let png = encode_png(&rgba, size);
+            let failed = if second {
+                use std::io::Write;
+                std::fs::File::create_new(&path).and_then(|mut f| f.write_all(&png)).is_err()
+            } else { kelvin_engine::atomic_file::write(&path, &png).is_err() };
+            if failed {
                 return (lines, Err(format!("Could not write {}", path.display())));
             }
             paths.push(path);
@@ -251,7 +275,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             None => reporter.report("ffmpeg is not on the PATH: no MP4, the PNG frames are written", Severity::Info),
         }
     } else {
-        reporter.report(format!("Wrote {}", out_path.display()), Severity::Info);
+        for path in paths { reporter.report(format!("Wrote {}", path.display()), Severity::Info); }
     }
     0
 }

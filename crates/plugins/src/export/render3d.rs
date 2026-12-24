@@ -1,3 +1,4 @@
+use std::path::Path;
 use kelvin_engine::core::Engine;
 use kelvin_render::export::{Composition, Photo, Shot};
 use kelvin_render::model3d::pbr::{Preset, PHOTO_SAMPLES};
@@ -31,6 +32,7 @@ pub(crate) struct Render3dArgs {
     side: Option<Side>,
     height: Option<u32>,
     shot: Option<String>,
+    reference: Option<String>,
     preset: Option<String>,
     samples: Option<u32>,
     fill: Option<u8>,
@@ -49,21 +51,25 @@ fn wide() -> u32 {
     1600
 }
 
-fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
+fn options(args: &Render3dArgs) -> Result<(Shot, Photo<'_>), Failure> {
     let invalid = |reason| Failure::new("invalid Studio options", OP, reason, "use shot, or set side and angled");
     let manual = args.side.is_some() || args.angled.is_some();
     let preset = Preset::from_key(args.preset.as_deref().unwrap_or("auto")).ok_or_else(|| invalid("use auto, black-glass, stone, sun, colour, porcelain, dark, warm or diagonal"))?;
     let composition = match args.shot.as_deref() {
         Some(_) if manual => return Err(invalid("shot conflicts with side or angled")),
         None if manual => None,
-        None => Some(Composition::for_preset(preset)),
+        None if args.reference.is_some() => Some(Composition::Hero),
+        None | Some("product") => Some(Composition::Product),
         Some("hero") => Some(Composition::Hero),
         Some("rim") => Some(Composition::Rim),
         Some("macro") => Some(Composition::Macro),
         Some("diagonal") => Some(Composition::Diagonal),
         Some("editorial") => Some(Composition::Editorial),
-        _ => return Err(invalid("shot must be hero, rim, macro, diagonal or editorial")),
+        _ => return Err(invalid("shot must be product, hero, rim, macro, diagonal or editorial")),
     };
+    if args.reference.is_some() && composition != Some(Composition::Hero) {
+        return Err(invalid("reference needs a hero shot"));
+    }
     let fill = args.fill.unwrap_or(Composition::DEFAULT_FILL);
     if !(50..=95).contains(&fill) || (manual && args.fill.is_some()) {
         return Err(invalid("use fill from 50 to 95 with an automatic camera"));
@@ -76,26 +82,44 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
     let height = args.height.or_else(|| composition.map(|_| (width * 9 + 8) / 16));
     let flat = Shot { width, height, tilt_degrees: 0.0, turn_degrees: 0.0, bottom: args.side == Some(Side::Bottom) };
     let shot = if args.angled.unwrap_or(false) { Shot { tilt_degrees: Shot::default().tilt_degrees, turn_degrees: Shot::default().turn_degrees, ..flat } } else { flat };
-    Ok((shot, Photo { composition, fill, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
+    Ok((shot, Photo { reference: args.reference.as_deref(), composition, fill, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
 }
 
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {
     let board = outputs::board_path(engine, OP)?;
     let (shot, photo) = options(&args)?;
-    let suffix = args.side.map_or("studio", Side::word);
+    let paired = args.shot.is_none() && args.reference.is_none() && args.side.is_none() && args.angled.is_none();
+    let suffix = args.side.map_or(if photo.composition == Some(Composition::Hero) { "hero" } else { "studio" }, Side::word);
     let file = if args.file.is_empty() { format!("3d/{}-{suffix}.png", outputs::stem(&board)) } else { args.file.clone() };
     let root = outputs::project_dir(engine, OP)?;
     let target = outputs::target(engine, OP, &file, "png")?;
+    let hero = if paired {
+        let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+        let name = Path::new(&file).with_file_name(format!("{stem}-hero.png")).to_string_lossy().into_owned();
+        Some((outputs::target(engine, OP, &name, "png")?, name))
+    } else { None };
     if reach.dry {
-        return Ok(json!({ "would_write": file }));
+        let mut preview = json!({ "would_write": file });
+        if let Some((_, name)) = hero { preview["would_write_hero"] = json!(name); }
+        return Ok(preview);
     }
-    let (image, bottom) = super::picture3d(engine, &board, shot, Some(photo)).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+    let draw = |photo| {
+        let (image, bottom) = super::picture3d(engine, &board, shot, Some(photo)).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+        let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+        Ok::<_, Failure>((png, bottom, image.size))
+    };
+    let (png, bottom, size) = draw(photo)?;
     let side = if bottom { Side::Bottom } else { Side::Top }.word();
-    let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+    let mut result = json!({ "file": super::shown(&root, &target), "side": side, "size": [size.0, size.1] });
+    if let Some((path, _)) = hero {
+        let (close, _, _) = draw(Photo { composition: Some(Composition::Hero), ..photo })?;
+        written.write(OP, &path, &close)?;
+        result["hero"] = json!(super::shown(&root, &path));
+    }
     written.write(OP, &target, &png)?;
     if args.picture {
         written.picture = Some(png);
         written.asked_to_show = true;
     }
-    Ok(json!({ "file": super::shown(&root, &target), "side": side, "size": [image.size.0, image.size.1] }))
+    Ok(result)
 }
