@@ -93,6 +93,7 @@ impl Survey<'_> {
         let room = styles.all.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
         let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_cost, &Gaps::of(base, inputs.project_file()));
         openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
+        mesh.calm = mesh.history.clone();
         mesh
     }
 

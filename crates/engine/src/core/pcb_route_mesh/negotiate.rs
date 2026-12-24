@@ -26,9 +26,9 @@ const APART: i32 = 12;
 const LOOKAHEAD: usize = 64;
 const NEARBY: i32 = 60;
 
-struct Joined {
+pub(super) struct Joined {
     index: usize,
-    paths: Vec<Path>,
+    pub(super) paths: Vec<Path>,
     lost: Vec<usize>,
 }
 
@@ -40,6 +40,7 @@ pub(super) struct Mesh<'a> {
     seen_as: Vec<[usize; 2]>,
     pub(super) reaches: Vec<Vec<Reach>>,
     pub(super) history: Vec<u16>,
+    pub(super) calm: Vec<u16>,
     pub(super) layer_cost: Vec<u32>,
     pub(super) nets: Vec<Net>,
     pub(super) scratch: Vec<Mutex<Scratch>>,
@@ -66,6 +67,7 @@ impl<'a> Mesh<'a> {
             crowds: grades.iter().map(|_| Crowd::empty(lattice)).collect(),
             seen_as,
             history: vec![0; lattice.nodes() + lattice.flat],
+            calm: Vec::new(),
             scratch: (0..workers.current_num_threads()).map(|_| Mutex::new(Scratch::new(lattice))).collect(),
             unreachable: BTreeSet::new(),
             hole_to_hole: gaps.hole_to_hole,
@@ -73,13 +75,13 @@ impl<'a> Mesh<'a> {
         }
     }
 
-    fn lift(&mut self, index: usize) {
+    pub(super) fn lift(&mut self, index: usize) {
         for (crowd, spans) in self.crowds.iter_mut().zip(std::mem::take(&mut self.nets[index].halo)) {
             crowd.take(self.lattice, &spans);
         }
     }
 
-    fn place(&mut self, index: usize) {
+    pub(super) fn place(&mut self, index: usize) {
         let net = &mut self.nets[index];
         let pieces = net.pieces(self.lattice);
         net.halo = self.reaches[net.style].iter().map(|reach| halo(self.lattice, &pieces, reach)).collect();
@@ -159,7 +161,7 @@ impl<'a> Mesh<'a> {
         self.seen_as[style].map(|grade| self.crowds[grade].counts())
     }
 
-    fn connect(&self, index: usize, mut paths: Vec<Path>, present: u32, scratch: &mut Scratch) -> Joined {
+    pub(super) fn connect(&self, index: usize, mut paths: Vec<Path>, present: u32, scratch: &mut Scratch) -> Joined {
         let net = &self.nets[index];
         let mut lost: Vec<usize> = Vec::new();
         loop {
@@ -207,6 +209,7 @@ impl<'a> Mesh<'a> {
             net: u16::try_from(net.code).unwrap_or(SHUT),
             present,
             via_cost: self.via_cost,
+            haste: super::knob("HASTE", 0),
         };
         let ways = |stubs: &mut dyn Iterator<Item = usize>| {
             let mut ways: FxHashMap<u32, (u32, usize)> = FxHashMap::default();
@@ -241,7 +244,7 @@ impl<'a> Mesh<'a> {
         })
     }
 
-    fn is_sore(&self, net: &Net) -> bool {
+    pub(super) fn is_sore(&self, net: &Net) -> bool {
         net.paths.iter().any(|path| !self.clashes(net, path).is_empty())
     }
 
@@ -256,7 +259,7 @@ impl<'a> Mesh<'a> {
         self.nets[index].paths.retain(|_| clashes.next().is_some_and(|clashes| clashes.is_empty()));
     }
 
-    fn batch(&self, queue: &mut Vec<usize>, spread: bool, sore: bool) -> Vec<usize> {
+    pub(super) fn batch(&self, queue: &mut Vec<usize>, spread: bool, sore: bool) -> Vec<usize> {
         let mut batch = Vec::new();
         let mut taken: Vec<Bounds> = Vec::new();
         let mut later = Vec::new();
@@ -282,12 +285,15 @@ impl<'a> Mesh<'a> {
         batch
     }
 
+    pub(super) fn each<T: Send>(&self, batch: &[usize], run: impl Fn(&Self, usize, &mut Scratch) -> T + Sync) -> Vec<T> {
+        self.workers.install(|| batch.par_iter().map(|&index| {
+            let mut scratch = self.scratch[rayon::current_thread_index().unwrap_or(0)].lock().expect("one search per thread");
+            run(self, index, &mut scratch)
+        }).collect())
+    }
+
     fn reroute(&mut self, batch: Vec<usize>, present: u32) {
-        let mesh = &*self;
-        let joined: Vec<Joined> = self.workers.install(|| batch.into_par_iter().map(|index| {
-            let mut scratch = mesh.scratch[rayon::current_thread_index().unwrap_or(0)].lock().expect("one search per thread");
-            mesh.connect(index, mesh.nets[index].paths.clone(), present, &mut scratch)
-        }).collect());
+        let joined = self.each(&batch, |mesh, index, scratch| mesh.connect(index, mesh.nets[index].paths.clone(), present, scratch));
         for Joined { index, paths, lost } in joined {
             self.unreachable.extend(lost.into_iter().map(|root| (index, root)));
             self.nets[index].paths = paths;
@@ -369,6 +375,7 @@ impl<'a> Mesh<'a> {
                     if dx * dx + dy * dy <= reach * reach && self.lattice.holds(x + dx, y + dy) {
                         let at = layer * self.lattice.flat + self.lattice.spot(x + dx, y + dy);
                         self.history[at] = self.history[at].saturating_add(*depth);
+                        self.calm[at] = self.calm[at].saturating_add(*depth);
                     }
                 }
             }

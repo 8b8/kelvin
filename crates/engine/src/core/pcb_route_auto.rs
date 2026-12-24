@@ -578,6 +578,8 @@ pub(super) struct Laid {
     failures: failures::Failures,
 }
 
+const NO_ROOM: &str = "no path: every way to the end is taken by other nets";
+
 impl Laid {
     fn of(log: Vec<Entry>) -> Laid {
         Laid { log, failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool: None, failures: Default::default() }
@@ -839,6 +841,16 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         laid = relay::again(plan, base_board, inputs, &limits, laid, alone, lowest, &mut checkpoints, job, &rules)?;
         close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, None);
         laid.tool = None;
+    }
+    let joined = |log: &[Entry]| log.iter().map(|entry| entry.of.len()).sum::<usize>();
+    if !mesh_log.is_empty() && joined(&laid.log) <= joined(&mesh_log) {
+        laid.log = mesh_log.clone();
+        laid.tool = None;
+        let done: BTreeSet<usize> = laid.log.iter().flat_map(|entry| &entry.of).copied().collect();
+        laid.failed.retain(|index, _| !done.contains(index));
+        for index in (0..connections.len()).filter(|index| !done.contains(index)) {
+            laid.failed.entry(index).or_insert_with(|| NO_ROOM.to_string());
+        }
     }
     let from_mesh = !mesh_log.is_empty() && laid.log == mesh_log;
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool, .. } = laid;

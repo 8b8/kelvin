@@ -3,12 +3,13 @@ use std::collections::BTreeMap;
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_connected_item::ItemRef;
+use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::layer::{B_CU, F_CU};
+use crate::pcb::pad::Pad;
 use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::router::pns_kicad_iface::BoardChange;
 
-use super::super::pcb_route_auto::{Connection, Entry};
+use super::super::pcb_route_auto::{Connection, Entry, PAD_ERROR};
 use super::super::pcb_route_limits::CopperIds;
 use super::negotiate::Mesh;
 use super::nets::{Net, Path};
@@ -28,13 +29,28 @@ fn through(at: V2, net: i32, (diameter, drill): (i32, i32)) -> BoardTrack {
     BoardTrack::Via(via)
 }
 
-fn copper(mesh: &Mesh<'_>, net: &Net, path: &Path) -> Vec<BoardTrack> {
+fn to_centre(mesh: &Mesh<'_>, board: &Board, net: &Net, node: u32, thin: bool) -> Option<BoardTrack> {
+    let (layer, x, y) = mesh.lattice.split(node);
+    let from = mesh.lattice.place(x, y);
+    let pads = net.terminals.iter().filter(|terminal| terminal.nodes.contains(&node)).filter_map(|terminal| match board.item(terminal.item) {
+        Item::Pad(pad) => Some(pad),
+        _ => None,
+    });
+    let on = mesh.lattice.layers[layer];
+    let inside = |pad: &&Pad| [from, (from + pad.pos) / 2.0, pad.pos].into_iter().all(|at| pad.hit_test_on_layer(at, 0, on, PAD_ERROR));
+    let pad = pads.filter(|pad| pad.pos != from).find(inside)?;
+    Some(track(net, mesh, layer, from, pad.pos, thin))
+}
+
+fn copper(mesh: &Mesh<'_>, board: &Board, net: &Net, path: &Path) -> Vec<BoardTrack> {
     let lattice = mesh.lattice;
     let place = |(x, y): (i32, i32)| lattice.place(x, y);
     let mut items: Vec<BoardTrack> = path.runs(lattice).into_iter().map(|run| track(net, mesh, run.layer, place(run.a), place(run.b), run.thin)).collect();
     for stub in path.stubs.iter().map(|&stub| &net.stubs[stub]) {
         items.extend(stub.points.windows(2).map(|ends| track(net, mesh, stub.layer, ends[0], ends[1], stub.thin)));
     }
+    let (first, last) = (0, path.nodes.len() - 1);
+    items.extend([first, last].into_iter().filter_map(|at| to_centre(mesh, board, net, path.nodes[at], path.thin[at])));
     let style = &mesh.styles[net.style];
     items.extend(path.holes(lattice).map(|((x, y), small)| through(lattice.place(x, y), net.code, style.via_at(small))));
     items
@@ -51,7 +67,7 @@ pub(super) fn lay(mesh: &Mesh<'_>, board: &Board) -> Vec<Laid> {
     let mut laid = Vec::new();
     for (index, net) in mesh.nets.iter().enumerate() {
         for (slot, path) in net.paths.iter().enumerate() {
-            let changes = copper(mesh, net, path)
+            let changes = copper(mesh, board, net, path)
                 .into_iter()
                 .map(|mut item| {
                     ids.assign(&mut item);

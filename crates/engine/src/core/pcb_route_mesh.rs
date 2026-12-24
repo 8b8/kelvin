@@ -23,6 +23,7 @@ mod lay;
 mod negotiate;
 mod nets;
 mod openings;
+mod polish;
 mod search;
 mod setup;
 mod stubs;
@@ -33,6 +34,7 @@ use couples::Couple;
 use judge::{Judge, Verdict};
 use negotiate::Mesh;
 use nets::Net;
+use polish::Change;
 
 fn knob(name: &str, or: u32) -> u32 {
     std::env::var(name).ok().and_then(|text| text.parse().ok()).unwrap_or(or)
@@ -44,6 +46,10 @@ const REPAIR_PRESSURE: u32 = 6_000;
 const PATIENCE: usize = 4;
 const HARVEST_EVERY: Duration = Duration::from_secs(20);
 const RESERVE: u32 = 4;
+const FIRST_RESERVE: u32 = 14;
+const PAIRED_CONNECTIONS: usize = 1_500;
+const POLISHES: usize = 8;
+const LOOKS: usize = 40;
 const EFFORT: usize = 400_000_000;
 
 #[derive(Clone, Copy)]
@@ -99,7 +105,7 @@ pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Res
     if starts.is_empty() {
         return Ok(Vec::new());
     }
-    let mut couples = if knob("PAIRS", 1) == 1 { couples::couples(base, inputs, &starts.keys().copied().collect(), job)? } else { Vec::new() };
+    let mut couples = if knob("PAIRS", 1) == 1 && plan.connections.len() < PAIRED_CONNECTIONS { couples::couples(base, inputs, &starts.keys().copied().collect(), job)? } else { Vec::new() };
     let mut best: Option<Outcome> = None;
     let mut spent = 0;
     for (index, recipe) in RECIPES.iter().enumerate().filter(|(_, recipe)| !recipe.pairs || !couples.is_empty()).collect::<Vec<_>>() {
@@ -189,27 +195,77 @@ impl Attempt<'_, '_> {
         Some(verdict)
     }
 
+    fn inspect(&mut self) -> Option<Verdict> {
+        let laid = lay::lay(&self.mesh, self.base);
+        let placed = self.judge.placed(&self.mesh, &laid);
+        if placed.faults() > 0 {
+            return Some(placed).filter(|_| !self.request.job.cancelled());
+        }
+        let board = self.judge.pour(&laid)?;
+        let poured = self.judge.poured(&self.mesh, &laid, &board);
+        retie(&mut self.mesh, &board, self.base.tracks.len());
+        Some(poured).filter(|_| !self.request.job.cancelled())
+    }
+
+    fn settle(&mut self, mut changes: Vec<Change>, looks: &mut usize) -> usize {
+        while !changes.is_empty() {
+            let verdict = if *looks > 0 { self.inspect() } else { None };
+            *looks = looks.saturating_sub(1);
+            let Some(verdict) = verdict else {
+                self.mesh.revert(&changes, &mut Vec::new());
+                return 0;
+            };
+            if verdict.faults() == 0 && self.mesh.open() == 0 {
+                return changes.len();
+            }
+            let named: BTreeSet<usize> = verdict.bad.iter().map(|&(net, _)| net).collect();
+            let (undone, mut kept): (Vec<Change>, Vec<Change>) = changes.into_iter().partition(|change| named.contains(&change.net));
+            if undone.is_empty() && kept.len() > 1 {
+                let later = kept.split_off(kept.len() / 2);
+                self.mesh.revert(&later, &mut kept);
+                let settled = self.settle(kept, looks);
+                let later = self.mesh.apply(later);
+                return settled + self.settle(later, looks);
+            }
+            if undone.is_empty() {
+                self.mesh.revert(&kept, &mut Vec::new());
+                return 0;
+            }
+            self.mesh.revert(&undone, &mut kept);
+            changes = kept;
+        }
+        0
+    }
+
+    fn polish(&mut self, via_cost: u32, stopped: &dyn Fn() -> bool) -> Option<Outcome> {
+        let mut finest = None;
+        for round in 0..POLISHES {
+            let vias = self.mesh.vias();
+            let changes = self.mesh.polish(via_cost, stopped);
+            let count = changes.len();
+            let mut looks = LOOKS;
+            let settled = self.settle(changes, &mut looks);
+            if settled > 0 {
+                self.inspect()?;
+                finest = Some(self.outcome());
+            }
+            let now = self.mesh.vias();
+            eprintln!("MESH polish {round} vias {vias} to {now}, {settled} of {count} nets changed at {:?}", self.request.job.elapsed());
+            if stopped() || 100 * (vias - now.min(vias)) < vias {
+                break;
+            }
+        }
+        finest
+    }
+
     fn harvest(&mut self, nets: &[Net]) -> Option<Outcome> {
         let kept = std::mem::replace(&mut self.mesh.nets, nets.to_vec());
         let unreachable = self.mesh.unreachable.clone();
         let mut outcome = None;
         for _ in 0..CHECKS {
-            let laid = lay::lay(&self.mesh, self.base);
-            let mut verdict = self.judge.placed(&self.mesh, &laid);
-            let mut poured = None;
+            let Some(verdict) = self.inspect() else { break };
             if verdict.bad.is_empty() {
-                let Some(board) = self.judge.pour(&laid) else { break };
-                verdict = self.judge.poured(&self.mesh, &laid, &board);
-                poured = Some(board);
-            }
-            if self.request.job.cancelled() {
-                break;
-            }
-            if verdict.bad.is_empty() {
-                if let Some(board) = poured.filter(|_| verdict.couples.is_empty()) {
-                    retie(&mut self.mesh, &board, self.base.tracks.len());
-                    outcome = Some(self.outcome());
-                }
+                outcome = Some(()).filter(|()| verdict.couples.is_empty()).map(|()| self.outcome());
                 break;
             }
             self.mesh.forget(&verdict.bad);
@@ -247,7 +303,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     };
     let mut harvested = job.elapsed();
     for check in 0..CHECKS {
-        let margin = judged * RESERVE;
+        let margin = judged * if kept.is_some() { RESERVE } else { FIRST_RESERVE };
         let stopped = || job.cancelled() || job.search_time_left().is_some_and(|left| left < margin);
         run.mesh.negotiate(&order, check == 0, if check == 0 { FIRST_PRESSURE } else { REPAIR_PRESSURE * check as u32 }, &stopped);
         let left = run.mesh.prune();
@@ -283,6 +339,15 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         && kept.as_ref().is_none_or(|kept| least < kept.open)
     {
         keep(run.harvest(&nets), &mut kept);
+    }
+    if kept.as_ref().is_some_and(|kept| kept.open == 0) && run.mesh.open() == 0 && knob("POLISH", 1) == 1 {
+        let margin = judged * RESERVE;
+        let stopped = || job.cancelled() || job.search_time_left().is_some_and(|left| left < margin);
+        let via_cost = knob("VIAP", 6_000_000) / lattice.pitch as u32 * search::STEP;
+        if let Some(finest) = run.polish(via_cost, &stopped) {
+            checkpoints.accept(plan, before, inputs, &finest.entries, job);
+            kept = Some(finest);
+        }
     }
     Ok(Tried::Done { best: kept, effort: run.mesh.effort() })
 }
