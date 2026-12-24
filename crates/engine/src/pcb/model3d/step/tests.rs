@@ -67,6 +67,22 @@ fn an_assembly_places_each_instance_of_a_solid() {
     assert!((low - 2540.0).abs() < 1e-2, "{low}");
     assert_eq!(triangles(&one), 12);
     assert_eq!(triangles(&model(&assembly(&[100.0, 200.0]))), 24);
+    let assembly_first = assembly(&[100.0])
+        .replace("('','',#220,#221)", "('','',#221,#220)")
+        .replace("('','',#200,#301)", "('','',#301,#200)")
+        .replace(END, "#400 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('','','',#401,#402,$);
+#401 = PRODUCT_DEFINITION('','',#999,#999);
+#402 = PRODUCT_DEFINITION('','',#999,#999);
+#403 = PRODUCT_DEFINITION_SHAPE('','',#400);
+#404 = PRODUCT_DEFINITION_SHAPE('','',#401);
+#405 = PRODUCT_DEFINITION_SHAPE('','',#402);
+#406 = SHAPE_DEFINITION_REPRESENTATION(#404,#221);
+#407 = SHAPE_DEFINITION_REPRESENTATION(#405,#220);
+#408 = CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#303,#403);
+ENDSEC;
+END-ISO-10303-21;");
+    let low = model(&assembly_first).meshes.iter().flat_map(|mesh| &mesh.positions).map(|p| p[0]).fold(f32::MAX, f32::min);
+    assert!((low - 2540.0).abs() < 1e-2, "{low}");
 }
 
 #[test]

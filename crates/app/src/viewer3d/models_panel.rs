@@ -290,6 +290,11 @@ fn input(p: &ModelsPanel, key: String, label: &'static str, edit: &TextEdit, wid
     TextInput::new(edit).width(width).label(label).text_style(ty::LABEL).height(28.0).on_edit(access).build(&p.kit).key(key)
 }
 
+fn axis_line(c: &Colors) -> El {
+    let line = row().key("models-axes").gap(8.0).px(space::ROW_PAD).child(el().w(LABEL_W));
+    line.children(AXES.map(|axis| row().w(FIELD_W).justify_center().child(text(axis).font(ty::LABEL).color(c.ink_muted))))
+}
+
 fn triple_line(p: &ModelsPanel, c: &Colors, label: &'static str, unit: &'static str, selected: usize, edits: &[TextEdit; 3], field: fn(usize) -> Field) -> El {
     let mut line = row().gap(8.0).items_center().px(space::ROW_PAD).min_h(32.0).child(row().w(LABEL_W).items_center().child(text(label).font(ty::LABEL).color(c.ink)));
     for (axis, edit) in edits.iter().enumerate() {
@@ -415,6 +420,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         col()
             .gap(4.0)
             .child(group_label(c, "Offset, rotation and scale of the selected model"))
+            .child(axis_line(c))
             .child(triple_line(p, c, "Scale", "", selected, &model.scale, Field::Scale))
             .child(triple_line(p, c, "Rotation", "deg", selected, &model.rotation, Field::Rotation))
             .child(triple_line(p, c, "Offset", "mm", selected, &model.offset, Field::Offset))
