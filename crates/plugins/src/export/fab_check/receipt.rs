@@ -33,7 +33,7 @@ impl Proof {
             "preflight_incomplete" => "make every preflight check able to run, then deliver to a new folder",
             _ => "deliver to a new folder from the saved design",
         };
-        (self.status != "passed").then(|| problem(self.check, self.why.clone(), fix.to_owned()))
+        (self.status != "passed").then(|| problem(self.check, &self.why, fix))
     }
 
     pub(super) fn drc_run(&self) -> Option<bool> {
@@ -163,9 +163,9 @@ pub(super) fn unsaved_problem(engine: &Engine, board_path: &Path, sources: &[std
     let pending = engine.modified().contains(&kelvin_engine::core::DocId::Board) || engine.settings_modified();
     let changed = !pending || engine.disk_changes().iter().any(|path| sources.contains(path));
     Some(if changed {
-        problem("changed_on_disk", "the board, project or rules file on disk changed and differs from the open design".to_owned(), "open the project again, then run the fab export again".to_owned())
+        problem("changed_on_disk", "the board, project or rules file on disk changed and differs from the open design", "open the project again, then run the fab export again")
     } else {
-        problem("unsaved_design", "the open board or its settings have unsaved changes; the package was compared with the design in memory".to_owned(), "save the design, then run the fab export again".to_owned())
+        problem("unsaved_design", "the open board or its settings have unsaved changes; the package was compared with the design in memory", "save the design, then run the fab export again")
     })
 }
 
