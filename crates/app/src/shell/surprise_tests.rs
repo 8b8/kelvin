@@ -10,5 +10,14 @@ fn a_footprint_edited_in_the_library_counts_as_unsaved_work() {
     s.run_command("footprint_item.move", json!({ "ids": [pad.to_string()], "dx": -1_270_000 }));
     assert!(s.unsaved_work(), "the edit of a library footprint is unsaved work");
     assert!(super::hud::unsaved(&s), "the status line says so");
+    let placed = |s: &crate::shell::State| s.footprint_editor.board.as_ref().unwrap().footprints[0].pads[1].pos;
+    let before = placed(&s);
+    s.set_view(crate::shell::View::Footprint);
+    s.toggle_footprint_3d();
+    s.run_command("footprint_item.move", json!({ "ids": [pad.to_string()], "dx": -1_270_000 }));
+    assert_eq!(placed(&s), before, "a footprint shown in 3D is not edited unseen");
+    s.toggle_footprint_3d();
+    s.run_command("footprint_item.move", json!({ "ids": [pad.to_string()], "dx": -1_270_000 }));
+    assert_ne!(placed(&s), before, "2D edits again");
 }
 

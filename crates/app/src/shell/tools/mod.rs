@@ -1072,6 +1072,7 @@ pub fn board_tool(s: &State) -> Option<Action> {
         Some(Active::Measure(_)) => Some(Action::Measure),
         Some(Active::Route(r)) if !r.dragging() && r.diff_pair() => Some(Action::RouteDiffPair),
         Some(Active::Route(r)) if !r.dragging() => Some(Action::RouteSingleTrack),
+        Some(Active::Pad(tool)) => tool.action(),
         _ => None,
     }
 }
@@ -1085,7 +1086,6 @@ pub fn steppable_selection(s: &State) -> bool {
 pub use pad_tool::scene as pad_scene;
 
 pub use pad_tool::action as pad_action;
-
 pub use pad_tool::entered_pad;
 
 pub use pad_tool::editable_pad;

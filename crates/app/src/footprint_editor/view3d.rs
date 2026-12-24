@@ -21,8 +21,18 @@ impl State {
         self.refresh_footprint_editor_3d();
     }
 
+    pub(crate) fn footprint_3d_shown(&self) -> bool {
+        self.ui.view == View::Footprint && self.footprint_editor.show_3d && self.viewer3d.models_panel.is_none()
+    }
+
+    fn preview_borrowed(&self) -> bool {
+        self.footprint_viewer.as_ref().is_some_and(|viewer| viewer.tab3d)
+            || self.chooser.as_ref().is_some_and(|chooser| chooser.footprints && chooser.tab3d)
+            || self.assign.as_ref().is_some_and(|assign| assign.tab3d)
+    }
+
     pub(crate) fn refresh_footprint_editor_3d(&mut self) {
-        if self.ui.view != View::Footprint || !self.footprint_editor.show_3d || self.viewer3d.models_panel.is_some() {
+        if !self.footprint_3d_shown() || self.preview_borrowed() {
             return;
         }
         let Some(key) = preview_key(self) else { return };

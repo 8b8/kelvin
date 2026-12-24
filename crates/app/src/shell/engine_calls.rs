@@ -1,3 +1,4 @@
+use super::feedback::Kind;
 use super::*;
 
 impl State {
@@ -88,6 +89,9 @@ impl State {
     }
 
     pub(crate) fn engine_call(&mut self, call: Call) {
+        if call.command.starts_with("footprint_item.") && self.footprint_3d_shown() {
+            return self.say(Kind::Refusal { near: None }, "3D view", "Switch to 2D to edit the footprint.");
+        }
         let blocks = call.command.starts_with("design_block.");
         let name = call.command.clone();
         let is_apply_layout = call.command == "design_block.apply_layout";

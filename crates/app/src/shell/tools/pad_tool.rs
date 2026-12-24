@@ -51,6 +51,16 @@ pub struct PadTool {
     clicks: Vec<Kiid>,
 }
 
+impl PadTool {
+    pub(super) fn action(&self) -> Option<Action> {
+        match self.mode {
+            Mode::Place { .. } => Some(Action::PlacePad),
+            Mode::Anchor => Some(Action::PlaceAnchor),
+            Mode::Renumber(_) => None,
+        }
+    }
+}
+
 fn state_of(s: &mut State) -> Option<&mut PadTool> {
     match &mut s.tools.active {
         Some(Active::Pad(tool)) => Some(tool),
