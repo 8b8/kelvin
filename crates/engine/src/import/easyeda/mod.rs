@@ -17,13 +17,3 @@ mod bitmap_picture_tests;
 mod svg_picture_tests;
 pub mod zip;
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct IoError(pub String);
-
-impl std::fmt::Display for IoError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for IoError {}

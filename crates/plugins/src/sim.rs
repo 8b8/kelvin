@@ -536,9 +536,9 @@ fn analysis_command(source: &Source, explicit: Option<&str>) -> Result<String, F
     let command = match (explicit, source) {
         (Some(given), _) if given.trim().is_empty() => return Err(bad("command is blank".to_owned(), "omit command to use the schematic's analysis")),
         (Some(given), Source::Schematic(_)) => given.to_owned(),
-        (given, Source::Netlist(netlist)) => text_run::analysis_of(netlist, given.unwrap_or_default()).map_err(|error| failure(error.0))?,
+        (given, Source::Netlist(netlist)) => text_run::analysis_of(netlist, given.unwrap_or_default()).map_err(|error| failure(error.into()))?,
         (None, Source::Schematic(loaded)) => with_loaded(loaded, |netlist| Ok(sch_text_sim_command(&mut SpiceExporter::new(netlist, false))))
-            .map_err(|why| failed(why, Some(loaded)))?,
+            .map_err(|why| failed(why.into(), Some(loaded)))?,
     };
     if let Err((_, problem)) = crate::sim_summary::single_analysis(&command) {
         return Err(bad(problem, "choose one analysis in command, for example {command: '.op'}"));

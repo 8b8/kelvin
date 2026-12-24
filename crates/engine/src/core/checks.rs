@@ -323,9 +323,14 @@ pub struct DrcInput {
     rules: Option<String>,
     rules_file: String,
     netlist: Option<crate::pcb::netlist_reader::Netlist>,
+    every: bool,
 }
 
 impl DrcInput {
+    pub(crate) fn report_every_error(&mut self) {
+        self.every = true;
+    }
+
     pub fn use_open_schematic(&mut self, engine: &Engine) -> Result<(), CommandError> {
         self.netlist = Some(super::sync::netlist_of_schematic(engine.design(), engine.project.as_ref())?);
         Ok(())
@@ -355,11 +360,12 @@ impl DrcInput {
             rules: design.drc_rules.clone(),
             rules_file: design.drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default(),
             netlist: None,
+            every: false,
         })
     }
 
     pub(super) fn on(&self, board: Arc<Board>) -> DrcInput {
-        DrcInput { path: self.path.clone(), board, project: self.project.clone(), rules: self.rules.clone(), rules_file: self.rules_file.clone(), netlist: None }
+        DrcInput { path: self.path.clone(), board, project: self.project.clone(), rules: self.rules.clone(), rules_file: self.rules_file.clone(), netlist: None, every: false }
     }
 
     pub(super) fn never_ignore(&mut self, codes: &[DrcCode]) {
@@ -392,7 +398,7 @@ impl DrcInput {
     }
 
     pub fn run<T>(self, mut options: RunOptions, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, DrcRefused> {
-        let DrcInput { path, board, project, rules, rules_file, netlist } = self;
+        let DrcInput { path, board, project, rules, rules_file, netlist, every } = self;
         let mut board = Arc::unwrap_or_clone(board);
         text_vars::set_project_from(&mut board, &path, project.as_ref());
         board.synchronize_properties();
@@ -411,9 +417,12 @@ impl DrcInput {
         }
         drc.finish_connectivity();
         let expr = drc.expr_board();
-        let (checker, error) = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file);
+        let (mut checker, error) = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file);
         if let Some(error) = error {
             return Err(DrcRefused::CustomRules(rules_error_text(error)));
+        }
+        if every {
+            checker.report_every_error();
         }
         let exclusions = effective_exclusions(&expr);
         let mut violations = run_tests(&checker, &expr, &drc.state, options, progress);
@@ -475,7 +484,7 @@ impl DrcInput {
     }
 
     pub fn scoped(self) -> (ScopedDrc, Board) {
-        let DrcInput { path, board, project, rules, rules_file, netlist: _ } = self;
+        let DrcInput { path, board, project, rules, rules_file, netlist: _, every: _ } = self;
         let mut board = Arc::unwrap_or_clone(board);
         let projecting = phase("scoped: project vars");
         text_vars::set_project_from(&mut board, &path, project.as_ref());
@@ -595,7 +604,7 @@ struct OpenedDrc {
 
 impl DrcInput {
     fn open(self) -> OpenedDrc {
-        let DrcInput { path, board, project, rules, rules_file, netlist: _ } = self;
+        let DrcInput { path, board, project, rules, rules_file, netlist: _, every: _ } = self;
         let mut board = Arc::unwrap_or_clone(board);
         text_vars::set_project_from(&mut board, &path, project.as_ref());
         board.synchronize_properties();
@@ -831,7 +840,7 @@ pub fn run_erc<T>(
         let markers = erc::run_dialog(netlist, &settings, progress, show_all_errors);
         Ok(use_run(netlist, &settings, &markers))
     })
-    .map_err(CommandError::Refused)
+    .map_err(CommandError::from)
 }
 
 fn with_erc<T>(engine: &Engine, show_all_errors: bool, use_run: impl FnOnce(&Netlist, &ErcSettings, &[Marker]) -> T) -> Result<T, CommandError> {

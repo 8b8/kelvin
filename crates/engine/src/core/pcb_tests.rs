@@ -1356,7 +1356,7 @@ fn edit_zone_sets_the_hatch_offsets_of_the_layers_and_clears_the_layers_it_does_
     assert_eq!(offsets(&engine).get(&F_CU), Some(&Some(V2::new(100_000, 200_000))));
     assert_eq!(offsets(&engine).get(&B_CU), Some(&Some(V2::new(0, 50_000))));
     edit(&mut engine, json!({ "hatch_offsets": { "F.Cu": [5, 6] } })).unwrap();
-    assert_eq!((offsets(&engine).get(&F_CU).cloned(), offsets(&engine).get(&B_CU).cloned()), (Some(Some(V2::new(5, 6))), Some(None)), "the layer that the table no longer names loses its offset");
+    assert_eq!((offsets(&engine).get(&F_CU).copied(), offsets(&engine).get(&B_CU).copied()), (Some(Some(V2::new(5, 6))), Some(None)), "the layer that the table no longer names loses its offset");
     for bad in [json!({ "hatch_offsets": { "Nowhere": [0, 0] } }), json!({ "hatch_offsets": { "F.SilkS": [0, 0] } }), json!({ "hatch_offsets": { "F.Cu": [1] } }), json!({ "hatch_offsets": [1, 2] })] {
         assert!(edit(&mut engine, bad.clone()).is_err(), "{bad} is refused");
     }

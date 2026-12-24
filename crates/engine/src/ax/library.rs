@@ -545,7 +545,7 @@ pub fn libraries_page(
             }
             let mut entry = LibRow { name: row.nickname.clone(), kind: kind.name(), count: None, unread: None };
             if counts {
-                match with_names(manager, kind, &row.nickname, |names| names.count()) {
+                match manager.with_names(kind, &row.nickname, |names| names.count()) {
                     Ok(n) => entry.count = Some(n),
                     Err(error) => entry.unread = Some(error.to_string()),
                 }
@@ -577,15 +577,8 @@ pub(super) fn smd_name(prefix: &str, token: &str) -> String {
     }
 }
 
-fn with_names<T>(manager: &LibraryManager, kind: LibraryKind, nickname: &str, read: impl FnOnce(&mut dyn Iterator<Item = &str>) -> T) -> Result<T, LibraryError> {
-    match kind {
-        LibraryKind::Symbol => manager.symbol_library(nickname).map(|library| read(&mut library.infos.iter().map(|info| info.name.as_str()))),
-        LibraryKind::Footprint => manager.footprint_library(nickname).map(|library| read(&mut library.infos.iter().map(|info| info.name.as_str()))),
-    }
-}
-
 pub(super) fn exists(manager: &LibraryManager, kind: LibraryKind, lib_id: &str) -> bool {
-    split_lib_id(lib_id).is_ok_and(|(nickname, name)| with_names(manager, kind, nickname, |mut names| Iterator::any(&mut names, |held| held == name)).unwrap_or(false))
+    split_lib_id(lib_id).is_ok_and(|(nickname, name)| manager.with_names(kind, nickname, |mut names| Iterator::any(&mut names, |held| held == name)).unwrap_or(false))
 }
 
 pub(super) fn footprint_exists(manager: &LibraryManager, lib_id: &str) -> bool {
@@ -637,7 +630,7 @@ fn rank_near<'a, T>(items: impl Iterator<Item = (&'a str, T)>, wanted: &str) -> 
 }
 
 fn closest_in_library(manager: &LibraryManager, kind: LibraryKind, nickname: &str, wanted: &str) -> Vec<String> {
-    with_names(manager, kind, nickname, |names| rank_near(names.map(|name| (name, format!("{nickname}:{name}"))), wanted)).unwrap_or_default()
+    manager.with_names(kind, nickname, |names| rank_near(names.map(|name| (name, format!("{nickname}:{name}"))), wanted)).unwrap_or_default()
 }
 
 fn shortened(text: &str) -> Option<&str> {

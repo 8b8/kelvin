@@ -118,7 +118,7 @@ fn acceptable_in_version_b(c: char) -> bool {
     c.is_ascii_alphanumeric() || "_\\-.+><".contains(c)
 }
 
-impl<'a> Ipc2581Writer<'a> {
+impl Ipc2581Writer<'_> {
     fn sanitize_id(&self, text: &str) -> String {
         if self.version == 'C' {
             return text.replace(':', "_");

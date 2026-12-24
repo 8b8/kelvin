@@ -231,7 +231,7 @@ D12*
 X0Y10000D03*
 M02*
 ";
-        let image = crate::gerber::read_gerber(text.as_bytes());
+        let image = crate::gerber::read_gerber(text.as_bytes()).unwrap();
         let listed: Vec<(i32, bool, bool)> = image.apertures.values().filter(|a| a.in_use || a.defined).map(|a| (a.number, a.defined, a.in_use)).collect();
         assert_eq!(listed, [(10, true, true)]);
         assert!(image.has_missing_dcode, "the file reports the missing definition of D12");

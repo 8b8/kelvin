@@ -462,7 +462,7 @@ pub fn lone_field(s: &State, id: Kiid) -> Option<(Kiid, String)> {
     let design = s.engine.as_ref()?.design();
     let screen = s.sheets.as_ref()?.screen(design.schematic.as_ref()?);
     screen.items.iter().find_map(|item| match item {
-        SchItem::Symbol(symbol) => symbol.fields.iter().enumerate().find(|&(index, _)| kelvin_engine::sch::field::symbol_field_item_id(symbol.uuid, index) == id).map(|(_, field)| (symbol.uuid, field.display_name())),
+        SchItem::Symbol(symbol) => symbol.fields.iter().enumerate().find(|&(index, _)| kelvin_engine::sch::field::symbol_field_item_id(symbol.uuid, index) == id).map(|(_, field)| (symbol.uuid, field.display_name().into_owned())),
         _ => None,
     })
 }
@@ -479,19 +479,19 @@ fn field_at(s: &State, id: Kiid, at: V2) -> Option<String> {
     let sheets = s.sheets.as_ref()?;
     let screen = sheets.screen(design.schematic.as_ref()?);
     match screen.items.iter().find(|item| item.uuid() == id)? {
-        SchItem::Symbol(symbol) => symbol.fields.iter().find(|field| field.text.visible && symbol_field_bbox(symbol, field, &field.text.text).contains(at)).map(|field| field.display_name()),
+        SchItem::Symbol(symbol) => symbol.fields.iter().find(|field| field.text.visible && symbol_field_bbox(symbol, field, &field.text.text).contains(at)).map(|field| field.display_name().into_owned()),
         SchItem::Sheet(sheet) => sheet
             .fields
             .iter()
             .find(|field| field.text.visible && sheet_field_bbox(sheet, field, &field_shown_text(field, &field.text.text)).contains(at))
-            .map(|field| field.canonical_name(FieldParent::Sheet)),
+            .map(|field| field.canonical_name(FieldParent::Sheet).to_owned()),
         SchItem::Label(label) => {
             let parent = if label.kind == LabelKind::Global { FieldParent::GlobalLabel } else { FieldParent::Label };
             label
                 .fields
                 .iter()
                 .find(|field| field.text.visible && !field.text.text.is_empty() && label_field_bbox(label, field, &field_shown_text(field, &field.text.text), &design.drawing).contains(at))
-                .map(|field| field.canonical_name(parent))
+                .map(|field| field.canonical_name(parent).to_owned())
         }
         _ => None,
     }

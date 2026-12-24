@@ -154,6 +154,18 @@ fn search_ranks_by_name_then_score_and_filters_footprints_by_symbol() {
     assert_eq!((filter.patterns.as_slice(), filter.pin_count), (["R_*".to_string()].as_slice(), 2));
     let kept = search(&manager, LibraryKind::Footprint, "", 10, Some(&filter));
     assert_eq!(kept.hits.iter().map(|hit| hit.name.as_str()).collect::<Vec<_>>(), ["R_0603"]);
+
+    let stored = |kind, text| {
+        let mut fresh = project.manager();
+        fresh.index_dir = Some(project.dir.join("search"));
+        search(&fresh, kind, text, 10, None).hits.into_iter().map(|hit| hit.name).collect::<Vec<_>>()
+    };
+    assert_eq!(stored(LibraryKind::Symbol, "res"), ["R", "R_Small"]);
+    assert_eq!(stored(LibraryKind::Footprint, "0603"), ["R_0603"]);
+    std::fs::write(project.dir.join("Device.kicad_sym"), SYMBOLS.replace("R_Small", "R_Tiny")).unwrap();
+    std::fs::rename(project.dir.join("Resistor_SMD.pretty/R_0603.kicad_mod"), project.dir.join("Resistor_SMD.pretty/R_0604.kicad_mod")).unwrap();
+    assert_eq!(stored(LibraryKind::Symbol, "res"), ["R", "R_Tiny"]);
+    assert_eq!(stored(LibraryKind::Footprint, "060"), ["R_0604"]);
 }
 
 const LEGACY_FOOTPRINTS: &str = "PCBNEW-LibModule-V1  2024-01-01\n# encoding utf-8\nUnits mm\n$INDEX\nA\n$EndINDEX\n$MODULE A\nPo 0 0 0 15 00000000 00000000 ~~\nLi A\nCd test\nSc 00000000\nAR\nOp 0 0 0\nT0 0 -1 1 1 0 0.1 N V 21 N \"REF**\"\nT1 0 1 1 1 0 0.1 N V 21 N \"A\"\n$PAD\nSh \"1\" R 1 1 0 0 0\nDr 0.5 0 0\nAt STD N 00E0FFFF\nNe 0 \"\"\nPo 0 0\n$EndPAD\n$EndMODULE A\n$EndLIBRARY\n";

@@ -238,7 +238,7 @@
     },
   };
 
-  const SYNONYMS = { rotation: "angle", orientation: "angle", rot: "angle", width_mm: "width", size_mm: "size", diameter: "size", netname: "net", net_name: "net" };
+  const SYNONYMS = { rotation: "angle", orientation: "angle", rot: "angle", width_mm: "width", size_mm: "size", diameter: "size", netname: "net", net_name: "net", visible: "shown" };
   const tableOf = (row) => row.kind === "field" ? (row.on === "board" ? "boardfield" : "schfield") : row.kind;
 
   const canonical = (kind, change) => {

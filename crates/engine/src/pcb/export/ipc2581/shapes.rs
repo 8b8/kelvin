@@ -475,7 +475,7 @@ impl Ipc2581Writer<'_> {
         };
         let offset = pad.padstack.copper_layer(F_CU).shape.offset;
         if offset != V2::ZERO {
-            pos = pos + offset;
+            pos += offset;
         }
         self.add_location_node(node, f64::from(pos.x), f64::from(pos.y));
     }

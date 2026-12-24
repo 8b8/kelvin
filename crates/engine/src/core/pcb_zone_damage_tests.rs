@@ -1,10 +1,11 @@
 use serde_json::{Value, json};
 
-use super::only_silk_differs;
+use super::only_off_copper_differs;
 use crate::core::checks::DrcInput;
 use crate::core::{Author, Call, Engine, Refill};
 use crate::geom::vector2d::V2;
-use crate::pcb::layer::F_CU;
+use crate::pcb::layer::{F_CU, F_PASTE, Lset};
+use crate::pcb::pad::PadAttrib;
 use crate::pcb::units::mm_to_iu;
 use crate::progress_reporter::ProgressReporter;
 
@@ -130,20 +131,28 @@ fn a_pour_that_loses_an_island_refills_the_lower_pour_beneath_it() {
 }
 
 #[test]
-fn moving_silkscreen_text_is_not_a_copper_change() {
+fn a_change_of_silkscreen_or_solder_paste_is_not_a_copper_change() {
     let engine = engine("silk", &format!("{} {}", part(110.0, "A", ""), square()), None);
     let before = (*engine.design().pcb().footprints[0]).clone();
 
     let mut label = before.clone();
     label.fields[0].text.base.pos.x += mm_to_iu(1.0);
-    assert!(only_silk_differs(&before, &label));
+    assert!(only_off_copper_differs(&before, &label));
 
     label.fields[0].text.base.text = "P2".to_string();
-    assert!(!only_silk_differs(&before, &label), "a rule can read a field");
+    assert!(!only_off_copper_differs(&before, &label), "a rule can read a field");
+
+    let mut stencil = before.clone();
+    let mut opening = stencil.pads[0].clone();
+    opening.attribute = PadAttrib::Smd;
+    opening.padstack.layer_set = Lset::of(&[F_PASTE]);
+    stencil.pads.push(opening);
+    stencil.pads[0].padstack.solder_paste_margin_ratio = Some(-0.2);
+    assert!(only_off_copper_differs(&before, &stencil));
 
     let mut copper = before.clone();
     copper.pads[0].pos.x += mm_to_iu(1.0);
-    assert!(!only_silk_differs(&before, &copper));
+    assert!(!only_off_copper_differs(&before, &copper));
 }
 
 fn crowded(name: &str) -> (Engine, std::path::PathBuf) {

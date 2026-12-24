@@ -372,13 +372,11 @@ mod tests {
     use crate::registry::Scope;
 
     fn finished(mut guest: PythonGuest) -> String {
-        loop {
-            match guest.wait(Duration::from_secs(30)) {
-                Event::Done(Ok(value)) => return value,
-                Event::Quiet => panic!("the Python process is silent"),
-                Event::Lost(why) => panic!("{why}"),
-                _ => panic!("the plugin failed or called the host"),
-            }
+        match guest.wait(Duration::from_secs(30)) {
+            Event::Done(Ok(value)) => value,
+            Event::Quiet => panic!("the Python process is silent"),
+            Event::Lost(why) => panic!("{why}"),
+            _ => panic!("the plugin failed or called the host"),
         }
     }
 

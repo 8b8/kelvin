@@ -170,7 +170,7 @@ fn invalid_endpoint_cases() {
     assert!(!conn.last_error().is_empty());
 }),
         ("a_transport_failure_is_invalid", || {
-    let conn = HttpLibConnection::with_retriever(&test_source(), true, Box::new(|_| Err("connection refused".to_string())));
+    let conn = HttpLibConnection::with_retriever(&test_source(), true, Box::new(|_| Err("connection refused".into())));
     assert!(!conn.is_valid_endpoint());
     assert_eq!(conn.last_error(), "connection refused");
 }),

@@ -468,7 +468,7 @@ fn push(dir: &Path) -> Result<(), String> {
         write(&work, "topic.txt", "topic\n")?;
         commit_at(&work, "topic", 3)?;
         if side == "engine" {
-            let (result, _) = Repo::discover(&work).map_err(|error| error.to_string())?.push(false, LIMIT);
+            let (result, _) = Repo::discover(&work).map_err(|error| error.to_string())?.push(None, LIMIT);
             expect("the result of the first push", result, PushResult::Success)?;
         } else {
             git(&work, &["push", "-q", "-u", "origin", "topic"])?;
@@ -482,10 +482,19 @@ fn push(dir: &Path) -> Result<(), String> {
     commit_at(&work, "mine", 4)?;
     push_from_other(&other, "theirs.txt", "theirs\n", 5)?;
     let theirs = git(&origin, &["rev-parse", "main"])?;
-    expect("a push that is not a fast-forward", repo.push(false, LIMIT).0, PushResult::NonFastForward)?;
+    expect("a push that is not a fast-forward", repo.push(None, LIMIT).0, PushResult::NonFastForward)?;
     check(git_refuses(&work, &["push", "-q", "origin", "main"])?.contains("rejected"), "git does not reject the same push")?;
-    expect("the remote after a rejected push", git(&origin, &["rev-parse", "main"])?, theirs)?;
-    expect("a forced push", repo.push(true, LIMIT).0, PushResult::Success)?;
+    expect("a forced push over another person's commit", repo.push(Some(theirs.trim()), LIMIT).0, PushResult::NonFastForward)?;
+    expect("the remote after both refused pushes", git(&origin, &["rev-parse", "main"])?, theirs)?;
+    let (origin, work, _) = world(&dir.join("rewritten"))?;
+    let repo = Repo::discover(&work).map_err(|error| error.to_string())?;
+    write(&work, "mine.txt", "mine\n")?;
+    commit_at(&work, "mine", 4)?;
+    expect("the push of the commit to rewrite", repo.push(None, LIMIT).0, PushResult::Success)?;
+    let old = head(&work)?;
+    git(&work, &["commit", "-q", "--amend", "-m", "mine, rewritten"])?;
+    expect("the commit that a forced push may replace", repo.replaceable(LIMIT), Some(old.clone()))?;
+    expect("a forced push of a rewrite", repo.push(Some(&old), LIMIT).0, PushResult::Success)?;
     expect("the remote after a forced push", git(&origin, &["rev-parse", "main"])?, git(&work, &["rev-parse", "HEAD"])?)
 }
 

@@ -40,6 +40,12 @@ pub(super) fn install_key(root: &Path) -> String {
     format!("{hash:016x}")
 }
 
+pub(super) fn appimage_of(program: &Path) -> Option<PathBuf> {
+    let mounted = std::fs::canonicalize(std::env::var_os("APPDIR")?).ok()?;
+    let image = std::env::var_os("APPIMAGE")?;
+    program.starts_with(mounted).then(|| image.into())
+}
+
 pub(super) fn bundle_state(root: &Path) -> Result<PathBuf, String> {
     let home = home().ok_or("there is no home folder for the update state")?;
     Ok(home.join("Library").join("Caches").join("kelvin").join("updates").join(install_key(root)))

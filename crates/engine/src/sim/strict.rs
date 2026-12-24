@@ -1,4 +1,4 @@
-use super::SimError;
+use crate::io_error::IoError;
 
 pub const REFUSED: &str = "At level project the simulator only gets text that cannot read files or run programs";
 
@@ -26,9 +26,9 @@ const OPTIONS: [&str; 48] = [
 
 const COMMANDS: [&str; 16] = ["set", "unset", "echo", "esave", "alter", "altermod", "setplot", "meas", "measure", "let", "linearize", "fft", "psd", "spec", "fourier", "four"];
 
-fn refused(place: &str, line: &str, why: &str) -> SimError {
+fn refused(place: &str, line: &str, why: &str) -> IoError {
     let shown: String = line.chars().filter(|c| !c.is_control()).take(160).collect();
-    SimError(format!("{REFUSED}: {place} `{shown}`: {why}. Only level all runs it."))
+    IoError::new(format!("{REFUSED}: {place} `{shown}`: {why}. Only level all runs it."))
 }
 
 fn names_a_file(lower: &str) -> bool {
@@ -97,7 +97,7 @@ fn card(line: &str) -> Option<String> {
     }
 }
 
-pub fn netlist(text: &str) -> Result<(), SimError> {
+pub fn netlist(text: &str) -> Result<(), IoError> {
     let mut cards: Vec<(usize, String, String)> = Vec::new();
     for (at, raw) in text.lines().enumerate() {
         let place = format!("netlist line {}", at + 1);
@@ -142,7 +142,7 @@ pub fn netlist(text: &str) -> Result<(), SimError> {
     Ok(())
 }
 
-pub fn command(line: &str) -> Result<(), SimError> {
+pub fn command(line: &str) -> Result<(), IoError> {
     let place = "simulator command";
     if line.trim_end().ends_with('\\') {
         return Err(refused(place, line, JOINS));
@@ -181,7 +181,7 @@ mod tests {
             "X1 in out profile1",
             "A1 [in out] x mul\n.model mul mult",
         ] {
-            netlist(&deck(line)).unwrap_or_else(|error| panic!("{line:?}: {}", error.0));
+            netlist(&deck(line)).unwrap_or_else(|error| panic!("{line:?}: {error}"));
         }
         for line in [
             ".control\nshell id\n.endc",
@@ -215,7 +215,7 @@ mod tests {
         }
         assert!(netlist(".include x\n.op\n.end").is_err());
         for fine in ["meas tran t1 when v(out)=0.5 rise=1", "alter @r1=2k", "let user0 = v(out)/v(in)", "set ngbehavior=ltpsa", "fourier 1000 v(out)"] {
-            command(fine).unwrap_or_else(|error| panic!("{fine}: {}", error.0));
+            command(fine).unwrap_or_else(|error| panic!("{fine}: {error}"));
         }
         for bad in ["shell id", "meas tran x max v(out); shell id", "echo hi > x", "let a = $<", "source x", "write x", "wrdata x v(out)", "set sourcepath=/", "set ngbehavior=a; shell id", "setplot new", "fourier 1000 v(out) \\\\"] {
             assert!(command(bad).is_err(), "{bad:?} got through");

@@ -203,7 +203,7 @@ impl Session {
         let guest = sandbox::spawn(request, clock.clone(), logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
         let mut session = Session::over(state, script, mode, clock, heap, guest);
         session.before = engine.design().board.as_ref().map(|(_, board)| board.clone());
-        session.saved_before = engine.modified().is_empty();
+        session.saved_before = !engine.modified().contains(&kelvin_engine::core::DocId::Board);
         Ok(session)
     }
 
@@ -410,6 +410,7 @@ impl Session {
             self.state.outputs.changed = crate::changed::properties(was, now);
             self.state.outputs.only_rules = self.saved_before && crate::changed::only_rules(&diff, was, now);
         }
+        self.state.outputs.old_fills = !diff.modified.is_empty() && self.state.auto_refill && refill.left_stale.is_empty() && engine.stale_pours().next().is_some();
         if result.is_ok() && !diff.modified.is_empty() {
             let mut pours = self.state.refilled;
             pours.extend(refill.filled);

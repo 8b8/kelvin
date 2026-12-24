@@ -220,7 +220,8 @@ fn apply_data(design: &Design, symbol: &mut Symbol, name: &str, value: &str, use
     if variant.is_empty() {
         symbol.fields[index].set_text(&text);
     } else {
-        symbol.set_field_text(&symbol.fields[index].display_name(), &text, path, variant);
+        let name = symbol.fields[index].display_name().into_owned();
+        symbol.set_field_text(&name, &text, path, variant);
     }
 }
 
@@ -240,7 +241,7 @@ fn is_mandatory_name(name: &str) -> bool {
 }
 
 fn columns(design: &Design, symbols: &[(usize, Kiid)]) -> Vec<String> {
-    let mut names: Vec<String> = MANDATORY_FIELDS.iter().map(|id| id.canonical_name()).collect();
+    let mut names: Vec<String> = MANDATORY_FIELDS.iter().map(|id| id.canonical_name().to_owned()).collect();
     names.push("${QUANTITY}".to_string());
     names.push("${ITEM_NUMBER}".to_string());
     let mut user = std::collections::BTreeSet::new();
@@ -359,7 +360,7 @@ fn symbol_fields(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
                 .map(|field| {
                     let name = field.display_name();
                     let text = symbol.get_field_text(&name, path, &variant).unwrap_or_else(|| field.text.text.clone());
-                    (name, json!(text))
+                    (name.into_owned(), json!(text))
                 })
                 .collect();
             json!({

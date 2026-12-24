@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kelvin_engine::ax::{CheckCoverage, Parity, library_line};
-use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::{DocId, Engine, Positions};
 use kelvin_engine::core::queries::items_reads;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::geom::V2;
@@ -439,6 +439,7 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
         Check::Drc => 1e6,
         Check::Erc => 1e4,
     };
+    let mut positions = Positions::new(engine.design());
     let mut pages = take_list(&mut report, "pages").into_iter().map(|mut page| {
         take_list(&mut page, "markers")
             .into_iter()
@@ -449,7 +450,7 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
                 let at = coordinate().zip(coordinate());
                 let mut items = marker["items"].take();
                 if let (Check::Drc, Some(items)) = (check, items.as_array_mut()) {
-                    items.iter_mut().for_each(|item| place(engine, item));
+                    items.iter_mut().for_each(|item| place(engine, &mut positions, item));
                 }
                 let mut violation = json!({ "rule": rule, "severity": marker["severity"].take(), "text": marker["text"].take(), "items": items });
                 if let Some(n) = marker.get("n") {
@@ -502,7 +503,7 @@ fn asked_coverage(engine: &Engine, check: Check, options: &Value) -> CheckCovera
     CheckCoverage::drc(parity, options["all_track_errors"] == true)
 }
 
-fn place(engine: &Engine, item: &mut Value) {
+fn place(engine: &Engine, positions: &mut Positions, item: &mut Value) {
     let Some(uuid) = item["id"].as_str().and_then(Kiid::parse) else { return };
     let mm = |nm: i32| (f64::from(nm) / 1e3).round() / 1e3;
     let Some((_, board)) = engine.design().board.as_ref() else { return };
@@ -535,10 +536,8 @@ fn place(engine: &Engine, item: &mut Value) {
             return;
         }
     }
-    if let Ok(listed) = properties(engine, &uuid.to_string()) {
-        if let (Some(x), Some(y)) = (listed["Position X"].as_i64(), listed["Position Y"].as_i64()) {
-            item["at"] = json!([mm(x as i32), mm(y as i32)]);
-        }
+    if let Some((x, y)) = positions.of(uuid) {
+        item["at"] = json!([mm(x as i32), mm(y as i32)]);
     }
     if let Some(bbox) = found.and_then(|found| engine.ax().item_box(found)) {
         item["box"] = json!([mm(bbox.left()), mm(bbox.top()), mm(bbox.right()), mm(bbox.bottom())]);

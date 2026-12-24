@@ -300,7 +300,7 @@ fn also_names(s: &State, id: &str) -> Vec<String> {
 fn needs_fn_note(s: &State, id: &str) -> bool {
     let platform = KeyPlatform::current();
     platform == KeyPlatform::Mac
-        && s.keymap.binds.iter().filter(|bind| bind.id == id).flat_map(|bind| bind.keys.chords_on(platform).iter()).any(|chord| needs_fn(chord))
+        && s.keymap.binds.iter().filter(|bind| bind.id == id).flat_map(|bind| bind.keys.chords_on(platform).iter()).any(needs_fn)
 }
 
 fn line(s: &State, index: usize) -> El {

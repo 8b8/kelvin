@@ -1753,3 +1753,67 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_tuned_value_in_a_circuit_that_ngspice_does_not_parse_is_an_error_line_and_changes_a_parsed_circuit` (`crates/engine/src/sim/simulator/tests.rs`).
 - Outputs: the log has the line of ngspice 46 with every version. No value, file or order differs.
 - Decided: the orchestrator, 2026-12-23.
+
+## Lane 024-rust-io (0.2.4)
+
+### A size in a damaged file that the file cannot hold is a load error
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `pcbnew/pcb_io/pads/pads_parser.cpp` and `pads_parser.h:103` (`MAXIMUMLAYER`, 250 layers at most), `thirdparty/compoundfilereader/compoundfilereader.h` (`ReadFile`), `eeschema/sch_io/altium/altium_parser_sch.cpp` (`LOCATIONCOUNT`, `DISPLAYMODECOUNT`), `eeschema/sch_io/altium/sch_io_altium.cpp` (font sizes), `eeschema/sch_io/kicad_legacy/sch_io_kicad_legacy_lib_cache.cpp` (`loadPolyLine`), `pcbnew/pcb_io/kicad_legacy/pcb_io_kicad_legacy.cpp` (nets), `thirdparty/dxflib_qcad/dl_dxf.cpp` (vertices, knots, control and fit points), `gerbview/excellon_read_drill_file.cpp` and `gerbview/rs274_read_XY_and_IJ_coordinates.cpp` (repeats), `eeschema/sim` raw files, and the image readers
+- KiCad does: reserves or repeats as often as the file says. A damaged count such as 99999999999 takes all memory and ends the program.
+- Kelvin does: `claimed::check` (`crates/engine/src/claimed.rs`) compares the count with the bytes that the file has. It always accepts up to 16 MiB of items, so a file with a count that is only a little wrong loads as in KiCad. A larger count is an error that names the count. PADS refuses more than 250 layers, and names the file and the value. An Altium stream that is longer than its file is a damaged file. A drill or Gerber repeat stops at 8 million items.
+- Why: an allocation that fails ends Kelvin and loses the unsaved work in every open document.
+- Test: none; the damaged files and the crash runs over the importers in `docs/progress/024-rust-io.md` show it.
+- Outputs: none for a file that KiCad loads within these limits. For any other file there is an error in place of an output.
+- Decided: the orchestrator, 2026-12-24.
+
+### An Altium library symbol without a display mode is a load error when it has graphics
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `eeschema/sch_io/altium/sch_io_altium.cpp` (`ParseLibFile`, `ParseLabel` and the other shape functions, `ParsePolygon` with `polyPoints[0]`)
+- KiCad does: puts the graphics on the sheet when the symbol list is empty. A library has no sheet, so KiCad reads a null pointer. A polygon without points reads past an empty list.
+- Kelvin does: `parse_lib_file` (`crates/engine/src/import/altium/sch_lib.rs`) returns an error that names the component. A polygon without points is left out.
+- Why: the import of a damaged library ended Kelvin.
+- Test: none; the damaged files and the crash runs over the importers in `docs/progress/024-rust-io.md` show it.
+- Outputs: none, because KiCad ends without one.
+- Decided: the orchestrator, 2026-12-24.
+
+### A DXF spline whose knots nearly touch ends with an error
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `thirdparty/tinyspline_lib/tinyspline.c` (`ts_int_bspline_find_knot`, `ts_bspline_to_beziers`)
+- KiCad does: compares knots with a tolerance in one place and exactly in another, and can repeat the same steps forever.
+- Kelvin does: `crates/engine/src/import_gfx/tinyspline.rs` stops the search for a knot when a step changes nothing, and stops the split into curves after more steps without a new point than the spline has points. Each step depends only on the spline and one index, so such a run has repeated an index and cannot end. The spline is then handled as one that KiCad cannot convert.
+- Why: the import never ended.
+- Test: none; the damaged files and the crash runs over the importers in `docs/progress/024-rust-io.md` show it.
+- Outputs: none where KiCad ends: the added checks change no value.
+- Decided: the orchestrator, 2026-12-24.
+
+### A very large angle is reduced in one step
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `libs/kimath/include/geometry/eda_angle.h` (`Normalize`, `NormalizeNegative`, `Normalize90`, `Normalize180`, `Normalize720`, `IsCardinal`, `IsCardinal90`), and the same loops in `pcbnew/pcb_io/altium/altium_pcb.cpp`, `pcbnew/pcb_io/cadstar`, `eeschema/sch_io/eagle` and `pcbnew/exporters/export_idf.cpp`
+- KiCad does: adds or subtracts one turn at a time. An angle such as 1e30 does not change by a turn, so the loop never ends.
+- Kelvin does: `eda_angle::unwound` (`crates/engine/src/geom/eda_angle.rs`) first replaces an angle over 360,000 degrees by the same direction between one and two turns, then runs the loop of KiCad. An infinite angle is 0.
+- Why: a damaged angle stopped the import forever.
+- Test: none; an own comparison of the old and new loops gave the same bits (`docs/progress/024-rust-io.md`).
+- Outputs: none where KiCad ends: the removed turns are exact in a double, so each result has the same bits.
+- Decided: the orchestrator, 2026-12-24.
+
+## Lane 024-git-appimage (0.2.4)
+
+### A refused push offers Force push only for your own rewritten commits
+
+- Lane: 024-git-appimage
+- Reason class: loses or corrupts work
+- KiCad source: `common/git/libgit_backend.cpp` (`Push`) and its forced push
+- KiCad does: a forced push replaces the remote branch whatever it holds.
+- Kelvin does: `Repo::replaceable` and `Repo::push` (`crates/engine/src/vcs/remote.rs`) force only when every commit that the remote branch holds beyond the local one was made in this clone and pushed from it, with `--force-with-lease` on that commit. In every other case the user pulls first.
+- Why: the exact port deletes a teammate's commits from the shared branch.
+- Test: `a_forced_push_replaces_only_the_old_versions_of_your_own_commits` (`crates/engine/src/vcs/tests_remote.rs`).
+- Outputs: no file, number or order that Kelvin writes differs.
+- Decided: the release owner's task for 0.2.4, 2026-12-24.

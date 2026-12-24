@@ -381,7 +381,7 @@ pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, 
     answer(&ran, args.preview, engine.run_changes(), out).map(|text| Reply { text, images })
 }
 
-pub fn plugin(plugins: &mut Plugins, mut engine: Option<&mut Engine>, args: Value, level: Level) -> Result<Reply, String> {
+pub fn plugin(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, level: Level) -> Result<Reply, String> {
     let (args, out): (PluginArgs, Out) = parse("plugin", args)?;
     let project = project_folder(engine.as_deref());
     let text = |text: String| Reply { text, images: Vec::new() };
@@ -404,7 +404,7 @@ pub fn plugin(plugins: &mut Plugins, mut engine: Option<&mut Engine>, args: Valu
         Action::Run => {
             let registry = plugins.refresh(project);
             let (found, callable) = (runnable(registry, &args, out)?, callable(registry));
-            let engine = engine.as_deref_mut().ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, None, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}")))?;
+            let engine = engine.ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, None, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}")))?;
             let invocation = Invocation { params: &args.params, selection: &args.selection, callable, mode: args.mode(Mode::Apply), limits: None, external: kelvin_plugins::asks_to_open(&args.params) };
             let ran = Runner::new(Caller::Server(level)).run(engine, &found, invocation).map_err(said(out))?;
             answer(&ran, args.preview, engine.run_changes(), out).map(text)

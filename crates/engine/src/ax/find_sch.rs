@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::core::Engine;
 use crate::geom::V2;
@@ -10,6 +11,7 @@ use crate::pcb::layer::PcbLayerId;
 use crate::sch::label::{SpinStyle, spin_style};
 use crate::sch::connectivity::connection::NO_NET;
 use crate::sch::connectivity::items::transform_coordinate;
+use crate::sch::connectivity::xref::PinNets;
 use crate::sch::items::LineLayer;
 use crate::sch::field::FieldId;
 use crate::sch::label::LabelKind;
@@ -116,6 +118,16 @@ fn netlisted<T>(engine: &Engine, read: impl FnOnce(&Netlist) -> T) -> Result<T, 
     with_loaded(&loaded, |netlist| Ok(read(netlist))).map_err(|error| AxError::new(Fault::Refused, None, error, "the schematic nets could not be read; open it again"))
 }
 
+fn pin_nets(engine: &Engine) -> Result<Arc<PinNets>, AxError> {
+    let cache = &engine.ax_cache().pin_nets;
+    let revision = engine.revision();
+    if let Some(nets) = cache.peek(revision) {
+        return Ok(nets);
+    }
+    let nets = netlisted(engine, |netlist| netlist.design.pin_nets.get().cloned().unwrap_or_default())?;
+    Ok(cache.get(revision, || nets))
+}
+
 fn wire_nets(netlist: &Netlist) -> HashMap<(usize, Kiid), String> {
     let schematic = &netlist.loaded.schematic;
     let graph = &netlist.graph;
@@ -178,7 +190,7 @@ fn designator_of<'a>(symbol: &'a crate::sch::symbol::Symbol, path: &crate::sch::
 pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
     let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
     let filter = sch_filter(engine, names, query)?;
-    let nets = netlisted(engine, |netlist| netlist.design.pin_nets.get().cloned().unwrap_or_default())?;
+    let nets = pin_nets(engine)?;
     let reference = query.reference.as_deref().map(Glob);
     let name_glob = query.name.as_deref().map(Glob);
     let mut found = Vec::new();
