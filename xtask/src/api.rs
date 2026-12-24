@@ -338,13 +338,13 @@ fn round_trip_board(tally: &mut Tally, name: &str, board: &Board) {
     for (footprint, kept) in board.footprints.iter().zip(&kept.footprints) {
         let kept = footprint_without_render_caches(kept);
         let second = unpack_any::<bt::FootprintInstance>(&pack_any(&pack_footprint(&ctx, footprint)))
-            .and_then(|msg| unpack_footprint(&msg, board.copper_layer_count, &mut Nets(&mut nets)).ok().flatten())
+            .and_then(|msg| unpack_footprint(msg, board.copper_layer_count, &mut Nets(&mut nets)).ok().flatten())
             .map(|new| (pack_any(&pack_footprint(&ctx, &new)), difference(&new, &kept)));
         tally.round_trip(name, "footprint", pack_any(&pack_footprint(&ctx, &kept)), second);
     }
     for (zone, kept) in board.zones.iter().zip(&kept.zones) {
         let second = unpack_any::<bt::Zone>(&pack_any(&pack_zone(&ctx, zone, None)))
-            .and_then(|msg| unpack_zone(&msg, false, &mut Nets(&mut nets)).ok().flatten())
+            .and_then(|msg| unpack_zone(msg, false, &mut Nets(&mut nets)).ok().flatten())
             .map(|new| (pack_any(&pack_zone(&ctx, &new, None)), difference(&new, kept)));
         tally.round_trip(name, "zone", pack_any(&pack_zone(&ctx, kept, None)), second);
     }

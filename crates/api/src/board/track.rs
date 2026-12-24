@@ -116,7 +116,7 @@ pub fn pack_via(ctx: &BoardCtx, via: &Via) -> bt::Via {
 pub fn unpack_via(msg: &bt::Via, mut via: Via, nets: &mut Nets) -> Result<Option<Via>, UnpackError> {
     via.uuid = kiid_or_random(msg.id.as_ref());
     via.pos = unpack_vector2(msg.position.as_ref(), "position")?;
-    if !unpack_padstack(&mut via.padstack, &msg.pad_stack.clone().unwrap_or_default(), nets)? {
+    if !unpack_padstack(&mut via.padstack, msg.pad_stack.as_ref().unwrap_or(&bt::PadStack::default()), nets)? {
         return Ok(None);
     }
     via.padstack.layer_set = Lset::EMPTY;

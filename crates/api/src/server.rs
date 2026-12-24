@@ -58,8 +58,7 @@ where
     Req: prost::Name + Default,
     Resp: prost::Name,
 {
-    let message = request.message.clone().unwrap_or_default();
-    let Some(unpacked) = unpack_any::<Req>(&message) else {
+    let Some(unpacked) = request.message.as_ref().and_then(unpack_any::<Req>) else {
         let message = format!("could not unpack message of type {} from request", Req::full_name());
         return Ok(ApiResponse { status: Some(bad_request(message)), ..Default::default() });
     };

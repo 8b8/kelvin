@@ -149,7 +149,7 @@ fn format(board: &Board, board_uuid: Kiid, arguments: &Arguments) -> Result<Valu
     let message = bt::FootprintInstance::decode(bytes.as_slice()).map_err(|error| bad_request(format!("the footprint does not decode: {error}")))?;
     let mut names = Vec::new();
     let keep = KeepClosingPoint::new();
-    let mut footprint = unpack_footprint(&message, board.copper_layer_count, &mut Nets(&mut names))?.ok_or_else(|| bad_request("the footprint does not unpack"))?;
+    let mut footprint = unpack_footprint(message, board.copper_layer_count, &mut Nets(&mut names))?.ok_or_else(|| bad_request("the footprint does not unpack"))?;
     drop(keep);
     footprint.set_orientation(Default::default());
     if footprint.layer != F_CU {

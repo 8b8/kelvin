@@ -290,7 +290,7 @@ fn deserialize(kind: KicadT, any: &Any, container: Container, board: &Board, boa
             None => Unpacked::Undecodable,
         },
         KicadT::PcbZone => match unpack_any::<bt::Zone>(any) {
-            Some(msg) => match unpack_zone(&msg, frame.is_some(), nets) {
+            Some(msg) => match unpack_zone(msg, frame.is_some(), nets) {
                 Ok(Some(zone)) => Unpacked::Item(NewItem::Zone(zone)),
                 Ok(None) => Unpacked::Undecodable,
                 Err(error) => Unpacked::Invalid(error.to_string()),
@@ -298,14 +298,14 @@ fn deserialize(kind: KicadT, any: &Any, container: Container, board: &Board, boa
             None => Unpacked::Undecodable,
         },
         KicadT::PcbGroup => match unpack_any::<bt::Group>(any) {
-            Some(msg) => match unpack_group(&msg, |id| resolve_item(board, board_uuid, id).is_some()) {
+            Some(msg) => match unpack_group(msg, |id| resolve_item(board, board_uuid, id).is_some()) {
                 Ok(group) => Unpacked::Item(NewItem::Group(group)),
                 Err(error) => Unpacked::Invalid(error.to_string()),
             },
             None => Unpacked::Undecodable,
         },
         KicadT::PcbFootprint => match unpack_any::<bt::FootprintInstance>(any) {
-            Some(msg) => match unpack_footprint(&msg, board.copper_layer_count, nets) {
+            Some(msg) => match unpack_footprint(msg, board.copper_layer_count, nets) {
                 Ok(Some(footprint)) => Unpacked::Item(NewItem::Footprint(footprint)),
                 Ok(None) => Unpacked::Undecodable,
                 Err(error) => Unpacked::Invalid(error.to_string()),
@@ -315,7 +315,7 @@ fn deserialize(kind: KicadT, any: &Any, container: Container, board: &Board, boa
         KicadT::PcbPad => {
             let Container::Footprint(footprint) = container else { unreachable!("a pad is made in a footprint") };
             match unpack_any::<bt::Pad>(any) {
-                Some(msg) => match unpack_pad(&msg, Pad::new(footprint.pos, board.copper_layer_count), nets) {
+                Some(msg) => match unpack_pad(msg, Pad::new(footprint.pos, board.copper_layer_count), nets) {
                     Ok(pad) => Unpacked::Item(NewItem::Pad(pad)),
                     Err(error) => Unpacked::Invalid(error.to_string()),
                 },
@@ -327,7 +327,7 @@ fn deserialize(kind: KicadT, any: &Any, container: Container, board: &Board, boa
             let text = Text::new_in_footprint(footprint.pos, footprint.layer);
             let mut field = Field { text, id: FieldId::User, ordinal: footprint.next_field_ordinal(), name: String::new() };
             match unpack_any::<bt::Field>(any) {
-                Some(msg) => match unpack_field(&msg, &mut field) {
+                Some(msg) => match unpack_field(msg, &mut field) {
                     Ok(()) => Unpacked::Item(NewItem::Field(field)),
                     Err(error) => Unpacked::Invalid(error.to_string()),
                 },

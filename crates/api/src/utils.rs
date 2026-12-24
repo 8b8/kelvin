@@ -186,7 +186,7 @@ pub fn pack_poly_set(poly: &PolySet) -> ct::PolySet {
 pub fn unpack_poly_set(input: &ct::PolySet) -> Result<PolySet, OutOfRange> {
     let mut polygons = Vec::new();
     for polygon in &input.polygons {
-        let mut chains = vec![unpack_poly_line(&polygon.outline.clone().unwrap_or_default())?];
+        let mut chains = vec![unpack_poly_line(polygon.outline.as_ref().unwrap_or(&ct::PolyLine::default()))?];
         for hole in &polygon.holes {
             chains.push(unpack_poly_line(hole)?);
         }
@@ -238,21 +238,21 @@ pub fn pack_text_attributes(text: &EdaText) -> ct::TextAttributes {
     }
 }
 
-pub fn unpack_text_attributes(text: &mut EdaText, input: &ct::TextAttributes) -> Result<(), OutOfRange> {
+pub fn unpack_text_attributes(text: &mut EdaText, input: ct::TextAttributes) -> Result<(), OutOfRange> {
     text.bold = input.bold;
     text.italic = input.italic;
     text.mirrored = input.mirrored;
     text.multiline = input.multiline;
     text.keep_upright = input.keep_upright;
     text.size = unpack_vector2(input.size.as_ref(), "size")?;
-    if !input.font_name.is_empty() {
-        text.font_name = if input.font_name.starts_with(KICAD_FONT_NAME) { String::new() } else { input.font_name.clone() };
-    }
     text.angle = unpack_angle(input.angle.as_ref());
     text.line_spacing = input.line_spacing;
     text.stroke_width = unpack_distance(input.stroke_width.as_ref(), "stroke_width")?;
     text.h_align = h_align_from_proto(input.horizontal_alignment());
     text.v_align = v_align_from_proto(input.vertical_alignment());
+    if !input.font_name.is_empty() {
+        text.font_name = if input.font_name.starts_with(KICAD_FONT_NAME) { String::new() } else { input.font_name };
+    }
     Ok(())
 }
 
@@ -266,11 +266,11 @@ pub fn pack_text(text: &EdaText) -> ct::Text {
     }
 }
 
-pub fn unpack_text(text: &mut EdaText, input: &ct::Text) -> Result<(), OutOfRange> {
-    text.text = input.text.clone();
-    text.hyperlink = input.hyperlink.clone();
+pub fn unpack_text(text: &mut EdaText, input: ct::Text) -> Result<(), OutOfRange> {
+    text.text = input.text;
+    text.hyperlink = input.hyperlink;
     text.pos = unpack_vector2(input.position.as_ref(), "position")?;
-    if let Some(attributes) = &input.attributes {
+    if let Some(attributes) = input.attributes {
         unpack_text_attributes(text, attributes)?;
     }
     Ok(())

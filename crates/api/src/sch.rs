@@ -137,7 +137,7 @@ fn validate_item_header_document(header: &ct::ItemHeader) -> Result<Option<Kiid>
 }
 
 fn handle_delete_items(request: &cmd::DeleteItems) -> Result<cmd::DeleteItemsResponse, ApiResponseStatus> {
-    validate_item_header_document(&request.header.clone().unwrap_or_default())?;
+    validate_item_header_document(request.header.as_ref().unwrap_or(&ct::ItemHeader::default()))?;
     let items: BTreeMap<Kiid, cmd::ItemDeletionStatus> = request
         .item_ids
         .iter()
@@ -155,7 +155,7 @@ fn handle_delete_items(request: &cmd::DeleteItems) -> Result<cmd::DeleteItemsRes
 }
 
 fn handle_hit_test(request: &cmd::HitTest) -> Result<cmd::HitTestResponse, ApiResponseStatus> {
-    validate_item_header_document(&request.header.clone().unwrap_or_default())?;
+    validate_item_header_document(request.header.as_ref().unwrap_or(&ct::ItemHeader::default()))?;
     Err(bad_request("the requested item ID is not present in the given document"))
 }
 

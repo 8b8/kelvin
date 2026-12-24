@@ -200,17 +200,18 @@ pub fn pack_embedded_files(files: &EmbeddedFiles) -> ct::EmbeddedFiles {
     ct::EmbeddedFiles { files }
 }
 
-pub fn unpack_embedded_files(proto: &ct::EmbeddedFiles) -> Option<EmbeddedFiles> {
+pub fn unpack_embedded_files(proto: ct::EmbeddedFiles) -> Option<EmbeddedFiles> {
     let mut files = EmbeddedFiles::new();
-    for file in &proto.files {
-        let data = String::from_utf8(file.data.clone()).ok()?;
+    for file in proto.files {
+        let file_type = embedded_file_type_from_proto(file.r#type());
+        let data = String::from_utf8(file.data).ok()?;
         kelvin_engine::pcb::embedded::add_file(
             &mut files,
             EmbeddedFile {
-                name: file.name.clone(),
-                file_type: embedded_file_type_from_proto(file.r#type()),
+                name: file.name,
+                file_type,
                 compressed_encoded_data: data,
-                data_hash: file.data_hash.clone(),
+                data_hash: file.data_hash,
             },
         );
     }
