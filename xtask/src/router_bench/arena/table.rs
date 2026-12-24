@@ -125,7 +125,7 @@ fn quality(records: &[Value]) -> String {
             both("return_path", &count("layer_changes_without_return")),
             if wanted { format!("{} of {}", pairs["closed"], pairs["wanted"]) } else { "-".to_string() },
             if wanted { coupled } else { "-".to_string() },
-            liberties["narrower_than_original_mm"].as_f64().map_or("-".to_string(), |narrow| format!("{narrow:.0}")),
+            liberties["narrower_than_original_mm"].as_f64().map_or("-".to_string(), |narrow| format!("{:.0}", narrow.abs())),
             odd_vias.to_string(),
         ];
         out.push_str(&format!("| {} |\n", cells.join(" | ")));

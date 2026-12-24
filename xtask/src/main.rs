@@ -119,8 +119,6 @@ mod render3d;
 mod route_bench;
 mod router_bench;
 mod router_fixtures;
-mod router_vs_freerouting;
-mod router_review_pack;
 mod router;
 mod sim;
 mod specctra;
@@ -333,8 +331,6 @@ fn run() -> ExitCode {
         ["render3d-compare-quality", rest @ ..] if rest.len() <= 1 => render3d::compare(render3d::Gate::Quality, rest.first().copied()),
         ["render3d-bench", rest @ ..] if rest.len() <= 1 => render3d::bench(rest.first().copied()),
         ["router-arena", rest @ ..] => router_bench::arena::run(rest),
-        ["router-vs-freerouting", rest @ ..] => router_vs_freerouting::run(rest),
-        ["router-review-pack", rest @ ..] => router_review_pack::run(rest),
         ["route-oracle", rest @ ..] if rest.len() <= 2 => router::route_oracle(rest),
         ["route-bench", rest @ ..] => route_bench::run(rest),
         ["router-fixtures", rest @ ..] => router_fixtures::run(rest),
