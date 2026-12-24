@@ -22,7 +22,7 @@ use crate::core::sch_create::shown_reference;
 use crate::core::sch_edit::autoplace_placed_label;
 
 const TOUCH: i32 = 2000;
-const GAP: i32 = 2500;
+const GAP: i32 = 5000;
 const KISS: i32 = 500;
 const NUMBER: i32 = 14_000;
 const EDGE: i32 = 100_000;
