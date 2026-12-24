@@ -49,17 +49,45 @@ impl Spanning {
     }
 
     pub fn moved_from(&mut self, held: &Spanning, points: &[[f64; 2]], room: &mut Room) {
-        self.place(points);
         room.moved.clear();
         room.moved.extend((0..points.len()).filter(|&at| points[at] != held.points[at]));
-        self.edges.clear();
         if room.moved.len() * 4 >= points.len() {
+            self.place(points);
+            self.edges.clear();
             self.rebuild(room);
             return;
         }
+        self.detach(held, room);
+        self.place(points);
+        self.restore(room);
+    }
+
+    pub fn without(&mut self, held: &Spanning, gone: impl Iterator<Item = usize>, room: &mut Room) {
+        room.moved.clear();
+        room.moved.extend(gone);
+        self.place(&held.points);
+        self.detach(held, room);
+    }
+
+    pub fn with(&mut self, rest: &Spanning, points: &[[f64; 2]], back: impl Iterator<Item = usize>, room: &mut Room) {
+        room.moved.clear();
+        room.moved.extend(back);
+        self.place(points);
+        self.edges.clear();
+        self.edges.extend_from_slice(&rest.edges);
+        self.restore(room);
+    }
+
+    fn detach(&mut self, held: &Spanning, room: &mut Room) {
+        self.points.clear();
+        self.points.extend_from_slice(&held.points);
         let stays = |at: usize| room.moved.binary_search(&at).is_err();
+        self.edges.clear();
         self.edges.extend(held.edges.iter().copied().filter(|&(a, b)| stays(a) && stays(b)));
         self.rejoin(room);
+    }
+
+    fn restore(&mut self, room: &mut Room) {
         for at in 0..room.moved.len() {
             self.insert(at, room);
         }
@@ -68,9 +96,7 @@ impl Spanning {
     fn rebuild(&mut self, room: &mut Room) {
         room.moved.clear();
         room.moved.extend(1..self.points.len());
-        for at in 0..room.moved.len() {
-            self.insert(at, room);
-        }
+        self.restore(room);
     }
 
     fn rejoin(&mut self, room: &mut Room) {

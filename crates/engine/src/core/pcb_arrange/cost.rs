@@ -12,7 +12,7 @@ const FLUSH: f64 = 0.3;
 pub(super) const SEAT_GRID: f64 = 0.5;
 const ROUNDING: f64 = 1e-7;
 const LARGE_NET: usize = 24;
-const TIE: f64 = 1e-6;
+pub(super) const TIE: f64 = 1e-6;
 
 pub(super) struct Shape {
     pub rects: Vec<Rect>,
@@ -77,6 +77,12 @@ impl Random {
     pub fn below(&mut self, count: usize) -> usize {
         (self.next() % count as u64) as usize
     }
+}
+
+pub(super) struct Rest {
+    net: usize,
+    spanning: Spanning,
+    pads: Vec<usize>,
 }
 
 pub(super) struct Work<'a> {
@@ -239,6 +245,30 @@ impl<'a> Table<'a> {
         tree.boxes.clear();
         tree.spanning.moved_from(&held.spanning, &scratch.points, &mut scratch.room);
         tree.length = tree.spanning.length();
+    }
+
+    pub fn rests(&self, state: &State, index: usize) -> Vec<Rest> {
+        let mut room = Room::default();
+        self.nets_of[index]
+            .iter()
+            .filter(|&&net| self.spanned(net))
+            .map(|&net| {
+                let pads: Vec<usize> = self.nets[net].iter().enumerate().filter(|(_, pad)| pad.0 == index).map(|(at, _)| at).collect();
+                let mut spanning = Spanning::default();
+                spanning.without(&state.trees[net].spanning, pads.iter().copied(), &mut room);
+                Rest { net, spanning, pads }
+            })
+            .collect()
+    }
+
+    pub fn rejoined_length(&self, seats: &[Seat], net: usize, rests: &[Rest], work: &mut Work) -> f64 {
+        let Some(rest) = rests.iter().find(|rest| rest.net == net) else { return self.tree_length(seats, net, work) };
+        let mut tree = work.scratch.trees.pop().unwrap_or_default();
+        self.gather(seats, net, &mut work.scratch.points);
+        tree.spanning.with(&rest.spanning, &work.scratch.points, rest.pads.iter().copied(), &mut work.scratch.room);
+        let total = tree.spanning.length();
+        work.scratch.trees.push(tree);
+        total
     }
 
     pub fn tree_length(&self, seats: &[Seat], net: usize, work: &mut Work) -> f64 {

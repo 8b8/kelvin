@@ -1,4 +1,7 @@
-use super::cost::{HARD, SEAT_GRID as GRID, State, Table, Work};
+use std::ops::Range;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+use super::cost::{HARD, Rest, SEAT_GRID as GRID, State, TIE, Table, Work, length};
 use super::model::{Edge, Near, Rect, Seat};
 
 const BESIDE_STEP: f64 = 0.25;
@@ -9,6 +12,67 @@ const BESIDE_WIRE: f64 = 1.02;
 const BESIDE_TRIES: usize = 40;
 const SURELY: f64 = 1e-5;
 const AWAY: [f64; 2] = [1e6, 1e6];
+
+#[derive(Clone, Copy)]
+struct Choice {
+    cost: f64,
+    seat: Seat,
+}
+
+struct Search<'t, 'p> {
+    table: &'t Table<'p>,
+    state: State,
+    index: usize,
+    rests: &'t [Rest],
+    bound: &'t AtomicU64,
+    work: Work<'t>,
+}
+
+impl<'t, 'p> Search<'t, 'p> {
+    fn new(table: &'t Table<'p>, state: State, index: usize, rests: &'t [Rest], bound: &'t AtomicU64, stop: &'t (dyn Fn() -> bool + Sync)) -> Search<'t, 'p> {
+        Search { table, state, index, rests, bound, work: Work::new(1, stop) }
+    }
+
+    fn beaten(&self, cost: f64) -> bool {
+        cost > f64::from_bits(self.bound.load(Ordering::Relaxed)) + TIE
+    }
+
+    fn offer(&mut self, seat: Seat, best: &mut Option<Choice>) {
+        let (table, index) = (self.table, self.index);
+        table.put(&mut self.state, index, seat);
+        if self.beaten(table.floor_cost(&self.state, index)) || table.violates(&self.state, index) {
+            return;
+        }
+        let local = table.seat_cost(&self.state, index, HARD) + table.near_cost(&self.state.seats, index);
+        if self.beaten(local) {
+            return;
+        }
+        let wires: f64 = table.nets_of[index].iter().map(|&net| table.problem.weights[net] * table.rejoined_length(&self.state.seats, net, self.rests, &mut self.work)).sum();
+        let cost = local + wires;
+        if !self.beaten(cost) {
+            self.keep(Choice { cost, seat }, best);
+        }
+    }
+
+    fn exact(&mut self, choice: Choice) -> f64 {
+        let (table, index) = (self.table, self.index);
+        table.put(&mut self.state, index, choice.seat);
+        let local = table.seat_cost(&self.state, index, HARD) + table.near_cost(&self.state.seats, index);
+        local + table.nets_of[index].iter().map(|&net| table.problem.weights[net] * table.tree_length(&self.state.seats, net, &mut self.work)).sum::<f64>()
+    }
+
+    fn keep(&mut self, choice: Choice, best: &mut Option<Choice>) {
+        let wins = match *best {
+            None => true,
+            Some(held) if (choice.cost - held.cost).abs() <= TIE && !self.rests.is_empty() => self.exact(choice) < self.exact(held),
+            Some(held) => choice.cost < held.cost,
+        };
+        if wins {
+            *best = Some(choice);
+            let _ = self.bound.try_update(Ordering::Relaxed, Ordering::Relaxed, |bits| (choice.cost < f64::from_bits(bits)).then(|| choice.cost.to_bits()));
+        }
+    }
+}
 
 struct Grid {
     size: [usize; 2],
@@ -52,61 +116,115 @@ impl Table<'_> {
     }
 
     pub(super) fn rescue(&self, state: &mut State, index: usize, home: Option<Seat>, work: &mut Work) {
-        let (block, bounds) = (&self.problem.blocks[index], self.bounds);
+        let best = match home {
+            Some(home) => self.nearest(state, index, home, work.stop),
+            None => self.cheapest(state, index, work.stop),
+        };
+        if let Some(seat) = best {
+            self.step(state, &[(index, seat)], 0.0, HARD * 100.0, work);
+        }
+    }
+
+    fn places(&self) -> [usize; 2] {
         let steps = |low: f64, high: f64| ((high - low) / GRID).ceil().max(0.0) as usize + 1;
-        let mut grid = Grid { size: [steps(bounds.x1, bounds.x2), steps(bounds.y1, bounds.y2)], taken: Vec::new() };
+        [steps(self.bounds.x1, self.bounds.x2), steps(self.bounds.y1, self.bounds.y2)]
+    }
+
+    fn offer(&self, state: &State, index: usize, turns: u8, columns: Range<usize>, grid: &mut Grid, seat: &mut dyn FnMut(Seat)) {
+        self.taken(state, index, turns, grid);
+        let [wide, high] = grid.size;
+        for x in columns {
+            for y in 0..high {
+                if !grid.taken[y * wide + x] {
+                    seat(Seat { at: [self.bounds.x1 + x as f64 * GRID, self.bounds.y1 + y as f64 * GRID], turns });
+                }
+            }
+        }
+    }
+
+    fn at_edges(&self, index: usize, turns: u8, seat: &mut dyn FnMut(Seat)) {
+        if self.problem.blocks[index].edge != Edge::None {
+            for side in 0..4 {
+                for along in 0..=40 {
+                    seat(self.to_edge(index, f64::from(along) / 40.0, side, turns));
+                }
+            }
+        }
+    }
+
+    fn nearest(&self, state: &mut State, index: usize, home: Seat, stop: &dyn Fn() -> bool) -> Option<Seat> {
         let held = state.seats[index];
+        let mut grid = Grid { size: self.places(), taken: Vec::new() };
         let mut best: Option<(f64, Seat)> = None;
-        let mut offer = |seat: Seat, state: &mut State, work: &mut Work| {
-            let beaten = |cost: f64| best.is_some_and(|(least, _)| cost >= least);
-            if let Some(home) = home {
-                let cost = super::cost::length([seat.at, home.at]) + if seat.turns == home.turns { 0.0 } else { 3.0 };
-                if !beaten(cost) {
+        for turns in 0..4 {
+            if stop() {
+                break;
+            }
+            self.taken(state, index, turns, &mut grid);
+            let [wide, high] = grid.size;
+            let mut offer = |seat: Seat| {
+                let cost = length([seat.at, home.at]) + if seat.turns == home.turns { 0.0 } else { 3.0 };
+                if best.is_none_or(|(least, _)| cost < least) {
                     self.put(state, index, seat);
                     if !self.violates(state, index) {
                         best = Some((cost, seat));
                     }
                 }
-                return;
-            }
-            self.put(state, index, seat);
-            if beaten(self.floor_cost(state, index) - 1e-7) || self.violates(state, index) {
-                return;
-            }
-            let local = self.seat_cost(state, index, HARD) + self.near_cost(&state.seats, index);
-            if beaten(local - 1e-7) {
-                return;
-            }
-            let cost = local + self.nets_of[index].iter().map(|&net| self.problem.weights[net] * self.tree_length(&state.seats, net, work)).sum::<f64>();
-            if !beaten(cost) {
-                best = Some((cost, seat));
-            }
-        };
-        for turns in 0..4 {
-            if (work.stop)() {
-                break;
-            }
-            self.taken(state, index, turns, &mut grid);
-            let [wide, high] = grid.size;
+            };
             for x in 0..wide {
                 for y in 0..high {
                     if !grid.taken[y * wide + x] {
-                        offer(Seat { at: [bounds.x1 + x as f64 * GRID, bounds.y1 + y as f64 * GRID], turns }, state, work);
+                        offer(Seat { at: [self.bounds.x1 + x as f64 * GRID, self.bounds.y1 + y as f64 * GRID], turns });
                     }
                 }
             }
-            if block.edge != Edge::None {
-                for side in 0..4 {
-                    for along in 0..=40 {
-                        offer(self.to_edge(index, f64::from(along) / 40.0, side, turns), state, work);
-                    }
-                }
-            }
+            self.at_edges(index, turns, &mut offer);
         }
         self.put(state, index, held);
-        if let Some((_, seat)) = best {
-            self.step(state, &[(index, seat)], 0.0, HARD * 100.0, work);
+        best.map(|(_, seat)| seat)
+    }
+
+    fn cheapest(&self, state: &State, index: usize, stop: &(dyn Fn() -> bool + Sync)) -> Option<Seat> {
+        let rests = self.rests(state, index);
+        let wide = self.places()[0];
+        let stripes = (wide / 4).clamp(1, 32);
+        let next = AtomicUsize::new(0);
+        let bound = AtomicU64::new(f64::INFINITY.to_bits());
+        let threads = std::thread::available_parallelism().map_or(1, |count| count.get()).min(4 * (stripes + 1));
+        let mut found: Vec<(usize, Choice)> = std::thread::scope(|scope| {
+            let runs: Vec<_> = (0..threads)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut search = Search::new(self, state.clone(), index, &rests, &bound, stop);
+                        let mut grid = Grid { size: self.places(), taken: Vec::new() };
+                        let mut found = Vec::new();
+                        loop {
+                            let unit = next.fetch_add(1, Ordering::Relaxed);
+                            if unit >= 4 * (stripes + 1) || stop() {
+                                return found;
+                            }
+                            let (turns, stripe) = ((unit / (stripes + 1)) as u8, unit % (stripes + 1));
+                            let mut best = None;
+                            let mut offer = |seat: Seat| search.offer(seat, &mut best);
+                            if stripe < stripes {
+                                self.offer(state, index, turns, stripe * wide / stripes..(stripe + 1) * wide / stripes, &mut grid, &mut offer);
+                            } else {
+                                self.at_edges(index, turns, &mut offer);
+                            }
+                            found.extend(best.map(|best| (unit, best)));
+                        }
+                    })
+                })
+                .collect();
+            runs.into_iter().flat_map(|run| run.join().expect("a search does not panic")).collect()
+        });
+        found.sort_by_key(|(unit, _)| *unit);
+        let mut search = Search::new(self, state.clone(), index, &rests, &bound, stop);
+        let mut best = None;
+        for (_, choice) in found {
+            search.keep(choice, &mut best);
         }
+        best.map(|choice| choice.seat)
     }
 
     pub(super) fn beside(&self, mut state: State, work: &mut Work) -> State {

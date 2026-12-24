@@ -1,4 +1,5 @@
 use std::f64::consts::TAU;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::cost::{HARD, SEAT_GRID as GRID, State, Table, Work};
 use super::model::{Edge, Problem, Seat, Solved};
@@ -91,24 +92,31 @@ impl Table<'_> {
 }
 
 pub(super) fn solve(problem: &Problem, stop: &(dyn Fn() -> bool + Sync)) -> Option<Solved> {
-    let (mut solved, favoured) = attempt(problem, true, stop);
-    if !solved.left.is_empty() && favoured {
-        let (plain, _) = attempt(problem, false, stop);
-        if plain.left.len() < solved.left.len() {
-            solved = plain;
+    let settled = AtomicBool::new(false);
+    let spare = || settled.load(Ordering::Relaxed) || stop();
+    let solved = std::thread::scope(|scope| {
+        let plain = Table::new(problem, true).short_sides.then(|| scope.spawn(|| attempt(problem, false, &spare)));
+        let mut solved = attempt(problem, true, stop);
+        settled.store(solved.left.is_empty(), Ordering::Relaxed);
+        if let Some(plain) = plain {
+            let plain = plain.join().expect("a placement run does not panic");
+            if !solved.left.is_empty() && plain.left.len() < solved.left.len() {
+                solved = plain;
+            }
         }
-    }
+        solved
+    });
     (!stop()).then_some(solved)
 }
 
-fn attempt(problem: &Problem, favour_short_sides: bool, stop: &(dyn Fn() -> bool + Sync)) -> (Solved, bool) {
+fn attempt(problem: &Problem, favour_short_sides: bool, stop: &(dyn Fn() -> bool + Sync)) -> Solved {
     let table = Table::new(problem, favour_short_sides);
     let movable: Vec<usize> = (0..problem.blocks.len()).filter(|&index| problem.blocks[index].movable).collect();
     let mut work = Work::new(1, stop);
     let start = table.state(problem.blocks.iter().map(|block| Seat { at: block.at, turns: 0 }).collect(), &mut work);
     let before = table.measure(&start);
     if movable.is_empty() {
-        return (Solved { seats: start.seats, left: Vec::new(), wire: [before.0; 2], crossings: [before.1; 2] }, table.short_sides);
+        return Solved { seats: start.seats, left: Vec::new(), wire: [before.0; 2], crossings: [before.1; 2] };
     }
     let runs: Vec<(f64, State)> = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..STARTS).map(|seed| scope.spawn({ let (table, movable) = (&table, &movable); move || table.anneal(seed, movable, stop) })).collect();
@@ -139,5 +147,5 @@ fn attempt(problem: &Problem, favour_short_sides: bool, stop: &(dyn Fn() -> bool
         state = table.beside(state, &mut work);
     }
     let after = table.measure(&state);
-    (Solved { seats: state.seats, left, wire: [before.0, after.0], crossings: [before.1, after.1] }, table.short_sides)
+    Solved { seats: state.seats, left, wire: [before.0, after.0], crossings: [before.1, after.1] }
 }
