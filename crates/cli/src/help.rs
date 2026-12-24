@@ -147,13 +147,14 @@ fn drill() -> String {
 fn studio_render() -> String {
     let presets: Vec<&str> = Preset::ALL.iter().map(|preset| preset.key()).collect();
     format!(
-        "usage: kelvin pcb render --studio [PRESET] [--shot SHOT] [--samples N] [--turntable N] [--bench N] [--synth] [render options] BOARD
+        "usage: kelvin pcb render --studio [PRESET] [--shot SHOT] [--samples N] [--turntable N] [--bench N] [--no-chip-names] [--synth] [render options] BOARD
 
   --studio [PRESET]   studio lighting; PRESET is one of {}
   --shot SHOT         hero (default), macro or editorial, instead of manual camera options
   --samples N         paths per pixel, 1 to 4096 (default 64); Ctrl+C stops the render
   --turntable N       N frames from 2 to 1440, and an MP4 when ffmpeg is on the PATH
   --bench N           time N live-view frames instead of tracing a picture
+  --no-chip-names     omit design values from chip tops in stills
   --synth             add approximate models for missing parts
   --no-synth          use installed 3D models only (default)
 --quality, --floor and the --light options do not apply with --studio.

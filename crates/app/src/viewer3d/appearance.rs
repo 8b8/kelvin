@@ -525,7 +525,13 @@ fn missing_model_rows(s: &State) -> El {
         })
         .help("Keeps the models found in the installed libraries and leaves out the parts that Kelvin built.")
     });
-    col().key("missing-models3d").children(fill).children(hide)
+    let names = s.viewer3d.studio_shown().then(|| {
+        check_row(s, "chip-names3d", "Part names on chips", s.viewer3d.chip_names, Vec::new(), |s| {
+            s.viewer3d.chip_names = !s.viewer3d.chip_names;
+        })
+        .help("Studio stills show the design’s values on chip tops by default. Live views and turntables omit them.")
+    });
+    col().key("missing-models3d").children(fill).children(names).children(hide)
 }
 
 pub fn view(s: &State, room: f32) -> Option<El> {

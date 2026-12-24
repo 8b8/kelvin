@@ -158,6 +158,7 @@ pub struct Photo {
     pub composition: Option<Composition>,
     pub preset: Preset,
     pub samples: u32,
+    pub chip_names: bool,
 }
 
 pub fn studio_photo(input: &Input, shot: Shot, photo: Photo, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
@@ -203,7 +204,7 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
     if let Some(photo) = photo {
         let view = View { preset: photo.preset, ..view };
         let arrays = ModelArrays { vertices: &vertices, indices: &indices };
-        let mut rig = headless.photographer(&studio, arrays, &placed, view.key.layers).map_err(ExportError::Board)?;
+        let mut rig = headless.photographer(&studio, arrays, &placed, view.key.layers, photo.chip_names).map_err(ExportError::Board)?;
         let rgba = rig.picture(&view, photo.composition == Some(Composition::Macro), photo.samples, |_| true).expect("uninterrupted exposure");
         return Ok((size, rgba));
     }

@@ -77,7 +77,8 @@ pub fn run(argv: &[String]) -> Outcome {
         return Outcome::failed(ERR_ARGS, "Choose either --synth or --no-synth");
     }
     let missing = if argv.iter().any(|word| word == "--synth") { MissingModels::Synthesized } else { MissingModels::Installed };
-    argv.retain(|arg| arg != "--no-synth" && arg != "--synth");
+    let chip_names = !argv.iter().any(|arg| arg == "--no-chip-names");
+    argv.retain(|arg| arg != "--no-chip-names" && arg != "--no-synth" && arg != "--synth");
     let ignored: Vec<&str> = CLASSIC_ONLY.into_iter().filter(|flag| argv.iter().any(|word| word == flag)).collect();
     let turntable = match take_value(&mut argv, "--turntable") {
         Ok(None) => None,
@@ -104,7 +105,7 @@ pub fn run(argv: &[String]) -> Outcome {
     let (outcome, job) = execute_to_job(&argv);
     let Some(Job::PcbRender(job)) = job else { return outcome };
     let mut reporter = Reporter::default();
-    let code = render(&job, preset, missing, composition, turntable, bench, samples, &mut reporter);
+    let code = render(&job, preset, missing, composition, turntable, bench, samples, chip_names, &mut reporter);
     let mut out = Outcome { code, ..Outcome::default() };
     if !ignored.is_empty() {
         out.stderr.push_str(&format!("Ignored with --studio, which has its own lighting and quality: {}\n", ignored.join(", ")));
@@ -122,7 +123,7 @@ fn frame_path(path: &Path, frame: u32) -> PathBuf {
     path.with_file_name(format!("{stem}-{frame:04}.png"))
 }
 
-fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, turntable: Option<u32>, bench: Option<u32>, samples: u32, reporter: &mut Reporter) -> i32 {
+fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, turntable: Option<u32>, bench: Option<u32>, samples: u32, chip_names: bool, reporter: &mut Reporter) -> i32 {
     if job.width <= 0 || job.height <= 0 || job.width > 7680 || job.height > 4320 {
         reporter.report("Image size must be from 1x1 to 7680x4320", Severity::Error);
         return ERR_ARGS;
@@ -169,7 +170,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
         let mut times = Vec::new();
         let mut photo = if bench.is_none() {
             let arrays = ModelArrays { vertices: &vertices, indices: &indices };
-            match headless.photographer(&studio_scene, arrays, &placed, place_key(adapter, &studio_scene, &[]).layers) {
+            match headless.photographer(&studio_scene, arrays, &placed, place_key(adapter, &studio_scene, &[]).layers, chip_names && turntable.is_none()) {
                 Ok(photo) => {
                     let traversal = if photo.ray_queries() { "ray queries" } else { "compute BVH" };
                     lines.push(format!("Studio photo: {samples} samples, {traversal}"));

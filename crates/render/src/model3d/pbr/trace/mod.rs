@@ -63,8 +63,8 @@ pub struct Photographer {
 }
 
 impl StudioHeadless {
-    pub fn photographer(&mut self, scene: &StudioScene, arrays: ModelArrays, placed: &Instances, layers: [Vec4; 2]) -> Result<Photographer, String> {
-        let tree = bvh::Bvh::new(scene, arrays, placed);
+    pub fn photographer(&mut self, scene: &StudioScene, arrays: ModelArrays, placed: &Instances, layers: [Vec4; 2], chip_names: bool) -> Result<Photographer, String> {
+        let tree = bvh::Bvh::new(scene, arrays, placed, chip_names);
         let device = &self.device;
         let queue = &self.queue;
         let storage = |name: &str, data: &[u8]| {

@@ -164,7 +164,7 @@ impl Triangle {
 }
 
 impl Bvh {
-    pub fn new(scene: &StudioScene, arrays: ModelArrays, placed: &Instances) -> Self {
+    pub fn new(scene: &StudioScene, arrays: ModelArrays, placed: &Instances, chip_names: bool) -> Self {
         let mut tree = Bvh::default();
         let mut objects = Vec::new();
         let mut tris = Vec::new();
@@ -178,7 +178,7 @@ impl Bvh {
                 }.item());
             }
         }
-        details::assembly(scene, &arrays, placed, &mut tris);
+        details::assembly(scene, &arrays, placed, chip_names, &mut tris);
         if !tris.is_empty() {
             let bounds = build(&mut tree.nodes, &mut tree.triangles, &mut tris, 4);
             objects.push(Item { bounds, value: Object { inverse: glm::IDENTITY, root: 0, end: tree.nodes.len() as u32, opacity: 1.0, first: 0 } });
