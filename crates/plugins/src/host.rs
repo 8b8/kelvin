@@ -72,6 +72,9 @@ pub(crate) struct HostState {
 
 impl HostState {
     pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink, clock: Arc<Clock>) -> Result<HostState, Failure> {
+        if script.permissions.has(Permission::ProjectWrite) {
+            engine.start_board_project();
+        }
         let draft = engine.begin_draft().map_err(|busy| Failure::new("the design is busy", &script.label, busy.to_string(), "run it again when the other run ends"))?;
         let clean = draft.mark();
         Ok(HostState {

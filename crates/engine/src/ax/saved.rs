@@ -80,7 +80,8 @@ impl SavedFiles {
             };
         };
         let before = stamp(&self.files);
-        let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|engine| {
+        let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|mut engine| {
+            engine.start_board_project();
             if checked_file(&engine, erc).as_ref() != Some(expected) {
                 return Err(format!("{} does not open {}", path.display(), expected.display()));
             }
