@@ -1,0 +1,61 @@
+use crate::geom::V2;
+
+use super::super::part_dragger::PartDragger;
+use super::super::ribbon::RibbonPlacer;
+use super::super::pns_itemset::ItemSet;
+use super::super::pns_line::Line;
+use super::{AlgoCtx, DragAlgo, Placer, Router, RouterState};
+
+impl<'r> Router<'r> {
+    pub(in crate::router) fn algo_ctx(&mut self) -> AlgoCtx<'_, 'r> {
+        algo_ctx!(self)
+    }
+
+    pub(in crate::router) fn current_line(&mut self) -> Option<Line> {
+        let traces = self.placer.as_mut()?.traces();
+        (traces.size() != 0).then(|| traces.get(&self.world, 0).as_line().cloned())?
+    }
+
+    pub fn start_ribbon(&mut self, mut ribbon: RibbonPlacer) -> bool {
+        self.failure_reason.clear();
+        if let Some(resolver) = self.iface.get_rule_resolver() {
+            resolver.clear_caches();
+        }
+        ribbon.update_sizes(&self.sizes);
+        if !ribbon.start(&mut algo_ctx!(self)) {
+            return false;
+        }
+        self.placer = Some(Placer::Ribbon(ribbon));
+        self.state = RouterState::RouteTrack;
+        true
+    }
+
+    pub fn finish_ribbon(&mut self) -> bool {
+        match &mut self.placer {
+            Some(Placer::Ribbon(ribbon)) => ribbon.finish(&mut algo_ctx!(self)),
+            _ => false,
+        }
+    }
+
+    pub fn start_dragging_parts(&mut self, p: V2, dragger: PartDragger) -> bool {
+        self.leader_segments.clear();
+        self.failure_reason.clear();
+        if let Some(resolver) = self.iface.get_rule_resolver() {
+            resolver.clear_caches();
+        }
+        let mut dragger = DragAlgo::Part(dragger);
+        let started = dragger.start(&mut algo_ctx!(self), p, &ItemSet::new());
+        if started {
+            self.dragger = Some(dragger);
+            self.state = RouterState::DragComponent;
+        }
+        started
+    }
+
+    pub fn part_dragger_mut(&mut self) -> Option<&mut PartDragger> {
+        match &mut self.dragger {
+            Some(DragAlgo::Part(dragger)) => Some(dragger),
+            _ => None,
+        }
+    }
+}

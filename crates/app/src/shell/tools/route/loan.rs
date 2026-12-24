@@ -201,7 +201,7 @@ pub(super) fn forget_ended(s: &mut State) -> bool {
     ended
 }
 
-pub(super) fn start_lent(s: &mut State, args: Value, cursor: V2) -> bool {
+pub(super) fn start_lent(s: &mut State, name: &'static str, args: Value, cursor: V2) -> bool {
     if route(s).is_none_or(|r| r.dragging || r.looping) || s.loads_wait {
         return false;
     }
@@ -209,7 +209,7 @@ pub(super) fn start_lent(s: &mut State, args: Value, cursor: V2) -> bool {
     let (Some(engine), Some(waker)) = (s.engine.as_mut(), s.waker.clone()) else { return false };
     let Some(loan) = engine.lend_route_start() else { return false };
     let generation = engine.route_generation();
-    send(s, waker, (loan, vec![("route.set_magnetic", magnetic), ("route.start", args)]));
+    send(s, waker, (loan, vec![("route.set_magnetic", magnetic), (name, args)]));
     if let Some(r) = route(s) {
         r.starting = Some((cursor, Instant::now()));
         r.generation = Some(generation);

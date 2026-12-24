@@ -1,4 +1,5 @@
 pub mod part_dragger;
+mod ghost;
 mod maze;
 pub mod ribbon;
 pub mod pns_algo_base;

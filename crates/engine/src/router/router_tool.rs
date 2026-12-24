@@ -18,6 +18,7 @@ use crate::pcb::track::ViaType as BoardViaType;
 use crate::project::layer_pairs::{LayerPair, LayerPairSettings};
 use crate::project::project_file::ProjectFile;
 
+use super::ghost::GhostFinder;
 use super::part_dragger::PartDragger;
 use super::pns_router::{DM_ANY, DM_FREE_ANGLE, RouterState};
 use super::pns_item::{BoardItemRef, ItemId, ItemKey, ItemRef, NetHandle, ANY_T, ARC_T, MK_LOCKED, SEGMENT_T, SOLID_T, VIA_T};
@@ -35,6 +36,7 @@ use super::pns_via::ViaType;
 
 mod events;
 mod field;
+mod ghost;
 mod meter;
 mod optimize;
 mod parts;
@@ -94,6 +96,7 @@ struct ToolState {
     moved_parts: Option<Vec<(Kiid, V2)>>,
     dirty: bool,
     vias_at_least_board_minimum: bool,
+    ghosts: GhostFinder,
 }
 
 pub struct RouterTool {
@@ -127,6 +130,7 @@ impl RouterTool {
             original_active_layer: F_CU,
             dirty: false,
             vias_at_least_board_minimum: false,
+            ghosts: GhostFinder::default(),
             start_with_via: false,
             layer_pairs,
             highlight: Vec::new(),

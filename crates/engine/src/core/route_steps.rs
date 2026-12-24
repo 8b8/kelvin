@@ -469,6 +469,27 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         },
     },
     StepDef {
+        name: "route.ghost",
+        title: "Show the completion",
+        description: "Finds the best way from the end of the head to the nearest unrouted item of its net, over all copper layers, and keeps it as the ghost of the route. The ghost keeps every rule and moves nothing. The note gives its length and its vias, or says that there is none. Any step that changes the route drops it.",
+        args: &[],
+        kicad_actions: &[],
+        run: |tool, _, _| {
+            Ok(Some(match tool.find_ghost() {
+                Some((length, vias)) => format!("The ghost ends the route in {:.3} mm with {vias} vias.", length as f64 / 1e6),
+                None => "There is no completion from here.".to_string(),
+            }))
+        },
+    },
+    StepDef {
+        name: "route.take_ghost",
+        title: "Take the completion",
+        description: "Lays the head and the ghost of route.ghost exactly as shown and commits the route.",
+        args: &[],
+        kicad_actions: &[],
+        run: |tool, _, _| Ok((!tool.take_ghost()).then(|| "There is no completion to take.".to_string())),
+    },
+    StepDef {
         name: "route.continue_from_end",
         title: "Continue from the other end",
         description: "Commits the fixed part, then starts a new route at the nearest unrouted item of the net that runs \

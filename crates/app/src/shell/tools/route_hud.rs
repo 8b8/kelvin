@@ -231,6 +231,7 @@ pub struct Lines {
     pub pad_exits: &'static str,
     pub total: Option<String>,
     pub pair: Option<PairLines>,
+    pub ribbon: Option<String>,
 }
 
 pub struct PairLines {
@@ -267,7 +268,7 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
         Some(Err(NoImpedance::LayerOutsideStackup)) | None => (None, "No reference layer for impedance".to_owned()),
     };
     let (total, pair) = match meter.nets.as_slice() {
-        [p, n] => {
+        [p, n] if meter.pair_gap.is_some() => {
             let words = match meter.skew {
                 None => "Skew unavailable".to_owned(),
                 Some(skew) if skew.abs() < MATCHED_NM => "P and N matched".to_owned(),
@@ -277,8 +278,13 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
         }
         nets => (nets.first().filter(|net| (net.length - meter.length).abs() > SAME_LENGTH_NM).map(|net| format!("Whole net {}", length(net.length))), None),
     };
+    let ribbon = (meter.nets.len() > 1 && meter.pair_gap.is_none()).then(|| {
+        let lengths = || meter.nets.iter().map(|net| net.length);
+        let (shortest, longest) = (lengths().min().unwrap_or(0), lengths().max().unwrap_or(0));
+        format!("{} traces, {} to {}", meter.nets.len(), measure::dimension_label("", shortest as f64, units, false), length(longest))
+    });
     let pad_exits = if meter.pad_entry { "Straight pad exits" } else { "Free pad exits" };
-    Some(Lines { layer: board.layer_name(meter.layer).to_string(), length: length(meter.length), size, impedance, model, pad_exits, total, pair })
+    Some(Lines { layer: board.layer_name(meter.layer).to_string(), length: length(meter.length), size, impedance, model, pad_exits, total, pair, ribbon })
 }
 
 fn highlighted(s: &State) -> Vec<El> {
@@ -326,7 +332,7 @@ fn tour_card(s: &State, hud: &Hud, lines: Lines) -> Option<El> {
         .transition(motion::at_once()).instant_changes().child(text(words).font(ty::LABEL_STRONG.features("'tnum' 1")).color(c.ink)))
 }
 
-pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<El> {
+pub fn card(s: &State, hud: &Hud, blocked: Option<&str>, cursor: V2, items: &[PreviewItem]) -> Option<El> {
     let lines = lines(s, hud)?;
     if s.tour.is_some() {
         hud.spot.set(None);
@@ -343,13 +349,19 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
     let ohms = lines.impedance.unwrap_or_default();
     let size = el().min_w(0.0).child(Cut::Tail.text(lines.size).font(ty::FIGURE).color(c.ink_muted));
     let one_line = |words: String, font, color| row().items_center().min_w(0.0).child(Cut::Middle.text(words).font(font).color(color));
-    let mut rows: Vec<(f32, El)> = highlighted(s).into_iter().map(|name| (ROW, name)).collect();
+    let named = if lines.ribbon.is_some() { Vec::new() } else { highlighted(s) };
+    let mut rows: Vec<(f32, El)> = named.into_iter().map(|name| (ROW, name)).collect();
     match lines.pair {
         Some(pair) => {
             let [p, n] = pair.nets;
             rows.push((ROW, between(layer, figure(ohms, c.ink))));
             rows.push((ROW, between(figure(p, c.ink), figure(n, c.ink))));
             rows.push((ROW, one_line(pair.skew, ty::LABEL_STRONG.features("'tnum' 1"), c.ink)));
+            rows.push((ROW, between(size, el())));
+        }
+        None if lines.ribbon.is_some() => {
+            rows.push((ROW, between(layer, figure(ohms, c.ink))));
+            rows.push((ROW, one_line(lines.ribbon.unwrap_or_default(), ty::LABEL_STRONG.features("'tnum' 1"), c.ink)));
             rows.push((ROW, between(size, el())));
         }
         None => {
@@ -362,6 +374,9 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
     }
     rows.push((SMALL_ROW, one_line(lines.model, ty::MICRO, c.ink_muted)));
     rows.push((SMALL_ROW, one_line(lines.pad_exits.to_owned(), ty::MICRO, c.ink_muted)));
+    if let Some(blocked) = blocked {
+        rows.insert(0, (ROW, one_line(blocked.to_owned(), ty::LABEL_STRONG, c.warning)));
+    }
     let height = 2.0 * PAD_Y + rows.iter().map(|(h, _)| h).sum::<f32>() + GAP * rows.len().saturating_sub(1) as f32;
     let Some((spot, at)) = place(&around(s, hud, meter, cursor, items), [WIDTH, height], hud.spot.get()) else {
         hud.spot.set(None);

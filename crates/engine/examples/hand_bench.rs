@@ -28,6 +28,7 @@ struct Options {
     repeat: usize,
     push_parts: bool,
     bare: bool,
+    ghost: bool,
     save: Option<PathBuf>,
     draw: Option<PathBuf>,
     digest: bool,
@@ -51,6 +52,8 @@ struct Replay {
     refused: usize,
     blocked: BTreeMap<String, usize>,
     finished: usize,
+    ghosts: Vec<f64>,
+    shown: usize,
 }
 
 impl Replay {
@@ -80,6 +83,17 @@ impl Replay {
                 false
             }
         }
+    }
+}
+
+impl Replay {
+    fn ghost(&mut self, engine: &mut Engine) -> bool {
+        let started = Instant::now();
+        let found = engine.route_step("route.ghost", &json!({}));
+        self.ghosts.push(started.elapsed().as_secs_f64() * 1000.0);
+        let shown = found.is_ok() && !engine.route_ghost().items.is_empty();
+        self.shown += usize::from(shown);
+        shown
     }
 }
 
@@ -196,6 +210,7 @@ fn trace(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<
         }
         let mut walked = 0.0;
         let mut routing = true;
+        let mut left = if options.ghost { (length(path) / options.step / 2.0) as usize } else { usize::MAX };
         for (index, pair) in path.points.windows(2).enumerate() {
             if pair[0].at == pair[1].at {
                 let landed = path.points[index + 1..].iter().zip(&names[index + 1..]).take_while(|(point, _)| point.at == pair[0].at).last();
@@ -208,10 +223,22 @@ fn trace(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<
             }
             for (step, point) in hand_moves(pair[0].at, pair[1].at, options.step, &mut walked).into_iter().enumerate() {
                 routing = routing && replay.step(engine, "route.move", json!({ "at": at(point) }), || format!("{} leg {index} step {step}", path.net));
+                if routing && options.ghost {
+                    left = left.saturating_sub(1);
+                    let shown = replay.ghost(engine);
+                    if left == 0 && shown {
+                        draw(engine, path.points[index].layer.0, &format!("ghost-{}", path.net.replace('/', "_")), options, &[path.points[0].at, path.points[path.points.len() - 1].at]);
+                        routing = replay.step(engine, "route.take_ghost", json!({}), String::new);
+                        replay.finished += usize::from(!routing);
+                    }
+                }
             }
             if routing && index + 2 < path.points.len() && path.points[index + 2].at != pair[1].at {
                 routing = replay.step(engine, "route.fix", json!({ "at": at(pair[1].at) }), String::new);
             }
+        }
+        if !routing && options.ghost {
+            continue;
         }
         let end = path.points[path.points.len() - 1].at;
         if routing && !replay.step(engine, "route.fix", json!({ "at": at(end) }), String::new) {
@@ -247,15 +274,16 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
     Ok(())
 }
 
-fn draw(engine: &Engine, layer: i32, name: &str, options: &Options, pads: &[V2]) {
+fn draw(engine: &mut Engine, layer: i32, name: &str, options: &Options, pads: &[V2]) {
     let Some(dir) = &options.draw else { return };
     let preview = engine.route_preview().unwrap_or_default();
+    let ghost = engine.route_ghost();
     let points = |shape: &PreviewShape| match shape {
         PreviewShape::Chain { points, .. } => points.clone(),
         PreviewShape::Via { center, .. } => vec![*center],
         PreviewShape::Solid { outlines } => outlines.concat(),
     };
-    let all: Vec<V2> = preview.items.iter().flat_map(|item| points(&item.shape)).chain(pads.iter().copied()).collect();
+    let all: Vec<V2> = preview.items.iter().chain(&ghost.items).flat_map(|item| points(&item.shape)).chain(pads.iter().copied()).collect();
     let span = |of: fn(&V2) -> i32| (all.iter().map(of).min().unwrap_or(0) - 2_000_000, all.iter().map(of).max().unwrap_or(0) + 2_000_000);
     let ((left, right), (top, bottom)) = (span(|p| p.x), span(|p| p.y));
     let mut svg = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='{left} {top} {} {}' width='1400'><rect x='{left}' y='{top}' width='100%' height='100%' fill='#fff'/>", right - left, bottom - top);
@@ -276,6 +304,13 @@ fn draw(engine: &Engine, layer: i32, name: &str, options: &Options, pads: &[V2])
     for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.padstack.layer_set.contains(PcbLayerId(layer))) {
         let size = pad.padstack.copper_layer(PcbLayerId(0)).shape.size;
         svg += &format!("<rect x='{}' y='{}' width='{}' height='{}' fill='{}' transform='rotate({} {} {})'/>", pad.pos.x - size.x / 2, pad.pos.y - size.y / 2, size.x, size.y, if pads.contains(&pad.pos) { "#d2452f" } else { "#caa26a" }, -pad.padstack.orientation.degrees(), pad.pos.x, pad.pos.y);
+    }
+    for item in &ghost.items {
+        match &item.shape {
+            PreviewShape::Chain { points, width } => svg += &chain(points, *width, if item.layer.0 != layer { "#8fd0a8" } else { "#1f9d55" }),
+            PreviewShape::Via { center, diameter, .. } => svg += &format!("<circle cx='{}' cy='{}' r='{}' fill='#0b5'/>", center.x, center.y, diameter / 2),
+            PreviewShape::Solid { .. } => {}
+        }
     }
     for item in &preview.items {
         match &item.shape {
@@ -360,7 +395,7 @@ fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result
 }
 
 fn parse(args: &[&str]) -> Result<Options, String> {
-    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, strands: 8, repeat: 3, push_parts: false, bare: false, save: None, draw: None, digest: false, worst: 5 };
+    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, strands: 8, repeat: 3, push_parts: false, bare: false, ghost: false, save: None, draw: None, digest: false, worst: 5 };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = || iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{arg} needs a value"));
@@ -374,6 +409,7 @@ fn parse(args: &[&str]) -> Result<Options, String> {
             "--pads" => options.pads = value()?.parse().map_err(|_| "--pads is a number")?,
             "--strands" => options.strands = value()?.parse().map_err(|_| "--strands is a number")?,
             "--repeat" => options.repeat = value()?.parse().map_err(|_| "--repeat is a number")?,
+            "--ghost" => options.ghost = true,
             "--bare" => options.bare = true,
             "--push-parts" => options.push_parts = true,
             "--draw" => options.draw = Some(value()?.into()),
@@ -394,7 +430,7 @@ fn bench(options: &Options) -> Result<Value, String> {
     let mut best: Option<Replay> = None;
     for _ in 0..options.repeat.max(1) {
         let mut engine = Engine::open(&copy).map_err(|e| format!("open: {e}"))?;
-        let mut replay = Replay { digest: options.digest.then_some(0xcbf2_9ce4_8422_2325), moves: Vec::new(), refused: 0, blocked: BTreeMap::new(), finished: 0 };
+        let mut replay = Replay { digest: options.digest.then_some(0xcbf2_9ce4_8422_2325), moves: Vec::new(), refused: 0, blocked: BTreeMap::new(), finished: 0, ghosts: Vec::new(), shown: 0 };
         match options.gesture.as_str() {
             "trace" => trace(&mut engine, options, &mut replay)?,
             "ribbon" => ribbon(&mut engine, options, &mut replay)?,
@@ -415,7 +451,10 @@ fn bench(options: &Options) -> Result<Value, String> {
     worst.sort_by(|a, b| b.0.total_cmp(&a.0));
     let times: Vec<f64> = worst.iter().rev().map(|(ms, _)| *ms).collect();
     let round = |ms: f64| (ms * 100.0).round() / 100.0;
+    let mut ghosts = replay.ghosts.clone();
+    ghosts.sort_by(f64::total_cmp);
     Ok(json!({
+        "ghosts": { "asked": ghosts.len(), "shown": replay.shown, "p50": round(percentile(&ghosts, 0.5)), "p95": round(percentile(&ghosts, 0.95)), "max": round(percentile(&ghosts, 1.0)) },
         "board": options.board, "gesture": options.gesture, "mode": options.mode, "moves": times.len(),
         "p50": round(percentile(&times, 0.5)), "p95": round(percentile(&times, 0.95)), "p99": round(percentile(&times, 0.99)), "max": round(percentile(&times, 1.0)),
         "refused": replay.refused, "blocked": replay.blocked, "finished": replay.finished,

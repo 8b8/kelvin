@@ -29,6 +29,8 @@ use ways::{ways, Bends};
 const TURN: f64 = std::f64::consts::SQRT_2 - 1.0;
 const WAYS_TRIED: usize = 48;
 const WALKS_TRIED: usize = 3;
+const EFFORT: usize = 300_000;
+const HOMEWARD_EFFORT: usize = 2_000_000;
 const PULLED_BACK: [f64; 2] = [0.75, 0.4];
 
 #[derive(Clone, Copy, Debug)]
@@ -391,6 +393,7 @@ impl RibbonPlacer {
                 *loom = self.loom(ctx.world, to);
             }
             let loom = loom.as_mut().ok_or(RibbonBlocked::NoRoom)?;
+            loom.search.allow(EFFORT);
             for way in found.iter().take(WALKS_TRIED) {
                 let split = if aim == Aim::Cursor { self.split(ctx.world, loom, way) } else { Some(way.clone()) };
                 let Some(plan) = split.and_then(|way| self.plan(&way, aim)) else { continue };
@@ -421,7 +424,9 @@ impl RibbonPlacer {
         let starts = self.starts();
         let end = Frame { origin: middle, heading: Heading::nearest(starts[starts.len() / 2], middle) };
         let paths = starts.iter().zip(&targets).map(|(start, target)| vec![*start, target.at]).collect();
-        self.threaded(ctx, loom.as_mut()?, &Plan { order: (0..self.strands.len()).collect(), paths, end, flush: false, aim: Aim::Targets })
+        let loom = loom.as_mut()?;
+        loom.search.allow(HOMEWARD_EFFORT);
+        self.threaded(ctx, loom, &Plan { order: (0..self.strands.len()).collect(), paths, end, flush: false, aim: Aim::Targets })
     }
 
     fn starts(&self) -> Vec<V2> {

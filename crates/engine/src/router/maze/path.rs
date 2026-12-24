@@ -5,10 +5,10 @@ use crate::geom::V2;
 
 use super::grid::{Grid, FREE, TAKEN};
 
-const AHEAD: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
-const LENGTH: [u32; 2] = [40, 57];
+pub(super) const AHEAD: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
+pub(super) const LENGTH: [u32; 2] = [40, 57];
 const OFF_COURSE: [u32; 2] = [4, 6];
-const TURNED: [u32; 5] = [0, 60, 240, u32::MAX, u32::MAX];
+pub(super) const TURNED: [u32; 5] = [0, 60, 240, u32::MAX, u32::MAX];
 const UNSEEN: u32 = u32::MAX;
 const NOWHERE: u8 = 8;
 const BY_AN_END: i32 = 2;
@@ -17,6 +17,8 @@ const DISPUTED: u32 = 20;
 pub(in crate::router) struct Search {
     reached: Vec<u32>,
     heading: Vec<u8>,
+    touched: Vec<u32>,
+    effort: usize,
 }
 
 pub(in crate::router) struct Crowd<'a> {
@@ -28,7 +30,11 @@ pub(in crate::router) struct Crowd<'a> {
 
 impl Search {
     pub(in crate::router) fn new(grid: &Grid) -> Search {
-        Search { reached: vec![UNSEEN; grid.cells()], heading: vec![NOWHERE; grid.cells()] }
+        Search { reached: vec![UNSEEN; grid.cells()], heading: vec![NOWHERE; grid.cells()], touched: Vec::new(), effort: 0 }
+    }
+
+    pub(in crate::router) fn allow(&mut self, effort: usize) {
+        self.effort = effort;
     }
 
     pub(in crate::router) fn path(&mut self, grid: &Grid, crowd: &Crowd<'_>, owner: u8, from: V2, to: V2, course: &[V2]) -> Option<Vec<V2>> {
@@ -36,8 +42,10 @@ impl Search {
         let (ends, sheet) = ([grid.split(start), grid.split(goal)], crowd.sheet);
         let by_an_end = |x: i32, y: i32| ends.iter().any(|end| (x - end.0).abs() <= BY_AN_END && (y - end.1).abs() <= BY_AN_END);
         let open = |cell: usize, x: i32, y: i32| sheet[cell] == FREE || sheet[cell] == owner || sheet[cell] != TAKEN && by_an_end(x, y);
-        self.reached.fill(UNSEEN);
-        self.heading.fill(NOWHERE);
+        for cell in self.touched.drain(..) {
+            self.reached[cell as usize] = UNSEEN;
+            self.heading[cell as usize] = NOWHERE;
+        }
         let mut on_course = vec![false; grid.cells()];
         grid.on(course).into_iter().for_each(|cell| on_course[cell] = true);
         let (goal_x, goal_y) = grid.split(goal);
@@ -48,6 +56,7 @@ impl Search {
         let mut waiting = BinaryHeap::new();
         let (x, y) = grid.split(start);
         self.reached[start] = 0;
+        self.touched.push(start as u32);
         waiting.push((Reverse(left(x, y)), 0, start as u32));
         while let Some((_, reached, cell)) = waiting.pop() {
             let cell = cell as usize;
@@ -57,6 +66,7 @@ impl Search {
             if cell == goal {
                 return Some(self.walk_back(grid, start, goal, from, to));
             }
+            self.effort = self.effort.checked_sub(1)?;
             let (x, y) = grid.split(cell);
             let came = self.heading[cell];
             for (heading, (step_x, step_y)) in AHEAD.iter().enumerate() {
@@ -71,6 +81,9 @@ impl Search {
                 }
                 let next_reached = reached + LENGTH[heading % 2] + turn + u32::from(crowd.crowded[next]) * crowd.toll + u32::from(crowd.disputed[next]) * DISPUTED + if on_course[next] { 0 } else { OFF_COURSE[heading % 2] };
                 if next_reached < self.reached[next] {
+                    if self.reached[next] == UNSEEN {
+                        self.touched.push(next as u32);
+                    }
                     self.reached[next] = next_reached;
                     self.heading[next] = heading as u8;
                     waiting.push((Reverse(next_reached + left(x, y)), next_reached, next as u32));
@@ -132,7 +145,7 @@ pub(in crate::router) fn bent(from: V2, to: V2, straight_first: bool) -> Vec<V2>
     points
 }
 
-fn joined(corners: &[V2], from: V2, to: V2) -> Vec<V2> {
+pub(super) fn joined(corners: &[V2], from: V2, to: V2) -> Vec<V2> {
     let headings: Vec<(i64, i64)> = corners.windows(2).map(|pair| unit(pair[0], pair[1])).collect();
     let count = headings.len();
     if count < 2 {

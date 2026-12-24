@@ -9,8 +9,6 @@ use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 use crate::settings::layer_ids::EDGE_CUTS;
 
-use super::part_dragger::PartDragger;
-use super::ribbon::RibbonPlacer;
 use super::pns_algo_base::AlgoCtx;
 use super::pns_component_dragger::ComponentDragger;
 use super::pns_diff_pair::DpPrimitivePair;
@@ -37,6 +35,18 @@ use super::pns_segment::Segment;
 use super::pns_sizes_settings::SizesSettings;
 use super::pns_topology::Topology;
 
+macro_rules! algo_ctx {
+    ($router:expr) => {
+        AlgoCtx {
+            world: &mut $router.world,
+            settings: &$router.settings,
+            visible_view_area: $router.visible_view_area,
+            failure_reason: &mut $router.failure_reason,
+        }
+    };
+}
+
+mod hand;
 mod router_iface;
 
 pub use router_iface::RouterIface;
@@ -124,17 +134,6 @@ pub struct Router<'r> {
     mode: RouterMode,
     logger: Option<Logger>,
     failure_reason: String,
-}
-
-macro_rules! algo_ctx {
-    ($router:expr) => {
-        AlgoCtx {
-            world: &mut $router.world,
-            settings: &$router.settings,
-            visible_view_area: $router.visible_view_area,
-            failure_reason: &mut $router.failure_reason,
-        }
-    };
 }
 
 impl<'r> Router<'r> {
@@ -295,49 +294,6 @@ impl<'r> Router<'r> {
             self.dragger = None;
             self.state = RouterState::Idle;
             false
-        }
-    }
-
-    pub fn start_ribbon(&mut self, mut ribbon: RibbonPlacer) -> bool {
-        self.failure_reason.clear();
-        if let Some(resolver) = self.iface.get_rule_resolver() {
-            resolver.clear_caches();
-        }
-        ribbon.update_sizes(&self.sizes);
-        if !ribbon.start(&mut algo_ctx!(self)) {
-            return false;
-        }
-        self.placer = Some(Placer::Ribbon(ribbon));
-        self.state = RouterState::RouteTrack;
-        true
-    }
-
-    pub fn finish_ribbon(&mut self) -> bool {
-        match &mut self.placer {
-            Some(Placer::Ribbon(ribbon)) => ribbon.finish(&mut algo_ctx!(self)),
-            _ => false,
-        }
-    }
-
-    pub fn start_dragging_parts(&mut self, p: V2, dragger: PartDragger) -> bool {
-        self.leader_segments.clear();
-        self.failure_reason.clear();
-        if let Some(resolver) = self.iface.get_rule_resolver() {
-            resolver.clear_caches();
-        }
-        let mut dragger = DragAlgo::Part(dragger);
-        let started = dragger.start(&mut algo_ctx!(self), p, &ItemSet::new());
-        if started {
-            self.dragger = Some(dragger);
-            self.state = RouterState::DragComponent;
-        }
-        started
-    }
-
-    pub fn part_dragger_mut(&mut self) -> Option<&mut PartDragger> {
-        match &mut self.dragger {
-            Some(DragAlgo::Part(dragger)) => Some(dragger),
-            _ => None,
         }
     }
 

@@ -83,7 +83,7 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
         }
     }
     if let Some((cursor, _)) = r.cursor.filter(|_| routing) {
-        out.extend(route_hud::card(s, &r.hud, cursor, &r.preview.items));
+        out.extend(route_hud::card(s, &r.hud, r.blocked(), cursor, &r.preview.items));
     }
     out
 }

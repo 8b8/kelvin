@@ -171,6 +171,10 @@ impl Engine {
         self.route.tool.as_ref().map(|tool| tool.preview())
     }
 
+    pub fn route_ghost(&mut self) -> crate::router::pns_kicad_iface::Preview {
+        self.route.tool.as_mut().map(|tool| tool.ghost_preview()).unwrap_or_default()
+    }
+
     pub fn route_meter(&mut self) -> Option<crate::router::router_tool::RouteMeter> {
         self.route.tool.as_mut().and_then(|tool| tool.meter())
     }
