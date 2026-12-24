@@ -317,3 +317,11 @@ A second accessibility pass found 41 instances of keyboard-inaccessible scroll a
 The editor list moved when the filter appeared. With the application script delayed one second, Chrome recorded a layout shift of 0.085 at 390 pixels and 0.035 at 1440. The filter now reserves its space while loading and stays out of the way when scripts are disabled. With a 4.6 second delay the docs fallback also hid working controls after startup. The docs entry point restores the interactive styles when it finishes. The same checks passed after the fix. Four widths gave zero shift in the delayed test, all 154 editor checks passed, and I inspected the phone view of both results for sensor.BRD.
 
 The displayed commands on the Altium page ran together even though Copy preserved the line break. The same style collapsed nine multiline samples in four guides. Long code now preserves whitespace while wrapping to fit narrow screens. Chrome showed one line per sample before the fix. The comparison of displayed text with source passed for all nine examples at 390 and 1440 pixels after it. I inspected the command block at both widths.
+
+### 24 December · Search and image discovery
+
+The closed search dialog repeated 137 links on each of the 30 documentation pages. The guides now share one search index and create the links when a reader opens search. The built HTML fell from 1,362,727 bytes to 988,556 across the 31 pages. All 137 destinations and labels matched the old index. A crawl with scripts and dialogs excluded reached every page within two links of the homepage.
+
+The sitemap lists 18 image references across seven pages. Five guides use a screenshot from the guide in their link preview and structured data. The static homepage links to all six board views. The KiCad guide shows where to find the demo in the Linux package and how to try the Rust autorouter.
+
+Six site tests, 1,553 static references and 72 browser checks passed at 320, 390, 768 and 1440 pixels. After a release, pass changed paths to IndexNow, for example `pnpm indexnow / /kicad/`. It rejects paths missing from the live sitemap. With no arguments it still submits every page.

@@ -88,7 +88,9 @@ export function render(c: any, version: string): string {
         'views',
         tag('h2', c.views.h2),
         tag('p', c.views.sub),
-        list((c.views.tabs ?? []).map((t: any) => `${esc(t.name)}: ${esc(t.caption)}`)),
+        list(c.views.tabs.map((t: { name: string; file: string; caption: string }) =>
+          `${a('/board/' + t.file, t.name)} ${esc(t.caption)}`,
+        )),
         tag('p', c.views.stat),
         '<p><img src="/board/board.webp" width="2880" height="1440" loading="lazy" alt="Layout of the Kelvin development board"></p>',
       ),
