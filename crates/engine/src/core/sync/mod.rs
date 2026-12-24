@@ -269,9 +269,12 @@ fn relinked(board: &Board, updated: &Board) -> Result<(Vec<String>, Vec<Footprin
         let mut footprint = Footprint::clone(new);
         for (pad, was) in footprint.pads.iter_mut().zip(&old.pads) {
             let (name, wanted) = (board.net_name(was.net), updated.net_name(pad.net));
-            pad.net = if name.is_empty() && !wanted.is_empty() {
-                nets.push(wanted.to_string());
-                i32::try_from(nets.len() - 1).map_err(|_| CommandError::Refused("the board has too many nets".to_string()))?
+            pad.net = if name != wanted && !wanted.is_empty() && (name.is_empty() || name.starts_with("unconnected-(")) {
+                let at = nets.iter().position(|net| net == wanted).unwrap_or_else(|| {
+                    nets.push(wanted.to_string());
+                    nets.len() - 1
+                });
+                i32::try_from(at).map_err(|_| CommandError::Refused("the board has too many nets".to_string()))?
             } else {
                 if !name.is_empty() && *named.entry(was.net).or_insert(wanted) != wanted {
                     return Err(CommandError::Refused(format!("linking would split net {name}; the board and the schematic do not agree")));
@@ -287,7 +290,7 @@ fn relinked(board: &Board, updated: &Board) -> Result<(Vec<String>, Vec<Footprin
     for (code, wanted) in named {
         let slot = usize::try_from(code).ok().and_then(|code| nets.get_mut(code));
         if let Some(slot) = slot.filter(|name| name.as_str() != wanted) {
-            renamed += usize::from(!slot.starts_with("unconnected-("));
+            renamed += 1;
             *slot = wanted.to_string();
         }
     }
