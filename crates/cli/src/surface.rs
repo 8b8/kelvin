@@ -529,7 +529,10 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
     }.map(answer_of), args, once).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
     session.keep_copy(false);
-    let mut reply = outcome?;
+    let mut reply = outcome.map_err(|error| match error.contains("the open design has no ") && !error.contains("not_read") {
+        true => format!("{}{error}", unread(session)),
+        false => error,
+    })?;
     if recover.is_some() && !session.has_unsaved() && let Some(engine) = &session.engine {
         session.recovery.keep_current(engine);
     }

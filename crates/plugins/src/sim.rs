@@ -609,6 +609,11 @@ fn on_sheet_nets(text: &str, nets: &[String]) -> String {
         if kind.starts_with(['v', 'V'])
             && let Some((inside, tail)) = after.split_once(')')
         {
+            if !kind.eq_ignore_ascii_case("v") {
+                out.truncate(out.len() - kind.len() - 1);
+                out.push_str(&kind.to_ascii_lowercase());
+                out.push('(');
+            }
             let named: Vec<&str> = inside.split(',').map(str::trim).map(|name| full(name).map_or(name, String::as_str)).collect();
             out.push_str(&named.join(","));
             out.push(')');
@@ -704,13 +709,13 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
             };
             let command = analysis_command(&source, args.command.as_deref())?;
             let mut measured = texts(&args.measure);
-            if let Source::Schematic(loaded) = &source
-                && requested.iter().chain(&measured).chain(analyses.iter().map(|asked| &asked.signal)).any(|text| text.contains('(') && !text.contains("(/"))
-            {
-                let nets = net_names(loaded.borrow());
-                for text in requested.iter_mut().chain(&mut measured).chain(analyses.iter_mut().map(|asked| &mut asked.signal)) {
-                    *text = on_sheet_nets(text, &nets);
-                }
+            let named = |text: &String| text.contains('(') && !text.contains("(/");
+            let nets = match &source {
+                Source::Schematic(loaded) if requested.iter().chain(&measured).chain(analyses.iter().map(|asked| &asked.signal)).any(named) => net_names(loaded.borrow()),
+                _ => Vec::new(),
+            };
+            for text in requested.iter_mut().chain(&mut measured).chain(analyses.iter_mut().map(|asked| &mut asked.signal)) {
+                *text = on_sheet_nets(text, &nets);
             }
             let decibels = gain_by_default(&command, &mut requested);
             let request = RunRequest {

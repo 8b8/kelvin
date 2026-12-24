@@ -155,7 +155,10 @@ pub(crate) fn conflicts(engine: &Engine, permissions: &Permissions, reach: &Reac
     if !reach.dry {
         out.write_text(CALL, &path, &whole)?;
     }
-    Ok(json!({ "file": asked.file, "resolved": count, "next": "your next call reads the file again" }))
+    Ok(json!({ "file": asked.file, "resolved": count, "next": match path.extension().is_some_and(|extension| extension == "kicad_sch") && path.with_extension("kicad_pcb").is_file() {
+        true => "your next call reads the file again; kelvin.wiring(\"board\") there lists where it differs from the board, with {fix: true} the schematic follows the board",
+        false => "your next call reads the file again",
+    } }))
 }
 
 pub fn note(design: &Path) -> Option<String> {

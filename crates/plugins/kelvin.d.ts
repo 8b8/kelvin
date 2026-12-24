@@ -726,7 +726,7 @@ declare namespace kelvin {
    * Example: return kelvin.wiring("pins.csv", {fix: true})
    * Example: return kelvin.wiring({"U1.3": "SDA", "C4.1": "+5V"})
    */
-  function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; symbols_moved_apart?: string[]; fixed?: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; routes?: Record<string, unknown> };
+  function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; symbols_moved_apart?: string[]; fixed?: ({ pin: string; has: string; want: string; on?: "board" | "schematic" } | { ref: string; field: string; has: string; want: string })[]; fields?: { ref: string; field: string; has: string; want: string }[]; routes?: Record<string, unknown> };
 
   /**
    * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. The text of a .kicad_sym library or of a .kicad_mod footprint in a .pretty folder is checked and written as KiCad writes it, and the reply lists its pins or pads. Boards and schematics are refused.
@@ -825,6 +825,7 @@ declare namespace kelvin {
    * Git merge conflicts of a schematic, board or project file. With file, lists each conflict: the part or item it sits in and the text of both sides. With take, "ours" or "theirs" for all or one entry per conflict in the order of the list, writes the resolved file after checking that it reads. An entry {text} puts other text there. The next call reads the file again.
    * Example: return kelvin.conflicts({file: "amp.kicad_sch", take: ["ours", "theirs", {text: '(property "Value" "47k"'}]})
    */
+  function conflicts(file: string, options: { take: any }): any;
   function conflicts(options: string | { file: string; take?: "ours" | "theirs" | ("ours" | "theirs" | { text: string })[] }): { file: string; conflicts?: number | { in: string; ours: string; theirs: string }[]; ours?: string; theirs?: string; resolved?: number; next?: string };
 
   /**

@@ -1439,7 +1439,7 @@
     commands: (filter) => call("commands", { filter: filter ?? "", api: true }),
     help: (name) => call("help", { name }),
     import: (options) => call("import", options ?? {}),
-    conflicts: (options) => call("conflicts", typeof options === "string" ? { file: options } : options ?? {}),
+    conflicts: (options, more) => call("conflicts", typeof options === "string" ? { file: options, ...more } : options ?? {}),
     log,
     build,
     setup: (patch) => settings().setup(patch),
