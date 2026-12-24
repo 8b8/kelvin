@@ -529,7 +529,7 @@ pub fn run(run: &mut DrcRun) -> bool {
     let polygonal_count: usize = polygonal
         .iter()
         .filter(|&&item| !zone_of(pcb, item).is_some_and(|zone| zone.is_rule_area))
-        .map(|&item| item.layer_set(pcb).and(board_copper).seq().len())
+        .map(|&item| item.layer_set(pcb).and(board_copper).count() as usize)
         .sum();
     let mut done = 0;
     for item in polygonal {

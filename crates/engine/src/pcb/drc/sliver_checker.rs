@@ -123,14 +123,14 @@ fn layer_slivers(board: &ExprBoard, layer: PcbLayerId, caches: Option<&RunCaches
 }
 
 pub fn find_slivers(board: &ExprBoard, examined: Lset, caches: Option<&RunCaches>) -> Vec<Arc<Vec<V2>>> {
-    let layers = Lset::all_cu_mask(board.board.copper_layer_count).seq();
-    let wanted: Vec<PcbLayerId> = layers.iter().copied().filter(|&layer| examined.contains(layer)).collect();
+    let layers = Lset::all_cu_mask(board.board.copper_layer_count);
+    let wanted: Vec<PcbLayerId> = layers.and(examined).seq().collect();
     let mut found = wanted
         .chunks(SLIVER_LAYERS_AT_ONCE)
         .flat_map(|chunk| chunk.par_iter().map(|&layer| layer_slivers(board, layer, caches)).collect::<Vec<_>>())
         .collect::<Vec<_>>()
         .into_iter();
-    layers.iter().map(|&layer| if examined.contains(layer) { found.next().expect("each examined layer has its result") } else { Arc::default() }).collect()
+    layers.seq().map(|layer| if examined.contains(layer) { found.next().expect("each examined layer has its result") } else { Arc::default() }).collect()
 }
 
 pub fn run(run: &mut DrcRun) -> bool {
@@ -138,23 +138,23 @@ pub fn run(run: &mut DrcRun) -> bool {
         return true;
     }
     let pcb = run.board.board;
-    let layers = Lset::all_cu_mask(pcb.copper_layer_count).seq();
+    let layers = Lset::all_cu_mask(pcb.copper_layer_count);
     let on_layer = |layer: PcbLayerId| pcb.zones.iter().filter(|zone| !zone.is_rule_area && zone.layers.contains(layer)).count();
-    let zone_layer_count: usize = layers.iter().map(|&layer| on_layer(layer)).sum();
+    let zone_layer_count: usize = layers.seq().map(on_layer).sum();
     if run.cancelled {
         return false;
     }
     let caches = run.caches;
     let found = caches.copper_slivers(run.board);
     let mut done = 1;
-    for &layer in &layers {
+    for layer in layers.seq() {
         done += on_layer(layer);
         run.report_progress(zone_layer_count, done);
     }
     if run.cancelled {
         return false;
     }
-    for (&layer, found) in layers.iter().zip(found) {
+    for (layer, found) in layers.seq().zip(found) {
         if run.is_error_limit_exceeded(DrcCode::CopperSliver) {
             continue;
         }

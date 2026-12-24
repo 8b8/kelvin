@@ -162,7 +162,7 @@ pub(super) fn reevaluate_flashing(board: &mut Board, board_cu: Lset, memo: Optio
         .iter()
         .map(|zone| &**zone)
         .filter(|zone| !zone.is_rule_area)
-        .flat_map(|zone| zone.layers.seq().into_iter().map(move |layer| (zone, layer)))
+        .flat_map(|zone| zone.layers.seq().map(move |layer| (zone, layer)))
         .filter(|(zone, layer)| wanted.contains(&(zone.net, *layer)))
         .collect();
     drop(querying);
@@ -289,7 +289,7 @@ pub(super) fn remove_islands_outside_board(board: &Board, zones: &[u32], state: 
     let board_cu = Lset::all_cu_mask(board.copper_layer_count);
     let mut keys: Vec<(FillKey, f64)> = Vec::new();
     for &z in zones {
-        let zone = &board.zones[z as usize];
+        let zone = board.zone(z);
         let min_area = zone.min_thickness as f64 * zone.min_thickness as f64 * 3.0;
         for layer in zone.layers.and(board_cu).seq() {
             if state.fills.contains_key(&(z as usize, layer)) {

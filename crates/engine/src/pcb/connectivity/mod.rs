@@ -613,7 +613,7 @@ impl ConnectivityData {
             }
             if let Some(zone_layer) = &connected.zone {
                 let ItemRef::Zone(zi) = connected_item else { unreachable!() };
-                let zone = &board.zones[zi as usize];
+                let zone = board.zone(zi);
                 let island = zone_layer.subpoly_index;
                 match board.item(item) {
                     Item::Pad(pad) => {
@@ -698,7 +698,7 @@ impl ConnectivityData {
                         continue;
                     }
                     let (hit_start, hit_end) = if let ItemRef::Zone(zi) = parent {
-                        let fill = board.zones[zi as usize].fill_poly_set(layer);
+                        let fill = board.zone(zi).fill_poly_set(layer);
                         let shape = ShapeRef::PolySet(&fill);
                         (shape.collide_point(t.start, accuracy, None, None), shape.collide_point(t.end, accuracy, None, None))
                     } else {

@@ -241,5 +241,5 @@ fn unroute_segment(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
 fn unroute_segment_remainder(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     let scope = Scope::new(engine, args, None)?;
     let (_, kept) = segment_outcome(&scope, args.ids("ids"))?;
-    Ok(json!({ "ids": kept.iter().map(ToString::to_string).collect::<Vec<_>>() }))
+    Ok(json!({ "ids": kept }))
 }

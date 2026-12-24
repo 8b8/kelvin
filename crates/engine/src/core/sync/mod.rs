@@ -302,7 +302,7 @@ fn stage_board(commit: &mut Commit, updated: Board) -> Result<(), CommandError> 
 
 fn update_from_schematic(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if args.bool("apply_design_block_layouts") {
-        return Err(CommandError::argument("apply_design_block_layouts", "applying design block layouts is not ported".to_string()));
+        return Err(CommandError::bad_argument("apply_design_block_layouts", "applying design block layouts is not ported"));
     }
     commit.design().loaded_board()?;
     let netlist = schematic_netlist(commit.design(), commit.project())?;
@@ -340,7 +340,7 @@ fn import_netlist(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     commit.design().loaded_board()?;
     let file = std::path::Path::new(args.text("netlist"));
     if !file.is_file() {
-        return Err(CommandError::argument("netlist", "The netlist file does not exist.".to_string()));
+        return Err(CommandError::bad_argument("netlist", "The netlist file does not exist."));
     }
     let netlist = crate::pcb::netlist_reader::netlist_reader::read_netlist_file(file).map_err(|error| CommandError::Refused(error.to_string()))?;
     let by_timestamp = args.text("match") != "reference";

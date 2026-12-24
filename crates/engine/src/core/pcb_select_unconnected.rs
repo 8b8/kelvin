@@ -63,7 +63,7 @@ fn footprint_of(item: ItemRef) -> Option<u32> {
 }
 
 fn listed(board: &Board, footprints: &[u32]) -> Json {
-    json!({ "items": footprints.iter().map(|&at| board.footprints[at as usize].uuid.to_string()).collect::<Vec<_>>() })
+    json!({ "items": footprints.iter().map(|&at| board.footprint(at).uuid).collect::<Vec<_>>() })
 }
 
 fn select_unconnected(engine: &Engine, args: &Args) -> Result<Json, CommandError> {

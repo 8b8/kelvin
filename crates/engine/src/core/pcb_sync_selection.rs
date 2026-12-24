@@ -4,7 +4,6 @@ use crate::core::ReadScope;
 use serde_json::{Value as Json, json};
 
 use crate::font::strings::{EscapeContext, escape_string, unescape_string};
-use crate::kiid::Kiid;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::footprint::Footprint;
 
@@ -81,6 +80,5 @@ fn sync_selection(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     if args.opt_bool("with_nets") == Some(true) {
         select_pad_connections(&scope, &mut selection, pads)?;
     }
-    let ids: Vec<String> = selection.ids.iter().map(Kiid::to_string).collect();
-    Ok(json!({ "ids": ids }))
+    Ok(json!({ "ids": selection.ids }))
 }

@@ -291,12 +291,12 @@ fn answer(cached: &mut Cached, source: &Board, moving: Vec<usize>, items: &[Kiid
                         (0..courtyard.outline_count()).map(|outline| courtyard.coutline(outline).cpoints().to_vec()).collect::<Vec<_>>()
                     })
                     .collect();
-                conflicts.push(Conflict { item: cached.board.footprints[index as usize].uuid, kind: "footprint", outlines });
+                conflicts.push(Conflict { item: cached.board.footprint(index).uuid, kind: "footprint", outlines });
             }
             ItemId::Zone(index) => {
                 let outline = expr.zone_outline(item);
                 let outlines = if outline.outline_count() > 0 { vec![outline.coutline(0).cpoints().to_vec()] } else { Vec::new() };
-                conflicts.push(Conflict { item: cached.board.zones[index as usize].uuid, kind: "zone", outlines });
+                conflicts.push(Conflict { item: cached.board.zone(index).uuid, kind: "zone", outlines });
             }
             _ => {}
         }

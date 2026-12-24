@@ -215,7 +215,7 @@ impl Zone {
 
 pub fn ptr_cmp_zones(a: &&Zone, b: &&Zone) -> bool {
     if a.layers != b.layers {
-        return a.layers.seq() < b.layers.seq();
+        return a.layers.seq().lt(b.layers.seq());
     }
     a.uuid < b.uuid
 }
@@ -225,7 +225,7 @@ pub fn cmp_footprint_zones(a: &&Zone, b: &&Zone) -> bool {
         return a.priority < b.priority;
     }
     if a.layers != b.layers {
-        return a.layers.seq() < b.layers.seq();
+        return a.layers.seq().lt(b.layers.seq());
     }
     if a.total_vertices() != b.total_vertices() {
         return a.total_vertices() < b.total_vertices();

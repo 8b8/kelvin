@@ -148,7 +148,7 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
             let target = pcb_place_near::target(design.pcb(), near)?;
             (V2::ZERO, Some((target.on_back(design.pcb()), target)))
         }
-        _ => return Err(CommandError::argument("at", "give one of `at` and `near`".to_string())),
+        _ => return Err(CommandError::bad_argument("at", "give one of `at` and `near`")),
     };
     let footprint = load_footprint(design, &LibId::parse(args.text("footprint")))?;
     if let Some(message) = unplaceable(&footprint.unread(), args.text("footprint")) {

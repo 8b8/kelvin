@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_cache_generator.cpp, with BOARD::GetMaxClearanceValue and
 // BOARD_DESIGN_SETTINGS::GetBiggestClearanceValue.
 
+use crate::pcb::board::indices;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
@@ -272,7 +273,7 @@ pub fn max_clearance_value(engine: &DrcEngine, board: &ExprBoard) -> i32 {
         worst = worst.max(zone_clearance(zone));
     }
     for (f, fp) in pcb.footprints.iter().enumerate() {
-        for pad in 0..fp.pads.len() as u32 {
+        for pad in indices(&fp.pads) {
             if let Some((value, _)) = clearance_overrides(pcb, ItemId::Pad { footprint: f as u32, pad }) {
                 worst = worst.max(value);
             }
@@ -343,12 +344,12 @@ impl DrcCaches {
         let mut copper_zones = Vec::new();
         let mut copper_zone_boxes = Vec::new();
         let mut zone_bboxes = HashMap::new();
-        let board_zones = (0..pcb.zones.len() as u32).map(ItemId::Zone);
+        let board_zones = indices(&pcb.zones).map(ItemId::Zone);
         let footprint_zones = pcb
             .footprints
             .iter()
             .enumerate()
-            .flat_map(|(f, fp)| (0..fp.zones.len() as u32).map(move |zone| ItemId::FpZone { footprint: f as u32, zone }));
+            .flat_map(|(f, fp)| indices(&fp.zones).map(move |zone| ItemId::FpZone { footprint: f as u32, zone }));
         for item in board_zones.chain(footprint_zones) {
             if matches!(item, ItemId::Zone(index) if board.zone_hidden(index as usize)) {
                 continue;
@@ -388,7 +389,7 @@ impl DrcCaches {
             worst = worst.max(engine.worst_clearance_between_items(DrcConstraintType::Clearance));
             worst = worst.max(engine.worst_clearance_between_items(DrcConstraintType::HoleClearance));
             for (f, fp) in pcb.footprints.iter().enumerate() {
-                for pad in 0..fp.pads.len() as u32 {
+                for pad in indices(&fp.pads) {
                     if let Some((value, _)) = clearance_overrides(pcb, ItemId::Pad { footprint: f as u32, pad }) {
                         worst = worst.max(value);
                     }

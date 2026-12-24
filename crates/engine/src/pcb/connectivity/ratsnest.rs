@@ -245,7 +245,7 @@ impl RnNet {
                 let connected = &list.items[c];
                 if connected.kicad_type == PCB_ZONE_T {
                     let ItemRef::Zone(z) = connected.parent else { unreachable!() };
-                    board.zones[z as usize].hit_test_filled_area(connected.board_layer(), anchor.pos, 0)
+                    board.zone(z).hit_test_filled_area(connected.board_layer(), anchor.pos, 0)
                 } else {
                     board.item_hit_test(connected.parent, anchor.pos, 0)
                 }
@@ -290,15 +290,11 @@ impl RnNet {
         let connected_a = list.items[item_a].connected_items();
         let connected_b = list.items[item_b].connected_items();
         let center = |c: ItemId| list.items[c].zone.as_ref().map(|z| z.outline().bbox(0).centre());
-        let centers_a: Vec<Option<V2>> = connected_a.iter().map(|&c| center(c)).collect();
-        let centers_b: Vec<Option<V2>> = connected_b.iter().map(|&c| center(c)).collect();
+        let centers = |connected: &[ItemId]| connected.iter().map(|&c| center(c)).enumerate().filter_map(|(i, c)| Some((i, V2L::from(c?)))).collect::<Vec<_>>();
+        let centers_b = centers(connected_b);
         let mut pairs: Vec<(i64, usize, usize)> = Vec::new();
-        for (ia, ca) in centers_a.iter().enumerate() {
-            for (ib, cb) in centers_b.iter().enumerate() {
-                if let (Some(pa), Some(pb)) = (ca, cb) {
-                    pairs.push(((V2L::from(*pb) - V2L::from(*pa)).squared_euclidean_norm(), ia, ib));
-                }
-            }
+        for (ia, pa) in centers(connected_a) {
+            pairs.extend(centers_b.iter().map(|&(ib, pb)| ((pb - pa).squared_euclidean_norm(), ia, ib)));
         }
         #[cfg(test)]
         let start = std::time::Instant::now();

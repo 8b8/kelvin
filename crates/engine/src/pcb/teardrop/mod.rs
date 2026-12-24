@@ -9,6 +9,7 @@ mod utils;
 
 pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, DirtyCopper, TeardropEdit, ZoneAnchors};
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::geom::box2::Box2I;
@@ -118,14 +119,14 @@ fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>, t
         caches: Some(caches),
     };
     manager.build_track_caches(board);
-    for index in 0..board.tracks.len() as u32 {
-        let BoardTrack::Track(track) = &board.tracks[index as usize] else { continue };
+    for index in indices(&board.tracks) {
+        let BoardTrack::Track(track) = board.track(index) else { continue };
         let track = track.clone();
         let force_update = dirty.is_none_or(|dirty| dirty.tracks.contains(&track.uuid));
         let (pads, vias) = connectivity.connected_pads_and_vias(ItemRef::Track(index));
         for pad in pads {
             let ItemRef::Pad { footprint, pad } = pad else { unreachable!("a connected pad is a pad") };
-            let uuid = board.footprints[footprint as usize].pads[pad as usize].uuid;
+            let uuid = board.pad(footprint, pad).uuid;
             if !force_update && !dirty.is_some_and(|dirty| dirty.pads_and_vias.contains(&uuid)) {
                 continue;
             }
@@ -133,7 +134,7 @@ fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>, t
         }
         for via in vias {
             let ItemRef::Track(via) = via else { unreachable!("a connected via is a track item") };
-            let BoardTrack::Via(via_item) = &board.tracks[via as usize] else { unreachable!("a connected via is a via") };
+            let BoardTrack::Via(via_item) = board.track(via) else { unreachable!("a connected via is a via") };
             if !force_update && !dirty.is_some_and(|dirty| dirty.pads_and_vias.contains(&via_item.uuid)) {
                 continue;
             }
@@ -279,7 +280,7 @@ impl<'r> TeardropManager<'r> {
     fn teardrops_on_pad(&mut self, board: &mut Board, index: u32, track: &Track, footprint: u32, pad: u32) {
         let other = ItemId::Pad { footprint, pad };
         let (params, position, crossing) = {
-            let p = &board.footprints[footprint as usize].pads[pad as usize];
+            let p = board.pad(footprint, pad);
             let params = p.teardrop;
             let pad_size = p.size(track.layer);
             let annular_width = pad_size.x.min(pad_size.y);
@@ -308,7 +309,7 @@ impl<'r> TeardropManager<'r> {
     fn teardrops_on_via(&mut self, board: &mut Board, index: u32, track: &Track, via: u32) {
         let other = ItemId::Track(via);
         let (params, position, crossing) = {
-            let BoardTrack::Via(v) = &board.tracks[via as usize] else { unreachable!("a connected via is a via") };
+            let BoardTrack::Via(v) = board.track(via) else { unreachable!("a connected via is a via") };
             let params = v.teardrop;
             let annular_width = v.width(track.layer);
             if !params.enabled || !self.width_allows_teardrop(&params, track.width, annular_width) {
@@ -375,7 +376,7 @@ impl<'r> TeardropManager<'r> {
     }
 
     fn create_and_add_teardrop_with_mask(&mut self, board: &mut Board, variant: TeardropType, points: &[V2], source: u32, uuid: Kiid) {
-        let BoardTrack::Track(source_track) = &board.tracks[source as usize] else { unreachable!("a teardrop source is a track") };
+        let BoardTrack::Track(source_track) = board.track(source) else { unreachable!("a teardrop source is a track") };
         let source_track = source_track.clone();
         let with_mask = source_track.has_solder_mask && source_track.layer.is_external_copper();
         board.zones.push(create_teardrop(variant, points, &source_track, uuid).into());
@@ -431,9 +432,9 @@ impl<'r> TeardropManager<'r> {
 
     fn set_teardrop_priorities(&self, board: &mut Board) {
         let mut created: Vec<(u32, f64)> =
-            self.created_td_list.iter().map(|&z| (z, zone_outline_poly_set(&board.zones[z as usize]).area().abs())).collect();
+            self.created_td_list.iter().map(|&z| (z, zone_outline_poly_set(board.zone(z)).area().abs())).collect();
         stl_sort::sort_by(&mut created, |a, b| {
-            let (za, zb) = (&board.zones[a.0 as usize], &board.zones[b.0 as usize]);
+            let (za, zb) = (board.zone(a.0), board.zone(b.0));
             if za.first_layer() == zb.first_layer() {
                 if a.1 != b.1 {
                     return a.1 > b.1;
@@ -452,7 +453,7 @@ impl<'r> TeardropManager<'r> {
         let mut curr_layer = -1;
         let mut priority_base = MAGIC_TEARDROP_ZONE_ID;
         for (z, _) in created {
-            let layer = board.zones[z as usize].first_layer().0;
+            let layer = board.zone(z).first_layer().0;
             if layer != curr_layer {
                 curr_layer = layer;
                 priority_base = MAGIC_TEARDROP_ZONE_ID;
@@ -521,11 +522,11 @@ impl<'r> TeardropManager<'r> {
     fn pad_or_via_at(&self, board: &Board, index: u32, position: V2) -> bool {
         let (pads, vias) = self.connectivity.connected_pads_and_vias(ItemRef::Track(index));
         let on_pad = pads.iter().any(|&pad| match pad {
-            ItemRef::Pad { footprint, pad } => board.footprints[footprint as usize].pads[pad as usize].hit_test(position, 0, self.max_error),
+            ItemRef::Pad { footprint, pad } => board.pad(footprint, pad).hit_test(position, 0, self.max_error),
             _ => false,
         });
         let on_via = vias.iter().any(|&via| match via {
-            ItemRef::Track(via) => matches!(&board.tracks[via as usize], BoardTrack::Via(v) if v.hit_test(position, 0)),
+            ItemRef::Track(via) => matches!(board.track(via), BoardTrack::Via(v) if v.hit_test(position, 0)),
             _ => false,
         });
         on_pad || on_via
@@ -533,7 +534,7 @@ impl<'r> TeardropManager<'r> {
 }
 
 fn track_at(board: &Board, index: u32) -> &Track {
-    match &board.tracks[index as usize] {
+    match board.track(index) {
         BoardTrack::Track(track) => track,
         BoardTrack::Via(_) => unreachable!("a teardrop track is a segment or an arc"),
     }

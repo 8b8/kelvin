@@ -315,9 +315,9 @@ impl MovePreview {
             super::pcb_draw::checked_point("after", [i64::from(pivot.pos.x) + i64::from(delta.x), i64::from(pivot.pos.y) + i64::from(delta.y)]).ok()
         };
         let Some(proposed) = map(self.after) else {
-            return json!({ "id": candidate.uuid.to_string(), "skip": "outside board coordinate range" });
+            return json!({ "id": candidate.uuid, "skip": "outside board coordinate range" });
         };
-        let mut row = json!({ "id": candidate.uuid.to_string(), "anchor": pivot.uuid.to_string(),
+        let mut row = json!({ "id": candidate.uuid, "anchor": pivot.uuid,
             "old": [candidate.pos.x, candidate.pos.y], "proposed": [proposed.x, proposed.y] });
         let ambiguous = |at: usize| {
             let fp = &board.footprints[at];

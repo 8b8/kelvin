@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_copper_clearance.cpp.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -621,15 +622,15 @@ impl Clearance<'_, '_> {
             return;
         }
         let pcb = self.board.board;
-        for index in 0..pcb.drawings.len() as u32 {
+        for index in indices(&pcb.drawings) {
             self.test_graphic(ItemId::Drawing(index));
         }
         for (f, fp) in pcb.footprints.iter().enumerate() {
             let footprint = f as u32;
-            for drawing in 0..fp.drawings.len() as u32 {
+            for drawing in indices(&fp.drawings) {
                 self.test_graphic(ItemId::FpDrawing { footprint, drawing });
             }
-            for field in 0..fp.fields.len() as u32 {
+            for field in indices(&fp.fields) {
                 self.test_graphic_against_zone(ItemId::Field { footprint, field });
             }
         }
@@ -823,7 +824,7 @@ impl ZoneSegments {
 
 fn free_pad_boxes(board: &ExprBoard) -> Vec<Box2I> {
     let pcb = board.board;
-    let pads = pcb.footprints.iter().enumerate().flat_map(|(f, footprint)| (0..footprint.pads.len() as u32).map(move |pad| ItemId::Pad { footprint: f as u32, pad }));
+    let pads = pcb.footprints.iter().enumerate().flat_map(|(f, footprint)| indices(&footprint.pads).map(move |pad| ItemId::Pad { footprint: f as u32, pad }));
     pads.filter(|&pad| matches!(pad.view(pcb), ItemRef::Pad(data) if data.is_free_pad(&pad.net_name(pcb)))).map(|pad| board.bounding_box(pad)).collect()
 }
 
@@ -839,7 +840,7 @@ fn test_track_clearances(run: &mut DrcRun, epsilon: i32) {
     let max_clearance = caches.max_clearance;
     let free_pads_usage: Mutex<HashMap<ItemId, i32>> = Mutex::default();
     let claimable = if run.engine.examines_all_places() { Vec::new() } else { free_pad_boxes(board) };
-    let tracks: Vec<u32> = (0..pcb.tracks.len() as u32).collect();
+    let tracks: Vec<u32> = indices(&pcb.tracks).collect();
     run.for_each_unit(&tracks, |run, &index| {
         if !run.report_progress(index as usize, pcb.tracks.len()) {
             return;

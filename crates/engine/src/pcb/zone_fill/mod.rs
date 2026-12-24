@@ -16,6 +16,7 @@ pub(crate) mod spokes;
 mod tests;
 mod zone_geom;
 
+use crate::pcb::board::indices;
 use board_index::BoardIndex;
 
 use std::borrow::Cow;
@@ -98,12 +99,12 @@ pub fn fill_all_zones(board: &mut Board, rules: &FillRules) -> FillReport {
             Err(error) => return FillReport::refusing(&error),
         }
     };
-    let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
+    let zones: Vec<u32> = indices(&board.zones).collect();
     fill_with_connectivity(board, rules, &zones, connectivity)
 }
 
 fn fill_every_zone(board: &mut Board, rules: &FillRules) -> FillReport {
-    let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
+    let zones: Vec<u32> = indices(&board.zones).collect();
     fill(board, rules, &zones)
 }
 
@@ -578,8 +579,8 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
     let mut islands_map: BTreeMap<u32, BTreeMap<PcbLayerId, IsolatedIslands>> = BTreeMap::new();
     let mut state = FillState { prototype_zone_fill: rules.prototype_zone_fill, ..FillState::default() };
     let mut as_before = Vec::new();
-    let (kept, zones): (Vec<u32>, Vec<u32>) = zones.iter().partition(|&&z| unread_reason(board, &board.zones[z as usize]).is_some());
-    refused.extend(kept.iter().map(|&z| &board.zones[z as usize]).filter(|zone| !zone.is_rule_area).map(|zone| zone.uuid));
+    let (kept, zones): (Vec<u32>, Vec<u32>) = zones.iter().partition(|&&z| unread_reason(board, board.zone(z)).is_some());
+    refused.extend(kept.iter().map(|&z| board.zone(z)).filter(|zone| !zone.is_rule_area).map(|zone| zone.uuid));
     let zones = zones.as_slice();
     for &z in zones {
         let zone = &mut board.zones[z as usize];

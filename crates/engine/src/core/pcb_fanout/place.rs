@@ -137,7 +137,7 @@ impl<'a> Placer<'a> {
             }
             let ItemRef::Pad { footprint, .. } = item else { unreachable!("only pads are fanned out") };
             let pad = super::is_pad(&self.board, item).expect("an open item is a pad").clone();
-            let outward = pad.pos - self.board.footprints[footprint as usize].pos;
+            let outward = pad.pos - self.board.footprint(footprint).pos;
             let layers = stub_layers(&self.board, &pad);
             (pad, outward, layers)
         };

@@ -348,11 +348,11 @@ fn reannotate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     commit.design().loaded_board()?;
     let scope = args.opt_text("scope").filter(|scope| !scope.is_empty()).unwrap_or("all").to_owned();
     if !["all", "front", "back", "selection"].contains(&scope.as_str()) {
-        return Err(CommandError::argument("scope", "expected all, front, back or selection".to_string()));
+        return Err(CommandError::bad_argument("scope", "expected all, front, back or selection"));
     }
     let location = args.opt_text("location").filter(|location| !location.is_empty()).unwrap_or("footprint");
     if !["footprint", "reference"].contains(&location) {
-        return Err(CommandError::argument("location", "expected footprint or reference".to_string()));
+        return Err(CommandError::bad_argument("location", "expected footprint or reference"));
     }
     let side = |start: &str, prefix: &str, remove: &str| Side { start: args.opt_int(start).unwrap_or(1).max(0), prefix: args.opt_text(prefix).unwrap_or("").to_owned(), remove_prefix: args.bool(remove) };
     let options = Options {

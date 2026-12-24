@@ -22,7 +22,7 @@ pub type NetTieCache = HashMap<ItemId, BTreeSet<i32>>;
 pub fn pad_of(board: &Board, item: ItemId) -> Option<(&Footprint, &Pad)> {
     match item {
         ItemId::Pad { footprint, pad } => {
-            let fp = &board.footprints[footprint as usize];
+            let fp = board.footprint(footprint);
             Some((fp, &fp.pads[pad as usize]))
         }
         _ => None,
@@ -176,7 +176,7 @@ pub fn map_pad_numbers_to_net_tie_groups(fp: &Footprint) -> BTreeMap<String, i32
 }
 
 pub fn build_net_tie_cache(board: &ExprBoard, index: u32) -> NetTieCache {
-    let fp = &board.board.footprints[index as usize];
+    let fp = board.board.footprint(index);
     let mut cache = NetTieCache::new();
     let map = map_pad_numbers_to_net_tie_groups(fp);
     let mut layer_shapes: BTreeMap<PcbLayerId, Vec<ItemId>> = BTreeMap::new();

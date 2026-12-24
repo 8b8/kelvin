@@ -38,7 +38,7 @@ pub(super) fn layer_names(board: &Board, layers: Lset) -> String {
     if copper >= 2 && copper == Lset::all_cu_mask(board.copper_layer_count).count() {
         return "all copper layers".into();
     }
-    layers.seq().iter().map(|&layer| layer_name(board, layer)).collect::<Vec<_>>().join(", ")
+    layers.seq().map(|layer| layer_name(board, layer)).collect::<Vec<_>>().join(", ")
 }
 
 pub(super) struct Nets<'a> {
@@ -444,8 +444,8 @@ fn zone_properties(boards: &Boards, was: &Zone, old: &Zone, new: &Zone) -> Vec<P
 }
 
 fn fill_property(old: &Zone, new: &Zone) -> Property {
-    let layers: Vec<PcbLayerId> = new.layers.seq();
-    let total = |zone: &Zone| layers.iter().map(|&layer| fill_square_mm(zone, layer)).sum::<f64>();
+    let layers = new.layers;
+    let total = |zone: &Zone| layers.seq().map(|layer| fill_square_mm(zone, layer)).sum::<f64>();
     let (before, after) = (total(old), total(new));
     match (new.is_filled, old.is_filled) {
         (false, true) => Property::new("fill removed", "", ""),
@@ -463,10 +463,10 @@ fn fill_property(old: &Zone, new: &Zone) -> Property {
     }
 }
 
-type TeardropShape = (String, Vec<PcbLayerId>, Vec<Vec<V2>>);
+type TeardropShape = (String, Lset, Vec<Vec<V2>>);
 
 fn teardrop_shape(net: &str, zone: &Zone) -> TeardropShape {
-    (net.to_string(), zone.layers.seq(), zone.outline.iter().map(|chain| chain.points.clone()).collect())
+    (net.to_string(), zone.layers, zone.outline.iter().map(|chain| chain.points.clone()).collect())
 }
 
 fn teardrop_record(status: Status) -> Change {
@@ -508,7 +508,7 @@ fn zone_changes(boards: &Boards) -> Vec<Change> {
         old.uuid = uuid;
         old
     };
-    let key = |net: &str, zone: &Zone| (net.to_string(), zone.layers.seq(), zone.outline.first().and_then(|chain| chain.points.first().copied()));
+    let key = |net: &str, zone: &Zone| (net.to_string(), zone.layers, zone.outline.first().and_then(|chain| chain.points.first().copied()));
     let pairs = paired(
         boards.before.zones.iter().map(|zone| &**zone).filter(plain).collect(),
         boards.after.zones.iter().map(|zone| &**zone).filter(plain).collect(),

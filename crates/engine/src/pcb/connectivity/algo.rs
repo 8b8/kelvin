@@ -114,7 +114,7 @@ fn zone_layer_jobs(board: &Board) -> Vec<(usize, PcbLayerId)> {
     for (zi, zone) in board.zones.iter().enumerate() {
         if zone.layers.and(Lset::all_cu()).any() {
             let layers = board.enabled_layers.and(zone.layers).and(Lset::all_cu());
-            jobs.extend(layers.seq().into_iter().map(|layer| (zi, layer)));
+            jobs.extend(layers.seq().map(|layer| (zi, layer)));
         }
     }
     jobs
@@ -372,7 +372,7 @@ impl ConnectivityAlgo {
             .collect();
         let jobs: Vec<(usize, PcbLayerId)> = zones
             .iter()
-            .flat_map(|&z| board.enabled_layers.and(board.zones[z as usize].layers).seq().into_iter().map(move |layer| (z as usize, layer)))
+            .flat_map(|&z| board.enabled_layers.and(board.zone(z).layers).seq().map(move |layer| (z as usize, layer)))
             .collect();
         let zone_layers = zone_layers_in_parallel(board, &jobs);
         let mut zone_layers = jobs.iter().map(|&(z, _)| z as u32).zip(zone_layers).peekable();
@@ -845,7 +845,7 @@ impl ConnectivityAlgo {
                 continue;
             }
             let ItemRef::Pad { footprint, .. } = item.parent else { continue };
-            let fp = &board.footprints[footprint as usize];
+            let fp = board.footprint(footprint);
             if !fp.duplicate_pad_numbers_are_jumpers && fp.jumper_pad_groups.is_empty() {
                 continue;
             }
@@ -880,7 +880,7 @@ impl ConnectivityAlgo {
         let mut wanted: HashMap<(u32, PcbLayerId), (&mut IsolatedIslands, bool)> = HashMap::new();
         for (&zone, zone_islands) in map.iter_mut() {
             for (&layer, layer_islands) in zone_islands.iter_mut() {
-                if board.zones[zone as usize].fills.get(&layer).is_none_or(|f| f.outlines.is_empty()) {
+                if board.zone(zone).fills.get(&layer).is_none_or(|f| f.outlines.is_empty()) {
                     continue;
                 }
                 wanted.insert((zone, layer), (layer_islands, true));

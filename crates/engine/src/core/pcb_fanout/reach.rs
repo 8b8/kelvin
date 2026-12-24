@@ -18,7 +18,7 @@ pub(super) fn copper(board: &Board, pad: &Pad) -> Lset {
 
 pub(super) fn stub_layers(board: &Board, pad: &Pad) -> Vec<PcbLayerId> {
     let layers = copper(board, pad);
-    if layers.count() > 1 { [F_CU, B_CU].into_iter().filter(|&layer| layers.contains(layer)).collect() } else { layers.seq() }
+    if layers.count() > 1 { [F_CU, B_CU].into_iter().filter(|&layer| layers.contains(layer)).collect() } else { layers.seq().collect() }
 }
 
 pub(super) fn plane_sized(outline: &LineChain) -> bool {
@@ -80,7 +80,7 @@ impl<'a> Reach<'a> {
             for &next in items[id].connected_items() {
                 let other = &items[next];
                 let (Some(island), ItemRef::Zone(index)) = (&other.zone, other.parent) else { continue };
-                let zone = &self.board.zones[index as usize];
+                let zone = self.board.zone(index);
                 let layer = other.board_layer();
                 let outline = zone.fills.get(&layer).and_then(|fill| fill.outlines.get(island.subpoly_index as usize));
                 if other.valid() && zone.net == net && !zone.is_teardrop_area() && outline.is_some_and(plane_sized) {

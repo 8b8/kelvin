@@ -31,7 +31,7 @@ pub(super) fn connected_tracks(commit: &Commit, selection: &[Kiid]) -> Vec<Kiid>
         let connected = data.map(|data| data.connected_items_clean(board, ItemRef::Track(index as u32), false, true)).unwrap_or_default();
         for item in connected {
             if let ItemRef::Track(other) = item {
-                let other = board.tracks[other as usize].uuid();
+                let other = board.track(other).uuid();
                 if !found.contains(&other) {
                     found.push(other);
                 }
@@ -46,7 +46,7 @@ fn net_name(board: &Board, code: i32) -> &str {
 }
 
 fn collide(expr: &ExprBoard, board: &Board, a: ItemId, b: ItemId) -> bool {
-    a.layer_set(board).and(b.layer_set(board)).seq().into_iter().any(|layer| {
+    a.layer_set(board).and(b.layer_set(board)).seq().any(|layer| {
         let (shape_a, shape_b) = (expr.effective_shape(a, layer), expr.effective_shape(b, layer));
         shape_a.as_ref().collide(&shape_b.as_ref(), 0, None, None)
     })

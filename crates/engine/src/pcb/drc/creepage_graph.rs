@@ -3,6 +3,7 @@
 // drc_creepage_utils.h. ADVANCED_CFG::m_EnableCreepageSlot is off, so the minimum groove width is always 0 and the
 // groove code paths are left out.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeSet, HashMap};
 use std::f64::consts::PI;
 
@@ -498,7 +499,7 @@ impl<'g> CreepageGraph<'g> {
                 self.add_shape(&board.effective_shape(item, layer), virtual_node, Owner::Item(item));
             }
         }
-        for index in 0..pcb.tracks.len() as u32 {
+        for index in indices(&pcb.tracks) {
             let item = ItemId::Track(index);
             if item.net(pcb) != Some(net_code) || !item.layer_set(pcb).contains(layer) {
                 continue;
@@ -512,7 +513,7 @@ impl<'g> CreepageGraph<'g> {
             }
             self.add_shape(&board.effective_shape(item, layer), virtual_node, Owner::Item(item));
         }
-        for index in 0..pcb.drawings.len() as u32 {
+        for index in indices(&pcb.drawings) {
             let item = ItemId::Drawing(index);
             if !is_connected(pcb, item) {
                 continue;
@@ -550,7 +551,7 @@ impl<'g> CreepageGraph<'g> {
         let pcb = board.board;
         let mut tracks = Vec::new();
         if layer != EDGE_CUTS {
-            for index in 0..pcb.tracks.len() as u32 {
+            for index in indices(&pcb.tracks) {
                 let item = ItemId::Track(index);
                 if item.kicad_type(pcb) == PCB_TRACE_T && item.layer_set(pcb).contains(layer) {
                     if let Shape::Segment(segment) = board.effective_shape(item, UNDEFINED_LAYER) {

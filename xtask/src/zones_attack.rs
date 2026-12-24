@@ -207,7 +207,7 @@ fn compare_triangulation(board: &Board, path: &std::path::Path) -> Vec<String> {
 }
 
 fn copper_layers(board: &Board) -> Vec<PcbLayerId> {
-    board.enabled_layers.and(Lset::all_cu()).seq()
+    board.enabled_layers.and(Lset::all_cu()).seq().collect()
 }
 
 const KINDS: [&str; 31] = [
@@ -342,7 +342,7 @@ fn apply_edit(kind: usize, state: &mut State, random: &mut Random) -> bool {
                 17 => zone.island_removal_mode = [IslandRemovalMode::Always, IslandRemovalMode::Never, IslandRemovalMode::Area][random.below(3)],
                 24 => {
                     let layer = layers[random.below(layers.len())];
-                    let mut current = zone.layers.and(Lset::all_cu()).seq();
+                    let mut current: Vec<PcbLayerId> = zone.layers.and(Lset::all_cu()).seq().collect();
                     if current.contains(&layer) && current.len() > 1 {
                         current.retain(|l| *l != layer);
                     } else if !current.contains(&layer) {

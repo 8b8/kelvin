@@ -680,7 +680,7 @@ impl BoardAdapter {
                     }
                 }
             }
-            zone_layers = self.board.zones.iter().enumerate().flat_map(|(zone_index, zone)| zone.layers.seq().into_iter().map(move |layer| (zone_index, layer))).collect();
+            zone_layers = self.board.zones.iter().enumerate().flat_map(|(zone_index, zone)| zone.layers.seq().map(move |layer| (zone_index, layer))).collect();
         }
         let zone_has_container: Vec<bool> = zone_layers.iter().map(|(_, layer)| layers.layer_map.contains_key(layer)).collect();
         let plated_copper = |layers: &mut Layers, status: &mut Reporter| {

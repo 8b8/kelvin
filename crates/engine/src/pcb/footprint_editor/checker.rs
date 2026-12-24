@@ -3,6 +3,7 @@
 // PAD::SameLogicalPadAs (pcbnew/pad.h) and PADSTACK::RelevantShapeLayers (pcbnew/padstack.cpp). The attribute, pad
 // and net-tie checks are the DRC port's (pcbnew/drc/drc_test_provider_footprint_checks.cpp).
 
+use crate::pcb::board::indices;
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::libeval::units::EdaUnits;
@@ -69,7 +70,7 @@ pub fn run_checks(footprint: &Footprint, original: Option<&Footprint>, settings:
     if let Some(detail) = check_footprint_attributes(fp) {
         mark(DrcCode::FootprintTypeMismatch, detail, &[ItemId::Footprint(0)], V2::default());
     }
-    for index in 0..fp.pads.len() as u32 {
+    for index in indices(&fp.pads) {
         for (code, detail) in check_pad(&run, 0, index) {
             mark(code, detail, &[ItemId::Pad { footprint: 0, pad: index }], fp.pads[index as usize].pos);
         }
@@ -113,7 +114,7 @@ fn relevant_shape_layers(board: &ExprBoard, a: ItemId, b: ItemId) -> Vec<PcbLaye
     for layer in a.padstack.unique_layers().into_iter().chain(b.padstack.unique_layers()) {
         layers.set(layer);
     }
-    layers.seq()
+    layers.seq().collect()
 }
 
 fn shorting_pads(board: &ExprBoard, fp: &Footprint) -> Vec<(ItemId, ItemId, DrcCode, V2)> {

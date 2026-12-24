@@ -143,7 +143,7 @@ fn fanout(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 
 fn nets_of(board: &Board, names: &[String]) -> Result<BTreeSet<i32>, CommandError> {
     if names.is_empty() {
-        return Err(CommandError::argument("nets", "name at least one net".to_string()));
+        return Err(CommandError::bad_argument("nets", "name at least one net"));
     }
     names
         .iter()
@@ -155,7 +155,7 @@ fn nets_of(board: &Board, names: &[String]) -> Result<BTreeSet<i32>, CommandErro
 
 fn label(board: &Board, pad: ItemRef) -> String {
     let ItemRef::Pad { footprint, pad } = pad else { unreachable!("only pads are fanned out") };
-    let footprint = &board.footprints[footprint as usize];
+    let footprint = board.footprint(footprint);
     format!("{}.{}", footprint.reference(), footprint.pads[pad as usize].number)
 }
 

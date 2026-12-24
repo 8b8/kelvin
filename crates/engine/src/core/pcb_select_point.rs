@@ -544,9 +544,8 @@ fn select_point(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     {
         untested.extend(unported);
     }
-    let ids: Vec<String> = collector.iter().map(|candidate| candidate.uuid().to_string()).collect();
-    let untested: Vec<String> = untested.iter().map(Kiid::to_string).collect();
-    Ok(json!({ "ids": ids, "entered_group": scope.entered.map(|id| id.to_string()), "untested": untested }))
+    let ids: Vec<Kiid> = collector.iter().map(|candidate| candidate.uuid()).collect();
+    Ok(json!({ "ids": ids, "entered_group": scope.entered, "untested": untested }))
 }
 
 fn visit_order(board: &Board) -> Vec<(ItemId, Candidate<'_>)> {
@@ -599,7 +598,7 @@ fn filter_collector_for_footprints(scope: &Scope, collector: &mut Vec<Candidate>
         let Candidate::Item(BoardRef::Footprint(footprint)) = candidate else { return true };
         layers.contains(footprint.layer)
             || layer_bounding_box(board, footprint, layers).is_some_and(|bbox| bbox.contains(position))
-                && viewport.is_none_or(|view| layers.seq().into_iter().any(|layer| hit_test_on_layer_rect(board, footprint, view, layer)))
+                && viewport.is_none_or(|view| layers.seq().any(|layer| hit_test_on_layer_rect(board, footprint, view, layer)))
     });
 }
 
@@ -628,7 +627,7 @@ fn inspect(scope: &Scope, guide: &Guide, candidate: Candidate, position: V2) -> 
             BoardRef::Zone(zone) => {
                 zone_hit_for_corner(zone, position, accuracy * 2)
                     || zone_hit_for_edge(zone, position, accuracy)
-                    || (guide.zone_fills && zone.layers.seq().into_iter().any(|layer| layer_visible(scope, layer) && filled_area_hit(zone, layer, position)))
+                    || (guide.zone_fills && zone.layers.seq().any(|layer| layer_visible(scope, layer) && filled_area_hit(zone, layer, position)))
             }
             BoardRef::Drawing(drawing) => {
                 let accuracy = if matches!(drawing, Drawing::Dimension(_)) { ki_round(f64::from(accuracy) * 1.5) } else { accuracy };

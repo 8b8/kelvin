@@ -173,7 +173,7 @@ fn zones_to_drawings(footprint: &mut Footprint, notes: &mut Vec<String>) {
     let mut kept: Vec<Zone> = Vec::new();
     let mut holes = 0;
     for zone in zones {
-        let Some(layer) = zone.layers.seq().first().copied().filter(|layer| !layer.is_copper()) else {
+        let Some(layer) = zone.layers.seq().next().filter(|layer| !layer.is_copper()) else {
             kept.push(zone);
             continue;
         };

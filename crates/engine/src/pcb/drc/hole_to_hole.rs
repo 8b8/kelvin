@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_hole_to_hole.cpp.
 
+use crate::pcb::board::indices;
 use std::collections::HashSet;
 
 use crate::geom::shape::ShapeRef;
@@ -110,7 +111,7 @@ pub fn run(run: &mut DrcRun) -> bool {
         }
     }
     let mut checked_pairs = HashSet::new();
-    for index in 0..pcb.tracks.len() as u32 {
+    for index in indices(&pcb.tracks) {
         let item = ItemId::Track(index);
         if let ItemRef::Via(via) = item.view(pcb) {
             if !run.report_progress_every(done, count, 200) {
@@ -124,7 +125,7 @@ pub fn run(run: &mut DrcRun) -> bool {
     }
     checked_pairs.clear();
     for (f, fp) in pcb.footprints.iter().enumerate() {
-        for pad in 0..fp.pads.len() as u32 {
+        for pad in indices(&fp.pads) {
             let item = ItemId::Pad { footprint: f as u32, pad };
             if !run.report_progress_every(done, count, 200) {
                 return false;

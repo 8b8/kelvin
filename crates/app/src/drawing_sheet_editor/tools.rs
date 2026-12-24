@@ -537,7 +537,7 @@ pub fn load_image(s: &mut State) {
     let tools = &mut editor(s).tools;
     let (pending, error) = match template {
         Ok(pending) => (pending, None),
-        Err(CommandError::Argument { reason, .. }) => (None, Some(reason)),
+        Err(CommandError::Argument { reason, .. }) => (None, Some(reason.into_owned())),
         Err(error) => (None, Some(error.to_string())),
     };
     tools.image_error = error;

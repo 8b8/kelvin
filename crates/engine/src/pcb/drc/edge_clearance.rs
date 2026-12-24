@@ -566,7 +566,7 @@ fn test_item(test: &mut EdgeClearance, item: ItemId, done: usize, count: usize, 
     let layers_to_test: Vec<PcbLayerId> = match item.view(pcb) {
         ItemRef::Pad(pad) => pad.padstack.unique_layers(),
         ItemRef::Via(via) => via.padstack.unique_layers(),
-        ItemRef::Zone(zone) => zone.layers.seq(),
+        ItemRef::Zone(zone) => zone.layers.seq().collect(),
         _ => vec![UNDEFINED_LAYER],
     };
     let on_silk = item.is_on_layer(pcb, F_SILKS) || item.is_on_layer(pcb, B_SILKS);

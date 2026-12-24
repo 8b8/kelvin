@@ -1,3 +1,4 @@
+use crate::pcb::board::indices;
 use std::collections::HashMap;
 
 use serde_json::Value;
@@ -228,8 +229,8 @@ struct Obstacles {
 
 fn net_of(board: &Board, item: ItemId) -> i32 {
     match item {
-        ItemId::Track(index) => board.tracks[index as usize].net(),
-        ItemId::Pad { footprint, pad } => board.footprints[footprint as usize].pads[pad as usize].net,
+        ItemId::Track(index) => board.track(index).net(),
+        ItemId::Pad { footprint, pad } => board.pad(footprint, pad).net,
         _ => 0,
     }
 }
@@ -443,7 +444,7 @@ pub(super) fn spot(design: &Design, project: Option<&Project>, id: Kiid, target:
     let texts = footprint.fields.iter().enumerate().filter(|(_, field)| field.text.base.visible && field.text.layer == silk_layer);
     let silk = texts
         .map(|(field, _)| ItemId::Field { footprint: mine as u32, field: field as u32 })
-        .chain((0..footprint.drawings.len() as u32).map(|drawing| ItemId::FpDrawing { footprint: mine as u32, drawing }).filter(|item| item.layer(board) == silk_layer))
+        .chain(indices(&footprint.drawings).map(|drawing| ItemId::FpDrawing { footprint: mine as u32, drawing }).filter(|item| item.layer(board) == silk_layer))
         .map(|item| expr.bounding_box(item))
         .collect();
     let mut search = Search { mine, courtyards: own, pads, holes, extent, silk, courtyard_clearance, edge_clearance: settings.copper_edge_clearance.max(0), closed: closed && outline.outline_count() > 0, outline, clearances: HashMap::new(), expr, drc };

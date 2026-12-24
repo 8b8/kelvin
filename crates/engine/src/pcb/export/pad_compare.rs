@@ -155,7 +155,7 @@ fn post_machining_compare(a: &PostMachining, b: &PostMachining) -> i32 {
 fn padstack_compare(a: &Padstack, b: &Padstack) -> i32 {
     test!(mode_index(a.mode), mode_index(b.mode));
     if a.layer_set != b.layer_set {
-        return (a.layer_set.seq().cmp(&b.layer_set.seq()) == Ordering::Less) as i32;
+        return (a.layer_set.seq().cmp(b.layer_set.seq()) == Ordering::Less) as i32;
     }
     test!(ki_round(a.orientation.degrees() * 10.0), ki_round(b.orientation.degrees() * 10.0));
     let diff = mask_props_compare(&mask_props(a, true), &mask_props(b, true));

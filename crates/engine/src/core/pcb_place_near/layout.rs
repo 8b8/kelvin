@@ -94,7 +94,7 @@ fn parts_named(board: &Board, arg: &str, names: &[String]) -> Result<Vec<Kiid>, 
         }
     }
     if ids.is_empty() {
-        return Err(CommandError::argument(arg, "name at least one footprint by reference".to_string()));
+        return Err(CommandError::bad_argument(arg, "name at least one footprint by reference"));
     }
     Ok(ids)
 }
@@ -182,7 +182,7 @@ fn span(bbox: Box2I, along_x: bool) -> (i32, i32) {
 fn frame(board: &Board, args: &Args, gap: i32) -> Result<Frame, CommandError> {
     let given = [args.opt_text("edge").is_some(), args.opt_text("anchor").is_some(), args.opt_json("at_mm").is_some_and(|at| !at.is_null())];
     if given.iter().filter(|given| **given).count() != 1 {
-        return Err(CommandError::argument("edge", "give exactly one of edge, anchor and at_mm".to_string()));
+        return Err(CommandError::bad_argument("edge", "give exactly one of edge, anchor and at_mm"));
     }
     if let Some(edge) = args.opt_text("edge") {
         let bbox = board_edges_bbox(board);
@@ -358,7 +358,7 @@ fn decouple(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let ic = named_footprint(board, "ic", args.text("ic"))?.uuid;
     let caps = parts_named(board, "caps", args.texts("caps"))?;
     if caps.contains(&ic) {
-        return Err(CommandError::argument("caps", "the part to decouple is not one of its capacitors".to_string()));
+        return Err(CommandError::bad_argument("caps", "the part to decouple is not one of its capacitors"));
     }
     unlocked(board, "caps", &caps)?;
     let limit = nanometres("max_dist_mm", args.opt_number("max_dist_mm").unwrap_or(3.0))?;

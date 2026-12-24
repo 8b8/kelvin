@@ -133,7 +133,7 @@ pub(super) fn given_path(design: &Design, args: &Args) -> PathBuf {
 
 pub(super) fn kicad_sym(path: &Path) -> Result<(), CommandError> {
     if path.extension().and_then(|extension| extension.to_str()) != Some("kicad_sym") {
-        return Err(CommandError::argument("path", "a symbol library file ends in .kicad_sym".to_string()));
+        return Err(CommandError::bad_argument("path", "a symbol library file ends in .kicad_sym"));
     }
     Ok(())
 }
@@ -142,7 +142,7 @@ pub(super) fn new_nickname(design: &Design, file: &Path) -> Result<String, Comma
     kicad_sym(file)?;
     let nickname = file.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default().to_string();
     if nickname.is_empty() {
-        return Err(CommandError::argument("path", "the file has no name".to_string()));
+        return Err(CommandError::bad_argument("path", "the file has no name"));
     }
     if design.library(&nickname).is_some() || design.library_manager.row(LibraryKind::Symbol, &nickname).is_ok() {
         return Err(CommandError::Refused(format!("Library '{nickname}' already exists.")));
@@ -158,7 +158,7 @@ pub(super) fn add_copy(commit: &mut Commit, doc: DocId, library: &str, mut symbo
 
 pub(super) fn global_table(design: &Design) -> Result<PathBuf, CommandError> {
     let table = design.library_manager.global_table_file(LibraryKind::Symbol);
-    table.ok_or_else(|| CommandError::argument("table", "the global table needs the user's settings directory".to_string()))
+    table.ok_or_else(|| CommandError::bad_argument("table", "the global table needs the user's settings directory"))
 }
 
 pub(super) fn read_file(path: &Path) -> Result<String, CommandError> {
@@ -197,7 +197,7 @@ pub(super) fn added_table_entry(commit: &Commit, file: &Path, global: bool) -> R
         (global_table(design)?, None)
     } else {
         let Some(project) = commit.project() else {
-            return Err(CommandError::argument("table", "the project table needs an open project".to_string()));
+            return Err(CommandError::bad_argument("table", "the project table needs an open project"));
         };
         let path = project.path.with_file_name("sym-lib-table");
         let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
@@ -299,7 +299,7 @@ fn lib_symbol_export_svg(commit: &mut Commit, args: &Args) -> Result<(), Command
     let single = args.opt_text("file").filter(|file| !file.is_empty()).map(|_| resolved("file"));
     let directory = match (&single, args.opt_text("directory").filter(|directory| !directory.is_empty())) {
         (None, Some(_)) => resolved("directory"),
-        (None, None) => return Err(CommandError::argument("directory", "give a folder, or a file for one unit".to_string())),
+        (None, None) => return Err(CommandError::bad_argument("directory", "give a folder, or a file for one unit")),
         (Some(_), _) => PathBuf::new(),
     };
     let design = commit.design();

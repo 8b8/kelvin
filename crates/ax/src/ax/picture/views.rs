@@ -52,7 +52,7 @@ impl Side {
     pub(super) fn layers(self) -> Vec<PcbLayerId> {
         let copper = self.copper();
         let side = if copper == F_CU { Lset::front_mask() } else { Lset::back_mask() };
-        let mut layers = side.or(Lset::of(&[EDGE_CUTS])).seq();
+        let mut layers: Vec<PcbLayerId> = side.or(Lset::of(&[EDGE_CUTS])).seq().collect();
         layers.sort_by_key(|&layer| layer != copper);
         layers
     }

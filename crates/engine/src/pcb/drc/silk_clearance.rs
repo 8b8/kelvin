@@ -174,7 +174,7 @@ impl PairContext<'_, '_> {
     }
 }
 
-fn entry_shapes(run: &DrcRun, items: &[ItemId], layers: impl Fn(ItemId) -> Vec<PcbLayerId> + Sync) -> Vec<Vec<(PcbLayerId, Option<ParentShape>)>> {
+fn entry_shapes(run: &DrcRun, items: &[ItemId], layers: impl Fn(ItemId) -> Lset + Sync) -> Vec<Vec<(PcbLayerId, Option<ParentShape>)>> {
     let board = run.board;
     items
         .par_iter()
@@ -182,7 +182,7 @@ fn entry_shapes(run: &DrcRun, items: &[ItemId], layers: impl Fn(ItemId) -> Vec<P
             if is_rule_area(board, item) {
                 return Vec::new();
             }
-            layers(item).into_iter().map(|layer| (layer, cached_entry_shape(run, item, layer))).collect()
+            layers(item).seq().map(|layer| (layer, cached_entry_shape(run, item, layer))).collect()
         })
         .collect()
 }
@@ -223,7 +223,7 @@ pub fn run(run: &mut DrcRun) -> bool {
         items.push(item);
         true
     });
-    let shapes = entry_shapes(run, &items, |item| item.layer_set(pcb).and(indexed).seq());
+    let shapes = entry_shapes(run, &items, |item| item.layer_set(pcb).and(indexed));
     let mut entries = Vec::new();
     for (index, (&item, shapes)) in items.iter().zip(shapes).enumerate() {
         if !run.report_progress_every(index, items.len(), 500) {
@@ -235,7 +235,7 @@ pub fn run(run: &mut DrcRun) -> bool {
     let rects = tree.insert_shapes(board, entries, 0, true, base_tree);
     let outline = update_board_outline(pcb);
     let outline = (!outline.is_empty()).then_some(outline);
-    let layout = (run.engine.keeps_silk_hits() || run.engine.silk_carry().is_some()).then(|| Layout::of(run, &tree, &indexed.seq()));
+    let layout = (run.engine.keeps_silk_hits() || run.engine.silk_carry().is_some()).then(|| Layout::of(run, &tree, indexed));
     let carried = run.engine.silk_carry().filter(|carry| carry.hits.largest == largest && carry.hits.check_individual_mask_items == check_individual_mask_items && carry.hits.judged == judged);
     let carried_pairs = match (carried, &layout) {
         (Some(carry), Some(layout)) => candidates_from(run, carry, &tree, layout, largest, &judged_pairs),
@@ -336,11 +336,11 @@ struct Layout {
 }
 
 impl Layout {
-    fn of(run: &DrcRun, tree: &DrcRtree, layers: &[PcbLayerId]) -> Layout {
+    fn of(run: &DrcRun, tree: &DrcRtree, layers: Lset) -> Layout {
         let pcb = run.board.board;
         let uuids = per_item(tree, |entry| entry.parent.uuid(pcb));
         let (mut keys, mut ranks) = (vec![None; tree.size()], vec![0; tree.size()]);
-        let orders: Vec<(PcbLayerId, Vec<u32>)> = layers.iter().map(|&layer| (layer, tree.layer_order(layer))).collect();
+        let orders: Vec<(PcbLayerId, Vec<u32>)> = layers.seq().map(|layer| (layer, tree.layer_order(layer))).collect();
         for (layer, order) in &orders {
             for (rank, &index) in order.iter().enumerate() {
                 keys[index as usize] = Some(EntryKey { item: uuids[index as usize], layer: *layer, subshape: tree.entry(index).subshape_key() });

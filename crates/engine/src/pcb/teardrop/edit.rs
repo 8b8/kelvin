@@ -39,7 +39,7 @@ pub struct TeardropEdit {
 }
 
 fn track_uuid(board: &Board, index: u32) -> Kiid {
-    match &board.tracks[index as usize] {
+    match board.track(index) {
         BoardTrack::Track(track) => track.uuid,
         BoardTrack::Via(via) => via.uuid,
     }
@@ -56,7 +56,7 @@ pub fn teardrop_anchors(board: &Board, connectivity: &ConnectivityData) -> BTree
         let mut found = ZoneAnchors::default();
         for pad in pads {
             if let ItemRef::Pad { footprint, pad } = pad {
-                found.pads.insert(board.footprints[footprint as usize].pads[pad as usize].uuid);
+                found.pads.insert(board.pad(footprint, pad).uuid);
             }
         }
         for via in vias {
@@ -87,7 +87,7 @@ pub fn track_links(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<K
         let mut found = BTreeSet::new();
         for pad in pads {
             if let ItemRef::Pad { footprint, pad } = pad {
-                found.insert(board.footprints[footprint as usize].pads[pad as usize].uuid);
+                found.insert(board.pad(footprint, pad).uuid);
             }
         }
         for via in vias {

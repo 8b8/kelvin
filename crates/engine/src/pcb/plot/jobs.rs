@@ -494,7 +494,7 @@ fn job_export_gerbers(job: &ExportPcbGerbers, reporter: &mut Reporter) -> i32 {
                 .without(Lset::all_cu())
                 .or(board.enabled_layers.and(Lset::all_cu()));
             plot_layer_sequence = seq_stackup_for_plotting(plot_layers);
-            plot_on_all_layers_sequence = board_plot_options.plot_on_all_layers.seq();
+            plot_on_all_layers_sequence = board_plot_options.plot_on_all_layers.seq().collect();
         } else if plot_layer_sequence.is_empty() && !has_layer_list_specified {
             plot_layer_sequence = seq_stackup_for_plotting(board.enabled_layers);
         }
@@ -506,7 +506,7 @@ fn job_export_gerbers(job: &ExportPcbGerbers, reporter: &mut Reporter) -> i32 {
         (plot_layer_sequence, plot_on_all_layers_sequence, verbatim_sequence, layers_to_plot)
     };
     let verbatim_layers = verbatim_sequence.as_deref().unwrap_or(&[]);
-    let plotted: Vec<PcbLayerId> = layers_to_plot.seq().into_iter().chain(verbatim_layers.iter().copied()).collect();
+    let plotted: Vec<PcbLayerId> = layers_to_plot.seq().chain(verbatim_layers.iter().copied()).collect();
     if refused(&loaded.board.unread(), Output::Plot(&[plotted.as_slice(), &plot_on_all_layers_sequence].concat()), reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }

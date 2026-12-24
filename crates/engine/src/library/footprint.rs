@@ -198,7 +198,7 @@ impl FootprintLibrary {
             value: field(crate::pcb::text::FieldId::Value),
             datasheet: field(crate::pcb::text::FieldId::Datasheet),
             attributes,
-            layers: used.seq().into_iter().map(|layer| layer.name()).collect(),
+            layers: used.seq().map(|layer| layer.name()).collect(),
             pads: footprint.pads.iter().map(pad_info).collect(),
             models_3d: footprint.models.iter().map(|model| model.filename.clone()).collect(),
         })
@@ -261,7 +261,7 @@ fn pad_info(pad: &Pad) -> PadInfo {
         height: i64::from(shape.size.y),
         drill_width: i64::from(pad.padstack.drill.size.x),
         drill_height: i64::from(pad.padstack.drill.size.y),
-        layers: pad.padstack.layer_set.seq().into_iter().map(|layer| layer.name()).collect(),
+        layers: pad.padstack.layer_set.seq().map(|layer| layer.name()).collect(),
     }
 }
 

@@ -61,7 +61,7 @@ fn file_order(item: &ItemId) -> (u8, u32, u32) {
 
 fn length_pad(board: &ExprBoard, footprint: u32, pad: u32) -> LengthPad {
     let pcb = board.board;
-    let fp = &pcb.footprints[footprint as usize];
+    let fp = pcb.footprint(footprint);
     let data = &fp.pads[pad as usize];
     let item = ItemId::Pad { footprint, pad };
     let copper = pcb.enabled_layers.cu_stack();

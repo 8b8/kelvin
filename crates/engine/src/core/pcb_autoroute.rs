@@ -64,12 +64,12 @@ fn anchors_of(edges: &[UnconnectedEdge], item: ItemRef) -> Vec<(usize, V2)> {
 
 fn uuid_of(board: &Board, item: ItemRef) -> Kiid {
     match item {
-        ItemRef::Pad { footprint, pad } => board.footprints[footprint as usize].pads[pad as usize].uuid,
-        ItemRef::Track(index) => match &board.tracks[index as usize] {
+        ItemRef::Pad { footprint, pad } => board.pad(footprint, pad).uuid,
+        ItemRef::Track(index) => match board.track(index) {
             BoardTrack::Track(track) => track.uuid,
             BoardTrack::Via(via) => via.uuid,
         },
-        ItemRef::Zone(index) => board.zones[index as usize].uuid,
+        ItemRef::Zone(index) => board.zone(index).uuid,
         ItemRef::Shape(_) => unreachable!("a ratsnest edge joins pads, tracks, vias and zones"),
     }
 }
@@ -84,10 +84,10 @@ fn route_selected_anchors(engine: &Engine, args: &Args) -> Result<Value, Command
             let edge = &edges[index];
             let (other_item, other) = if edge.source == item { (edge.target, edge.target_pos) } else { (edge.source, edge.source_pos) };
             anchors.push(json!({
-                "item": uuid_of(board, item).to_string(),
+                "item": uuid_of(board, item),
                 "net": board.nets[edge.net as usize],
                 "at": [at.x, at.y],
-                "other_item": uuid_of(board, other_item).to_string(),
+                "other_item": uuid_of(board, other_item),
                 "other": [other.x, other.y],
             }));
         }

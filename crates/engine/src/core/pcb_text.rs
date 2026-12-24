@@ -156,13 +156,13 @@ fn no_printable_chars(text: &str) -> bool {
 fn text_options(base: &mut EdaText, args: &Args) -> Result<(), CommandError> {
     if let Some([x, y]) = args.opt_point("size") {
         if x <= 0 || y <= 0 {
-            return Err(CommandError::argument("size", "a text size is positive".to_string()));
+            return Err(CommandError::bad_argument("size", "a text size is positive"));
         }
         base.set_text_size(V2::new(x.min(i64::from(i32::MAX)) as i32, y.min(i64::from(i32::MAX)) as i32));
     }
     if let Some(thickness) = args.opt_int("thickness") {
         if thickness < 0 {
-            return Err(CommandError::argument("thickness", "a pen width is not negative".to_string()));
+            return Err(CommandError::bad_argument("thickness", "a pen width is not negative"));
         }
         base.stroke_width = thickness.min(i64::from(i32::MAX)) as i32;
     }
@@ -187,7 +187,7 @@ fn add_text(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let at = point(args, "at")?;
     let input = args.text("text").replace('\r', "");
     if no_printable_chars(&input) {
-        return Err(CommandError::argument("text", "a text with no printable character is not placed".to_string()));
+        return Err(CommandError::bad_argument("text", "a text with no printable character is not placed"));
     }
     let board = &*target_board(commit.design(), args)?;
     let mut text = Text::new_on_board();
@@ -206,7 +206,7 @@ fn add_text_box(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let layer = drawing_layer(commit, args)?;
     let (start, end) = (point(args, "start")?, point(args, "end")?);
     if start == end {
-        return Err(CommandError::argument("end", "a text box with equal corners is not drawn".to_string()));
+        return Err(CommandError::bad_argument("end", "a text box with equal corners is not drawn"));
     }
     let board = &*target_board(commit.design(), args)?;
     let mut text_box = TextBox::default();

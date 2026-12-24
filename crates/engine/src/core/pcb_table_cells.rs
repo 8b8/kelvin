@@ -142,7 +142,7 @@ fn selected_table(commit: &Commit, args: &Args) -> Result<(Table, Vec<usize>), C
             Drawing::Table(table) if ids.iter().any(|id| table.cells.iter().any(|cell| cell.textbox.uuid == *id)) => Some(table),
             _ => None,
         })
-        .ok_or_else(|| CommandError::argument("ids", "select cells of a table".to_string()))?;
+        .ok_or_else(|| CommandError::bad_argument("ids", "select cells of a table"))?;
     let mut cells = Vec::new();
     for id in ids {
         let Some(at) = table.cells.iter().position(|cell| cell.textbox.uuid == *id) else {

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_connection_width.cpp.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::geom::shape::{ErrorLoc, ShapeRef, ARC_HIGH_DEF};
@@ -221,7 +222,7 @@ pub fn run(run: &mut DrcRun) -> bool {
                 add(data.net, layer, zone);
             }
         }
-        for index in 0..pcb.tracks.len() as u32 {
+        for index in indices(&pcb.tracks) {
             let item = ItemId::Track(index);
             match item.view(pcb) {
                 ItemRef::Via(via) if engine.examines_net(via.net) && flash_layer(run.board, item, layer) => add(via.net, layer, item),
@@ -272,9 +273,9 @@ pub fn run(run: &mut DrcRun) -> bool {
         let copper: Vec<CopperRef> = items
             .iter()
             .map(|&item| match (item, item.view(pcb)) {
-                (ItemId::Pad { footprint, pad }, _) => CopperRef::Pad(&pcb.footprints[footprint as usize], pad as usize),
+                (ItemId::Pad { footprint, pad }, _) => CopperRef::Pad(pcb.footprint(footprint), pad as usize),
                 (_, ItemRef::Zone(zone)) => CopperRef::Fill(zone.fills.contains_key(&key.1).then(|| board.zone_fill(item, key.1))),
-                (ItemId::Track(index), _) => CopperRef::Track(&pcb.tracks[index as usize]),
+                (ItemId::Track(index), _) => CopperRef::Track(pcb.track(index)),
                 _ => unreachable!("a connection width unit holds pads, tracks, vias and zones"),
             })
             .collect();

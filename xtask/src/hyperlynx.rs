@@ -37,7 +37,7 @@ fn expected(board: &Board) -> Expected {
             *counts.entry(kind).or_default() += 1;
         }
     }
-    Expected { copper_names: copper.iter().map(|layer| board.layer_name(*layer)).collect(), signals: copper.len(), counts }
+    Expected { copper_names: copper.clone().map(|layer| board.layer_name(layer)).collect(), signals: copper.len(), counts }
 }
 
 fn fields(line: &str) -> BTreeMap<String, String> {

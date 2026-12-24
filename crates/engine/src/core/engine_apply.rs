@@ -68,7 +68,7 @@ impl Engine {
                 return Err(BatchError {
                     index: 0,
                     command: tx.calls.first().map_or_else(|| typed_items::ADD_TYPED.to_string(), |call| call.command.clone()),
-                    error: CommandError::argument("index", "the item would leave the board range of about 1 m".to_string()),
+                    error: CommandError::bad_argument("index", "the item would leave the board range of about 1 m"),
                 });
             }
         }
@@ -97,10 +97,9 @@ impl Engine {
         }
         let fills_dirty = tx.calls.iter().any(|call| call.command == "zone.fill_dirty");
         if fills_dirty && !self.dirty_zones.is_empty() {
-            let dirty: Vec<String> = self.dirty_zones.iter().map(Kiid::to_string).collect();
             for call in tx.calls.iter_mut().filter(|call| call.command == "zone.fill_dirty") {
                 if call.args.get("zones").is_none() {
-                    call.args = serde_json::json!({ "zones": dirty });
+                    call.args = serde_json::json!({ "zones": self.dirty_zones });
                 }
             }
         }

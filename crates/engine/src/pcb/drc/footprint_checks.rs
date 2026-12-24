@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_footprint_checks.cpp, with FOOTPRINT::CheckFootprintAttributes,
 // GetLikelyAttribute, GetTypeName, CheckPads, CheckNetTies, CheckNetTiePadGroups and PAD::CheckPad, doCheckPad.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geom::convert_basic_shapes_to_polygon::transform_oval_to_polygon;
@@ -65,7 +66,7 @@ pub(crate) fn check_footprint_attributes(fp: &Footprint) -> Option<String> {
 }
 
 fn do_check_pad(run: &DrcRun, footprint: u32, index: u32, layer: PcbLayerId, errors: &mut Vec<(DrcCode, String)>) {
-    let pad = &run.board.board.footprints[footprint as usize].pads[index as usize];
+    let pad = run.board.board.pad(footprint, index);
     let max_error = run.board.design.max_error;
     let props = &pad.padstack.copper_layer(layer).shape;
     let mut pad_size = props.size;
@@ -168,7 +169,7 @@ fn padstack(errors: &mut Vec<(DrcCode, String)>, msg: &str) {
 
 pub(crate) fn check_pad(run: &DrcRun, footprint: u32, index: u32) -> Vec<(DrcCode, String)> {
     let mut errors = Vec::new();
-    let pad: &Pad = &run.board.board.footprints[footprint as usize].pads[index as usize];
+    let pad: &Pad = run.board.board.pad(footprint, index);
     for layer in pad.padstack.unique_layers() {
         do_check_pad(run, footprint, index, layer, &mut errors);
     }
@@ -243,7 +244,7 @@ pub(crate) fn check_net_tie_pad_groups(fp: &Footprint) -> Vec<String> {
 }
 
 pub(crate) fn check_net_ties(board: &ExprBoard, footprint: u32) -> Vec<(Vec<ItemId>, V2)> {
-    let fp = &board.board.footprints[footprint as usize];
+    let fp = board.board.footprint(footprint);
     let groups = super::item_props::map_pad_numbers_to_net_tie_groups(fp);
     let mut copper: Vec<ItemId> = Vec::new();
     for (index, drawing) in fp.drawings.iter().enumerate() {
@@ -320,7 +321,7 @@ pub fn run(run: &mut DrcRun) -> bool {
             }
         }
         if !run.is_error_limit_exceeded(DrcCode::PadThWithNoHole) || !run.is_error_limit_exceeded(DrcCode::Padstack) {
-            for index in 0..fp.pads.len() as u32 {
+            for index in indices(&fp.pads) {
                 let item = ItemId::Pad { footprint, pad: index };
                 for (code, msg) in check_pad(run, footprint, index) {
                     if !run.is_error_limit_exceeded(code) {

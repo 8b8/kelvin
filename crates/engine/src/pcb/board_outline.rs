@@ -687,8 +687,7 @@ pub fn test_board_outlines_graphic_items(
             }
         }
     }
-    let open_list: Vec<usize> = open.iter().copied().collect();
-    let endpoints: Vec<(V2, usize)> = open_list.iter().flat_map(|&i| [(shapes[i].start, i), (shapes[i].end, i)]).collect();
+    let endpoints: Vec<(V2, usize)> = open.iter().flat_map(|&i| [(shapes[i].start, i), (shapes[i].end, i)]).collect();
     while let Some(&start) = open.iter().next() {
         match build_chained_closed_contour(shapes, &endpoints, start, &mut open, max_error, chaining_epsilon) {
             Some(contour) => closed.push(contour),

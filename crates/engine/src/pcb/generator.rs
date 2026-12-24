@@ -414,7 +414,7 @@ impl Parser<'_> {
 
 fn ptr_cmp_generators(a: &(&Generator, Lset), b: &(&Generator, Lset)) -> bool {
     if a.1 != b.1 {
-        return a.1.seq() < b.1.seq();
+        return a.1.seq().lt(b.1.seq());
     }
     a.0.uuid < b.0.uuid
 }

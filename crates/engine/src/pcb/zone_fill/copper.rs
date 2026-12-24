@@ -3,6 +3,7 @@
 // postKnockoutMinWidthPrune, dropSubResolutionOutlines and fillNonCopperZone, with the knockout keys that
 // deduplicate coincident items.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeSet, HashSet};
 
 use rayon::prelude::*;
@@ -448,7 +449,7 @@ impl Filler<'_> {
             }
             let drawings: Vec<u32> = match self.index {
                 Some(index) => index.copper_drawings[f].clone(),
-                None => (0..fp.drawings.len() as u32).collect(),
+                None => indices(&fp.drawings).collect(),
             };
             if !drawings.is_empty() {
                 jobs.push(Knockout::FootprintDrawings(f, drawings));

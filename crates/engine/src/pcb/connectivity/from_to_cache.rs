@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/connectivity/from_to_cache.cpp.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -132,7 +133,7 @@ fn paths_between(endpoints: &Endpoints, nets_taken_as_routed: bool, board: &Boar
         let Some(to) = path.to else { continue };
         if nets_taken_as_routed {
             path.path_items.extend([path.from, to]);
-            path.path_items.extend((0..board.tracks.len() as u32).filter(|&index| board.tracks[index as usize].net() == path.net).map(ItemRef::Track));
+            path.path_items.extend(indices(&board.tracks).filter(|&index| board.track(index).net() == path.net).map(ItemRef::Track));
             found.push(path);
             continue;
         }

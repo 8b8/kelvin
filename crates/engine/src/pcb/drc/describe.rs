@@ -4,6 +4,7 @@
 // pcb_target.cpp, pcb_reference_image.h, pcb_barcode.cpp, pcb_point.cpp), BOARD_ITEM::LayerMaskDescribe,
 // BOARD_CONNECTED_ITEM::GetNetnameMsg and BOARD::FillItemMap.
 
+use crate::pcb::board::indices;
 use std::collections::HashMap;
 
 use crate::font::strings::unescape_string;
@@ -32,23 +33,23 @@ use super::super::trigo::calc_arc_center;
 use super::super::zone::{TeardropType, Zone};
 
 fn each_mapped(board: &Board, add: &mut impl FnMut(ItemId)) {
-    (0..board.tracks.len() as u32).for_each(|i| add(ItemId::Track(i)));
+    indices(&board.tracks).for_each(|i| add(ItemId::Track(i)));
     for (index, fp) in board.footprints.iter().enumerate() {
         let footprint = index as u32;
         add(ItemId::Footprint(footprint));
-        (0..fp.pads.len() as u32).for_each(|pad| add(ItemId::Pad { footprint, pad }));
+        indices(&fp.pads).for_each(|pad| add(ItemId::Pad { footprint, pad }));
         for id in [FieldId::Reference, FieldId::Value] {
             if let Some(field) = fp.fields.iter().position(|f| f.id == id) {
                 add(ItemId::Field { footprint, field: field as u32 });
             }
         }
-        (0..fp.drawings.len() as u32).for_each(|drawing| add(ItemId::FpDrawing { footprint, drawing }));
+        indices(&fp.drawings).for_each(|drawing| add(ItemId::FpDrawing { footprint, drawing }));
     }
-    (0..board.zones.len() as u32).for_each(|i| add(ItemId::Zone(i)));
-    (0..board.drawings.len() as u32).for_each(|i| add(ItemId::Drawing(i)));
-    (0..board.groups.len() as u32).for_each(|i| add(ItemId::Group(i)));
-    (0..board.points.len() as u32).for_each(|i| add(ItemId::Point(i)));
-    (0..board.generators.len() as u32).for_each(|i| add(ItemId::Generator(i)));
+    indices(&board.zones).for_each(|i| add(ItemId::Zone(i)));
+    indices(&board.drawings).for_each(|i| add(ItemId::Drawing(i)));
+    indices(&board.groups).for_each(|i| add(ItemId::Group(i)));
+    indices(&board.points).for_each(|i| add(ItemId::Point(i)));
+    indices(&board.generators).for_each(|i| add(ItemId::Generator(i)));
 }
 
 pub fn item_map(board: &Board) -> HashMap<Kiid, ItemId> {
@@ -147,7 +148,7 @@ fn shape_position(shape: &EdaShape) -> V2 {
 }
 
 fn zone_layers_description(board: &Board, layers: Lset) -> String {
-    let names: Vec<String> = layers.seq().into_iter().map(|layer| board.layer_name(layer)).collect();
+    let names: Vec<String> = layers.seq().map(|layer| board.layer_name(layer)).collect();
     match names.len() {
         0 => String::new(),
         1 => format!("on {}", names[0]),
@@ -242,7 +243,7 @@ pub fn item_description_full(board: &Board, item: ItemId, units: EdaUnits, full:
         ItemRef::PcbTableCell(_) => {
             let (drawings, table, cell) = match item {
                 ItemId::TableCell { table, cell } => (&*board.drawings, table, cell),
-                ItemId::FpTableCell { footprint, table, cell } => (&board.footprints[footprint as usize].drawings, table, cell),
+                ItemId::FpTableCell { footprint, table, cell } => (&board.footprint(footprint).drawings, table, cell),
                 _ => unreachable!("a table cell item names its table"),
             };
             let Drawing::Table(table) = &drawings[table as usize] else { unreachable!("a table cell names a table") };

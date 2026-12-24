@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_engine.cpp (InitEngine, loadImplicitRules, loadRules, compileRules, the
 // constraint queries and the error limits) and pcbnew/drc/drc_engine.h.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -262,7 +263,7 @@ impl DrcEngine {
         let footprint_zones = board.board.footprints.iter().enumerate().flat_map(|(footprint, fp)| {
             (0..fp.zones.len()).map(move |zone| ItemId::FpZone { footprint: footprint as u32, zone: zone as u32 })
         });
-        for item in (0..board.board.zones.len() as u32).map(ItemId::Zone).chain(footprint_zones) {
+        for item in indices(&board.board.zones).map(ItemId::Zone).chain(footprint_zones) {
             if is_keepout_zone(board.board, item) {
                 let reference = item.parent_footprint().map(|fp| describe_ref(board.board.footprints[fp].reference()));
                 let zone = match item.view(board.board) {

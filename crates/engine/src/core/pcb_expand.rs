@@ -421,7 +421,7 @@ fn select_all_connected_shapes<'a>(scope: &Scope<'a>, selection: &mut Selection,
 }
 
 fn ids_json(selection: &Selection) -> Json {
-    json!({ "ids": selection.ids.iter().map(|id| id.to_string()).collect::<Vec<_>>() })
+    json!({ "ids": selection.ids })
 }
 
 fn expand_connection(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
