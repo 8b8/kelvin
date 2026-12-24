@@ -115,7 +115,7 @@ pub fn whole_sphere(piece: &Compressed) -> Option<Fill> {
         let v = v_low + (v_high - v_low) * j as f64 / SPHERE_SLICES as f64;
         sphere.subs(u, v)
     };
-    let centre = at(0, 0).midpoint(at(SPHERE_STACKS, 0));
+    let centre = sphere.transform().transform_point(Point3::origin());
     let positions: Vec<[f64; 3]> = (0..=SPHERE_STACKS).flat_map(|i| (0..=SPHERE_SLICES).map(move |j| (i, j))).map(|(i, j)| at(i, j).into()).collect();
     let row = SPHERE_SLICES + 1;
     let triangles = (0..SPHERE_STACKS)
@@ -127,7 +127,7 @@ pub fn whole_sphere(piece: &Compressed) -> Option<Fill> {
             if normal.magnitude() < SMALLEST_NORMAL {
                 return None;
             }
-            if normal.dot(a - centre) < 0.0 {
+            if (normal.dot(a - centre) < 0.0) == (face.orientation == sphere.orientation()) {
                 triangle.swap(1, 2);
             }
             Some(triangle)

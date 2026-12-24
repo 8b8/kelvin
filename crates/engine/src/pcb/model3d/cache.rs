@@ -88,7 +88,7 @@ impl ModelCache {
     }
 
     pub fn load_embedded(&mut self, board: &Board) {
-        self.embedded.extend(embedded_models(board));
+        self.embedded = embedded_models(board);
     }
 
     pub fn with_text_vars(mut self, project: Option<&Project>, overrides: &BTreeMap<String, String>) -> ModelCache {
@@ -405,28 +405,6 @@ mod tests {
     const CUBE: &str = include_str!("step/cube.step");
 
     #[test]
-    fn a_model_that_the_footprint_embeds_loads_although_no_file_of_its_name_exists() {
-        let name = "embedded-cube.step";
-        let (compressed_encoded_data, data_hash) = compress_and_encode(CUBE.as_bytes());
-        let mut footprint = crate::pcb::parse_footprint(&format!("(footprint \"A\" (layer \"F.Cu\") (model \"kicad-embed://{name}\"))")).expect("the footprint parses");
-        footprint.embedded_files.insert(name.into(), EmbeddedFile { name: name.into(), file_type: EmbeddedFileType::Model, compressed_encoded_data, data_hash });
-        let mut board = Board::default();
-        board.footprints.push(footprint.into());
-        let mut cache = ModelCache::new(None, Path::new(""));
-        let link = format!("kicad-embed://{name}");
-        cache.load_embedded(&board);
-        assert!(cache.get_model(&link, "").is_some_and(|model| !model.meshes.is_empty()));
-        let shapes = |board: &Board| {
-            let job = ExportPcb3d { vrml_model_dir: String::new(), ..ExportPcb3d::default() };
-            let text = board_vrml_text(board, Path::new("embedded.kicad_pcb"), None, &job, Path::new("embedded.wrl"), false, &mut Reporter::default()).expect("an export").expect("a scene");
-            text.matches("Shape {").count()
-        };
-        let mut bare = board.clone();
-        bare.footprints.clear();
-        assert!(shapes(&board) > shapes(&bare), "the VRML export holds the embedded model");
-    }
-
-    #[test]
     fn a_cached_model_equals_the_loaded_model() {
         let dir = crate::test_ref::scratch("same");
         let model_file = dir.join("cube.step");
@@ -441,20 +419,50 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_model_file_is_read_again() {
-        let dir = crate::test_ref::scratch("changed");
-        let model_file = dir.join("model.step");
-        let cache_dir = dir.join("3d");
-        fs::write(&model_file, CUBE).expect("the model is written");
-        let first = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the cube loads");
-        let scaled = CUBE.replace("10.", "20.");
-        assert_ne!(scaled, CUBE);
-        fs::write(&model_file, &scaled).expect("the model is changed");
-        let second = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the changed cube loads");
-        assert_ne!(first, second);
-        assert_eq!(Some(second), load_source(&mut PluginManager::default(), &model_file));
-        assert_eq!(fs::read_dir(&cache_dir).expect("the cache folder exists").count(), 2);
-        let _ = fs::remove_dir_all(&dir);
+    fn a_changed_file_is_read_again_and_an_embedded_model_loads_until_it_is_removed() {
+        {
+            let dir = crate::test_ref::scratch("changed");
+            let model_file = dir.join("model.step");
+            let cache_dir = dir.join("3d");
+            fs::write(&model_file, CUBE).expect("the model is written");
+            let first = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the cube loads");
+            let scaled = CUBE.replace("10.", "20.");
+            assert_ne!(scaled, CUBE);
+            fs::write(&model_file, &scaled).expect("the model is changed");
+            let second = load(&mut PluginManager::default(), &model_file, Some(&cache_dir)).expect("the changed cube loads");
+            assert_ne!(first, second);
+            assert_eq!(Some(second), load_source(&mut PluginManager::default(), &model_file));
+            assert_eq!(fs::read_dir(&cache_dir).expect("the cache folder exists").count(), 2);
+            let _ = fs::remove_dir_all(&dir);
+        }
+        {
+            let name = "embedded-cube.step";
+            let (compressed_encoded_data, data_hash) = compress_and_encode(CUBE.as_bytes());
+            let mut footprint = crate::pcb::parse_footprint(&format!("(footprint \"A\" (layer \"F.Cu\") (model \"kicad-embed://{name}\"))")).expect("the footprint parses");
+            footprint.embedded_files.insert(name.into(), EmbeddedFile { name: name.into(), file_type: EmbeddedFileType::Model, compressed_encoded_data, data_hash });
+            let mut board = Board::default();
+            board.footprints.push(footprint.into());
+            let mut cache = ModelCache::new(None, Path::new(""));
+            let link = format!("kicad-embed://{name}");
+            cache.load_embedded(&board);
+            assert!(cache.get_model(&link, "").is_some_and(|model| !model.meshes.is_empty()));
+            let shapes = |board: &Board| {
+                let job = ExportPcb3d { vrml_model_dir: String::new(), ..ExportPcb3d::default() };
+                let text = board_vrml_text(board, Path::new("embedded.kicad_pcb"), None, &job, Path::new("embedded.wrl"), false, &mut Reporter::default()).expect("an export").expect("a scene");
+                text.matches("Shape {").count()
+            };
+            let mut bare = board.clone();
+            bare.footprints.clear();
+            assert!(shapes(&board) > shapes(&bare), "the VRML export holds the embedded model");
+            let mut removed = board.clone();
+            removed.footprints = vec![{
+                let mut footprint = Footprint::clone(&board.footprints[0]);
+                footprint.embedded_files.clear();
+                footprint.into()
+            }];
+            cache.load_embedded(&removed);
+            assert!(cache.get_model(&link, "").is_none(), "a removed attachment stops resolving");
+        }
     }
 
     #[test]

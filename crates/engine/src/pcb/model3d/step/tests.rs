@@ -14,6 +14,17 @@ fn triangles(model: &S3dModel) -> usize {
     model.meshes.iter().map(|mesh| mesh.face_idx.len() / 3).sum()
 }
 
+fn facing(model: &S3dModel, side: f32) -> bool {
+    model.meshes.iter().all(|mesh| {
+        mesh.face_idx.chunks_exact(3).all(|triangle| {
+            let [a, b, c] = [0, 1, 2].map(|corner| mesh.positions[triangle[corner] as usize]);
+            let [u, v] = [b, c].map(|p| [p[0] - a[0], p[1] - a[1], p[2] - a[2]]);
+            let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            side * (0..3).map(|i| normal[i] * a[i]).sum::<f32>() > 0.0
+        })
+    })
+}
+
 fn assembly(offsets: &[f64]) -> String {
     let mut lines = vec![
         "#200 = AXIS2_PLACEMENT_3D('',#201,#202,#203);".to_string(),
@@ -263,15 +274,50 @@ fn extent(model: &S3dModel) -> ([f32; 3], [f32; 3]) {
 }
 
 #[test]
-fn a_face_on_a_surface_of_revolution_between_two_parallels_is_meshed_between_its_boundary_circles() {
-    let (low, high) = extent(&model(include_str!("revolved_band_face.step")));
-    assert!(high[2] < 3.4001 && low[2] > -3.4001, "{low:?} {high:?}");
+fn a_round_face_is_meshed_on_its_surface_between_its_boundary_circles_or_as_a_whole_sphere() {
+    {
+        let (low, high) = extent(&model(include_str!("revolved_band_face.step")));
+        assert!(high[2] < 3.4001 && low[2] > -3.4001, "{low:?} {high:?}");
+    }
+    {
+        let sphere = [
+            "#400 = CARTESIAN_POINT('',(0.,0.,-1.));",
+            "#401 = VERTEX_POINT('',#400);",
+            "#402 = VERTEX_LOOP('',#401);",
+            "#403 = FACE_BOUND('',#402,.T.);",
+            "#404 = CARTESIAN_POINT('',(0.,0.,0.));",
+            "#405 = DIRECTION('',(0.,0.,1.));",
+            "#406 = DIRECTION('',(1.,0.,0.));",
+            "#407 = AXIS2_PLACEMENT_3D('',#404,#405,#406);",
+            "#408 = SPHERICAL_SURFACE('',#407,1.);",
+            "#409 = ADVANCED_FACE('',(#403),#408,.T.);",
+            "#131 = CLOSED_SHELL('',(#409));",
+        ]
+        .join("\n");
+        let shell = "#131 = CLOSED_SHELL('',(#75,#86,#97,#108,#119,#130));";
+        assert!(CUBE.contains(shell));
+        let model = model(&CUBE.replace(shell, &sphere));
+        let radii: Vec<f32> = model.meshes.iter().flat_map(|mesh| &mesh.positions).map(|p| p.iter().map(|c| c * c).sum::<f32>().sqrt()).collect();
+        assert!(triangles(&model) > 100);
+        assert!(radii.iter().all(|radius| (radius - 25.4).abs() < 1e-3), "{radii:?}");
+        assert!(facing(&model, 1.0));
+        let reversed = sphere.replace("#408,.T.)", "#408,.F.)");
+        assert!(facing(&self::model(&CUBE.replace(shell, &reversed)), -1.0));
+    }
 }
 
 #[test]
-fn an_edge_whose_pcurve_runs_past_its_vertices_is_cut_at_them() {
-    let (low, high) = extent(&model(include_str!("overlong_pcurve_face.step")));
-    assert!(high[2] < 14.0001 && low[1] > -3.7501, "{low:?} {high:?}");
+fn an_edge_keeps_to_its_vertices_and_to_its_curve_in_space() {
+    {
+        let (low, high) = extent(&model(include_str!("overlong_pcurve_face.step")));
+        assert!(high[2] < 14.0001 && low[1] > -3.7501, "{low:?} {high:?}");
+    }
+    {
+        let edge = "#20 = EDGE_CURVE('',#2,#4,#19,.T.);";
+        assert!(CUBE.contains(edge));
+        let on_surface = "#20 = EDGE_CURVE('',#2,#4,#900,.T.);\n#900 = SURFACE_CURVE('',#19,(#74),.PCURVE_S1.);";
+        assert_eq!(triangles(&model(&CUBE.replace(edge, on_surface))), 12);
+    }
 }
 
 #[test]
@@ -296,36 +342,4 @@ fn the_data_section_parsed_in_chunks_equals_the_whole_file_parse_and_a_comment_b
 fn the_box_of_a_cube_in_inches_is_its_corners_in_millimetres() {
     let found = load_model(&cube_file("box.step")).expect("the cube loads").bounding_box();
     assert_eq!(found, Box3 { min: [0.0; 3], max: [254.0; 3] });
-}
-
-#[test]
-fn a_sphere_that_no_edge_bounds_is_meshed_at_its_radius() {
-    let sphere = [
-        "#400 = CARTESIAN_POINT('',(0.,0.,-1.));",
-        "#401 = VERTEX_POINT('',#400);",
-        "#402 = VERTEX_LOOP('',#401);",
-        "#403 = FACE_BOUND('',#402,.T.);",
-        "#404 = CARTESIAN_POINT('',(0.,0.,0.));",
-        "#405 = DIRECTION('',(0.,0.,1.));",
-        "#406 = DIRECTION('',(1.,0.,0.));",
-        "#407 = AXIS2_PLACEMENT_3D('',#404,#405,#406);",
-        "#408 = SPHERICAL_SURFACE('',#407,1.);",
-        "#409 = ADVANCED_FACE('',(#403),#408,.T.);",
-        "#131 = CLOSED_SHELL('',(#409));",
-    ]
-    .join("\n");
-    let shell = "#131 = CLOSED_SHELL('',(#75,#86,#97,#108,#119,#130));";
-    assert!(CUBE.contains(shell));
-    let model = model(&CUBE.replace(shell, &sphere));
-    let radii: Vec<f32> = model.meshes.iter().flat_map(|mesh| &mesh.positions).map(|p| p.iter().map(|c| c * c).sum::<f32>().sqrt()).collect();
-    assert!(triangles(&model) > 100);
-    assert!(radii.iter().all(|radius| (radius - 25.4).abs() < 1e-3), "{radii:?}");
-}
-
-#[test]
-fn an_edge_that_prefers_its_curve_on_a_surface_keeps_its_curve_in_space() {
-    let edge = "#20 = EDGE_CURVE('',#2,#4,#19,.T.);";
-    assert!(CUBE.contains(edge));
-    let on_surface = "#20 = EDGE_CURVE('',#2,#4,#900,.T.);\n#900 = SURFACE_CURVE('',#19,(#74),.PCURVE_S1.);";
-    assert_eq!(triangles(&model(&CUBE.replace(edge, on_surface))), 12);
 }

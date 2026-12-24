@@ -14,7 +14,7 @@ use crate::shell::State;
 use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::shell::palette::form::chip;
-use crate::theme::{Colors, kit, radius, size as sizes, space, text as ty};
+use crate::theme::{Colors, kit, radius, size as sizes, space, step, text as ty};
 
 const TITLE: &str = "3D Models";
 const WIDTH: f32 = 780.0;
@@ -291,7 +291,7 @@ fn input(p: &ModelsPanel, key: String, label: &'static str, edit: &TextEdit, wid
 }
 
 fn axis_line(c: &Colors) -> El {
-    let line = row().key("models-axes").gap(8.0).px(space::ROW_PAD).child(el().w(LABEL_W));
+    let line = row().key("models-axes").gap(step::S2).px(space::ROW_PAD).child(el().w(LABEL_W));
     line.children(AXES.map(|axis| row().w(FIELD_W).justify_center().child(text(axis).font(ty::LABEL).color(c.ink_muted))))
 }
 
