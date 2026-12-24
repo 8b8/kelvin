@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn end_active(s: &mut State) {
+pub(crate) fn end_active(s: &mut State) {
     route::give_back_now(s);
     for _ in 0..4 {
         if s.tools.active.is_none() {

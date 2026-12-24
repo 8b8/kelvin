@@ -687,6 +687,10 @@ impl State {
     }
 
     pub fn show_3d_view(&mut self) {
+        if self.ui.view == View::Footprint {
+            self.toggle_footprint_3d();
+            return;
+        }
         self.set_view(View::Board3d);
         self.start_3d_build(false);
     }

@@ -258,6 +258,9 @@ fn curated() -> Vec<Entry> {
 
 fn strip(s: &State, room: f32) -> Option<El> {
     let footprint = s.ui.view == View::Footprint && s.footprint_editor.open.is_some();
+    if footprint && s.footprint_editor.show_3d {
+        return None;
+    }
     if !footprint && (s.ui.view != View::Board || s.engine.as_ref().is_none_or(|engine| engine.design().board.is_none())) {
         return None;
     }
