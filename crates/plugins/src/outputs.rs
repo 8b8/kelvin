@@ -24,6 +24,7 @@ pub struct Written {
 #[derive(Debug, Clone, Default)]
 pub struct Outputs {
     pub files: Vec<Written>,
+    pub writes: Vec<String>,
     pub picture: Option<Vec<u8>>,
     pub asked_to_show: bool,
     pub imported: Option<PathBuf>,

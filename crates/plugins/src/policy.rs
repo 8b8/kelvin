@@ -280,7 +280,7 @@ pub fn file_arguments<'a>(command: &str, args: &'a Value) -> Vec<(&'static str, 
     op.args.iter().filter(|def| def.file.is_some()).filter_map(|def| given(args, def).map(|value| (def.name, value))).collect()
 }
 
-pub use kelvin_engine::ax::script_refusal as refusal;
+pub use kelvin_engine::ax::{runs_outside, script_refusal as refusal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
@@ -407,7 +407,7 @@ pub struct Operation {
 
 impl Operation {
     pub fn refusal(&self) -> Option<&'static str> {
-        refusal(self.effects, self.args)
+        if self.command { runs_outside(self.effects) } else { refusal(self.effects, self.args) }
     }
 
     pub fn also_reads(&self) -> Option<Permission> {
@@ -464,7 +464,7 @@ mod tests {
         for doc in kelvin_engine::ax::engine_docs() {
             match (route_of(&doc.name), doc.via) {
                 (Route::Step { .. } | Route::Project, "plan") => {}
-                (Route::Interactive, "full") | (Route::Script, "query" | "edit") => {}
+                (Route::Interactive, "full") | (Route::Script, "query" | "edit") | (Route::Step { .. }, "edit") => {}
                 (route, via) => panic!("{}: route {route:?} but the docs say via {via}", doc.name),
             }
         }

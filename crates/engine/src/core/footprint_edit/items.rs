@@ -250,7 +250,7 @@ fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = footprint_document(commit.design(), args.text("document"))?;
     let parsed = parse_children(args.text("text"))?;
     if super::children(&parsed).is_empty() {
-        return Err(CommandError::argument("text", "the text holds no item".to_string()));
+        return Err(CommandError::bad_argument("text", "the text holds no item"));
     }
     modify_footprint(commit, doc, |footprint| {
         for field in parsed.fields {
@@ -371,7 +371,7 @@ fn item_group(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             }
         }
         if members.len() < 2 {
-            return Err(CommandError::argument("ids", "a group needs two items that can be grouped".to_string()));
+            return Err(CommandError::bad_argument("ids", "a group needs two items that can be grouped"));
         }
         for group in &mut footprint.groups {
             group.members.retain(|member| !members.contains(member));
@@ -441,10 +441,10 @@ fn as_board_item(child: ChildMut, run: impl FnOnce(&mut BoardItem)) {
 
 fn centre(footprint: &Footprint, args: &Args, at_center: bool) -> Result<V2, CommandError> {
     if let Some([x, y]) = args.opt_point("center") {
-        let coordinate = |value: i64| i32::try_from(value).map_err(|_| CommandError::argument("center", "the point is out of range".to_string()));
+        let coordinate = |value: i64| i32::try_from(value).map_err(|_| CommandError::bad_argument("center", "the point is out of range"));
         return Ok(V2::new(coordinate(x)?, coordinate(y)?));
     }
-    let needs = || CommandError::argument("center", "several items or a group need a center".to_string());
+    let needs = || CommandError::bad_argument("center", "several items or a group need a center");
     let [id] = args.ids("ids") else { return Err(needs()) };
     let child = super::children(footprint).into_iter().find(|(child, _)| child == id).map(|(_, child)| child);
     match child {

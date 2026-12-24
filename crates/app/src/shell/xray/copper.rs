@@ -36,5 +36,5 @@ pub(super) fn fingerprint(board: &Board) -> u64 {
 }
 
 pub(super) fn unfilled_zones(board: &Board) -> usize {
-    board.zones.iter().filter(|zone| !zone.is_rule_area && zone.layers.seq().iter().any(|layer| layer.is_copper()) && !zone.is_filled).count()
+    board.zones.iter().filter(|zone| !zone.is_rule_area && zone.layers.seq().any(|layer| layer.is_copper()) && !zone.is_filled).count()
 }

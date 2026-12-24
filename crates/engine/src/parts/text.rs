@@ -5,8 +5,9 @@ use super::footprint::{body_box, courtyard_box, pad_box};
 use super::named::footprint_errors;
 use crate::core::Design;
 use crate::pcb::footprint::{Footprint, LibId};
-use crate::pcb::layer::{F_CRTYD, F_CU};
+use crate::pcb::layer::{F_CRTYD, F_CU, Lset};
 use crate::pcb::footprint_courtyard::courtyard;
+use crate::pcb::pad::Pad;
 use crate::pcb::{parse_footprint, write_footprint};
 use crate::sch::lib_symbol::LibItem;
 use crate::sch::{parse_symbol_lib, write_symbol_lib};
@@ -23,18 +24,28 @@ fn mm(value: i32) -> f64 {
 const PADS_SHOWN: usize = 32;
 
 pub(super) fn land_line(footprint: &Footprint) -> String {
-    let pads = footprint.pads.iter().take(PADS_SHOWN).map(|pad| {
+    let (windows, land): (Vec<&Pad>, Vec<&Pad>) = footprint.pads.iter().partition(|pad| pad.is_aperture_pad());
+    let pads = land.iter().take(PADS_SHOWN).map(|pad| {
         let size = pad.size(F_CU);
         let drill = if pad.padstack.drill.size.x > 0 { format!(" drill {}", mm(pad.padstack.drill.size.x)) } else { String::new() };
         format!("{} {},{} {}x{}{drill}", pad.number, mm(pad.pos.x), mm(pad.pos.y), mm(size.x), mm(size.y))
     }).collect::<Vec<_>>().join("; ");
-    let more = footprint.pads.len().saturating_sub(PADS_SHOWN);
-    let mut line = format!("{} pads, mm: {pads}{}", footprint.pads.len(), if more > 0 { format!("; {more} more") } else { String::new() });
+    let more = land.len().saturating_sub(PADS_SHOWN);
+    let mut line = format!("{} pads, mm: {pads}{}", land.len(), if more > 0 { format!("; {more} more") } else { String::new() });
+    if let Some(window) = windows.first() {
+        let size = window.size(F_CU);
+        line.push_str(&format!(". {} paste windows, the first {}x{} at {},{}", windows.len(), mm(size.x), mm(size.y), mm(window.pos.x), mm(window.pos.y)));
+    }
     if let Some((low, high)) = body_box(footprint) {
         line.push_str(&format!(". F.Fab body {},{} to {},{}", mm(low.x), mm(low.y), mm(high.x), mm(high.y)));
     }
     let (low, high) = courtyard_box(footprint);
     line.push_str(&format!(". courtyard {},{} to {},{}", mm(low.x), mm(low.y), mm(high.x), mm(high.y)));
+    for zone in &footprint.zones {
+        let layers: Vec<String> = if zone.layers == Lset::all_cu() { vec!["*.Cu".to_owned()] } else { zone.layers.seq().into_iter().map(|layer| layer.name()).collect() };
+        let bounds = crate::pcb::board_bbox::zone_bbox(zone);
+        line.push_str(&format!(". keepout {} on {}: {},{} to {},{}", zone.name, layers.join(" "), mm(bounds.left()), mm(bounds.top()), mm(bounds.right()), mm(bounds.bottom())));
+    }
     line
 }
 

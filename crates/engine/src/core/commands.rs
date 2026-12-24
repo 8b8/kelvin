@@ -449,6 +449,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::pcb_zone_edit::EDIT_ZONE,
     super::pcb_global_teardrops::EDIT_TEARDROPS,
     super::pcb_pad_properties::SET_PAD_PROPERTIES,
+    super::pcb_paste::SET_PASTE,
     super::pcb_footprint_fields::EDIT_FOOTPRINT_FIELDS,
     super::pcb_footprint_fields::PATCH_FIELDS,
     super::pcb_footprint_properties::SET_FOOTPRINT_PROPERTIES,
@@ -768,7 +769,7 @@ fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = super::args::document_for_commit(commit, args)?;
     let parsed = parse_text(commit, doc, args.text("text"))?;
     if parsed.items.is_empty() {
-        return Err(CommandError::argument("text", "the text holds no item".to_string()));
+        return Err(CommandError::bad_argument("text", "the text holds no item"));
     }
     stage(commit, doc, &parsed)?;
     for item in parsed.items {

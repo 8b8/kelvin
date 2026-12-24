@@ -27,7 +27,7 @@ pub use import::{ImportOptions, ImportReport, PlannedImport, Prepared, Supply, c
 pub use jlc::{PartData, SearchResult, search};
 pub use library::{FileWrite, PartLibrary, write_all};
 pub use text::{LibraryText, footprint_text, symbols_text};
-pub use named::{NamedReport, NamedSpec, PlannedNamed, plan_named};
+pub use named::{NamedReport, NamedSpec, OwnParts, PlannedNamed, plan_named};
 
 pub const LIBRARY_NICKNAME: &str = "kelvin-parts";
 

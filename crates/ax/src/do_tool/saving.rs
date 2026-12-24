@@ -80,7 +80,7 @@ pub(super) fn gate_holds(holds: &mut Holds, before: &Value, after: &Value, verdi
     }
 }
 
-pub(super) fn refusal(holds: &Holds, review: Option<&str>) -> Value {
+pub(super) fn refusal(holds: &Holds, review: Option<&str>, rule_id: Option<&str>) -> Value {
     let accept: Vec<String> = holds.keys().filter(|held| **held != Held::RulesChanged).filter_map(|held| held.accept_word()).map(|word| format!("\"{word}\"")).collect();
     let blocks: Vec<Value> = holds
         .iter()
@@ -95,7 +95,8 @@ pub(super) fn refusal(holds: &Holds, review: Option<&str>) -> Value {
             }
             if *held == Held::RulesChanged {
                 if let Some(review) = review && !holds.contains_key(&Held::RuleMismatch) {
-                    block["next"] = json!(format!("{review} If every change is intended, save with expected_rules set to the current rule_id or the exact array. Do not repeat the edit."));
+                    let id = rule_id.unwrap_or("<rule_id>");
+                    block["next"] = json!(format!("{review} If every change is intended, send do {{save: true, expected_rules: \"{id}\"{}}}. Do not repeat the edit.", if accept.is_empty() { String::new() } else { format!(", accept: [{}]", accept.join(", ")) }));
                 }
             } else if held.accept_word().is_some() && !holds.contains_key(&Held::RuleMismatch) && !holds.contains_key(&Held::RulesChanged) {
                 block["accept"] = json!(format!("do {{save: true, accept: [{}]}}", accept.join(", ")));

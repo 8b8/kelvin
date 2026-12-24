@@ -66,7 +66,7 @@ impl BoardViews {
 }
 
 pub fn buried_layers(board: &Board, entries: &[usize], diff: &Diff) -> [Option<PcbLayerId>; 2] {
-    let names: HashMap<String, PcbLayerId> = board.enabled_layers.seq().iter().map(|&layer| (layer_name(board, layer), layer)).collect();
+    let names: HashMap<String, PcbLayerId> = board.enabled_layers.seq().map(|layer| (layer_name(board, layer), layer)).collect();
     let changes: Vec<&Change> = entries.iter().flat_map(|&at| diff.entries[at].changes.iter()).map(|&change| &diff.changes[change]).filter(|change| !change.layer.is_empty()).collect();
     [true, false].map(|before| {
         let ids: Option<Vec<PcbLayerId>> = changes

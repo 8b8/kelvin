@@ -410,7 +410,11 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                             }
                             rule_diff = Some(diff.clone());
                         }
+                        let unstarted = if erc { None } else { feedback::unstarted_board(&after) };
                         receipt::describe(keys, erc, after, &mut verdict, !save && can_read_pages);
+                        if let Some(told) = unstarted {
+                            verdict = told;
+                        }
                         if erc && verdict.get("worse").is_some() {
                             verdict["render"] = json!("view: schematic");
                         }
@@ -496,7 +500,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         } else {
             None
         };
-        (Some(refusal(&holds, review)), false)
+        (Some(refusal(&holds, review, offer.as_deref())), false)
     } else {
         let accepted: Vec<&str> = holds.keys().filter_map(|held| held.accept_word()).collect();
         let (revision, project) = seen.pop().unwrap_or_default();

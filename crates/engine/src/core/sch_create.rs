@@ -7,6 +7,7 @@
 
 use crate::core::FileArg;
 use crate::core::Effect;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::font::text::pen_size_for_bold;
@@ -207,7 +208,7 @@ pub(super) fn to_iu(name: &str, value: i64) -> Result<i32, CommandError> {
     if value % 100 != 0 {
         return Err(CommandError::argument(name, format!("{value} nm is not a multiple of 100 nm")));
     }
-    i32::try_from(value / 100).map_err(|_| CommandError::argument(name, "the value is too large".to_string()))
+    i32::try_from(value / 100).map_err(|_| CommandError::bad_argument(name, "the value is too large"))
 }
 
 pub(super) fn point_iu(name: &str, point: [i64; 2]) -> Result<V2, CommandError> {
@@ -216,7 +217,7 @@ pub(super) fn point_iu(name: &str, point: [i64; 2]) -> Result<V2, CommandError> 
 
 pub(super) fn screen_document(design: &Design, name: &str) -> Result<DocId, CommandError> {
     match design.document(name)? {
-        DocId::Board => Err(CommandError::argument("document", "the command works on a schematic document".to_string())),
+        DocId::Board => Err(CommandError::bad_argument("document", "the command works on a schematic document")),
         doc => Ok(doc),
     }
 }
@@ -241,9 +242,16 @@ pub(super) struct PinAt {
 }
 
 pub(super) fn find_pin(design: &Design, doc: Option<DocId>, symbol_name: &str, pin_name: &str) -> Result<PinAt, CommandError> {
+    let mut found = find_pins(design, doc, symbol_name, pin_name)?;
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        n => Err(CommandError::Refused(format!("{symbol_name}:{pin_name} is drawn at {n} places; name one unit by its uuid"))),
+    }
+}
+
+pub(super) fn find_pins(design: &Design, doc: Option<DocId>, symbol_name: &str, pin_name: &str) -> Result<Vec<PinAt>, CommandError> {
     let by_id = Kiid::parse(symbol_name).filter(|_| symbol_name.len() == 36);
-    let mut found: Vec<PinAt> = Vec::new();
-    let mut symbols_seen = 0;
+    let mut drawn_units = Vec::new();
     for candidate in design.documents().into_iter().filter(|candidate| *candidate != DocId::Board && doc.is_none_or(|d| d == *candidate)) {
         let screen = design.screen(candidate);
         for item in &screen.items {
@@ -253,28 +261,39 @@ pub(super) fn find_pin(design: &Design, doc: Option<DocId>, symbol_name: &str, p
                 None => shown_reference(design, candidate, symbol) == symbol_name
                     || sheet_paths(design, candidate).iter().any(|path| symbol.instance(path).is_some_and(|instance| instance.reference == symbol_name)),
             };
-            if !matches {
-                continue;
-            }
-            symbols_seen += 1;
-            let lib = screen.lib_symbols.get(&symbol.sch_symbol_library_name());
-            let pins = symbol_pins(symbol, lib);
-            let by_number: Vec<&wires::PlacedPin> = pins.iter().filter(|pin| pin.number == pin_name).collect();
-            let chosen: Vec<&wires::PlacedPin> = if by_number.is_empty() {
-                pins.iter().filter(|pin| lib_pin_name(symbol, lib, pin.uuid).is_some_and(|name| name == pin_name)).collect()
-            } else {
-                by_number
-            };
-            for pin in chosen {
-                found.push(PinAt { doc: candidate, position: pin.position, outward: pin_outward(symbol, lib, pin.uuid) });
+            if matches {
+                let lib = screen.lib_symbols.get(&symbol.sch_symbol_library_name());
+                drawn_units.push((candidate, symbol, lib, symbol_pins(symbol, lib)));
             }
         }
     }
+    let symbols_seen = drawn_units.len();
+    let numbered = drawn_units.iter().any(|(_, _, _, pins)| pins.iter().any(|pin| pin.number == pin_name));
+    let mut found: Vec<PinAt> = Vec::new();
+    let mut numbers = BTreeSet::new();
+    let mut units = Vec::new();
+    for (candidate, symbol, lib, pins) in drawn_units {
+        let mut chosen = pins.iter().filter(|pin| if numbered { pin.number == pin_name } else { lib_pin_name(symbol, lib, pin.uuid).is_some_and(|name| name == pin_name) }).peekable();
+        if chosen.peek().is_some() {
+            units.push(symbol.unit);
+        }
+        for pin in chosen {
+            numbers.insert(pin.number.clone());
+            if found.iter().any(|other| other.doc == candidate && other.position == pin.position) {
+                continue;
+            }
+            found.push(PinAt { doc: candidate, position: pin.position, outward: pin_outward(symbol, lib, pin.uuid) });
+        }
+    }
+    let drawn = units.len();
+    units.sort_unstable();
+    units.dedup();
     match found.len() {
-        1 => Ok(found.remove(0)),
         0 if symbols_seen == 0 => Err(CommandError::Refused(format!("no symbol has the reference or uuid {symbol_name:?}"))),
         0 => Err(CommandError::Refused(format!("symbol {symbol_name} has no pin {pin_name:?} in its current unit"))),
-        n => Err(CommandError::Refused(format!("{symbol_name}:{pin_name} names {n} pins; use the symbol's uuid"))),
+        _ if units.len() < drawn => Err(CommandError::Refused(format!("{drawn} symbols are called {symbol_name}; use the uuid of one"))),
+        _ if numbers.len() > 1 => Err(CommandError::Refused(format!("{symbol_name}:{pin_name} names pins {}; use a pin number", numbers.into_iter().collect::<Vec<_>>().join(", ")))),
+        _ => Ok(found),
     }
 }
 
@@ -502,7 +521,7 @@ fn symbol_place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let unit = i32::try_from(args.int("unit")).ok().filter(|unit| (1..=lib.unit_count.max(1)).contains(unit));
     let unit = unit.ok_or_else(|| CommandError::argument("unit", format!("the symbol has units 1 to {}", lib.unit_count.max(1))))?;
     let body_style = i32::try_from(args.int("body_style")).ok().filter(|style| (1..=lib.body_style_count().max(1)).contains(style));
-    let body_style = body_style.ok_or_else(|| CommandError::argument("body_style", "the symbol has no such body style".to_string()))?;
+    let body_style = body_style.ok_or_else(|| CommandError::bad_argument("body_style", "the symbol has no such body style"))?;
     let position = point_iu("at", args.point("at"))?;
     let mut symbol = new_symbol(&lib, &lib_id, position, unit, body_style);
     let lib = super::sch_change_symbols::append_lib_symbol(commit, doc, &mut symbol, lib)?;
@@ -597,7 +616,7 @@ fn draw_lines(commit: &mut Commit, args: &Args, layer: LineLayer) -> Result<(), 
     let points: Vec<V2> = args.points("points").iter().map(|&point| point_iu("points", point)).collect::<Result<_, _>>()?;
     let lines = sch_wire::simplify_wire_list(polyline(commit.design(), doc, layer, &points, args.opt_id("source")));
     if lines.is_empty() {
-        return Err(CommandError::argument("points", "the points make no segment of non-zero length".to_string()));
+        return Err(CommandError::bad_argument("points", "the points make no segment of non-zero length"));
     }
     sch_wire::finish_segments(commit, doc, lines)?;
     Ok(())
@@ -624,9 +643,9 @@ fn wire_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = optional_document(design, args)?;
     let (doc, start, from_pin) = resolve_anchor(design, doc, "from", args.anchor("from"))?;
     let (doc, end, _) = resolve_anchor(design, doc, "to", args.anchor("to"))?;
-    let doc = doc.ok_or_else(|| CommandError::argument("document", "two points need a document".to_string()))?;
+    let doc = doc.ok_or_else(|| CommandError::bad_argument("document", "two points need a document"))?;
     if start == end {
-        return Err(CommandError::argument("to", "the two ends are at the same place".to_string()));
+        return Err(CommandError::bad_argument("to", "the two ends are at the same place"));
     }
     let screen = design.screen(doc);
     let connections = wires::connections(&screen.items, &screen.lib_symbols);
@@ -779,7 +798,7 @@ fn no_connect_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
 }
 
 fn next_page_number(design: &Design) -> String {
-    let used: std::collections::BTreeSet<i64> = design
+    let used: BTreeSet<i64> = design
         .schematic()
         .hierarchy
         .iter()
@@ -802,7 +821,7 @@ fn sheet_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let position = point_iu("at", args.point("at"))?;
     let size = point_iu("size", args.point("size"))?;
     if size.x <= 0 || size.y <= 0 {
-        return Err(CommandError::argument("size", "the width and the height are positive".to_string()));
+        return Err(CommandError::bad_argument("size", "the width and the height are positive"));
     }
     let page = args.opt_text("page").map(str::trim).filter(|page| !page.is_empty());
     if let Some(bad) = page.and_then(|page| page.chars().find(|c| !c.is_alphanumeric())) {

@@ -1,5 +1,6 @@
 use spade::{AngleLimit, ConstrainedDelaunayTriangulation, Point2, RefinementParameters, Triangulation};
 
+use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::vector2d::V2;
 
@@ -55,6 +56,25 @@ fn straightened(chain: Vec<V2>) -> Vec<V2> {
     if kept.len() < 3 { chain } else { kept }
 }
 
+struct Ring<'a> {
+    chain: &'a ShapeLineChain,
+    low: V2,
+    high: V2,
+}
+
+impl<'a> Ring<'a> {
+    fn new(chain: &'a ShapeLineChain) -> Ring<'a> {
+        let (low, high) = chain.cpoints().iter().fold((V2::new(i32::MAX, i32::MAX), V2::new(i32::MIN, i32::MIN)), |(low, high), p| {
+            (V2::new(low.x.min(p.x), low.y.min(p.y)), V2::new(high.x.max(p.x), high.y.max(p.y)))
+        });
+        Ring { chain, low, high }
+    }
+
+    fn holds(&self, at: V2) -> bool {
+        at.x >= self.low.x && at.x <= self.high.x && at.y >= self.low.y && at.y <= self.high.y && self.chain.point_inside(at, 0, false)
+    }
+}
+
 fn point(at: V2) -> Point2<f64> {
     Point2::new(f64::from(at.x) * MM, f64::from(at.y) * MM)
 }
@@ -80,8 +100,11 @@ pub fn triangulate(copper: &ShapePolySet, seeds: &[V2], options: &MeshOptions) -
             }
         }
     }
+    let rings: Vec<(Ring, Vec<Ring>)> = (0..copper.outline_count())
+        .map(|outline| (Ring::new(copper.coutline(outline)), (0..copper.hole_count(outline)).map(|hole| Ring::new(copper.chole(outline, hole))).collect()))
+        .collect();
     for &seed in seeds {
-        if copper.contains(seed, -1, 0, false) {
+        if rings.iter().any(|(outline, holes)| outline.holds(seed) && !holes.iter().any(|hole| hole.holds(seed))) {
             cdt.insert(point(seed)).map_err(|error| error.to_string())?;
         }
     }

@@ -478,20 +478,24 @@ impl<'a> Updater<'a> {
                 self.report(ReportRow::new(Severity::Warning, "legacy_footprint_id", message));
             }
 
-            let matching: Vec<Fp> = (0..self.board.footprints.len())
-                .filter(|&i| {
+            let same_reference = |i: &usize| self.board.footprints[*i].reference().to_lowercase() == component.reference.to_lowercase();
+            let mut matching: Vec<Fp> = (0..self.board.footprints.len())
+                .filter(|i| {
                     if self.options.lookup_by_timestamp {
                         component.kiids.iter().any(|&uuid| {
                             let mut base = component.path.clone();
                             base.0.push(uuid);
-                            self.paths[i] == base
+                            self.paths[*i] == base
                         })
                     } else {
-                        self.board.footprints[i].reference().to_lowercase() == component.reference.to_lowercase()
+                        same_reference(i)
                     }
                 })
                 .map(Fp::Board)
                 .collect();
+            if matching.is_empty() && self.only.is_some() {
+                matching = (0..self.board.footprints.len()).filter(|i| self.paths[*i].0.is_empty() && same_reference(i)).map(Fp::Board).collect();
+            }
 
             let mut expected: Vec<LibId> = Vec::new();
             let mut add_expected = |id: LibId| {

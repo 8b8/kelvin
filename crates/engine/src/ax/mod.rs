@@ -53,7 +53,7 @@ pub use library::{Alternative, FootprintCard, Hit, LibHits, LibList, LibRow, Mod
 pub use pick::pick;
 pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of, pad_label};
-pub use reference::{arg as argument_doc, Doc, DocArg, Need, OperationGuide, SearchIndex, engine_docs, external_operation, merged, needs, needs_plan, operation_guide, recipe_for, script_refusal, search, stages_files, unknown_name};
+pub use reference::{arg as argument_doc, Doc, DocArg, Need, OperationGuide, SearchIndex, engine_docs, external_operation, merged, needs, needs_plan, operation_guide, recipe_for, runs_outside, script_refusal, search, stages_files, unknown_name};
 pub use review::{Evidence, Finding, Review, ReviewArgs, RubricRow, Severity};
 pub use units::facade_lengths;
 pub use summary::{BoardFacts, Inspected, Intent, ItemFacts, NetFacts, PadFacts, PadRow, PartFacts, SchematicFacts, SheetRow, Status, Summary, SymbolFacts};

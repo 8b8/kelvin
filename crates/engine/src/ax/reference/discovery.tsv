@@ -225,6 +225,7 @@ board.step_sizes	bump to the next wider preset trace
 board.remove_unused_pad_layers	strip inner layer annular rings that connect nothing
 board.edit_zone	change pour clearance thermal relief or priority net|adjust keepout restrictions
 board.edit_teardrops	strengthen pad and via junctions with teardrop fillets
+board.set_paste	reduce the paste on a thermal pad|window pane stencil opening|remove paste from test points
 board.set_pad_properties	change hole size or shape of a pad on one placed part
 board.edit_footprint_fields	rename a reference or value on the layout|restyle one component's silkscreen text
 board.patch_fields	hide the designator printed next to a part|turn value text visible
@@ -507,6 +508,7 @@ drc.markers	run layout checks and get each violation with its key|is the PCB cle
 board.route_selected_anchors	start and end points still open for selected pads
 board.autoroute_intent	what order and constraints would the router use per signal
 board.autoroute_failed	why some connections could not be routed|router failure cause for a blocked net
+board.paste	how much of each pad gets solder paste|stencil aperture area ratio|will the paste release from the stencil
 pcb.courtyard_conflicts	would components collide if moved there|overlap check during placement
 board.multichannel_areas	do the channel placement regions match
 board.rule_area_sources	what sheets or classes can make placement regions

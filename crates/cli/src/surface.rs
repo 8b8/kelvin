@@ -310,12 +310,27 @@ fn observed_do(remote: &mut Remote, tool: &str, args: Value) -> Result<ToolOutpu
     observed(remote, tool, do_syntax(tool, args))
 }
 
-fn open_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn drop_path_of_the_open_project(remote: &mut Remote, args: &mut Value) -> Result<(), String> {
+    let Some(asked) = args["path"].as_str().map(std::path::PathBuf::from) else { return Ok(()) };
+    let digest = observed_do(remote, "summary", json!({}))?.text;
+    let held = digest.split_once("app:\n").and_then(|(_, app)| app.lines().find_map(|line| line.trim().strip_prefix("project: ")));
+    let same = held.map(|held| std::path::Path::new(held.trim_matches('"'))).is_some_and(|held| {
+        let folder = |path: &std::path::Path| std::fs::canonicalize(path.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."))).ok();
+        if asked.is_dir() { std::fs::canonicalize(&asked).ok() == folder(held) } else { asked.file_stem() == held.file_stem() && folder(&asked) == folder(held) }
+    });
+    if same && let Some(args) = args.as_object_mut() {
+        args.remove("path");
+    }
+    Ok(())
+}
+
+fn open_remote(remote: &mut Remote, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    drop_path_of_the_open_project(remote, &mut args)?;
     kelvin_ax::ax::attached_open_args(&args)?;
     remote.begin_observing(&args);
     let mut calls = vec![("summary", json!({}))];
     calls.extend(open_calls(&args));
-    prefetch(remote, calls.into_iter().map(|(tool, args)| (tool, do_syntax(tool, args))).collect())?;
+    prefetch(remote, calls.into_iter().filter(|(tool, _)| *tool != "execute").map(|(tool, args)| (tool, do_syntax(tool, args))).collect())?;
     let digest = observed_do(remote, "summary", json!({}))?;
     open_more(remote, observed_do, &args, digest)
 }
@@ -422,6 +437,10 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
     if recover.is_some() && (create || args.as_object().is_some_and(|given| !given.is_empty())) {
         return Err("do: recover takes no other argument than path".to_owned());
     }
+    let path = path.or_else(|| {
+        let only = !create && recover.is_none() && session.engine.is_none();
+        only.then(|| kelvin_ax::ax::design_file(Path::new("."))).flatten().map(|file| file.to_string_lossy().into_owned())
+    });
     let mut created = String::new();
     let mut retried_create = false;
     if create {
@@ -553,6 +572,7 @@ fn do_remote(remote: &mut Remote, _: &str, mut args: Value) -> Result<ToolOutput
     if !args["deliver"].is_null() {
         return Err("do: deliver needs a standalone session. Attached saves require app review.".into());
     }
+    drop_path_of_the_open_project(remote, &mut args)?;
     kelvin_ax::ax::attached_do_args(&args)?;
     remote.begin_observing(&args);
     let mut keys = std::mem::take(&mut remote.keys);

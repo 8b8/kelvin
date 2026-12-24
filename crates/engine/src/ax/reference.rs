@@ -39,7 +39,7 @@ pub fn stages_files(name: &str, effects: &[Effect]) -> bool {
     effects.contains(&Effect::StagesFiles) && !matches!(name, "design_block.place" | "design_block.place_linked")
 }
 
-pub fn script_refusal(effects: &[Effect], args: &[ArgDef]) -> Option<&'static str> {
+pub fn runs_outside(effects: &[Effect]) -> Option<&'static str> {
     if effects.contains(&Effect::RunsSimulator) {
         return Some("it starts the simulator, a separate program");
     }
@@ -48,6 +48,13 @@ pub fn script_refusal(effects: &[Effect], args: &[ArgDef]) -> Option<&'static st
     }
     if effects.contains(&Effect::DownloadsPart) {
         return Some("it downloads a part from the network; use kelvin.parts.import");
+    }
+    None
+}
+
+pub fn script_refusal(effects: &[Effect], args: &[ArgDef]) -> Option<&'static str> {
+    if let Some(reason) = runs_outside(effects) {
+        return Some(reason);
     }
     if args.iter().any(|arg| matches!(arg.file, Some(FileArg::Path | FileArg::TextPath))) {
         return Some("it reads or writes a file, and scripts have no file system");
@@ -61,7 +68,7 @@ pub fn needs_plan(name: &str, effects: &[Effect], args: &[ArgDef]) -> bool {
 
 pub fn engine_docs() -> Vec<Doc> {
     let queries = QUERIES.iter().chain(VCS_QUERIES).map(|def| doc(def.name, if needs_plan(def.name, def.effects, def.args) { "plan" } else { "query" }, def.description, def.args));
-    let commands = COMMANDS.iter().map(|def| doc(def.name, if needs_plan(def.name, def.effects, def.args) { "plan" } else { "edit" }, def.description, def.args));
+    let commands = COMMANDS.iter().map(|def| doc(def.name, if runs_outside(def.effects).is_some() { "plan" } else { "edit" }, def.description, def.args));
     let vcs = VCS_COMMANDS.iter().map(|def| doc(def.name, "plan", def.description, def.args));
     let projects = PROJECT_OPS.iter().map(|def| doc(def.name, "plan", def.description, def.args));
     let steps = ROUTE_STEPS.iter().map(|def| doc(def.name, "full", def.description, def.args));

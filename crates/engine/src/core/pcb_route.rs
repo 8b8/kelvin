@@ -91,7 +91,7 @@ pub(super) fn mode(name: &str) -> PnsMode {
 pub(super) fn net(board: &Board, name: Option<&str>) -> Result<NetHandle, CommandError> {
     match name {
         Some(name) => {
-            let code = board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?;
+            let code = super::pcb_net_query::named_net(board, name).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name))?;
             Ok(net_handle(code))
         }
         None => Ok(NetHandle::NULL),

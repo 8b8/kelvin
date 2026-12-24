@@ -187,27 +187,29 @@ fn resolve(ax: &Ax, place: &Place) -> Result<Target, AxError> {
     }
 }
 
-fn side_layers(board: &Board, target: &Target) -> Option<Vec<PcbLayerId>> {
+fn side_layers(board: &Board, target: &Target) -> Option<Lset> {
     let mut set = Lset::EMPTY;
     match target {
         Target::Items(items) => items.iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Net(code) => net_items(board, *code).iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Outline | Target::Point(_) | Target::Courtyard(_) => return None,
     }
-    Some(set.copper_only().seq())
+    Some(set.copper_only())
 }
 
 fn common_layers(board: &Board, a: &Target, b: &Target, only: Option<PcbLayerId>) -> Vec<PcbLayerId> {
     if let Some(layer) = only {
-        let fits = |target: &Target| side_layers(board, target).is_none_or(|layers| layers.contains(&layer));
+        let fits = |target: &Target| side_layers(board, target).is_none_or(|layers| layers.contains(layer));
         return if fits(a) && fits(b) { vec![layer] } else { Vec::new() };
     }
     match (side_layers(board, a), side_layers(board, b)) {
-        (Some(x), Some(y)) => x.into_iter().filter(|layer| y.contains(layer)).collect(),
+        (Some(x), Some(y)) => x.and(y),
         (Some(x), None) => x,
         (None, Some(y)) => y,
-        (None, None) => board.enabled_layers.copper_only().seq(),
+        (None, None) => board.enabled_layers.copper_only(),
     }
+    .seq()
+    .collect()
 }
 
 fn cloned_item(expr: &ExprBoard, orig: &Board, item: ItemId) -> Option<ItemId> {
@@ -449,9 +451,10 @@ fn offer(best: &mut Option<(i64, V2, PcbLayerId, Kiid)>, width: i64, at: V2, lay
 impl<'e> Ax<'e> {
     fn drc_board(&self, path: &std::path::Path, orig: &Board) -> DrcBoard {
         let mut board = orig.clone();
-        crate::pcb::text_vars::set_project(&mut board, path);
+        let project = self.engine.project.as_ref().map(|project| &project.file);
+        crate::pcb::text_vars::set_project_from(&mut board, path, project);
         board.synchronize_properties();
-        DrcBoard::new(path, board, self.engine.project.as_ref().map(|project| project.file.clone()))
+        DrcBoard::new(path, board, project.cloned())
     }
 
     pub fn measure(&self, a: &Place, b: &Place, layer: Option<&str>) -> Result<Gap, AxError> {

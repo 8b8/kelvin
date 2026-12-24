@@ -123,6 +123,8 @@ mod pcb_autoplace_tests;
 #[cfg(test)]
 mod pcb_autoroute_tests;
 mod pcb_courtyard_conflicts;
+mod pcb_paste;
+pub(crate) use pcb_paste::land_paste;
 mod board_facts;
 pub use board_facts::CourtyardFacts;
 #[cfg(test)]
@@ -537,6 +539,7 @@ mod variant_tests;
 #[cfg(test)]
 mod vcs_tests;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -628,7 +631,7 @@ pub struct Applied {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandError {
     UnknownCommand(String),
-    Argument { name: String, reason: String },
+    Argument { name: String, reason: Cow<'static, str> },
     Arguments(Vec<Problem>),
     UnknownDocument(String),
     UnknownItem(Kiid),
@@ -647,7 +650,11 @@ pub enum CommandError {
 
 impl CommandError {
     pub fn argument(name: &str, reason: String) -> CommandError {
-        CommandError::Argument { name: name.to_string(), reason }
+        CommandError::Argument { name: name.to_string(), reason: reason.into() }
+    }
+
+    pub fn bad_argument(name: &str, reason: &'static str) -> CommandError {
+        CommandError::Argument { name: name.to_string(), reason: reason.into() }
     }
 
     pub fn from_problems(mut problems: Vec<Problem>) -> CommandError {
@@ -655,12 +662,12 @@ impl CommandError {
             return CommandError::Arguments(problems);
         }
         let problem = problems.pop().expect("a refusal names a problem");
-        CommandError::Argument { name: problem.argument, reason: problem.said }
+        CommandError::Argument { name: problem.argument, reason: problem.said.into() }
     }
 
     pub fn problems(&self) -> Vec<Problem> {
         match self {
-            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, reason.clone())],
+            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, &**reason)],
             CommandError::Arguments(problems) => problems.clone(),
             _ => Vec::new(),
         }
@@ -695,7 +702,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'.{}", instead_of(name)),
             CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
             CommandError::Arguments(problems) => f.write_str(&problem_sentences(problems)),
-            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
+            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. {}", if name.contains(':') { "Open a library footprint first: kelvin.apply(\"footprint.edit\", {footprint: \"Library:Name\"})." } else { "List the open documents with the summary query." }),
             CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
             CommandError::InsideItem { id, parent } => {
                 write!(f, "The item {id} is inside the item {parent}, so it cannot be changed on its own. Select {parent} to change what is inside it.")
@@ -780,6 +787,8 @@ pub struct Engine {
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
     disk: DiskStamps,
+    own_parts: crate::parts::OwnParts,
+    before_run: runs::BeforeRun,
     identity: Arc<()>,
     interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
@@ -864,6 +873,8 @@ impl Engine {
             ax_cache: Default::default(),
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
+            own_parts: Default::default(),
+            before_run: Default::default(),
             _fill_memo_owner: None,
             interrupt: None,
         }

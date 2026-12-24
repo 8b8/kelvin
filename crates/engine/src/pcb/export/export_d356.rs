@@ -71,7 +71,7 @@ fn compute_pad_access_code(pcb: &Board, layer_mask: Lset) -> i32 {
 }
 
 fn iu_to_d356(iu: i32, clamp: i32) -> i32 {
-    ki_round(iu as f64 / (IU_PER_MILS / 10.0)).clamp(-clamp, clamp)
+    ki_round(f64::from(iu) / (IU_PER_MILS / 10.0)).clamp(-clamp, clamp)
 }
 
 fn via_access_code(pcb: &Board, top_layer: PcbLayerId, bottom_layer: PcbLayerId) -> i32 {
@@ -131,7 +131,7 @@ fn sanitize_d356_name(netname: &str, upper: bool) -> String {
     netname
         .encode_utf16()
         .map(|unit| match unit {
-            0x21..=0x7e if upper && (b'a' as u16..=b'z' as u16).contains(&unit) => (unit as u8 - b'a' + b'A') as char,
+            0x21..=0x7e if upper && (u16::from(b'a')..=u16::from(b'z')).contains(&unit) => (unit as u8 - b'a' + b'A') as char,
             0x21..=0x7e => unit as u8 as char,
             _ => '?',
         })

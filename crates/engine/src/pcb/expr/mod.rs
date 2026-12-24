@@ -9,6 +9,7 @@ pub mod sharded;
 #[cfg(test)]
 mod tests;
 
+use crate::pcb::board::indices;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
@@ -327,7 +328,7 @@ impl<'a> ExprBoard<'a> {
         let board = self.board;
         let sets = |count: usize, item: &dyn Fn(u32) -> ItemId| -> Vec<Lset> { (0..count as u32).map(|index| item(index).layer_set(board)).collect() };
         let footprint_layers = |footprint: u32| {
-            let fp = &board.footprints[footprint as usize];
+            let fp = board.footprint(footprint);
             Arc::new(FootprintLayers {
                 fields: sets(fp.fields.len(), &|field| ItemId::Field { footprint, field }),
                 pads: sets(fp.pads.len(), &|pad| ItemId::Pad { footprint, pad }),
@@ -356,7 +357,7 @@ impl<'a> ExprBoard<'a> {
                 tracks: sets(board.tracks.len(), &ItemId::Track),
                 drawings: sets(board.drawings.len(), &ItemId::Drawing),
                 zones,
-                footprints: (0..board.footprints.len() as u32).map(footprint_layers).collect(),
+                footprints: indices(&board.footprints).map(footprint_layers).collect(),
             },
         }
     }

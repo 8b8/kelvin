@@ -1,6 +1,6 @@
 use crate::core::{ArgDef, ArgKind, COMMANDS, PROJECT_OPS, QUERIES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES};
 
-use super::{Measure, measure, needs_plan};
+use super::{Measure, measure, needs_plan, runs_outside};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Form {
@@ -24,7 +24,7 @@ fn found(name: &str) -> Option<Found> {
     query
         .or_else(|| {
             COMMANDS.iter().find(|def| def.name == name).map(|def| Found {
-                form: by_effects(needs_plan(def.name, def.effects, def.args), Form::Apply),
+                form: by_effects(runs_outside(def.effects).is_some(), Form::Apply),
                 args: def.args,
             })
         })

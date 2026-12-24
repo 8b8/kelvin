@@ -19,11 +19,11 @@ pub struct ZoneTriangulations {
 
 pub(super) fn same_outlines(poly: &ShapePolySet, outlines: &[LineChain]) -> bool {
     poly.outline_count() as usize == outlines.len()
-        && outlines.iter().enumerate().all(|(index, outline)| {
+        && (0..).zip(outlines.iter()).all(|(index, outline)| {
             let points = &outline.points[..];
             let merges = if outline.closed { 2 } else { 1 };
             let kept = (0..merges).fold(points.len(), |kept, _| if kept > 1 && points[0] == points[kept - 1] { kept - 1 } else { kept });
-            poly.coutline(index as i32).cpoints() == &points[..kept]
+            poly.coutline(index).cpoints() == &points[..kept]
         })
 }
 

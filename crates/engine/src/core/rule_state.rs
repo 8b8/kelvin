@@ -122,12 +122,18 @@ impl Diff {
                 before.is_none() && !named_in_rules
             } else if path.starts_with("net_classes[") || path == "net_classes.order" || path == "project.net_settings.netclass_patterns" {
                 classes && !named_in_rules
+            } else if path == "board_setup.enabled_layers" {
+                !named_in_rules && keeps_all(before.as_ref(), after.as_ref())
+            } else if path == "board_setup.has_stackup" || path.starts_with("board_setup.stackup") {
+                !named_in_rules
             } else if path == "drc_rules" {
                 rules
             } else if path.starts_with("project.board.design_settings.") {
                 board
             } else if path.starts_with("board_settings.drc_severities.") {
                 severity(before.as_ref()).zip(severity(after.as_ref())).is_some_and(|(old, new)| new > old)
+            } else if name == "solder_paste_margin" || name == "solder_paste_margin_ratio" {
+                path.starts_with("board_settings.")
             } else if path.starts_with("board_settings.") && MINIMUMS.contains(&name) {
                 before.as_ref().and_then(Value::as_f64).zip(after.as_ref().and_then(Value::as_f64)).is_some_and(|(old, new)| new > old || fits_a_new_part(name, old, new))
             } else {
@@ -149,6 +155,10 @@ impl Diff {
 fn severity(value: Option<&Value>) -> Option<usize> {
     let name = value?.as_str()?.to_lowercase();
     ["ignore", "warning", "error"].iter().position(|known| *known == name)
+}
+
+fn keeps_all(before: Option<&Value>, after: Option<&Value>) -> bool {
+    before.and_then(Value::as_array).zip(after.and_then(Value::as_array)).is_some_and(|(before, after)| before.iter().all(|layer| after.contains(layer)))
 }
 
 fn class_clearances(facts: &Facts) -> Option<(f64, f64)> {
@@ -309,6 +319,7 @@ impl RuleState {
             let old = before.parts.get(uuid);
             match old.filter(|old| old.fpid == part.fpid) {
                 Some(old) if old.rules.same(&part.rules) => continue,
+                None if old.is_some_and(|old| old.rules.same(&part.rules)) => continue,
                 Some(_) => changed.push(format!("the check settings of {}", part.reference)),
                 None if part.rules.is_plain() || part.unwired && part.rules.text == BOARD_ONLY && part.rules.reach.is_empty() => continue,
                 None if libraries.footprint(&part.fpid).is_ok_and(|original| part_rules(&original).same(&part.rules)) => continue,

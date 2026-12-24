@@ -399,7 +399,7 @@ pub fn footprint_card(manager: &LibraryManager, lib_id: &str) -> Result<Footprin
         let layers = if zone.layers == crate::pcb::layer::Lset::all_cu() {
             vec!["*.Cu".to_owned()]
         } else {
-            zone.layers.seq().into_iter().map(|layer| layer.name()).collect()
+            zone.layers.seq().map(|layer| layer.name()).collect()
         };
         let forbids = [
             ("tracks", zone.do_not_allow_tracks),

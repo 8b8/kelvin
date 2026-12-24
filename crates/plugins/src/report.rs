@@ -552,6 +552,9 @@ fn reported(outcome: &Outcome, shown: impl Fn(&Value, &mut Map<String, Value>), 
     if !outcome.outputs.files.is_empty() {
         out.insert("files".into(), json!(outcome.outputs.files));
     }
+    if !outcome.outputs.writes.is_empty() {
+        out.insert("writes".into(), json!(outcome.outputs.writes));
+    }
     let ms = |spent: std::time::Duration| (spent.as_secs_f64() * 10_000.0).round() / 10.0;
     out.insert("ms".into(), json!({ "script": ms(outcome.timing.script), "engine": ms(outcome.timing.engine) }));
     Value::Object(out)

@@ -39,8 +39,12 @@
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
   const tuner = lazy(() => loadTune()({ bad }));
+  const loadOutline = globalThis.__loadOutline;
+  const edges = lazy(() => loadOutline()({ bad, shown, finite, call, find, apply, hide, setHoles, addedId }));
   const loadDeck = globalThis.__loadDeck;
   const deck = lazy(() => loadDeck()({ bad }));
+  const loadRepeat = globalThis.__loadRepeat;
+  const repeater = lazy(() => loadRepeat()({ bad }));
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
   delete globalThis.__loadBuild;
@@ -50,7 +54,9 @@
   delete globalThis.__loadPatch;
   delete globalThis.__loadDesign;
   delete globalThis.__loadTune;
+  delete globalThis.__loadOutline;
   delete globalThis.__loadDeck;
+  delete globalThis.__loadRepeat;
 
   class KelvinError extends Error {
     constructor(failure) {
@@ -279,8 +285,8 @@
     const namedManual = 'kelvin.lib.create({library:"Local",register:true,name:"Header",reference:"J",pad:{size_mm:[1.6,1.6],drill_mm:0.8},pins:[{number:1,type:"passive",at_mm:[0,0]}]})';
     const namedPackage = 'kelvin.lib.create({library:"Local",register:true,name:"Probe",reference:"J",package:{type:"connector",rows:1,columns:2,pitch:2.54,body:[5.08,2.54],pad:[1.7,1.7],drill:1},pin_type:"passive",pins:["A","B"]})';
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw bad("kelvin.lib.create", "expected a part object", manual);
-    const { library, name, description = "", reference = "U", footprint_library = library, footprint_name = name, pad = {}, pins, pads, package: dimensions, pin_type, register = false, picture, brief, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, holes = [], ...extra } = spec;
-    const allowed = ["library", "name", "description", "reference", "footprint_library", "footprint_name", "pad", "pins", "pads", "package", "pin_type", "register", "picture", "brief", "pin1_mark_mm", "body_mm", "courtyard_mm", "symbol_file", "footprint_folder", "holes"];
+    const { library, name, description = "", reference = "U", footprint_library = library, footprint_name = name, pad = {}, pins, pads, package: dimensions, pin_type, register = false, picture, brief, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, holes = [], keepouts, ...extra } = spec;
+    const allowed = ["library", "name", "description", "reference", "footprint_library", "footprint_name", "pad", "pins", "pads", "package", "pin_type", "register", "picture", "brief", "pin1_mark_mm", "body_mm", "courtyard_mm", "symbol_file", "footprint_folder", "holes", "keepouts"];
     const problems = [];
     const flag = (at, why, reason = "invalid_value", options) => problems.push({ path: at, reason, why, allowed: options });
     for (const key of Object.keys(extra)) flag(key, `unknown part field ${key}`, "unknown_key", allowed);
@@ -301,6 +307,8 @@
     }
     if (dimensions !== undefined && (body_mm !== undefined || courtyard_mm !== undefined)) flag("body_mm", "body_mm and courtyard_mm go with manual pads; a package has its own body");
     if (!named && (symbol_file !== undefined || footprint_folder !== undefined)) flag("symbol_file", "symbol_file and footprint_folder go with register:true and library");
+    if (!named && keepouts !== undefined) flag("keepouts", "keepouts go with register:true and library");
+    const areas = named && keepouts !== undefined ? edges().areasOf(keepouts, (why) => { throw bad("kelvin.lib.create", `keepouts: ${why}`, 'keepouts: [{name:"ANTENNA", box_mm:[-7.5,-10,7.5,-5.5], layers:["F.Cu","B.Cu"]}], in mm from the footprint origin'); }, "kelvin.lib.create", ["*.Cu"], ["tracks", "vias", "pads", "copperpour"]) : undefined;
     const names = register === true && !named ? { name } : { library, name, ...(spec.footprint_library === undefined ? {} : { footprint_library }), ...(spec.footprint_name === undefined ? {} : { footprint_name }) };
     for (const [key, text] of Object.entries(names)) {
       if (typeof text !== "string" || !text.trim() || text.includes(":")) flag(key, key + " must be a nonempty name without a library prefix");
@@ -315,8 +323,8 @@
     if (pin_type !== undefined && (typeof pin_type !== "string" || !pin_type.trim())) flag("pin_type", "pin_type must be an electrical pin type such as passive");
     const layout = [];
     const contacts = [];
-    const logical = ["number", "name", "type", "side", "group", "unit"];
-    const physical = ["at_mm", "size_mm", "drill_mm", "shape"];
+    const logical = ["number", "name", "type", "side", "group", "unit", "visible"];
+    const physical = ["at_mm", "size_mm", "drill_mm", "shape", "paste"];
     const combined = pads === undefined && dimensions === undefined;
     if (Array.isArray(pins)) {
       pins.forEach((pin, i) => {
@@ -334,8 +342,8 @@
         if (pin.type === undefined && pin_type !== undefined) pin = { ...pin, type: pin_type };
         if (!pin.type) flag(path + ".type", "give " + path + ".type or set pin_type", "missing");
         if (!combined) return contacts.push(pin);
-        const { at_mm, size_mm = pad?.size_mm, drill_mm = pad?.drill_mm, shape = pad?.shape, ...contact } = pin;
-        layout.push({ number: contact.number, at_mm, size_mm, drill_mm, shape });
+        const { at_mm, size_mm = pad?.size_mm, drill_mm = pad?.drill_mm, shape = pad?.shape, paste, ...contact } = pin;
+        layout.push({ number: contact.number, at_mm, size_mm, drill_mm, shape, paste });
         contacts.push(contact);
       });
     }
@@ -352,7 +360,7 @@
       contacts.forEach((pin, i) => { pin.number = String(i + 1); pin.side = i < half ? "left" : "right"; });
       contacts.push(...contacts.splice(half).reverse());
     }
-    if (named) return call("part_create", { checked: true, picture, brief, spec: { library, name, footprint_name: spec.footprint_name, description, reference, package: body, pads: body === undefined ? layout : undefined, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, pins: contacts } });
+    if (named) return call("part_create", { checked: true, picture, brief, spec: { library, name, footprint_name: spec.footprint_name, description, reference, package: body, pads: body === undefined ? layout : undefined, pin1_mark_mm, body_mm, courtyard_mm, keepouts: areas, symbol_file, footprint_folder, pins: contacts } });
     if (register) return call("part_create", { checked: true, picture, brief, spec: { name, description, reference, package: body, pins: contacts } });
     const footprint = footprint_library + ":" + footprint_name;
     const numbers = contacts.every((pin) => pin.number !== undefined) ? { pin_numbers: contacts.map((pin) => String(pin.number)) } : {};
@@ -507,7 +515,7 @@
     return filter;
   };
 
-  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
+  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "in_sim", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
   const middle = (row) => (typeof row.x === "number" ? [row.x, row.y] : typeof row.x1 === "number" ? [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2] : undefined);
   const spelled = {
     name: (row, kind) => ({ net: row.net, zone: row.net, track: row.net, via: row.net, label: row.text, text: row.text, sheet: row.sheet, pad: row.pad, hole: row.pad })[kind] ?? row.ref,
@@ -752,28 +760,6 @@
   };
   const drc = Object.freeze(Object.assign(report("drc"), { local: (options) => call("drc_local", options ?? {}) }));
 
-  const inPolygon = (point, polygon) => {
-    const [x, y] = point;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const [xi, yi] = polygon[i];
-      const [xj, yj] = polygon[j];
-      const on = (x - xi) * (yj - yi) === (y - yi) * (xj - xi) && x >= Math.min(xi, xj) && x <= Math.max(xi, xj) && y >= Math.min(yi, yj) && y <= Math.max(yi, yj);
-      if (on) return true;
-    }
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const [xi, yi] = polygon[i];
-      const [xj, yj] = polygon[j];
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-    }
-    return inside;
-  };
-
-  const cornerPair = (point, what) => {
-    if (!Array.isArray(point) || point.length !== 2) throw bad("kelvin.board.setOutline", `${what} is ${shown(point)}; expected [x, y] in mm`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
-    return [finite("kelvin.board.setOutline", point[0]), finite("kelvin.board.setOutline", point[1])];
-  };
-
   const copperState = () => {
     const { rules, not_checked, next_from } = call("drc_local", { identities: true });
     const nets = opens({ limit: 0 }).nets;
@@ -792,7 +778,7 @@
   };
 
   const relievePour = (net, ids, given, layers, bridge, note, auto = false) => {
-    const zoneText = query("item", { id: ids[0] }).text;
+    const zoneText = query("item", { document: "board", id: ids[0] }).text;
     const current = tag => Number(zoneText.match(new RegExp(`\\(${tag} ([\\d.]+)\\)`))?.[1]);
     const gap = current("thermal_gap");
     const width = current("thermal_bridge_width");
@@ -844,7 +830,7 @@
       return;
     }
     const zones = ids.map((id, i) => {
-      const text = query("item", { id }).text;
+      const text = query("item", { document: "board", id }).text;
       const pieces = text.split("(filled_polygon").slice(1).map(part => [...part.matchAll(/\(xy (-?[\d.]+) (-?[\d.]+)\)/g)].map(match => [Number(match[1]), Number(match[2])]));
       return { layer: layers[i], text, pieces, main: pieces.reduce((best, piece) => area(piece) > area(best) ? piece : best, []) };
     });
@@ -1046,7 +1032,7 @@
     const pads = new Map();
     for (const pad of find({ kind: "pad", fields: ["ref", "net"], limit: 1000000 })) {
       pads.set(pad.ref, (pads.get(pad.ref) ?? 0) + 1);
-      if (pad.net) wired.add(pad.ref);
+      if (pad.net && !pad.net.startsWith("unconnected-(")) wired.add(pad.ref);
     }
     const old = cuts.flatMap(({ x, y }) => [...centres.values()].filter((part) => pads.get(part.ref) === 1 && !wired.has(part.ref) && Math.hypot(part.x - x, part.y - y) < 0.001));
     if (old.length) apply("item.delete", { ids: [...new Set(old.map((part) => part.id))] });
@@ -1085,9 +1071,10 @@
     const parts = [...find({ kind: "part", fields: ["ref", "x", "y", "footprint"], limit: 1000000 })];
     const taken = new Set(parts.map((part) => part.ref));
     const bores = new Map();
-    const wired = new Set([...find({ kind: "pad", fields: ["ref", "net"], limit: 1000000 })].filter((pad) => pad.net).map((pad) => pad.ref));
+    const wired = new Set([...find({ kind: "pad", fields: ["ref", "net"], limit: 1000000 })].filter((pad) => pad.net && !pad.net.startsWith("unconnected-(")).map((pad) => pad.ref));
     for (const hole of find({ kind: "hole", fields: ["ref", "drill"], limit: 1000000 })) bores.set(hole.ref, [...(bores.get(hole.ref) ?? []), hole.drill]);
-    const held = parts.filter((part) => bores.get(part.ref)?.length === 1 && !wired.has(part.ref) && (/mounting_?hole/i.test(part.footprint) || bores.get(part.ref)[0] >= 2));
+    const held = parts.filter((part) => /mounting_?hole/i.test(part.footprint) ? bores.has(part.ref) : bores.get(part.ref)?.length === 1 && !wired.has(part.ref) && bores.get(part.ref)[0] >= 2);
+    for (const list of bores.values()) list.sort((a, b) => b - a);
     const at = points.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]);
     const fresh = at.filter(([x, y]) => !held.some((part) => Math.hypot(part.x * 1e6 - x, part.y * 1e6 - y) < 1000));
     const stale = held.filter((part) => !at.some(([x, y]) => Math.hypot(part.x * 1e6 - x, part.y * 1e6 - y) < 1000));
@@ -1122,115 +1109,6 @@
     return { holes: holes.length, footprint, refs: holes, ...(stale.length ? { not_in_the_list: stale.map((part) => part.ref) } : {}) };
   };
 
-  const drawnOutline = (spec) => {
-    const target = "kelvin.board.setOutline";
-    const hint = 'kelvin.board.setOutline({dxf: "case.dxf", layer: "OUTLINE", holes: "HOLES"})';
-    const wrong = Object.keys(spec).find((key) => !["dxf", "layer", "holes", "at_mm", "units", "width"].includes(key));
-    if (wrong) throw bad(target, `with dxf it has no option ${wrong}`, hint);
-    if (typeof spec.dxf !== "string") throw bad(target, `dxf is ${shown(spec.dxf)}; expected a file name`, hint);
-    const boxOf = () => {
-      const rings = (call("outline").polygons ?? []).map((one) => one.outline).filter((ring) => ring?.length);
-      if (!rings.length) return null;
-      const xs = rings.flat().map((point) => point[0]);
-      const ys = rings.flat().map((point) => point[1]);
-      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    };
-    const old = boxOf();
-    const corner = spec.at_mm ? cornerPair(spec.at_mm, "at_mm").map((value) => Math.round(value * 1e6)) : old ? [old[0], old[1]] : [100000000, 100000000];
-    const width = spec.width ?? 0.1;
-    const edges = () => find({ kind: "shape", layer: "Edge.Cuts", fields: ["id"], limit: 1000000 }).map((row) => row.id);
-    const clear = () => { const ids = edges(); if (ids.length) apply("item.delete", { ids }); return ids.length; };
-    const draw = (origin, layer, onto) => apply("board.import_graphics", { file: spec.dxf, layer: onto, origin, units: spec.units ?? "Millimeters", line_width: Math.round(width * 1e6), group: false, ...(layer === undefined ? {} : { source_layer: layer }) });
-    const removed = clear();
-    draw([0, 0], spec.layer, "Edge.Cuts");
-    const raw = boxOf();
-    if (!raw) throw bad(target, `the shapes of ${shown(spec.dxf)}${spec.layer === undefined ? "" : ` on layer ${shown(spec.layer)}`} do not close to an outline`, "name the layer that holds the board edge: layer: \"OUTLINE\"");
-    const origin = [corner[0] - raw[0], corner[1] - raw[1]];
-    clear();
-    draw(origin, spec.layer, "Edge.Cuts");
-    let holes;
-    if (spec.holes !== undefined) {
-      const known = new Set(find({ kind: "shape", layer: "Dwgs.User", fields: ["id"], limit: 1000000 }).map((row) => row.id));
-      draw(origin, spec.holes, "Dwgs.User");
-      const drawn = [...find({ kind: "shape", layer: "Dwgs.User", fields: ["id", "shape", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })].filter((row) => !known.has(row.id));
-      apply("item.delete", { ids: drawn.map((row) => row.id) });
-      const circles = drawn.filter((row) => row.shape === "circle");
-      if (!circles.length) throw bad(target, `layer ${shown(spec.holes)} of ${shown(spec.dxf)} has no circles`, hint);
-      const drill = Math.max(...circles.map((row) => row.x2 - row.x1));
-      holes = setHoles({ at_mm: circles.map((row) => [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2]), drill_mm: Math.round(drill * 1000) / 1000 });
-    }
-    const box = boxOf().map((value) => value / 1e6);
-    const outside = find({ kind: "part", fields: ["ref", "x1", "y1", "x2", "y2"], limit: 1000000 }).filter((part) => part.x1 < box[0] || part.y1 < box[1] || part.x2 > box[2] || part.y2 > box[3]).map((part) => part.ref);
-    return {
-      outline_mm: box, size_mm: [box[2] - box[0], box[3] - box[1]].map((value) => Math.round(value * 1e4) / 1e4), removed, dxf_origin_mm: origin.map((value) => value / 1e6),
-      ...(holes ? { holes } : {}), ...(outside.length ? { parts_outside: outside, next: "kelvin.layout.arrange() moves them in" } : {}),
-    };
-  };
-
-  const partsOutside = (polygon) => find({ kind: "part", fields: ["ref", "x1", "y1", "x2", "y2", "courtyard"], limit: 1000000 }).filter((part) => {
-    const court = typeof part.courtyard === "string" && part.courtyard ? part.courtyard.split(",").map(Number) : [];
-    const [x1, y1, x2, y2] = court.length === 4 && court.every(Number.isFinite) ? court : [part.x1, part.y1, part.x2, part.y2];
-    return typeof x1 === "number" && [[x1, y1], [x2, y1], [x2, y2], [x1, y2]].some((corner) => !inPolygon(corner, polygon));
-  }).map((part) => part.ref);
-
-  const setOutline = (spec) => {
-    if (spec?.dxf !== undefined) return drawnOutline(spec);
-    if (typeof spec !== "object" || spec === null || Array.isArray(spec)) throw bad("kelvin.board.setOutline", `expected {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, found ${shown(spec)}`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
-    const radius = spec.radius ?? 0;
-    if (typeof radius !== "number" || !(radius >= 0)) throw bad("kelvin.board.setOutline", `radius is ${shown(radius)}; expected a corner radius in mm, 0 or more`, "kelvin.board.setOutline({rect: [100, 100, 130, 145], radius: 3})");
-    if (spec.width !== undefined && (typeof spec.width !== "number" || !Number.isFinite(spec.width) || spec.width < 0)) throw bad("kelvin.board.setOutline", `width is ${shown(spec.width)}; expected a line width in mm, 0 or more`, "kelvin.board.setOutline({rect: [100, 100, 130, 145], width: 0.1})");
-    let polygon;
-    let box;
-    if (spec.rect !== undefined && spec.points !== undefined) {
-      throw bad("kelvin.board.setOutline", "rect and points both say what the outline is", "pass rect or points alone");
-    } else if (spec.rect !== undefined) {
-      if (!Array.isArray(spec.rect) || spec.rect.length !== 4) throw bad("kelvin.board.setOutline", `rect is ${shown(spec.rect)}; expected [x1, y1, x2, y2] in mm`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
-      const [x1, y1, x2, y2] = spec.rect.map((value) => finite("kelvin.board.setOutline", value));
-      if (x1 === x2 || y1 === y2) throw bad("kelvin.board.setOutline", "a rectangle needs different x1 and x2, and different y1 and y2", "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
-      box = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
-      polygon = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]];
-    } else if (spec.points !== undefined) {
-      if (!Array.isArray(spec.points) || spec.points.length < 3) throw bad("kelvin.board.setOutline", "points needs at least three [x, y] corners in mm", "kelvin.board.setOutline({points: [[100, 100], [130, 100], [130, 145], [100, 145]]})");
-      polygon = spec.points.map((point) => cornerPair(point, "a corner"));
-      box = [Math.min(...polygon.map((point) => point[0])), Math.min(...polygon.map((point) => point[1])), Math.max(...polygon.map((point) => point[0])), Math.max(...polygon.map((point) => point[1]))];
-    } else {
-      throw bad("kelvin.board.setOutline", "neither rect nor points says what the outline is", "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
-    }
-    const shapes = find({ kind: "shape", layer: "Edge.Cuts", fields: ["id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "points", "closed", "filled"] });
-    const holeBoxes = [];
-    for (const one of call("outline").polygons ?? []) {
-      for (const hole of one.holes ?? []) {
-        if (hole.length) holeBoxes.push([Math.min(...hole.map((point) => point[0] / 1e6)), Math.min(...hole.map((point) => point[1] / 1e6)), Math.max(...hole.map((point) => point[0] / 1e6)), Math.max(...hole.map((point) => point[1] / 1e6))]);
-      }
-    }
-    const isCutout = (shape) => {
-      const tol = (typeof shape.width === "number" ? shape.width : 0) / 2 + 0.002;
-      return holeBoxes.some(([x1, y1, x2, y2]) => shape.x1 >= x1 - tol && shape.y1 >= y1 - tol && shape.x2 <= x2 + tol && shape.y2 <= y2 + tol);
-    };
-    const insideNew = (shape) => shape.x1 >= box[0] - 1e-9 && shape.y1 >= box[1] - 1e-9 && shape.x2 <= box[2] + 1e-9 && shape.y2 <= box[3] + 1e-9 && inPolygon([(shape.x1 + shape.x2) / 2, (shape.y1 + shape.y2) / 2], polygon);
-    const deleted = shapes.filter((shape) => !(spec.keep_cutouts === true && isCutout(shape) && insideNew(shape)));
-    const widthMm = spec.width !== undefined ? spec.width : shapes[0]?.width;
-    const width = typeof widthMm === "number" && Number.isFinite(widthMm) ? Math.round(widthMm * 1e6) : undefined;
-    const calls = [];
-    if (deleted.length) calls.push({ command: "item.delete", args: { ids: deleted.map((shape) => shape.id) } });
-    if (spec.rect !== undefined) {
-      calls.push({ command: "board.add_rectangle", args: { layer: "Edge.Cuts", start: [Math.round(box[0] * 1e6), Math.round(box[1] * 1e6)], end: [Math.round(box[2] * 1e6), Math.round(box[3] * 1e6)], ...(width === undefined ? {} : { width }) } });
-    } else {
-      calls.push({ command: "board.add_polygon", args: { layer: "Edge.Cuts", points: polygon.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]), ...(width === undefined ? {} : { width }) } });
-    }
-    const applied = apply(calls);
-    const outside = partsOutside(polygon);
-    const left = outside.length ? { parts_outside: outside } : {};
-    if (radius) {
-      const before = new Set(shapes.map((shape) => shape.id));
-      const fillet = apply("board_item.fillet_lines", { ids: [addedId(applied)], radius: Math.round(radius * 1e6) });
-      const added = find({ kind: "shape", layer: "Edge.Cuts", fields: ["id"] }).map((row) => row.id).filter((id) => !before.has(id));
-      if (!added.length) throw bad("kelvin.board.setOutline", `the corners did not take a radius of ${radius} mm`, `use a smaller radius${fillet.warnings?.length ? `: ${fillet.warnings[0]}` : ""}`);
-      return { outline_mm: box, radius_mm: radius, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added, ...left };
-    }
-    return { outline_mm: box, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added: addedId(applied), ...left };
-  };
-
   const withPoints = (text, shape, points) => {
     const xy = ([x, y]) => `${(x / 1e6).toFixed(6)} ${(y / 1e6).toFixed(6)}`;
     if (shape === "line") return text.replace(/\(start [^)]*\)/, `(start ${xy(points[0])})`).replace(/\(end [^)]*\)/, `(end ${xy(points[1])})`);
@@ -1261,7 +1139,7 @@
     if (distinct.length > 1 && same(distinct[0], distinct[distinct.length - 1])) distinct.pop();
     if (row.shape === "poly" && distinct.length < 3) throw bad("kelvin.shape.setPoints", "a polygon needs three different corners", "kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]])");
     if (row.shape === "line" && distinct.length < 2) throw bad("kelvin.shape.setPoints", "a line of length 0 is not drawn", "kelvin.shape.setPoints(id, [[100, 100], [130, 145]])");
-    apply("item.replace", { id: row.id, text: withPoints(query("item", { id: row.id }).text, row.shape, distinct) });
+    apply("item.replace", { id: row.id, text: withPoints(query("item", { document: "board", id: row.id }).text, row.shape, distinct) });
     return { id: row.id, old_id: row.id, id_changed: false, layer: row.layer, shape: row.shape, width: row.width, filled: Boolean(row.filled) };
   };
 
@@ -1283,7 +1161,13 @@
     return {...out, edges:out.edges.map(({net,source,target}) => ({net,source:end(source),target:end(target)}))};
   };
   const measure = Object.freeze(Object.assign(
-    (a, b, options) => call("measure", { a, b, ...(options ?? {}) }),
+    (a, b, options) => {
+      const gap = attempt(() => call("measure", { a, b, ...(options ?? {}) }));
+      const pads = [a, b].map((end) => (typeof end === "string" ? /^([^.:]+)[.:](.+)$/.exec(end) : null)).map((end) => end && call("find", { kind: "pad", ref: end[1], fields: ["ref", "pad", "net", "x", "y", "w", "h", "drill", "side"], limit: 1000000 }).pads.find((pad) => pad.pad === `${end[1]}.${end[2]}`));
+      const route = pads[0]?.net && pads[0].net === pads[1]?.net ? tuner().route(pads) : undefined;
+      if (!gap.ok && route === undefined) throw gap.error;
+      return { ...(gap.ok ? gap.value : { gap_mm: null }), ...(route === undefined ? {} : { route }) };
+    },
     {
       neck: (net, options) => call("measure_neck", { net, ...(options ?? {}) }),
       coverage: (options) => call("measure_coverage", options ?? {}),
@@ -1295,15 +1179,19 @@
     apply,
     attempt,
     patch: (...given) => patcher().patch(...given),
+    repeat: (...given) => repeater()(...given),
     write: (path, data) => designs().write(path, data),
     read: path => designs().read(path),
     files: path => designs().files(path),
+    csv: path => designs().csv(path),
+    value: text => designs().value(text),
     bom: options => designs().bom(options),
     variants: (...given) => designs().variants(...given),
     wiring: (...given) => designs().wiring(...given),
     rename: (...given) => designs().rename(...given),
     tidy_schematic: options => designs().tidy_schematic(options),
     diff: (from, to, options) => {
+      if (typeof from === "object" && from !== null) return call("diff", from);
       const [other, given] = typeof to === "object" && to !== null ? [undefined, to] : [to, options];
       return call("diff", {from, ...(other === undefined ? {} : {to: other}), ...(given?.detail ? {detail: true} : {})});
     },
@@ -1382,9 +1270,16 @@
       pour: spec => pour(spec),
       autoroute: options => layouts().autoroute(options ?? {}),
       reroute: options => layouts().reroute(options, layoutDeps()),
-      setOutline,
+      setOutline: spec => edges().setOutline(spec),
+      keepout: given => edges().keepout(given),
+      cutout: given => edges().cutout(given),
       holes: setHoles,
-      tune: options => tuner()(options),
+      tune: options => tuner().tune(options),
+      paste: (pads, options) => {
+        const { foil_mm = 0.12, ...wanted } = { ...pads, ...options };
+        if (Object.keys(wanted).length) apply("board.set_paste", { pads: wanted });
+        return call("query", { name: "board.paste", args: { foil: units.mm(foil_mm) } });
+      },
       text: given => layouts().text(given),
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),
@@ -1424,7 +1319,8 @@
       layers: (options) => call("export_layers", typeof options?.layers === "string" ? { ...options, layers: [options.layers] } : (options ?? {})),
     }),
     fab: Object.assign((options) => call("export_fab", { house: "kicad", ...(options ?? {}) }), Object.freeze({
-      check: (options) => call("fab_check", options ?? {}),
+      check: (options) => call("fab_check", typeof options === "string" ? { folder: options } : options ?? {}),
+      read: (options) => call("fab_read", typeof options === "string" ? { folder: options } : options ?? {}),
     })),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
     sim: Object.freeze({

@@ -222,7 +222,7 @@ fn footprint_exists(design: &Design, nickname: &str, dir: &Path, name: &str) -> 
 
 pub(super) fn check_name(name: &str) -> Result<(), CommandError> {
     if name.is_empty() {
-        return Err(CommandError::argument("name", "Footprint must have a name.".to_string()));
+        return Err(CommandError::bad_argument("name", "Footprint must have a name."));
     }
     if name.contains(['/', '\\', ':']) {
         return Err(CommandError::argument("name", format!("{name:?} is not a valid footprint name")));
@@ -287,14 +287,14 @@ fn new_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     check_name(&base)?;
     let laid_out = match (args.opt_json("pads"), args.opt_json("package").filter(|package| !package.is_null())) {
-        (Some(_), Some(_)) => return Err(CommandError::argument("package", "give either pads or package: pads lists every pad, package draws the pads from datasheet sizes".to_string())),
+        (Some(_), Some(_)) => return Err(CommandError::bad_argument("package", "give either pads or package: pads lists every pad, package draws the pads from datasheet sizes")),
         (Some(pads), None) => Some(("pads", pads)),
         (None, Some(package)) => Some(("package", package)),
         (None, None) => None,
     };
     let pin1_mark = args.opt_json("pin1_mark_mm").filter(|mark| !mark.is_null());
     if pin1_mark.is_some() && !matches!(laid_out, Some(("pads", _))) {
-        return Err(CommandError::argument("pin1_mark_mm", "goes with pads; a package draws its own pin 1 mark".to_string()));
+        return Err(CommandError::bad_argument("pin1_mark_mm", "goes with pads; a package draws its own pin 1 mark"));
     }
     let sized = |name: &str| args.opt_json(name).filter(|value| !value.is_null());
     if (sized("body_mm").is_some() || sized("courtyard_mm").is_some()) && !matches!(laid_out, Some(("pads", _))) {
@@ -304,7 +304,7 @@ fn new_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let margin: Option<f64> = sized("courtyard_mm").map(|value| serde_json::from_value(value.clone()).map_err(|e| CommandError::argument("courtyard_mm", e.to_string()))).transpose()?;
     let pin_numbers = args.opt_json("pin_numbers").filter(|numbers| !numbers.is_null());
     if pin_numbers.is_some() && !matches!(laid_out, Some(("package", _))) {
-        return Err(CommandError::argument("pin_numbers", "goes with package; pads carry their own numbers".to_string()));
+        return Err(CommandError::bad_argument("pin_numbers", "goes with package; pads carry their own numbers"));
     }
     if let Some((argument, layout)) = laid_out {
         if footprint_exists(commit.design(), nickname, &dir, &base) {
@@ -368,9 +368,6 @@ fn library_names(_design: &Design, _nickname: &str, dir: &Path) -> Vec<String> {
 
 fn edit_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (nickname, dir, name) = lib_id(commit.design(), args.text("footprint"))?;
-    if let Some(doc) = open_document(commit.design(), &nickname, &name) {
-        return Err(CommandError::Refused(format!("{} is open already", commit.design().name(doc))));
-    }
     open_or_load(commit, &nickname, &dir, &name)?;
     Ok(())
 }
@@ -506,7 +503,7 @@ fn import(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::argument("file", format!("File '{}' not found.", file.display())));
     }
     if file.extension().is_none_or(|ext| ext != "kicad_mod") {
-        return Err(CommandError::argument("file", "only KiCad footprint files (.kicad_mod) are ported".to_string()));
+        return Err(CommandError::bad_argument("file", "only KiCad footprint files (.kicad_mod) are ported"));
     }
     let name = file.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
     check_name(&name)?;

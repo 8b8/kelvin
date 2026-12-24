@@ -78,7 +78,7 @@ fn altium_split_padstack_per_layer(pad: &mut Pad, board_copper: Lset) {
         return;
     }
     let copper = padstack.layer_set.and(board_copper);
-    let props: Vec<_> = copper.seq().into_iter().map(|layer| (layer, padstack.copper_layer(layer).clone())).collect();
+    let props: Vec<_> = copper.seq().map(|layer| (layer, padstack.copper_layer(layer).clone())).collect();
     padstack.mode = PadstackMode::Custom;
     for (layer, layer_props) in props {
         *padstack.copper_layer_mut(layer) = layer_props;

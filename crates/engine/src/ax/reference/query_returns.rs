@@ -70,6 +70,7 @@ pub(super) fn query_returns(name: &str) -> Option<&'static str> {
         "board_item.vertices" => r#"{vertices:[number,number][]}"#,
         "board_stackup.report" => r#"{report:string}"#,
         "pcb.courtyard_conflicts" => r#"{conflicts:{item:string,kind:"footprint"|"zone",outlines:[number,number][][]}[]}"#,
+        "board.paste" => r#"{foil_mm:number,pads:{pads:string,copper_mm:string,coverage:number,openings:number,largest_mm2:number,area_ratio:number|null,side?:"front"|"back"}[],too_small:string[],off_pad?:number}"#,
         "zone.auto_assigned_priorities" => r#"{changed:boolean,priorities:Record<string,number>}"#,
         "tuning_profile.calculate" => r#"{width?:number,diff_pair_gap?:number,delay:number}; width for solve=width, diff_pair_gap for solve=diff_pair_gap"#,
 

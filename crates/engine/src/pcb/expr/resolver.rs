@@ -252,9 +252,9 @@ impl PcbVarRef {
         use properties::Value as P;
         match self.ty {
             VarType::Numeric => match (self.is_optional, value) {
-                (true, P::OptInt(Some(v))) => Value::from_f64(v as f64),
+                (true, P::OptInt(Some(v))) => Value::from_f64(f64::from(v)),
                 (true, P::OptInt(None)) => Value::null(),
-                (false, P::Int(v) | P::Enum(v)) => Value::from_f64(v as f64),
+                (false, P::Int(v) | P::Enum(v)) => Value::from_f64(f64::from(v)),
                 (false, P::Bool(v)) => Value::from_f64(if v { 1.0 } else { 0.0 }),
                 _ => {
                     ctx.throw();

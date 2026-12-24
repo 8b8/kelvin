@@ -13,6 +13,8 @@ const EDGE: f64 = 6.0;
 const NEAR: f64 = 4.0;
 const CROSSING: f64 = 2.5;
 const LONG_SIDE: f64 = 5.0;
+const ON_COPPER: f64 = 15.0;
+const CELL: f64 = 0.25;
 const BESIDE_STEP: f64 = 0.25;
 const BESIDE_REACH: f64 = 5.0;
 const BESIDE_GAIN: f64 = 0.2;
@@ -93,6 +95,62 @@ pub(super) struct Problem {
     pub outline: Vec<Vec<[f64; 2]>>,
     pub margin: f64,
     pub gap: f64,
+    pub copper: Option<Copper>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Copper {
+    origin: [f64; 2],
+    size: [usize; 2],
+    cells: [Vec<u32>; 3],
+}
+
+impl Copper {
+    pub(super) fn new(outline: &[Vec<[f64; 2]>], strips: &[([bool; 3], [[f64; 2]; 2], f64)]) -> Copper {
+        let points = || outline.iter().flatten();
+        let origin = [0, 1].map(|axis| points().map(|point| point[axis]).fold(f64::MAX, f64::min));
+        let size = [0, 1].map(|axis| ((points().map(|point| point[axis]).fold(f64::MIN, f64::max) - origin[axis]) / CELL).ceil().max(1.0) as usize + 1);
+        let mut cells = [(); 3].map(|()| vec![0; size[0] * size[1]]);
+        for (levels, [from, to], width) in strips {
+            let steps = ((to[0] - from[0]).hypot(to[1] - from[1]) / CELL).ceil().max(1.0) as usize;
+            for step in 0..=steps {
+                let part = step as f64 / steps as f64;
+                let span = [0, 1].map(|axis| {
+                    let at = (from[axis] + (to[axis] - from[axis]) * part - origin[axis]) / CELL;
+                    let reach = width / 2.0 / CELL;
+                    ((at - reach).ceil().max(1.0) as usize, (at + reach).ceil().max(0.0) as usize)
+                });
+                for y in span[1].0..=span[1].1.min(size[1] - 1) {
+                    for x in span[0].0..=span[0].1.min(size[0] - 1) {
+                        for level in (0..3).filter(|&level| levels[level]) {
+                            cells[level][y * size[0] + x] = 1;
+                        }
+                    }
+                }
+            }
+        }
+        for level in &mut cells {
+            for y in 1..size[1] {
+                let mut row = 0;
+                for x in 0..size[0] {
+                    row += level[y * size[0] + x];
+                    level[y * size[0] + x] = row + level[(y - 1) * size[0] + x];
+                }
+            }
+        }
+        Copper { origin, size, cells }
+    }
+
+    fn under(&self, rect: &Rect, sides: [bool; 2]) -> f64 {
+        let at = |value: f64, axis: usize| (((value - self.origin[axis]) / CELL).round().max(0.0) as usize).min(self.size[axis] - 1);
+        let (x1, y1, x2, y2) = (at(rect.x1, 0), at(rect.y1, 1), at(rect.x2, 0), at(rect.y2, 1));
+        let count = |cells: &[u32]| {
+            let sum = |x: usize, y: usize| cells[y * self.size[0] + x];
+            sum(x2, y2) + sum(x1, y1) - sum(x1, y2) - sum(x2, y1)
+        };
+        let levels = [sides[0], sides[1], sides[0] && sides[1]];
+        f64::from(self.cells.iter().zip(levels).filter(|(_, wanted)| *wanted).map(|(cells, _)| count(cells)).sum::<u32>()) * CELL * CELL
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -316,6 +374,9 @@ impl<'a> Table<'a> {
         let mut cost = 0.0;
         self.clashes(seats, index, self.problem.gap, &mut |deep, soft| cost += hard * (deep + if deep > 0.0 { 0.2 } else { 0.0 }) + SOFT * soft * soft);
         cost += hard * self.outside(index, seats[index]);
+        if let (Some(copper), Some(rect)) = (&self.problem.copper, self.shape(index, seats[index]).rects.first()) {
+            cost += ON_COPPER * copper.under(&rect.at(seats[index].at), block.sides);
+        }
         if block.edge != Edge::None {
             cost += self.edge(index, seats[index]);
         }

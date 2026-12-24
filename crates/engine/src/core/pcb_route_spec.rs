@@ -392,7 +392,7 @@ fn window_json(window: &Window) -> Value {
 impl Spec {
     pub(super) fn read(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, nets: &BTreeSet<i32>, job: Option<&Job>) -> Spec {
         let mut board = board.clone();
-        text_vars::set_project(&mut board, file);
+        text_vars::set_project_from(&mut board, file, project);
         board.synchronize_properties();
         let design = BoardDesignSettings::load(project, &board);
         let net_settings = NetSettings::load(project, &board.legacy);

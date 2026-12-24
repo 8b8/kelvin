@@ -129,7 +129,7 @@ impl OdbTree {
 }
 
 fn sorted_net_codes(board: &Board) -> Vec<i32> {
-    let mut nets: Vec<(&str, i32)> = board.nets.iter().enumerate().map(|(code, name)| (name.as_str(), code as i32)).collect();
+    let mut nets: Vec<(&str, i32)> = (0..).zip(board.nets.iter()).map(|(code, name)| (name.as_str(), code)).collect();
     nets.sort();
     nets.into_iter().map(|(_, code)| code).collect()
 }

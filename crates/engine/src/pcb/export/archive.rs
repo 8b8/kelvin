@@ -183,7 +183,7 @@ fn tar_header(prefix: &[u8], name: &[u8], size: usize, kind: u8, mtime: i64) -> 
     header[156] = kind;
     put(&mut header, 257, b"ustar\0");
     put(&mut header, 263, b"00");
-    let sum: u32 = header.iter().map(|&b| b as u32).sum();
+    let sum: u32 = header.iter().map(|&b| u32::from(b)).sum();
     put(&mut header, 148, format!("{sum:06o}\0 ").as_bytes());
     header
 }
