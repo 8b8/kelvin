@@ -1,6 +1,6 @@
 use crate::geom::V2;
 
-use super::super::pcb_escape::outline::Bounds;
+use super::super::pcb_escape::outline::{Bounds, Outline};
 
 pub(super) const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
@@ -50,6 +50,30 @@ impl Grid {
         let (x0, y0) = (first(area.low.x, grid.low.x), first(area.low.y, grid.low.y));
         let (x1, y1) = ((area.high.x - grid.low.x).div_euclid(grid.step).min(grid.nx - 1), (area.high.y - grid.low.y).div_euclid(grid.step).min(grid.ny - 1));
         (y0..=y1).flat_map(move |y| (x0..=x1).map(move |x| y as usize * grid.nx as usize + x as usize))
+    }
+
+    pub(super) fn near(&self, outline: &Outline, far: f64, mut mark: impl FnMut(usize)) {
+        let mut around = |outline: &Outline| {
+            let area = outline.bounds().grown(far.max(0.0) as i32 + self.step);
+            self.inside(area).filter(|&cell| outline.distance(self.at(cell), self.at(cell)) < far).for_each(&mut mark);
+        };
+        let Outline::Polygon { points, radius } = outline else { return around(outline) };
+        let edges = || points.iter().copied().zip(points.iter().copied().cycle().skip(1));
+        edges().for_each(|(a, b)| around(&Outline::Capsule { a, b, radius: *radius }));
+        if f64::from(-radius) >= far {
+            return;
+        }
+        let Bounds { low, high } = Bounds::of(points.iter().copied()).expect("a polygon has a point");
+        let column = low.x.max(self.low.x);
+        for start in self.inside(Bounds { low: V2::new(column, low.y), high: V2::new(column, high.y) }) {
+            let y = self.at(start).y;
+            let mut crossings: Vec<f64> = edges().filter(|(a, b)| (a.y > y) != (b.y > y)).map(|(a, b)| f64::from(a.x) + f64::from(b.x - a.x) * f64::from(y - a.y) / f64::from(b.y - a.y)).collect();
+            crossings.sort_by(f64::total_cmp);
+            for run in crossings.chunks_exact(2) {
+                let row = Bounds { low: V2::new(run[0].ceil() as i32, y), high: V2::new(run[1].floor() as i32, y) };
+                self.inside(row).filter(|&cell| self.at(cell).x >= row.low.x).for_each(&mut mark);
+            }
+        }
     }
 }
 

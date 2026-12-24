@@ -8,6 +8,7 @@ use super::grid::{Grid, aside};
 use super::style::Style;
 
 const CELL: i32 = 1_000_000;
+const SIMPLE: usize = 16;
 
 #[derive(Clone, Debug)]
 pub(super) struct Piece {
@@ -50,16 +51,28 @@ impl World {
 
     pub(super) fn build(&mut self, wall: Wall) {
         let World { grid, style, shut, no_via, .. } = self;
-        let Block { outline, gap, .. } = &wall.block;
-        self.index.put(outline.bounds().grown((*gap).max(style.rules.via_gap())), self.walls.len() as u32);
+        let Block { outline, gap, net } = &wall.block;
         for layer in (0..style.widths.len()).filter(|layer| wall.layers >> layer & 1 == 1) {
             let far = reach(grid, style.half(layer) + gap);
-            grid.inside(outline.bounds().grown(far as i32 + grid.step)).filter(|&cell| outline.distance(grid.at(cell), grid.at(cell)) < far).for_each(|cell| shut[cell] |= 1 << layer);
+            grid.near(outline, far, |cell| shut[cell] |= 1 << layer);
         }
         if wall.vias {
             let far = f64::from(style.rules.via / 2 + gap - grid.step);
-            grid.inside(outline.bounds().grown(far.max(0.0) as i32 + grid.step)).filter(|&cell| outline.distance(grid.at(cell), grid.at(cell)) < far).for_each(|cell| no_via[cell] = true);
+            grid.near(outline, far, |cell| no_via[cell] = true);
         }
+        let Outline::Polygon { points, radius } = outline else { return self.put(wall) };
+        if points.len() <= SIMPLE {
+            return self.put(wall);
+        }
+        for (&a, &b) in points.iter().zip(points.iter().cycle().skip(1)) {
+            let outline = Outline::Capsule { a, b, radius: *radius };
+            self.put(Wall { block: Block { outline, net: *net, gap: *gap }, ..wall });
+        }
+    }
+
+    fn put(&mut self, wall: Wall) {
+        let Block { outline, gap, .. } = &wall.block;
+        self.index.put(outline.bounds().grown((*gap).max(self.style.rules.via_gap())), self.walls.len() as u32);
         self.walls.push(wall);
     }
 
