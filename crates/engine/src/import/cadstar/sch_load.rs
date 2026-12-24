@@ -240,7 +240,7 @@ impl SchLoad<'_> {
         };
 
         let size = sheet_bounding_box.size();
-        let mut target_sheet_size = V2::new(size.x as i32, size.y as i32);
+        let mut target_sheet_size = size.to_v2();
         let longest_side = target_sheet_size.x.max(target_sheet_size.y);
         let margin = round_to_nearest_grid((f64::from(longest_side) * 0.03) as i32);
         target_sheet_size += V2::new(margin * 2, margin * 2);

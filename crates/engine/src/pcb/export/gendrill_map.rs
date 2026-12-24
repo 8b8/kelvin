@@ -124,7 +124,7 @@ impl GendrillWriterBase<'_> {
                 plotter.p().set_viewport(offset, IU_PER_MILS / 10.0, scale, false);
             }
             _ => {
-                let page_size_iu = V2::new((IU_PER_MILS * page_info.width_mils) as i32, (IU_PER_MILS * page_info.height_mils) as i32);
+                let page_size_iu = V2D::new(IU_PER_MILS * page_info.width_mils, IU_PER_MILS * page_info.height_mils).to_v2();
                 let margin = mm_to_iu(10.0);
                 let xscale = f64::from(page_size_iu.x - 2 * margin) / bbbox.width() as f64;
                 let ypagesize_for_board = ki_round(f64::from(page_size_iu.y) * 0.6);

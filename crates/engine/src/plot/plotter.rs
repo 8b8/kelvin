@@ -508,7 +508,7 @@ pub fn base_bezier_curve<P: Plotter + ?Sized>(p: &mut P, start: V2, control1: V2
 }
 
 pub fn base_plot_image<P: Plotter + ?Sized>(p: &mut P, image: &PlotImage, pos: V2, scale_factor: f64) {
-    let size = V2::new((f64::from(image.width) * scale_factor) as i32, (f64::from(image.height) * scale_factor) as i32);
+    let size = V2D::new(f64::from(image.width) * scale_factor, f64::from(image.height) * scale_factor).to_v2();
     let start = V2::new(pos.x - size.x / 2, pos.y - size.y / 2);
     let end = start + size;
     p.rect(start, end, FillT::NoFill, USE_DEFAULT_LINE_WIDTH, 0);

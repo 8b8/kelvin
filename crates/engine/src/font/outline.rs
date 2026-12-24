@@ -484,8 +484,8 @@ impl OutlineFont {
         let ascender = (f64::from(scales.ascender) * GLYPH_SIZE_SCALER).abs() as i32;
         let descender = (f64::from(scales.descender) * GLYPH_SIZE_SCALER).abs() as i32;
         bounding_box.merge_point(position - V2::new(0, (f64::from(ascender) * scale_factor.y.abs()) as i32));
-        bounding_box.merge_point(position + V2::new((f64::from(cursor.x) * scale_factor.x) as i32, (f64::from(descender) * scale_factor.y.abs()) as i32));
-        V2::new((f64::from(position.x) + f64::from(cursor.x) * scale_factor.x) as i32, (f64::from(position.y) - f64::from(cursor.y) * scale_factor.y) as i32)
+        bounding_box.merge_point(position + V2D::new(f64::from(cursor.x) * scale_factor.x, f64::from(descender) * scale_factor.y.abs()).to_v2());
+        V2D::new(f64::from(position.x) + f64::from(cursor.x) * scale_factor.x, f64::from(position.y) - f64::from(cursor.y) * scale_factor.y).to_v2()
     }
 
     #[allow(clippy::too_many_arguments)]

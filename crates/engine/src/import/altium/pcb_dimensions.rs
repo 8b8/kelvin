@@ -106,7 +106,7 @@ impl AltiumPcb<'_> {
             dimension.suffix = suffix.clone();
         }
         dimension.text.base.stroke_width = elem.textlinewidth as i32;
-        dimension.text.base.set_text_size(V2::new(elem.textheight as i32, elem.textheight as i32));
+        dimension.text.base.set_text_size(V2::new(elem.textheight.cast_signed(), elem.textheight.cast_signed()));
         dimension.text.base.italic = elem.textitalic;
         set_bold_thickness(&mut dimension.text, elem.textbold);
         set_dimension_units(&mut dimension, elem.textunit);
@@ -135,7 +135,7 @@ impl AltiumPcb<'_> {
         };
         dimension.text.base.pos = *text_point;
         dimension.text.base.stroke_width = elem.textlinewidth as i32;
-        dimension.text.base.set_text_size(V2::new(elem.textheight as i32, elem.textheight as i32));
+        dimension.text.base.set_text_size(V2::new(elem.textheight.cast_signed(), elem.textheight.cast_signed()));
         dimension.text.base.italic = elem.textitalic;
         set_bold_thickness(&mut dimension.text, elem.textbold);
         dimension.text.base.v_align = VAlign::Bottom;
@@ -181,7 +181,7 @@ impl AltiumPcb<'_> {
         text.base.text = elem.textformat.clone();
         text.base.pos = *text_point;
         text.layer = klayer;
-        text.base.set_text_size(V2::new(elem.textheight as i32, elem.textheight as i32));
+        text.base.set_text_size(V2::new(elem.textheight.cast_signed(), elem.textheight.cast_signed()));
         text.base.stroke_width = elem.textlinewidth as i32;
         text.base.h_align = HAlign::Left;
         text.base.v_align = VAlign::Bottom;

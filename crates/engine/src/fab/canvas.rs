@@ -1,5 +1,5 @@
 use crate::font::{get_font, Font, HAlign, Metrics, TextAttributes, VAlign};
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 
 pub type Rgb = [u8; 3];
 
@@ -129,7 +129,7 @@ impl Canvas {
     }
 
     pub fn text(&mut self, x: f64, y: f64, size: f64, color: Rgb, text: &str) {
-        let position = V2::new((x * FINE).round() as i32, (y * FINE).round() as i32);
+        let position = V2D::new((x * FINE).round(), (y * FINE).round()).to_v2();
         let glyphs = self.font.draw(text, position, V2::new(0, 0), &Canvas::attributes(size), &Metrics::DEFAULT);
         let weight = (size * 0.13).max(1.0);
         for glyph in &glyphs {

@@ -284,7 +284,7 @@ impl Plotter for SvgPlotter {
 
     fn arc(&mut self, center: V2D, start_angle: EdaAngle, angle: EdaAngle, radius: f64, fill: FillT, width: i32) {
         if radius <= 0.0 {
-            self.circle(V2::new(center.x as i32, center.y as i32), width, FillT::FilledShape, 0);
+            self.circle(center.to_v2(), width, FillT::FilledShape, 0);
             return;
         }
         let mut start_angle_v = -start_angle;
@@ -292,7 +292,7 @@ impl Plotter for SvgPlotter {
         if end_angle < start_angle_v {
             std::mem::swap(&mut start_angle_v, &mut end_angle);
         }
-        let centre_device = self.base.user_to_device_coordinates(V2::new(center.x as i32, center.y as i32));
+        let centre_device = self.base.user_to_device_coordinates(center.to_v2());
         let radius_device = self.base.user_to_device_size(radius);
         if self.base.plot_mirror {
             if self.base.mirror_is_horizontal {
@@ -413,7 +413,7 @@ impl Plotter for SvgPlotter {
 
     fn plot_image(&mut self, image: &PlotImage, pos: V2, scale_factor: f64) {
         let draw_size = V2D { x: scale_factor * f64::from(image.width), y: scale_factor * f64::from(image.height) };
-        let start = V2::new((f64::from(pos.x) - draw_size.x / 2.0) as i32, (f64::from(pos.y) - draw_size.y / 2.0) as i32);
+        let start = V2D::new(f64::from(pos.x) - draw_size.x / 2.0, f64::from(pos.y) - draw_size.y / 2.0).to_v2();
         if draw_size.x == 0.0 || draw_size.y == 0.0 {
             plotter::base_plot_image(self, image, pos, scale_factor);
             return;

@@ -183,9 +183,9 @@ fn plot_local_power_icon(plotter: &mut dyn Plotter, pos: V2D, size: f64, rotate:
     let left = V2D::new(0.0, 2.0 * -size / 3.0);
     let right = V2D::new(x_right, 2.0 * -size / 3.0);
     let bottom_anchor = V2D::new(x_middle, -size / 4.0);
-    let offset = V2::new(pos.x as i32, pos.y as i32);
+    let offset = pos.to_v2();
     let place = |point: V2D| {
-        let mut point = V2::new(point.x as i32, point.y as i32);
+        let mut point = point.to_v2();
         if rotate {
             rotate_point(&mut point, ANGLE_90);
         }

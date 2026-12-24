@@ -11,7 +11,7 @@ use crate::core::sch_item::move_item;
 use crate::font::strings::{escape_string, unescape_string, EscapeContext};
 use crate::geom::box2::Box2I;
 use crate::geom::shape::FlipDirection;
-use crate::geom::{V2, V2L};
+use crate::geom::{V2, V2D, V2L};
 use crate::kiid::Kiid;
 use crate::sch::bounding_box::{
     bus_entry_bbox, field_drawn_pos, field_shown_text, junction_bbox, label_bbox, line_bbox, shape_bbox, symbol_bbox,
@@ -748,7 +748,7 @@ const MARKER_SHAPE_SIZE: i64 = 13;
 
 pub(crate) fn page_size_iu(screen: &Screen) -> V2 {
     let (width, height) = page_size_mils(screen);
-    V2::new((width * IU_PER_MILS) as i32, (height * IU_PER_MILS) as i32)
+    V2D::new(width * IU_PER_MILS, height * IU_PER_MILS).to_v2()
 }
 
 fn page_size_mils(screen: &Screen) -> (f64, f64) {

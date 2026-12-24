@@ -7,7 +7,7 @@ use crate::geom::convert_basic_shapes_to_polygon::{transform_arc_to_polygon, tra
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::shape::ErrorLoc;
 use crate::geom::shape_poly_set::ShapePolySet;
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::kiid::Kiid;
 use crate::pcb::dimension::{Dimension as KicadDimension, DimensionKind};
 use crate::pcb::group::Group;
@@ -209,7 +209,7 @@ impl CadstarPcbArchiveLoader {
                             (false, false) => (-1.0, -1.0),
                         };
                         let length = cs_dim.line.leader_line_length as f64;
-                        let end_offset = V2::new((length * ang_rad.cos() * orient_x) as i32, (length * ang_rad.sin() * orient_y) as i32);
+                        let end_offset = V2D::new(length * ang_rad.cos() * orient_x, length * ang_rad.sin() * orient_y).to_v2();
                         let end_point = end.v2() + end_offset;
                         let txt_point = V2::new((f64::from(end_point.x) + cs_dim.line.leader_line_extension_length as f64 * orient_x) as i32, end_point.y);
                         leader_dim.end = self.get_kicad_point(end_point);

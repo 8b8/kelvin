@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::kiid::Kiid;
 use crate::sch::common::{FillType, Stroke};
 use crate::sch::format::mils_to_iu;
@@ -312,8 +312,8 @@ impl<'a> PadsSchSymbolBuilder<'a> {
                 let radius = f64::from(self.to_kicad_units(graphic.radius));
                 let start_angle = graphic.start_angle * std::f64::consts::PI / 180.0;
                 let end_angle = graphic.end_angle * std::f64::consts::PI / 180.0;
-                shape.start = V2::new((f64::from(center.x) + radius * start_angle.cos()) as i32, (f64::from(center.y) - radius * start_angle.sin()) as i32);
-                shape.end = V2::new((f64::from(center.x) + radius * end_angle.cos()) as i32, (f64::from(center.y) - radius * end_angle.sin()) as i32);
+                shape.start = V2D::new(f64::from(center.x) + radius * start_angle.cos(), f64::from(center.y) - radius * start_angle.sin()).to_v2();
+                shape.end = V2D::new(f64::from(center.x) + radius * end_angle.cos(), f64::from(center.y) - radius * end_angle.sin()).to_v2();
                 shape.arc_center = center;
                 shape
             }

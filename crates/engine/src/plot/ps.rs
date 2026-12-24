@@ -286,8 +286,8 @@ impl Plotter for PsPlotter {
     fn plot_image(&mut self, image: &PlotImage, pos: V2, scale_factor: f64) {
         let pix_size = V2::new(image.width, image.height);
         let draw_size = V2D { x: scale_factor * f64::from(pix_size.x), y: scale_factor * f64::from(pix_size.y) };
-        let start = V2::new((f64::from(pos.x) - draw_size.x / 2.0) as i32, (f64::from(pos.y) + draw_size.y / 2.0) as i32);
-        let end = V2::new((f64::from(start.x) + draw_size.x) as i32, (f64::from(start.y) - draw_size.y) as i32);
+        let start = V2D::new(f64::from(pos.x) - draw_size.x / 2.0, f64::from(pos.y) + draw_size.y / 2.0).to_v2();
+        let end = V2D::new(f64::from(start.x) + draw_size.x, f64::from(start.y) - draw_size.y).to_v2();
         let mut s = String::from("/origstate save def\n");
         s.push_str(&format!("/pix {} string def\n", pix_size.x));
         let start_dev = self.base.user_to_device_coordinates(start);
@@ -366,9 +366,9 @@ impl Plotter for PsPlotter {
         self.base.write("%%Pages: 1\n");
         self.base.write("%%PageOrder: Ascend\n");
         let page = &self.base.page_info;
-        let mut ps_paper_size = V2::new(page.size_mils.x as i32, page.size_mils.y as i32);
+        let mut ps_paper_size = page.size_mils.to_v2();
         if !page.portrait {
-            ps_paper_size = V2::new(page.size_mils.y as i32, page.size_mils.x as i32);
+            ps_paper_size = V2D::new(page.size_mils.y, page.size_mils.x).to_v2();
         }
         let page_type = if page.is_custom() { "Custom".to_string() } else { page.type_name.clone() };
         let portrait = page.portrait;

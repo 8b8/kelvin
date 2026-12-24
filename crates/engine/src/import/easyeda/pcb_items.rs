@@ -258,13 +258,13 @@ impl PcbParser {
             if hole_l > 0.0 {
                 pad.padstack.drill.shape = DrillShape::Oblong;
                 pad.padstack.drill.size = if size.x < size.y {
-                    V2::new(hole_d as i32, hole_l as i32)
+                    V2D::new(hole_d, hole_l).to_v2()
                 } else {
-                    V2::new(hole_l as i32, hole_d as i32)
+                    V2D::new(hole_l, hole_d).to_v2()
                 };
             } else {
                 pad.padstack.drill.shape = DrillShape::Circle;
-                pad.padstack.drill.size = V2::new(hole_d as i32, hole_d as i32);
+                pad.padstack.drill.size = V2D::new(hole_d, hole_d).to_v2();
             }
         }
         let paste_exp = at(arr, 17);

@@ -404,7 +404,7 @@ pub fn parse_board(
                 text.base.pos = to_v2(scale_pos(location));
                 text.knockout = inverted != 0;
                 text.base.stroke_width = scale_size(strokew) as i32;
-                text.base.set_text_size(V2::new(scale_size(height * 0.6) as i32, scale_size(height * 0.7) as i32));
+                text.base.set_text_size(V2D::new(scale_size(height * 0.6), scale_size(height * 0.7)).to_v2());
                 if font != "default" {
                     fonts.get_font(&font);
                     text.base.font_name = font;
@@ -488,7 +488,7 @@ fn parse_image(board: &mut Board, line: &Value) -> Result<(), IoError> {
         let mut contour = contour;
         for i in 0..contour.point_count() {
             let pt = contour.cpoint(i);
-            contour.set_point(i, V2::new((f64::from(pt.x) * scale.x) as i32, (f64::from(pt.y) * scale.y) as i32));
+            contour.set_point(i, V2D::new(f64::from(pt.x) * scale.x, f64::from(pt.y) * scale.y).to_v2());
         }
         poly_set.add_outline(&contour);
     }
@@ -632,7 +632,7 @@ fn place_component(
                     field.text.knockout = attr.inverted != 0;
                     let text = &mut field.text.base;
                     text.stroke_width = scale_size(attr.stroke_width) as i32;
-                    text.set_text_size(V2::new(scale_size(attr.height * 0.55) as i32, scale_size(attr.height * 0.6) as i32));
+                    text.set_text_size(V2D::new(scale_size(attr.height * 0.55), scale_size(attr.height * 0.6)).to_v2());
                     align_text(text, attr.text_origin);
                 }
             }

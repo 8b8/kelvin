@@ -534,7 +534,7 @@ impl SchPlotSession {
     fn plot_page_frame(&self, plotter: &mut dyn Plotter, ctx: &PlotContext, actual_page: &ds::PageInfo) {
         if self.opts.use_background_color && plotter.color_mode() {
             plotter.set_color(&self.render.layer_color(LAYER_SCHEMATIC_BACKGROUND));
-            let end = V2::new((actual_page.width_mils * IU_PER_MILS) as i32, (actual_page.height_mils * IU_PER_MILS) as i32);
+            let end = V2D::new(actual_page.width_mils * IU_PER_MILS, actual_page.height_mils * IU_PER_MILS).to_v2();
             plotter.rect(V2::ZERO, end, FillT::FilledShape, 1, 0);
         }
         if self.opts.plot_drawing_sheet {

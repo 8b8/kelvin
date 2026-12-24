@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::geom::rtree::RTree;
 use crate::geom::seg::Seg;
 use crate::geom::shape::{ErrorLoc, Shape};
@@ -313,7 +313,7 @@ fn point_seg(at: V2, seg: &Seg) -> f64 {
     let delta = seg.b - seg.a;
     let span = delta.squared_euclidean_norm() as f64;
     let t = if span <= 0.0 { 0.0 } else { ((f64::from((at - seg.a).x) * f64::from(delta.x) + f64::from((at - seg.a).y) * f64::from(delta.y)) / span).clamp(0.0, 1.0) };
-    let near = V2::new((f64::from(seg.a.x) + t * f64::from(delta.x)) as i32, (f64::from(seg.a.y) + t * f64::from(delta.y)) as i32);
+    let near = V2D::new(f64::from(seg.a.x) + t * f64::from(delta.x), f64::from(seg.a.y) + t * f64::from(delta.y)).to_v2();
     (at - near).squared_euclidean_norm() as f64
 }
 
@@ -706,7 +706,7 @@ mod tests {
     }
 
     fn at(x: f64, y: f64) -> V2 {
-        V2::new((x * 1e6).round() as i32, (y * 1e6).round() as i32)
+        V2D::new((x * 1e6).round(), (y * 1e6).round()).to_v2()
     }
 
     fn track(net: i32, start: [f64; 2], end: [f64; 2], width_mm: f64, n: u32) -> BoardTrack {

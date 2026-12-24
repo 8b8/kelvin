@@ -570,7 +570,7 @@ impl Plotter for PdfPlotter {
             return;
         }
         let draw_size = V2D { x: scale_factor * f64::from(image.width), y: scale_factor * f64::from(image.height) };
-        let start = V2::new((f64::from(pos.x) - draw_size.x / 2.0) as i32, (f64::from(pos.y) + draw_size.y / 2.0) as i32);
+        let start = V2D::new(f64::from(pos.x) - draw_size.x / 2.0, f64::from(pos.y) + draw_size.y / 2.0).to_v2();
         let dev_start = self.dev(start);
         let same = |other: &PlotImage| (other.width, other.height, other.kind, other.has_alpha, other.mask) == (image.width, image.height, image.kind, image.has_alpha, image.mask) && other.rgba == image.rgba;
         let existing = self.image_handles.iter().find(|(_, other)| same(other)).map(|(&handle, _)| handle);

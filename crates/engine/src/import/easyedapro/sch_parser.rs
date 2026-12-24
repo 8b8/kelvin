@@ -62,7 +62,7 @@ pub fn scale_pos(x: f64, y: f64) -> V2D {
 }
 
 pub fn to_v2(value: V2D) -> V2 {
-    V2::new(value.x as i32, value.y as i32)
+    value.to_v2()
 }
 
 pub fn convert_stroke_style(style: i32) -> LineStyle {

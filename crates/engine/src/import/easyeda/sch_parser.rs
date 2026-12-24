@@ -198,7 +198,7 @@ impl SchParser {
     }
 
     fn rel_pos_sym_trunc(&self, x: f64, y: f64) -> V2 {
-        V2::new(self.base.rel_pos_x(x.trunc()) as i32, self.base.rel_pos_y(y.trunc()) as i32)
+        V2D::new(self.base.rel_pos_x(x.trunc()), self.base.rel_pos_y(y.trunc())).to_v2()
     }
 
     fn rel_pos_sym(&self, value: V2D) -> V2 {
@@ -430,7 +430,7 @@ impl SchParser {
         text.font = font_name(fontname);
         let mut size = self.base.scale_size(pt_size);
         size *= if multiline { 0.8 } else { 0.95 };
-        text.set_text_size(V2::new(size as i32, size as i32), true);
+        text.set_text_size(V2D::new(size, size).to_v2(), true);
     }
 
     fn parse_symbol_text(&self, symbol: &mut LibSymbol, arr: &[String]) -> Result<(), IoError> {
@@ -590,7 +590,7 @@ impl SchParser {
                     let mut chain = ShapeLineChain::new();
                     for i in (1..pt_arr.len()).step_by(2) {
                         chain.append(
-                            V2::new(self.base.rel_pos_x_str(&pt_arr[i - 1])? as i32, self.base.rel_pos_y_str(&pt_arr[i])? as i32),
+                            V2D::new(self.base.rel_pos_x_str(&pt_arr[i - 1])?, self.base.rel_pos_y_str(&pt_arr[i])?).to_v2(),
                             false,
                         );
                     }
@@ -717,7 +717,7 @@ impl SchParser {
     }
 
     fn apply_image_transform(&self, item: &mut SchItem, commands: &[(String, Vec<f64>)]) {
-        let to_v2 = |value: V2D| V2::new(value.x as i32, value.y as i32);
+        let to_v2 = |value: V2D| value.to_v2();
         for (name, arguments) in commands {
             match (name.as_str(), arguments.as_slice()) {
                 ("rotate", &[angle, x, y]) => {
@@ -831,7 +831,7 @@ impl SchParser {
         let pt_size = if value_fontsize.ends_with("pt") { convert(value_fontsize.split('p').next().unwrap_or(""))? } else { 7.0 };
         let mut size = self.base.scale_size(pt_size);
         size *= if netname_value.contains('\n') { 0.8 } else { 0.95 };
-        field.text.set_text_size(V2::new(size as i32, size as i32), true);
+        field.text.set_text_size(V2D::new(size, size).to_v2(), true);
         created.push(Created::Symbol(symbol, lib));
         Ok(())
     }

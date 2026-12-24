@@ -332,7 +332,7 @@ impl SchParser {
         let Some(data) = read_image(data) else { return Ok(()) };
         let Some(pixels) = png_size(&data) else { return Ok(()) };
         let ppi = crate::sch::items::png_ppi(&data);
-        let kcenter = V2::new((kstart.x + ksize.x / 2.0) as i32, (kstart.y + ksize.y / 2.0) as i32);
+        let kcenter = V2D::new(kstart.x + ksize.x / 2.0, kstart.y + ksize.y / 2.0).to_v2();
         let pixel_size = 254000.0 / f64::from(ppi);
         let scale_factor = scale_size(size.x) / (f64::from(pixels.x) * pixel_size);
         let mut bitmap = Bitmap { position: kcenter, scale: 1.0, uuid: Kiid::random(), ppi, data, transform_origin_offset: V2::ZERO };

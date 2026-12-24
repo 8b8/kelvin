@@ -186,7 +186,7 @@ impl PdfPlotter {
     pub(super) fn reset_page_state(&mut self) {
         let mils = self.base.page_info.size_mils;
         let factor = 10.0 / self.base.iu_per_device_unit;
-        self.base.paper_size = V2::new((f64::from(clamp_to_i32(mils.x)) * factor) as i32, (f64::from(clamp_to_i32(mils.y)) * factor) as i32);
+        self.base.paper_size = V2D::new(f64::from(clamp_to_i32(mils.x)) * factor, f64::from(clamp_to_i32(mils.y)) * factor).to_v2();
         self.base.current_pen_width = 0;
     }
 

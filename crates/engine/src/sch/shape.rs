@@ -218,7 +218,7 @@ fn resize_f((x, y): (f64, f64), length: f64) -> (f64, f64) {
 }
 
 pub fn to_i((x, y): (f64, f64)) -> V2 {
-    V2::new(x.clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32, y.clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32)
+    V2D::new(x.clamp(f64::from(i32::MIN), f64::from(i32::MAX)), y.clamp(f64::from(i32::MIN), f64::from(i32::MAX))).to_v2()
 }
 
 pub fn calc_arc_center_angle(start: V2, end: V2, degrees: f64) -> (f64, f64) {

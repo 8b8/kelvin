@@ -5,7 +5,7 @@
 use crate::geom::eda_angle::{EdaAngle as GeomAngle, FULL_CIRCLE};
 use crate::geom::shape_arc::ShapeArc;
 use crate::geom::shape_utils::make_regular_polygon_points_radius;
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::pcb::text::HAlign;
 use crate::pcb::trigo::{rotate_point_about, EdaAngle, ANGLE_0, ANGLE_360};
 use crate::pcb::units::ki_round;
@@ -146,7 +146,7 @@ impl Fabmaster {
                 8
             }
         };
-        let center = V2::new(center_x as i32, -center_y as i32);
+        let center = V2D::new(center_x, -center_y).to_v2();
         let pts = make_regular_polygon_points_radius(center, n_pts, radius, across_corners, pt0_angle);
         let mut polygon = GraphicItem::new(GraphicShape::Polygon { pts });
         polygon.width = scaled(data.data[4], scale);

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::io_error::IoError;
-use crate::geom::V2;
+use crate::geom::{V2, V2D};
 use crate::pcb::board::Board;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_flip::flip_layer;
@@ -468,7 +468,7 @@ impl PcadPolygon {
                 let mut dwg = Shape::new(ShapeType::Poly);
                 dwg.base.stroke = Stroke::new(0, LineStyle::Default);
                 dwg.set_layer(self.base.kicad_layer);
-                let points: Vec<V2> = self.outline.iter().map(|&(x, y)| V2::new(x as i32, y as i32)).collect();
+                let points: Vec<V2> = self.outline.iter().map(|&(x, y)| V2D::new(x, y).to_v2()).collect();
                 let mut chain = LineChain { closed: true, ..LineChain::default() };
                 for point in &points {
                     chain.append(*point);

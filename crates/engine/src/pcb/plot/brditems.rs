@@ -132,7 +132,7 @@ impl<'a> BrdItemsPlotter<'a> {
         let pad_bbox = pad.build_effective_shapes(self.board.design.max_error).bbox;
         let mut position = pad_bbox.centre();
         let size = pad_bbox.size();
-        let mut padsize = V2::new(size.x as i32, size.y as i32);
+        let mut padsize = size.to_v2();
         if pad.shape(F_CU) == PadShape::Custom {
             let primitive = pad.padstack.copper_layer(F_CU).custom_shapes.iter().find(|p| p.proxy && p.shape.base.shape == ShapeType::Rectangle);
             if let Some(primitive) = primitive {

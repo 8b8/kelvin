@@ -319,7 +319,7 @@ const BITMAP_MINIMUM_SIZE: i32 = 12700;
 
 fn bitmap_size_i32(bitmap: &Bitmap) -> V2 {
     let size = bitmap_size(bitmap);
-    V2::new(size.x as i32, size.y as i32)
+    size.to_v2()
 }
 
 pub fn bitmap_points(bitmap: &Bitmap) -> EditPoints {
