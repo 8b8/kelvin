@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/render", "crates/app", "crates/ax", "crates/cli", "crates/api", "crates/plugins", "crates/launcher", "xtask"]
+members = ["crates/engine", "crates/render", "crates/app", "crates/ax", "crates/cli", "crates/api", "crates/plugins", "crates/launcher", "xtask", "xtask/source-checks"]
 
 [workspace.package]
 version = "0.2.3"
@@ -55,6 +55,9 @@ incremental = true
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+[profile.dev.package.source-checks]
+opt-level = 3
 
 [profile.dev.package.kelvin-render]
 opt-level = 2

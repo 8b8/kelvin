@@ -5487,6 +5487,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "source-checks"
+version = "0.2.3"
+
+[[package]]
 name = "spade"
 version = "2.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
