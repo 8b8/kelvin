@@ -2,18 +2,18 @@
 ((layouts) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
-  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "label"];
+  const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "drill", "label"];
   const TAKES = {
     symbol: ["symbol", "fields", "flags", "pos", "angle", "pins"],
     part: ["fields", "flags", "pos", "angle", "layer", "locked", "pins", "label"],
     track: ["width", "layer", "net", "locked"],
     via: ["width", "net", "locked", "pos"],
     zone: ["net", "layer", "locked"],
-    pad: ["net", "pos", "angle"],
+    pad: ["net", "pos", "angle", "size", "drill"],
     text: ["text", "pos", "angle", "size", "layer", "locked"],
   };
   const SET = { shown: "Visible", text: "Text", size: ["Width", "Height"], angle: "Orientation", layer: "Layer", locked: "Locked" };
-  const PAD = /^[A-Za-z]+[0-9]+[.:][A-Za-z0-9]+$/;
+  const PAD = /^[^\s.:]+[.:][^\s.:]+$/;
   const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
   const matcher = (pattern) => new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$");
@@ -166,8 +166,14 @@
       else set.width = k.mm(entry.width);
     }
     if (entry.size !== undefined) {
-      if (!finite(entry.size) || entry.size <= 0) note("size is the letter height in mm");
-      else set.size = k.mm(entry.size);
+      const given = [entry.size].flat();
+      if (given.length > 2 || !given.every((v) => finite(v) && v > 0)) note("size is the letter height of a text, or the size of a pad as a number or [width, height], in mm");
+      else set.size = Array.isArray(entry.size) ? entry.size.map(k.mm) : k.mm(entry.size);
+    }
+    if (entry.drill !== undefined) {
+      const given = [entry.drill].flat();
+      if (given.length > 2 || !given.every((v) => finite(v) && v > 0)) note("drill is a diameter, or [width, height] for a slot, in mm");
+      else set.drill = given.map(k.mm);
     }
     if (entry.label !== undefined) {
       const given = typeof entry.label === "boolean" ? { shown: entry.label } : entry.label;
@@ -525,6 +531,8 @@
         if (angle !== undefined) args.orientation = angle;
         if (net !== undefined) args.net = net;
         if (net !== undefined || pos) touched.add(row.name);
+        if (row.set.size !== undefined) [args.size_x, args.size_y = args.size_x] = [row.set.size].flat();
+        if (row.set.drill) Object.assign(args, { hole_x: row.set.drill[0], hole_shape: row.set.drill.length > 1 ? "oblong" : "round" }, row.set.drill.length > 1 ? { hole_y: row.set.drill[1] } : {});
         group("board.set_pad_properties", args, row.id);
       }
     }

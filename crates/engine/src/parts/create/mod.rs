@@ -62,6 +62,7 @@ pub struct PinSpec {
     #[serde(default)]
     pub group: String,
     pub unit: Option<i32>,
+    pub visible: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -167,7 +168,7 @@ fn drafts(pins: &[PinSpec], footprint: &Footprint) -> Result<(Vec<Draft>, BTreeS
         if !(1..=MOST_UNITS).contains(&unit) {
             return Err(bad(format!("pin {number} has the unit {unit}; units run from 1 to {MOST_UNITS}")));
         }
-        drafted.push(Draft { number: number.to_string(), name: pin.name.trim().to_string(), kind, side: pin.side, group: pin.group.clone(), unit });
+        drafted.push(Draft { number: number.to_string(), name: pin.name.trim().to_string(), kind, visible: pin.visible, side: pin.side, group: pin.group.clone(), unit });
     }
     if !repeated.is_empty() {
         return Err(bad(format!("pin numbers appear twice: {}", listed(&repeated))));

@@ -123,6 +123,7 @@ mod pcb_autoplace_tests;
 mod pcb_autoroute_tests;
 mod pcb_courtyard_conflicts;
 mod pcb_paste;
+pub(crate) use pcb_paste::land_paste;
 mod board_facts;
 pub use board_facts::CourtyardFacts;
 #[cfg(test)]
@@ -694,7 +695,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'.{}", instead_of(name)),
             CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
             CommandError::Arguments(problems) => f.write_str(&problem_sentences(problems)),
-            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
+            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. {}", if name.contains(':') { "Open a library footprint first: kelvin.apply(\"footprint.edit\", {footprint: \"Library:Name\"})." } else { "List the open documents with the summary query." }),
             CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
             CommandError::InsideItem { id, parent } => {
                 write!(f, "The item {id} is inside the item {parent}, so it cannot be changed on its own. Select {parent} to change what is inside it.")

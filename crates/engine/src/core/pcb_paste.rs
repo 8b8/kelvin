@@ -269,6 +269,30 @@ fn aperture(pad: &Pad, layer: PcbLayerId, size: V2, centre: V2) -> Pad {
     window
 }
 
+fn spread_paste(name: &str, pad: &mut Pad, (copper_layer, paste_layer): (PcbLayerId, PcbLayerId), wanted: Wanted, error: i32) -> Result<Vec<Pad>, CommandError> {
+    let stack = &mut pad.padstack;
+    stack.solder_paste_margin = None;
+    stack.solder_paste_margin_ratio = None;
+    stack.layer_set.reset(paste_layer);
+    if wanted.coverage == 0.0 {
+        return Ok(Vec::new());
+    }
+    if let Some((size, centres)) = window_grid(name, pad, copper_layer, wanted, error)? {
+        return Ok(centres.into_iter().map(|centre| aperture(pad, paste_layer, size, centre)).collect());
+    }
+    let stack = &mut pad.padstack;
+    stack.layer_set.set(paste_layer);
+    stack.solder_paste_margin = Some(0);
+    stack.solder_paste_margin_ratio = Some((wanted.coverage.sqrt() - 1.0) / 2.0);
+    Ok(Vec::new())
+}
+
+pub(crate) fn land_paste(pad: &mut Pad, paste: &Value) -> Result<Vec<Pad>, CommandError> {
+    let name = format!("pad {}", pad.number);
+    let wanted = wanted(&name, paste)?;
+    spread_paste(&name, pad, SIDES[0], wanted, crate::geom::shape::ARC_HIGH_DEF)
+}
+
 fn set_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let given = args.json("pads").as_object().filter(|given| !given.is_empty()).ok_or_else(|| bad("pads", "an object from pad names to a share in percent, such as {\"U2.33\": 60, \"TP*\": 0}"))?;
     let given = given.iter().map(|(name, value)| Ok((name.as_str(), wanted(name, value)?))).collect::<Result<Vec<_>, CommandError>>()?;
@@ -303,21 +327,7 @@ fn set_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 let over_pad = |at: V2| copper.contains(at, -1, 0, false);
                 gone.extend(footprint.pads.iter().enumerate().filter(|(_, other)| other.is_aperture_pad() && other.is_on_layer(paste_layer) && over_pad(other.shape_pos(paste_layer))).map(|(at, _)| at));
                 erased.extend(footprint.drawings.iter().enumerate().filter(|(_, drawing)| matches!(drawing, Drawing::Shape(shape) if shape.layer_set().contains(paste_layer) && over_pad(shape.base.bounding_box(error).center()))).map(|(at, _)| at));
-                let stack = &mut changed.pads[index].padstack;
-                stack.solder_paste_margin = None;
-                stack.solder_paste_margin_ratio = None;
-                stack.layer_set.reset(paste_layer);
-                if wanted.coverage == 0.0 {
-                    continue;
-                }
-                match window_grid(&name, pad, copper_layer, wanted, error)? {
-                    Some((size, centres)) => added.extend(centres.into_iter().map(|centre| aperture(pad, paste_layer, size, centre))),
-                    None => {
-                        stack.layer_set.set(paste_layer);
-                        stack.solder_paste_margin = Some(0);
-                        stack.solder_paste_margin_ratio = Some((wanted.coverage.sqrt() - 1.0) / 2.0);
-                    }
-                }
+                added.extend(spread_paste(&name, &mut changed.pads[index], (copper_layer, paste_layer), wanted, error)?);
             }
         }
         for at in gone.into_iter().rev() {

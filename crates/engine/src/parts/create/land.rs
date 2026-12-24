@@ -3,6 +3,7 @@ use serde::Deserialize;
 use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, dot_beside_pin_one, pin_one_dot, rectangle, segment, shape};
 use super::super::{LIBRARY_NICKNAME, PartError, file_safe_name};
 use super::ipc::{Density, Fillets, LeadKind, Range, Row, bga_pad, fillets, round_to, row};
+use crate::core::land_paste;
 use crate::geom::V2;
 use crate::geom::point_shapes::PointShapes;
 use crate::project::backup::sha256_hex;
@@ -761,6 +762,7 @@ struct LandPad {
     size_mm: Option<[f64; 2]>,
     drill_mm: Option<f64>,
     shape: Option<String>,
+    paste: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -849,7 +851,13 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
             }
             plate(&mut made, drill);
         }
+        let windows = match &spec.paste {
+            Some(_) if spec.drill_mm.is_some() => return Err(fail("paste goes with a surface pad")),
+            Some(paste) => land_paste(&mut made, paste).map_err(|e| fail(&e.to_string()))?,
+            None => Vec::new(),
+        };
         footprint.pads.push(made);
+        footprint.pads.extend(windows);
     }
     if let Some([w, h]) = outline.body_mm {
         if !(0.05..=MOST_MM).contains(&w) || !(0.05..=MOST_MM).contains(&h) {

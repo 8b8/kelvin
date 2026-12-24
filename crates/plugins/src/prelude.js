@@ -323,8 +323,8 @@
     if (pin_type !== undefined && (typeof pin_type !== "string" || !pin_type.trim())) flag("pin_type", "pin_type must be an electrical pin type such as passive");
     const layout = [];
     const contacts = [];
-    const logical = ["number", "name", "type", "side", "group", "unit"];
-    const physical = ["at_mm", "size_mm", "drill_mm", "shape"];
+    const logical = ["number", "name", "type", "side", "group", "unit", "visible"];
+    const physical = ["at_mm", "size_mm", "drill_mm", "shape", "paste"];
     const combined = pads === undefined && dimensions === undefined;
     if (Array.isArray(pins)) {
       pins.forEach((pin, i) => {
@@ -342,8 +342,8 @@
         if (pin.type === undefined && pin_type !== undefined) pin = { ...pin, type: pin_type };
         if (!pin.type) flag(path + ".type", "give " + path + ".type or set pin_type", "missing");
         if (!combined) return contacts.push(pin);
-        const { at_mm, size_mm = pad?.size_mm, drill_mm = pad?.drill_mm, shape = pad?.shape, ...contact } = pin;
-        layout.push({ number: contact.number, at_mm, size_mm, drill_mm, shape });
+        const { at_mm, size_mm = pad?.size_mm, drill_mm = pad?.drill_mm, shape = pad?.shape, paste, ...contact } = pin;
+        layout.push({ number: contact.number, at_mm, size_mm, drill_mm, shape, paste });
         contacts.push(contact);
       });
     }
@@ -1271,6 +1271,7 @@
       reroute: options => layouts().reroute(options, layoutDeps()),
       setOutline: spec => edges().setOutline(spec),
       keepout: given => edges().keepout(given),
+      cutout: given => edges().cutout(given),
       holes: setHoles,
       tune: options => tuner().tune(options),
       paste: (pads, options) => {

@@ -227,5 +227,90 @@
     return { keepouts: areas.map((area) => area.name), ...(old.length ? { replaced: old.length } : {}) };
   };
 
-  return { setOutline, keepout, areasOf };
+  const slotEdge = (path, width, fail) => {
+    const reach = width / 2;
+    const steps = path.slice(1).map(([x, y], at) => {
+      const [dx, dy] = [x - path[at][0], y - path[at][1]];
+      const length = Math.hypot(dx, dy);
+      return length > 1e-6 ? { from: path[at], to: [x, y], length, d: [dx / length, dy / length] } : fail("two points of the path are the same");
+    });
+    const round_trip = [...steps, ...steps.toReversed().map(({ from, to, length, d }) => ({ from: to, to: from, length, d: [-d[0], -d[1]] }))];
+    const beside = ([x, y], [dx, dy]) => [x + reach * dy, y - reach * dx];
+    const corners = round_trip.map((a, at) => {
+      const b = round_trip[(at + 1) % round_trip.length];
+      const turn = a.d[0] * b.d[1] - a.d[1] * b.d[0];
+      const along = a.d[0] * b.d[0] + a.d[1] * b.d[1];
+      if (turn > -1e-9 && !(turn < 1e-9 && along > 0)) return { in: beside(a.to, a.d), out: beside(a.to, b.d), centre: a.to };
+      const cut = reach * Math.abs(turn) / (1 + along);
+      if (cut > Math.min(a.length, b.length)) fail(`the path turns too sharply at ${shown(a.to)} for a ${width} mm slot`);
+      const inner = beside([a.to[0] - cut * a.d[0], a.to[1] - cut * a.d[1]], a.d);
+      return { in: inner, out: inner };
+    });
+    return corners.map((corner, at) => ({ line: [corners.at(at - 1).out, corner.in], arc: corner.centre && corner }));
+  };
+
+  const cutout = (given) => {
+    const target = "kelvin.board.cutout";
+    const fail = (why) => { throw bad(target, why, "kelvin.board.cutout({path_mm: [[110, 95], [110, 90], [115, 90], [115, 95]], width_mm: 1}) mills a slot along that path, {trace: true} turns the wide Edge.Cuts lines of an imported board into slots, {points_mm} or {circle_mm: [x, y, radius]} cuts a shape"); };
+    const { path_mm, width_mm, trace, points_mm, circle_mm, ...rest } = given ?? {};
+    if (Object.keys(rest).length) fail(`it has no option ${Object.keys(rest)[0]}`);
+    if ([path_mm, trace, points_mm, circle_mm].filter((one) => one !== undefined).length !== 1) fail("give exactly one of path_mm, trace, points_mm and circle_mm");
+    const point = (at) => (Array.isArray(at) && at.length === 2 ? at.map((value) => finite(target, value)) : fail(`${shown(at)} is not [x, y] in mm`));
+    const drawn = [...find({ kind: "shape", layer: "Edge.Cuts", fields: ["id", "shape", "width", "x1", "y1", "x2", "y2"], limit: EVERY })];
+    const fine = Math.min(0.05, ...drawn.map((row) => row.width).filter((width) => width > 0));
+    const edge = { layer: "Edge.Cuts", width: nm(fine) };
+    const slots = [];
+    let old = [];
+    if (path_mm !== undefined) {
+      if (!Array.isArray(path_mm) || path_mm.length < 2) fail("path_mm needs two or more [x, y] points along the middle of the slot");
+      if (!(finite(target, width_mm) > 0)) fail("width_mm is the width of the slot");
+      slots.push({ path: path_mm.map(point), width: width_mm });
+    } else if (trace !== undefined) {
+      const wanted = Array.isArray(trace) ? new Set(trace) : null;
+      old = drawn.filter((row) => (wanted ? wanted.has(row.id) : row.width >= 0.3));
+      if (!old.length) fail(wanted ? "no Edge.Cuts shape has these ids" : "no Edge.Cuts line is 0.3 mm wide or more");
+      const other = old.find((row) => row.shape !== "line");
+      if (other) fail(`${other.id} is a ${other.shape}; give the middle of the slot as path_mm`);
+      const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.002;
+      const left = old.map((row) => ({ ends: [[row.x1, row.y1], [row.x2, row.y2]], width: row.width }));
+      while (left.length) {
+        const free = (end, own) => !left.some((one) => one !== own && one.width === own.width && one.ends.some((other) => near(end, other)));
+        const first = left.find((one) => one.ends.some((end) => free(end, one))) ?? fail("the wide lines close a ring, which would drop its middle out; give points_mm of the opening");
+        const path = free(first.ends[0], first) ? [...first.ends] : first.ends.toReversed();
+        left.splice(left.indexOf(first), 1);
+        for (let next; (next = left.filter((one) => one.width === first.width && one.ends.some((end) => near(end, path.at(-1))))).length;) {
+          if (next.length > 1) fail(`three wide lines meet at ${shown(path.at(-1))}; cut each arm with its own path_mm`);
+          path.push(near(next[0].ends[0], path.at(-1)) ? next[0].ends[1] : next[0].ends[0]);
+          left.splice(left.indexOf(next[0]), 1);
+        }
+        slots.push({ path, width: first.width });
+      }
+    }
+    const inNm = ([x, y]) => [nm(x), nm(y)];
+    const calls = old.length ? [{ command: "item.delete", args: { ids: old.map((row) => row.id) } }] : [];
+    for (const { path, width } of slots) {
+      for (const { line: [from, to], arc } of slotEdge(path, width, fail)) {
+        if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 1e-5) calls.push({ command: "board.add_line", args: { ...edge, start: inNm(from), end: inNm(to) } });
+        if (arc) calls.push({ command: "board.add_arc", args: { ...edge, center: inNm(arc.centre), start: inNm(arc.in), end: inNm(arc.out), clockwise: true } });
+      }
+    }
+    if (points_mm !== undefined) {
+      if (!Array.isArray(points_mm) || points_mm.length < 3) fail("points_mm needs three or more [x, y] corners");
+      calls.push({ command: "board.add_polygon", args: { ...edge, points: points_mm.map(point).map(inNm) } });
+    } else if (circle_mm !== undefined) {
+      const [x, y, radius] = Array.isArray(circle_mm) && circle_mm.length === 3 ? circle_mm.map((value) => finite(target, value)) : fail("circle_mm is [x, y, radius]");
+      calls.push({ command: "board.add_circle", args: { ...edge, center: inNm([x, y]), point: inNm([x + radius, y]) } });
+    }
+    const holes = () => (call("outline").polygons ?? []).flatMap((one) => one.holes ?? []);
+    const before = holes().length;
+    apply(calls);
+    const { closed } = call("outline");
+    const now = holes();
+    return {
+      cutouts: now.length, ...(slots.length ? { slots: slots.map(({ path, width }) => ({ width_mm: round(width), path_mm: path.map((at) => at.map(round)) })) } : {}), ...(old.length ? { replaced_lines: old.length } : {}),
+      ...(closed && now.length > before ? {} : { next: closed ? "no new opening inside the board: a cut that reaches the edge or leaves the board belongs in setOutline" : "the board edge is no longer closed; look at kelvin.drc()" }),
+    };
+  };
+
+  return { setOutline, keepout, areasOf, cutout };
 })();

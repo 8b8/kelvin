@@ -564,7 +564,7 @@
         continue;
       }
       const ref = raw.ref;
-      checkKeys(raw, at, typeof ref === "string" && ref || at, ["ref", "pick", "symbol", "value", "footprint", "sheet"]);
+      checkKeys(raw, at, typeof ref === "string" && ref || at, ["ref", "pick", "symbol", "value", "footprint", "sheet", "at_mm"]);
       if (typeof ref !== "string" || !/^[A-Za-z][A-Za-z0-9_]*$/.test(ref)) {
         problem({ part: typeof ref === "string" && ref ? ref : at, why: `${shown(ref)} is not a reference such as R1`, fix: 'write ref: "R1"' });
         continue;
@@ -795,7 +795,8 @@
       problem({ part: "spec", why: `dry_run is ${shown(spec.dry_run)}`, fix: "write dry_run: true or leave it out" });
     }
 
-    const boardSpec = spec.board === undefined || spec.board === null ? null : spec.board;
+    const seated = wantedParts.filter((part) => isObject(part) && typeof part.ref === "string" && part.at_mm != null).map((part) => [part.ref, part.at_mm]);
+    const boardSpec = !seated.length ? spec.board ?? null : spec.board == null || isObject(spec.board) ? { ...spec.board, anchors_mm: { ...spec.board?.anchors_mm, ...Object.fromEntries(seated) } } : spec.board;
     if (boardSpec !== null && !isObject(boardSpec)) {
       problem({ part: "board", why: `board is ${shown(boardSpec)}`, fix: 'write board: {place: "auto", size_mm: [30, 45], holes: 4}' });
     }

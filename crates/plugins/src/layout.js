@@ -519,7 +519,7 @@
     const pads = padRows();
     const moved = new Set(padRows(refs).map((pad) => pad.name));
     const ends = (row) => row.x1 === undefined ? [[row.x, row.y]] : [[row.x1, row.y1], [row.x2, row.y2]];
-    const same = ([x, y], row) => ends(row).some(([a, b]) => Math.hypot(a - x, b - y) < 0.01);
+    const same = ([x, y], row) => ends(row).some(([a, b]) => Math.hypot(a - x, b - y) < 0.001);
     const shares = (pad, row) => row.layer ? pad.layers.split(" ").includes(row.layer) : true;
     const byNet = new Map();
     for (const row of copper) byNet.set(row.net, [...(byNet.get(row.net) ?? []), row]);

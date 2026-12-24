@@ -151,6 +151,16 @@ fn bypasses(board: &Board, chosen: &[bool], codes: &HashMap<i32, usize>) -> Vec<
     found
 }
 
+fn series_parts(board: &Board, chosen: &[bool], codes: &HashMap<i32, usize>, pads: &HashMap<i32, usize>) -> Vec<Near> {
+    let position = |footprint: &Footprint, wanted: usize| footprint.pads[..wanted].iter().filter(|pad| codes.contains_key(&pad.net)).count();
+    let hosts = |net: i32| board.footprints.iter().enumerate().filter(|(at, _)| !chosen[*at]).flat_map(move |(at, host)| host.pads.iter().enumerate().filter(move |(_, pad)| pad.net == net).map(move |(pad, _)| (at, pad)));
+    board.footprints.iter().enumerate().filter(|(at, part)| chosen[*at] && part.pads.len() == 2).filter_map(|(block, part)| {
+        let ends: Vec<_> = part.pads.iter().enumerate().filter(|(_, pad)| pads.get(&pad.net) == Some(&2)).filter_map(|(pad, end)| hosts(end.net).next().map(|host| (pad, host))).collect();
+        let [(pad, (host, host_pad))] = ends[..] else { return None };
+        Some(Near { block, pad: position(part, pad), host, host_pad: position(&board.footprints[host], host_pad) })
+    }).collect()
+}
+
 fn problem(board: &Board, chosen: &[bool], poured: &[String], gap: Option<i32>) -> Result<Problem, CommandError> {
     let (closed, shape) = board_polygon_outlines(board, false);
     if !closed || shape.outline_count() == 0 {
@@ -174,7 +184,8 @@ fn problem(board: &Board, chosen: &[bool], poured: &[String], gap: Option<i32>) 
         _ => 1.0,
     }).collect();
     let mut blocks: Vec<Block> = board.footprints.iter().zip(chosen).map(|(footprint, movable)| block(board, footprint, &codes, *movable)).collect();
-    let near = bypasses(board, chosen, &codes);
+    let mut near = bypasses(board, chosen, &codes);
+    near.extend(series_parts(board, chosen, &codes, &pads));
     for zone in board.zones.iter().filter(|zone| keeps_parts_out(zone)) {
         blocks.extend(zone.outline.iter().map(|chain| {
             let area = rect(ring(chain), V2::ZERO);

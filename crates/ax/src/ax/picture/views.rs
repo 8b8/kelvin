@@ -153,6 +153,8 @@ pub(super) fn layers_view(shown: &[PcbLayerId], numbers: bool) -> ViewOptions {
 
 pub(super) fn render_library(engine: &Engine, views: &mut Views, args: &RenderArgs, size: u32, save: Option<SaveSpec>, show: bool, footprint: bool) -> Result<(Picture, Vec<u8>), AxError> {
     let view_name = if footprint { "footprint" } else { "symbol" };
+    let named = args.focus.as_ref().filter(|focus| args.of.is_none() && focus.contains(':')).map(|focus| RenderArgs { of: Some(focus.clone()), focus: None, ..args.clone() });
+    let args = named.as_ref().unwrap_or(args);
     plain_view(args, if footprint { "a footprint picture" } else { "a symbol picture" })?;
     let Some(of) = args.of.as_deref() else {
         return Err(AxError::argument("of", format!("a {view_name} view names its library part"), "pass of: \"Lib:Name\""));

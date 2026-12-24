@@ -60,6 +60,7 @@ kelvin.board.opens	ratsnest gaps between unconnected pads with distances|remaini
 kelvin.board.pour	flood copper across a whole board on multiple layers|add and refill a ground plane or power pour along the board outline
 kelvin.board.outline	board edge polygons and cutouts and whether the outline is closed
 kelvin.board.holes	put mounting holes at given positions|move the mounting holes|screw holes|cut a round hole or slot of an exact size|non-plated hole for a shaft or button
+kelvin.board.cutout	cut a milled slot or opening inside the board edge|make a wide Edge.Cuts line a real slot|isolation slot under a part
 kelvin.board.keepout	keep parts tracks vias and copper out of a circle box or polygon|round keepout for a post or screw head|antenna keepout area
 kelvin.board.setOutline	replace the board outline with a rectangle or polygon|import the board outline from a DXF file|board shape from the enclosure drawing|change the size or shape of the board edge
 kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates

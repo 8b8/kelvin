@@ -101,7 +101,7 @@ impl Overlay {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RenderArgs {
     #[serde(default)]

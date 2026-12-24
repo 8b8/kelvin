@@ -368,9 +368,6 @@ fn library_names(_design: &Design, _nickname: &str, dir: &Path) -> Vec<String> {
 
 fn edit_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (nickname, dir, name) = lib_id(commit.design(), args.text("footprint"))?;
-    if let Some(doc) = open_document(commit.design(), &nickname, &name) {
-        return Err(CommandError::Refused(format!("{} is open already", commit.design().name(doc))));
-    }
     open_or_load(commit, &nickname, &dir, &name)?;
     Ok(())
 }
