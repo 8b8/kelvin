@@ -138,6 +138,7 @@ fn a_registered_library_row_of_another_name_and_its_text_survive_the_registratio
 fn a_name_that_exists_is_never_replaced_and_nothing_changes() {
     let (mut engine, folder) = project("named-conflicts");
     create(&mut engine, HEADER);
+    let mut engine = Engine::open(&engine.project.as_ref().unwrap().path).unwrap();
     refused(&mut engine, &folder, HEADER, "already exists");
     refused(&mut engine, &folder, &HEADER.replace("name: 'Hdr'", "name: 'Other', footprint_name: 'Hdr'"), "Local:Hdr already exists");
     refused(&mut engine, &folder, &HEADER.replace("name: 'Hdr'", "name: 'hdr', footprint_name: 'Fresh'"), "already exists");

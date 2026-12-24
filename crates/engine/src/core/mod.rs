@@ -785,6 +785,7 @@ pub struct Engine {
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
     disk: DiskStamps,
+    own_parts: crate::parts::OwnParts,
     identity: Arc<()>,
     interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
@@ -869,6 +870,7 @@ impl Engine {
             ax_cache: Default::default(),
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
+            own_parts: Default::default(),
             _fill_memo_owner: None,
             interrupt: None,
         }

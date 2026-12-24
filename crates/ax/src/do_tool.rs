@@ -500,7 +500,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         } else {
             None
         };
-        (Some(refusal(&holds, review)), false)
+        (Some(refusal(&holds, review, offer.as_deref())), false)
     } else {
         let accepted: Vec<&str> = holds.keys().filter_map(|held| held.accept_word()).collect();
         let (revision, project) = seen.pop().unwrap_or_default();

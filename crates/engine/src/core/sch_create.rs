@@ -251,10 +251,7 @@ pub(super) fn find_pin(design: &Design, doc: Option<DocId>, symbol_name: &str, p
 
 pub(super) fn find_pins(design: &Design, doc: Option<DocId>, symbol_name: &str, pin_name: &str) -> Result<Vec<PinAt>, CommandError> {
     let by_id = Kiid::parse(symbol_name).filter(|_| symbol_name.len() == 36);
-    let mut found: Vec<PinAt> = Vec::new();
-    let mut numbers = BTreeSet::new();
-    let mut units = Vec::new();
-    let mut symbols_seen = 0;
+    let mut drawn_units = Vec::new();
     for candidate in design.documents().into_iter().filter(|candidate| *candidate != DocId::Board && doc.is_none_or(|d| d == *candidate)) {
         let screen = design.screen(candidate);
         for item in &screen.items {
@@ -264,28 +261,28 @@ pub(super) fn find_pins(design: &Design, doc: Option<DocId>, symbol_name: &str, 
                 None => shown_reference(design, candidate, symbol) == symbol_name
                     || sheet_paths(design, candidate).iter().any(|path| symbol.instance(path).is_some_and(|instance| instance.reference == symbol_name)),
             };
-            if !matches {
+            if matches {
+                let lib = screen.lib_symbols.get(&symbol.sch_symbol_library_name());
+                drawn_units.push((candidate, symbol, lib, symbol_pins(symbol, lib)));
+            }
+        }
+    }
+    let symbols_seen = drawn_units.len();
+    let numbered = drawn_units.iter().any(|(_, _, _, pins)| pins.iter().any(|pin| pin.number == pin_name));
+    let mut found: Vec<PinAt> = Vec::new();
+    let mut numbers = BTreeSet::new();
+    let mut units = Vec::new();
+    for (candidate, symbol, lib, pins) in drawn_units {
+        let mut chosen = pins.iter().filter(|pin| if numbered { pin.number == pin_name } else { lib_pin_name(symbol, lib, pin.uuid).is_some_and(|name| name == pin_name) }).peekable();
+        if chosen.peek().is_some() {
+            units.push(symbol.unit);
+        }
+        for pin in chosen {
+            numbers.insert(pin.number.clone());
+            if found.iter().any(|other| other.doc == candidate && other.position == pin.position) {
                 continue;
             }
-            symbols_seen += 1;
-            let lib = screen.lib_symbols.get(&symbol.sch_symbol_library_name());
-            let pins = symbol_pins(symbol, lib);
-            let by_number: Vec<&wires::PlacedPin> = pins.iter().filter(|pin| pin.number == pin_name).collect();
-            let chosen: Vec<&wires::PlacedPin> = if by_number.is_empty() {
-                pins.iter().filter(|pin| lib_pin_name(symbol, lib, pin.uuid).is_some_and(|name| name == pin_name)).collect()
-            } else {
-                by_number
-            };
-            if !chosen.is_empty() {
-                units.push(symbol.unit);
-            }
-            for pin in chosen {
-                numbers.insert(pin.number.clone());
-                if found.iter().any(|other| other.doc == candidate && other.position == pin.position) {
-                    continue;
-                }
-                found.push(PinAt { doc: candidate, position: pin.position, outward: pin_outward(symbol, lib, pin.uuid) });
-            }
+            found.push(PinAt { doc: candidate, position: pin.position, outward: pin_outward(symbol, lib, pin.uuid) });
         }
     }
     let drawn = units.len();

@@ -69,6 +69,22 @@ fn issue_40_a_preview_builds_from_the_library_it_created_and_a_second_create_add
     assert_eq!(reply["placed"], 2, "{reply}");
     assert_eq!(reply["local"], json!([2]), "{reply}");
     assert!(!reply["notes"].to_string().contains("preview writes nothing"), "{reply}");
+    let create = |foo: &str| format!("try {{ {foo}; return \"created\"; }} catch (e) {{ return e.cause; }}");
+    let wider = CREATE_LOCAL_FOO.replace("columns:2", "columns:3").replace(r#"name:"B",type:"passive"}"#, r#"name:"B",type:"passive"},{number:3,name:"C",type:"passive"}"#);
+    let footprint = engine.design().dir.join("libs/Local.pretty/Foo.kicad_mod");
+    let written = || std::fs::read_to_string(&footprint).unwrap();
+    assert_eq!(value(go(&mut engine, &create(CREATE_LOCAL_FOO), Mode::Apply)), "created");
+    let first = written();
+    assert_eq!(value(go(&mut engine, &create(&wider), Mode::Apply)), "created", "a part that this session created and nothing uses can be created again");
+    let second = written();
+    assert_ne!(first, second);
+    std::fs::write(&footprint, second.replace("1.7 1.7", "1.8 1.8")).unwrap();
+    let changed = value(go(&mut engine, &create(CREATE_LOCAL_FOO), Mode::Apply));
+    assert!(changed.as_str().unwrap().contains("already exists") && written().contains("1.8 1.8"), "a file that the user changed since stays: {changed}");
+    std::fs::write(&footprint, &second).unwrap();
+    go(&mut engine, BUILD_FOO, Mode::Apply);
+    let used = value(go(&mut engine, &create(CREATE_LOCAL_FOO), Mode::Apply));
+    assert!(used.as_str().unwrap().contains("already exists") && written() == second, "a part on the design stays: {used}");
 }
 
 #[test]

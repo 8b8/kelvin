@@ -174,7 +174,7 @@ pub fn loaded_from(board: Board, file: &Path, project: Option<ProjectFile>) -> L
 }
 
 fn loaded_with(mut board: Board, file: &Path, project: Option<ProjectFile>, connect: bool) -> LoadedBoard {
-    crate::pcb::text_vars::set_project(&mut board, file);
+    crate::pcb::text_vars::set_project_from(&mut board, file, project.as_ref());
     board.synchronize_properties();
     let board_file = BoardFile::new(&absolute(file));
     if let Some(project) = &project {

@@ -76,8 +76,9 @@ All unseen sets at their first look, tokens a run of the five tasks (from the ra
 | j | t41 | 755,574 | 676,763 | +12 % | 10 of 10, 10 of 10 |
 | k | t44 | 2,103,889 | 2,066,284 | +2 % | 9 of 10, 10 of 10 |
 | l | t49 | 4,104,123 | 4,763,269 | -14 % | 9 of 10, 8 of 10 |
+| m | t53 | 1,180,568 | 2,144,072 | -45 % | 10 of 10, 10 of 10 |
 
-Together 21.9 M against 27.9 M: 21 % fewer, with the same pass rate (94 %, 95 %). A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
+Together 23.1 M against 30.0 M: 23 % fewer, with the same pass rate (94 %, 95 %). A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
 
 ## Waits for the owner
 
