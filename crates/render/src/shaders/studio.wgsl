@@ -187,6 +187,9 @@ struct SurfaceOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,
+    @location(2) @interpolate(flat) laminate: vec3<f32>,
+    @location(3) @interpolate(flat) trace: vec3<f32>,
+    @location(4) @interpolate(flat) silk: vec3<f32>,
 };
 
 @vertex
@@ -195,6 +198,12 @@ fn vs_surface(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) 
     out.clip = frame.view_proj * vec4<f32>(position, 1.0);
     out.world = position;
     out.normal = normal;
+    if abs(normal.z) > 0.5 {
+        let mask = select(frame.mask_bot, frame.mask_top, normal.z > 0.0);
+        out.laminate = mask_albedo(mask.rgb, 0.0);
+        out.trace = mask_albedo(mask.rgb, 1.0);
+        out.silk = to_linear(select(frame.silk_bot, frame.silk_top, normal.z > 0.0).rgb) * 0.88;
+    }
     return out;
 }
 
@@ -301,22 +310,19 @@ fn fs_board(in: SurfaceOut) -> CoveredColor {
     let cover = layers_at(clamp((raw - 0.5) * sharpen + 0.5, vec3<f32>(0.0), vec3<f32>(1.0)), side);
     let slope = slope_at(uv, side, dx, dy) * frame.look.y;
     let up = select(-1.0, 1.0, geometric.z > 0.0);
-    let weave = sin(mm.xy * vec2<f32>(10.83, 7.66)) * (1.0 - smoothstep(0.14, 0.32, footprint)) * (1.0 - cover.r);
-    let bumped = normalize(vec3<f32>(-slope + weave * 0.009 + fleck * 0.014, up));
+    let bumped = normalize(vec3<f32>(-slope + fleck * 0.014, up));
     let variance = normal_variance(bumped);
     let body = clamp((sampled.a - 0.5) * sharpen + 0.5, 0.0, 1.0);
     let mask = coverage_mask(body, in.clip.xy);
     if mask == 0u {
         discard;
     }
-    let mask_color = select(frame.mask_bot, frame.mask_top, side == 0);
-    let silk_color = select(frame.silk_bot, frame.silk_top, side == 0);
     let copper = cover.r;
     let open = cover.g;
     let silk = cover.b * (1.0 - open);
-    let dye = mask_albedo(mask_color.rgb, copper) * (1.0 + 0.025 * weave.x * weave.y);
+    let dye = mix(in.laminate, in.trace, copper);
     var m = Material(dye, 0.0, 0.45, 1.0, frame.look.w + 0.045 * fleck, bumped);
-    m = Material(mix(m.albedo, to_linear(silk_color.rgb) * 0.88, silk), 0.0, mix(m.roughness, 0.7, silk), mix(m.clearcoat, 0.0, silk), m.clearcoat_roughness, bumped);
+    m = Material(mix(m.albedo, in.silk, silk), 0.0, mix(m.roughness, 0.7, silk), mix(m.clearcoat, 0.0, silk), m.clearcoat_roughness, bumped);
     let bare = (1.0 - copper) * open;
     m = Material(mix(m.albedo, frame.fr4.rgb, bare), 0.0, mix(m.roughness, 0.6, bare), mix(m.clearcoat, 0.0, bare), m.clearcoat_roughness, bumped);
     let metal = copper * open;
