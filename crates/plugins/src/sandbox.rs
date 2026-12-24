@@ -522,6 +522,14 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
             None => failure,
         };
     }
+    if name == "TypeError"
+        && let Some(text) = source_line.as_deref()
+        && let Ok(missing) = ctx.globals().get::<_, Function>("__kelvinMissing")
+        && let Ok([cause, hint]) = missing.call::<_, Vec<String>>((text,)).map(|said| <[String; 2]>::try_from(said).unwrap_or_default())
+        && !cause.is_empty()
+    {
+        return Failure::new(&name, place, format!("{cause}{line}"), hint);
+    }
     let hint = match name.as_str() {
         "SyntaxError" if request.source.contains("import ") => "scripts have no imports: kelvin and params are globals",
         "SyntaxError" => "the script is the body of a function; return the result",

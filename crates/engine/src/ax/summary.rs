@@ -8,6 +8,7 @@ use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::drawing_bbox;
 use crate::pcb::layer::{B_CU, EDGE_CUTS, F_CU, Lset};
 use crate::pcb::padstack::PadShape;
+use crate::pcb::shape::Shape;
 use crate::pcb::track::BoardTrack;
 use crate::sch::connectivity::netclass::NetClasses;
 use crate::sch::field::FieldId;
@@ -176,7 +177,7 @@ pub fn summary(engine: &Engine, names: &Names) -> Summary {
     let cache = engine.ax_cache();
     let board = design.board.as_ref().map(|(path, board)| {
         let copper = board.enabled_layers.and(Lset::all_cu()).cu_stack();
-        let outline = outline(board);
+        let outline = drawn_outline(board);
         let (mut tracks, mut vias) = (0, 0);
         for track in board.tracks.iter() {
             match track {
@@ -272,9 +273,20 @@ fn is_power(symbol: &crate::sch::symbol::Symbol) -> bool {
 }
 
 pub fn outline(board: &Board) -> Option<Box2I> {
+    outline_box(board, |_| 0)
+}
+
+fn drawn_outline(board: &Board) -> Option<Box2I> {
+    outline_box(board, |shape| shape.base.width() / 2)
+}
+
+fn outline_box(board: &Board, stroke: impl Fn(&Shape) -> i32) -> Option<Box2I> {
     let footprint_edges = board.footprints.iter().flat_map(|footprint| footprint.drawings.iter().map(move |drawing| (Some(&**footprint), drawing)));
     let edges = board.drawings.iter().map(|drawing| (None, drawing)).chain(footprint_edges).filter(|(_, drawing)| drawing.layer() == EDGE_CUTS);
-    hull(edges.filter(|(_, drawing)| matches!(drawing, Drawing::Shape(_))).filter_map(|(footprint, drawing)| drawing_bbox(board, footprint, drawing)))
+    hull(edges.filter_map(|(footprint, drawing)| match drawing {
+        Drawing::Shape(shape) => drawing_bbox(board, footprint, drawing).map(|bbox| bbox.inflated_by(-stroke(shape))),
+        _ => None,
+    }))
 }
 
 #[derive(Debug, Clone, Serialize)]

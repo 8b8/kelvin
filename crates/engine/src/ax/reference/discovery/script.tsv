@@ -6,6 +6,14 @@ kelvin.find	locate power symbols and supply flags on a schematic|filter parts pa
 kelvin.near	everything within a radius around a part pad or point|neighbours surrounding a component
 kelvin.documents	project documents and open files including local libraries|open design files with item counts per kind
 kelvin.items	raw ids of every object in a board or sheet inside a box with nanometre positions
+kelvin.parts	every component as a row with value package fields and position that can be assigned|change the value or part number of many components at once
+kelvin.bom	bill of materials as rows or a CSV file grouped by value and package|parts list for purchasing with quantities
+kelvin.diff	compare two revisions of a board or schematic and say what changed|difference between a commit and the saved files|check a schematic against a board file
+kelvin.xray	voltage drop and current density of a power net from the copper|resistance of a supply path under load
+kelvin.files	names of the files in the project folder
+kelvin.read	text of a file in the project folder such as a CSV or a mail
+kelvin.write	save a JSON CSV or text report into the project folder
+kelvin.board.text	print a revision mark or note on the silkscreen where it is clear of pads|label a connector on the board
 kelvin.footprints	all PCB component placement coordinates and angles|positions side and value of many footprints for a script loop
 kelvin.footprint	position side and value of the single footprint with this reference
 kelvin.symbols	list all schematic components by sheet|schematic symbol instances with references values and positions on every sheet
@@ -31,7 +39,7 @@ kelvin.lib.footprint	library package pad dimensions and spacing|pad sizes courty
 kelvin.lib.pick	choose a stock symbol and footprint for a need like a ceramic capacitor or led
 kelvin.lib.libraries	available symbol and footprint libraries with entry counts
 kelvin.apply	run several engine commands together as one script step|preview the diff of a command before keeping it|batch edits that succeed or fail together
-kelvin.patch	change the value of many resistors or capacitors in one step|set width net lock position or angle on a list of tracks vias zones pads or parts as one undo|bulk edit several named items atomically with every problem reported before anything changes
+kelvin.patch	change the value of many resistors or capacitors in one step|set width net lock position or angle on a list of tracks vias zones pads or parts as one undo|bulk edit several named items atomically with every problem reported before anything changes|swap the values of two resistors|rotate or flip a footprint|hide or move a reference label
 kelvin.tryLabels	avoid overlapping silkscreen captions with pads|compare silkscreen label placements avoiding new violations|choose clean board lettering positions
 kelvin.tryCopper	try alternative track and via routes and keep the first that passes DRC
 kelvin.attempt	run edits and roll them back if they fail or return false|try a change and keep it only when valid

@@ -73,6 +73,7 @@ item.duplicate	clone schematic parts next to the originals
 item.align	line up symbols by their left or top edge
 item.move_to_sheet	push selected parts down into a child page
 item.swap	exchange the places of two schematic objects
+pin.connect	put a schematic pin on a named net or free it|rewire a part by pin name and net name
 pin.swap_labels	exchange which signals two pins connect to
 symbol.swap_unit_labels	exchange signals between opamp channels or gate units
 pin.helper	add short stubs or labels to many pins at once
@@ -241,7 +242,7 @@ board.add_track	place a raw straight copper segment without routing checks
 board.add_track_arc	place a curved copper segment
 board.add_polygon	solid filled freeform shape on a layer
 board.add_zone	create a ground plane or power pour|copper fill region
-board.add_rule_area	restricted region where nothing may be placed|no copper under antenna
+board.add_rule_area	restricted region where nothing may be placed|no copper under antenna|keepout area on the board
 board.add_zone_cutout	punch a void in an existing pour
 board.add_point	mark a coordinate on a layer
 board.add_table	grid of cells on the fabrication drawing
@@ -285,7 +286,7 @@ constraints.set	smallest spacing width and hole the fab can manufacture|minimum 
 predefined_sizes.set	the dropdown list of preset widths and via dimensions
 teardrops.set	default teardrop shape
 tuning_patterns.set	default meander amplitude and spacing
-mask_paste.set	solder mask expansion and stencil paste shrink|via tenting
+mask_paste.set	solder mask expansion and stencil paste shrink|via tenting|solder paste margin
 board_formatting.set	dash pattern ratios on the PCB
 plot_settings.set	gerber output options and plot directory
 component_classes.set	group components into classes by condition
@@ -335,7 +336,7 @@ board.swap_pad_nets	exchange signals on two pads to ease routing
 board.swap_gate_nets	exchange logic gate connections in one chip on the layout
 board.regenerate_generators	recompute length matching serpentines
 board.move_tuning_pattern	slide a serpentine along its trace
-board.place_tuning_pattern	length match by adding meanders|delay or skew tuning wiggles
+board.place_tuning_pattern	length match by adding meanders|delay or skew tuning wiggles|length matching of a pair
 board.update_from_schematic	sync the PCB with netlist changes|forward annotate new components onto the board
 board.import_netlist	apply a netlist file from another schematic tool
 board.exchange_footprints	replace a package with a different one|refresh parts from the library on the PCB

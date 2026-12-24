@@ -778,10 +778,10 @@ declare namespace kelvin {
    */
   function commands(): { commands: number; queries: number; groups: string; hint: string };
   /**
-   * Names and titles of the engine commands and queries whose name or text holds all words.
-   * Example: return kelvin.commands("via")
+   * The calls for a need in your own words, best first; the first three carry their arguments in use.
+   * Example: return kelvin.commands("keep copper out of an area")
    */
-  function commands(filter: string): { name: string; kind: "command" | "query"; title: string }[];
+  function commands(filter: string): { name: string; kind: "command" | "query" | "api"; title: string; use?: string }[];
 
   /**
    * Read a command or query schema, a script signature such as "kelvin.footprints", or its result type such as "type:Footprint".

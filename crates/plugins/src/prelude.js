@@ -1065,7 +1065,7 @@
       apply("item.delete", { ids: drawn.map((row) => row.id) });
       const circles = drawn.filter((row) => row.shape === "circle");
       if (!circles.length) throw bad(target, `layer ${shown(spec.holes)} of ${shown(spec.dxf)} has no circles`, hint);
-      const drill = Math.max(...circles.map((row) => row.x2 - row.x1 - (row.width ?? 0)));
+      const drill = Math.max(...circles.map((row) => row.x2 - row.x1));
       holes = setHoles({ at_mm: circles.map((row) => [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2]), drill_mm: Math.round(drill * 1000) / 1000 });
     }
     const box = boxOf().map((value) => value / 1e6);
@@ -1339,7 +1339,7 @@
     selection: () => call("selection"),
     plugins: () => call("plugins"),
     plugin: (id, params) => call("plugin", { id, params: params ?? null }),
-    commands: (filter) => call("commands", { filter: filter ?? "" }),
+    commands: (filter) => call("commands", { filter: filter ?? "", api: true }),
     help: (name) => call("help", { name }),
     log,
     build,
@@ -1349,6 +1349,7 @@
 
   Object.defineProperties(globalThis, {
     kelvin: { value: kelvin, enumerable: true },
+    __kelvinMissing: { value: (line) => missing(line) },
     KelvinError: { value: KelvinError },
     __kelvinSetupBrief: { value: (patch) => settings().brief(patch) },
     __kelvinRun: {
@@ -1361,5 +1362,30 @@
       },
     },
   });
+  const missing = (line) => {
+    for (const [path] of line.matchAll(/\bkelvin(?:\.\w+)+(?=\s*\()/g)) {
+      const names = path.split(".").slice(1);
+      let at = kelvin;
+      for (const [depth, name] of names.entries()) {
+        if (at[name] === undefined) {
+          const owner = ["kelvin", ...names.slice(0, depth)].join(".");
+          const words = names.join(" ").replace(/([a-z])([A-Z])|_/g, "$1 $2").toLowerCase();
+          const has = Object.keys(at);
+          let close = [];
+          try {
+            const found = [...kelvin.commands(`add ${words}`).slice(0, 2), ...kelvin.commands(words).slice(0, 3)];
+            close = found.filter((row, at) => found.findIndex((other) => other.name === row.name) === at).map((row) => (row.use?.length < 160 ? row.use : `${row.name} (${row.title})`));
+          } catch {}
+          return [
+            `${path} does not exist; ${owner} ${has.length ? `has ${has.join(", ")}` : "is a function"}`,
+            `${close.length ? `closest: ${close.join(" | ")}. ` : ""}kelvin.commands("words") finds more`,
+          ];
+        }
+        at = at[name];
+      }
+    }
+    return [];
+  };
+
   for (const [name, value] of Object.entries(units)) Object.defineProperty(globalThis, name, { value });
 })();

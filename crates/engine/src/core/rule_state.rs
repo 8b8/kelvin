@@ -10,11 +10,12 @@ use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::footprint::{FP_BOARD_ONLY, Footprint};
 use crate::pcb::pad::PadProp;
 use crate::pcb::padstack::ZONE_CONNECTION_INHERITED;
+use crate::pcb::polyline::LineChain;
 use crate::pcb::zone::{TeardropType, Zone};
 
 const PROJECT_SECTIONS: [&str; 7] = ["tuning_profiles.tuning_profiles_impedance_geometric", "erc", "schematic.connection_grid_size", "component_class_settings", "board.design_settings.rules", "board.design_settings.rule_severities", "board.design_settings.drc_exclusions"];
 const SAME_REACH_NM: i64 = 100;
-const MINIMUMS: [&str; 17] = [
+const MINIMUMS: [&str; 16] = [
     "min_clearance",
     "min_conn",
     "track_min_width",
@@ -31,7 +32,6 @@ const MINIMUMS: [&str; 17] = [
     "min_silk_text_height",
     "min_silk_text_thickness",
     "min_groove_width",
-    "solder_mask_to_copper_clearance",
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -220,7 +220,7 @@ impl RuleState {
         }
         for zone in board.zones.iter() {
             if zone.is_rule_area {
-                self.areas.entry(zone.uuid.to_string()).or_default().insert(format!("{} {:?} {:?} {:?}", zone.name, zone.layers, forbidden(zone), zone.outline));
+                self.areas.entry(zone.uuid.to_string()).or_default().insert(area_text(zone));
             } else if zone.teardrop_type == TeardropType::None {
                 self.pours.insert(zone.uuid, Pour { clearance: zone.clearance, name: zone.name.clone() });
             }
@@ -342,6 +342,15 @@ fn debug_fields(facts: &mut Facts, path: &str, lines: &[&str]) {
     let joined = lines.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ");
     let text = joined.strip_suffix(',').unwrap_or(&joined);
     facts.insert(path.to_owned(), serde_json::from_str(text).unwrap_or_else(|_| json!(text)));
+}
+
+fn area_text(zone: &Zone) -> String {
+    let banned = forbidden(zone).into_iter().zip(["tracks", "vias", "pads", "zone fills", "footprints"]).filter_map(|(on, name)| on.then_some(name)).collect::<Vec<_>>();
+    let layers = zone.layers.seq().into_iter().map(|layer| layer.standard_name()).collect::<Vec<_>>();
+    let corners = |chain: &LineChain| chain.points.iter().map(|point| format!("{},{}", f64::from(point.x) / 1e6, f64::from(point.y) / 1e6)).collect::<Vec<_>>().join(" ");
+    let outline = zone.outline.iter().map(corners).collect::<Vec<_>>().join(" / ");
+    let name = if zone.name.is_empty() { String::new() } else { format!("{:?} ", zone.name) };
+    format!("{name}on {} forbids {}, corners mm {outline}", layers.join(" "), if banned.is_empty() { "nothing".to_owned() } else { banned.join(" ") })
 }
 
 fn forbidden(zone: &Zone) -> [bool; 5] {

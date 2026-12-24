@@ -566,7 +566,7 @@ impl Host<'_> {
                 export::blender(self.engine, &self.state.reach, may_start, &mut self.state.outputs, args)
             }
             "intent" => crate::intent::run(permissions, self.engine, &self.state.reach, &mut self.state.outputs, args),
-            "commands" => Ok(self.commands(args["filter"].as_str().unwrap_or_default())),
+            "commands" => Ok(self.commands(args["filter"].as_str().unwrap_or_default(), args["api"] == true)),
             "help" => help(args["name"].as_str().unwrap_or_default(), self.state),
             "outline" => self.outline(),
             "selection" => Ok(json!(self.state.selection)),
@@ -787,10 +787,10 @@ impl Host<'_> {
         Ok(value)
     }
 
-    fn commands(&self, filter: &str) -> Value {
+    fn commands(&self, filter: &str, api: bool) -> Value {
         match filter.trim() {
             "" => json!(reference::groups()),
-            filter => json!(reference::operations(filter)),
+            filter => json!(reference::operations(filter, api)),
         }
     }
 

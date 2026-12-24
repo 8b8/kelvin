@@ -14,6 +14,12 @@ pub(super) fn shorten(reply: &mut Value) {
             fields.insert("final_copper".into(), json!(copper));
         }
     }
+    if let Some(rows) = fields.get_mut("reports").and_then(Value::as_array_mut) {
+        rows.retain(|row| row["command"] != "zone.fill" || row["refused"] != 0 && !empty(&row["refused"]));
+        if rows.is_empty() {
+            fields.remove("reports");
+        }
+    }
     if fields.get("persisted") == Some(&json!(true)) {
         for name in ["blocked", "replayed"] {
             if fields.get(name) == Some(&json!(false)) {
@@ -21,12 +27,6 @@ pub(super) fn shorten(reply: &mut Value) {
             }
         }
         fields.remove("session_changes");
-        if let Some(rows) = fields.get_mut("reports").and_then(Value::as_array_mut) {
-            rows.retain(|row| row["command"] != "zone.fill" || !empty(&row["refused"]));
-            if rows.is_empty() {
-                fields.remove("reports");
-            }
-        }
         let written = fields.get("saved").and_then(Value::as_object).filter(|saved| saved.keys().all(|key| matches!(key.as_str(), "history" | "revision" | "written"))).and_then(|saved| saved.get("written")).cloned();
         if let Some(written) = written {
             fields.insert("saved".into(), written);
@@ -168,6 +168,9 @@ fn shorten_checks(verified: &mut Map<String, Value>) {
             block.remove("better");
         }
         block.remove("revision");
+        if block.get("library_checks").and_then(Value::as_str).is_some_and(|line| line.starts_with("ran against")) {
+            block.remove("library_checks");
+        }
     }
     for name in ["drc", "erc"] {
         if let Some(line) = verified.get(name).and_then(clean_check) {

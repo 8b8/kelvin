@@ -32,6 +32,10 @@ pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
             let distance = filter.keep(&bbox, &distance_to)?;
             let (points, more) = shape_numbers(shape);
             let ends = path_ends(shape);
+            let [from, to] = ends.unwrap_or_else(|| {
+                let drawn = bbox.inflated_by(-(shape.base.width() / 2));
+                [V2::new(drawn.left(), drawn.top()), V2::new(drawn.right(), drawn.bottom())]
+            });
             let loose = if shape.layer == EDGE_CUTS { ends.map_or_else(Vec::new, |ends| outline.loose(shape.uuid, ends)) } else { Vec::new() };
             let gap = loose.iter().filter_map(|&point| outline.gap(shape.uuid, point)).reduce(f64::min);
             let mut row = vec![
@@ -39,10 +43,10 @@ pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("layer", Cell::Text(shape.layer.standard_name())),
                 ("shape", Cell::Text(shape_kind(shape.base.shape).to_owned())),
                 ("width", Cell::Number(mm(shape.base.stroke.width.into()))),
-                ("x1", Cell::Number(mm(bbox.left().into()))),
-                ("y1", Cell::Number(mm(bbox.top().into()))),
-                ("x2", Cell::Number(mm(bbox.right().into()))),
-                ("y2", Cell::Number(mm(bbox.bottom().into()))),
+                ("x1", Cell::Number(mm(from.x.into()))),
+                ("y1", Cell::Number(mm(from.y.into()))),
+                ("x2", Cell::Number(mm(to.x.into()))),
+                ("y2", Cell::Number(mm(to.y.into()))),
                 ("points", Cell::Numbers(points)),
                 ("closed", Cell::Flag(shape_closed(shape))),
                 ("filled", Cell::Flag(shape.base.is_any_fill())),

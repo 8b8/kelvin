@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use kelvin_engine::ax::Doc;
 use kelvin_engine::core::{ArgDef, ArgKind};
@@ -9,13 +10,18 @@ use crate::policy::{self, Operation};
 
 pub const TYPES: &str = include_str!("../kelvin.d.ts");
 const GROUPS_SHOWN: usize = 24;
+const COMMANDS_FOUND: usize = 8;
+const COMMANDS_USAGE: usize = 3;
+const TITLE_SHOWN: usize = 90;
 const CALLS: &str = " Calls: ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Named {
-    pub name: &'static str,
+    pub name: String,
     pub kind: &'static str,
-    pub title: &'static str,
+    pub title: String,
+    #[serde(rename = "use", skip_serializing_if = "Option::is_none")]
+    pub usage: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,7 +79,7 @@ pub fn groups() -> Value {
         "commands": commands,
         "queries": queries,
         "groups": format!("{}, and {} smaller groups", shown.join(", "), sizes.len().saturating_sub(GROUPS_SHOWN)),
-        "hint": "kelvin.commands(\"words\") lists the commands and queries whose name or text holds every word; kelvin.help(name) gives the arguments",
+        "hint": "kelvin.commands(\"words\") finds the calls for a need, best first, with the arguments of the first ones; kelvin.help(name) gives every argument",
     })
 }
 
@@ -383,8 +389,28 @@ fn add(docs: &mut Vec<Doc>, name: String, about: String) {
     }
 }
 
-pub fn operations(filter: &str) -> Vec<Named> {
-    ranked(filter).into_iter().map(|(_, op)| Named { name: op.name, kind: kind(&op), title: op.title }).collect()
+fn short(text: &str) -> String {
+    match text.char_indices().nth(TITLE_SHOWN) {
+        Some((cut, _)) => format!("{}…", text[..cut].rsplit_once(' ').map_or(&text[..cut], |(head, _)| head)),
+        None => text.to_owned(),
+    }
+}
+
+pub fn operations(filter: &str, api: bool) -> Vec<Named> {
+    static DOCS: LazyLock<Vec<Doc>> = LazyLock::new(|| {
+        let engine = kelvin_engine::ax::engine_docs().into_iter().filter(|doc| policy::operation(&doc.name).is_some_and(|op| op.refusal().is_none()));
+        engine.chain(docs().into_iter().filter(|doc| doc.name.starts_with("kelvin."))).collect()
+    });
+    let (_, found) = kelvin_engine::ax::search(&DOCS, filter, DOCS.len(), 0);
+    let found = found.into_iter().filter_map(|doc| match policy::operation(&doc.name) {
+        Some(op) => Some(Named { name: op.name.to_owned(), kind: kind(&op), title: op.title.to_owned(), usage: None }),
+        None => api.then(|| Named { name: doc.name.clone(), kind: "api", title: short(first_sentence(&doc.about)), usage: None }),
+    });
+    let mut found: Vec<Named> = found.take(COMMANDS_FOUND).collect();
+    for row in found.iter_mut().take(COMMANDS_USAGE) {
+        row.usage = if row.kind == "api" { sdk(&row.name).and_then(|doc| doc.about.split_once("Example: ").map(|(_, example)| example.split(" function ").next().unwrap_or_default().to_owned())) } else { Some(usage_hint(&row.name)) };
+    }
+    found
 }
 
 fn type_name(def: &ArgDef) -> String {

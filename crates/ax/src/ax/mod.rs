@@ -954,10 +954,13 @@ struct UndoArgs {
 
 fn undo(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: UndoArgs = parse("undo", args)?;
-    let (edited, _) = match args.all || args.to.is_some() {
+    let (mut edited, _) = match args.all || args.to.is_some() {
         true => facade::undo_run(engine, args.to.as_deref())?,
         false => facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?,
     };
+    if edited.items.iter().any(|item| item.kind != "zone") {
+        edited.items.retain(|item| item.kind != "zone");
+    }
     Ok(Reply::text(out.text(&briefly(&edited), &out.hints(&edited.next, |_| false))))
 }
 
@@ -973,6 +976,9 @@ fn briefly<T: Serialize>(reply: &T) -> Value {
         let total = warnings.len();
         warnings.truncate(WARNINGS_SHOWN);
         warnings.push(json!(format!("+{} more of {total}", total - WARNINGS_SHOWN)));
+    }
+    if fields.get("unrouted").is_some_and(|open| open["before"] == open["after"]) {
+        fields.remove("unrouted");
     }
     let total: usize = ["added", "changed", "removed"].iter().filter_map(|name| fields.get(*name)).filter_map(Value::as_u64).map(|count| count as usize).sum();
     if let Some(Value::Array(items)) = fields.get_mut("items")
