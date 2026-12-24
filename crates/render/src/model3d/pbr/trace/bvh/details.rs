@@ -35,9 +35,28 @@ fn transform(world: &Mat4, p: Vec3) -> Vec3 {
     [x, y, z]
 }
 
+fn section(scene: &StudioScene, world: &Mat4, metal: &[Vec3]) -> [Vec<Vec3>; 2] {
+    let mut cuts = [Vec::new(), Vec::new()];
+    for tri in metal.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|i| transform(world, tri[i]));
+        for (cut, z) in cuts.iter_mut().zip(scene.surface_z) {
+            for (p, q) in [(a, b), (b, c), (c, a)] {
+                if (p[2] < z) != (q[2] < z) {
+                    cut.push(add(p, scale(sub(q, p), (z - p[2]) / (q[2] - p[2]))));
+                }
+            }
+        }
+    }
+    cuts
+}
+
 fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut Vec<Item<Triangle>>) {
     let (cu, mask, paste, up) = [(F_CU, F_MASK, F_PASTE, 1.0), (B_CU, B_MASK, B_PASTE, -1.0)][side];
-    if pad.attribute != PadAttrib::Smd || pad.property != PadProp::None || ![cu, mask, paste].iter().all(|&l| pad.is_on_layer(l)) {
+    if pad.property != PadProp::None || !pad.is_on_layer(cu) || !pad.is_on_layer(mask) {
+        return;
+    }
+    let through = pad.attribute == PadAttrib::Pth;
+    if !through && !pad.is_on_layer(paste) {
         return;
     }
     let size = pad.size(cu);
@@ -53,6 +72,11 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
         _ => return,
     };
     let pos = pad.shape_pos(cu);
+    let drill = pad.padstack.drill.size;
+    if through && (pos != pad.pos || drill.x <= 0 || drill.y <= 0) {
+        return;
+    }
+    let limit = if through { [drill.x, drill.y].map(|d| d as f32 * 0.0000005) } else { half };
     let unit = scene.units_per_mm;
     let center = [pos.x as f32 * 1e-6 * unit, -(pos.y as f32) * 1e-6 * unit, scene.surface_z[side]];
     let (s, c) = (pad.padstack.orientation.as_radians() as f32).sin_cos();
@@ -62,7 +86,7 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
     for &point in pins {
         let [x, y, z] = scale(sub(point, center), unit.recip());
         let xy = [c * x + s * y, c * y - s * x];
-        if !(-0.04..=0.16).contains(&(up * z)) || xy[0].abs() > half[0] + 0.015 || xy[1].abs() > half[1] + 0.015 {
+        if !(-0.04..=0.16).contains(&(up * z)) || xy[0].abs() > limit[0] + 0.015 || xy[1].abs() > limit[1] + 0.015 {
             continue;
         }
         base = base.min(z * up);
@@ -74,7 +98,7 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
     if base > 0.13 || (0..2).any(|i| hi[i] - lo[i] < 0.025) {
         return;
     }
-    let height = (small * 0.61).min(0.16) + base.max(0.0);
+    let height = (small * 0.61).min(if through { 0.42 } else { 0.16 }) + base.max(0.0);
     let ring = |i: usize, t: f32| {
         let corner = i / 3;
         let (y, x) = ((corner as f32 + (i % 3) as f32 / 2.0) * std::f32::consts::FRAC_PI_2).sin_cos();
@@ -86,7 +110,11 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
             let outer = ((half[k] - radius) * signs[k] + radius * dir) * 0.96;
             let inner = if signs[k] > 0.0 { hi[k] } else { lo[k] };
             let inset = (hi[k] - lo[k]) * 0.09;
-            let pin = inner + inset * (dir - signs[k] * 1.25);
+            let pin = if through {
+                (hi[k] + lo[k]) * 0.5 + (hi[k] - lo[k]) * 0.48 * dir
+            } else {
+                inner + inset * (dir - signs[k] * 1.25)
+            };
             point[k] = pin + (outer - pin) * (1.0 - t).powi(2);
         }
         let [a, b] = point;
@@ -122,8 +150,9 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 }
             }
         }
-        contacts.sort_unstable_by(|a,b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])));
-        contacts.dedup();
+        let mut vertices = contacts.clone();
+        vertices.sort_unstable_by(|a,b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])).then(a[2].total_cmp(&b[2])));
+        vertices.dedup();
         for id in draw.instances.clone() {
             let inst = &placed.data[id as usize];
             let fp = &scene.design.footprints[inst.params[2] as usize];
@@ -131,11 +160,19 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 continue;
             }
             let side = usize::from(fp.is_flipped());
-            let pins: Vec<_> = contacts.iter().map(|&p| transform(&inst.world, p))
+            let pins: Vec<_> = vertices.iter().map(|&p| transform(&inst.world, p))
                 .filter(|p| (p[2] - scene.surface_z[side]).abs() <= scene.units_per_mm * 0.16).collect();
-            if !pins.is_empty() {
-                for pad in &fp.pads {
-                    joint(pad, side, scene, &pins, out);
+            let mut cuts = None;
+            for pad in &fp.pads {
+                match pad.attribute {
+                    PadAttrib::Smd if !pins.is_empty() => joint(pad, side, scene, &pins, out),
+                    PadAttrib::Pth => {
+                        let sections = cuts.get_or_insert_with(|| section(scene, &inst.world, &contacts));
+                        for (face, points) in sections.iter().enumerate() {
+                            joint(pad, face, scene, points, out);
+                        }
+                    }
+                    _ => {}
                 }
             }
             let text = fp.value().trim();

@@ -191,13 +191,15 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     if dot(rounded, view) > 0.0 { n = normalize(rounded); }
     let c = unpack4x8unorm(tri.color) * weights.x + unpack4x8unorm(tri.cb) * weights.y + unpack4x8unorm(tri.cc) * weights.z;
     var base = srgb(c.rgb);
-    let mould = max(base.r, max(base.g, base.b)) < 0.075;
     let ceramic = c.r > c.g && c.g > c.b && c.r - c.b > 0.08 && params.y < 0.5;
+    let mould = params.y < 0.5 && params.z > 0.4 && !ceramic;
+    let batch = grain(obj.inv[3].xyz);
     if mould {
         n = normalize(n + vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33)) * 0.067);
-        base *= 1.0 + 0.21 * fleck;
+        base *= 1.0 + 0.21 * fleck + 0.045 * batch;
     }
     let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.766, 0.306), c.r - c.b > 0.22);
     let rough = select(mix(params.z, 0.22, params.w), 0.29, ceramic);
-    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + fleck * 0.075);
+    let variation = select(0.0, batch * 0.1, mould);
+    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + variation + fleck * 0.075);
 }
