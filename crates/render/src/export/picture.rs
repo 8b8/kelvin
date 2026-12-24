@@ -27,6 +27,8 @@ pub enum Composition {
 }
 
 impl Composition {
+    pub const DEFAULT_FILL: u8 = 86;
+
     pub fn for_preset(preset: Preset) -> Self {
         match preset {
             Preset::Porcelain => Self::Hero,
@@ -40,7 +42,7 @@ impl Composition {
         matches!(self, Self::Macro | Self::Diagonal)
     }
 
-    pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances) {
+    pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances, fill: u8) {
         let [width, height] = camera.window_size.map(|v| v.max(1) as f32);
         let [x, y] = studio.extent;
         let short = x.min(y).max(studio.units_per_mm);
@@ -105,8 +107,10 @@ impl Composition {
         }
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
         let sign = if edge > 0.0 { -1.0 } else { 1.0 };
-        let azimuth = (21.0 + 12.0 * short / span + 12.0 * (1.65 - aspect).max(0.0)).min(39.0);
-        let elevation = if placed.data.is_empty() { 55.0 } else { 22.0 + (tall / short * 38.0).min(13.0) };
+        let narrow = ((span / short - 1.25) * 0.55).clamp(0.0, 1.0);
+        let elevation = if placed.data.is_empty() { 55.0 } else { 33.0 + (tall / short * 36.0).min(12.0) + 5.0 * narrow };
+        let diagonal = if aspect >= 1.0 { (1.0 / (aspect * elevation.to_radians().sin())).atan() } else { (aspect * elevation.to_radians().sin()).atan() };
+        let azimuth = 23.0 + narrow * (diagonal.to_degrees() - 23.0);
         let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
             let Drawing::Text(text) = drawing else { return None };
             (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
@@ -137,25 +141,31 @@ impl Composition {
         camera.rotate_x_t1(tilt.to_radians());
         camera.rotate_z_t1(turn.to_radians());
         camera.interpolate(1.0);
-        let points = drawn_points(studio, placed);
+        let fraction = f32::from(fill) * 0.01;
         if self == Self::Editorial {
             let extent = glm::sub(placed.bounds_max, placed.bounds_min);
             let (w, h) = if crosswise { (extent[1], extent[0]) } else { (extent[0], extent[1]) };
             let pivot = glm::scale(glm::add(placed.bounds_min, placed.bounds_max), 0.5);
             camera.set_look_at_pos_t1(pivot);
             camera.interpolate(1.0);
-            camera.zoom(-camera.camera_pos_init[2] * 1.72 * camera.frustum.tang / (w / aspect).max(h));
+            camera.zoom(-camera.camera_pos_init[2] * (2.0 * fraction) * camera.frustum.tang / (w / aspect).max(h));
         } else {
             camera.set_look_at_pos_t1(subject);
             camera.interpolate(1.0);
-            frame(camera, &points, if self == Self::Rim { 0.025 } else { 0.055 });
+
             if self.close() {
                 let field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.85).min(33.0 * studio.units_per_mm) };
-                let depth = field.max(4.0 * studio.units_per_mm) / (2.0 * tangent);
+                let depth = field.max(4.0 * studio.units_per_mm) * 0.86 / (fraction * 2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
                 camera.camera_pos_t1 = [0.0, 0.0, -depth];
                 camera.zoom_t1 = depth / -camera.camera_pos_init[2];
                 camera.interpolate(1.0);
+            } else {
+                let points = drawn_points(studio, placed);
+                let skip = if studio.board.is_empty() { 0 } else { 8 };
+                let board = studio.board.iter().map(|v| [v.position[0], v.position[1], v.position[2], 1.0]);
+                fit(camera, board.chain(points.into_iter().skip(skip)), [fraction; 2]);
+                camera.pan([0.0, -camera.camera_pos[2] * tangent * 0.024, 0.0]);
             }
         }
         camera.set_t0_and_t1_current_t();
@@ -187,6 +197,7 @@ pub struct Photo {
     pub preset: Preset,
     pub samples: u32,
     pub dress_parts: bool,
+    pub fill: u8,
 }
 
 pub fn studio_photo(input: &Input, shot: Shot, photo: Photo, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
@@ -213,8 +224,8 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
     let studio = StudioScene::new(&adapter, &scene, None);
     let placed = instances(&adapter, &studio, &[]);
     let points = drawn_points(&studio, &placed);
-    if let Some(composition) = photo.and_then(|p| p.composition) {
-        composition.compose(&mut camera, &studio, &placed);
+    if let Some(Photo { composition: Some(composition), fill, .. }) = photo {
+        composition.compose(&mut camera, &studio, &placed, fill);
     } else {
         frame(&mut camera, &points, MARGIN);
     }
@@ -278,9 +289,13 @@ fn followed_height(camera: &TrackBall, points: &[[f32; 4]]) -> u32 {
 fn frame(camera: &mut TrackBall, points: &[[f32; 4]], margin: f32) {
     let [width, height] = camera.window_size.map(|v| v as f32);
     let margin = margin * width.min(height);
-    let slopes = [camera.frustum.tang * camera.frustum.ratio * (1.0 - 2.0 * margin / width), camera.frustum.tang * (1.0 - 2.0 * margin / height)];
+    fit(camera, points.iter().copied(), [1.0 - 2.0 * margin / width, 1.0 - 2.0 * margin / height]);
+}
+
+fn fit(camera: &mut TrackBall, points: impl Iterator<Item = [f32; 4]>, fill: [f32; 2]) {
+    let slopes = [camera.frustum.tang * camera.frustum.ratio * fill[0], camera.frustum.tang * fill[1]];
     let mut reach = [[f32::NEG_INFINITY; 2]; 2];
-    for &point in points {
+    for point in points {
         let seen = glm::mul_vec4(&camera.view_matrix, point);
         let turned: [f32; 3] = std::array::from_fn(|i| seen[i] - camera.camera_pos[i]);
         for axis in 0..2 {

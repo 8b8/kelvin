@@ -509,6 +509,26 @@ fn presets(s: &State, adapter: &BoardAdapter) -> El {
         }))
 }
 
+fn studio_fill(s: &State) -> El {
+    let c = &s.theme.c;
+    let step = |key: &str, name: &str, delta: i8| {
+        let icon = if delta < 0 { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_UP };
+        icon_button(c, key.into(), icon, 24.0, false).label(name.to_owned()).help(name.to_owned())
+            .on_press(move |s: &mut State| {
+                let v = &mut s.viewer3d;
+                v.studio_fill = v.studio_fill.saturating_add_signed(delta).clamp(50, 95);
+                let (preset, shot) = (v.look.preset, v.studio_shot);
+                s.compose_studio(preset, shot);
+            })
+    };
+    row().px(8.0).items_center()
+        .child(text("Fill").font(ty::LABEL).color(c.ink))
+        .child(spacer())
+        .child(text(format!("{}%", s.viewer3d.studio_fill)).font(ty::LABEL).color(c.ink))
+        .child(step("studio-fill-less", "Decrease frame fill", -1))
+        .child(step("studio-fill-more", "Increase frame fill", 1))
+}
+
 fn missing_model_rows(s: &State) -> El {
     let parts = s.viewer3d.parts;
     let fill = (!s.viewer3d.studio_shown()).then(|| {
@@ -531,7 +551,7 @@ fn missing_model_rows(s: &State) -> El {
         })
         .help("Adds rounded edges, surface textures, resistor bands and labels from design values to stills. Live views and turntables omit them.")
     });
-    col().key("missing-models3d").children(fill).children(names).children(hide)
+    col().key("missing-models3d").children(fill).children(s.viewer3d.studio_shown().then(|| studio_fill(s))).children(names).children(hide)
 }
 
 pub fn view(s: &State, room: f32) -> Option<El> {

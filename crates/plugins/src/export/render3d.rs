@@ -33,6 +33,7 @@ pub(crate) struct Render3dArgs {
     shot: Option<String>,
     preset: Option<String>,
     samples: Option<u32>,
+    fill: Option<u8>,
     #[serde(alias = "chip_names")]
     dress_parts: Option<bool>,
     #[serde(default)]
@@ -63,6 +64,10 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
         Some("editorial") => Some(Composition::Editorial),
         _ => return Err(invalid("shot must be hero, rim, macro, diagonal or editorial")),
     };
+    let fill = args.fill.unwrap_or(Composition::DEFAULT_FILL);
+    if !(50..=95).contains(&fill) || (manual && args.fill.is_some()) {
+        return Err(invalid("use fill from 50 to 95 with an automatic camera"));
+    }
     let samples = args.samples.unwrap_or(PHOTO_SAMPLES);
     if !(1..=4096).contains(&samples) || args.height.is_some_and(|h| !(1..=4000).contains(&h)) {
         return Err(invalid("use 1 to 4096 samples and a height from 1 to 4000"));
@@ -71,7 +76,7 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
     let height = args.height.or_else(|| composition.map(|_| (width * 9 + 8) / 16));
     let flat = Shot { width, height, tilt_degrees: 0.0, turn_degrees: 0.0, bottom: args.side == Some(Side::Bottom) };
     let shot = if args.angled.unwrap_or(false) { Shot { tilt_degrees: Shot::default().tilt_degrees, turn_degrees: Shot::default().turn_degrees, ..flat } } else { flat };
-    Ok((shot, Photo { composition, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
+    Ok((shot, Photo { composition, fill, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
 }
 
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {

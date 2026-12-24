@@ -114,7 +114,8 @@ impl Viewer3dGpu {
         let automatic = opening && viewer.studio_shown() && viewer.camera.rotate_aux == [0.0; 3] && viewer.moving.is_none();
         if let Some(shot) = viewer.pending_shot.take().or_else(|| automatic.then(|| kelvin_render::export::Composition::for_preset(viewer.look.preset))) {
             let placed = kelvin_render::model3d::pbr::instances(&built.adapter, &built.studio, &[]);
-            shot.compose(&mut viewer.camera, &built.studio, &placed);
+            shot.compose(&mut viewer.camera, &built.studio, &placed, viewer.studio_fill);
+            viewer.studio_shot = shot;
             viewer.macro_lens = shot.close();
         } else if opening {
             let zoom = super::navigation::fit_zoom(&viewer.camera, viewer.scale, &built.adapter);

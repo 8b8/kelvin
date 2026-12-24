@@ -68,6 +68,15 @@ pub fn run(argv: &[String]) -> Outcome {
         },
         Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
+    let fill = match take_value(&mut argv, "--fill") {
+        Ok(None) => Composition::DEFAULT_FILL,
+        Ok(Some(_)) if manual => return Outcome::failed(ERR_ARGS, "--fill needs an automatic camera"),
+        Ok(Some(value)) => match value.parse::<u8>() {
+            Ok(n @ 50..=95) => n,
+            _ => return Outcome::failed(ERR_ARGS, "--fill takes a percentage from 50 to 95"),
+        },
+        Err(message) => return Outcome::failed(ERR_ARGS, message),
+    };
     let samples = match take_value(&mut argv, "--samples") {
         Ok(None) => PHOTO_SAMPLES,
         Ok(Some(value)) => match value.parse::<u32>() {
@@ -108,7 +117,7 @@ pub fn run(argv: &[String]) -> Outcome {
     let (outcome, job) = execute_to_job(&argv);
     let Some(Job::PcbRender(job)) = job else { return outcome };
     let mut reporter = Reporter::default();
-    let code = render(&job, preset, missing, composition, turntable, bench, samples, dress_parts, &mut reporter);
+    let code = render(&job, preset, missing, composition, fill, turntable, bench, samples, dress_parts, &mut reporter);
     let mut out = Outcome { code, ..Outcome::default() };
     if !ignored.is_empty() {
         out.stderr.push_str(&format!("Ignored with --studio, which has its own lighting and quality: {}\n", ignored.join(", ")));
@@ -126,7 +135,7 @@ fn frame_path(path: &Path, frame: u32) -> PathBuf {
     path.with_file_name(format!("{stem}-{frame:04}.png"))
 }
 
-fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, turntable: Option<u32>, bench: Option<u32>, samples: u32, dress_parts: bool, reporter: &mut Reporter) -> i32 {
+fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, fill: u8, turntable: Option<u32>, bench: Option<u32>, samples: u32, dress_parts: bool, reporter: &mut Reporter) -> i32 {
     if job.width <= 0 || job.height <= 0 || job.width > 7680 || job.height > 4320 {
         reporter.report("Image size must be from 1x1 to 7680x4320", Severity::Error);
         return ERR_ARGS;
@@ -145,7 +154,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             .filter(|m| m.show && !m.filename.is_empty() && m.opacity > f64::from(f32::EPSILON))
             .count();
         if let Some(shot) = composition {
-            shot.compose(camera, &studio_scene, &placed);
+            shot.compose(camera, &studio_scene, &placed, fill);
         }
         let scene_seconds = started.elapsed().as_secs_f64();
         let (vertices, indices) = model_arrays(scene);

@@ -338,7 +338,7 @@ impl State {
         }
     }
 
-    fn compose_studio(&mut self, preset: Preset, shot: Composition) {
+    pub(super) fn compose_studio(&mut self, preset: Preset, shot: Composition) {
         self.set_look(Look { studio: true, preset });
         self.viewer3d.moving = None;
         self.viewer3d.navigation.stop();
