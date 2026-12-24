@@ -260,15 +260,15 @@
           const drawn = wired();
           const meant = new Map();
           for (const { ref, pad, net } of read("pad", ["ref", "pad", "net"])) {
-            const next = drawn.get(`${parts[ref] ?? ref}.${pad.slice(ref.length + 1)}`);
+            const next = drawn.get(`${parts[ref] ?? ref}.${pad}`);
             if (net && next) meant.set(net, (meant.get(net) ?? new Set()).add(next));
           }
           for (const [net, names] of meant) if (/^(Net|unconnected)-\(/.test(net)) {
             if (names.size === 1 && !names.has(net)) [moved[net]] = names;
             else delete moved[net];
           }
-          const kept = [...on].filter((net) => !own(moved, net)).concat(Object.values(moved));
-          for (const [net, to] of Object.entries(moved)) if (kept.indexOf(to) !== kept.lastIndexOf(to)) delete moved[net];
+          const kept = [...on].map((net) => own(moved, net) ? moved[net] : net);
+          for (const [net, to] of Object.entries(moved)) if (on.has(net) && kept.indexOf(to) !== kept.lastIndexOf(to)) delete moved[net];
         }
         const wanted = Object.fromEntries(Object.entries(moved).filter(([net]) => on.has(net)));
         if (Object.keys(wanted).length) k.apply("board.rename_nets", { names: wanted });

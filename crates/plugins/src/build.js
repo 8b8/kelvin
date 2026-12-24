@@ -1287,7 +1287,11 @@
         if (boardPlace === "auto" && !polygons.length) k.board.setOutline({ rect: outlineMm, radius: boardRadius });
         const boardBefore = partRefs();
         before = { refs: boardBefore, overlaps: finishing && boardBefore.size ? courtyardOverlaps() : {count: 0, conflicts: []} };
-        k.apply("board.update_from_schematic", boardBefore.size ? { references: [...new Set([...addedRows.map((row) => row.ref), ...Object.values(repeats).flat(), ...netChanges().references])] } : {});
+        const rewired = netChanges();
+        const cut = [...new Set(rewired.changed.filter((one) => one.left).map((one) => one.ref))].filter((ref) => boardBefore.has(ref));
+        const joins = !finishing && spec.dry_run !== true && boardBefore.size && !noCopper();
+        const seats = joins && cut.length ? layouts().padRows(cut) : [];
+        k.apply("board.update_from_schematic", boardBefore.size ? { references: [...new Set([...addedRows.map((row) => row.ref), ...Object.values(repeats).flat(), ...rewired.references])] } : {});
         const rotations = [];
         for (const [ref, at] of [...anchors, ...preferred]) {
           if (at.length === 3 && !boardBefore.has(ref)) {
@@ -1550,6 +1554,8 @@
             const known = new Set(before.overlaps.conflicts.map(row => JSON.stringify(row)));
             boardReport.conflicts = conflicts.filter(row => !known.has(JSON.stringify(row))).slice(0, 8);
           }
+          const fresh = [...partRefs()].filter((ref) => !boardBefore.has(ref));
+          if (joins && (fresh.length || cut.length)) Object.assign(boardReport, layouts().follow([...fresh, ...cut], seats));
         }
       }
 

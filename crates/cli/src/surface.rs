@@ -437,6 +437,10 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
     if recover.is_some() && (create || args.as_object().is_some_and(|given| !given.is_empty())) {
         return Err("do: recover takes no other argument than path".to_owned());
     }
+    let path = path.or_else(|| {
+        let only = !create && recover.is_none() && session.engine.is_none();
+        only.then(|| kelvin_ax::ax::design_file(Path::new("."))).flatten().map(|file| file.to_string_lossy().into_owned())
+    });
     let mut created = String::new();
     let mut retried_create = false;
     if create {

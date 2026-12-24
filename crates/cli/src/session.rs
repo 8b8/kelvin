@@ -143,7 +143,7 @@ fn serve_project(project: Option<&str>, full_tools: bool, level: Level, source: 
     session.access = access;
     let tools = if full_tools { tools() } else if legacy_surface() { legacy_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
-    let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
+    let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) + &start_folder(session.engine.as_ref().map_or(Path::new("."), |engine| &engine.design().dir)) };
     let source = if level != session.access.level() { "project restriction" } else { source };
     let instructions = announce(instructions, session.access.level(), source, false);
     recovery::converse(&mut session, &tools, &instructions, BufReader::new(stdin), std::io::stdout().lock()).map_err(|error| error.to_string())
@@ -243,6 +243,30 @@ impl mcp::Recover for Session {
     fn take_late_note(&mut self) -> Option<String> {
         self.late_note.take()
     }
+}
+
+const START_FILES: usize = 24;
+
+fn start_folder(folder: &Path) -> String {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.metadata() else { continue };
+        names.push(if kind.is_dir() { format!("{name}/") } else { format!("{name} {}K", kind.len().div_ceil(1024)) });
+        if names.len() > START_FILES {
+            return String::new();
+        }
+    }
+    names.sort_unstable();
+    let listed = names.join(", ");
+    if listed.is_empty() || listed.len() > 700 {
+        return String::new();
+    }
+    let opens = ax::design_file(folder).map(|file| format!(" A do call without path opens {}.", file.file_name().unwrap_or_default().to_string_lossy())).unwrap_or_default();
+    format!("\nThe folder at the start, no need to list it: {listed}.{opens} kelvin.read(\"notes.txt\") in a script gives a text file.")
 }
 
 fn announce(mut instructions: String, level: Level, source: &str, attached: bool) -> String {
