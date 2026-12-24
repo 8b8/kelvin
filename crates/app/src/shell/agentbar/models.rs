@@ -71,6 +71,7 @@ impl Catalog {
                 object.clear();
             }
         }
+        models.sort_by_key(|model| model.slug.starts_with("opencode/"));
         Catalog { models }
     }
 
