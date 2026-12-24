@@ -153,3 +153,16 @@ Windows at 48 samples loaded all 282 requested models per tier. One ROM 42, DonC
 Windows StickHub top, 2880 × 1800, three interleaved 240-frame runs each. Original 15.21, 15.16, 15.47 ms against current 14.80, 14.91, 15.27 ms. Median 15.21 to 14.91 ms. The historical first measurement was 15.84 ms. The timing script compares the older pre-optimisation PNG and reports Different, with at most one RGB level and no alpha change. Direct comparison to the last optimised round4/packed-3.png matched byte for byte. One board, GPU and view only. The ray-query shader was validated but the PC used compute BVH.
 
 Inspected shots/round5/hero2880-x.png at 2880 × 1620, 64 samples, 102312 ms, 68 of 68 models. The resistor bands are legible and the links between pads are visible. The Altech inserts still read like flat silver strips. For the three subjects use base-all.png, two-diagonal-all.png and report.html. Private trial images and references stay outside git. No publication. No MacBook build. Linux box paused.
+
+## Round six
+
+Renderer starts at 96984cd303. All evidence in ~/kelvin-build/studio/{shots,blind}/round6. Before any code or test exposure, locked six new designs, Tier A and Tier S reference identifiers in order. The schedule and dimensions are in blind/round6/schedule.tsv.
+
+* One ROM ice-24-j memory adapter, sf-bluesmirf and chip-blackwell-gpu.
+* DanceConIO input controller, eevblog-3 and audio-beoplay-h100-detail.
+* Kelvin tour lamp, ada-5300-08 and audio-ep133-switch.
+* KiCad stonehenge, xdevs-fpcbf and cg-apple-17pro-camera.
+* KiCad issue12609 regulator, n1089-hero_back and cg-google-tensor.
+* KiCad issue22267 MSOP assembly, um-TinyS3D and micro-fritz-die-grain.
+
+All new files and new reference pictures. The memory and input projects share lineages with boards from round five. The offline corpus has few unused complete projects. The lamp has three models, stonehenge lacks its project USB model, issue12609 references a missing underside trimmer and issue22267 has an unmodelled connector. Score all six once, no substitutions, no synthesis. Results on this mix are not directly comparable to the fully modelled round five holdouts. No need to download anything. Preselected development pairs on Feather, CM5 and complex_hierarchy use Adafruit 07, No1089 hero front, No1089 macro THT, No1089 tantalum, EEVblog 1 and Hackaday pcb2blender, all board pictures. Run fresh Sonnet 5.6 low judges two at a time, each sees one pair. Two consecutive scores of at least five open the reserved sets. No holdout tuning.
