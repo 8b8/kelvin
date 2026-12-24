@@ -190,8 +190,40 @@ function migration(container: HTMLElement) {
   container.append(source, list);
 }
 
+function filterEditors() {
+  const input = document.querySelector<HTMLInputElement>('#format-filter')!;
+  const output = document.querySelector('.format-search output')!;
+  const empty = document.getElementById('format-empty')!;
+  const normalize = (text: string) => text.toLowerCase().replace(/[-\s_]/g, '');
+  const entries = Array.from(document.querySelectorAll<HTMLLIElement>('#editors li'), (row) => ({
+    row,
+    name: normalize(row.querySelector('strong')!.textContent + (row.querySelector('a')!.dataset.alias ?? '')),
+    extensions: row.querySelector('code')!.textContent.toLowerCase().split(' '),
+  }));
+  const known = new Set(entries.flatMap((entry) => entry.extensions));
+  const update = () => {
+    const value = input.value.trim().toLowerCase();
+    const suffix = value.match(/\.[a-z0-9_]+$/)?.[0] ?? '';
+    const query = normalize(value.replace(/^\./, ''));
+    let count = 0;
+    for (const { row, name, extensions } of entries) {
+      const matches = known.has(suffix)
+        ? extensions.includes(suffix)
+        : name.includes(query) || extensions.some((ext) => normalize(ext.slice(1)).startsWith(query));
+      row.hidden = !matches;
+      if (matches) count++;
+    }
+    output.textContent = `${count} ${count === 1 ? 'guide' : 'guides'}`;
+    empty.hidden = count !== 0;
+  };
+  input.oninput = update;
+  update();
+  input.parentElement!.hidden = false;
+}
+
 export function enhance(path: string) {
   searchDocs();
+  if (path === '/compare/') return filterEditors();
   const page = path.split('/').filter(Boolean).pop() ?? '';
   if (page === 'speed') return benchmarks(document.getElementById('benchmarks')!);
   const panel = document.querySelector<HTMLElement>('[data-widget]');

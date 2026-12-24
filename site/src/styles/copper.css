@@ -88,6 +88,12 @@
   grid-column: 1;
   align-items: end;
 }
+.editor-link:hover,
+.editor-link:focus-visible {
+  color: var(--copper);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 #everything code {
   font: 450 clamp(13px, 1.07vw, 16px)/1.2 var(--mono);
   letter-spacing: -0.035em;

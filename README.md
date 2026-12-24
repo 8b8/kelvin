@@ -38,7 +38,7 @@
 
 ## Download
 
-Kelvin [opens and saves KiCad 10 files directly](https://trykelvin.app/kicad/#compatibility). You can also [import boards and schematics from 14 other tools](https://trykelvin.app/manual/from-kicad-and-altium/#import-a-board-or-schematic). Bring your shortcuts, colors and libraries with you, or start with one of the two included boards.
+Kelvin [opens and saves KiCad 10 files directly](https://trykelvin.app/kicad/#compatibility). You can also [import boards and schematics from 14 other tools](https://trykelvin.app/manual/from-kicad-and-altium/#import-a-board-or-schematic). [Find your editor or file extension](https://trykelvin.app/compare/) to see what to export and how to check the result.
 
 | Kelvin 0.2.3 beta | Size |
 | --- | ---: |

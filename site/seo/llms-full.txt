@@ -22,6 +22,12 @@ Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.c
 
 Kelvin is not KiCad, not a KiCad plugin, and not endorsed by the KiCad project. It is not a fork of KiCad's C++ code: it is a Rust port.
 
+## Which editor made this board?
+
+[Compare editors by file extension]({{SITE_URL}}/compare/). Kelvin reads and writes [KiCad 10 projects]({{SITE_URL}}/kicad/) directly. For other tools, import into an empty project. Keep the source files. Imported designs save in KiCad format. The guides below distinguish board files from schematics, including ambiguous .asc, .brd, .pcb, .sch, .txt and .zip names.
+
+{{COMPARISONS}}
+
 ## Status and limits
 
 - Beta. Keep a copy of any design that matters before you open it.

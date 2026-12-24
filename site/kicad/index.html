@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kelvin vs KiCad 10 | A free PCB editor for the same files</title>
-    <meta name="description" content="Can you switch PCB editors without converting a KiCad project? Compare file compatibility, DRC times, routing and the limits of Kelvin’s beta." />
+    <title>Kelvin vs KiCad 10 | A Rust PCB editor for the same files</title>
+    <meta name="description" content="Kelvin is a free, open-source Rust port of KiCad 10. Compare file compatibility, design rule checks, routing and when to keep using KiCad." />
     <style>html { background: #ededee; }</style>
     <script type="module" src="/src/docs/main.ts"></script>
   </head>
@@ -65,6 +65,10 @@
         </table>
       </div>
 
+      <h2 id="rust">Is Kelvin a Rust port of KiCad?</h2>
+      <p>Yes. Kelvin ports KiCad 10.0.8 to Rust. Its <a href="https://github.com/hridaya423/kelvin/tree/main/crates/engine">design engine</a> reads KiCad files directly. The editor uses <code>wgpu</code> to draw the board, and the <a href="/mcp/">MCP server</a> can work on the same project without launching KiCad.</p>
+      <p>Kelvin has its own releases. If your team depends on a particular KiCad behaviour, check the <a href="https://github.com/hridaya423/kelvin/blob/main/docs/deviations.md">documented differences</a> and try one board before switching.</p>
+
       <h2 id="roundtrip">What round-trips byte-identical</h2>
       <p>Across KiCad 10.0.8's own demo and QA corpus, 767 KiCad 10 files load and re-save byte-identical in Kelvin, and 349 files in older formats match what <code>kicad-cli ... upgrade</code> writes. Gerber, drill, DRC and ERC output is checked against <code>kicad-cli</code>. Every intended difference is listed in <a href="https://github.com/hridaya423/kelvin/blob/main/docs/deviations.md">deviations.md</a>.</p>
 
@@ -82,7 +86,7 @@
       <p>There is no export step. Save in Kelvin, close the project, and open the same <code>.kicad_pro</code>, <code>.kicad_sch</code> or <code>.kicad_pcb</code> in KiCad 10. Review the changes in git before you commit them.</p>
       <p>Kelvin's settings live in <code>~/Library/Preferences/kelvin/10.0</code> on macOS, <code>%APPDATA%\kelvin\10.0</code> on Windows and <code>~/.config/kelvin/10.0</code> on Linux.</p>
 
-      <p><a href="/#download">Download Kelvin</a> to try a copy of your board, or check <a href="/manual/from-kicad-and-altium/#files-by-editor">which Altium, EAGLE and EasyEDA files you can import</a>.</p>
+      <p><a href="/#download">Download Kelvin</a> to try a copy of your board, or check <a href="/compare/">which files you can bring from another PCB editor</a>.</p>
       <div class="note">
         <p>Kelvin is an independent project, not affiliated with or endorsed by the KiCad project or LF Projects. Credit for over 30 years of open-source EDA belongs to KiCad's contributors; the repository's <code>NOTICE</code> and <code>docs/credits/KICAD-AUTHORS.txt</code> name them. If KiCad helps your work, <a href="https://www.kicad.org/donate/">support its fund drive</a>.</p>
       </div>

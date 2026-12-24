@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { comparisonPath } from './src/content/compare.ts';
 import { loadEnv, type Plugin } from 'vite';
 import { jobNames, jobs, largestGainFirst, mebibytes, peakJobs, shorter } from './src/ui/jobs.ts';
 
@@ -96,8 +97,8 @@ export function render(c: any, version: string): string {
         'everything',
         tag('h2', c.everything.h2),
         tag('p', c.everything.sub),
-        a('/manual/from-kicad-and-altium/#import-a-board-or-schematic', 'How to import'),
-        list(Object.entries(c.everything.importers).map(([tool, files]) => esc(tool) + ' ' + tag('code', files))),
+        a('/compare/', 'Compare editors'),
+        list(Object.entries(c.everything.importers).map(([tool, files]) => a(comparisonPath(tool), tool) + ' ' + tag('code', files))),
         tag('p', c.everything.native + ' ' + c.everything.extensions.join(' ')),
         a('/kicad/', 'KiCad compatibility tests'),
       ),

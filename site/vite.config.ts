@@ -47,7 +47,9 @@ const modified: Record<string, string> = {
   '/': lastChanged(['index.html', 'src/content/copy.json', 'src/ui', 'static-content.ts', '.env']),
 };
 for (const doc of DOCS) {
-  const source = [`${doc.href.slice(1)}index.html`];
+  const source = [doc.group === 'Comparisons' ? `${doc.href.slice(1, -1)}.md` : `${doc.href.slice(1)}index.html`];
+  if (doc.group === 'Comparisons') source.push('scripts/compare.mjs');
+  if (doc.href === '/manual/from-kicad-and-altium/') source.push('docs-chrome.ts');
   if (['/pricing/', '/mcp/', '/kicad/'].includes(doc.href)) source.push('.env');
   if (doc.href === '/speed/') source.push('src/content/every.json', 'benchmarks.ts');
   modified[doc.href] = lastChanged(source);
@@ -63,12 +65,18 @@ function crawlFiles(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'speed/benchmarks.csv', source: benchmarkCsv() });
+      const comparisons = DOCS.filter((d) => d.group === 'Comparisons');
+      for (const { href } of comparisons) {
+        const source = readFileSync(`${href.slice(1, -1)}.md`, 'utf8');
+        this.emitFile({ type: 'asset', fileName: `${href.slice(1)}index.md`, source });
+      }
       const pages = Object.entries(modified).map(([path, date]) =>
         `  <url>\n    <loc>${env.VITE_SITE_URL}${path}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`,
       );
       for (const fileName of ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']) {
         const source = readFileSync(`seo/${fileName}`, 'utf8')
           .replaceAll('{{MANUAL_LINKS}}', DOCS.filter((d) => d.group === 'Manual').map((d) => `- [${d.label}]({{SITE_URL}}${d.href}): ${d.sub}`).join('\n'))
+          .replaceAll('{{COMPARISONS}}', comparisons.map((d) => `- [${d.label}]({{SITE_URL}}${d.href}index.md) for ${d.sub}`).join('\n'))
           .replaceAll('{{PAGES}}', pages.join('\n'))
           .replaceAll('{{SITE_URL}}', env.VITE_SITE_URL)
           .replaceAll('{{VERSION}}', env.VITE_KELVIN_VERSION)

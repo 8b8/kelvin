@@ -23,6 +23,12 @@ The manual is the reference for the app and the `kelvin` command line. The same 
 
 {{MANUAL_LINKS}}
 
+## Compare PCB editors
+
+[Find an editor by file extension]({{SITE_URL}}/compare/). [Kelvin vs KiCad 10]({{SITE_URL}}/kicad/) covers native files. The following Markdown guides cover imports into KiCad format.
+
+{{COMPARISONS}}
+
 ## Guides and reference
 
 - [Full description in one file]({{SITE_URL}}/llms-full.txt): install, agents setup, features, limits, measurements

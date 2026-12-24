@@ -4,9 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/compare.mjs && vite",
+    "compare": "node scripts/compare.mjs",
     "manual": "node scripts/manual.mjs",
-    "build": "node scripts/manual.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/manual.mjs && node scripts/compare.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "bake": "python3 bake/scenes.py",
     "shots": "node scripts/shot-sizes.mjs",

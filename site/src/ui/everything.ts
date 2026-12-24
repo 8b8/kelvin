@@ -1,4 +1,5 @@
 import copy from '../content/copy.json';
+import { comparisonPath } from '../content/compare';
 import { el, link } from './dom';
 import { wordmark } from './nav';
 
@@ -7,7 +8,7 @@ export function buildEverything(): HTMLElement {
   sec.id = 'everything';
   const c = copy.everything;
   const lead = el('p', 'lead', c.sub);
-  lead.append(' ', link('under', '/manual/from-kicad-and-altium/#import-a-board-or-schematic', 'How to import'));
+  lead.append(' ', link('under', '/compare/', 'Compare editors'));
   const chart = el('div', 'file-exchange');
   const art = el('div', 'file-art');
   art.setAttribute('aria-hidden', 'true');
@@ -19,7 +20,7 @@ export function buildEverything(): HTMLElement {
   sources.setAttribute('aria-label', 'Import formats');
   for (const [tool, extensions] of Object.entries(c.importers)) {
     const row = el('li');
-    row.append(el('span', '', tool), el('code', '', extensions));
+    row.append(link('editor-link', comparisonPath(tool), tool), el('code', '', extensions));
     sources.append(row);
   }
   chart.append(art, sources);

@@ -299,3 +299,11 @@ Matched before → after at 1536×864 @ 1.25 DPR:
 - **4× CPU throttle**: intro 48.8 → 54.8 fps (max 283.4 → 66.7 ms); scroll 55.3 → 58.4 fps, p95 33.3 → 16.8 ms, jank >18/34/50 ms 24/5/1 → 8/2/0; pointer re-uploads 3 → 0.
 - **SwiftShader (software GL proxy for weak GPU)**: scroll 3.4 → 17.1 fps (5.0×), p50 283.4 → 16.8 ms (16.9×), total MPix 1,035 → 129 (8.0× less); post-scroll 6.6 → 42.9 fps (6.5×); pointer 5.6 → 35.3 fps (6.3×), p50 183.3 → 16.7 ms.
 - Visual parity checked across 13 desktop/mobile captures (`d-hero` mean diff 0.83/255, `d-speed` 0.86/255, `d-palette` 0.73/255); E2E verified intro handoff, all 6 pinned views tabs, palette demo, reduced motion, and `?nointro` with 0 console errors; `pnpm build` and 5/5 tests pass.
+
+## 24 December 2026 · Finding an editor by file extension
+
+The comparison index links to the existing KiCad page and guides for all 14 entries in the import list. Each guide starts in `site/compare/*.md`. The comparison script uses the manual renderer to write the HTML at build time. The same Markdown is available at each guide's `index.md`. Run `pnpm compare` after editing a guide in a running development server. Dev startup and the production build run it automatically.
+
+The source names on the homepage and in the manual link to their respective guides. A filename typed into the index stays in the browser. Ambiguous extensions keep all matching editors in view. The finder and guide pages work as ordinary links without JavaScript. The KiCad guide explains the Rust port. The MCP guide uses a converted HiFive1 board for a read-only example.
+
+Local release checks passed on 24 December. The six site tests and measured data check passed. The static crawl found 31 pages with 5,653 link and asset references and no errors. I inspected the new guide, search, table, homepage and cross-link views in Chrome on the Mac mini. The initial mobile table headings overlapped. After the fix the final run passed 154 checks at 320, 390, 768 and 1440 pixels, including keyboard navigation and the no-script paths. The four shell commands on the comparison pages ran on the public inputs in a temporary folder. The MCP open call matched the published part, net and layer counts. The imported board's checksum stayed unchanged.
