@@ -1,6 +1,6 @@
 use crate::geom::V2;
 
-use super::pcb_array_numbering::ArrayOptions;
+use super::pcb_array_options::ArrayOptions;
 
 const MM: i32 = 1_000_000;
 

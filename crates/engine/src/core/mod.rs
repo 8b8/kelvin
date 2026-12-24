@@ -146,7 +146,7 @@ mod pcb_convert;
 mod pcb_convert_polys;
 pub mod footprint_wizard;
 mod pcb_array;
-mod pcb_array_numbering;
+mod pcb_array_options;
 mod pcb_pack;
 mod pcb_swap;
 mod pcb_specctra;
@@ -400,7 +400,7 @@ mod pcb_generators_tests;
 #[cfg(test)]
 mod pcb_array_tests;
 #[cfg(test)]
-mod pcb_array_numbering_tests;
+mod pcb_array_options_tests;
 #[cfg(test)]
 mod pcb_embedded_tests;
 #[cfg(test)]
