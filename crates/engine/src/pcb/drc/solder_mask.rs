@@ -24,7 +24,7 @@ use super::super::text_polygons::text_to_poly_set;
 use super::code::DrcCode;
 use super::edge_clearance::ALL_BASIC_ITEMS;
 use super::engine::Constraint;
-use super::item_props::{is_connected, map_pad_numbers_to_net_tie_groups, pad_of, zone_of};
+use super::item_props::{is_connected, map_pad_numbers_to_net_tie_groups, net_tie_group, pad_of, zone_of};
 use super::provider::DrcRun;
 use super::report::ViolatingRule;
 use super::rtree::DrcRtree;
@@ -163,9 +163,8 @@ fn same_pad_or_net_tie(board: &ExprBoard, a: ItemId, b: ItemId) -> bool {
     if !fp.is_net_tie() {
         return false;
     }
-    let groups = map_pad_numbers_to_net_tie_groups(fp);
-    let group_a = groups.get(&pad_a.number).copied().unwrap_or(0);
-    group_a >= 0 && group_a == groups.get(&pad_b.number).copied().unwrap_or(0)
+    let group_a = net_tie_group(fp, pad_a);
+    group_a >= 0 && group_a == net_tie_group(fp, pad_b)
 }
 
 fn net_tie_allows(board: &ExprBoard, item: ItemId, net: i32) -> bool {
@@ -379,7 +378,7 @@ impl SolderMask<'_, '_> {
             return None;
         }
         if let Some(fp) = fp.filter(|_| test_item.parent_footprint() == mask_item.parent_footprint()) {
-            let groups = map_pad_numbers_to_net_tie_groups(fp);
+            let knows = |pad: &Pad| map_pad_numbers_to_net_tie_groups(fp).contains_key(&pad.number);
             let pad_a = pad_of(pcb, encountered).map(|(_, pad)| pad);
             let pad_b = pad_of(pcb, test_item).map(|(_, pad)| pad);
             match (pad_a, pad_b) {
@@ -389,12 +388,12 @@ impl SolderMask<'_, '_> {
                     }
                 }
                 (Some(pad_a), None) if test_item.kicad_type(pcb) == PCB_SHAPE_T => {
-                    if groups.contains_key(&pad_a.number) {
+                    if knows(pad_a) {
                         return None;
                     }
                 }
                 (None, Some(pad_b)) if encountered.kicad_type(pcb) == PCB_SHAPE_T => {
-                    if groups.contains_key(&pad_b.number) {
+                    if knows(pad_b) {
                         return None;
                     }
                 }

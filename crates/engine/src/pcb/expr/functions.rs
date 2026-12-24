@@ -727,7 +727,7 @@ fn has_netclass(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
 fn has_exact_netclass(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let Some(name) = string_argument(ctx, "Missing netclass name argument to hasExactNetclass()") else { return };
     let result = board_and_item(ctx, vref)
-        .is_some_and(|(board, item)| is_connected(board.board, item) && board.effective_net_class(item).name() == *name);
+        .is_some_and(|(board, item)| is_connected(board.board, item) && board.effective_net_class(item).shared_name() == *name);
     push_number(ctx, result);
 }
 

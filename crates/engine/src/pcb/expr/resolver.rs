@@ -192,7 +192,7 @@ impl VarRef<PcbExpr> for PcbVarRef {
                 if !item.is_connected_item(board.board) {
                     return Value::undefined();
                 }
-                net_class_value(board.effective_net_class(item))
+                net_class_value(board.effective_net_class(item).clone())
             }
             RefKind::ComponentClass => {
                 let (Some(item), Some(board)) = (self.object(ctx), ctx.env.board) else { return Value::undefined() };
@@ -406,7 +406,7 @@ impl Comparison for NetClassValue {
 }
 
 pub(crate) fn net_class_value(net_class: Arc<NetClass>) -> Value {
-    Value::from_string(&net_class.name(), false).with_comparison(Arc::new(NetClassValue(net_class)))
+    Value::from_string(&net_class.shared_name(), false).with_comparison(Arc::new(NetClassValue(net_class)))
 }
 
 pub struct ComponentClassValue(pub Arc<ComponentClass>);

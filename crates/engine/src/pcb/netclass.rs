@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 common/netclass.cpp and include/netclass.h (the board parameters of a net class).
 
+use std::borrow::Cow;
+
 use crate::libeval::units::wild_compare_string;
 use crate::settings::color4d::Color4d;
 
@@ -142,7 +144,11 @@ impl NetClass {
     }
 
     pub fn name(&self) -> String {
-        if self.constituents.len() == 1 { self.name.clone() } else { self.constituents.join(",") }
+        self.shared_name().into_owned()
+    }
+
+    pub fn shared_name(&self) -> Cow<'_, str> {
+        if self.constituents.len() == 1 { Cow::Borrowed(&self.name) } else { Cow::Owned(self.constituents.join(",")) }
     }
 
     pub fn human_readable_name(&self) -> String {

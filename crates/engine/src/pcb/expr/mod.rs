@@ -83,6 +83,7 @@ pub struct ExprBoard<'a> {
     pub net_settings: &'a NetSettings,
     pub connectivity: &'a ConnectivityData,
     pub net_classes: Vec<Arc<NetClass>>,
+    default_net_class: Arc<NetClass>,
     pub component_classes: Vec<Arc<ComponentClass>>,
     pub layer_choices: Arc<LayerChoices>,
     pub courtyards: Vec<Arc<Courtyard>>,
@@ -174,6 +175,7 @@ impl<'a> ExprBoard<'a> {
             net_settings,
             connectivity,
             net_classes,
+            default_net_class: Arc::new(net_settings.default_net_class.clone()),
             component_classes: board
                 .footprints
                 .iter()
@@ -240,6 +242,7 @@ impl<'a> ExprBoard<'a> {
             net_settings,
             connectivity,
             net_classes: state.net_classes,
+            default_net_class: Arc::new(net_settings.default_net_class.clone()),
             component_classes: state.component_classes,
             layer_choices: state.layer_choices,
             courtyards: state.courtyards,
@@ -375,11 +378,8 @@ impl<'a> ExprBoard<'a> {
         map.get(uuid).copied()
     }
 
-    pub fn effective_net_class(&self, item: ItemId) -> Arc<NetClass> {
-        match item.net(self.board) {
-            Some(code) if code >= 0 && (code as usize) < self.net_classes.len() => self.net_classes[code as usize].clone(),
-            _ => Arc::new(self.net_settings.default_net_class.clone()),
-        }
+    pub fn effective_net_class(&self, item: ItemId) -> &Arc<NetClass> {
+        item.net(self.board).and_then(|code| self.net_classes.get(usize::try_from(code).ok()?)).unwrap_or(&self.default_net_class)
     }
 
     pub fn set_component_classes(&mut self, classes: Vec<ComponentClass>) {
