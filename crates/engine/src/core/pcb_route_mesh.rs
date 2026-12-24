@@ -262,7 +262,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let clock = Instant::now();
     let base = &couples::with_couples(before, couples);
     let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job);
-    let survey = setup::Survey { plan, base, inputs, starts, recipe, job };
+    let survey = setup::Survey { plan, base, inputs, starts, recipe, coupled: base.tracks.len() - before.tracks.len(), job };
     let (mut tool, styles) = survey.styles(&mut spec.borrow_mut())?;
     let lattice = survey.lattice(&styles);
     let mut mesh = survey.mesh(&lattice, styles, &mut tool, spec, &judge.bridged);

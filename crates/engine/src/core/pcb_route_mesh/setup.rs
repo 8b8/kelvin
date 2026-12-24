@@ -18,7 +18,7 @@ use super::negotiate::Mesh;
 use super::nets::Net;
 use super::style::{self, Gaps, Style};
 use super::walls::{Mason, Ties};
-use super::{Recipe, openings, search, stubs};
+use super::{Recipe, couples, openings, search, stubs};
 
 const FEW_CELLS: i32 = 2;
 const MOST_NODES: i64 = 10_000_000;
@@ -40,6 +40,7 @@ pub(super) struct Survey<'a> {
     pub(super) inputs: &'a RouterInputs,
     pub(super) starts: &'a BTreeMap<i32, V2>,
     pub(super) recipe: Recipe,
+    pub(super) coupled: usize,
     pub(super) job: &'a Job,
 }
 
@@ -80,10 +81,10 @@ impl Survey<'_> {
     }
 
     pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, tool: &mut RouterTool, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
-        let Survey { plan, base, inputs, starts, recipe, job } = *self;
+        let Survey { plan, base, inputs, starts, recipe, coupled, job } = *self;
         let mut mason = Mason { ties: Ties::of(base), lattice, tool, board: base, spec };
         let walls: Vec<_> = styles.all.iter().zip(&styles.members).map(|(style, nets)| mason.build(style, nets)).collect();
-        let mut surveyor = stubs::Surveyor { lattice, tool, board: base };
+        let mut surveyor = stubs::Surveyor { lattice, tool, board: base, tips: couples::tips(base, coupled) };
         let poured: BTreeSet<i32> = base.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| zone.net).collect();
         let nets = starts.keys().map(|&code| {
             let style = styles.of[&code];

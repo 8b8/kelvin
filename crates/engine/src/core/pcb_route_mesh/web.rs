@@ -101,7 +101,7 @@ impl<'n> Web<'n> {
         }
         for terminal in &net.terminals {
             web.groups_of.entry(terminal.item).or_default().push(terminal.group);
-            web.part(terminal.group).pinned |= !terminal.nodes.is_empty();
+            web.part(terminal.group).pinned |= !terminal.nodes.is_empty() || matches!(terminal.item, ItemRef::Track(_));
             terminal.nodes.iter().for_each(|&node| web.touch(terminal.group, node));
         }
         for (index, stub) in net.stubs.iter().enumerate() {

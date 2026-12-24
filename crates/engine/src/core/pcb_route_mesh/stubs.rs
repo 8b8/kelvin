@@ -1,12 +1,15 @@
+use std::collections::BTreeMap;
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+
 use crate::geom::V2;
 use crate::geom::seg::Seg;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
-use crate::pcb::pad::Pad;
 use crate::router::pns_kicad_iface::net_handle;
 use crate::router::router_tool::{FieldProbe, RouterTool};
 
 use super::super::pcb_route_auto::{PAD_ERROR, layers_of};
+use super::couples::Tips;
 use super::halo::Piece;
 use super::lattice::Lattice;
 use super::search::STEP;
@@ -15,6 +18,8 @@ use super::walls::{OPEN, SHUT, Walls};
 
 const BEYOND: i32 = 3_000_000;
 const LONGER: usize = 6;
+const TIP_REACH: i32 = 1_500_000;
+const TIP_TURNS: [f64; 5] = [0.0, FRAC_PI_4, -FRAC_PI_4, FRAC_PI_2, -FRAC_PI_2];
 
 #[derive(Clone)]
 pub(super) struct Stub {
@@ -38,10 +43,12 @@ pub(super) struct Surveyor<'a> {
     pub(super) lattice: &'a Lattice,
     pub(super) tool: &'a mut RouterTool,
     pub(super) board: &'a Board,
+    pub(super) tips: BTreeMap<i32, Tips>,
 }
 
-struct Ray<'p> {
-    pad: &'p Pad,
+struct Ray {
+    net: i32,
+    from: V2,
     item: ItemRef,
     layer: usize,
     toward: (f64, f64),
@@ -49,31 +56,43 @@ struct Ray<'p> {
 
 impl Surveyor<'_> {
     pub(super) fn stubs(&mut self, net: i32, style: &Style, walls: &Walls) -> Vec<Stub> {
-        let board = self.board;
+        let (board, lattice) = (self.board, self.lattice);
         let mut stubs = Vec::new();
+        let tips = self.tips.remove(&net).unwrap_or_default();
         for (footprint, part) in board.footprints.iter().enumerate() {
             for (index, pad) in part.pads.iter().enumerate().filter(|(_, pad)| pad.net == net && pad.hit_test(pad.pos, 0, PAD_ERROR)) {
                 let item = ItemRef::Pad { footprint: footprint as u32, pad: index as u32 };
+                if tips.pads.contains(&item) {
+                    continue;
+                }
                 let turn = pad.padstack.orientation.as_radians();
                 let (sin, cos) = turn.sin_cos();
                 let length = pad.bounding_radius(PAD_ERROR) + BEYOND;
-                for layer in layers_of(board, item).into_iter().filter_map(|layer| self.lattice.layer_index(layer)) {
+                for layer in layers_of(board, item).into_iter().filter_map(|layer| lattice.layer_index(layer)) {
                     for toward in [(cos, -sin), (-cos, sin), (sin, cos), (-sin, -cos)] {
-                        self.along(&Ray { pad, item, layer, toward }, length, style, walls, &mut stubs);
+                        self.along(&Ray { net, from: pad.pos, item, layer, toward }, length, style, walls, &mut stubs);
                     }
                 }
+            }
+        }
+        for tip in tips.ends {
+            let Some(layer) = lattice.layer_index(tip.layer) else { continue };
+            let ahead = (f64::from(tip.at.y - tip.back.y)).atan2(f64::from(tip.at.x - tip.back.x));
+            for turn in TIP_TURNS {
+                let (sin, cos) = (ahead + turn).sin_cos();
+                self.along(&Ray { net, from: tip.at, item: tip.item, layer, toward: (cos, sin) }, TIP_REACH, style, walls, &mut stubs);
             }
         }
         stubs
     }
 
-    fn along(&mut self, ray: &Ray<'_>, length: i32, style: &Style, walls: &Walls, stubs: &mut Vec<Stub>) {
+    fn along(&mut self, ray: &Ray, length: i32, style: &Style, walls: &Walls, stubs: &mut Vec<Stub>) {
         let lattice = self.lattice;
-        let net = u16::try_from(ray.pad.net).unwrap_or(SHUT);
+        let net = u16::try_from(ray.net).unwrap_or(SHUT);
         let free = |node: u32| [OPEN, net].contains(&walls.narrowest()[node as usize]);
         let mut clear = None;
         let mut more = 0;
-        let mut was_open = true;
+        let mut was_open = matches!(ray.item, ItemRef::Pad { .. });
         for step in 0..=length / lattice.pitch {
             let along = f64::from(step * lattice.pitch);
             let ends = ray.beside(lattice, ray.at(along));
@@ -92,15 +111,15 @@ impl Surveyor<'_> {
         }
     }
 
-    fn clear(&mut self, ray: &Ray<'_>, length: i32, style: &Style) -> [f64; 2] {
+    fn clear(&mut self, ray: &Ray, length: i32, style: &Style) -> [f64; 2] {
         [false, true].map(|thin| {
             if thin && !style.necks() {
                 return 0.0;
             }
             let probe = FieldProbe::Track { layer: self.lattice.layers[ray.layer], width: style.width_at(ray.layer, thin) };
             let mut free = f64::from(length);
-            self.tool.visit_obstacle_items(net_handle(ray.pad.net), None, None, probe, ray.pad.pos, length, &mut |shape, reach, _, _| {
-                let hits = |along: f64| shape.collide_seg(&Seg::new(ray.pad.pos, ray.at(along)), reach, None, None);
+            self.tool.visit_obstacle_items(net_handle(ray.net), None, None, probe, ray.from, length, &mut |shape, reach, _, _| {
+                let hits = |along: f64| shape.collide_seg(&Seg::new(ray.from, ray.at(along)), reach, None, None);
                 if !hits(free) {
                     return;
                 }
@@ -116,17 +135,17 @@ impl Surveyor<'_> {
     }
 }
 
-impl Ray<'_> {
+impl Ray {
     fn at(&self, along: f64) -> V2 {
-        V2::new(self.pad.pos.x + (self.toward.0 * along).round() as i32, self.pad.pos.y + (self.toward.1 * along).round() as i32)
+        V2::new(self.from.x + (self.toward.0 * along).round() as i32, self.from.y + (self.toward.1 * along).round() as i32)
     }
 
     fn stub(&self, lattice: &Lattice, along: f64, thin: bool, node: u32) -> Stub {
         let end = lattice.at(node);
-        let (dx, dy) = (f64::from(end.x - self.pad.pos.x), f64::from(end.y - self.pad.pos.y));
+        let (dx, dy) = (f64::from(end.x - self.from.x), f64::from(end.y - self.from.y));
         let ahead = dx * self.toward.0 + dy * self.toward.1;
         let aside = (dx * self.toward.1 - dy * self.toward.0).abs();
-        let mut points = vec![self.pad.pos, self.at((ahead - aside).max(0.0)), end];
+        let mut points = vec![self.from, self.at((ahead - aside).max(0.0)), end];
         points.dedup();
         let steps = (along / f64::from(lattice.pitch)) as i32;
         let beside = (0..=steps).map(|step| self.beside(lattice, self.at(f64::from(step * lattice.pitch)))).collect();

@@ -1,17 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::track::BoardTrack;
+use crate::pcb::layer::PcbLayerId;
+use crate::pcb::track::{BoardTrack, Track};
 use crate::router::pns_kicad_iface::BoardChange;
 
 use super::super::CommandError;
 use super::super::job::Job;
 use super::super::pcb_pair;
 use super::super::pcb_route::RouterInputs;
-use super::super::pcb_route_auto::{Connection, Entry};
+use super::super::pcb_route_auto::{Connection, Entry, PAD_ERROR};
 use super::super::pcb_route_limits::CopperIds;
 
 const SHARE: u32 = 4;
@@ -29,6 +31,55 @@ pub(super) fn couples(base: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>,
         copper.iter_mut().for_each(|item| ids.assign(item));
         Some(Couple { nets: joined.nets, copper })
     }).collect())
+}
+
+pub(super) struct Tip {
+    pub(super) item: ItemRef,
+    pub(super) layer: PcbLayerId,
+    pub(super) at: V2,
+    pub(super) back: V2,
+}
+
+#[derive(Default)]
+pub(super) struct Tips {
+    pub(super) ends: Vec<Tip>,
+    pub(super) pads: BTreeSet<ItemRef>,
+}
+
+pub(super) fn tips(base: &Board, coupled: usize) -> BTreeMap<i32, Tips> {
+    let first = base.tracks.len() - coupled;
+    let mut ends: BTreeMap<(i32, i32, i32), Vec<(usize, &Track)>> = BTreeMap::new();
+    let mut joined = BTreeSet::new();
+    for (index, item) in base.tracks.iter().enumerate().skip(first) {
+        match item {
+            BoardTrack::Track(track) => {
+                for at in [track.start, track.end] {
+                    ends.entry((track.net, at.x, at.y)).or_default().push((index, track));
+                }
+            }
+            BoardTrack::Via(via) => {
+                joined.insert((via.net, via.pos.x, via.pos.y));
+            }
+        }
+    }
+    let mut tips: BTreeMap<i32, Tips> = BTreeMap::new();
+    for ((net, x, y), ends) in ends {
+        let at = V2::new(x, y);
+        let Tips { ends: open, pads } = tips.entry(net).or_default();
+        let touched = pads_at(base, net, at, ends[0].1.layer);
+        if let [(index, track)] = ends[..] && touched.is_empty() && !joined.contains(&(net, x, y)) {
+            let back = if track.start == at { track.end } else { track.start };
+            open.push(Tip { item: ItemRef::Track(index as u32), layer: track.layer, at, back });
+        }
+        pads.extend(touched);
+    }
+    tips.retain(|_, tips| !tips.ends.is_empty());
+    tips
+}
+
+fn pads_at(board: &Board, net: i32, at: V2, layer: PcbLayerId) -> Vec<ItemRef> {
+    let pads = board.footprints.iter().enumerate().flat_map(|(footprint, part)| part.pads.iter().enumerate().map(move |(pad, own)| (ItemRef::Pad { footprint: footprint as u32, pad: pad as u32 }, own)));
+    pads.filter(|(_, pad)| pad.net == net && pad.hit_test_on_layer(at, 0, layer, PAD_ERROR)).map(|(item, _)| item).collect()
 }
 
 pub(super) fn with_couples(base: &Board, couples: &[Couple]) -> Board {

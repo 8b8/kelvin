@@ -62,7 +62,8 @@ impl Net {
     }
 
     pub(super) fn bounds(&self, lattice: &Lattice) -> Option<Bounds> {
-        let all = self.terminals.iter().flat_map(|terminal| &terminal.nodes).map(|&node| {
+        let tips = self.stubs.iter().filter(|stub| matches!(stub.item, ItemRef::Track(_))).map(|stub| &stub.node);
+        let all = self.terminals.iter().flat_map(|terminal| &terminal.nodes).chain(tips).map(|&node| {
             let (_, x, y) = lattice.split(node);
             Bounds::at(x, y)
         });
@@ -176,6 +177,13 @@ fn nodes_of(board: &Board, lattice: &Lattice, walls: &Walls, item: ItemRef) -> V
     }
 }
 
+fn leave_by_tips(terminals: &mut [Terminal], group: usize, net: &Net) {
+    let own = || net.stubs.iter().filter(|stub| matches!(stub.item, ItemRef::Track(_))).map(|stub| stub.item);
+    if terminals.iter().any(|terminal| terminal.group == group && own().any(|item| item == terminal.item)) {
+        terminals.iter_mut().filter(|terminal| terminal.group == group).for_each(|terminal| terminal.nodes.clear());
+    }
+}
+
 pub(super) struct Ties {
     pub(super) terminals: Vec<Terminal>,
     pub(super) groups: usize,
@@ -185,7 +193,7 @@ pub(super) struct Ties {
 
 pub(super) fn ties(board: &Board, data: &ConnectivityData, lattice: &Lattice, walls: &Walls, net: &Net, base_tracks: usize) -> Ties {
     let items = &data.algo.list.items;
-    let mut terminals = Vec::new();
+    let mut terminals: Vec<Terminal> = Vec::new();
     let mut zones: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
     let mut islands = Vec::new();
     let mut lone = Vec::new();
@@ -215,6 +223,7 @@ pub(super) fn ties(board: &Board, data: &ConnectivityData, lattice: &Lattice, wa
                 _ => {}
             }
         }
+        leave_by_tips(&mut terminals, groups, net);
         groups += 1;
     }
     for (zone, layer, fill) in lone {
