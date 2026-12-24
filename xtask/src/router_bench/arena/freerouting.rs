@@ -7,6 +7,9 @@ use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::track::{BoardTrack, UNDEFINED_DRILL_DIAMETER};
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::design_settings::BoardDesignSettings;
+use kelvin_engine::pcb::layer::F_CU;
+use kelvin_engine::pcb::pad::PadAttrib;
 use kelvin_engine::pcb::units::IU_PER_MM;
 use kelvin_engine::pcb::write_board;
 use kelvin_engine::pcb::net_settings::NetSettings;
@@ -31,8 +34,17 @@ fn at_least(value: &mut Value, floor: f64) {
     }
 }
 
-fn with_board_minimums(project: &str) -> Result<String, String> {
+fn with_board_minimums(project: &str, board: &Board) -> Result<String, String> {
+    let settings = BoardDesignSettings::load(ProjectFile::parse(project).ok().as_ref(), board);
     let mut project: Value = serde_json::from_str(project).map_err(|e| format!("the project file: {e}"))?;
+    let effective = [
+        ("min_clearance", settings.min_clearance), ("min_connection", settings.min_conn), ("min_track_width", settings.track_min_width),
+        ("min_via_annular_width", settings.vias_min_annular_width), ("min_via_diameter", settings.vias_min_size), ("min_through_hole_diameter", settings.min_through_drill),
+        ("min_hole_to_hole", settings.hole_to_hole_min), ("min_hole_clearance", settings.hole_clearance), ("min_copper_edge_clearance", settings.copper_edge_clearance),
+    ];
+    for (name, value) in effective {
+        project["board"]["design_settings"]["rules"][name] = json!(f64::from(value) / IU_PER_MM);
+    }
     let rules = project["board"]["design_settings"]["rules"].clone();
     let minimum = |name: &str| rules[name].as_f64().unwrap_or(0.0);
     for class in project["net_settings"]["classes"].as_array_mut().into_iter().flatten() {
@@ -43,6 +55,34 @@ fn with_board_minimums(project: &str) -> Result<String, String> {
         at_least(&mut class["via_diameter"], minimum("min_via_diameter").max(ring));
     }
     Ok(project.to_string())
+}
+
+fn with_wide_hole_keepouts(mut board: Board, project: Option<&ProjectFile>) -> Board {
+    let hole_clearance = BoardDesignSettings::load(project, &board).hole_clearance;
+    let class_clearance = NetSettings::load(project, &board.legacy).default_net_class.clearance.value.unwrap_or(0);
+    for footprint in &mut board.footprints {
+        let whole = footprint.clearance;
+        for pad in footprint.pads.iter_mut().filter(|pad| pad.attribute == PadAttrib::Npth) {
+            let own = pad.padstack.copper_layer(F_CU).clearance.or(whole).unwrap_or(0);
+            pad.padstack.drill.size.x += 2 * (own - class_clearance - hole_clearance).max(0);
+        }
+    }
+    board
+}
+
+fn with_drawn_copper_as_obstacle(board: &str) -> String {
+    let mut drawn = false;
+    let mut out = String::with_capacity(board.len());
+    for line in board.lines() {
+        if line.starts_with("\t(") {
+            drawn = line.starts_with("\t(gr_");
+        }
+        if !(drawn && line.starts_with("\t\t(net ")) {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
 }
 
 fn java() -> PathBuf {
@@ -135,11 +175,13 @@ pub(super) fn route(program: &Program, prepared: &Prepared, dir: &Path, cores: u
     }
     let board = prepared.copy_input(dir, "board")?;
     let project_file = board.with_extension("kicad_pro");
-    write(&project_file, &with_board_minimums(&read(&project_file)?)?)?;
-    let project = ProjectFile::parse(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?;
     let engine = Engine::open(&board).map_err(|e| format!("open {}: {e}", board.display()))?;
+    write(&project_file, &with_board_minimums(&read(&project_file)?, engine.design().pcb())?)?;
+    let project = ProjectFile::parse(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?;
     let (design, session, told, log) = (dir.join("board.dsn"), dir.join("board.ses"), dir.join("said.json"), dir.join("log.txt"));
-    write(&design, &with_flat_pads_undrilled(&export_board_to_specctra_file(&with_standard_layer_names(engine.design().pcb()), Some(&project), "board.dsn").text))?;
+    let told_board = with_wide_hole_keepouts(with_standard_layer_names(engine.design().pcb()), Some(&project));
+    write(&design, &with_flat_pads_undrilled(&export_board_to_specctra_file(&told_board, Some(&project), "board.dsn").text))?;
+    write(&board, &with_drawn_copper_as_obstacle(&read(&board)?))?;
     let custom_rules = board.with_extension("kicad_dru");
     let own = footprint_clearances(engine.design().pcb(), &serde_json::from_str(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?);
     if !own.is_empty() {
