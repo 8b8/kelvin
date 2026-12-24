@@ -168,7 +168,7 @@ fn old(version: &str) -> bool {
     }
 }
 
-fn unheld(config: &Value, agent: &Value, held: &Held) -> Result<(), String> {
+fn unheld(config: &Value, held: &Held) -> Result<(), String> {
     if let Some(key) = UNHELD.iter().find(|key| config.get(**key).is_some_and(|value| !value.is_null())) {
         return Err(format!("its settings add `{key}`"));
     }
@@ -186,41 +186,67 @@ fn unheld(config: &Value, agent: &Value, held: &Held) -> Result<(), String> {
     if config["share"] != "disabled" || config["default_agent"] != held.agent {
         return Err("its settings override Kelvin's".to_owned());
     }
+    Ok(())
+}
+
+fn tooled(agent: &Value, search: bool) -> Result<(), String> {
     let tools = agent["tools"].as_object().ok_or("it does not say which tools its agent has")?;
-    match tools.iter().find(|(name, on)| on.as_bool() != Some(false) && !(held.search && name.as_str() == "websearch")) {
+    match tools.iter().find(|(name, on)| on.as_bool() != Some(false) && !(search && name.as_str() == "websearch")) {
         Some((name, _)) => Err(format!("its agent still has the tool {name}")),
         None => Ok(()),
     }
 }
 
-fn said(program: &Path, args: &[&str], env: &[(&str, String)]) -> Result<String, String> {
-    let output = Command::new(program)
-        .args(args)
-        .envs(env.iter().map(|(key, value)| (key, value)))
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|error| format!("{} did not start: {error}", program.display()))?;
-    if !output.status.success() {
-        let error = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("OpenCode could not read its settings: {}", error.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ")));
+fn plain(text: &str) -> String {
+    let mut parts = text.split('\u{1b}');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        out.push_str(part.split_once('m').map_or(part, |(_, rest)| rest));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    out.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
-fn check(program: &Path, env: &[(&str, String)], held: &Held) -> Result<(), String> {
-    let (version, config, agent) = std::thread::scope(|scope| {
+fn said(program: &Path, args: &[&str], env: &[(&str, String)]) -> Result<String, String> {
+    let mut tries = 0;
+    loop {
+        let output = Command::new(program)
+            .args(args)
+            .envs(env.iter().map(|(key, value)| (key, value)))
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|error| format!("{} did not start: {error}", program.display()))?;
+        if output.status.success() {
+            return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+        }
+        let error = plain(&String::from_utf8_lossy(&output.stderr));
+        tries += 1;
+        if tries == 3 || !error.contains("database is locked") {
+            return Err(format!("OpenCode could not read its settings: {error}"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
+fn check(program: &Path, env: &[(&str, String)], held: &Held, stamp: &Path) -> Result<(), String> {
+    let (version, config) = std::thread::scope(|scope| {
         let version = scope.spawn(|| said(program, &["--version"], env));
-        let config = scope.spawn(|| said(program, &["debug", "config", "--pure"], env));
-        let agent = said(program, &["debug", "agent", held.agent, "--pure"], env);
-        (version.join().expect("no panic"), config.join().expect("no panic"), agent)
+        let config = said(program, &["debug", "config", "--pure"], env);
+        (version.join().expect("no panic"), config)
     });
     let version = version?;
     if old(&version) {
         return Err(format!("OpenCode {} is older than Kelvin can hold. Run `opencode upgrade`, then try again.", version.trim()));
     }
     let read = |text: String| serde_json::from_str::<Value>(&text).map_err(|_| "OpenCode did not show its settings, so Kelvin did not start it. Run `opencode upgrade`, then try again.".to_owned());
-    unheld(&read(config?)?, &read(agent?)?, held).map_err(|why| format!("Kelvin did not start OpenCode: {why}, so Kelvin cannot hold it to Kelvin's tools. Managed or account settings of OpenCode can do this."))
+    let refused = |why: String| format!("Kelvin did not start OpenCode: {why}, so Kelvin cannot hold it to Kelvin's tools. Managed or account settings of OpenCode can do this.");
+    unheld(&read(config?)?, held).map_err(refused)?;
+    let checked = format!("{} {} {}", version.trim(), held.tools.is_some(), held.search);
+    if std::fs::read_to_string(stamp).is_ok_and(|seen| seen == checked) {
+        return Ok(());
+    }
+    tooled(&read(said(program, &["debug", "agent", held.agent, "--pure"], env)?)?, held.search).map_err(refused)?;
+    std::fs::write(stamp, checked).map_err(|error| format!("kelvin: {} could not be written: {error}", stamp.display()))
 }
 
 fn hold(words: &[String]) -> Result<Command, String> {
@@ -236,11 +262,12 @@ fn hold(words: &[String]) -> Result<Command, String> {
     server_env.push(("XDG_CONFIG_HOME", folders.config_home.to_string_lossy().into_owned()));
     let agent = format!("kelvin-{run}");
     let held = Held { agent: &agent, tools: (port != NO_TOOLS).then_some(Tools { kelvin: &kelvin, port, env: server_env }), search: search == "1" };
-    let private = std::env::current_dir().map_err(|error| format!("kelvin: {error}"))?.join("opencode");
+    let work = std::env::current_dir().map_err(|error| format!("kelvin: {error}"))?;
+    let private = work.join("opencode");
     lay_out(&private).map_err(|error| format!("kelvin: {} could not be prepared: {error}", private.display()))?;
     let env = fence_env(&private, content(settings, &held), held.search);
     let program = Path::new(program);
-    check(program, &env, &held)?;
+    check(program, &env, &held, &work.join("opencode-checked"))?;
     let mut command = Command::new(program);
     command.args(args).envs(env.iter().map(|(key, value)| (key, value))).env_remove("OPENCODE_CONFIG");
     if args.first().is_some_and(|word| word == "run") {
