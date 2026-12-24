@@ -76,10 +76,15 @@ fn path(pixel: vec2u) -> Pixel {
     var throughput = vec3f(1.0);
     var sum = vec3f(0.0);
     var previous_pdf = 0.0;
+    var reflection_range = 0.0;
     var result: Pixel;
     for (var depth = 0u; depth <= 7u; depth++) {
         let hit = intersect(o, d, 1e8, false);
-        if depth > 0u {
+        if reflection_range > 0.0 {
+            if hit.t >= reflection_range { break; }
+            throughput *= 1.0 - smoothstep(0.0, reflection_range, hit.t);
+            reflection_range = 0.0;
+        } else if depth > 0u {
             for (var i = 0u; i < 3u; i++) {
                 let panel = f.lights[i];
                 let n = cross(panel.u.xyz, panel.v.xyz);
@@ -146,7 +151,12 @@ fn path(pixel: vec2u) -> Pixel {
                 let nearby = intersect(pos + m.n * 0.000006, grazing, range, false);
                 let contact = select(0.05 + 0.95 * smoothstep(0.0, 0.60 * range, nearby.t), 1.0, nearby.index == MISS);
                 sum += throughput * m.base * contact * select(0.24, 1.0, shadow.index == MISS);
-                break;
+                if f.boardz.w <= 0.0 { break; }
+                reflection_range = f.boardz.w;
+                o = pos + m.n * 0.000006;
+                d = normalize(reflect(d, m.n) + probe * 0.21);
+                throughput = vec3f(0.12 * contact);
+                continue;
             }
         }
         let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);

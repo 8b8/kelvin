@@ -151,8 +151,8 @@ impl Photographer {
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
         (f.floor, f.sky) = match view.preset {
-            Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.088, 0.099, 0.121, 0.0]),
-            Preset::Porcelain => ([0.27, 0.28, 0.30, 1.0], [0.115, 0.125, 0.14, 0.0]),
+            Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.065, 0.075, 0.096, 0.0]),
+            Preset::Porcelain => ([0.27, 0.28, 0.30, 1.0], [0.11, 0.12, 0.135, 0.0]),
             Preset::Diagonal => ([0.043, 0.058, 0.077, 0.69], [0.24, 0.27, 0.32, 0.0]),
             Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
@@ -160,11 +160,13 @@ impl Photographer {
         let edge = 0.2126 * r.powf(2.2) + 0.7152 * g.powf(2.2) + 0.0722 * b.powf(2.2);
         let separation = ((edge - f.floor[1]).abs() / (edge + f.floor[1] + 0.08)).min(1.0);
         let overlap = (1.0 - separation).powi(2);
+        f.boardz[3] = 0.0;
         if view.preset == Preset::DarkLab {
+            f.boardz[3] = 0.25 * span;
             f.floor = [0.009 + 0.024 * overlap, 0.013 + 0.033 * overlap, 0.022 + 0.047 * overlap, 1.0];
         } else if view.preset == Preset::Porcelain {
             for channel in &mut f.floor[..3] {
-                *channel *= 0.52 - 0.37 * overlap;
+                *channel *= 0.49 - 0.34 * overlap;
             }
         }
         f.sky[3] = if view.preset == Preset::DarkLab { 0.225 } else { view.preset.lighting().mask_gloss * 0.8 };
@@ -186,13 +188,13 @@ impl Photographer {
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
         f.lights = match view.preset {
             Preset::DarkLab => [
-                panel(-0.82, -0.48, 0.62 + rise, 0.36, 0.52, [6.2, 7.25, 8.9]),
-                panel(-0.51, depth * 0.95, elevation * 0.95 + 0.13, 0.46, 0.085, [11.6, 16.6, 19.8]),
-                panel(0.84, -0.54, 0.38, 0.21, 0.47, [12.8, 9.4, 6.7]),
+                panel(-0.67, 0.55, 0.64 + rise, 0.40, 0.49, [8.4, 9.9, 12.6]),
+                panel(0.37, depth * 0.95, elevation * 0.95 + 0.10, 0.42, 0.048, [14.5, 17.2, 20.7]),
+                panel(0.62, -0.74, 0.33, 0.25, 0.52, [11.8, 9.4, 7.4]),
             ],
             Preset::Porcelain => [
-                panel(-0.61, 0.51, 0.76 + rise, 0.50, 0.44, [9.6, 9.1, 8.65]),
-                panel(0.56, depth * 1.02, elevation * 1.02 + 0.18, 0.55, 0.107, [6.7, 7.25, 8.0]),
+                panel(-0.72, 0.48, 0.67 + rise, 0.47, 0.46, [10.75, 10.5, 10.0]),
+                panel(0.61, depth * 1.02, elevation * 1.02 + 0.15, 0.43, 0.09, [7.6, 8.3, 9.4]),
                 panel(-0.14, -0.94, 0.39, 0.48, 0.29, [3.95, 4.35, 5.1]),
             ],
             Preset::Diagonal => [

@@ -162,8 +162,8 @@ impl Composition {
         let elevation = match self {
             Self::Macro => 39.0,
             Self::Diagonal => 49.0,
-            Self::Rim => (elevation - 10.0).max(24.0),
-            Self::Hero if narrow < 0.25 => (elevation - 7.0).max(28.0),
+            Self::Rim => (elevation - 16.0).max(19.0),
+            Self::Hero if narrow < 0.25 => (elevation - 11.0).max(24.0),
             Self::Editorial => 90.0,
             Self::Hero => elevation - 5.0 * narrow,
         };
@@ -189,7 +189,7 @@ impl Composition {
                 }
             }
         } else if self != Self::Editorial {
-            let offset = azimuth + 12.0 * (1.0 - narrow);
+            let offset = azimuth + 35.0 * (1.0 - narrow);
             let prominence = |part: &Subject| part.half[0].hypot(part.half[1]) * part.height;
             let ports = parts.iter().filter(|p| p.connector && p.height < short * 0.30);
             let total = ports.clone().map(prominence).sum::<f32>().max(1e-6);
