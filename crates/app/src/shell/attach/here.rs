@@ -10,7 +10,6 @@ const PARTS_SAID: usize = 6;
 const ITEMS_SAID: usize = 6;
 const PINS_SAID: usize = 8;
 
-/// Where one part stands and what it is, as the agent was last told.
 #[derive(Clone, PartialEq)]
 struct Row {
     at: Option<(i32, i32, i64, bool)>,
@@ -22,11 +21,10 @@ type Snapshot = BTreeMap<String, Row>;
 
 struct Known {
     revision: u64,
-    here: String,
+    looked_at: (&'static str, Option<usize>, BTreeSet<Kiid>),
     parts: Snapshot,
 }
 
-/// What each attached session knows of what the person sees and did.
 #[derive(Default)]
 pub(in crate::shell) struct Told {
     opened: Snapshot,
@@ -82,21 +80,29 @@ impl State {
 
     fn chosen_parts(&self) -> Vec<String> {
         let current = self.sheets.as_ref().map(|sheets| sheets.current);
-        self.doc
+        let mut chosen: Vec<_> = self.doc
             .components
             .iter()
             .filter(|part| {
                 part.footprint_id.is_some_and(|id| self.selected.contains(&id))
                     || self.ui.view == View::Schematic && part.symbols.iter().any(|symbol| Some(symbol.sheet) == current && self.selected.contains(&symbol.id))
             })
-            .map(|part| part.reference.clone())
-            .collect()
+            .map(|part| (part.symbols.first().map(|symbol| symbol.sheet), part.reference.clone()))
+            .collect();
+        chosen.sort();
+        chosen.into_iter().map(|(_, reference)| reference).collect()
+    }
+
+    fn chosen_symbols(&self) -> BTreeSet<Kiid> {
+        let chosen = self.chosen_parts();
+        self.doc.components.iter().filter(|part| chosen.contains(&part.reference)).flat_map(|part| part.symbols.iter().map(|symbol| symbol.id)).collect()
     }
 
     fn part_line(&self, reference: &str) -> Option<String> {
         let part = self.doc.components.iter().find(|one| one.reference == reference)?;
         let footprints = self.footprints_by_reference();
-        let mut line = format!("{reference} {} {}", part.value, part.footprint);
+        let footprint = part.footprint.split_once(':').map_or(part.footprint.as_str(), |(_, name)| name);
+        let mut line = format!("{reference} {} {footprint}", part.value);
         if let Some(fp) = footprints.get(reference) {
             line.push_str(&format!(" at {},{} rot {}", mm(fp.pos.x), mm(fp.pos.y), fp.orient.degrees().round()));
             let board = self.engine.as_ref()?.design().pcb();
@@ -134,7 +140,7 @@ impl State {
             }
             let Some(mut part) = self.part_line(&reference) else { continue };
             if !twins.is_empty() {
-                part.push_str(&format!(" (in the other uses of its sheet: {})", listed(&twins, 8)));
+                part.push_str(&format!(" (same on {})", listed(&twins, 8)));
             }
             selected.push(part);
         }
@@ -210,15 +216,14 @@ impl State {
         Some(line)
     }
 
-    /// The lines an attached agent gets with its reply: what the person sees, and what they changed, each only when it is news.
     pub(super) fn news_for(&mut self, session: u64, name: &str) -> Option<String> {
         let revision = self.engine.as_ref()?.revision();
         let parts = self.snapshot();
-        let here = self.here_line();
+        let looked_at = (self.ui.view.name(), self.sheets.as_ref().filter(|_| self.ui.view == View::Schematic).map(|sheets| sheets.current), self.chosen_symbols());
         let told = self.agents.told.by.remove(&session);
         let mut news = Vec::new();
-        if told.as_ref().is_none_or(|told| told.here != here) {
-            news.push(format!("here: {here}"));
+        if told.as_ref().is_none_or(|told| told.looked_at != looked_at) {
+            news.push(format!("here: {}", self.here_line()));
         }
         let since = told.as_ref().map_or(0, |told| told.revision);
         if since != revision {
@@ -227,7 +232,7 @@ impl State {
                 news.push(format!("person: {line}"));
             }
         }
-        self.agents.told.by.insert(session, Known { revision, here, parts });
+        self.agents.told.by.insert(session, Known { revision, looked_at, parts });
         (!news.is_empty()).then(|| news.join("\n"))
     }
 }

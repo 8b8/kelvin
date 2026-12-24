@@ -5,7 +5,6 @@ use serde_json::Value;
 
 use crate::shell::{State, View};
 
-/// The scripted person of a benchmark job: what they do in the app once the agent has made `after` calls.
 pub(super) struct Person {
     steps: VecDeque<(u64, Value)>,
     decisions: VecDeque<bool>,
