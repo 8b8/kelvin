@@ -81,7 +81,10 @@ impl StudioHeadless {
             mask: scene.mask_color,
             silk: scene.silk_color,
             layers,
-            finish: finish_params(scene.finish),
+            finish: match scene.finish {
+                super::scene::Finish::Gold => [1.0, 0.62, 0.145, 0.205],
+                finish => finish_params(finish),
+            },
             body: scene.body_color,
             boardz: [scene.surface_z[0], scene.surface_z[1], 0.0, 0.0],
             plane: [0.0, 0.0, scene.units_per_mm, 0.0],

@@ -164,7 +164,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     if tri.material == 2u {
         let depth = min(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
         let cavity = smoothstep(0.0, 0.5, depth);
-        return Material(n, geo, vec3f(0.0), f.finish.rgb * (1.0 - 0.55 * cavity), f.finish.w + cavity * 0.14, vec3f(0.0));
+        return Material(n, geo, vec3f(0.0), f.finish.rgb * (1.0 - 0.69 * cavity), f.finish.w + cavity * 0.14, vec3f(0.0));
     }
     if tri.material == 1u {
         let core = srgb(f.body.rgb);
@@ -177,7 +177,9 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             let coating = (1.0 - smoothstep(0.018, 0.055, dist)) * f.layers[face].y * (1.0 - opening);
             let milling = sin(dot(mm.xy, vec2f(57.0, 67.0)) + 0.35 * sin(5.0 * mm.z));
             let scatter = exp(-dist * 2.4);
-            let cut = mix(core, vec3f(0.56, 0.58, 0.30), 0.77) * (0.81 + 0.31 * scatter + fleck * 0.22 + 0.058 * milling);
+            let warp = sin(dot(mm.xy, vec2f(17.0, 13.0)));
+            let glass = cos(36.0 * mm.z + 0.54 * warp);
+            let cut = mix(core, vec3f(0.42, 0.40, 0.22), 0.84) * (0.75 + 0.30 * scatter + fleck * 0.26 + 0.065 * milling + glass * (0.12 + 0.06 * warp));
             return Material(n, geo, mix(cut, srgb(f.mask[face].rgb), coating), vec3f(0.04), 0.63, vec3f(0.0));
         }
         let side = select(1u, 0u, local.z > 0.0);
@@ -185,15 +187,17 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let bump = textureSampleLevel(slope, linear, uv, i32(side), 0.0).rg;
         let copper = layer.r * f.layers[side].x;
         let opening = max(layer.g, 1.0 - f.layers[side].y);
-        let ink = layer.b * f.layers[side].z * (1.0 - opening);
+        let ink = smoothstep(0.06, 0.94, layer.b + 0.24 * fleck) * f.layers[side].z * (1.0 - opening);
         let weave = sin(mm.xy * vec2f(10.83, 7.66)) * (1.0 - copper);
         let bare = opening * (1.0 - copper);
-        n = normalize(n + vec3f((-bump + weave * 0.008 + fleck * 0.011) * (1.0 - 0.72 * bare), 0.0));
+        n = normalize(n + vec3f((-bump * 1.47 + weave * 0.008 + fleck * 0.011) * (1.0 - 0.72 * bare), 0.0));
         let dye = srgb(f.mask[side].rgb);
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
-        let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.88, 0.57, copper)));
+        let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.89, 0.46, copper)));
         let fabric = weave.x * weave.y * 0.035 + fleck * 0.018;
-        let mask = (dye * 0.57 + transmittance * core * (1.0 - copper) * 0.48) * (1.0 + fabric);
+        let laminate = dye * 0.40 + transmittance * core * 0.26;
+        let plated = dye * 0.52 + transmittance * vec3f(0.30, 0.37, 0.31);
+        let mask = mix(laminate, plated, copper) * (1.0 + fabric);
         let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * 0.86, ink);
         let metal = copper * opening;
         let buried = transmittance * vec3f(0.932, 0.623, 0.522) * copper * (1.0 - opening) * (1.0 - ink);
