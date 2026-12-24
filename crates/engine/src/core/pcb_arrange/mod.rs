@@ -27,9 +27,12 @@ use super::commit::Commit;
 use super::design::{DocId, Item};
 use super::pcb_item::{BoardItem, move_footprint};
 
+mod cost;
+mod fit;
+mod model;
 mod solve;
 
-use solve::{Block, Copper, Edge, Near, Problem, Rect};
+use model::{Block, Copper, Edge, Near, Problem, Rect};
 
 pub(super) const ARRANGE: CommandDef = CommandDef {
     name: "board.arrange",
@@ -256,7 +259,9 @@ fn arrange(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     let poured = args.opt_texts("poured").unwrap_or_default().to_vec();
     let problem = problem(board, &chosen, &poured, args.opt_length("gap"))?;
-    let solved = solve::solve(&problem);
+    let (job, interrupt) = (commit.run_job_arc(), commit.interrupt());
+    let stop = move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled());
+    let solved = solve::solve(&problem, &stop).ok_or_else(|| CommandError::Refused("The placement was stopped; nothing moved.".into()))?;
     let seats: Vec<(Kiid, V2, u8)> = board.footprints.iter().enumerate().filter(|(index, _)| chosen[*index] && !solved.left.contains(index)).map(|(index, footprint)| {
         let seat = solved.seats[index];
         (footprint.uuid, V2::new(mm_to_iu(seat.at[0]), mm_to_iu(seat.at[1])), seat.turns)
