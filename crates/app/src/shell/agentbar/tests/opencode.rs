@@ -127,7 +127,7 @@ fn interactive_opencode_is_held_to_kelvins_tools_whatever_the_users_settings_say
     }
 
     let mut unfenced = Command::new(&program);
-    unfenced.args(["run", "--format", "json", "-m", "fake/m"]).current_dir(&outside).env_clear().envs(std::env::vars().filter(|(key, _)| key == "PATH"));
+    unfenced.args(["run", "--format", "json", "-m", "fake/m"]).current_dir(&outside).env_clear().envs(std::env::vars().filter(|(key, _)| ["PATH", "SystemRoot", "SystemDrive", "TEMP", "TMP", "PATHEXT", "ComSpec"].iter().any(|kept| key.eq_ignore_ascii_case(kept))));
     for (key, value) in env.as_object().unwrap() {
         unfenced.env(key, value.as_str().unwrap());
     }
