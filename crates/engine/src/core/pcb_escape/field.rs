@@ -1,0 +1,110 @@
+use crate::geom::V2;
+
+use super::lattice::{Column, FREE, Lattice, SHUT, columns, lines};
+use super::outline::{Bounds, Outline};
+use super::problem::{Problem, SURFACE, Want};
+
+/// Every signal layer of a chip as one numbered set of nodes, for one choice of vias.
+pub(crate) struct Field {
+    layers: Vec<Lattice>,
+    offset: Vec<usize>,
+    places: Vec<(V2, u8, bool)>,
+}
+
+fn half_sizes(outline: &Outline) -> (i32, i32) {
+    let Bounds { low, high } = outline.bounds();
+    ((high.x - low.x) / 2, (high.y - low.y) / 2)
+}
+
+fn grid(problem: &Problem, layer: usize, seats: &[Option<V2>]) -> Lattice {
+    let rules = &problem.rules;
+    let mut across = Vec::new();
+    let mut along = Vec::new();
+    if layer == SURFACE {
+        for pin in &problem.pins {
+            let (x, y) = half_sizes(&pin.outline);
+            across.push(Column { at: pin.at.x, half: x });
+            along.push(Column { at: pin.at.y, half: y });
+        }
+    } else {
+        for at in seats.iter().flatten() {
+            across.push(Column { at: at.x, half: rules.via / 2 });
+            along.push(Column { at: at.y, half: rules.via / 2 });
+        }
+    }
+    let Bounds { low, high } = problem.pads().grown(problem.margin);
+    let near = problem.pitch / 10;
+    let xs = lines(&columns(across, near), low.x, high.x, rules.width, rules.clearance);
+    let ys = lines(&columns(along, near), low.y, high.y, rules.width, rules.clearance);
+    Lattice::new(xs, ys, rules.width)
+}
+
+impl Field {
+    /// `dives[pin]` holds the via of each pin that has one.
+    pub(crate) fn new(problem: &Problem, seats: &[Option<V2>], dives: &[Option<V2>]) -> Field {
+        let mut layers: Vec<Lattice> = (0..problem.layers).map(|layer| grid(problem, layer, seats)).collect();
+        for wall in &problem.walls {
+            for (_, layer) in layers.iter_mut().enumerate().filter(|(index, _)| wall.layers >> index & 1 == 1) {
+                layer.stamp(&wall.block);
+            }
+        }
+        for (pin, dive) in problem.pins.iter().zip(dives) {
+            layers[SURFACE].stamp(&problem.pad_block(pin));
+            let Some(at) = *dive else { continue };
+            for layer in &mut layers {
+                layer.stamp(&problem.via_block(pin.net, at));
+            }
+            layers[SURFACE].stamp(&problem.stub_block(pin, at));
+        }
+        let mut offset = vec![0];
+        for layer in &layers {
+            offset.push(offset[offset.len() - 1] + layer.nodes.len());
+        }
+        let place = |(index, layer): (usize, &Lattice)| -> Vec<(V2, u8, bool)> { (0..layer.nodes.len()).map(|node| (layer.at(node), index as u8, layer.is_exit(node))).collect() };
+        let places = layers.iter().enumerate().flat_map(place).collect();
+        Field { layers, offset, places }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.offset[self.layers.len()]
+    }
+
+    pub(crate) fn layer_of(&self, node: usize) -> usize {
+        usize::from(self.places[node].1)
+    }
+
+    pub(crate) fn at(&self, node: usize) -> V2 {
+        self.places[node].0
+    }
+
+    pub(crate) fn node(&self, layer: usize, at: V2) -> usize {
+        self.offset[layer] + self.layers[layer].nearest(at)
+    }
+
+    pub(crate) fn owner(&self, node: usize) -> i32 {
+        let layer = self.layer_of(node);
+        self.layers[layer].nodes[node - self.offset[layer]]
+    }
+
+    pub(crate) fn is_exit(&self, node: usize) -> bool {
+        self.places[node].2
+    }
+
+    /// The nodes beside `node` with the owner of the way to each.
+    pub(crate) fn neighbours(&self, node: usize) -> impl Iterator<Item = (usize, i32)> + '_ {
+        let layer = self.layer_of(node);
+        let offset = self.offset[layer];
+        self.layers[layer].neighbours(node - offset).map(move |(next, owner)| (next + offset, owner))
+    }
+
+    /// Where the paths of a pin can start: its pad on the surface, and its via on every other layer.
+    pub(crate) fn starts(&self, problem: &Problem, pin: usize, seat: Option<V2>) -> Vec<usize> {
+        let mut starts = Vec::new();
+        if let Want::Leave { .. } = problem.pins[pin].want {
+            starts.push(self.node(SURFACE, problem.pins[pin].at));
+            starts.extend(seat.into_iter().flat_map(|at| (1..self.layers.len()).map(move |layer| self.node(layer, at))));
+        }
+        starts.retain(|&node| self.owner(node) != SHUT);
+        starts
+    }
+}

@@ -1,0 +1,90 @@
+use crate::geom::V2;
+
+use super::lattice::Block;
+use super::outline::{Bounds, Outline};
+
+/// The signal layer that the pads of the chip are on.
+pub(crate) const SURFACE: usize = 0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Want {
+    Nothing,
+    Plane,
+    Leave { toward: V2 },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Pin {
+    pub(crate) at: V2,
+    pub(crate) net: i32,
+    pub(crate) outline: Outline,
+    pub(crate) want: Want,
+    pub(crate) mate: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rules {
+    pub(crate) width: i32,
+    pub(crate) clearance: i32,
+    pub(crate) via: i32,
+    pub(crate) drill: i32,
+    pub(crate) hole_gap: i32,
+    pub(crate) via_in_pad: bool,
+}
+
+impl Rules {
+    pub(crate) fn step(&self) -> i32 {
+        self.width + self.clearance
+    }
+
+    pub(crate) fn via_step(&self) -> i32 {
+        (self.via + self.clearance).max(self.drill + self.hole_gap)
+    }
+}
+
+/// Copper, a hole or a keepout that is already there, on the signal layers whose bit is set.
+#[derive(Clone, Debug)]
+pub(crate) struct Wall {
+    pub(crate) layers: u64,
+    pub(crate) vias: bool,
+    pub(crate) block: Block,
+}
+
+/// One chip in its own frame: the rows of pads run along the axes.
+#[derive(Clone, Debug)]
+pub(crate) struct Problem {
+    pub(crate) rules: Rules,
+    pub(crate) layers: usize,
+    pub(crate) pitch: i32,
+    pub(crate) margin: i32,
+    pub(crate) pins: Vec<Pin>,
+    pub(crate) walls: Vec<Wall>,
+}
+
+impl Problem {
+    pub(crate) fn pads(&self) -> Bounds {
+        Bounds::of(self.pins.iter().map(|pin| pin.at)).expect("a chip has pins")
+    }
+
+    pub(crate) fn middle(&self) -> V2 {
+        let Bounds { low, high } = self.pads();
+        V2::new(low.x + (high.x - low.x) / 2, low.y + (high.y - low.y) / 2)
+    }
+
+    pub(crate) fn pad_block(&self, pin: &Pin) -> Block {
+        Block { outline: pin.outline.clone(), net: pin.net, gap: self.rules.clearance }
+    }
+
+    /// The track from a pad to its via.
+    pub(crate) fn stub_block(&self, pin: &Pin, via: V2) -> Block {
+        Block { outline: Outline::Capsule { a: pin.at, b: via, radius: self.rules.width / 2 }, net: pin.net, gap: self.rules.clearance }
+    }
+
+    pub(crate) fn via_block(&self, net: i32, at: V2) -> Block {
+        Block { outline: Outline::Disc { at, radius: self.rules.via / 2 }, net, gap: self.rules.clearance }
+    }
+}
+
+pub(crate) fn apart(a: V2, b: V2) -> f64 {
+    (f64::from(a.x) - f64::from(b.x)).hypot(f64::from(a.y) - f64::from(b.y))
+}
