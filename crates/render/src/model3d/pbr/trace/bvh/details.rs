@@ -152,14 +152,25 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
         let mesh = &scene.meshes[draw.mesh];
         let mut contacts = Vec::new();
         let mut top = Vec::new();
+        let Some(id) = draw.instances.clone().next() else { continue };
+        let owner = &scene.design.footprints[placed.data[id as usize].params[2] as usize];
+        let file = owner.models.iter().find(|m| scene.mesh_of.get(&m.filename) == Some(&draw.mesh))
+            .and_then(|m| m.filename.rsplit(['/', '\\']).next()).unwrap_or_default();
+        let front = file.starts_with("TO-92") && !file.contains("Horizontal");
+        let axial = file.starts_with("CP_Axial_") && file.contains("_Horizontal");
         for part in &mesh.parts {
             let start = (mesh.first_index + part.first_index) as usize;
             for &index in &arrays.indices[start..start + part.index_count as usize] {
                 let v = arrays.vertices[index as usize];
                 if part.material.metallic > 0.5 {
                     contacts.push(v.position);
-                } else if chip_names && v.normal[2] > 124 && v.color[..3].iter().all(|&x| x < 110) {
-                    top.push(v.position);
+                } else if chip_names && v.color[..3].iter().all(|&x| x < 110) {
+                    let [x, y, z] = v.position;
+                    if front && v.normal[1] < -124 {
+                        top.push([x, z, -y]);
+                    } else if !front && v.normal[2] > 124 {
+                        top.push(v.position);
+                    }
                 }
             }
         }
@@ -192,8 +203,6 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
             if !chip_names || text.is_empty() || text == "~" || text.contains('$') || text.len() > 32 {
                 continue;
             }
-            let axial = fp.models.iter().any(|m| scene.mesh_of.get(&m.filename) == Some(&draw.mesh)
-                && m.filename.rsplit(['/', '\\']).next().is_some_and(|file| file.starts_with("CP_Axial_") && file.contains("_Horizontal")));
             if axial {
                 let span = sub(mesh.bbox_max, mesh.bbox_min);
                 let r = span[1] * 0.5;
@@ -210,11 +219,12 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 }
                 continue;
             }
-            if !(fp.reference().starts_with('U') || fp.reference().starts_with("IC")) || top.is_empty() {
+            if !(fp.reference().starts_with('U') || fp.reference().starts_with("IC") || (front && fp.reference().starts_with('Q'))) || top.is_empty() {
                 continue;
             }
             let z = top.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
-            if mesh.bbox_max[2] - z > 0.02 {
+            let surface = if front { -mesh.bbox_min[1] } else { mesh.bbox_max[2] };
+            if surface - z > 0.02 {
                 continue;
             }
             let mut low = [f32::INFINITY; 2];
@@ -230,9 +240,15 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
             if w.min(h) < 1.0 {
                 continue;
             }
-            let n = pack(normalize(inst.normal[2][..3].try_into().unwrap()));
+            let axis = if front { 1 } else { 2 };
+            let normal = normalize(inst.normal[axis][..3].try_into().unwrap());
+            let n = pack(if front { scale(normal, -1.0) } else { normal });
             for triangle in marking::triangles(text, (h * 0.18).min(0.65), [w * 0.78, h * 0.28]) {
-                let [a, b, c] = triangle.map(|[x,y]| transform(&inst.world, [x + low[0] + w * 0.5, y + low[1] + h * 0.55, z + 0.002]));
+                let [a, b, c] = triangle.map(|[x, y]| {
+                    let x = x + low[0] + w * 0.5;
+                    let y = y + low[1] + h * 0.55;
+                    transform(&inst.world, if front { [x, -z - 0.002, y] } else { [x, y, z + 0.002] })
+                });
                 out.push(Triangle { a, b, c, na: n, nb: n, nc: n, material: 5, ..Triangle::zeroed() }.item());
             }
         }

@@ -155,7 +155,7 @@ fn studio_render() -> String {
   --samples N         paths per pixel, 1 to 4096 (default 64); Ctrl+C stops the render
   --turntable N       N frames from 2 to 1440, and an MP4 when ffmpeg is on the PATH
   --bench N           time N live-view frames instead of tracing a picture
-  --no-chip-names     omit design values from chips and capacitor sleeves in stills
+  --no-chip-names     omit design values from chips, TO-92 packages and capacitor sleeves in stills
   --synth             add approximate models for missing parts
   --no-synth          use installed 3D models only (default)
 --quality, --floor and the --light options do not apply with --studio.
