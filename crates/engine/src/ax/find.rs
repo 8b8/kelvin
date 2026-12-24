@@ -488,7 +488,21 @@ fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Option<
     ].into_iter().filter(|(_, trial)| trial != query));
     trials
         .into_iter()
-        .find(|(_, trial)| candidates(engine, names, trial, kind).is_ok_and(|found| !found.is_empty()))
+        .find(|(_, trial)| {
+            if let Some((_, board)) = &engine.design().board
+                && trial.near.is_none() && trial.radius.is_none() && trial.area.is_none() && trial.layer.is_none()
+                && trial.net.is_none() && trial.value.is_none() && trial.reference.is_none() {
+                match kind {
+                    Kind::Part => return !board.footprints.is_empty(),
+                    Kind::Pad => return board.footprints.iter().any(|part| !part.pads.is_empty()),
+                    Kind::Track => return board.tracks.iter().any(|track| matches!(track, BoardTrack::Track(_))),
+                    Kind::Via => return board.tracks.iter().any(|track| matches!(track, BoardTrack::Via(_))),
+                    Kind::Zone => return !board.zones.is_empty(),
+                    _ => {}
+                }
+            }
+            candidates(engine, names, trial, kind).is_ok_and(|found| !found.is_empty())
+        })
         .map(|(note, trial)| Hint::new("find", note).args_of(&Query { from: None, kind: Some(kind), limit: None, ..trial }))
 }
 
@@ -941,6 +955,9 @@ impl Glob<'_> {
     }
 
     pub fn matches(&self, text: &str) -> bool {
+        if self.0.is_ascii() && text.is_ascii() && !self.0.contains(['*', '?']) {
+            return self.0.eq_ignore_ascii_case(text);
+        }
         let pattern: Vec<char> = self.0.to_lowercase().chars().collect();
         let text: Vec<char> = text.to_lowercase().chars().collect();
         let (mut p, mut t, mut star, mut mark) = (0, 0, None, 0);
