@@ -110,6 +110,23 @@ fn path(pixel: vec2u) -> Pixel {
             result.color = vec4f(m.base + m.f0 + m.buried, select(0.0, 0.04, hit.index == GROUND));
             result.normal = vec4f(m.n, hit.t / f.lens.z);
         }
+        if hit.index != GROUND && (triangles[hit.index].material & 255u) == 7u {
+            let tri = triangles[hit.index];
+            let local_ray = (objects[hit.object].inv * vec4f(d, 0.0)).xyz;
+            let entering = dot(local_ray, cross(tri.b - tri.a, tri.c - tri.a)) < 0.0;
+            let transmitted = refract(d, m.n, select(1.5, 1.0 / 1.5, entering));
+            let reflectance = fresnel(vec3f(0.04), abs(dot(d, m.n))).x;
+            if dot(transmitted, m.geometric) >= 0.0 || rand() < reflectance {
+                d = reflect(d, m.n);
+            } else {
+                let tint = unpack4x8unorm(tri.color);
+                throughput *= mix(vec3f(1.0), srgb(tint.rgb), tint.w);
+                d = transmitted;
+            }
+            o = pos + m.geometric * sign(dot(d, m.geometric)) * max(0.000006, f.plane.z * 0.00035);
+            previous_pdf = 1e8;
+            continue;
+        }
         let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
         let panel = f.lights[min(2u, u32(select(rand(), choice, depth == 0u) * 3.0))];

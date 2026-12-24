@@ -51,7 +51,7 @@ fn intersect(o: vec3f, d: vec3f, distance: f32, shadow: bool) -> Hit {
                 let flat = e.z == 0.0 && g.z == 0.0;
                 let t = select(dot(g, q) / det, -s.z * local_inv.z, flat);
                 if t > 0.000001 && t < hit.t {
-                    if (tri.material & 255u) == 3u && obj.opacity * unpack4x8unorm(tri.color).w < rand() { continue; }
+                    if !visible(tri, obj.opacity, shadow) { continue; }
                     hit = Hit(t, k, id, vec2f(u, v));
                     if shadow { return hit; }
                 }

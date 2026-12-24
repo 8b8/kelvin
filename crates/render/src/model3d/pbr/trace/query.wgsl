@@ -9,7 +9,7 @@ fn intersect(o: vec3f, d: vec3f, distance: f32, shadow: bool) -> Hit {
         let candidate = rayQueryGetCandidateIntersection(&query);
         let obj = objects[candidate.instance_custom_data];
         let tri = triangles[obj.first + candidate.primitive_index];
-        if (tri.material & 255u) != 3u || obj.opacity * unpack4x8unorm(tri.color).w >= rand() {
+        if visible(tri, obj.opacity, shadow) {
             rayQueryConfirmIntersection(&query);
         }
     }

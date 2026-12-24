@@ -127,6 +127,14 @@ fn grain(mm: vec3f) -> f32 {
     return f32(hash(p.x ^ hash(p.y ^ hash(p.z))) >> 8u) / 16777216.0 - 0.5;
 }
 
+fn visible(tri: Triangle, opacity: f32, shadow: bool) -> bool {
+    let kind = tri.material & 255u;
+    if kind != 3u && kind != 7u { return true; }
+    let alpha = unpack4x8unorm(tri.color).w;
+    let coverage = select(alpha, 1.0, kind == 7u && !shadow && alpha > 0.0);
+    return rand() < opacity * coverage;
+}
+
 fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let up = vec3f(0.0, 0.0, f.plane.y);
     if hit.index == GROUND {

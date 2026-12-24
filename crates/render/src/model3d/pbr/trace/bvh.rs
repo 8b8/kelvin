@@ -192,7 +192,7 @@ impl Bvh {
             for part in &mesh.parts {
                 let start = (mesh.first_index + part.first_index) as usize;
                 let mat = part.material;
-                let material = u32::from_le_bytes([3, (mat.metallic * 255.0) as u8, (mat.roughness * 255.0) as u8, (mat.clearcoat * 255.0) as u8]);
+                let material = u32::from_le_bytes([if mat.transparent { 7 } else { 3 }, (mat.metallic * 255.0) as u8, (mat.roughness * 255.0) as u8, (mat.clearcoat * 255.0) as u8]);
                 for indices in arrays.indices[start..start + part.index_count as usize].chunks_exact(3) {
                     let [a, b, c] = [0, 1, 2].map(|i| arrays.vertices[indices[i] as usize]);
                     let [na, nb, nc] = [a, b, c].map(|v| u32::from_le_bytes(v.normal.map(|x| x as u8)));
