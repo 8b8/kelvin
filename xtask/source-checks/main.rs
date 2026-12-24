@@ -48,16 +48,30 @@ fn main() -> ExitCode {
             }
         };
     }
-    let program = std::env::current_exe().expect("this program has a path");
+    let program = match std::env::current_exe() {
+        Ok(program) => program,
+        Err(error) => {
+            eprintln!("source-checks: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let running: Vec<_> = CHECKS
         .iter()
         .map(|(name, _)| (name, Command::new(&program).arg(name).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn()))
         .collect();
     let mut failed = Vec::new();
     for (name, child) in running {
-        let done = child.and_then(|child| child.wait_with_output()).expect("a check runs");
-        print!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
-        if !done.status.success() {
+        let passed = match child.and_then(|child| child.wait_with_output()) {
+            Ok(done) => {
+                print!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+                done.status.success()
+            }
+            Err(error) => {
+                eprintln!("{name}: did not run: {error}");
+                false
+            }
+        };
+        if !passed {
             failed.push(*name);
         }
     }
