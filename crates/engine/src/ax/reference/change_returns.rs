@@ -84,6 +84,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "zone.auto_assign_priorities" => applied!("output:[{changed:boolean}]"),
 
         "board.route" | "board.route_diff_pair" => applied!("output:[{length_mm,vias:number}]"),
+        "board.route_ribbon" => applied!("output:[{tracks:number,length_mm,vias:number}]"),
         "board.autoroute_selected" => applied!("output:[{routed,failed}]"),
         "board.fanout" => applied!(
             "output:[{preview,applied,max_distance_mm,pads,covered_count,added_count,unresolved_count,covered:string[],added:[{pad,net,to,at:[x,y] mm}],unresolved:[{pad,net,why}],violations_before?,violations_after?,unconnected_before?,unconnected_after?,warnings?:string[]}]"

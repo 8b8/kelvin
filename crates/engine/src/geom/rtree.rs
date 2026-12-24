@@ -216,6 +216,10 @@ impl<D: Copy, E: RTreeElem, const N: usize> RTree<D, E, N> {
     }
 
     pub fn search(&self, min: [E; N], max: [E; N], mut visitor: impl FnMut(D) -> bool) -> i32 {
+        self.search_boxes(min, max, |id, _, _| visitor(id))
+    }
+
+    pub fn search_boxes(&self, min: [E; N], max: [E; N], mut visitor: impl FnMut(D, &[E; N], &[E; N]) -> bool) -> i32 {
         let rect = Rect { min, max };
         let mut found_count = 0;
         self.search_rec(self.root, &rect, &mut found_count, &mut visitor);
@@ -355,7 +359,7 @@ impl<D: Copy, E: RTreeElem, const N: usize> RTree<D, E, N> {
         }
     }
 
-    fn search_rec(&self, node: usize, rect: &Rect<E, N>, found_count: &mut i32, visitor: &mut impl FnMut(D) -> bool) -> bool {
+    fn search_rec(&self, node: usize, rect: &Rect<E, N>, found_count: &mut i32, visitor: &mut impl FnMut(D, &[E; N], &[E; N]) -> bool) -> bool {
         for b in self.nodes[node].branches() {
             if !overlap(rect, &b.rect) {
                 continue;
@@ -368,7 +372,7 @@ impl<D: Copy, E: RTreeElem, const N: usize> RTree<D, E, N> {
                 }
                 Link::Data(id) => {
                     *found_count += 1;
-                    if !visitor(id) {
+                    if !visitor(id, &b.rect.min, &b.rect.max) {
                         return false;
                     }
                 }

@@ -6,6 +6,13 @@ pub fn bounding_boxes(s: &mut State, view: View) {
     s.run(Action::ToggleBoundingBoxes);
 }
 
+pub fn footprint_models(s: &mut State) {
+    inspector::scene(s, "footprint", false);
+    s.item_action(model::ItemAction::FootprintProperties);
+    let ids = s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default();
+    s.open_footprint_models(&ids);
+}
+
 pub fn pad(s: &mut State, state: &str) {
     footprint_editor::scene(s, "open");
     tools::pad_scene(s, state);

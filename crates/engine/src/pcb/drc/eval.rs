@@ -97,6 +97,11 @@ impl<'e> Eval<'e, '_, '_> {
         matched
     }
 
+    fn asks(&mut self, c: &'e EngineConstraint) -> bool {
+        let is_pcb_layer = self.layer.0 >= 0 && self.layer.0 < PCB_LAYER_ID_COUNT;
+        (!is_pcb_layer || c.layer_test.contains(self.layer)) && self.check_condition(c, false)
+    }
+
     fn test_assertion(&mut self, c: &'e EngineConstraint) {
         let test = self.engine.source_constraint(c).test.as_ref().expect("an assertion has a test");
         report!(self.report, "Checking assertion '{}'.", escape_html(test.expression()));
@@ -328,10 +333,11 @@ pub struct RuleMemoKey {
     layer: PcbLayerId,
     a: Option<RuleSide>,
     b: Option<RuleSide>,
+    answers: u8,
 }
 
 impl RuleMemoKey {
-    fn of(board: &ExprBoard, ty: DrcConstraintType, a: Option<ItemId>, b: Option<ItemId>, layer: PcbLayerId, a_non_copper: bool, b_non_copper: bool) -> RuleMemoKey {
+    fn of(board: &ExprBoard, ty: DrcConstraintType, a: Option<ItemId>, b: Option<ItemId>, layer: PcbLayerId, a_non_copper: bool, b_non_copper: bool, answers: u8) -> RuleMemoKey {
         let pcb = board.board;
         let side = |item: Option<ItemId>, non_copper: bool| {
             item.map(|item| RuleSide {
@@ -343,7 +349,7 @@ impl RuleMemoKey {
                 non_copper,
             })
         };
-        RuleMemoKey { ty: ty as i32, layer, a: side(a, a_non_copper), b: side(b, b_non_copper) }
+        RuleMemoKey { ty: ty as i32, layer, a: side(a, a_non_copper), b: side(b, b_non_copper), answers }
     }
 }
 
@@ -590,8 +596,12 @@ impl DrcEngine {
                 eval.constraint.implicit_min = true;
             }
         } else {
-            let key = (eval.report.is_none() && proxy.is_none() && self.memoises(ty) && eval.constraint == Constraint::new(ty))
-                .then(|| RuleMemoKey::of(board, ty, a, b, layer, a_is_non_copper, b_is_non_copper));
+            let asked = self.conditions_on_items(ty).filter(|_| eval.report.is_none() && proxy.is_none() && eval.constraint == Constraint::new(ty));
+            let key = asked.map(|asked| {
+                let all = self.constraints(ty);
+                let answers = asked.iter().enumerate().filter(|(_, index)| eval.asks(&all[**index])).fold(0, |answers, (bit, _)| answers | 1 << bit);
+                RuleMemoKey::of(board, ty, a, b, layer, a_is_non_copper, b_is_non_copper, answers)
+            });
             match key.as_ref().and_then(|key| self.rule_memo.get(key)) {
                 Some(constraint) => eval.constraint = constraint,
                 None => {

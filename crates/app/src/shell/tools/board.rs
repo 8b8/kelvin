@@ -565,6 +565,11 @@ fn footprint_handles(pcb: &Pcb, board: &Board, f: usize) -> Vec<Handle> {
     footprint_parts(board, f).chain(fields).flat_map(|part| pcb.handles(part).iter().copied()).collect()
 }
 
+pub(super) fn part_handles(pcb: &Pcb, part: Kiid) -> Vec<Handle> {
+    let board = pcb.board();
+    board.footprints.iter().position(|footprint| footprint.uuid == part).map(|f| footprint_handles(pcb, board, f)).unwrap_or_default()
+}
+
 fn footprint_cover(pcb: &Pcb, board: &Board, scene: &Scene, f: usize, text_margin: i32) -> Vec<(V2, V2)> {
     let fp = &board.footprints[f];
     let fields = (0..fp.fields.len()).map(|k| Painted::FpField(f, k));

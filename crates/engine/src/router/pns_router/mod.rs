@@ -35,6 +35,8 @@ use super::pns_segment::Segment;
 use super::pns_sizes_settings::SizesSettings;
 use super::pns_topology::Topology;
 
+#[macro_use]
+mod hand;
 mod router_iface;
 
 pub use router_iface::RouterIface;
@@ -122,17 +124,8 @@ pub struct Router<'r> {
     mode: RouterMode,
     logger: Option<Logger>,
     failure_reason: String,
-}
-
-macro_rules! algo_ctx {
-    ($router:expr) => {
-        AlgoCtx {
-            world: &mut $router.world,
-            settings: &$router.settings,
-            visible_view_area: $router.visible_view_area,
-            failure_reason: &mut $router.failure_reason,
-        }
-    };
+    in_hand: bool,
+    drag_waits: Option<V2>,
 }
 
 impl<'r> Router<'r> {
@@ -153,6 +146,8 @@ impl<'r> Router<'r> {
             mode: RouterMode::RouteSingle,
             logger: None,
             failure_reason: String::new(),
+            in_hand: false,
+            drag_waits: None,
         }
     }
 
@@ -549,6 +544,9 @@ impl<'r> Router<'r> {
     }
 
     pub fn finish(&mut self) -> bool {
+        if matches!(self.placer, Some(Placer::Ribbon(_))) {
+            return self.finish_ribbon();
+        }
         if self.state != RouterState::RouteTrack || !self.current_trace_is_line() {
             return false;
         }
@@ -601,21 +599,6 @@ impl<'r> Router<'r> {
         self.move_to(current_end, None);
 
         Some(other_end_item)
-    }
-
-    fn move_dragging(&mut self, p: V2) -> bool {
-        self.iface.erase_view();
-
-        let dragger = self.dragger.as_mut().expect("a dragger while dragging");
-        let mut ctx = algo_ctx!(self);
-        let ret = dragger.drag(&mut ctx, p);
-        let dragged = dragger.traces();
-
-        self.leader_segments = dragger.get_last_committed_leader_segments();
-
-        let node = dragger.current_node();
-        self.update_view(node, &dragged, true);
-        ret
     }
 
     fn display_violation(&self, current: ItemRef<'_>, mark_id: ItemId, removed: &mut Vec<ItemId>) {
@@ -691,7 +674,8 @@ impl<'r> Router<'r> {
     fn update_view(&mut self, node: NodeId, current: &ItemSet, dragging: bool) {
         let mut removed = Vec::new();
 
-        if self.mode == RouterMode::RouteSingle || self.mode == RouterMode::RouteDiffPair {
+        let checked = matches!(self.dragger, Some(DragAlgo::Part(_) | DragAlgo::Bundle(_))) || matches!(self.placer, Some(Placer::Ribbon(_)));
+        if !checked && (self.mode == RouterMode::RouteSingle || self.mode == RouterMode::RouteDiffPair) {
             self.mark_violations(node, current, &mut removed);
         }
 
@@ -727,40 +711,7 @@ impl<'r> Router<'r> {
         let placer = self.placer.as_mut().expect("a placer while routing");
         let mut ctx = algo_ctx!(self);
         let ret = placer.move_to(&mut ctx, p, end_item);
-        let current = placer.traces();
-        let node = placer.current_node(true);
-
-        let resolver = self.iface.get_rule_resolver().expect("the router needs a rule resolver");
-
-        for entry in &current.items {
-            let item = entry.get(&self.world);
-            let Some(l) = item.as_line() else { continue };
-            let mut clearance = resolver.clearance(item, None, true);
-
-            self.iface.display_item(item, clearance, false, PNS_HEAD_TRACE);
-
-            if l.ends_with_via() {
-                let via = l.via_item();
-                clearance = resolver.clearance(via, None, true);
-
-                if let Some(hole) = via.hole() {
-                    let hole_clearance = resolver.clearance(hole, None, true);
-                    let annular_width = 0.max(l.via().diameter(item.layer()) - l.via().drill) / 2;
-                    let excess_hole_clearance = hole_clearance - annular_width;
-
-                    if excess_hole_clearance > clearance {
-                        clearance = excess_hole_clearance;
-                    }
-                }
-
-                self.iface.display_item(via, clearance, false, PNS_HEAD_TRACE);
-            }
-        }
-
-        if let Some(node) = node {
-            self.update_view(node, &current, false);
-        }
-
+        self.show_placing();
         ret
     }
 
@@ -855,6 +806,7 @@ impl<'r> Router<'r> {
 
         self.placer = None;
         self.dragger = None;
+        self.drag_waits = None;
 
         self.iface.erase_view();
 
