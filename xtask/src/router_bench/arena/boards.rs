@@ -42,7 +42,7 @@ struct Found {
 }
 
 pub(super) fn home(part: &str) -> Result<PathBuf, String> {
-    Ok(PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?).join("arena").join(part))
+    Ok(PathBuf::from(env::var_os("KELVIN_ARENA").ok_or("KELVIN_ARENA is not set: name a folder for the arena's boards, prepared inputs and runs")?).join(part))
 }
 
 fn downloaded(set: &str) -> Result<Vec<Entry>, String> {

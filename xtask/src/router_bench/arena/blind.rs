@@ -94,7 +94,7 @@ pub(super) fn run(out: &str, runs: &[&str], cache: &Path) -> Result<bool, String
         return Err(format!("{} exists already", out.display()));
     }
     let all: Vec<(&str, Vec<Value>)> = runs.iter().map(|run| Ok((*run, super::records(run)?))).collect::<Result<_, String>>()?;
-    let mut names: Vec<String> = all[0].1.iter().map(table::name).filter(|name| all.iter().all(|(_, records)| records.iter().any(|record| table::name(record) == *name && record["completion"].as_f64().is_some_and(|done| done >= WORTH_A_LOOK)))).collect();
+    let mut names: Vec<String> = all[0].1.iter().map(table::name).filter(|name| all.iter().all(|(_, records)| records.iter().any(|record| table::name(record) == *name && record["completion"].as_f64().is_some_and(|done| done >= WORTH_A_LOOK) && record["shapes_lost"].as_object().is_none_or(|lost| lost.is_empty())))).collect();
     names.sort_by_key(|name| sha256_hex(format!("{seed} {name}").as_bytes()));
     let mut painter = Painter::new()?;
     let mut key = Vec::new();

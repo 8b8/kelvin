@@ -224,6 +224,7 @@ pub(super) struct Amounts {
     pub(super) total: Amount,
     pub(super) signals: Amount,
     pub(super) nets: BTreeMap<String, Amount>,
+    pub(super) lengths: BTreeMap<String, f64>,
     pub(super) layers: BTreeMap<String, f64>,
 }
 
@@ -253,6 +254,7 @@ pub(super) fn amounts(board: &str) -> Amounts {
         let net = net_of(block);
         let part = if head(block) == "via" { Amount { vias: 1, mm: 0.0 } } else { Amount { vias: 0, mm: length(block) } };
         found.total += part;
+        *found.lengths.entry(net.trim_matches('"').to_string()).or_default() += part.mm;
         if !poured.contains(net) {
             found.signals += part;
             *found.nets.entry(net.to_string()).or_default() += part;
