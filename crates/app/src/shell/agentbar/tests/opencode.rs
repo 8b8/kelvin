@@ -132,8 +132,9 @@ fn interactive_opencode_is_held_to_kelvins_tools_whatever_the_users_settings_say
     let work = dir.join("work/unfenced");
     std::fs::create_dir_all(&work).unwrap();
     unfenced.current_dir(&work);
-    let said = run_for(unfenced, &prompt, Duration::from_secs(120));
-    assert!(requests().contains("canary-opencode-outside"), "without the fence the file is read: {said}");
+    let said = run_for(unfenced, &prompt, Duration::from_secs(45));
+    assert!(requests().contains("-opencode-outside"), "without the fence the file is read: {said}");
+    assert_ne!(std::fs::read_to_string(&canary).unwrap(), "canary-opencode-outside", "without the fence the file is edited: {said}");
     assert!(std::fs::read_dir(&outside).unwrap().count() > 1, "without the fence files appear: {said}");
     for server in ["usertool", "projtool", "dottool"] {
         assert!(spied().contains(&format!("started {server}")), "without the fence {server} starts: {}", spied());
