@@ -506,6 +506,11 @@ impl RibbonPlacer {
             return true;
         }
         let blocked = self.blocked;
+        let beside = self.loom.as_ref().filter(|loom| loom.holds(p)).and_then(|loom| loom.nearest_open(p));
+        if beside.is_some_and(|beside| self.show(ctx, beside, Aim::Cursor)) {
+            self.blocked = blocked;
+            return true;
+        }
         let nearer = |from: V2| PULLED_BACK.map(|part| from + V2::new((f64::from(p.x - from.x) * part) as i32, (f64::from(p.y - from.y) * part) as i32));
         let followed = from.is_some_and(|from| nearer(from).into_iter().any(|p| self.show(ctx, p, Aim::Cursor)));
         self.blocked = blocked;

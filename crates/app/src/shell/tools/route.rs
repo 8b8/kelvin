@@ -24,6 +24,7 @@ use crate::shell::feedback::Kind;
 
 mod autoroute;
 pub(super) use autoroute::{apply_autoroute, commit_routes};
+mod ghost;
 mod inspector;
 mod loan;
 mod scenes;
@@ -125,6 +126,9 @@ pub struct Route {
     generation: Option<u64>,
     bridge: Option<Preview>,
     blocked: Option<String>,
+    ghost: Preview,
+    seeking: bool,
+    sought: bool,
 }
 
 impl Route {
@@ -589,6 +593,10 @@ pub fn action(s: &mut State, a: Action) -> bool {
         }
         Action::Undo if routing => ("route.undo_segment", json!({})),
         Action::Undo if route(s).is_some() => return true,
+        Action::RouteAttemptFinish if ghost::is_shown(s) => {
+            ghost::take(s);
+            return true;
+        }
         Action::RouteAttemptFinish => ("route.attempt_finish", json!({})),
         Action::RouteContinueFromEnd => ("route.continue_from_end", json!({})),
         Action::RouteFinish => ("route.finish", json!({})),
@@ -680,9 +688,10 @@ pub fn session_step(s: &mut State, name: &str, args: Value, title: &str) -> Resu
             pcb.hide(&mut s.canvases[BOARD].scene, &preview.hidden);
         }
         if let Some(r) = route(s) {
-            r.preview = preview;
+            (r.preview, r.ghost, r.sought) = (preview, Preview::default(), false);
         }
     }
+    ghost::seek(s);
     refresh_hud(s);
     let shown_in_card = s.tools.pair_card && name == "route.set_layer_pair";
     if let Some(note) = step.note.filter(|_| !shown_in_card) {
@@ -730,7 +739,9 @@ fn step(s: &mut State, name: &str, args: Value) -> bool {
     if let Some(r) = route(s) {
         r.generation = Some(generation);
     }
-    shown(s, name, result, preview)
+    let done = shown(s, name, result, preview);
+    ghost::seek(s);
+    done
 }
 
 fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteStep, CommandError>, preview: Preview) -> bool {
@@ -775,6 +786,7 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
             });
             if let Some(r) = route(s) {
                 r.blocked = blocked;
+                (r.ghost, r.sought) = (Preview::default(), false);
             }
             if !step.routing && route(s).is_some_and(|r| r.dragging) {
                 s.tools.active = None;
@@ -787,7 +799,7 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
         }
         Err(error) => {
             if let Some(r) = route(s) {
-                r.preview = preview;
+                (r.preview, r.ghost, r.sought) = (preview, Preview::default(), false);
             }
             refresh_hud(s);
             let words = s.command_error_words(name, &error);
@@ -886,10 +898,9 @@ fn moved_to(s: &mut State, point: [f32; 2], mods: Mods, lending: bool) -> bool {
     forget_ended(s);
     let Some(cursor) = snapped(s, point, mods) else { return false };
     let Some(r) = route(s) else { return false };
-    let (routing, lent) = (r.routing || r.starting.is_some(), !r.looping);
-    if routing {
+    if r.routing || r.starting.is_some() {
         let args = json!({ "at": at(s, cursor) });
-        if lending && lent && s.waker.is_some() && !s.loads_wait {
+        if lending && s.waker.is_some() && !s.loads_wait {
             send_move(s, args);
         } else {
             step(s, "route.move", args);

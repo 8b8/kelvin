@@ -1,5 +1,7 @@
 use super::*;
 
+const GHOST: f32 = 0.32;
+
 fn color(s: &State, item: &PreviewItem, alpha: f32) -> Color {
     if item.collision {
         return s.theme.c.warning;
@@ -18,6 +20,22 @@ fn circle(center: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
             [center[0] + radius * a.cos(), center[1] + radius * a.sin()]
         })
         .collect()
+}
+
+fn quiet(s: &State, item: &PreviewItem) -> Shape {
+    let scale = super::super::canvas(s).points_per_nm as f32;
+    let to_screen = |p: V2| screen(s, editor(s).mirror(s, p));
+    match &item.shape {
+        PreviewShape::Chain { points, width } => {
+            let points: Vec<[f32; 2]> = points.iter().map(|&p| to_screen(p)).collect();
+            Shape::new().stroke_with(points, false, (*width as f32 * scale).max(1.0), LineCap::Round, color(s, item, GHOST))
+        }
+        PreviewShape::Via { center, diameter, drill } => {
+            let ring = (*diameter - *drill) as f32 / 2.0 * scale;
+            Shape::new().stroke_with(circle(to_screen(*center), (*diameter as f32 * scale - ring) / 2.0), true, ring.max(1.0), LineCap::Round, color(s, item, GHOST))
+        }
+        PreviewShape::Solid { .. } => Shape::new(),
+    }
 }
 
 pub fn tour_rim(s: &State, centre: V2, radius: i64, key: &'static str) -> El {
@@ -47,6 +65,8 @@ pub fn overlay(s: &State, r: &Route) -> Vec<El> {
     if routing {
         out.extend(route_hud::halos(s, &r.hud));
     }
+    let drawn = r.ghost.items.iter().filter(|_| routing);
+    out.extend(drawn.enumerate().map(|(k, item)| canvas(quiet(s, item)).key(format!("ghost{k}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))));
     for (k, item) in r.bridge.iter().flat_map(|bridge| &bridge.items).chain(&r.preview.items).enumerate() {
         let shows_clearance = item.clearance > 0;
         match &item.shape {
