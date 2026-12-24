@@ -48,6 +48,9 @@ pub enum Kind {
     Field,
     Text,
     Wire,
+    Junction,
+    SheetPin,
+    Group,
 }
 
 impl Kind {
@@ -69,6 +72,9 @@ impl Kind {
             Kind::Field => "fields",
             Kind::Text => "texts",
             Kind::Wire => "wires",
+            Kind::Junction => "junctions",
+            Kind::SheetPin => "sheet_pins",
+            Kind::Group => "groups",
         }
     }
 
@@ -79,24 +85,27 @@ impl Kind {
     pub fn fields(self) -> (&'static [&'static str], &'static [&'static str]) {
         match self {
             Kind::Part => (&["ref", "value", "x", "y", "side"], &["footprint", "angle", "rot", "pads", "dnp", "id", "x1", "y1", "x2", "y2", "sheet_path", "models", "courtyard", "locked"]),
-            Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint"]),
-            Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint"]),
+            Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint", "angle", "rot"]),
+            Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint", "angle", "rot"]),
             Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill"]),
             Kind::Net => (&["net", "pads", "unrouted"], &["class", "tracks", "vias", "length"]),
-            Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length"]),
-            Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
+            Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length", "locked"]),
+            Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers", "locked"]),
             Kind::Hole => (
                 &["id", "type", "pad", "net", "x", "y", "drill", "shape"],
                 &["source", "ref", "plated", "side", "length", "slot", "from", "to", "layers", "copper_at", "part_id", "footprint", "filled", "capped", "backdrill", "post_machining"],
             ),
-            Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2"]),
-            Kind::Shape => (&["ref", "id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "cx", "cy", "d", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends"]),
+            Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2", "points", "locked"]),
+            Kind::Shape => (&["ref", "id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "cx", "cy", "d", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends", "locked"]),
             Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref", "number"]),
-            Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id"]),
-            Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id"]),
-            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown", "x", "y"], &["id", "layer", "size", "angle"]),
-            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown", "size", "angle"]),
+            Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id", "size", "angle"]),
+            Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id", "x", "y", "w", "h"]),
+            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown", "x", "y"], &["id", "layer", "size", "angle", "thickness", "bold", "italic"]),
+            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown", "size", "angle", "thickness", "bold", "italic", "locked", "on", "sheet"]),
             Kind::Wire => (&["id", "sheet", "x1", "y1", "x2", "y2"], &["net", "length"]),
+            Kind::Junction => (&["id", "sheet", "x", "y"], &[]),
+            Kind::SheetPin => (&["id", "sheet", "text", "shape", "x", "y"], &[]),
+            Kind::Group => (&["id", "name", "members", "on"], &["locked", "sheet"]),
         }
     }
 
@@ -112,6 +121,9 @@ impl Kind {
             Kind::Sheet => &[],
             Kind::Field => &["ref", "text", "field"],
             Kind::Text => &["text", "layer"],
+            Kind::Junction => &["near", "box"],
+            Kind::SheetPin => &["text", "near", "box"],
+            Kind::Group => &["name"],
         }
     }
 }
@@ -372,7 +384,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
         .fields
         .iter()
         .flat_map(|field| match field.as_str() {
-            "*" => defaults.iter().chain(extras).copied().filter(|name| !matches!(*name, "angle" | "courtyard")).collect(),
+            "*" => defaults.iter().chain(extras).copied().filter(|name| *name != "courtyard" && (*name != "angle" || !extras.contains(&"rot"))).collect(),
             "at" => vec!["x", "y"],
             field => vec![field],
         })
@@ -502,6 +514,9 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
         Kind::Sheet => super::find_sch::sheets(engine, names, query)?,
         Kind::Field | Kind::Text => super::find_sch::field_rows(engine, names, query)?,
         Kind::Wire => super::find_sch::wires(engine, names, query)?,
+        Kind::Junction => super::find_sch::junctions(engine, names, query)?,
+        Kind::SheetPin => super::find_sch::sheet_pins(engine, names, query)?,
+        Kind::Group => super::find_sch::groups(engine, names, query)?,
         Kind::Net if engine.design().board.is_none() => super::find_sch::nets(engine, names, query)?,
         kind => {
             let board = engine.design().board.as_ref().map(|(_, board)| &**board).ok_or_else(AxError::no_board)?;
@@ -815,6 +830,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         ("xm", mid(|p| p.x)),
                         ("ym", mid(|p| p.y)),
                         ("length", Cell::Number(mm(track_length(segment).round() as i64))),
+                        ("locked", Cell::Flag(segment.locked)),
                     ];
                     Some(Candidate { distance, uuid: segment.uuid, part: None, net: Some(segment.net), row })
                 }
@@ -833,6 +849,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         ("size", Cell::Number(mm(size.into()))),
                         ("drill", Cell::Number(mm(via.padstack.drill.size.x.into()))),
                         ("layers", Cell::Text(copper_layers(board, layers).join(" "))),
+                        ("locked", Cell::Flag(via.locked)),
                     ];
                     Some(Candidate { distance, uuid: via.uuid, part: None, net: Some(via.net), row })
                 }
@@ -892,6 +909,8 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("y1", Cell::Number(mm(bbox.top().into()))),
                 ("x2", Cell::Number(mm(bbox.right().into()))),
                 ("y2", Cell::Number(mm(bbox.bottom().into()))),
+                ("points", Cell::Numbers(zone.outline.first().map_or_else(Vec::new, |chain| chain.points.iter().flat_map(|point| [mm(point.x.into()), mm(point.y.into())]).collect()))),
+                ("locked", Cell::Flag(zone.locked)),
             ];
             Some(Candidate { distance, uuid: zone.uuid, part: None, net: Some(zone.net), row })
         })

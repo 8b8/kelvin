@@ -58,6 +58,7 @@ pub(super) fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("points", Cell::Numbers(points)),
                 ("closed", Cell::Flag(shape_closed(shape))),
                 ("filled", Cell::Flag(shape.base.is_any_fill())),
+                ("locked", Cell::Flag(shape.locked)),
                 ("name", Cell::Text(drawing_name(board, drawing))),
                 ("ends", ends.map_or(Cell::Empty, |ends| Cell::Numbers(flat(&ends)))),
                 ("loose", if loose.is_empty() { Cell::Empty } else { Cell::Numbers(flat(&loose)) }),

@@ -441,7 +441,7 @@ declare namespace kelvin {
    * Pin searches skip power symbols unless ref starts with #. Use {kind:"pin", ref:"#*"} to see power pins with their nets.
    * Example: return kelvin.find({kind: "part", ref: "R*"})
    */
-  function find(query?: string | { document?: string; id?: string | string[]; kind?: "part" | "symbol" | "power" | "pad" | "hole" | "net" | "track" | "via" | "zone" | "shape" | "graphic" | "pin" | "label" | "sheet" | "field" | "text" | "wire"; ref?: string | string[]; value?: string | string[]; net?: string | string[]; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[] | string | boolean; from?: number; limit?: number }, second?: string | Record<string, any>): Row[] & { matches: number; next_from?: number; showing?: string; parts?: Row[]; symbols?: Row[]; powers?: Row[]; pads?: Row[]; holes?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; wires?: Row[]; texts?: Row[]; fields?: Row[] };
+  function find(query?: string | { document?: string; id?: string | string[]; kind?: "part" | "symbol" | "power" | "pad" | "hole" | "net" | "track" | "via" | "zone" | "shape" | "graphic" | "pin" | "label" | "sheet" | "sheet_pin" | "field" | "text" | "wire" | "junction" | "group" | "keepout"; ref?: string | string[]; value?: string | string[]; net?: string | string[]; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[] | string | boolean; from?: number; limit?: number }, second?: string | Record<string, any>): Row[] & { matches: number; next_from?: number; showing?: string; parts?: Row[]; symbols?: Row[]; powers?: Row[]; pads?: Row[]; holes?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; wires?: Row[]; texts?: Row[]; fields?: Row[] };
 
   /**
    * Everything within radius mm (default 5) of a place, grouped by kind, nearest first.
@@ -683,8 +683,11 @@ declare namespace kelvin {
   function apply<K extends string>(calls: KelvinDynamicCall<K> | KelvinDynamicCall<K>[], options?: { preview?: boolean }): Applied;
 
   /**
-   * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
-   * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
+   * Changes anything that find returns, many items in one step with one undo, by the field names find returned; null removes. Name each by its row, id, ref ("R1", "R*", ["R1","R2"]), pad ("U1.3", or "Library:Name pad 3"), or a map from id to change. Rows are also assignable: row.x = 12.
+   * Kinds: part, symbol, power, pad, pin (net), track, via, zone, shape, text, label, sheet, sheet_pin, field, wire, junction, hole, group, net (name); in a library part (find({kind, document: "Library:Name"})): pad, pin, shape, text, field, zone. A computed field (length, area) says what to set instead.
+   * Nothing is applied unless every patch is valid: one KelvinError names every problem and the field that would be right.
+   * Example: return kelvin.patch(kelvin.find({kind: "text", text: "REV*"}), {layer: "B.Silkscreen"})
+   * Example: return kelvin.patch("Device:R pad 1", {w: 1.6})
    * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu), locked and label, its printed reference: false hides it, {pos: [x, y], size, angle, layer, shown} moves or resizes it, field: "Value" names another field; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle, with its tracks routed again; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
    * A pad named as U1.3 takes size, a number or [width, height] in mm, and drill, a diameter or [width, height] of a slot: kelvin.patch("H1.1,H2.1", {size: 5, drill: 3.2}).
    * pins rewires a part on the schematic, the board follows and the changed nets are routed; without a schematic it rewires the pads. A net name connects the pin, null leaves it unconnected.
@@ -696,6 +699,13 @@ declare namespace kelvin {
    */
   function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
   function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
+  function patch(target: object | object[] | string, change: Record<string, unknown> | null, options?: { document?: string }): { patched: number; names: string[] };
+
+  /**
+   * Adds things that stand alone, one object or a list, checked together as one undo step, in mm: text {text, x, y, layer? (schematic without), size}, label {text, x, y, scope?: "local"|"global"|"hierarchical"}, shape {shape: "line"|"rect"|"circle"|"arc"|"poly", layer, x1, y1, x2, y2 or cx, cy, d or points}, zone and keepout {layer, points or x1..y2, net?, name?}, via {x, y, net?, size?, drill?}, hole {x, y, drill}, sheet {name, file, x, y, w, h}, wire {points or x1..y2}, junction {x, y}. On a schematic with several sheets give sheet: "/name". With document: "Library:Name": pad, text, shape (footprint) or pin (symbol).
+   * Example: return kelvin.add({kind: "text", text: "3V3", x: 10, y: 12, layer: "F.Silkscreen", size: 1})
+   */
+  function add(items: Record<string, unknown> | Record<string, unknown>[]): { added: number; ids: string[] };
 
   /**
    * Every part of the design as a plain array, sheet and board together, in reference order. Give a reference pattern or an object of row values to narrow it.
