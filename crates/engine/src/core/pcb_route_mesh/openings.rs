@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 
 use crate::geom::shape::ErrorLoc;
 use crate::geom::shape_line_chain::ShapeLineChain;
-use crate::geom::shape_line_chain_base::LineChainBase;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;

@@ -134,7 +134,6 @@ impl<'a> Judge<'a> {
     fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation]) -> Verdict {
         let mut verdict = Verdict::default();
         for violation in found {
-            eprintln!("MESH  fault {:?} {} at {:?} nets {:?}", violation.code, violation.message, violation.position, violation.items.iter().filter_map(|id| owner.get(id)).map(|&(net, _)| &self.base.nets[mesh.nets[net].code as usize]).collect::<Vec<_>>());
             let index = layer_of(violation).and_then(|layer| mesh.lattice.layer_index(layer));
             let every = mesh.lattice.layers.len();
             let layers = index.map_or(0..every + 1, |index| index..index + 1);

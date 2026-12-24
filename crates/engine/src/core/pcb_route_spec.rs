@@ -537,7 +537,7 @@ impl Spec {
             Beside::Pad { footprint, pad } => Some((footprint, self.rules.board.footprints[footprint as usize].pads[pad as usize].padstack.copper_layer(layer).clearance)),
             _ => None,
         };
-        let key = (self.key(net, layer, at, DUMMY_WIDTH / 2), other, owner, beside == Beside::Via);
+        let key = (self.key(net, layer, at, DUMMY_WIDTH / 2, |_| true), other, owner, beside == Beside::Via);
         if let Some(&clearance) = self.between.get(&key) {
             return clearance;
         }
