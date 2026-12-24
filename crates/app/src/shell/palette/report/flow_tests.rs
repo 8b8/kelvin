@@ -296,7 +296,11 @@ fn a_real_failure_with_project_data_reaches_the_prompt_the_address_the_clipboard
         s.ui.feedback.command = Some("common.Control.save");
         s.say(Kind::SaveFailed, "Save failed", "/Users/hridyaagrawal/secretproj/amp.kicad_pcb: Permission denied; U3 uses SecretLib:LM7805");
         super::open(s);
+        let identity = owner();
+        let facts = super::gather(s, &identity);
         with(s, |report| {
+            report.facts = facts;
+            report.identity = identity;
             report.gh = Some(program);
             report.browser = recording;
             report.line = TextEdit::new("It froze");
