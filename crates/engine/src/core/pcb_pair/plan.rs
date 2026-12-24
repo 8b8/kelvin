@@ -20,7 +20,7 @@ use super::super::pcb_route_spec::{NOWHERE, Sizes, Spec};
 use super::chips::Exits;
 use super::ends::Points;
 use super::gate::Link;
-use super::lengths::missing;
+use super::lengths::needs;
 use super::grid::Grid;
 use super::style::Style;
 use super::trace::Duo;
@@ -129,19 +129,21 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSe
     let drawn = |link: usize, duo: &Duo| copper(duo, &shapes[style_of[link]], &layers, links[link].nets);
     let drawn_all = |weaver: &Weaver| -> Vec<Vec<BoardTrack>> { (0..links.len()).map(|link| weaver.duo(link).map_or_else(Vec::new, |duo| drawn(link, duo))).collect() };
     for _ in 0..PASSES {
-        let missing = missing(&board, &drawn_all(&weaver), inputs, &spec, &links);
-        let mut wrong: Vec<usize> = (0..links.len()).filter(|&link| missing[link] != 0.0).collect();
-        wrong.sort_by(|&a, &b| missing[b].total_cmp(&missing[a]).then(a.cmp(&b)));
+        let needs = needs(&board, &drawn_all(&weaver), inputs, &spec, &links);
+        let mut wrong: Vec<usize> = (0..links.len()).filter(|&link| needs[link].missing != 0.0).collect();
+        wrong.sort_by(|&a, &b| needs[b].missing.total_cmp(&needs[a].missing).then(a.cmp(&b)));
+        needs.iter().enumerate().filter_map(|(link, need)| Some((link, need.skew?))).for_each(|(link, skew)| weaver.count(link, skew));
         weaver.free();
         for link in wrong {
-            if missing[link] > 0.0 { weaver.stretch(link, missing[link]) } else { weaver.shorten(link) }
+            if needs[link].missing > 0.0 { weaver.stretch(link, needs[link].missing) } else { weaver.shorten(link) }
         }
     }
     weaver.even();
-    let wrong = missing(&board, &drawn_all(&weaver), inputs, &spec, &links);
+    let needs = needs(&board, &drawn_all(&weaver), inputs, &spec, &links);
+    let broken: BTreeSet<[i32; 2]> = links.iter().zip(&needs).filter(|(_, need)| need.broken).map(|(link, _)| link.nets).collect();
     let laid = |link: usize| {
         let duo = weaver.duo(link).ok_or("no way was found")?;
-        if wrong[link] != 0.0 {
+        if broken.contains(&links[link].nets) {
             return Err("no way was found that meets the length rule of its nets");
         }
         let copper = drawn(link, duo);

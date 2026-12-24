@@ -58,6 +58,8 @@ pub(super) struct Weaver<'a> {
     past: Vec<Vec<Vec<u16>>>,
     laid: Vec<Option<Laid>>,
     fixed: Vec<bool>,
+    /// How much longer the rules count the first net of each link than its copper is.
+    counted: Vec<f64>,
     gates: Vec<Gates>,
     index: Cells,
     scratch: Vec<Scratch>,
@@ -73,7 +75,7 @@ impl<'a> Weaver<'a> {
     pub(super) fn new(worlds: &'a mut [World], links: &'a [Link], style_of: Vec<usize>) -> Weaver<'a> {
         let past = worlds.iter().map(|world| vec![vec![0; world.grid.cells()]; world.layers()]).collect();
         let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link)).collect();
-        Weaver { worlds, laid: links.iter().map(|_| None).collect(), fixed: vec![false; links.len()], gates, links, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
+        Weaver { worlds, laid: links.iter().map(|_| None).collect(), fixed: vec![false; links.len()], counted: vec![0.0; links.len()], gates, links, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
     }
 
     fn take(&mut self, link: usize) -> Option<Laid> {
@@ -364,7 +366,15 @@ impl<'a> Weaver<'a> {
 
     /// The length of the copper that leads from the pads of each net to the pair.
     pub(super) fn leads(&self, link: usize) -> [f64; 2] {
-        [0, 1].map(|side| self.links[link].ends.iter().map(|end| end.lead[side]).sum())
+        let [p, n]: [f64; 2] = [0, 1].map(|side| self.links[link].ends.iter().map(|end| end.lead[side]).sum());
+        [p + self.counted[link], n]
+    }
+
+    /// Takes the skew of a link as a rule measures it.
+    pub(super) fn count(&mut self, link: usize, skew: f64) {
+        let Some(Laid { duo, .. }) = &self.laid[link] else { return };
+        let [p, n] = self.leads(link);
+        self.counted[link] += skew - (duo.strands[0].length() + p - duo.strands[1].length() - n);
     }
 
     /// Makes both tracks of each pair equally long.

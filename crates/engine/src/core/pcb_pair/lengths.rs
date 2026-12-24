@@ -34,16 +34,27 @@ impl Asked {
     }
 }
 
-/// How much longer each link must become for the length rules of its nets on a board with the planned copper, or shorter where it is less than nothing.
-pub(super) fn missing(bare: &Board, drawn: &[Vec<BoardTrack>], inputs: &RouterInputs, spec: &Spec, links: &[Link]) -> Vec<f64> {
+/// What the rules measure on one link.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Need {
+    /// How much longer the link must become, or shorter where it is less than nothing.
+    pub(super) missing: f64,
+    /// How much longer the first net is than the second, where a rule measures both.
+    pub(super) skew: Option<f64>,
+    /// Whether a rule is broken as it is.
+    pub(super) broken: bool,
+}
+
+/// What the length rules ask of each link on a board with the planned copper.
+pub(super) fn needs(bare: &Board, drawn: &[Vec<BoardTrack>], inputs: &RouterInputs, spec: &Spec, links: &[Link]) -> Vec<Need> {
     let mut board = bare.clone();
     board.tracks.extend(drawn.iter().flatten().cloned());
     let mut asked = Vec::new();
-    for (link, copper) in links.iter().enumerate().map(|(index, link)| (index, (link, &drawn[index]))) {
-        let own: HashSet<Kiid> = copper.1.iter().map(BoardTrack::uuid).collect();
-        for (net, window) in copper.0.nets.iter().flat_map(|&net| windows(spec, net).into_iter().map(move |window| (net, window))) {
+    for (index, (link, copper)) in links.iter().zip(drawn).enumerate() {
+        let own: HashSet<Kiid> = copper.iter().map(BoardTrack::uuid).collect();
+        for (net, window) in link.nets.iter().flat_map(|&net| windows(spec, net).into_iter().map(move |window| (net, window))) {
             let found = measured(&board, inputs, net, &window).filter(|found| !own.is_disjoint(&found.items));
-            asked.extend(found.map(|found| Asked { link, net, window, found }));
+            asked.extend(found.map(|found| Asked { link: index, net, window, found }));
         }
     }
     let mut longest: BTreeMap<&str, i64> = BTreeMap::new();
@@ -51,18 +62,23 @@ pub(super) fn missing(bare: &Board, drawn: &[Vec<BoardTrack>], inputs: &RouterIn
         let held = longest.entry(&asked.window.rule).or_default();
         *held = (*held).max(asked.found.length);
     }
-    let mut short: BTreeMap<(usize, &str), f64> = BTreeMap::new();
+    let mut by_rule: BTreeMap<(usize, &str), Vec<(&Asked, f64)>> = BTreeMap::new();
     for asked in &asked {
-        let missing = asked.missing(spec, &longest).unwrap_or_default();
-        short.entry((asked.link, &asked.window.rule)).and_modify(|short| *short = short.min(missing)).or_insert(missing);
+        by_rule.entry((asked.link, &asked.window.rule)).or_default().push((asked, asked.missing(spec, &longest).unwrap_or_default()));
     }
-    let mut missing = vec![0.0; links.len()];
-    for ((link, _), short) in short {
-        if short < 0.0 || missing[link] >= 0.0 {
-            missing[link] = if short < 0.0 { short } else { missing[link].max(short) };
+    let mut needs = vec![Need::default(); links.len()];
+    for ((link, _), sides) in by_rule {
+        let need = &mut needs[link];
+        let least = sides.iter().map(|&(_, missing)| missing).fold(f64::MAX, f64::min);
+        if least < 0.0 || need.missing >= 0.0 {
+            need.missing = if least < 0.0 { least } else { need.missing.max(least) };
+        }
+        need.broken |= sides.iter().any(|&(_, missing)| missing != 0.0);
+        if let [(p, _), (n, _)] = sides[..] {
+            need.skew = Some((p.found.length - n.found.length) as f64);
         }
     }
-    missing
+    needs
 }
 
 fn windows(spec: &Spec, net: i32) -> Vec<Window> {
