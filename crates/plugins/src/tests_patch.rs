@@ -45,12 +45,6 @@ fn a_bad_patch_changes_nothing_and_names_every_problem() {
     }
     assert_eq!(engine.undo_depth(), depth);
     assert_eq!(run(&mut engine, VALUES), before);
-}
-
-#[test]
-fn a_call_that_fails_late_rolls_back_the_calls_before_it() {
-    let mut engine = demo("pic_programmer");
-    let before = run(&mut engine, VALUES);
     let reply = run(
         &mut engine,
         r#"let failed = "";
