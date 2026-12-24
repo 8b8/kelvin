@@ -811,6 +811,7 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
     if !(0.0..=10.0).contains(&margin) {
         return Err(bad("courtyard_mm is the margin around the body and pads, 0 to 10 mm".to_owned()));
     }
+    finish(&mut footprint, name, description, "", margin, &mut Vec::new());
     if let Some(value) = outline.pin1_mark_mm {
         let fail = |why: &str| bad(format!("pin1_mark_mm: {why}"));
         let [x, y] = <[f64; 2]>::deserialize(value).map_err(|e| fail(&e.to_string()))?;
@@ -823,6 +824,5 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
         let dot = pin_one_dot(&footprint, point(x, y)).ok_or_else(|| fail("the 0.3 mm dot needs 0.1 mm of clearance from every pad mask opening; move it outward"))?;
         footprint.drawings.push(Drawing::Shape(dot));
     }
-    finish(&mut footprint, name, description, "", margin, &mut Vec::new());
     Ok(footprint)
 }

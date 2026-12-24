@@ -106,8 +106,18 @@
       const lower = token.toLowerCase();
       found = pins.filter((pin) => (pin.name || "").toLowerCase() === lower);
       if (!found.length) found = pins.filter((pin) => segmentsOf(pin.name || "").some((segment) => segment.toLowerCase() === lower));
+      if (!found.length) {
+        const other = pins.filter((pin) => sameWord(lower, (pin.name || "").toLowerCase()));
+        if (other.length && isOnePin(other)) found = other;
+      }
     }
     return found;
+  };
+  const sameWords = [["vin", "vi", "in"], ["vout", "vo", "out"], ["vcc", "vdd"], ["gnd", "vss"], ["a", "anode"], ["k", "cathode"], ["en", "enable"], ["d+", "dp"], ["d-", "dn", "dm"]];
+  const sameWord = (one, two) => sameWords.some((words) => words.includes(one) && words.includes(two));
+  const isOnePin = (found) => {
+    const [first] = found;
+    return !!first.name && !/^(~|n\.?c\.?|dnc|dnu)$/i.test(first.name) && found.every((pin) => pin.name === first.name && pin.unit === first.unit && pin.kind !== "no_connect");
   };
   const pinLabel = (pin) => (pin.name ? `${pin.n} ${pin.name}` : String(pin.n));
   const pinsShown = (found, token) => {
@@ -530,7 +540,7 @@
           const kind = KIND_OF[ref.match(/^[A-Za-z]+/)[0].toUpperCase()];
           const lib = /^[^\s:]+:[^\s:]+$/.test(raw.pick);
           picked = lib ? { symbol: raw.pick } : k.lib.pick(kind ? `${raw.pick} ${kind}` : raw.pick);
-          if (picked.assumed && raw.footprint == null) assumed.push(`${ref} ${picked.footprint}`);
+          if (picked.assumed && raw.footprint == null) assumed.push(`${ref} ${picked.note?.startsWith("took ") ? `${picked.symbol} ` : ""}${picked.footprint}`);
         } catch (error) {
           problem({ part: ref, why: `pick ${shown(raw.pick)}: ${causeOf(error)}`, fix: `${Array.isArray(error?.candidates) && error.candidates.length ? `closest: ${error.candidates.slice(0, 5).join(", ")}; ` : ""}give symbol for ${ref} instead, such as {ref: "${ref}", symbol: "Device:R"}` });
           part.blocked = true;
@@ -618,7 +628,7 @@
           const part = partsByRef.get(parsed.ref);
           if (!part || !part.card) continue;
           const found = resolvePin(part, parsed.token);
-          if (found.length === 1) ignoreResolved.add(`${part.ref}.${found[0].n}#${found[0].unit}`);
+          if (found.length === 1 || found.length > 1 && isOnePin(found)) for (const pin of found) ignoreResolved.add(`${part.ref}.${pin.n}#${pin.unit}`);
           else if (found.length > 1) problem({ part: part.ref, why: `${parsed.ref}.${parsed.token} in ignore matches pins ${pinsShown(found, parsed.token)}`, fix: `write the pin number in ignore, such as "${part.ref}.${found[0].n}"` });
           else problem({ part: part.ref, why: `${part.ref} has no pin ${shown(parsed.token)} for ignore`, fix: pinFix(part, parsed.token) });
         }
@@ -626,6 +636,7 @@
     }
 
     const nets = [];
+    const together = [];
     const visited = new Map();
     const pads = new Map();
     if (spec.nets !== undefined && spec.nets !== null && !isObject(spec.nets)) {
@@ -665,10 +676,11 @@
           problem({ net: name, why: `${part.ref} has no pin ${shown(parsed.token)}`, fix: pinFix(part, group ? parsed.token.slice(0, -3) : parsed.token) });
           continue;
         }
-        if (found.length > 1 && !group) {
+        if (found.length > 1 && !group && !isOnePin(found)) {
           problem({ net: name, why: `${part.ref}.${parsed.token} matches pins ${pinsShown(found, parsed.token)} of ${part.symbol}`, fix: `write a pin number such as "${part.ref}.${(found.find((pin) => pin.n !== parsed.token) || found[0]).n}"` + (found.every(pin => pin.name === parsed.token) ? `, or "${entry}[*]" for all of them` : "") });
           continue;
         }
+        if (found.length > 1 && !group) together.push(`${part.ref}.${found[0].name} ${found.map((pin) => pin.n).join(",")}`);
         for (const pin of found) {
           const key = `${part.ref}.${pin.n}#${pin.unit}`;
           const logical = logicalNumbers(pin.n);
@@ -1475,6 +1487,7 @@
         next: ignored,
       };
       if (rewire.length) report.rewired = Object.fromEntries(rewire.map(({ net, pin, from, keep }) => [pin, keep ? `${from} is now ${net.name}` : `${from ?? "no net"} to ${net.name}`]));
+      if (together.length) report.joined_pins = together.join("; ");
       if (assumed.length) report.assumed_footprints = assumed;
       if (boardReport) report.board = boardReport;
       if (unresolved.length) report.next.push("Check the footprint assignments of the unresolved references before routing.");

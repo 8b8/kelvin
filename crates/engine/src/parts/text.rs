@@ -4,8 +4,8 @@ use super::PartError;
 use super::footprint::{body_box, pad_box};
 use super::named::footprint_errors;
 use crate::core::Design;
-use crate::pcb::footprint::LibId;
-use crate::pcb::layer::F_CRTYD;
+use crate::pcb::footprint::{Footprint, LibId};
+use crate::pcb::layer::{F_CRTYD, F_CU};
 use crate::pcb::footprint_courtyard::courtyard;
 use crate::pcb::{parse_footprint, write_footprint};
 use crate::sch::lib_symbol::LibItem;
@@ -18,6 +18,27 @@ pub struct LibraryText {
 
 fn mm(value: i32) -> f64 {
     (f64::from(value) / 1e4).round() / 100.0
+}
+
+const PADS_SHOWN: usize = 32;
+
+pub(super) fn land_line(footprint: &Footprint) -> String {
+    let pads = footprint.pads.iter().take(PADS_SHOWN).map(|pad| {
+        let size = pad.size(F_CU);
+        let drill = if pad.padstack.drill.size.x > 0 { format!(" drill {}", mm(pad.padstack.drill.size.x)) } else { String::new() };
+        format!("{} {},{} {}x{}{drill}", pad.number, mm(pad.pos.x), mm(pad.pos.y), mm(size.x), mm(size.y))
+    }).collect::<Vec<_>>().join("; ");
+    let more = footprint.pads.len().saturating_sub(PADS_SHOWN);
+    let mut line = format!("{} pads, mm: {pads}{}", footprint.pads.len(), if more > 0 { format!("; {more} more") } else { String::new() });
+    if let Some((low, high)) = body_box(footprint) {
+        line.push_str(&format!(". F.Fab body {},{} to {},{}", mm(low.x), mm(low.y), mm(high.x), mm(high.y)));
+    }
+    let yard = courtyard(footprint, F_CRTYD);
+    if yard.outline_count() > 0 {
+        let bbox = yard.bbox(0);
+        line.push_str(&format!(". courtyard {},{} to {},{}", mm(bbox.left()), mm(bbox.top()), mm(bbox.right()), mm(bbox.bottom())));
+    }
+    line
 }
 
 pub fn footprint_text(design: &Design, name: &str, text: &str) -> Result<LibraryText, PartError> {

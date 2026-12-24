@@ -194,6 +194,10 @@ fn review_row(violation: &Value) -> Value {
     row
 }
 
+fn is_property(row: &Value) -> bool {
+    ["name", "type", "value", "writable"].iter().all(|key| row.get(key).is_some())
+}
+
 fn slim_reviews(value: &mut Value) {
     match value {
         Value::Object(map) if is_review(map) => {
@@ -212,7 +216,19 @@ fn slim_reviews(value: &mut Value) {
             }
         }
         Value::Object(map) if map.contains_key("rule") && map.contains_key("severity") && map.get("items").is_some_and(Value::is_array) => *value = review_row(value),
-        Value::Object(map) => map.values_mut().for_each(slim_reviews),
+        Value::Object(map) => {
+            if let Some(Value::Object(verification)) = map.get_mut("verification") {
+                verification.retain(|_, value| *value != json!([]));
+                if map.contains_key("symbol_id") {
+                    map.remove("written");
+                }
+            }
+            map.values_mut().for_each(slim_reviews);
+        }
+        Value::Array(items) if !items.is_empty() && items.iter().all(is_property) => {
+            let named = |row: &Value| (row["name"].as_str().unwrap_or_default().to_owned(), row["value"].get("name").unwrap_or(&row["value"]).clone());
+            *value = Value::Object(items.iter().map(named).collect());
+        }
         Value::Array(items) => items.iter_mut().for_each(slim_reviews),
         _ => {}
     }

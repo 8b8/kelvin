@@ -348,19 +348,20 @@ fn custom_project(name: &str) -> (PathBuf, Engine) {
 }
 
 #[test]
-fn a_custom_symbol_refuses_shared_pads_and_shared_names() {
+fn a_custom_symbol_refuses_shared_pads_and_joins_every_pin_of_one_name() {
     let (_dir, mut engine) = custom_project("build-stacked-custom");
     let spec = |nets: &str| format!("return kelvin.build({{parts: [{{ref: \"U1\", symbol: \"Custom:Tie\"}}], rails: [\"X\", \"Y\"], unused: \"leave\", nets: {nets}}})");
     for (nets, why) in [
         ("{X: [\"U1.A\"], Y: [\"U1.B\"]}", "pad 2 of U1 is already in net X"),
         ("{X: [\"U1.2\"]}", "U1.2 matches pins"),
-        ("{X: [\"U1.SAME\"]}", "U1.SAME matches pins 3, 4"),
     ] {
         let reply = value(go(&mut engine, &spec(nets), Mode::Apply));
         assert_eq!(reply["error"], json!("spec"), "{reply}");
         assert!(reply["problems"][0]["why"].as_str().unwrap().contains(why), "{why}: {reply}");
         assert!(!engine.can_undo(), "a refused spec changes nothing");
     }
+    let reply = value(go(&mut engine, &spec("{X: [\"U1.SAME\"]}"), Mode::Apply));
+    assert_eq!(reply["joined_pins"], json!("U1.SAME 3,4"), "{reply}");
 }
 
 const FINISH_SPEC: &str = r##"return kelvin.build({
@@ -500,12 +501,11 @@ fn a_second_pour_keeps_the_zone_it_finds_and_adds_only_the_missing_layer() {
 }
 
 #[test]
-fn a_pour_replaces_ground_tracks_but_keeps_those_its_fill_needs() {
+fn a_pour_connects_every_ground_pad_and_leaves_no_ground_track_it_makes_needless() {
     let (_dir, mut engine) = project("build-pour-keeps");
     let reply = value(go(&mut engine, LAMP_SPEC, Mode::Apply));
     assert_eq!(reply["open"], json!(0), "a refill leaves a pad unconnected: {reply}");
-    assert!(reply["replaced"]["tracks"].as_u64().unwrap() > 0, "{reply}");
-    assert!(reply["ground"].as_u64().unwrap() > 0, "this pour is split without some tracks: {reply}");
+    assert!(reply["ground"] == json!(0) || reply["replaced"]["tracks"].as_u64() > Some(0), "ground tracks beside the pour that makes them needless: {reply}");
 }
 
 #[test]

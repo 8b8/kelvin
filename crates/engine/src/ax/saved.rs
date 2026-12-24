@@ -6,6 +6,7 @@ use serde::Deserialize;
 use crate::core::rule_state::RuleState;
 use crate::core::{DocId, Editor, Engine};
 use crate::library::manager::LibraryManager;
+use crate::parts::check::{footprint_messages, symbol_messages};
 
 use super::check::{CheckArgs, CheckCoverage, Checked, Report};
 
@@ -137,11 +138,43 @@ impl Engine {
         move |engine| RuleState::of(engine).changed_from(&before, &engine.design().library_manager).1
     }
 
-    pub(super) fn checked_library_additions(&self) -> Option<Vec<String>> {
+    pub(super) fn checked_library_files(&self) -> Option<Vec<String>> {
+        let libraries: Vec<DocId> = self.modified().iter().copied().filter(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))).collect();
+        if libraries.is_empty() {
+            return None;
+        }
+        let root = self.design().dir.canonicalize().ok()?;
+        let (edits, additions): (Vec<DocId>, Vec<DocId>) = libraries.into_iter().partition(|doc| self.is_checked_library_edit(*doc, &root));
+        let mut files: Vec<String> = edits.iter().map(|doc| self.design().name(*doc)).collect();
+        if !additions.is_empty() {
+            files.extend(self.checked_library_additions(additions, &root)?);
+        }
+        Some(files)
+    }
+
+    fn is_checked_library_edit(&self, doc: DocId, root: &std::path::Path) -> bool {
         let design = self.design();
-        let mut additions = self.modified().iter().copied().filter(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))).peekable();
-        additions.peek()?;
-        let root = design.dir.canonicalize().ok()?;
+        let inside = |file: &std::path::Path| file.canonicalize().is_ok_and(|file| file.starts_with(root));
+        let none_new = |before: Vec<String>, after: Vec<String>| after.iter().all(|message| before.contains(message));
+        match doc {
+            DocId::Footprint(_) => {
+                let entry = design.library_footprint(doc);
+                let (Some((file, saved)), Some(footprint)) = (&entry.on_disk, &entry.footprint) else { return false };
+                entry.target.in_library && entry.board_origin.is_none() && *file == entry.file() && inside(file) && none_new(footprint_messages(saved), footprint_messages(footprint))
+            }
+            DocId::SymbolLib(index) => {
+                let entry = &design.libraries[index];
+                let Ok(saved) = crate::core::design::read_library(&entry.file) else { return false };
+                let same_names = saved.symbols.len() == entry.lib.symbols.len() && entry.lib.symbols.iter().all(|symbol| saved.symbols.iter().any(|before| before.name == symbol.name));
+                entry.table_row.is_none() && entry.schematic_symbol.is_none() && inside(&entry.file) && same_names
+                    && entry.lib.symbols.iter().all(|symbol| saved.symbols.iter().find(|before| before.name == symbol.name).is_some_and(|before| none_new(symbol_messages(before), symbol_messages(symbol))))
+            }
+            _ => false,
+        }
+    }
+
+    fn checked_library_additions(&self, additions: Vec<DocId>, root: &std::path::Path) -> Option<Vec<String>> {
+        let design = self.design();
         let mut destinations = std::collections::BTreeSet::new();
         let mut footprints = std::collections::BTreeMap::new();
         let mut symbols = Vec::new();
@@ -158,7 +191,7 @@ impl Engine {
                     };
                     let path = entry.file();
                     if !entry.target.in_library || entry.on_disk.is_some() || entry.board_origin.is_some()
-                        || !resolved.starts_with(&root) || !destinations.insert(resolved.join(path.file_name()?))
+                        || !resolved.starts_with(root) || !destinations.insert(resolved.join(path.file_name()?))
                         || path.try_exists().ok()? || footprints.insert(entry.lib_id(), entry.footprint.as_ref()?).is_some() {
                         return None;
                     }
@@ -166,7 +199,7 @@ impl Engine {
                 DocId::SymbolLib(index) => {
                     let entry = &design.libraries[index];
                     let path = entry.file.canonicalize().ok()?;
-                    if entry.table_row.is_some() || entry.schematic_symbol.is_some() || !path.starts_with(&root) || !destinations.insert(path) {
+                    if entry.table_row.is_some() || entry.schematic_symbol.is_some() || !path.starts_with(root) || !destinations.insert(path) {
                         return None;
                     }
                     let saved = crate::core::design::read_library(&entry.file).ok()?;
@@ -214,7 +247,7 @@ impl Engine {
         if checked.revision != Some(self.revision()) {
             return Err("the design changed after it was checked".to_owned());
         }
-        if !checked.uncovered && self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) && self.checked_library_additions().is_none() {
+        if !checked.uncovered && self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) && self.checked_library_files().is_none() {
             return Err("the save would write a file that no check covers".to_owned());
         }
         self.check_disk(&self.files_to_write(Editor::Board)).map_err(|error| error.to_string())

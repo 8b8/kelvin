@@ -358,7 +358,7 @@
     const part = { symbol: library + ":" + name, footprint, pins: contacts.length };
     if (picture) part.picture = call("editor_sheet", [part.symbol, footprint]);
     if (body !== undefined) return { ...part, package: body.type };
-    return brief ? { ...part, pads: layout.length } : { ...part, pads: layout.length, outline: "pad bounds", courtyard_mm: 0.25 };
+    return brief ? { ...part, pads: layout.length } : { ...part, pads: layout.length, outline: body_mm === undefined ? "pad bounds" : "body", courtyard_mm: courtyard_mm ?? 0.25 };
   };
 
   const createSpec = (options) => {
@@ -560,7 +560,7 @@
   const shownColumns = {
     ...defaults, net: ["net", "pads", "unrouted"], track: ["net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], via: ["net", "x", "y", "size", "drill"],
     hole: ["type", "pad", "net", "x", "y", "drill", "shape"], zone: ["net", "layers", "priority"], shape: ["layer", "shape", "width", "x1", "y1", "x2", "y2", "loose", "gap"], text: ["text", "layer", "x", "y", "size"],
-    wire: ["sheet", "x1", "y1", "x2", "y2"], power: ["ref", "value", "sheet", "x", "y"], field: ["on", "ref", "field", "text", "sheet", "shown"],
+    wire: ["sheet", "x1", "y1", "x2", "y2"], power: ["ref", "value", "sheet", "x", "y"], field: ["on", "ref", "field", "text", "sheet", "shown", "x", "y"],
   };
 
   const identityFields = kind => {

@@ -105,7 +105,7 @@ struct Facts {
     board: bool,
     schematic: bool,
     unsaved: Vec<String>,
-    checked_library_additions: Vec<String>,
+    checked_library_files: Vec<String>,
 }
 
 fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
@@ -115,7 +115,7 @@ fn facts_of<S>(state: &mut S, inner: Inner<S>) -> Result<Facts, String> {
     let files = |key: &str| summary[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
     Ok(Facts {
         stamp: stamp_of(&summary), board: board || unknown, schematic: schematic || unknown,
-        unsaved: files("unsaved"), checked_library_additions: files("checked_library_additions"),
+        unsaved: files("unsaved"), checked_library_files: files("checked_library_files"),
     })
 }
 
@@ -368,9 +368,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
     let mut rule_diff = None;
     if save && let Some(Ok(facts)) = &facts {
         let mut unchecked = unchecked_files(&facts.unsaved);
-        if !facts.checked_library_additions.is_empty() {
-            unchecked.retain(|name| !facts.checked_library_additions.iter().any(|checked| checked == name));
-            verified.insert("library_additions".to_owned(), json!(facts.checked_library_additions));
+        if !facts.checked_library_files.is_empty() {
+            unchecked.retain(|name| !facts.checked_library_files.iter().any(|checked| checked == name));
+            verified.insert("library_files".to_owned(), json!(facts.checked_library_files));
         }
         if !unchecked.is_empty() {
             holds.insert(Held::NoCheck, unchecked.into_iter().map(str::to_owned).collect());

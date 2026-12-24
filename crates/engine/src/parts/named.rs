@@ -53,6 +53,7 @@ pub struct NamedReport {
     pub footprint_folder: String,
     pub library_created: bool,
     pub units: i32,
+    pub drawn: String,
     pub verification: Verification,
     pub notes: Vec<String>,
     pub written: Vec<PathBuf>,
@@ -286,6 +287,7 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
         footprint_folder: folder_place,
         library_created: !registered,
         units: symbol.unit_count,
+        drawn: super::text::land_line(&footprint),
         verification: verify(Some(&symbol), Some(&footprint)),
         notes: vec![if registered {
             format!("added to the library {library}, which the project already registers; nothing else in it changed")

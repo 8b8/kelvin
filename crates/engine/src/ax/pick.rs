@@ -215,6 +215,24 @@ fn by_name(manager: &LibraryManager, need: &Need) -> Option<(String, String)> {
     Some((symbol, found))
 }
 
+const STOCKED: [&str; 10] = ["AP2112K", "AMS1117", "MCP1700", "LM7805", "L7805", "LM358", "TP4056", "MCP73831", "2N7002", "MMBT3904"];
+
+fn by_description(manager: &LibraryManager, need: &Need) -> Option<(String, String)> {
+    let telling: Vec<&str> = need.lower.iter().map(String::as_str).filter(|word| !NOISE.contains(word) && !package_word(word)).collect();
+    if telling.len() < 2 {
+        return None;
+    }
+    let package = need.lower.iter().find(|word| package_word(word));
+    let stocked = |name: &str| STOCKED.iter().position(|part| name.starts_with(part));
+    let folded = |text: &str| text.to_lowercase().replace(['-', '_'], "");
+    let fits = |footprint: &str| package.is_none_or(|package| folded(footprint).split(':').next_back().is_some_and(|name| name == folded(package) || name.starts_with(&folded(package)) && !name[folded(package).len()..].starts_with(|c: char| c.is_ascii_digit())));
+    search_names(manager, LibraryKind::Symbol, &telling.join(" "))
+        .into_iter()
+        .filter(|(_, name, footprint)| (package.is_some() || stocked(name).is_some()) && !footprint.is_empty() && fits(footprint) && footprint_exists(manager, footprint))
+        .min_by_key(|(_, name, _)| (stocked(name).unwrap_or(STOCKED.len()), name.len()))
+        .map(|(symbol, _, footprint)| (symbol, footprint))
+}
+
 pub fn pick(manager: &LibraryManager, text: &str) -> Result<Pick, AxError> {
     let words: Vec<String> = text.split_whitespace().map(|word| word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '.').to_owned()).filter(|word| !word.is_empty()).collect();
     let need = Need { lower: words.iter().map(|word| word.to_lowercase()).collect(), words };
@@ -226,6 +244,12 @@ pub fn pick(manager: &LibraryManager, text: &str) -> Result<Pick, AxError> {
             Some(found) => found,
             None => match by_name(manager, &need) {
                 Some((symbol, footprint)) => Made { symbol, footprint, used: &[], assumed: false },
+                None if let Some((symbol, footprint)) = by_description(manager, &need) => {
+                    let model = manager.footprint(&footprint).is_ok_and(|found| !found.models.is_empty());
+                    let note = format!("took {symbol}, one of the parts this description fits");
+                    let alternatives = alternatives(manager, &symbol, &footprint);
+                    return Ok(Pick { symbol, footprint, value: String::new(), model, note, assumed: true, alternatives });
+                }
                 None => {
                     let telling: Vec<&str> = need.lower.iter().map(String::as_str).filter(|word| !NOISE.contains(word)).collect();
                     let near = (1..=telling.len()).rev().map(|count| search_names(manager, LibraryKind::Symbol, &telling[..count].join(" "))).find(|hits| !hits.is_empty()).unwrap_or_default();

@@ -27,7 +27,7 @@ pub struct Summary {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unsaved: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub checked_library_additions: Vec<String>,
+    pub checked_library_files: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardFacts>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -241,7 +241,7 @@ pub fn summary(engine: &Engine, names: &Names) -> Summary {
         project: engine.project.as_ref().map_or_else(|| design.dir.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()), |project| project.name.clone()),
         revision,
         unsaved: unsaved(engine),
-        checked_library_additions: engine.checked_library_additions().unwrap_or_default(),
+        checked_library_files: engine.checked_library_files().unwrap_or_default(),
         board,
         schematic,
         load_errors: engine.load_errors(),

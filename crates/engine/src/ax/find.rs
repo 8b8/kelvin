@@ -94,7 +94,7 @@ impl Kind {
             Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref", "number"]),
             Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id"]),
             Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id"]),
-            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown"], &["x", "y", "id", "layer"]),
+            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown", "x", "y"], &["id", "layer", "size", "angle"]),
             Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown", "size", "angle"]),
             Kind::Wire => (&["id", "sheet", "x1", "y1", "x2", "y2"], &["net", "length"]),
         }
