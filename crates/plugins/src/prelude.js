@@ -12,8 +12,18 @@
   const builder = lazy(globalThis.__loadBuild);
   const loadFromBoard = globalThis.__loadFromBoard;
   const fromBoard = lazy(() => loadFromBoard()({ bad, logicalNumbers: builder().logicalNumbers }));
+  let building = false;
   const build = (spec) => {
-    if (spec && typeof spec === "object" && spec.from !== undefined) return fromBoard()(spec, (circuit, drawn) => builder().build(circuit, pour, copperState, layouts, hideReferences, new Map(drawn)));
+    const outer = building;
+    building = true;
+    try {
+      return drawn(spec);
+    } finally {
+      building = outer;
+    }
+  };
+  const drawn = (spec) => {
+    if (spec && typeof spec === "object" && spec.from !== undefined) return fromBoard()(spec, (circuit, traced) => builder().build(circuit, pour, copperState, layouts, hideReferences, new Map(traced)));
     const result = builder().build(spec, pour, copperState, layouts, hideReferences);
     if (result.error === "spec" || result.finish?.blocked?.length) {
       const problem = result.problems?.[0];
@@ -628,7 +638,7 @@
     if ((kind === "part" || kind === "symbol" || kind === "power") && value.ref !== undefined) hide(value, { reference: value.ref });
     if (kind === "net" && value.net !== undefined) hide(value, { name: value.net });
     hide(value, { __kind: kind });
-    settable(kind, value);
+    if (!building) settable(kind, value);
     return Object.setPrototypeOf(value, forgiving(kind, spelled));
   };
 

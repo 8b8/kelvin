@@ -45,7 +45,7 @@ fn power_lib<'a>(screen: &'a Screen, symbol: &Symbol) -> Option<&'a LibSymbol> {
     screen.lib_symbols.get(&symbol.sch_symbol_library_name()).filter(|lib| lib.power != PowerKind::Normal)
 }
 
-pub(super) fn connectivity(commit: &Commit, _doc: DocId) -> Vec<PinNet> {
+pub(super) fn connectivity(commit: &Commit) -> Vec<PinNet> {
     let design = commit.design();
     let resolver = Resolver::new(design.schematic(), Vec::new(), design.text_vars.clone());
     let graph = recalculate(design, &resolver);
@@ -86,7 +86,7 @@ pub(super) fn difference(before: &[PinNet], after: &[PinNet]) -> Option<String> 
         if *members != set {
             return Some(format!("{name} holds {} pins and {now} would hold {}", set.len(), members.len()));
         }
-        (!auto_named(&name) && *now != name).then(|| format!("the net {name} would be named {now}"))
+        (*now != name).then(|| format!("the net {name} would be named {now}"))
     })
 }
 
@@ -209,6 +209,14 @@ impl Elements {
         self.parent[a.max(b)] = a.min(b);
     }
 
+    fn touch(&mut self, element: usize, at: V2) {
+        let through: Vec<usize> = self.wires.iter().filter(|(_, a, b)| is_point_on_segment(*a, *b, at)).map(|(wire, _, _)| *wire).collect();
+        for wire in through {
+            self.join(element, wire);
+        }
+        self.put(element, at);
+    }
+
     fn put(&mut self, element: usize, at: V2) {
         let others = self.at.entry((at.x, at.y)).or_default().clone();
         for other in others {
@@ -218,12 +226,62 @@ impl Elements {
     }
 }
 
+pub(super) fn clusters(commit: &Commit, doc: DocId, refs: Option<&BTreeSet<String>>) -> Vec<BTreeSet<String>> {
+    let design = commit.design();
+    let screen = design.screen(doc);
+    let mut elements = Elements { parent: Vec::new(), at: HashMap::new(), wires: Vec::new() };
+    for item in &screen.items {
+        if let SchItem::Line(line) = item
+            && line.layer == LineLayer::Wire
+        {
+            let element = elements.add();
+            elements.put(element, line.start);
+            elements.put(element, line.end);
+            elements.wires.push((element, line.start, line.end));
+        }
+    }
+    for item in &screen.items {
+        if let SchItem::Junction(junction) = item {
+            let element = elements.add();
+            elements.touch(element, junction.position);
+        }
+    }
+    let mut held: Vec<(String, usize)> = Vec::new();
+    for item in &screen.items {
+        let SchItem::Symbol(symbol) = item else { continue };
+        let reference = shown_reference(design, doc, symbol);
+        if power_lib(screen, symbol).is_some() || reference.starts_with('#') || refs.is_some_and(|refs| !refs.contains(&reference)) {
+            continue;
+        }
+        let own = elements.add();
+        if let Some(&(_, other)) = held.iter().find(|(known, _)| *known == reference) {
+            elements.join(own, other);
+        }
+        for pin in wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())) {
+            elements.touch(own, pin.position);
+        }
+        held.push((reference, own));
+    }
+    held.sort_by_key(|(reference, _)| natural(reference));
+    let mut groups: Vec<(usize, BTreeSet<String>)> = Vec::new();
+    for (reference, element) in held {
+        let root = elements.root(element);
+        match groups.iter_mut().find(|(known, _)| *known == root) {
+            Some((_, group)) => {
+                group.insert(reference);
+            }
+            None => groups.push((root, BTreeSet::from([reference]))),
+        }
+    }
+    groups.into_iter().map(|(_, group)| group).collect()
+}
+
 impl Sheetwork {
     pub(super) fn read(commit: &Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added: &BTreeSet<Kiid>) -> Result<Sheetwork, CommandError> {
         let design = commit.design();
         let screen = design.screen(doc);
         let DocId::Screen(screen_index) = doc else { return Err(CommandError::argument("document", "give a schematic document".to_owned())) };
-        let pins = connectivity(commit, doc);
+        let pins = connectivity(commit);
         let Some(sheet) = design.schematic().hierarchy.iter().position(|path| path.screen == screen_index) else {
             return Err(CommandError::Refused("the sheet is not part of the design".to_owned()));
         };
@@ -295,13 +353,6 @@ impl Sheetwork {
             }
         }
         let mut pin_points: Vec<(usize, Spot, V2, Option<String>)> = Vec::new();
-        let touching = |elements: &mut Elements, element: usize, at: V2| {
-            let through: Vec<usize> = elements.wires.iter().filter(|(_, a, b)| is_point_on_segment(*a, *b, at)).map(|(wire, _, _)| *wire).collect();
-            for wire in through {
-                elements.join(element, wire);
-            }
-            elements.put(element, at);
-        };
         for (index, item) in screen.items.iter().enumerate() {
             let points: Vec<V2> = match item {
                 SchItem::Junction(junction) => vec![junction.position],
@@ -312,7 +363,7 @@ impl Sheetwork {
             };
             for at in points {
                 let element = elements.add();
-                touching(&mut elements, element, at);
+                elements.touch(element, at);
                 items.push((element, index, at));
             }
         }
@@ -446,6 +497,13 @@ impl Sheetwork {
         let elsewhere: BTreeSet<&str> = pins.iter().filter(|pin| pin.sheet != sheet).map(|pin| pin.net.as_str()).collect();
         let driven: BTreeSet<&str> = pins.iter().filter(|pin| pin.output).map(|pin| pin.net.as_str()).collect();
 
+        let mut powered: BTreeSet<&str> = driven.clone();
+        for one in movable.iter().filter(|one| matches!(natural(&one.reference).0.as_str(), "L" | "F" | "FB" | "FL")) {
+            let held: Vec<&str> = one.pins.iter().filter_map(|pin| pin.net.as_deref()).collect();
+            if held.iter().any(|net| driven.contains(net)) {
+                powered.extend(pins.iter().filter(|pin| held.contains(&pin.net.as_str())).map(|pin| pin.net.as_str()));
+            }
+        }
         let turner = Turner { design, doc };
         let mut nets = Vec::new();
         let mut net_data = Vec::new();
@@ -509,7 +567,7 @@ impl Sheetwork {
             let tagged = power.is_some() || kind != NetKind::Signal || moving > WIRED_PINS;
             let named = external || !auto || carried.iter().any(|name| name.kind != LabelKind::Directive);
             let negative = net.rsplit('/').next().is_some_and(|name| name.starts_with('-'));
-            nets.push(Net { kind, tagged, named, negative, marks });
+            nets.push(Net { kind, tagged, named, negative, driven: powered.contains(net.as_str()), marks });
             index_of.insert(net, nets.len() - 1);
             net_data.push(NetData { name: primary, power, angles, extra });
         }
@@ -668,6 +726,10 @@ impl Sheetwork {
 
     pub(super) fn extra_names(&self) -> Vec<(usize, Name)> {
         self.net_data.iter().enumerate().flat_map(|(net, held)| held.extra.iter().map(move |name| (net, name.clone()))).collect()
+    }
+
+    pub(super) fn moved(&self) -> impl Iterator<Item = Kiid> + '_ {
+        self.data.iter().filter_map(|held| held.symbol)
     }
 
     pub(super) fn move_texts(&self, commit: &mut Commit, doc: DocId, from: i32) -> Result<(), CommandError> {
