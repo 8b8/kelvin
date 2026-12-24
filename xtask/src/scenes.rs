@@ -4,11 +4,12 @@ use std::path::Path;
 use kelvin_engine::geom::md5_hash::Md5Hash;
 
 mod env;
+mod gate;
 mod run;
 mod seed_config;
 mod seed_git;
 
-pub use run::run;
+pub use gate::run;
 pub(crate) use run::{SceneFixtures, list_scenes};
 
 const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
