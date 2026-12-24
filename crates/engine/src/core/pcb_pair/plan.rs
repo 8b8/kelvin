@@ -65,7 +65,7 @@ fn copper(duo: &Duo, style: &Style, layers: &[PcbLayerId], nets: [i32; 2]) -> Ve
     found
 }
 
-fn sizes_of(spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], net: i32, places: [V2; 2]) -> Style {
+pub(super) fn sizes_of(spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], net: i32, places: [V2; 2]) -> Style {
     let mut widest = |layer: PcbLayerId, size: fn(&Sizes) -> i32| [places[0], places[1], NOWHERE].into_iter().map(|at| size(&spec.sizes(net, layer, at))).max().unwrap_or_default();
     let clearance = layers.iter().map(|&layer| widest(layer, |sizes| sizes.clearance)).max().unwrap_or_default();
     let widths: Vec<i32> = layers.iter().map(|&layer| widest(layer, |sizes| sizes.width)).collect();

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 use crate::pcb::board::Board;
+use crate::pcb::track::BoardTrack;
 
 use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
@@ -12,6 +13,7 @@ use super::super::design::{DocId, Item};
 use super::super::pcb_item::BoardItem;
 use super::super::pcb_route::RouterInputs;
 use super::plan::{Joined, plan};
+use super::returns::returns;
 
 pub(in crate::core) const ROUTE_PAIRS: CommandDef = CommandDef {
     name: "board.route_pairs",
@@ -22,7 +24,8 @@ pub(in crate::core) const ROUTE_PAIRS: CommandDef = CommandDef {
                   by their names as KiCad does. All pairs are planned together and give way to each other. Tracks of one pair that \
                   already join its pads stay. Without nets, every pair of the board is routed. preview is true when not given and \
                   writes nothing; preview false adds the copper as one undo step. The output gives for each connection its lengths, \
-                  the share that runs side by side, the skew and the vias, or that no way was found. Where two pads cannot be reached \
+                  the share that runs side by side, the skew and the vias, or that no way was found. Beside the vias of a pair, vias join the \
+                  ground planes, and ground_vias counts them. Where two pads cannot be reached \
                   as a pair, the pair stops short of them and left_for_single_tracks_at_mm names them: join them with single tracks. \
                   Example: {\"nets\":[\"/USB_D+\"]}, then {\"nets\":[\"/USB_D+\"],\"preview\":false}.",
     args: &[
@@ -51,12 +54,17 @@ fn route_pairs(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let job = commit.run_job_arc();
     let joined = plan(board, &inputs, nets.as_ref(), &job)?;
     let rows: Vec<Value> = joined.iter().map(|joined| row(board, joined)).collect();
+    let mut copper: Vec<BoardTrack> = joined.into_iter().filter_map(|joined| joined.laid.ok()).flat_map(|laid| laid.copper).collect();
+    let mut routed = board.clone();
+    routed.tracks.extend(copper.iter().cloned());
+    let grounds = returns(&routed, &inputs, nets.as_ref(), &job)?;
+    commit.output(json!({ "preview": preview, "pairs": rows, "ground_vias": grounds.len() }));
+    copper.extend(grounds);
     if !preview {
-        for item in joined.iter().filter_map(|joined| joined.laid.as_ref().ok()).flat_map(|laid| &laid.copper) {
-            commit.add(DocId::Board, Item::Board(BoardItem::Track(item.clone())))?;
+        for item in copper {
+            commit.add(DocId::Board, Item::Board(BoardItem::Track(item)))?;
         }
     }
-    commit.output(json!({ "preview": preview, "pairs": rows }));
     Ok(())
 }
 
