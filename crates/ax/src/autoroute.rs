@@ -14,7 +14,7 @@ use crate::cli::{Outcome, gate};
 const AFTER_ROUTE_OPENS: u32 = 20;
 
 const USAGE: &str = "usage: kelvin pcb autoroute BOARD [--net NAME]... [--layers F.Cu,B.Cu] [--pairs] [--shove]\n\
-                                              [--confirm-hv NET]...\n\
+                                              [--confirm-hv NET]... [--not-hv NET]...\n\
                                               [--no-vias] [--via-cost MM]\n\
                                               [--max-seconds N] [--retry] [--check fast|full] [--explain]\n\
                                               [-o FILE.kicad_pcb] [--dry-run] [--json] [--require-complete] [--force]\n\
@@ -23,7 +23,8 @@ Routes the open connections of a board (of the given nets with --net, repeated) 
 then saves the board in place (or to -o). --layers puts new tracks on those copper layers only; vias\n\
 still reach filled zones on the others. --dry-run routes but writes nothing. With --json the full\n\
 result is printed as JSON and nothing else; its written list names the files that were saved.\n\
---confirm-hv, repeated, confirms that a net the run asks about carries high voltage; it then keeps the wider spacing.\n\
+A net whose name sounds like high voltage stops the run until you decide: --confirm-hv NET keeps the wider\n\
+spacing, --not-hv NET routes it by the project's own rules. Repeat them for more nets.\n\
 --max-seconds limits the whole command: opening, search, checks, zone refill and save. When the time runs\n\
 out, the routes that passed the checks are kept and saved, the rest is listed as not routed, and the\n\
 exit code is 2. --retry tries checked alternatives within the time limit. Lengths are in millimetres.\n\
@@ -56,6 +57,13 @@ fn options(args: &[String]) -> Result<Options, String> {
                 match call.get_mut(key) {
                     Some(Value::Array(nets)) => nets.push(json!(net)),
                     _ => drop(call.insert(key.to_string(), json!([net]))),
+                }
+            }
+            "--not-hv" => {
+                let entry = json!({ "net": value()?, "soft": true });
+                match call.get_mut("intent_overrides") {
+                    Some(Value::Array(entries)) => entries.push(entry),
+                    _ => drop(call.insert("intent_overrides".to_string(), json!([entry]))),
                 }
             }
             "--layers" => drop(call.insert("layers".to_string(), json!(value()?.split(',').map(str::trim).collect::<Vec<_>>()))),

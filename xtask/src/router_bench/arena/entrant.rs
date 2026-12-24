@@ -102,11 +102,11 @@ pub(super) fn run_measured(_: &mut Command, _: Option<Duration>) -> Result<Ended
     Err("the arena runs on Linux".to_string())
 }
 
-fn nets_to_confirm(log: &str) -> Vec<&str> {
+fn nets_asked_about(log: &str) -> Vec<&str> {
     log.split_once("possible high-voltage nets: ").map_or(Vec::new(), |(_, nets)| nets.lines().next().unwrap_or_default().trim_end_matches('.').split(", ").collect())
 }
 
-fn kelvin(program: &Program, prepared: &Prepared, dir: &Path, confirmed: &[&str]) -> Result<Routed, String> {
+fn kelvin(program: &Program, prepared: &Prepared, dir: &Path, not_high_voltage: &[&str]) -> Result<Routed, String> {
     let board = prepared.copy_input(dir, "board")?;
     let (result, said, log) = (dir.join("routed.kicad_pcb"), dir.join("said.json"), dir.join("log.txt"));
     let mut command = Command::new(&program.file);
@@ -114,15 +114,15 @@ fn kelvin(program: &Program, prepared: &Prepared, dir: &Path, confirmed: &[&str]
     if let Some(limit) = program.limit_s {
         command.arg("--max-seconds").arg(limit.to_string());
     }
-    for net in confirmed {
-        command.args(["--confirm-hv", net]);
+    for net in not_high_voltage {
+        command.args(["--not-hv", net]);
     }
     command.args(&program.args).stdin(Stdio::null()).stdout(create(&said)?).stderr(create(&log)?);
     let mut ended = run_measured(&mut command, program.limit_s.map(|limit| Duration::from_secs(limit + limit / 2) + GRACE))?;
     let said: Value = serde_json::from_str(&read(&said)?).unwrap_or(Value::Null);
-    if confirmed.is_empty() && said.is_null() {
+    if not_high_voltage.is_empty() && said.is_null() {
         let told = read(&log)?;
-        let asked = nets_to_confirm(&told);
+        let asked = nets_asked_about(&told);
         if !asked.is_empty() {
             return kelvin(program, prepared, dir, &asked);
         }
