@@ -1790,7 +1790,7 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Why: the import hangs, and with it the app and the unsaved work in every open document.
 - Test: none; `docs/progress/024-rust-io.md` has the run on the damaged Altium files. The Allegro loop was found by reading and has no file.
 - Outputs: none for a file that KiCad loads. An Altium file with a loop gives an error in place of a hang, an Allegro file loads.
-- Decided: under the orchestrator's rule of 2026-12-24 that a damaged file must never end Kelvin; this entry waits for the orchestrator's word.
+- Decided: the orchestrator, 2026-12-24.
 
 ### An Altium library symbol without a display mode is a load error when it has graphics
 
