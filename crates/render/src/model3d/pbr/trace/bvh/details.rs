@@ -73,20 +73,26 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
     };
     let pos = pad.shape_pos(cu);
     let drill = pad.padstack.drill.size;
-    if through && (pos != pad.pos || drill.x <= 0 || drill.y <= 0) {
+    if through && (drill.x <= 0 || drill.y <= 0) {
         return;
     }
     let limit = if through { [drill.x, drill.y].map(|d| d as f32 * 0.0000005) } else { half };
     let unit = scene.units_per_mm;
     let center = [pos.x as f32 * 1e-6 * unit, -(pos.y as f32) * 1e-6 * unit, scene.surface_z[side]];
     let (s, c) = (pad.padstack.orientation.as_radians() as f32).sin_cos();
+    let offset = pad.pos - pos;
+    let [dx, dy] = [offset.x as f32 * 1e-6, -(offset.y as f32) * 1e-6];
+    let hole = if through { [c * dx + s * dy, c * dy - s * dx] } else { [0.0; 2] };
+    if through && (0..2).any(|k| hole[k].abs() + limit[k] > half[k] + 0.001) {
+        return;
+    }
     let mut lo = half;
     let mut hi = half.map(|v| -v);
     let mut base = 1.0_f32;
     for &point in pins {
         let [x, y, z] = scale(sub(point, center), unit.recip());
         let xy = [c * x + s * y, c * y - s * x];
-        if !(-0.04..=0.16).contains(&(up * z)) || xy[0].abs() > limit[0] + 0.015 || xy[1].abs() > limit[1] + 0.015 {
+        if !(-0.04..=0.16).contains(&(up * z)) || (0..2).any(|k| (xy[k] - hole[k]).abs() > limit[k] + 0.015) {
             continue;
         }
         base = base.min(z * up);
