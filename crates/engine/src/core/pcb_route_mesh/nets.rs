@@ -52,12 +52,13 @@ pub(super) struct Net {
     pub(super) detached: Vec<(PcbLayerId, V2)>,
     pub(super) stubs: Vec<Stub>,
     pub(super) paths: Vec<Path>,
+    pub(super) tries: u32,
     pub(super) halo: Vec<Vec<Span>>,
 }
 
 impl Net {
     pub(super) fn unset(code: i32, style: usize, allowed: u32, poured: bool, stubs: Vec<Stub>) -> Net {
-        Net { code, style, allowed, poured, terminals: Vec::new(), groups: 0, zones: BTreeMap::new(), cover: None, detached: Vec::new(), stubs, paths: Vec::new(), halo: Vec::new() }
+        Net { code, style, allowed, poured, terminals: Vec::new(), groups: 0, zones: BTreeMap::new(), cover: None, detached: Vec::new(), stubs, paths: Vec::new(), tries: 0, halo: Vec::new() }
     }
 
     pub(super) fn bounds(&self, lattice: &Lattice) -> Option<Bounds> {

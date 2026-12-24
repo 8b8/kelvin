@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
 use super::judge::{Scar, Verdict};
-use super::halo::{Crowd, Reach, halo};
+use super::halo::{Crowd, Reach, covers, halo};
 use super::lattice::Lattice;
 use super::nets::{Net, Path};
 use super::search::{Bounds, Errand, Scratch, Terrain};
@@ -26,6 +26,8 @@ const THREADS: usize = 16;
 const APART: i32 = 12;
 const LOOKAHEAD: usize = 64;
 const NEARBY: i32 = 60;
+const VIA_KEEPS: u32 = 95;
+const VIA_FALLS: u32 = 60;
 
 pub(super) struct Joined {
     index: usize,
@@ -46,6 +48,7 @@ pub(super) struct Mesh<'a> {
     pub(super) nets: Vec<Net>,
     pub(super) scratch: Vec<Mutex<Scratch>>,
     pub(super) via_cost: u32,
+    first_via_cost: u32,
     pub(super) hole_to_hole: i32,
     pub(super) unreachable: BTreeSet<(usize, usize)>,
     pub(super) job: &'a Job,
@@ -53,7 +56,7 @@ pub(super) struct Mesh<'a> {
 }
 
 impl<'a> Mesh<'a> {
-    pub(super) fn new(lattice: &'a Lattice, styles: Vec<Style>, walls: Vec<Walls>, nets: Vec<Net>, layer_cost: Vec<u32>, via_cost: u32, gaps: &Gaps, job: &'a Job) -> Mesh<'a> {
+    pub(super) fn new(lattice: &'a Lattice, styles: Vec<Style>, walls: Vec<Walls>, nets: Vec<Net>, layer_cost: Vec<u32>, [first_via_cost, via_cost]: [u32; 2], gaps: &Gaps, job: &'a Job) -> Mesh<'a> {
         let mut grades: Vec<Grade> = Vec::new();
         let seen_as = styles.iter().map(|style| [false, true].map(|thin| {
             let grade = style.grade(thin);
@@ -73,7 +76,7 @@ impl<'a> Mesh<'a> {
             scratch: (0..workers.current_num_threads()).map(|_| Mutex::new(Scratch::new(lattice))).collect(),
             unreachable: BTreeSet::new(),
             hole_to_hole: gaps.hole_to_hole,
-            lattice, styles, walls, reaches, layer_cost, nets, via_cost, job, workers,
+            lattice, styles, walls, reaches, layer_cost, nets, via_cost, first_via_cost, job, workers,
         }
     }
 
@@ -138,13 +141,19 @@ impl<'a> Mesh<'a> {
         others.flat_map(|(index, net)| net.paths.iter().enumerate().filter(|(_, path)| path.nodes.iter().any(|&node| near(node)) || path.vias(self.lattice).any(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2) <= reach * reach)).map(move |(slot, _)| (index, slot))).collect()
     }
 
+    fn astride(&self, net: &Net, thin: bool, ends: [u32; 2]) -> usize {
+        let grade = self.seen_as[net.style][usize::from(thin)];
+        let halos = self.nets.iter().filter(|other| other.code != net.code).filter_map(|other| other.halo.get(grade));
+        halos.filter(|spans| ends.iter().all(|&end| covers(self.lattice, spans, end))).count()
+    }
+
     fn clashes(&self, net: &Net, path: &Path) -> Vec<usize> {
         let [wide, thin] = self.seen_by(net.style);
         let flat = path.nodes.iter().zip(&path.thin).filter(|&(&node, &narrow)| if narrow { thin[node as usize] > 1 } else { wide[node as usize] > 1 }).map(|(&node, _)| node as usize);
         let vias = path.holes(self.lattice).map(|((x, y), small)| (self.lattice.nodes() + self.lattice.spot(x, y), if small { thin } else { wide })).filter(|&(at, crowd)| crowd[at] > 1).map(|(at, _)| at);
         let stubs = path.stubs.iter().map(|&stub| &net.stubs[stub]).flat_map(|stub| {
             let crowd = if stub.thin { thin } else { wide };
-            stub.beside.iter().filter(|&&[a, b]| crowd[a as usize].min(crowd[b as usize]) > 1).flat_map(|pair| pair.map(|node| node as usize))
+            stub.beside.iter().filter(move |&&[a, b]| crowd[a as usize].min(crowd[b as usize]) > 1 && self.astride(net, stub.thin, [a, b]) > 0).flat_map(|pair| pair.map(|node| node as usize))
         });
         flat.chain(vias).chain(stubs).collect()
     }
@@ -211,13 +220,13 @@ impl<'a> Mesh<'a> {
             allowed: net.allowed,
             net: u16::try_from(net.code).unwrap_or(SHUT),
             present,
-            via_cost: self.via_cost,
+            via_cost: self.via_price(net),
             haste: super::knob("HASTE", 0),
         };
         let ways = |stubs: &mut dyn Iterator<Item = usize>| {
             let mut ways: FxHashMap<u32, (u32, usize)> = FxHashMap::default();
             for stub in stubs {
-                let way = (terrain.through(&net.stubs[stub]), stub);
+                let way = (terrain.through(&net.stubs[stub], |thin, ends| self.astride(net, thin, ends)), stub);
                 ways.entry(net.stubs[stub].node).and_modify(|known| *known = way.min(*known)).or_insert(way);
             }
             ways
@@ -255,6 +264,11 @@ impl<'a> Mesh<'a> {
             path.small = path.vias(lattice).map(|(x, y)| terrain.hole(lattice.spot(x, y)).is_some_and(|(_, small)| small)).collect();
             path
         })
+    }
+
+    fn via_price(&self, net: &Net) -> u32 {
+        let falling = (0..net.tries.min(VIA_FALLS)).fold(self.first_via_cost, |cost, _| cost / 100 * VIA_KEEPS);
+        self.via_cost.max(falling)
     }
 
     pub(super) fn is_sore(&self, net: &Net) -> bool {
@@ -310,6 +324,7 @@ impl<'a> Mesh<'a> {
         for Joined { index, paths, lost } in joined {
             self.unreachable.extend(lost.into_iter().map(|root| (index, root)));
             self.nets[index].paths = paths;
+            self.nets[index].tries += 1;
             self.place(index);
         }
     }

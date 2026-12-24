@@ -57,14 +57,15 @@ struct Recipe {
     pairs: bool,
     cells: i32,
     via_length: i32,
+    first_via_length: i32,
 }
 
 const RECIPES: [Recipe; 5] = [
-    Recipe { pairs: true, cells: 4, via_length: 1_500_000 },
-    Recipe { pairs: false, cells: 4, via_length: 1_500_000 },
-    Recipe { pairs: false, cells: 6, via_length: 1_500_000 },
-    Recipe { pairs: false, cells: 4, via_length: 800_000 },
-    Recipe { pairs: false, cells: 5, via_length: 1_500_000 },
+    Recipe { pairs: true, cells: 4, via_length: 1_500_000, first_via_length: 12_000_000 },
+    Recipe { pairs: false, cells: 4, via_length: 1_500_000, first_via_length: 12_000_000 },
+    Recipe { pairs: false, cells: 6, via_length: 1_500_000, first_via_length: 6_000_000 },
+    Recipe { pairs: false, cells: 4, via_length: 800_000, first_via_length: 800_000 },
+    Recipe { pairs: false, cells: 5, via_length: 1_500_000, first_via_length: 1_500_000 },
 ];
 
 enum Tried {
@@ -300,6 +301,9 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         mesh.learn(verdict);
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
             best = Some((open + faults, check, mesh.nets.clone()));
+            if open + faults > 0 && mesh.effort() > FIRST_HARVEST {
+                desk.harvest(&mut mesh, checkpoints);
+            }
         }
         clean = open + faults == 0;
         if clean {

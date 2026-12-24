@@ -14,7 +14,8 @@ const NECK: u32 = 200;
 const SMALL: u32 = 800;
 const START: u8 = 255;
 const MANY: u32 = 4;
-const LOOK_BACK: usize = 3_000;
+const LOOK_BACK: [usize; 2] = [3_000, 300_000];
+const LONG: usize = 1_000_000;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bounds {
@@ -94,6 +95,8 @@ struct Cell {
 
 const FRESH: Cell = Cell { cost: u32::MAX, from: START, mark: 0 };
 
+struct TooLong;
+
 struct Cells {
     pages: Vec<(u32, u32)>,
     cells: Vec<Cell>,
@@ -155,27 +158,34 @@ impl Scratch {
     }
 
     pub(super) fn find(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>) -> Option<Vec<u32>> {
-        let lattice = terrain.lattice;
-        let window = errand.window;
-        self.front.renew();
         let mut distance = std::mem::replace(&mut self.distance, Distance::unset());
-        if errand.pool.is_empty() {
-            self.look_back(terrain, errand, &mut distance);
+        distance.haste = terrain.haste;
+        let found = if errand.pool.is_empty() {
+            let mut found = Err(TooLong);
+            for (back, most) in LOOK_BACK.into_iter().zip([LONG, usize::MAX]) {
+                if found.is_err() {
+                    let open = self.look_back(terrain, errand, &mut distance, back);
+                    found = if open { self.reach(terrain, errand, &distance, most) } else { Ok(None) };
+                }
+            }
+            found.unwrap_or(None)
         } else {
-            distance.start(window, home(lattice, errand), terrain.via_cost);
+            let lattice = terrain.lattice;
+            distance.start(errand.window, home(lattice, errand), terrain.via_cost);
             errand.goals.iter().chain(errand.doors.keys()).chain(errand.pool).for_each(|&node| distance.seed(lattice, node, 0));
             distance.spread();
-        }
-        distance.haste = terrain.haste;
-        self.heap.clear();
-        let found = self.reach(terrain, errand, &distance);
+            self.reach(terrain, errand, &distance, usize::MAX).unwrap_or(None)
+        };
         self.distance = distance;
         found
     }
 
-    fn reach(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, distance: &Distance) -> Option<Vec<u32>> {
+    fn reach(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, distance: &Distance, most: usize) -> Result<Option<Vec<u32>>, TooLong> {
         let lattice = terrain.lattice;
         let window = errand.window;
+        let last = self.expanded.saturating_add(most);
+        self.front.renew();
+        self.heap.clear();
         let left = |layer: usize, x: i32, y: i32| distance.left(layer, x, y);
         let inside = |node: u32| {
             let (layer, x, y) = lattice.split(node);
@@ -194,7 +204,7 @@ impl Scratch {
         }
         while let Some((_, node)) = self.heap.pop() {
             if node & THROUGH != 0 {
-                return Some(self.trace(lattice, node ^ THROUGH));
+                return Ok(Some(self.trace(lattice, node ^ THROUGH)));
             }
             let (layer, x, y) = lattice.split(node);
             let cell = self.cell(node);
@@ -204,12 +214,15 @@ impl Scratch {
             }
             cell.mark |= SETTLED;
             if mark & GOAL != 0 || (errand.lands)(node) {
-                return Some(self.trace(lattice, node));
+                return Ok(Some(self.trace(lattice, node)));
             }
             if mark & DOOR != 0 {
                 self.heap.push(cost.saturating_add(errand.doors[&node]), node | THROUGH);
             }
             self.expanded += 1;
+            if self.expanded > last {
+                return Err(TooLong);
+            }
             if terrain.allowed >> layer & 1 == 1 {
                 for direction in 0..8u8 {
                     let turn = if from < 8 {
@@ -241,10 +254,10 @@ impl Scratch {
                 self.dive(terrain, errand, (layer, x, y), cost, distance);
             }
         }
-        None
+        Ok(None)
     }
 
-    fn look_back(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, distance: &mut Distance) {
+    fn look_back(&mut self, terrain: &Terrain<'_>, errand: &Errand<'_>, distance: &mut Distance, most: usize) -> bool {
         let lattice = terrain.lattice;
         self.back.renew();
         self.heap.clear();
@@ -256,7 +269,7 @@ impl Scratch {
             }
         }
         let mut settled: Vec<(u32, u32)> = Vec::new();
-        while settled.len() < LOOK_BACK {
+        while settled.len() < most {
             let Some((cost, node)) = self.heap.pop() else { break };
             let cell = self.back.at(node);
             if cost > cell.cost {
@@ -267,6 +280,7 @@ impl Scratch {
             self.step_back(terrain, errand.window, node, cost, goal);
         }
         self.behind += settled.len();
+        let sealed = settled.len() < most && !errand.sources.iter().any(|&(source, _)| self.back.at(source).from == SETTLED);
         distance.start(errand.window, home(lattice, errand), terrain.via_cost);
         while let Some((cost, node)) = self.heap.pop() {
             if self.back.at(node).from != SETTLED {
@@ -275,6 +289,7 @@ impl Scratch {
         }
         distance.spread();
         settled.into_iter().for_each(|(node, cost)| distance.seed(lattice, node, cost));
+        !sealed
     }
 
     fn step_back(&mut self, terrain: &Terrain<'_>, window: Bounds, node: u32, cost: u32, goal: bool) {
@@ -354,9 +369,14 @@ impl Terrain<'_> {
         self.present * u32::from(crowd[at]).min(MANY) + u32::from(self.history[at])
     }
 
-    pub(super) fn through(&self, stub: &Stub) -> u32 {
+    pub(super) fn through(&self, stub: &Stub, astride: impl Fn(bool, [u32; 2]) -> usize) -> u32 {
         let crowd = self.crowd[usize::from(stub.thin)];
-        stub.beside.iter().map(|&[a, b]| self.pressure(crowd, a as usize).min(self.pressure(crowd, b as usize))).fold(stub.cost, u32::saturating_add)
+        let pressures = stub.beside.iter().map(|&ends| {
+            let [taken, history] = [ends.map(|end| u32::from(crowd[end as usize])), ends.map(|end| u32::from(self.history[end as usize]))].map(|[a, b]| a.min(b));
+            let others = if taken > 0 { astride(stub.thin, ends) as u32 } else { 0 };
+            self.present * others.min(MANY) + history
+        });
+        pressures.fold(stub.cost, u32::saturating_add)
     }
 
     pub(super) fn hole(&self, spot: usize) -> Option<(u32, bool)> {

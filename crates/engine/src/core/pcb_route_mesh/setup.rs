@@ -76,7 +76,7 @@ impl Survey<'_> {
         let pitch_at = |cells: i32| (unit / cells.max((unit + COARSEST - 1) / COARSEST)).max(FINEST);
         let nodes = |pitch: i32| area.width() / i64::from(pitch) * (area.height() / i64::from(pitch)) * layers.len() as i64;
         let pitch = Some(pitch_at(self.recipe.cells)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
-        Lattice::over(&area, pitch, lattice::phase(self.base, pitch), layers)
+        Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers)
     }
 
     pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, tool: &mut RouterTool, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
@@ -91,9 +91,9 @@ impl Survey<'_> {
             let allowed = lattice.layers.iter().enumerate().filter(|&(_, &layer)| plan.allows(code, layer)).fold(0, |mask, (index, _)| mask | 1 << index);
             Net::unset(code, style, allowed, poured.contains(&code), stubs)
         }).collect();
-        let via_cost = (super::knob("VIAL", recipe.via_length as u32) as i32 / lattice.pitch) as u32 * search::STEP;
+        let via_costs = [recipe.first_via_length, recipe.via_length].map(|length| (length / lattice.pitch) as u32 * search::STEP);
         let room = styles.all.iter().map(|style| style.width[0] / 2).max().unwrap_or(0);
-        let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_cost, &Gaps::of(base, inputs.project_file()), job);
+        let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_costs, &Gaps::of(base, inputs.project_file()), job);
         openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
         mesh.calm = mesh.history.clone();
         mesh
