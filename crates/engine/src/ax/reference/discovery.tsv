@@ -318,6 +318,9 @@ viewports_2d.set	bookmark zoom locations on the board
 zone.auto_assign_priorities	sort out which overlapping pour wins
 board.autoroute_selected	finish the open connections of chosen pads or parts
 board.autoroute	automatically route every unconnected net|let the router do the wiring
+board.escape	get every ball of a BGA or QFN out to where it can be wired|fan out a dense chip before wiring
+board.route_pairs	wire all the USB PCIe or ethernet pairs at once|lay every plus and minus signal side by side
+board.match_lengths	make a memory bus arrive at the same time|even out trace delays across a group of signals
 board.merge_autorouted	commit tracks computed by a background run
 board.autoroute_accept	keep or discard a held routing result
 zone.merge	join touching pours of the same net
