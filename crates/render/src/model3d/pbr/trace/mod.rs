@@ -142,7 +142,7 @@ impl Photographer {
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
         let (floor, sky, key, edge) = match view.preset {
-            Preset::DarkLab => ([0.024, 0.029, 0.040, 0.7], [0.18, 0.20, 0.24, 0.0], [6.6, 6.65, 6.9], [4.0, 4.8, 6.0]),
+            Preset::DarkLab => ([0.024, 0.029, 0.040, 0.7], [0.105, 0.12, 0.16, 0.0], [4.6, 4.55, 4.45], [8.0, 9.0, 10.5]),
             Preset::Porcelain => ([0.61, 0.64, 0.69, 0.51], [0.42, 0.44, 0.49, 0.0], [5.4, 5.3, 5.2], [8.0, 8.8, 10.0]),
             Preset::WarmDesk => ([0.29, 0.24, 0.20, 0.46], [0.37, 0.32, 0.28, 0.0], [6.1, 5.2, 4.3], [9.0, 9.2, 9.5]),
         };
@@ -162,16 +162,14 @@ impl Photographer {
         };
         let rise = (extent[2] / span).clamp(0.0, 0.5);
         let aspect = (extent[0].min(extent[1]) / span).clamp(0.2, 1.0);
-        let grazing = (1.0 - f.eye[2][2].abs()).clamp(0.0, 1.0);
-        let key_depth = if view.preset == Preset::DarkLab { -0.22 } else { -0.08 };
-        let rim_height = f.eye[2][2].abs().clamp(0.36, 0.9);
-        let rim_depth = (1.0 - rim_height * rim_height).sqrt();
-        let strip_half_height = 0.54;
-        let strip_z = (0.34 + rise).max(strip_half_height - 0.5 * rise);
+        let elevation = f.eye[2][2].abs().clamp(0.32, 0.96);
+        let depth = (1.0 - elevation * elevation).sqrt();
+        let strip_half_height = 0.48;
+        let strip_z = (0.32 + rise).max(strip_half_height - 0.5 * rise);
         f.lights = [
-            panel(-0.75, key_depth, 0.82 + rise * 0.65, 0.49, 0.38 + 0.08 * aspect, key),
-            panel(-0.82, rim_depth, rim_height + 0.19 * grazing, 0.465 + 0.12 * aspect, 0.14, edge),
-            panel(0.69, 0.49, strip_z, 0.11, strip_half_height, scale(edge, 1.2)),
+            panel(-0.68, -0.54, 0.62 + rise * 0.45, 0.52, 0.38 + 0.08 * aspect, key),
+            panel(-0.47, depth * 1.26, elevation * 1.26 + 0.16, 0.65, 0.24, edge),
+            panel(0.78, 0.36, strip_z, 0.10, strip_half_height, scale(edge, 0.72)),
         ];
     }
 
