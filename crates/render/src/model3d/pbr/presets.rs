@@ -6,6 +6,11 @@ use super::super::glm::{cross, normalize, Vec3};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Preset {
     #[default]
+    Auto,
+    BlackGlass,
+    Stone,
+    Sun,
+    Colour,
     Porcelain,
     DarkLab,
     WarmDesk,
@@ -13,10 +18,15 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 4] = [Preset::Porcelain, Preset::DarkLab, Preset::WarmDesk, Preset::Diagonal];
+    pub const ALL: [Preset; 9] = [Preset::Auto, Preset::BlackGlass, Preset::Stone, Preset::Sun, Preset::Colour, Preset::Porcelain, Preset::DarkLab, Preset::WarmDesk, Preset::Diagonal];
 
     pub fn name(self) -> &'static str {
         match self {
+            Preset::Auto => "Automatic",
+            Preset::BlackGlass => "Black glass",
+            Preset::Stone => "Stone",
+            Preset::Sun => "Sun",
+            Preset::Colour => "Colour",
             Preset::Porcelain => "Bright hero",
             Preset::DarkLab => "Dark rim",
             Preset::WarmDesk => "Warm macro",
@@ -26,6 +36,11 @@ impl Preset {
 
     pub fn key(self) -> &'static str {
         match self {
+            Preset::Auto => "auto",
+            Preset::BlackGlass => "black-glass",
+            Preset::Stone => "stone",
+            Preset::Sun => "sun",
+            Preset::Colour => "colour",
             Preset::Porcelain => "porcelain",
             Preset::DarkLab => "dark",
             Preset::WarmDesk => "warm",
@@ -39,6 +54,11 @@ impl Preset {
 
     pub fn backdrop(self) -> [[f32; 3]; 2] {
         match self {
+            Preset::Auto => [[0.64, 0.67, 0.72], [0.09, 0.11, 0.14]],
+            Preset::BlackGlass => [[0.10, 0.18, 0.22], [0.005, 0.008, 0.015]],
+            Preset::Stone => [[0.23, 0.23, 0.22], [0.051, 0.050, 0.048]],
+            Preset::Sun => [[1.0, 0.97, 0.90], [0.92, 0.79, 0.61]],
+            Preset::Colour => [[0.66, 0.30, 0.48], [0.26, 0.07, 0.14]],
             Preset::Porcelain => [[0.947, 0.951, 0.962], [0.685, 0.715, 0.756]],
             Preset::DarkLab => [[0.29, 0.323, 0.382], [0.045, 0.057, 0.083]],
             Preset::Diagonal => [[0.39, 0.46, 0.55], [0.12, 0.15, 0.19]],
@@ -129,8 +149,42 @@ fn linear(c: [f32; 3]) -> [f32; 3] {
 }
 
 impl Preset {
+    pub(super) fn resolve(self, [r, g, b, _]: [f32; 4]) -> Preset {
+        if self != Self::Auto { return self; }
+        if r.max(g).max(b) < 0.20 { Self::Sun }
+        else if r > g.max(b) * 1.25 { Self::Colour }
+        else if r.min(g).min(b) > 0.52 { Self::Stone }
+        else { Self::BlackGlass }
+    }
+
+    pub(super) fn ground(self, [r, g, b, _]: [f32; 4]) -> [f32; 3] {
+        if self == Self::Colour {
+            if b > r.max(g) { [0.34, 0.074, 0.024] }
+            else if g > r { [0.18, 0.039, 0.20] }
+            else { [0.015, 0.134, 0.21] }
+        } else {
+            linear(self.backdrop()[1])
+        }
+    }
+
     pub fn lighting(self) -> Lighting {
         match self {
+            Self::Auto | Self::BlackGlass | Self::Stone | Self::Sun | Self::Colour => {
+                let mut rig = match self {
+                    Self::Sun => Self::WarmDesk,
+                    Self::Colour => Self::Porcelain,
+                    _ => Self::DarkLab,
+                }.lighting();
+                let [top, bottom] = self.backdrop();
+                rig.backdrop_top = linear(top);
+                rig.backdrop_bottom = linear(bottom);
+                if self == Self::Sun || self == Self::Stone {
+                    rig.key_dir = normalize([-0.87, 0.32, 0.48]);
+                    rig.key_softness = 0.06;
+                    rig.key_shadow = 0.94;
+                }
+                rig
+            }
             Preset::Porcelain | Preset::Diagonal => {
                 let key_dir = normalize([-0.77, -0.28, 0.81]);
                 Lighting {

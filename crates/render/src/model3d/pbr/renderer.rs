@@ -710,14 +710,20 @@ impl Studio {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_sample(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, scene: &StudioScene, view: &View, make: &dyn Fn() -> Instances, size: (u32, u32), output: &wgpu::TextureView, sample: u32) {
         let size = (size.0.max(1), size.1.max(1));
-        let mut lighting = view.preset.lighting();
+        let mask = scene.mask_color[usize::from(view.camera.view_matrix[2][2] < 0.0)];
+        let preset = view.preset.resolve(mask);
+        let mut lighting = preset.lighting();
+        if preset == Preset::Colour {
+            lighting.backdrop_bottom = preset.ground(mask);
+            lighting.backdrop_top = lighting.backdrop_bottom.map(|c| c * 2.0);
+        }
         if sample > 0 {
             super::still::sample_light(&mut lighting, sample);
         }
         self.ensure_slope(device, queue, scene, view.key.layers);
         self.place(device, queue, scene, view, make, &lighting);
         self.ensure_targets(device, size);
-        self.ensure_groups(device, queue, view.preset);
+        self.ensure_groups(device, queue, preset);
         let placed = self.placed.as_ref().expect("placed above");
         let targets = self.targets.as_ref().expect("made above");
         let groups = self.groups.as_ref().expect("made above");

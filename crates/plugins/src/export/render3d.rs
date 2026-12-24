@@ -52,7 +52,7 @@ fn wide() -> u32 {
 fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
     let invalid = |reason| Failure::new("invalid Studio options", OP, reason, "use shot, or set side and angled");
     let manual = args.side.is_some() || args.angled.is_some();
-    let preset = Preset::from_key(args.preset.as_deref().unwrap_or("porcelain")).ok_or_else(|| invalid("preset must be porcelain, dark, warm or diagonal"))?;
+    let preset = Preset::from_key(args.preset.as_deref().unwrap_or("auto")).ok_or_else(|| invalid("use auto, black-glass, stone, sun, colour, porcelain, dark, warm or diagonal"))?;
     let composition = match args.shot.as_deref() {
         Some(_) if manual => return Err(invalid("shot conflicts with side or angled")),
         None if manual => None,
@@ -82,14 +82,15 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {
     let board = outputs::board_path(engine, OP)?;
     let (shot, photo) = options(&args)?;
-    let side = args.side.unwrap_or(Side::Top).word();
-    let file = if args.file.is_empty() { format!("3d/{}-{side}.png", outputs::stem(&board)) } else { args.file.clone() };
+    let suffix = args.side.map_or("studio", Side::word);
+    let file = if args.file.is_empty() { format!("3d/{}-{suffix}.png", outputs::stem(&board)) } else { args.file.clone() };
     let root = outputs::project_dir(engine, OP)?;
     let target = outputs::target(engine, OP, &file, "png")?;
     if reach.dry {
         return Ok(json!({ "would_write": file }));
     }
-    let image = super::picture3d(engine, &board, shot, Some(photo)).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+    let (image, bottom) = super::picture3d(engine, &board, shot, Some(photo)).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+    let side = if bottom { Side::Bottom } else { Side::Top }.word();
     let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
     written.write(OP, &target, &png)?;
     if args.picture {

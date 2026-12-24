@@ -282,10 +282,10 @@ mod tests {
     #[test]
     fn studio_takes_an_optional_preset() {
         let mut argv = args(&["kelvin", "pcb", "render", "--studio", "board.kicad_pcb"]);
-        assert_eq!(take_preset(&mut argv), Ok(Preset::Porcelain));
+        assert_eq!(take_preset(&mut argv), Ok(Preset::Auto));
         assert_eq!(argv, args(&["kelvin", "pcb", "render", "board.kicad_pcb"]));
         let mut argv = args(&["kelvin", "pcb", "render", "board.kicad_pcb", "--studio"]);
-        assert_eq!(take_preset(&mut argv), Ok(Preset::Porcelain));
+        assert_eq!(take_preset(&mut argv), Ok(Preset::Auto));
         let mut argv = args(&["kelvin", "pcb", "render", "--studio", "dark", "-o", "x.png", "b.kicad_pcb"]);
         assert_eq!(take_preset(&mut argv), Ok(Preset::DarkLab));
         assert_eq!(argv, args(&["kelvin", "pcb", "render", "-o", "x.png", "b.kicad_pcb"]));

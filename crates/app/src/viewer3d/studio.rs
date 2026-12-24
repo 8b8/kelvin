@@ -138,6 +138,11 @@ impl Capture {
 
 fn preset_of(action: Action) -> Option<Preset> {
     match action {
+        Action::V3dLightingAuto => Some(Preset::Auto),
+        Action::V3dLightingBlackGlass => Some(Preset::BlackGlass),
+        Action::V3dLightingStone => Some(Preset::Stone),
+        Action::V3dLightingSun => Some(Preset::Sun),
+        Action::V3dLightingColour => Some(Preset::Colour),
         Action::V3dLightingPorcelain => Some(Preset::Porcelain),
         Action::V3dLightingDarkLab => Some(Preset::DarkLab),
         Action::V3dLightingWarmDesk => Some(Preset::WarmDesk),
@@ -148,6 +153,11 @@ fn preset_of(action: Action) -> Option<Preset> {
 
 pub fn lighting_action(preset: Preset) -> Action {
     match preset {
+        Preset::Auto => Action::V3dLightingAuto,
+        Preset::BlackGlass => Action::V3dLightingBlackGlass,
+        Preset::Stone => Action::V3dLightingStone,
+        Preset::Sun => Action::V3dLightingSun,
+        Preset::Colour => Action::V3dLightingColour,
         Preset::Porcelain => Action::V3dLightingPorcelain,
         Preset::DarkLab => Action::V3dLightingDarkLab,
         Preset::WarmDesk => Action::V3dLightingWarmDesk,

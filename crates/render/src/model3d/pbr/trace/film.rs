@@ -58,7 +58,7 @@ fn filter(image: &[Pixel], width: usize, step: usize, dst: &mut [[f32; 4]]) {
     });
 }
 
-pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32) -> Vec<u8> {
+pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8) -> Vec<u8> {
     image.par_iter_mut().for_each(|p| {
         let alpha = p.light[3] / samples as f32;
         let coverage = p.light[3].max(1.0);
@@ -82,18 +82,72 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32) -> Vec<
             p.color[3] = s[3];
         });
     }
+    image.par_iter_mut().for_each(|p| {
+        let reflectance = luminance(p.color.map(|c| c * c)) + 0.025;
+        for c in &mut p.light[..3] { *c *= reflectance; }
+    });
     drop(scratch);
+    let height = image.len() / width;
+    let mut highlights = Vec::new();
+    let mut shadows = Vec::new();
+    let mut energy = [0.0_f64; 2];
+    let mut count = [0_u32; 2];
+    for p in image.iter().step_by((image.len() / 300_000).max(1)) {
+        if p.light[3] < 0.5 { continue; }
+        let ground = usize::from(p.normal[3] < 0.0);
+        let y = luminance(p.light);
+        shadows.push(y);
+        if ground == 0 { highlights.push(p.light[0].max(p.light[1]).max(p.light[2])); }
+        energy[ground] += f64::from(y.max(0.0001).ln());
+        count[ground] += 1;
+    }
+    let quantile = |values: &mut [f32], fraction: f32| {
+        let index = ((values.len() as f32 * fraction) as usize).min(values.len().saturating_sub(1));
+        if values.is_empty() { 0.0 } else { *values.select_nth_unstable_by(index, f32::total_cmp).1 }
+    };
+    let black = (quantile(&mut shadows, 0.02) * 0.87).min(0.018);
+    let white = quantile(&mut highlights, 0.996).max(0.12);
+    let mean = |i: usize| (energy[i] / f64::from(count[i].max(1))).exp() as f32;
+    let gain = (0.145 / mean(0).max(0.001)).clamp(0.42, 3.8).max(1.1 / white).min(4.6 / white);
+    let ground_gain = match stage {
+        1 => (0.009 / mean(1)).clamp(0.35, 1.3),
+        2 => (0.032 / mean(1)).clamp(0.38, 1.4),
+        3 => (0.95 / mean(1)).clamp(0.7, 2.8),
+        4 => (0.057 / mean(1)).clamp(0.30, 1.7),
+        _ => gain,
+    };
+    let glow_width = width.div_ceil(8);
+    let mut glow = vec![[0.0; 3]; glow_width * height.div_ceil(8)];
+    for (i, p) in image.iter().enumerate() {
+        if p.normal[3] <= 0.0 || p.light[3] < 0.95 { continue; }
+        let bright = (luminance(p.light) * gain - 0.88).clamp(0.0, 1.0);
+        let tile = &mut glow[i / width / 8 * glow_width + i % width / 8];
+        for (k, v) in tile.iter_mut().enumerate() { *v += bright * p.light[k].min(white) * gain / 64.0; }
+    }
     let mut out = vec![0; image.len() * 4];
     out.par_chunks_exact_mut(4).enumerate().for_each(|(i, pixel)| {
         let p = image[i];
-        let reflectance = luminance(p.color.map(|c| c * c)) + 0.025;
-        let rgb = [0, 1, 2].map(|k| (p.light[k] * reflectance * 1.12 - 0.003).max(0.0));
+        if p.light[3] == 0.0 { return; }
+        let (x, y) = (i % width, i / width);
+        let dx = (x as f32 + 0.5) / width as f32 - 0.5;
+        let dy = (y as f32 + 0.5) / height as f32 - 0.5;
+        let vignette = 1.0 - 0.42 * (dx * dx + dy * dy);
+        let exposure = if p.normal[3] < 0.0 { ground_gain } else { gain };
+        let mut rgb = [0, 1, 2].map(|k| ((p.light[k] - black).max(0.0) * exposure * vignette).powf(1.08));
+        for v in (y / 8).saturating_sub(2)..=(y / 8 + 2).min(height.div_ceil(8) - 1) {
+            for u in (x / 8).saturating_sub(2)..=(x / 8 + 2).min(glow_width - 1) {
+                let r2 = (x as f32 / 8.0 - u as f32 - 0.5).powi(2) + (y as f32 / 8.0 - v as f32 - 0.5).powi(2);
+                let w = (1.0 - 0.16 * r2).max(0.0).powi(3) * 0.004;
+                for k in 0..3 { rgb[k] += w * glow[v * glow_width + u][k]; }
+            }
+        }
         let peak = rgb[0].max(rgb[1]).max(rgb[2]);
-        let shoulder = (peak - 0.54).max(0.0);
-        let compressed = peak - shoulder + 0.45 * shoulder / (0.45 + shoulder);
-        let white = 1.0 - 1.0 / (1.0 + 0.11 * shoulder);
+        let shoulder = (peak - 0.45).max(0.0);
+        let compressed = peak - shoulder + 0.51 * shoulder / (0.51 + shoulder);
+        let noise = ((i as u32).wrapping_mul(0x9e3779b9) ^ (i as u32).wrapping_mul(0x85157af5).rotate_left(11)) as f32 / u32::MAX as f32;
         for k in 0..3 {
-            pixel[k] = display(compressed * (white + (1.0 - white) * rgb[k] / peak.max(1e-6)));
+            let base = compressed * rgb[k] / peak.max(1e-6);
+            pixel[k] = display(base + (noise - 0.5) * 0.009 * base.sqrt());
         }
         pixel[3] = (p.light[3] * 255.0 + 0.5) as u8;
     });

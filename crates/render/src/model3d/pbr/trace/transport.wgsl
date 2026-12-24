@@ -81,8 +81,9 @@ fn path(pixel: vec2u) -> Pixel {
     for (var depth = 0u; depth <= 7u; depth++) {
         let hit = intersect(o, d, 1e8, false);
         if reflection_range > 0.0 {
-            if hit.t >= reflection_range { break; }
-            throughput *= 1.0 - smoothstep(0.0, reflection_range, hit.t);
+            let height = hit.t * abs(d.z);
+            if hit.index == MISS || height >= reflection_range { break; }
+            throughput *= 1.0 - smoothstep(0.0, reflection_range, height);
             reflection_range = 0.0;
         } else if depth > 0u {
             for (var i = 0u; i < 3u; i++) {
@@ -117,7 +118,7 @@ fn path(pixel: vec2u) -> Pixel {
             let radius = max(0.0, f.lens.w) * abs(1.0 - 1.0 / depth_ratio) * f32(f.tree.z) / (2.0 * f.lens.z * f.lens.x);
             let detail = 1.0 - smoothstep(0.7, 3.5, radius);
             result.color = vec4f(mix(vec3f(0.18), result.color.rgb, detail), result.color.w);
-            result.normal = vec4f(m.n * detail, depth_ratio);
+            result.normal = vec4f(m.n * detail, select(depth_ratio, -depth_ratio, hit.index == GROUND));
         }
         if hit.index != GROUND && (triangles[hit.index].material & 255u) == 7u {
             let tri = triangles[hit.index];
@@ -129,7 +130,13 @@ fn path(pixel: vec2u) -> Pixel {
                 d = reflect(d, m.n);
             } else {
                 let tint = unpack4x8unorm(tri.color);
-                throughput *= mix(vec3f(1.0), srgb(tint.rgb), tint.w);
+                let dyed = unpack4x8unorm(tri.material).w > 0.5;
+                if dyed {
+                    sum += throughput * srgb(tint.rgb) * f.sky.rgb * 0.24;
+                    throughput *= mix(vec3f(1.0), srgb(tint.rgb), 0.58);
+                } else {
+                    throughput *= mix(vec3f(1.0), srgb(tint.rgb), tint.w);
+                }
                 d = transmitted;
             }
             o = pos + m.geometric * sign(dot(d, m.geometric)) * max(0.000006, f.plane.z * 0.00035);
@@ -143,6 +150,27 @@ fn path(pixel: vec2u) -> Pixel {
             let range = min(27.0 * f.plane.z, max(f.board.z, f.board.w) * 0.29);
             let blocker = intersect(pos + m.n * 0.000006, probe, range, false);
             if blocker.index != MISS { throughput *= 0.035 + 0.965 * smoothstep(0.0, range, blocker.t); }
+            if f.stage.x > 0.0 {
+                let key = f.lights[0];
+                let delta = key.center.xyz + key.u.xyz * (2.0 * first_light.x - 1.0) + key.v.xyz * (2.0 * first_light.y - 1.0) - pos;
+                let direction = normalize(delta);
+                let lit = intersect(pos + m.geometric * 0.000006, direction, length(delta), true).index == MISS;
+                var shade = vec3f(0.14);
+                if f.stage.x == 3.0 { shade = vec3f(0.24, 0.31, 0.49); }
+                if f.stage.x == 4.0 { shade = vec3f(0.11, 0.09, 0.20); }
+                var light = m.base;
+                if f.stage.x == 2.0 {
+                    let gloss = pow(max(0.0, dot(reflect(d, m.n), direction)), 6.0 / m.rough);
+                    light *= 0.38 + 1.18 * max(0.0, dot(m.n, direction)) + 1.5 * gloss;
+                }
+                sum += throughput * light * select(shade, vec3f(1.0), lit);
+                if f.stage.x != 1.0 { break; }
+                reflection_range = max(f.stage.z * 1.65, f.plane.z * 2.0);
+                o = pos + m.n * 0.000006;
+                d = normalize(reflect(d, m.n) + probe * 0.021);
+                throughput = vec3f(0.19 + 0.27 * pow(1.0 - abs(d.z), 3.0));
+                continue;
+            }
             if f.floor.w == 1.0 {
                 let key = f.lights[0];
                 let direction = normalize(key.center.xyz + key.u.xyz * (2.0 * rand() - 1.0) + key.v.xyz * (2.0 * rand() - 1.0) - pos);
@@ -161,7 +189,8 @@ fn path(pixel: vec2u) -> Pixel {
         }
         let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
-        let panel = f.lights[min(2u, u32(select(rand(), choice, depth == 0u) * 3.0))];
+        let panel_index = min(2u, u32(select(rand(), choice, depth == 0u) * 3.0));
+        let panel = f.lights[panel_index];
         let st = select(vec2f(rand(), rand()), first_light, depth == 0u) * 2.0 - 1.0;
         let delta = panel.center.xyz - o + st.x * panel.u.xyz + st.y * panel.v.xyz;
         let distance = length(delta);
@@ -169,7 +198,12 @@ fn path(pixel: vec2u) -> Pixel {
         if dot(l, m.geometric) > 0.0 && dot(l, m.n) > 0.0 && intersect(o, l, distance, true).index == MISS {
             let brdf = ggx(m, -d, l, chance);
             let pdf = panel_pdf(panel, l, distance);
-            sum += throughput * radiance(panel, st) * brdf.rgb * (weight(pdf, brdf.w) / pdf);
+            var transmission = 1.0;
+            if f.stage.x == 2.0 && panel_index == 0u {
+                let offset = (o.xy - f.board.xy - 0.5 * f.board.zw) / f.stage.y;
+                transmission = 1.0 - 0.93 * smoothstep(0.29, 0.65, abs(dot(offset, f.eye[0].xy) + 0.13));
+            }
+            sum += throughput * transmission * radiance(panel, st) * brdf.rgb * (weight(pdf, brdf.w) / pdf);
         }
         let next = scatter(m, -d, chance);
         if dot(next, m.geometric) <= 0.0 || dot(next, m.n) <= 0.0 { break; }

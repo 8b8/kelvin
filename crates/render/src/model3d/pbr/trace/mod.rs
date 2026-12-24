@@ -41,6 +41,7 @@ struct Frame {
     finish: Vec4,
     body: Vec4,
     boardz: Vec4,
+    stage: Vec4,
     floor: Vec4,
     sky: Vec4,
     lights: [Panel; 3],
@@ -150,26 +151,46 @@ impl Photographer {
         f.plane[0] = if up[2] > 0.0 { lo[2] } else { hi[2] };
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
-        (f.floor, f.sky) = match view.preset {
+        let mask = f.mask[usize::from(up[2] < 0.0)];
+        let [r, g, b, _] = mask;
+        let preset = view.preset.resolve(mask);
+        f.stage = [match preset {
+            Preset::BlackGlass => 1.0,
+            Preset::Stone => 2.0,
+            Preset::Sun => 3.0,
+            Preset::Colour => 4.0,
+            _ => 0.0,
+        }, span, extent[2], 0.0];
+        (f.floor, f.sky) = match preset {
+            Preset::Auto => unreachable!(),
+            Preset::BlackGlass => ([0.012, 0.023, 0.029, 1.0], [0.036, 0.046, 0.066, 0.0]),
+            Preset::Stone => ([0.059, 0.054, 0.051, 1.0], [0.076, 0.090, 0.12, 0.0]),
+            Preset::Sun => ([0.91, 0.80, 0.62, 1.0], [0.24, 0.29, 0.39, 0.0]),
+            Preset::Colour => (vec4(preset.ground(mask), 1.0), [0.20, 0.19, 0.24, 0.0]),
             Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.065, 0.075, 0.096, 0.0]),
             Preset::Porcelain => ([0.27, 0.28, 0.30, 1.0], [0.11, 0.12, 0.135, 0.0]),
             Preset::Diagonal => ([0.043, 0.058, 0.077, 0.69], [0.24, 0.27, 0.32, 0.0]),
             Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
-        let [r, g, b, _] = f.mask[usize::from(up[2] < 0.0)];
         let edge = 0.2126 * r.powf(2.2) + 0.7152 * g.powf(2.2) + 0.0722 * b.powf(2.2);
         let separation = ((edge - f.floor[1]).abs() / (edge + f.floor[1] + 0.08)).min(1.0);
         let overlap = (1.0 - separation).powi(2);
         f.boardz[3] = 0.0;
-        if view.preset == Preset::DarkLab {
+        if preset == Preset::DarkLab {
             f.boardz[3] = 0.25 * span;
             f.floor = [0.018 + 0.032 * overlap, 0.029 + 0.039 * overlap, 0.042 + 0.05 * overlap, 1.0];
-        } else if view.preset == Preset::Porcelain {
+        } else if preset == Preset::Porcelain {
             for channel in &mut f.floor[..3] {
                 *channel *= 0.39 - 0.26 * overlap;
             }
         }
-        f.sky[3] = if view.preset == Preset::DarkLab { 0.225 } else { view.preset.lighting().mask_gloss * 0.8 };
+        f.sky[3] = match preset {
+            Preset::DarkLab => 0.225,
+            Preset::BlackGlass => 0.30,
+            Preset::Stone => 0.33,
+            Preset::Sun => 0.36,
+            _ => preset.lighting().mask_gloss * 0.8,
+        };
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));
@@ -186,7 +207,28 @@ impl Photographer {
         let elevation = f.eye[2][2].abs().clamp(0.32, 0.96);
         let depth = (1.0 - elevation * elevation).sqrt();
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
-        f.lights = match view.preset {
+        f.lights = match preset {
+            Preset::Auto => unreachable!(),
+            Preset::BlackGlass => [
+                panel(0.59, depth * 0.86, elevation * 0.86 + rise, 0.39, 0.14, [21.0, 24.0, 26.0]),
+                panel(-0.76, -0.28, 0.54 + rise, 0.13, 0.54, [9.6, 10.0, 11.9]),
+                panel(-0.70, 0.57, strip_z, 0.31, 0.055, [22.0, 9.8, 3.2]),
+            ],
+            Preset::Stone => [
+                panel(-0.93, 0.20, 0.59 + rise, 0.17, 0.14, [87.0, 75.0, 62.0]),
+                panel(0.72, 0.65, strip_z, 0.40, 0.105, [13.0, 17.0, 22.0]),
+                panel(0.31, -0.84, 0.61, 0.32, 0.43, [1.7, 1.9, 2.4]),
+            ],
+            Preset::Sun => [
+                panel(-3.7, 1.95, 2.25, 0.16, 0.16, [3200.0, 2690.0, 2010.0]),
+                panel(0.60, -0.81, 0.73, 0.50, 0.37, [2.25, 2.65, 3.1]),
+                panel(0.48, 0.71, strip_z, 0.22, 0.26, [3.4, 3.0, 2.7]),
+            ],
+            Preset::Colour => [
+                panel(-0.58, -0.22, 0.85 + rise, 0.55, 0.52, [8.4, 8.35, 8.6]),
+                panel(0.73, 0.61, 0.59, 0.21, 0.44, [7.3, 8.5, 11.0]),
+                panel(-0.39, 0.83, strip_z, 0.38, 0.12, [9.6, 6.8, 5.6]),
+            ],
             Preset::DarkLab => [
                 panel(-0.46, 0.64, 0.49 + rise, 0.30, 0.45, [10.4, 13.4, 18.9]),
                 panel(0.58, 0.24, elevation * 0.72, 0.085, 0.35, [14.4, 9.6, 5.8]),
@@ -261,6 +303,6 @@ impl Photographer {
                 done += 1;
             }
         }
-        progress(1.0).then(|| film::develop(image, width as usize, samples))
+        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8))
     }
 }

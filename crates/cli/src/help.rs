@@ -150,9 +150,10 @@ fn studio_render() -> String {
         "usage: kelvin pcb render --studio [PRESET] [--shot SHOT] [--samples N] [--turntable N] [--bench N] [--no-chip-names] [--synth] [render options] BOARD
 
   --studio [PRESET]   choose a look from {}
-                      porcelain frames a bright hero, dark adds a rim light, warm takes a close-up
-  --shot SHOT         override the preset camera with hero, macro or editorial
-  --samples N         paths per pixel, 1 to 4096 (default 64); Ctrl+C stops the render
+                      auto chooses a set from the mask colour. Try black-glass, stone, sun or colour
+  --shot SHOT         override the preset camera with hero, rim, macro, diagonal or editorial
+  --fill N            frame coverage in percent, 50 to 95 (default 86)
+  --samples N         paths per pixel, 1 to 4096 (default 96), Ctrl+C stops the render
   --turntable N       N frames from 2 to 1440, and an MP4 when ffmpeg is on the PATH
   --bench N           time N live-view frames instead of tracing a picture
   --no-chip-names     omit design values from chips, TO-92 packages and capacitor sleeves in stills

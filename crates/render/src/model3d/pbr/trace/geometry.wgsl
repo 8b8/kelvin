@@ -16,6 +16,7 @@ struct Frame {
     finish: vec4f,
     body: vec4f,
     boardz: vec4f,
+    stage: vec4f,
     floor: vec4f,
     sky: vec4f,
     lights: array<Panel, 3>,
@@ -140,6 +141,14 @@ fn visible(tri: Triangle, opacity: f32, shadow: bool) -> bool {
     return rand() < opacity * coverage;
 }
 
+fn stone(p: vec2f) -> f32 {
+    let cell = floor(p);
+    let d = fract(p);
+    let t = d * d * (3.0 - 2.0 * d);
+    let q = vec3f(cell, 0.0);
+    return mix(mix(grain(q), grain(q + vec3f(1,0,0)), t.x), mix(grain(q + vec3f(0,1,0)), grain(q + vec3f(1,1,0)), t.x), t.y);
+}
+
 fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let up = vec3f(0.0, 0.0, f.plane.y);
     if hit.index == GROUND {
@@ -147,6 +156,27 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let x = dot(offset, f.eye[0].xy);
         let y = dot(offset, vec2f(-f.eye[0].y, f.eye[0].x)) * f.plane.y;
         let sweep = smoothstep(-0.68, 0.71, 0.56 * x + y);
+        if f.stage.x == 1.0 {
+            let glow = vec2f(x - 0.48, (y - 0.12) * 0.57);
+            let reflected = 0.017 + 1.3 * exp(-4.0 * dot(glow, glow));
+            return Material(up, up, f.floor.rgb * reflected, vec3f(0.03), 0.09, vec3f(0.0));
+        }
+        if f.stage.x == 2.0 {
+            let uv = pos.xy / f.plane.z * vec2f(2.1, 3.2);
+            let h = stone(uv);
+            let slope = vec2f(stone(uv + vec2f(0.3,0.0)), stone(uv + vec2f(0.0,0.3))) - h;
+            let normal = normalize(up + vec3f(slope * 0.28, 0.0));
+            let grit = 1.0 + 0.26 * h + 0.16 * stone(uv * 0.28) + 0.13 * stone(uv * 3.0);
+            let pool = 1.0 - smoothstep(0.18, 0.80, length(vec2f(0.88*x + 0.14, y - 0.06)));
+            return Material(normal, up, f.floor.rgb * grit * (0.065 + 1.25 * pool), vec3f(0.035), 0.57 + 0.14 * h, vec3f(0.0));
+        }
+        if f.stage.x == 3.0 {
+            let paper = 1.05 - 0.21 * sweep + 0.035 * stone(pos.xy / f.plane.z * 6.0);
+            return Material(up, up, f.floor.rgb * paper, vec3f(0.02), 0.87, vec3f(0.0));
+        }
+        if f.stage.x == 4.0 {
+            return Material(up, up, f.floor.rgb * (0.24 + 1.50 * sweep), vec3f(0.02), 0.78, vec3f(0.0));
+        }
         let spot = vec2f(x - 0.21, 0.62 * y - 0.19);
         let pool = select(1.0, 0.15 + 1.76 * exp(-5.2 * dot(spot, spot)), f.boardz.w > 0.0);
         let paper = pool * f.floor.rgb * (1.0 + 0.027 * grain(pos / f.plane.z * 0.23)) * mix(vec3f(1.03, 1.01, 0.99), vec3f(0.53, 0.56, 0.60), sweep);
@@ -173,7 +203,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         return Material(n, geo, vec3f(0.75), vec3f(0.035), 0.51, vec3f(0.0));
     }
     if tri.material == 5u {
-        return Material(n, geo, vec3f(0.33, 0.32, 0.30), vec3f(0.027), 0.66, vec3f(0.0));
+        return Material(n, geo, vec3f(0.24, 0.24, 0.23) * (1.0 + fleck * 0.12), vec3f(0.022), 0.74, vec3f(0.0));
     }
     if tri.material == 2u {
         let depth = min(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
@@ -305,11 +335,13 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             rough += peel.x * 0.12;
         }
         if obj.kind == 4u {
+            let wrap = 0.10 * smoothstep(0.36, 0.92, bright);
+            base = mix(base, sqrt(base), wrap);
             let inner = min(point - obj.lo, obj.hi - point);
             base *= 1.0 - 0.57 * smoothstep(0.05, 0.68, min(inner.x, min(inner.y, inner.z)));
         }
         if dark {
-            rough = 0.385;
+            rough = 0.43 + peel.x * 0.07;
             let crown = vec3f((uvw.xy - 0.5) * 0.093, 0.0);
             if local.z > 0.95 {
                 n = normalize(n + normals * crown / length(normals[0]));

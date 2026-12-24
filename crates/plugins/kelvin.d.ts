@@ -259,7 +259,7 @@ interface KelvinExport {
    * The file defaults to 3d/<board>-<side>.png. Set picture to show it. A preview returns only would_write.
    * Example: return kelvin.export.render3d({side: "bottom"})
    */
-  render3d(options?: { shot?: "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { shot?: "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use kelvin_engine::pcb::export::Reporter;
 use kelvin_engine::pcb::item::Drawing;
-use kelvin_engine::pcb::layer::F_SILKS;
+use kelvin_engine::pcb::layer::{B_SILKS, F_SILKS};
 use kelvin_engine::pcb::model3d::viewer::board_adapter::RANGE_SCALE_3D;
 
 use crate::model3d::camera::{ProjectionType, TrackBall, View3dType};
@@ -70,7 +70,7 @@ impl Composition {
 
     pub fn for_preset(preset: Preset) -> Self {
         match preset {
-            Preset::Porcelain => Self::Hero,
+            Preset::Auto | Preset::Stone | Preset::BlackGlass | Preset::Sun | Preset::Colour | Preset::Porcelain => Self::Hero,
             Preset::DarkLab => Self::Rim,
             Preset::WarmDesk => Self::Macro,
             Preset::Diagonal => Self::Diagonal,
@@ -85,11 +85,30 @@ impl Composition {
         let [width, height] = camera.window_size.map(|v| v.max(1) as f32);
         let [x, y] = studio.extent;
         let short = x.min(y).max(studio.units_per_mm);
-        let tall = (placed.bounds_max[2] - studio.surface_z[0]).max(0.0);
+        let mut area = [0.0; 2];
+        for draw in &placed.draws {
+            let mesh = &studio.meshes[draw.mesh];
+            let size = glm::sub(mesh.bbox_max, mesh.bbox_min);
+            if size[0] <= 0.0 || size[1] <= 0.0 { continue; }
+            for id in draw.instances.clone() {
+                let inst = &placed.data[id as usize];
+                let fp = &studio.design.footprints[inst.params[2] as usize];
+                for (u, v) in [(0, 1), (1, 2), (2, 0)] {
+                    let projection = inst.world[u][0] * inst.world[v][1] - inst.world[u][1] * inst.world[v][0];
+                    area[usize::from(fp.is_flipped())] += size[u] * size[v] * projection.abs() * inst.params[1];
+                }
+            }
+        }
+        let bottom = area[1] > area[0];
+        let sign = if bottom { -1.0 } else { 1.0 };
+        let surface = studio.surface_z[usize::from(bottom)] * sign;
+        let tall = if bottom { -placed.bounds_min[2] } else { placed.bounds_max[2] } - surface;
         let aspect = width / height;
         let crosswise = (x < y) == (aspect >= 1.0);
         let quarter = if crosswise { 90.0 } else { 0.0 };
-        let centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
+        let mut centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
+        centre[0] *= sign;
+        centre[2] *= sign;
         let mut subject = centre;
         let mut parts = Vec::new();
         let mut candidates = Vec::new();
@@ -106,16 +125,19 @@ impl Composition {
                 let mut low = [f32::INFINITY; 3];
                 let mut high = [f32::NEG_INFINITY; 3];
                 for point in corners(mesh.bbox_min, mesh.bbox_max) {
-                    let p = glm::mul_vec4(&inst.world, point);
+                    let mut p = glm::mul_vec4(&inst.world, point);
+                    p[0] *= sign;
+                    p[2] *= sign;
                     for i in 0..3 {
                         low[i] = low[i].min(p[i]);
                         high[i] = high[i].max(p[i]);
                     }
                 }
-                let rise = (high[2] - studio.surface_z[0]).max(0.0);
+                let rise = (high[2] - surface).max(0.0);
                 let area = (high[0] - low[0]) * (high[1] - low[1]);
                 let score = rise * area.sqrt();
                 let fp = &studio.design.footprints[inst.params[2] as usize];
+                if fp.is_flipped() != bottom { continue; }
                 if fp.reference().starts_with('J') {
                     ports += score * ((low[axis] + high[axis]) * 0.5 - centre[axis]);
                 }
@@ -124,7 +146,7 @@ impl Composition {
                     let [u, v] = [0, 1].map(|i| (6.0 + 12.0 * (top[i] - centre[i]) / span).round().clamp(0.0, 12.0) as usize);
                     density[v][u] += 1.0;
                     let angle = ((fp.reference().starts_with('U') || fp.reference().starts_with("IC")) && mesh.parts.iter().any(|part| part.material.metallic < 0.5))
-                        .then(|| inst.world[0][1].atan2(inst.world[0][0]).to_degrees());
+                        .then(|| inst.world[0][1].atan2(sign * inst.world[0][0]).to_degrees());
                     let half = [0, 1].map(|i| (high[i] - low[i]) * 0.5);
                     let connector = fp.reference().starts_with('J') || fp.models.iter().any(|m| m.filename.contains("Connector_"));
                     parts.push(Subject { top, half, height: high[2] - low[2], angle, connector, score: 0.0 });
@@ -149,15 +171,20 @@ impl Composition {
         let diagonal = if aspect >= 1.0 { (1.0 / (aspect * elevation.to_radians().sin())).atan() } else { (aspect * elevation.to_radians().sin()).atan() };
         let azimuth = 23.0 + narrow * (diagonal.to_degrees() - 23.0);
         let mut text_points = Vec::new();
-        let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
+        let silk = if bottom { B_SILKS } else { F_SILKS };
+        let mut labels = Vec::new();
+        let reading: f64 = studio.design.drawings.iter().filter_map(|drawing| {
             let Drawing::Text(text) = drawing else { return None };
-            (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
+            (text.layer == silk && !text.base.text.trim().is_empty()).then(|| {
                 let unit = studio.units_per_mm * 1e-6;
-                text_points.push([text.base.pos.x as f32 * unit, -text.base.pos.y as f32 * unit, studio.surface_z[0]]);
-                (text.base.angle.as_radians() + f64::from(quarter).to_radians()).cos()
+                text_points.push([sign * text.base.pos.x as f32 * unit, -text.base.pos.y as f32 * unit, surface]);
+                let weight = (f64::from(text.base.size.y) * 1e-6).powi(2) * text.base.text.len() as f64;
+                let angle = text.base.angle.as_radians() * f64::from(sign);
+                labels.push((angle as f32, weight as f32));
+                weight * (angle + f64::from(quarter).to_radians()).cos()
             })
         }).sum();
-        let reverse = if labels.abs() > 1.5 { labels < 0.0 } else { ports > 0.0 };
+        let reverse = if reading.abs() > 1.5 { reading < 0.0 } else { ports > 0.0 };
         let front = if reverse { quarter + 180.0 } else { quarter };
         let elevation = match self {
             Self::Macro => 39.0,
@@ -172,17 +199,56 @@ impl Composition {
         let mut field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.85).min(33.0 * studio.units_per_mm) };
         field = field.max(4.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill);
         let mut best = f32::NEG_INFINITY;
+        let focal_length = match self {
+            Self::Macro => 115.0,
+            Self::Diagonal => 135.0,
+            Self::Rim => 94.0,
+            _ => 125.0,
+        };
+        let tangent = 18.0 / (focal_length * aspect.max(1.0));
         let mut chosen = field;
-        if self.close() {
+        let sparse = area[usize::from(bottom)] < 0.06 * x * y && parts.len() >= 4;
+        let close = self.close() || (sparse && self != Self::Editorial);
+        if sparse && !self.close() { field = (short * 0.35).min(28.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill); }
+        let upright = |turn: f32| {
+            let mut total = 0.0;
+            let mut score = 0.0;
+            for &(angle, weight) in &labels {
+                total += weight;
+                score += weight * (turn.to_radians() + angle).cos();
+            }
+            score / total.max(1.0)
+        };
+        if close {
             let offset = if self == Self::Macro { 34.0 } else { -41.0 };
             for part in parts.iter().take(12) {
                 let size = 2.0 * part.half[0].hypot(part.half[1]);
                 let height = field.max(size * 1.17 / aspect.min(1.0)).min(field * 1.6);
                 let crop = [height * aspect * 0.5, height * 0.5];
+                let distance = height / (2.0 * tangent);
                 for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
                     let angle = part.angle.map_or(front, |a| -a) + delta;
                     let loss = obstruction(&parts, part.top, angle, elevation, Some(crop));
-                    let score = part.score / (1.0 + loss * 1.55 + if delta > 90.0 { 0.18 } else { 0.0 });
+                    let (s, c) = angle.to_radians().sin_cos();
+                    let (rise, run) = elevation.to_radians().sin_cos();
+                    let mut margin = [f32::INFINITY; 4];
+                    for a in [-crop[0], crop[0]] {
+                        for b in [-crop[1], crop[1]] {
+                            let h = part.top[2] - surface;
+                            let scale = (distance * rise + h) / (distance * rise - run * b);
+                            let along = (scale * b + h * run) / rise;
+                            let a = a * scale;
+                            let dx = part.top[0] - centre[0] + c * a + s * along;
+                            let dy = part.top[1] - centre[1] - s * a + c * along;
+                            for (edge, gap) in margin.iter_mut().zip([x * 0.5 - dx, x * 0.5 + dx, y * 0.5 - dy, y * 0.5 + dy]) {
+                                *edge = edge.min(gap);
+                            }
+                        }
+                    }
+                    let sliver = margin.iter().any(|gap| gap.abs() < height * 0.05);
+                    let cuts = margin.iter().filter(|gap| **gap < 0.0).count();
+                    if cuts > 2 || sliver { continue; }
+                    let score = part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 1.55 + if delta > 90.0 { 0.55 } else { 0.0 });
                     if score > best {
                         (turn, subject, best, chosen) = (angle, part.top, score, height);
                     }
@@ -195,7 +261,7 @@ impl Composition {
             let total = ports.clone().map(prominence).sum::<f32>().max(1e-6);
             for delta in [offset, -offset, 180.0 + offset, 180.0 - offset] {
                 let angle = front + delta;
-                let mut loss = if delta > 90.0 { 0.85 } else { 0.0 };
+                let mut loss = -12.0 * upright(angle) + if delta > 90.0 { 0.85 } else { 0.0 };
                 let (s, c) = angle.to_radians().sin_cos();
                 for port in ports.clone() {
                     let [x, y, _] = glm::sub(port.top, centre);
@@ -212,19 +278,14 @@ impl Composition {
             }
         }
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
-        let focal_length = match self {
-            Self::Macro => 115.0,
-            Self::Diagonal => 135.0,
-            Self::Rim => 94.0,
-            _ => 125.0,
-        };
-        let tangent = 18.0 / (focal_length * aspect.max(1.0));
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
         camera.max_zoom = camera.max_zoom.max(2.0 / tangent);
         camera.set_t0_and_t1_current_t();
-        camera.view_command_t1(View3dType::Top);
+        camera.view_command_t1(if bottom { View3dType::Bottom } else { View3dType::Top });
         camera.rotate_x_t1(tilt.to_radians());
-        camera.rotate_z_t1(turn.to_radians());
+        camera.rotate_z_t1((turn * sign).to_radians());
+        subject[0] *= sign;
+        subject[2] *= sign;
         camera.interpolate(1.0);
         let fraction = f32::from(fill) * 0.01;
         if self == Self::Editorial {
@@ -237,7 +298,7 @@ impl Composition {
         } else {
             camera.set_look_at_pos_t1(subject);
             camera.interpolate(1.0);
-            if self.close() {
+            if close && best.is_finite() {
                 let depth = chosen / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
                 camera.camera_pos_t1 = [0.0, 0.0, -depth];
@@ -271,7 +332,7 @@ impl Default for Shot {
 }
 
 pub fn studio_picture(input: &Input, shot: Shot, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
-    render(input, shot, None, reporter)
+    render(input, shot, None, reporter).map(|(size, pixels, _)| (size, pixels))
 }
 
 #[derive(Clone, Copy)]
@@ -283,11 +344,11 @@ pub struct Photo {
     pub fill: u8,
 }
 
-pub fn studio_photo(input: &Input, shot: Shot, photo: Photo, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
+pub fn studio_photo(input: &Input, shot: Shot, photo: Photo, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>, bool), ExportError> {
     render(input, shot, Some(photo), reporter)
 }
 
-fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
+fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>, bool), ExportError> {
     super::refuse_unread(input)?;
     let mut adapter = board3d::viewer_adapter(&sanitize::without_placeholder_drills(input.board), input.project, false, reporter)?;
     let mut cache = model_cache(input);
@@ -328,10 +389,10 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
         let arrays = ModelArrays { vertices: &vertices, indices: &indices };
         let mut rig = headless.photographer(&studio, arrays, &placed, view.key.layers, photo.dress_parts).map_err(ExportError::Board)?;
         let rgba = rig.picture(&view, photo.composition.is_some_and(Composition::close), photo.samples, |_| true).expect("uninterrupted exposure");
-        return Ok((size, rgba));
+        return Ok((size, rgba, camera.view_matrix[2][2] < 0.0));
     }
     headless.draw(&studio, &view, &|| placed.clone());
-    Ok((size, headless.rgba()))
+    Ok((size, headless.rgba(), shot.bottom))
 }
 
 fn corners(low: [f32; 3], high: [f32; 3]) -> impl Iterator<Item = [f32; 4]> {
