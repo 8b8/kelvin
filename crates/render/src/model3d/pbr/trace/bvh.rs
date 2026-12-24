@@ -90,6 +90,7 @@ pub(super) struct Bvh {
     pub nodes: Vec<Node>,
     pub triangles: Vec<Triangle>,
     pub objects: Vec<Object>,
+    pub bodies: Vec<Option<[Vec3; 2]>>,
     pub root: u32,
 }
 
@@ -171,7 +172,7 @@ impl Triangle {
 
 impl Bvh {
     pub fn new(scene: &StudioScene, arrays: ModelArrays, placed: &Instances, dress_parts: bool) -> Self {
-        let mut tree = Bvh::default();
+        let mut tree = Bvh { bodies: vec![None; scene.meshes.len()], ..Bvh::default() };
         let mut objects = Vec::new();
         let mut tris = Vec::new();
         let pack = |normal: Vec3| u32::from_le_bytes([normal[0], normal[1], normal[2], 0.0].map(|x| (x * 127.0).round() as i8 as u8));
@@ -218,12 +219,15 @@ impl Bvh {
                 continue;
             }
             let mut body = Bounds::EMPTY;
-            if dress_parts {
-                for item in &tris {
-                    if item.value.material.to_le_bytes()[1] < 128 {
-                        body = body.union(item.bounds);
-                    }
+            for item in &tris {
+                if item.value.material.to_le_bytes()[1] < 128 {
+                    body = body.union(item.bounds);
                 }
+            }
+            if (0..2).all(|i| body.hi[i] - body.lo[i] > (mesh.bbox_max[i] - mesh.bbox_min[i]) * 0.35) {
+                tree.bodies[index] = Some([body.lo, body.hi]);
+            }
+            if dress_parts {
                 let mut lid = Bounds::EMPTY;
                 for item in &tris {
                     if item.value.material.to_le_bytes()[1] < 128 && item.bounds.lo[2] > body.hi[2] - 0.002 {

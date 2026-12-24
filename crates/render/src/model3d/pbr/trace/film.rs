@@ -58,7 +58,8 @@ fn filter(image: &[Pixel], width: usize, step: usize, dst: &mut [[f32; 4]]) {
     });
 }
 
-pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8, hero: bool) -> Vec<u8> {
+pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8, subject: Option<[f32; 2]>) -> Vec<u8> {
+    let hero = subject.is_some();
     image.par_iter_mut().for_each(|p| {
         let alpha = p.light[3] / samples as f32;
         let coverage = p.light[3].max(1.0);
@@ -98,9 +99,11 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         let ground = usize::from(p.normal[3] < 0.0);
         let y = luminance(p.light);
         if ground == 0 {
-            let x = (i % width).abs_diff(width / 2);
-            let row = (i / width).abs_diff(height / 2);
-            if hero && x < height / 9 && row < height / 10 { lid.push(y); }
+            if let Some([cx, cy]) = subject {
+                let x = (i % width).abs_diff(cx as usize);
+                let row = (i / width).abs_diff(cy as usize);
+                if x < width / 19 && row < width / 25 { lid.push(y); }
+            }
             shadows.push(y);
             highlights.push(p.light[0].max(p.light[1]).max(p.light[2]));
         }
@@ -112,7 +115,7 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         if values.is_empty() { 0.0 } else { *values.select_nth_unstable_by(index, f32::total_cmp).1 }
     };
     let low = quantile(&mut shadows, 0.02);
-    let black = if stage == 3 { (low * 0.98).min(0.095) } else { (low * 0.87).min(0.018) };
+    let black = if hero { 0.0 } else if stage == 3 { (low * 0.98).min(0.095) } else { (low * 0.87).min(0.018) };
     let white = quantile(&mut highlights, 0.996).max(0.12);
     let mean = |i: usize| (energy[i] / f64::from(count[i].max(1))).exp() as f32;
     let floor = if stage == 3 { 1.95 / (white - black).max(0.12) } else { 1.1 / white };
@@ -148,7 +151,7 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         for v in (y / 8).saturating_sub(2)..=(y / 8 + 2).min(height.div_ceil(8) - 1) {
             for u in (x / 8).saturating_sub(2)..=(x / 8 + 2).min(glow_width - 1) {
                 let r2 = (x as f32 / 8.0 - u as f32 - 0.5).powi(2) + (y as f32 / 8.0 - v as f32 - 0.5).powi(2);
-                let w = (1.0 - 0.16 * r2).max(0.0).powi(3) * if hero { 0.016 } else { 0.004 };
+                let w = (1.0 - 0.16 * r2).max(0.0).powi(3) * if hero { 0.055 } else { 0.004 };
                 for k in 0..3 { rgb[k] += w * glow[v * glow_width + u][k]; }
             }
         }
@@ -157,7 +160,11 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         let compressed = peak - shoulder + 0.51 * shoulder / (0.51 + shoulder);
         let noise = ((i as u32).wrapping_mul(0x9e3779b9) ^ (i as u32).wrapping_mul(0x85157af5).rotate_left(11)) as f32 / u32::MAX as f32;
         for k in 0..3 {
-            let base = compressed * rgb[k] / peak.max(1e-6);
+            let mut base = compressed * rgb[k] / peak.max(1e-6);
+            if hero {
+                let shoulder = (rgb[k] - 0.35).max(0.0);
+                base = rgb[k] - shoulder + 0.65 * shoulder / (0.65 + shoulder);
+            }
             pixel[k] = display(base + (noise - 0.5) * 0.009 * base.sqrt());
         }
         pixel[3] = (p.light[3] * 255.0 + 0.5) as u8;

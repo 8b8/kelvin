@@ -58,16 +58,20 @@ struct Package {
     bottom: bool,
 }
 
-fn packages(scene: &StudioScene, placed: &Instances) -> Vec<Package> {
+fn packages(scene: &StudioScene, placed: &Instances, bodies: &[Option<[Vec3; 2]>]) -> Vec<Package> {
     let mut result = Vec::new();
     for draw in &placed.draws {
         let mesh = &scene.meshes[draw.mesh];
         let mid = scale(add(mesh.bbox_min, mesh.bbox_max), 0.5);
-        let half = scale(sub(mesh.bbox_max, mesh.bbox_min), 0.5);
+        let [lo, hi] = bodies[draw.mesh].unwrap_or([mesh.bbox_min, mesh.bbox_max]);
+        let mut half = scale(sub(hi, lo), 0.5);
+        half[2] = (mesh.bbox_max[2] - mesh.bbox_min[2]) * 0.5;
         if half.iter().any(|&h| h <= 0.0) { continue; }
         for id in draw.instances.clone() {
             let inst = &placed.data[id as usize];
-            let bottom = scene.design.footprints[inst.params[2] as usize].is_flipped();
+            let owner = inst.params[2] as usize;
+            if scene.hero_pins(owner) == 0 { continue; }
+            let bottom = scene.design.footprints[owner].is_flipped();
             let [x, y, z, _] = glm::mul_vec4(&inst.world, vec4(mid, 1.0));
             let [ux, uy, _, _] = inst.world[0];
             let length = ux.hypot(uy);
@@ -154,7 +158,7 @@ impl StudioHeadless {
             queries: acceleration.is_some(),
             device: device.clone(), queue: queue.clone(), size: self.size, pipeline, group, uniform, pixels, read, frame,
             bounds: [placed.bounds_min, placed.bounds_max],
-            packages: packages(scene, placed), mask: scene.mask_color,
+            packages: packages(scene, placed, &tree.bodies), mask: scene.mask_color,
         })
     }
 }
@@ -165,6 +169,7 @@ impl Photographer {
     }
 
     fn compose(&mut self, view: &View, shot: Option<Composition>) {
+        let shot = if shot == Some(Composition::Hero) && self.packages.is_empty() { Some(Composition::Product) } else { shot };
         let close = shot.is_some_and(Composition::close);
         let f = &mut self.frame;
         let camera = view.camera;
@@ -172,7 +177,9 @@ impl Photographer {
         let p = camera.projection_matrix;
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
-        let aperture = if close {
+        let aperture = if shot == Some(Composition::Hero) {
+            (f.plane[2] * 4.2).min(focus * 0.019)
+        } else if close {
             (f.plane[2] * 3.2).min(focus * 0.016)
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
@@ -239,7 +246,7 @@ impl Photographer {
         f.base = [0.0; 4];
         let bottom = up[2] < 0.0;
         if shot == Some(Composition::Hero) && !ortho {
-            let distance = |part: &Package| glm::length(sub(part.top, center));
+            let distance = |part: &Package| glm::length(sub(part.top, camera.lookat_pos));
             if let Some(part) = self.packages.iter().filter(|p| p.bottom == bottom)
                 .min_by(|a, b| distance(a).total_cmp(&distance(b))).filter(|p| distance(p) < f.plane[2] * 0.2) {
                 f.edge = part.edge;
@@ -334,7 +341,7 @@ impl Photographer {
             f.lights[3] = strip(along);
             f.lights[4] = strip(scale(along, -1.0));
             if preset != Preset::Sun && preset != Preset::Colour {
-                f.lights[0] = panel(0.32, depth, elevation + 0.08, 0.22, 0.048, [36.0, 42.0, 54.0]);
+                f.lights[0] = panel(0.37, depth, elevation + 0.07, 0.385, 0.18, [15.0, 17.0, 20.0]);
             }
         }
         if f.base[3] == 0.0 {
@@ -390,6 +397,10 @@ impl Photographer {
                 done += 1;
             }
         }
-        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8, self.frame.base[3] != 0.0))
+        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8, (self.frame.base[3] != 0.0).then(|| {
+            let [x, y, z] = view.camera.camera_pos;
+            let [u, v, _, _] = self.frame.lens;
+            [(0.5 - 0.5 * x / (z * u)) * width as f32, (0.5 + 0.5 * y / (z * v)) * height as f32]
+        })))
     }
 }

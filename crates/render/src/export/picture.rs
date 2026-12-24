@@ -88,6 +88,8 @@ impl Composition {
         let [x, y] = studio.extent;
         let short = x.min(y).max(studio.units_per_mm);
         let mut area = [0.0; 2];
+        let auto_hero = self == Self::Hero && reference.is_none();
+        let mut leads = [0; 2];
         for draw in &placed.draws {
             let mesh = &studio.meshes[draw.mesh];
             let size = glm::sub(mesh.bbox_max, mesh.bbox_min);
@@ -95,6 +97,11 @@ impl Composition {
             for id in draw.instances.clone() {
                 let inst = &placed.data[id as usize];
                 let fp = &studio.design.footprints[inst.params[2] as usize];
+                if auto_hero && inst.params[1] > 0.0 {
+                    let count = studio.hero_pins(inst.params[2] as usize);
+                    let side = usize::from(fp.is_flipped());
+                    leads[side] = leads[side].max(count);
+                }
                 for (u, v) in [(0, 1), (1, 2), (2, 0)] {
                     let projection = inst.world[u][0] * inst.world[v][1] - inst.world[u][1] * inst.world[v][0];
                     area[usize::from(fp.is_flipped())] += size[u] * size[v] * projection.abs() * inst.params[1];
@@ -108,7 +115,11 @@ impl Composition {
             if matching.any(|i| i != index) { return Err(format!("Multiple footprints named {name}")); }
             Some(index)
         } else { None };
-        let bottom = selected.map_or(area[1] > area[0], |i| studio.design.footprints[i].is_flipped());
+        if auto_hero && leads == [0, 0] {
+            return Self::Product.compose(camera, studio, placed, fill, None);
+        }
+        let preferred_side = if leads[0] == leads[1] { area[1] > area[0] } else { leads[1] > leads[0] };
+        let bottom = selected.map_or(preferred_side, |i| studio.design.footprints[i].is_flipped());
         let sign = if bottom { -1.0 } else { 1.0 };
         let surface = studio.surface_z[usize::from(bottom)] * sign;
         let tall = if bottom { -placed.bounds_min[2] } else { placed.bounds_max[2] } - surface;
@@ -177,7 +188,11 @@ impl Composition {
             let pins = (fp.pads.len() as f32).ln_1p();
             let marked = part.angle.is_some() && !fp.value().trim().is_empty();
             let package = (part.half[0] * part.half[1]).sqrt().min(0.32 * short);
-            part.score = if matches!(self, Self::Hero | Self::Product) {
+            part.score = if auto_hero {
+                let leads = studio.hero_pins(part.index);
+                if leads == 0 { continue; }
+                leads as f32 * (1.0 + 0.12 * neighbours.ln_1p())
+            } else if matches!(self, Self::Hero | Self::Product) {
                 package * (1.0 + pins) * centrality * (1.0 + neighbours.ln_1p() * 0.15)
                     * if marked { 3.0 } else if part.connector { 0.18 } else { 1.0 }
             } else { neighbours * size.sqrt() * priority };
@@ -210,7 +225,7 @@ impl Composition {
             Self::Macro => 39.0,
             Self::Diagonal => 49.0,
             Self::Rim => (elevation - 8.0).max(25.0),
-            Self::Hero => 51.0,
+            Self::Hero => 46.0,
             Self::Editorial => 90.0,
             Self::Product => elevation + 4.0,
         };
@@ -240,15 +255,16 @@ impl Composition {
             score / total.max(1.0)
         };
         if close {
-            let offset = if self == Self::Macro { 34.0 } else { -41.0 };
-            for part in parts.iter().filter(|p| selected.is_none_or(|i| i == p.index)).take(12) {
+            let offset: f32 = match self { Self::Macro => 34.0, Self::Hero => -35.0, _ => -41.0 };
+            for part in parts.iter().filter(|p| (!auto_hero || p.score > 0.0) && selected.is_none_or(|i| i == p.index)).take(12) {
                 let size = 2.0 * part.half[0].hypot(part.half[1]);
                 let height = if self == Self::Hero {
-                    (size * 1.62 / aspect.min(1.0)).max(5.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill)
+                    (size * 3.02 / aspect).max(5.0 * studio.units_per_mm) * f32::from(Self::DEFAULT_FILL) / f32::from(fill)
                 } else { field.max(size * 1.17 / aspect.min(1.0)).min(field * 1.6) };
                 let crop = [height * aspect * 0.5, height * 0.5];
                 let distance = height / (2.0 * tangent);
                 for delta in [offset, -offset, 180.0 + offset, 180.0 - offset, 18.0, -18.0, 162.0, 198.0] {
+                    if self == Self::Hero && delta.abs() > 45.0_f32 { continue; }
                     let angle = part.angle.map_or(front, |a| -a) + delta;
                     let loss = obstruction(&parts, part.top, angle, elevation, Some(crop));
                     let (s, c) = angle.to_radians().sin_cos();
@@ -271,7 +287,8 @@ impl Composition {
                     let cuts = margin.iter().filter(|gap| **gap < 0.0).count();
                     if self != Self::Hero && (cuts > 2 || sliver) { continue; }
                     let penalty = if cuts > 2 || sliver { 1.2 } else { 0.0 };
-                    let score = part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 3.6 + penalty + if delta > 90.0 { 0.65 } else { 0.0 });
+                    let diagonal = if self == Self::Hero && delta.abs() > 25.0 { 1.35 } else { 1.0 };
+                    let score = diagonal * part.score * (1.0 + 0.16 * upright(angle)) / (1.0 + loss * 3.6 + penalty + if delta > 90.0 { 0.65 } else { 0.0 });
                     if score > best {
                         (turn, subject, best, chosen) = (angle, part.top, score, height);
                     }
@@ -328,7 +345,11 @@ impl Composition {
             if close && best.is_finite() {
                 let depth = chosen / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
-                camera.camera_pos_t1 = [0.0, 0.0, -depth];
+                camera.camera_pos_t1 = if self == Self::Hero {
+                    let (s, c) = turn.to_radians().sin_cos();
+                    let side = (c * (subject[0] * sign - centre[0]) - s * (subject[1] - centre[1])).signum();
+                    [0.06 * chosen * aspect * side, -0.035 * chosen, -depth]
+                } else { [0.0, 0.0, -depth] };
                 camera.zoom_t1 = depth / -camera.camera_pos_init[2];
                 camera.interpolate(1.0);
             } else {
