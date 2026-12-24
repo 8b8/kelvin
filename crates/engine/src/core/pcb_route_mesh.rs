@@ -234,7 +234,7 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
     let mut judge = Judge { plan, base, inputs, job, before: None };
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
     for check in 0..CHECKS {
-        let left = mesh.negotiate(&order, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { REPAIR_PRESSURE }, &stopped);
+        let left = mesh.negotiate(&order, check == 0, if check == 0 { knob("FIRST", FIRST_PRESSURE) } else { REPAIR_PRESSURE }, &stopped);
         let dropped = mesh.prune();
         eprintln!("MESH check {check} left {left} dropped {dropped} unreachable {:?} at {:.1} s", mesh.unreachable, clock.elapsed().as_secs_f64());
         if stopped() || best.as_ref().is_some_and(|&(_, at, _)| check > at + PATIENCE) {

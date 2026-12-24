@@ -14,7 +14,8 @@ use super::style::{Gaps, Grade, Style};
 use super::walls::{SHUT, Walls};
 
 const LAST_PRESSURE: u32 = 30_000;
-const GRUDGE: u16 = 60;
+const GRUDGE: u32 = 60;
+const GRUDGE_SHARE: u32 = 15;
 const NEAR_WINDOW: i32 = 60;
 const ROUNDS: usize = 60;
 const STALE: usize = 8;
@@ -176,7 +177,7 @@ impl<'a> Mesh<'a> {
         }).filter(|nodes| nodes.len() > 1).map(|nodes| Path { thin: nodes.iter().map(|&node| terrain.narrows(node)).collect(), nodes })
     }
 
-    fn batch(&self, queue: &mut Vec<usize>, spread: bool) -> Vec<(usize, Vec<bool>)> {
+    fn batch(&self, queue: &mut Vec<usize>, spread: bool, sore: bool) -> Vec<(usize, Vec<bool>)> {
         let mut batch: Vec<(usize, Vec<bool>)> = Vec::new();
         let mut taken: Vec<Bounds> = Vec::new();
         let mut later = Vec::new();
@@ -187,7 +188,7 @@ impl<'a> Mesh<'a> {
             }
             let net = &self.nets[index];
             let bad: Vec<bool> = net.paths.iter().map(|path| !self.clashes(net, path).is_empty()).collect();
-            if spread && !bad.contains(&true) {
+            if sore && !bad.contains(&true) {
                 continue;
             }
             let Some(bounds) = net.bounds(self.lattice) else { continue };
@@ -205,11 +206,12 @@ impl<'a> Mesh<'a> {
 
     fn reroute(&mut self, batch: Vec<(usize, Vec<bool>)>, present: u32) {
         let mut errands = Vec::new();
+        let grudge = u16::try_from(GRUDGE + present * GRUDGE_SHARE / 100).unwrap_or(u16::MAX);
         for (index, bad) in batch {
             let net = &self.nets[index];
             let sore: Vec<usize> = net.paths.iter().flat_map(|path| self.clashes(net, path)).collect();
             for at in sore {
-                self.history[at] = self.history[at].saturating_add(super::knob("GRUDGE", u32::from(GRUDGE)) as u16);
+                self.history[at] = self.history[at].saturating_add(grudge);
             }
             self.lift(index);
             let mut bad = bad.into_iter();
@@ -237,13 +239,17 @@ impl<'a> Mesh<'a> {
         self.nets.iter().map(|net| net.paths.iter().filter(|path| !self.clashes(net, path).is_empty()).count()).sum()
     }
 
-    pub(super) fn negotiate(&mut self, order: &[usize], mut present: u32, stopped: &dyn Fn() -> bool) -> usize {
+    fn broken(&self, order: &[usize]) -> Vec<usize> {
+        order.iter().copied().filter(|&index| self.nets[index].parts(self.lattice, &self.nets[index].paths).0.len() > 1).collect()
+    }
+
+    pub(super) fn negotiate(&mut self, order: &[usize], first: bool, mut present: u32, stopped: &dyn Fn() -> bool) -> usize {
         let mut best: Option<(usize, usize, Vec<Vec<Path>>)> = None;
         for round in 0..ROUNDS {
             let mut moved = 0;
-            let mut queue = order.to_vec();
+            let mut queue = if round == 0 && !first { self.broken(order) } else { order.to_vec() };
             while !queue.is_empty() && !stopped() {
-                let batch = self.batch(&mut queue, round > 0);
+                let batch = self.batch(&mut queue, round > 0 || !first, round > 0);
                 moved += batch.len();
                 self.reroute(batch, present);
             }
@@ -255,7 +261,7 @@ impl<'a> Mesh<'a> {
             if left == 0 || stopped() || best.as_ref().is_some_and(|&(_, at, _)| round > at + STALE) {
                 break;
             }
-            present = (present * super::knob("GROW", 150) / 100).min(super::knob("LAST", LAST_PRESSURE));
+            present = (present * 3 / 2).min(LAST_PRESSURE);
         }
         let Some((left, _, paths)) = best else { return 0 };
         if left != self.conflicts() {
