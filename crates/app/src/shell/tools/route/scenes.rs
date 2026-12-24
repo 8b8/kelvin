@@ -139,9 +139,7 @@ fn scene_ghost(s: &mut State, layer: &str) {
     for (net, ends) in nets.into_iter().take(8) {
         unroute(s, |other| other == net);
         let (start, head) = (ends[0], part_way(ends[0], ends[1]));
-        let mut area = kelvin_engine::geom::box2::Box2I::from_size(start, V2::ZERO);
-        area.merge_point(ends[1]);
-        frame_routes(s, area.inflated_by(4_000_000));
+        frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(head, V2::ZERO).inflated_by(span(&ends) as i32 * 2 / 3));
         if !step(s, "route.start", json!({ "at": [start.x, start.y], "layer": layer, "mode": "walkaround" })) {
             continue;
         }
@@ -185,12 +183,7 @@ fn scene_ribbon(s: &mut State, layer: &str) {
         unroute(s, |net| shared.contains_key(&net));
         let (from, to) = (middle(shared.values().map(|(_, from, _)| *from).collect()), middle(shared.values().map(|(.., to)| *to).collect()));
         let head = part_way(from, to);
-        let mut area = kelvin_engine::geom::box2::Box2I::from_size(from, V2::ZERO);
-        shared.values().for_each(|(_, from, to)| {
-            area.merge_point(*from);
-            area.merge_point(*to);
-        });
-        frame_routes(s, area.inflated_by(4_000_000));
+        frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(head, V2::ZERO).inflated_by((f64::from(to.x - from.x).hypot(f64::from(to.y - from.y)) * 0.7) as i32));
         let items: Vec<String> = shared.values().map(|(pad, ..)| pad.to_string()).collect();
         if !step(s, "route.start_ribbon", json!({ "at": [from.x, from.y], "items": items, "layer": layer, "mode": "walkaround" })) {
             continue;
@@ -594,6 +587,7 @@ fn scene_drag_footprint(s: &mut State, layer: &str, mode: &str) {
     s.set_selection(std::iter::once(id).collect());
     if step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "free_angle": false, "mode": mode })) {
         let head = V2::new(at.x + 2_000_000, at.y + 1_500_000);
+        frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(head, V2::ZERO).inflated_by(25_000_000));
         step(s, "route.move", json!({ "at": [head.x, head.y] }));
         if let Some(r) = route(s) {
             r.cursor = Some((head, None));

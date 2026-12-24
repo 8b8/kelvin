@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/router/pns_node.cpp (collision queries and lookups).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::geom::box2::Box2I;
@@ -19,6 +19,8 @@ use super::super::pns_segment::Segment;
 use super::super::pns_utils::hull_intersection;
 use super::super::pns_via::ViaHandle;
 use super::{CollisionSearchContext, CollisionSearchOptions, NodeId, Obstacle, World};
+
+pub(in crate::router) type SidesSeen = HashMap<(V2, V2), Vec<Obstacle>>;
 
 fn probe_key(item: &ItemRef<'_>) -> ItemKey {
     item.id.map(ItemKey::Stored).unwrap_or(ItemKey::Head)
@@ -100,6 +102,13 @@ impl World<'_> {
         ctx.obstacles.len() as i32
     }
 
+    pub(super) fn query_colliding_here(&self, node: NodeId, item: ItemRef<'_>, obstacles: &mut BTreeSet<Obstacle>, opts: &CollisionSearchOptions<'_>) {
+        let data = self.node(node);
+        let head = Probe { item, key: probe_key(&item) };
+        let mut ctx = CollisionSearchContext { obstacles, options: opts };
+        data.index.query_item(&item, data.max_clearance, &mut |id, layer, gap| self.visit_candidate(&mut ctx, head, node, None, id, layer, gap, None));
+    }
+
     pub(in crate::router) fn query_field_via(
         &self,
         via: &super::super::pns_via::Via,
@@ -127,11 +136,18 @@ impl World<'_> {
         line: &Line,
         opts: &CollisionSearchOptions<'_>,
         corner_mode: CornerMode,
+        seen: &mut SidesSeen,
     ) -> Option<Obstacle> {
         let mut obstacle_set = BTreeSet::new();
         for i in 0..line.line.segment_count() {
-            let s = Segment::from_line(self, line, line.line.csegment(i));
-            self.query_colliding_probe(node, Probe { item: ItemRef::from(&s), key: ItemKey::Head }, &mut obstacle_set, opts, None);
+            let side = line.line.csegment(i);
+            let hits = seen.entry((side.a, side.b)).or_insert_with(|| {
+                let s = Segment::from_line(self, line, side);
+                let mut hits = BTreeSet::new();
+                self.query_colliding_probe(node, Probe { item: ItemRef::from(&s), key: ItemKey::Head }, &mut hits, opts, None);
+                hits.into_iter().collect()
+            });
+            obstacle_set.extend(hits.iter().copied());
         }
         if line.ends_with_via() {
             self.query_colliding_probe(node, line_via_probe(line), &mut obstacle_set, opts, None);

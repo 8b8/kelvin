@@ -5,8 +5,8 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 ## Design
 
 - **Speed.** First the same results in less time (caches, indexes), proven by equal digests of every preview along replayed mouse paths; then a time budget above the port, never inside its order.
-- **Part drag** (`router/part_dragger`). Each cursor position is solved from the untouched board, so a part never drags old mistakes along. Each connection keeps as much of its old track as it can. If any connection fails, the last legal preview stays.
-- **Ribbon** (`router/ribbon`). First closed forms: pads leave in one of 8 headings, columns of pads escape through channels, and the bundle follows the cheapest clean octilinear way. When that way is blocked, `router/maze` searches every lane on one grid with rising prices for shared cells. Every lane is checked exactly before it is shown.
+- **Part drag** (`router/part_dragger`). Each cursor position is solved from the untouched board, so a part never drags old mistakes along, and it is all or nothing: the last legal preview stays when a move fails. The pads move, their traces are rerouted in closed form (`tether.rs`), vias in the way move aside (`vias.rs`), pressed traces are lifted and walked round, and what still does not fit is relaid on a grid over the troubled stretch only (`mend`). There are two efforts, counted in work and not in time: a small one for each move, a large one (`route.settle`) when the hand rests and before the drop. Lines are split at every pad, via and branch they pass (`pieces.rs`), so no pad loses its trace.
+- **Ribbon** (`router/ribbon`). First closed forms: pads leave in one of 8 headings, columns of pads escape through channels, and the bundle follows the cheapest clean octilinear way. When that way is blocked, `router/maze` searches every lane on one grid with rising prices for shared cells. Every lane is checked exactly before it is shown. On a layer change the vias drop in two staggered rows. `board.route_ribbon` does the same for agents: nets or pads, the points of the path, and the points at which the layer changes. The owner's "draw the lane" needs nothing more: while a ribbon is routed, each click is a point of that path.
 - **Ghost** (`router/ghost.rs`, `maze/field.rs`). One search field over all copper layers, grown from the target and kept while the board stands still. A mouse move reads the way back. The result is checked exactly, and `route.take_ghost` lays the lines that were shown. A ghost belongs to one branch of the router's world, so a late one can never be taken. The ribbon's ghost lives inside the shown ribbon and dies with it.
 
 ## Bench
@@ -29,6 +29,19 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 - Settling all traces of a dragged part in one shove: one bad head fails all of them. One at a time works.
 - A ceiling on clearances alone as the speed fix: about 5 %.
 
-## State
+- A part drag that shoves: 99.5 % of the time went into shoves that failed (34 of 288 worked, up to 163 ms a move). Replaced by the relaying above.
+- The spine tree of a ribbon with its own pads passable: wrong lane orders. Pulled-back cursors in fixed fractions: no gain.
+- A finer grid alone for blocked part traces, and rerouting whole long traces: no gain, or the search runs out.
 
-See the numbers in the last commit message that names them. KiCad's regression logs: 10 of 10 strict on `s9` (2026-12-24 09:18).
+## Faults found by proof, not by the check
+
+- The ribbon laid its vias and went on along the same layer: KiCad's check was clean and nothing was open. The start of a ribbon did not register the layer pair. Only the count of tracks for each layer showed it. A test of this needs a line in `test-count.txt`; the sentence would be: "without this test, a ribbon drops a via bank and stays on its layer, and no check notices".
+- `board.route_ribbon` with `nets` took for each net the pad nearest the first point, so half of a bus could start at the wrong end. All nets now start at one end.
+
+## State (2026-12-24)
+
+Part drag, ms per move (median / 95 % / 99 % / worst), parts up to 40 pads: video 1.8 / 5.5 / 8.7 / 18, jetson 0.8 / 2.2 / 3.1 / 4.0, vme 1.5 / 5.5 / 7.5 / 8.8. Parts up to 200 pads: video 4.3 / 5.0 / 5.4 / 5.7, jetson 3.1 / 3.9 / 4.1 / 4.3, vme 3.4 / 3.8 / 4.5 / 4.7. The settle at rest: median 43 to 152 ms, worst 765 ms.
+
+KiCad's check after saved part drags: no clearance error on video, coldfire, jetson and vme. New are only overlaps of courtyards and silkscreen where the drag put a part there. Open connections: 0 on video and coldfire. On vme 7 and on jetson 1, all from pours: a power chip was pulled out of its copper areas, which no trace drag can keep (KiCad's does not either).
+
+Ribbon command on a clean two-connector board, 8 nets: no layer change, one bank pair on a straight and on a bent path: no error, nothing open, both layers used. A ribbon that ends on the wrong layer is refused with that reason.

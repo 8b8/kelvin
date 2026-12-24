@@ -332,7 +332,18 @@ fn tour_card(s: &State, hud: &Hud, lines: Lines) -> Option<El> {
         .transition(motion::at_once()).instant_changes().child(text(words).font(ty::LABEL_STRONG.features("'tnum' 1")).color(c.ink)))
 }
 
-pub fn card(s: &State, hud: &Hud, blocked: Option<&str>, cursor: V2, items: &[PreviewItem]) -> Option<El> {
+fn ghost_words(s: &State, ghost: &[PreviewItem]) -> String {
+    let side = |pair: &[V2]| (f64::from(pair[1].x) - f64::from(pair[0].x)).hypot(f64::from(pair[1].y) - f64::from(pair[0].y));
+    let chain = |item: &PreviewItem| if let PreviewShape::Chain { points, .. } = &item.shape { points.windows(2).map(side).sum() } else { 0.0 };
+    let length = measure::dimension_label("", ghost.iter().map(chain).sum(), measure::units(s), true);
+    match ghost.iter().filter(|item| matches!(item.shape, PreviewShape::Via { .. })).count() {
+        0 => length,
+        1 => format!("{length}, 1 via"),
+        vias => format!("{length}, {vias} vias"),
+    }
+}
+
+pub fn card(s: &State, hud: &Hud, blocked: Option<&str>, cursor: V2, items: &[PreviewItem], ghost: &[PreviewItem]) -> Option<El> {
     let lines = lines(s, hud)?;
     if s.tour.is_some() {
         hud.spot.set(None);
@@ -374,6 +385,10 @@ pub fn card(s: &State, hud: &Hud, blocked: Option<&str>, cursor: V2, items: &[Pr
     }
     rows.push((SMALL_ROW, one_line(lines.model, ty::MICRO, c.ink_muted)));
     rows.push((SMALL_ROW, one_line(lines.pad_exits.to_owned(), ty::MICRO, c.ink_muted)));
+    let finish = s.keymap.caps(crate::shell::keymap::Action::RouteAttemptFinish).join(" ");
+    if !ghost.is_empty() && !finish.is_empty() {
+        rows.push((ROW, between(strong(format!("{finish} finishes it")), figure(ghost_words(s, ghost), c.ink_muted))));
+    }
     if let Some(blocked) = blocked {
         rows.insert(0, (ROW, one_line(blocked.to_owned(), ty::LABEL_STRONG, c.warning)));
     }
