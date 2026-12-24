@@ -354,7 +354,7 @@ fn a_version_whose_marks_cannot_be_read_is_not_cleaned_up_and_marks_and_download
     layout::write_mark(&install.state, "0.1.1", "window", "").unwrap();
     layout::write_mark(&install.state, "0.1.1", "forwarded", "").unwrap();
     layout::write_mark(&install.state, "0.1.2", "bad", "no").unwrap();
-    marked_an_hour_ago(&install, "0.1.2");
+    marked_an_hour_ago(install, "0.1.2");
     let (old_download, new_download) = (install.state.join("0.0.9"), install.state.join("9.9.8"));
     std::fs::create_dir_all(old_download.join("unit")).unwrap();
     std::fs::create_dir_all(new_download.join("unit")).unwrap();

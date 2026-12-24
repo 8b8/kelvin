@@ -119,10 +119,10 @@ fn replace_coordinate(line: &str, letter: char, value: i64) -> String {
 }
 
 fn visible_copper_mutation(text: &str, pad: bool) -> Option<(String, String)> {
-    let before = gerber::read_gerber(text.as_bytes());
+    let before = gerber::read_gerber(text.as_bytes()).ok()?;
     (0..500).find_map(|skip| {
         let (changed, note) = mutate_copper(text, pad, skip)?;
-        (raster_diff(&before, &gerber::read_gerber(changed.as_bytes()), 2.0).diff_pixels > 0).then_some((changed, note))
+        (raster_diff(&before, &gerber::read_gerber(changed.as_bytes()).ok()?, 2.0).diff_pixels > 0).then_some((changed, note))
     })
 }
 

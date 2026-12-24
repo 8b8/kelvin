@@ -422,7 +422,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     let shared: Vec<bool> = shown.iter().map(|candidate| shares_reference(names, kind, &candidate.row)).collect();
     let selectors = shared.contains(&true);
     let rows: Vec<Row> = shown
-        .into_iter()
+        .iter_mut()
         .zip(shared)
         .map(|(candidate, shared)| {
             let mut row: Vec<(&'static str, Cell)> = Vec::new();
@@ -714,8 +714,8 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("type", Cell::Text(format!("{:?}", pad.attribute).to_lowercase())),
                 ("layers", Cell::Text(copper_layers(board, pad.padstack.layer_set.seq()).join(" "))),
                 ("id", Cell::Text(pad.uuid.to_string())),
-                ("w", Cell::Number(mm(bbox.width().into()))),
-                ("h", Cell::Number(mm(bbox.height().into()))),
+                ("w", Cell::Number(mm(bbox.width()))),
+                ("h", Cell::Number(mm(bbox.height()))),
                 ("shape", Cell::Text(format!("{:?}", pad.shape(if footprint.layer == B_CU { B_CU } else { F_CU })).to_lowercase())),
                 ("drill", if pad.padstack.drill.size.x > 0 { Cell::Number(mm(pad.padstack.drill.size.x.into())) } else { Cell::Empty }),
                 ("mask", Cell::Text(open_sides(pad, F_MASK, B_MASK).to_owned())),
@@ -764,16 +764,16 @@ fn nets(board: &Board, filter: &Filter) -> Vec<Candidate> {
         for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
             offer(pad.net, filter.layer.is_some_and(|layer| pad.is_on_layer(layer)), &|target: &Box2I| target.distance_box(&pad_bbox(pad, board.design.max_error)));
         }
-        for track in board.tracks.iter() {
+        for track in &board.tracks {
             match track {
                 BoardTrack::Track(segment) => offer(segment.net, filter.layer == Some(segment.layer), &|target: &Box2I| track_box_distance(segment, target)),
                 BoardTrack::Via(via) => {
                     let radius = i64::from(via.width(F_CU) / 2);
-                    offer(via.net, filter.layer.is_some_and(|layer| via.is_on_layer(layer, board)), &|target: &Box2I| (point_box_distance(via.pos, target) - radius).max(0))
+                    offer(via.net, filter.layer.is_some_and(|layer| via.is_on_layer(layer, board)), &|target: &Box2I| (point_box_distance(via.pos, target) - radius).max(0));
                 }
             }
         }
-        for zone in board.zones.iter() {
+        for zone in &board.zones {
             if let (Some(code), Some(layer)) = (slot(zone.net), filter.layer) {
                 on_layer[code] |= zone.layers.contains(layer);
             }
@@ -795,7 +795,7 @@ fn nets(board: &Board, filter: &Filter) -> Vec<Candidate> {
             row: vec![("net", Cell::Text(shown_net(name).into_owned()))],
         })
         .collect();
-    found.sort_by(|a, b| text_of(&a.row, "net").map(natural).cmp(&text_of(&b.row, "net").map(natural)));
+    found.sort_by_key(|a| text_of(&a.row, "net").map(natural));
     found
 }
 

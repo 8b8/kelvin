@@ -53,7 +53,7 @@ fn fill_negative_knockout(plotter: &mut dyn Plotter, bbox: &Box2I) {
 fn initialize_plotter(plotter: &mut BoardPlotter, ctx: &PlotBoard, opts: &PlotParams) {
     let page_a4 = PageInfo::standard(PageSizeType::A4, false);
     let page_info = &ctx.board.page;
-    let size_iu = |page: &PageInfo| V2::new((IU_PER_MILS * page.width_mils) as i32, (IU_PER_MILS * page.height_mils) as i32);
+    let size_iu = |page: &PageInfo| V2D::new(IU_PER_MILS * page.width_mils, IU_PER_MILS * page.height_mils).to_v2();
     let page_size_iu = size_iu(page_info);
     let (sheet_info, paper_size_iu, paperscale, autocenter) = if opts.a4_output {
         let paper_size_iu = size_iu(&page_a4);
@@ -133,7 +133,7 @@ fn plot_board_drawing_sheet(plotter: &mut dyn Plotter, ctx: &PlotBoard, page: &P
 pub fn plot_pdf_background(plotter: &mut dyn Plotter, opts: &PlotParams) {
     let base = plotter.base();
     let plot_offset = base.plot_offset;
-    let page_size_iu = V2::new((IU_PER_MILS * base.page_info.size_mils.x) as i32, (IU_PER_MILS * base.page_info.size_mils.y) as i32);
+    let page_size_iu = V2D::new(IU_PER_MILS * base.page_info.size_mils.x, IU_PER_MILS * base.page_info.size_mils.y).to_v2();
     if base.color_mode && opts.pdf_background_color != Color4d::UNSPECIFIED {
         plotter.set_color(&opts.pdf_background_color);
         plotter.rect(plot_offset, plot_offset + page_size_iu, FillT::FilledShape, 1, 0);

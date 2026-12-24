@@ -171,7 +171,7 @@ pub fn pad_anchors(pad: &Pad, layer: PcbLayerId, max_error: i32, from: bool) -> 
 
             for corner in &mut corners {
                 rotate_point(corner, orientation);
-                *corner = *corner + pad.shape_pos(layer);
+                *corner += pad.shape_pos(layer);
             }
 
             for ii in 0..4 {

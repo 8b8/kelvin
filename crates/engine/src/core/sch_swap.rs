@@ -79,7 +79,7 @@ fn swap_field_positions_with_matching(a: &mut Label, b: &mut Label, fallback_rot
     let (a_position, b_position) = (a.text.pos, b.text.pos);
     let mut handled: Vec<String> = Vec::new();
     for a_field in &mut a.fields {
-        let name = a_field.canonical_name(a_parent);
+        let name = a_field.canonical_name(a_parent).to_owned();
         match b.fields.iter_mut().find(|b_field| b_field.canonical_name(b_parent) == name) {
             Some(b_field) => {
                 let a_rel = a_field.text.pos - a_position;
@@ -103,7 +103,7 @@ fn swap_field_positions_with_matching(a: &mut Label, b: &mut Label, fallback_rot
         handled.push(name);
     }
     for b_field in &mut b.fields {
-        if !handled.contains(&b_field.canonical_name(b_parent)) {
+        if !handled.iter().any(|name| name == b_field.canonical_name(b_parent)) {
             for _ in 0..fallback_rotations_ccw {
                 field_rotate(b_field, b_position, false);
             }

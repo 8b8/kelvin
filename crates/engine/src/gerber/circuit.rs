@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use super::copper::{Layer, arc_points, geo_set, length_nm, nm};
+use super::copper::{Layer, arc_points, fits_a_board, geo_set, length_nm, nm};
 use super::image::{ApertureKind, DrawItem, GerberImage, Shape};
 use super::raster::Geo;
 use super::x2::{NET_COMPONENT, NET_NET, NET_PAD, NetAttributes};
 use super::{ExcellonDefaults, GerberError, find_known_gerbers_loaded, read_excellon, read_gerber, zip_entries};
 use crate::geom::V2;
+use crate::io_error::IoError;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::pcb::layer::{B_CU, B_MASK, ECO1_USER, EDGE_CUTS, F_CU, F_MASK, PcbLayerId};
 
@@ -384,10 +385,10 @@ fn sort_files(path: &Path) -> Result<Read, GerberError> {
             continue;
         }
         if is_drill_text(&name, &bytes) {
-            let image = read_excellon(&bytes, ExcellonDefaults::default());
+            let image = read_excellon(&bytes, ExcellonDefaults::default())?;
             read.drills.push(DrillSource { functions: tool_functions(&bytes), name, image });
         } else if is_gerber_text(&bytes) {
-            let image = read_gerber(&bytes);
+            let image = read_gerber(&bytes)?;
             if image.file_function.as_ref().is_some_and(|f| f.is_drill_file()) {
                 read.drills.push(DrillSource { functions: BTreeMap::new(), name, image });
             } else {
@@ -419,7 +420,13 @@ fn sort_files(path: &Path) -> Result<Read, GerberError> {
             continue;
         }
         let file = FabFile { name, layer: PcbLayerId(layer), image };
-        if file.layer.is_copper() { read.copper.push(file) } else { read.graphics.push(file) }
+        if !file.layer.is_copper() {
+            read.graphics.push(file);
+        } else if file.image.items.iter().filter_map(|item| file.image.prepare(item)).all(|geo| fits_a_board(&geo)) {
+            read.copper.push(file);
+        } else {
+            return Err(GerberError::Refused(IoError::new(format!("The copper of {} reaches further than a board can", file.name))));
+        }
     }
     let order = |layer: PcbLayerId| match layer {
         F_CU => 0,

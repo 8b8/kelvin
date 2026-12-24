@@ -2,6 +2,7 @@
 // FormatCvpcbNetlist) and common/netlist_reader/kicad_netlist_reader.cpp (parseComponent and parseLibPartList), and of
 // cvpcb/cvpcb_mainframe.cpp (readSchematicNetlist), and of common/netlist_reader/kicad_netlist_reader.cpp (parseNet).
 
+use crate::io_error::IoError;
 use crate::sch::connectivity::items::expand_stacked_pin_notation;
 use crate::sch::lib_symbol::str_num_cmp_ignore_case;
 use crate::sch::std_sort;
@@ -48,8 +49,8 @@ pub struct Netlist {
 }
 
 impl Netlist {
-    pub fn read(text: &str) -> Result<Netlist, String> {
-        let root = sexpr::parse(text).map_err(|error| format!("Error loading schematic.\n{error}"))?;
+    pub fn read(text: &str) -> Result<Netlist, IoError> {
+        let root = sexpr::parse(text).map_err(|error| IoError::new(format!("Error loading schematic.\n{error}")))?;
         let mut netlist = Netlist::default();
         for section in root.children() {
             match section.name() {
@@ -118,7 +119,7 @@ impl Netlist {
 
 }
 
-fn parse_component(comp: &List) -> Result<Component, String> {
+fn parse_component(comp: &List) -> Result<Component, IoError> {
     let atom = |list: &List| list.atom(0).map(|atom| atom.text().into_owned()).unwrap_or_default();
     let mut component = Component::default();
     let mut footprint = String::new();
@@ -142,7 +143,7 @@ fn parse_component(comp: &List) -> Result<Component, String> {
         }
     }
     if !footprint.is_empty() {
-        component.fpid = LibId::parse(&footprint, true).map_err(|offset| format!("Invalid footprint ID at offset {offset} of {footprint:?}"))?;
+        component.fpid = LibId::parse(&footprint, true).map_err(|offset| IoError::new(format!("Invalid footprint ID at offset {offset} of {footprint:?}")))?;
     }
     Ok(component)
 }

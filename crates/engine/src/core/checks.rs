@@ -840,7 +840,7 @@ pub fn run_erc<T>(
         let markers = erc::run_dialog(netlist, &settings, progress, show_all_errors);
         Ok(use_run(netlist, &settings, &markers))
     })
-    .map_err(CommandError::Refused)
+    .map_err(CommandError::from)
 }
 
 fn with_erc<T>(engine: &Engine, show_all_errors: bool, use_run: impl FnOnce(&Netlist, &ErcSettings, &[Marker]) -> T) -> Result<T, CommandError> {

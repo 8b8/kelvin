@@ -5,7 +5,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-use crate::geom::eda_angle::EdaAngle;
+use crate::geom::eda_angle::{unwound, EdaAngle};
 use crate::geom::trigo::rotate_point_d;
 use crate::geom::vector2d::V2D;
 use crate::libeval::units::format_g;
@@ -403,7 +403,7 @@ fn idf_export_models(board: &Board, footprint: &Footprint, idf: &mut Idf3Board, 
             lrot = -lrot;
             rotate_point_d(&mut loc, orientation);
             loc.y = -loc.y;
-            rotz = 180.0 - rotz;
+            rotz = unwound(180.0 - rotz);
             while rotz >= 360.0 {
                 rotz -= 360.0;
             }

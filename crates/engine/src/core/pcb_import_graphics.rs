@@ -130,7 +130,7 @@ fn build(design: &Design, args: &Args) -> Result<Imported, CommandError> {
         importer.import_offset_mm = V2D::new(x as f64 / scale * iu_to_mm, y as f64 / scale * iu_to_mm);
     }
     if dxf {
-        import_gfx::import_dxf(&data, scale, &mut importer, unit, args.opt_text("source_layer"));
+        import_gfx::import_dxf(&data, scale, &mut importer, unit, args.opt_text("source_layer"))?;
     } else {
         import_gfx::import_svg(&data, scale, &mut importer);
     }

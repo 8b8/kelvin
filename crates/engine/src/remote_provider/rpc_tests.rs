@@ -21,7 +21,7 @@ fn symbol_payload(name: &str) -> String {
 
 fn job(directory: &Path) -> ImportJob {
     let settings = RemoteProviderSettings { destination_dir: directory.to_string_lossy().into_owned(), library_prefix: "testremote".into(), add_to_global_table: true, ..RemoteProviderSettings::default() };
-    ImportJob { downloader: SymbolDownloadManager::with_handler(Box::new(|_| Err("no network in a test".to_owned()))), settings, variables: BTreeMap::new(), registrar: None }
+    ImportJob { downloader: SymbolDownloadManager::with_handler(Box::new(|_| Err("no network in a test".into()))), settings, variables: BTreeMap::new(), registrar: None }
 }
 
 fn provider(oauth: bool) -> RemoteProviderMetadata {

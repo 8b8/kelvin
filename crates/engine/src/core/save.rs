@@ -319,7 +319,7 @@ impl Engine {
         Ok(written.into_iter().next())
     }
 
-    fn save_project_into(&mut self, mut later: Option<&mut LaterWrites>) -> Result<Vec<PathBuf>, SaveError> {
+    fn save_project_into(&mut self, later: Option<&mut LaterWrites>) -> Result<Vec<PathBuf>, SaveError> {
         self.save_allowed()?;
         if self.project_modified || self.empty_drawing_sheet_pending {
             self.backup_before_first_save()?;
@@ -345,7 +345,7 @@ impl Engine {
             }
             project.file.apply_defaults(self.design.board.is_some(), self.design.schematic.is_some());
             let text = project.file.write();
-            match later.as_deref_mut() {
+            match later {
                 Some(later) => later.texts.push((TextKind::Project, project.path.clone(), text)),
                 None => {
                     crate::atomic_file::write(&project.path, text.as_bytes()).map_err(|error| SaveError { path: project.path.clone(), error })?;

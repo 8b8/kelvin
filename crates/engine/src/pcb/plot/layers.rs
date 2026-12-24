@@ -642,6 +642,6 @@ pub fn plot_interactive_layer(out: &mut BoardPlotter, ctx: &PlotBoard, plot_opt:
         let mut bbox = footprint_bbox(board, ctx.visibility, fp, true);
         bbox.move_by(offset);
         bbox.inflate((bbox.width() / 2) as i32, (bbox.height() / 2) as i32);
-        out.p().bookmark(bbox, &fp.reference(), "Footprints");
+        out.p().bookmark(bbox, fp.reference(), "Footprints");
     }
 }

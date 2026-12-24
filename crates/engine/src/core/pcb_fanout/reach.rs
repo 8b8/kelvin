@@ -60,7 +60,7 @@ impl<'a> Reach<'a> {
         }
         for (footprint, owner) in (0..).zip(self.board.footprints.iter()) {
             for (index, other) in (0..).zip(owner.pads.iter()) {
-                let id = ItemRef::Pad { footprint: footprint, pad: index };
+                let id = ItemRef::Pad { footprint, pad: index };
                 let layers = copper(self.board, other);
                 if id != item && other.net == pad.net && layers.count() > 1 && layers.contains(layer) && self.near(pad, other.pos, 0) && self.joins_another(id, layer) {
                     drops.push((other.pos, "existing through-hole pad"));

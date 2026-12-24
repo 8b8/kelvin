@@ -4,6 +4,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 use std::fs;
 
+use kelvin_engine::io_error::IoError;
 use kelvin_engine::jobs::SchNetlistFormat;
 use crate::fs_util::{corpus_name, copy_writable, kicad_ref, oracle_dir};
 use crate::oracle_run::{is_known_failure, run_logged};
@@ -23,7 +24,7 @@ const FORMATS: [(&str, Option<SchNetlistFormat>); 9] = [
     (PYTHON_BOM, None),
 ];
 
-fn export(root: &Path, format: Option<SchNetlistFormat>) -> Result<String, String> {
+fn export(root: &Path, format: Option<SchNetlistFormat>) -> Result<String, IoError> {
     match format {
         Some(format) => sch::netlist::export_file(root, format, &[]),
         None => sch::netlist::export_python_bom(root),
@@ -81,7 +82,7 @@ pub fn compare(args: &[&str]) -> ExitCode {
                         Some(reason) => tally.different.push((corpus_name(root), reason)),
                     }
                 }
-                Err(error) => tally.kelvin_failed.push((corpus_name(root), error)),
+                Err(error) => tally.kelvin_failed.push((corpus_name(root), error.to_string())),
             }
         }
         println!(
