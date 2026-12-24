@@ -42,6 +42,37 @@ pub enum PinShape {
     NonLogic,
 }
 
+impl PinType {
+    pub const ALL: [PinType; 12] = [
+        PinType::Input,
+        PinType::Output,
+        PinType::Bidi,
+        PinType::TriState,
+        PinType::Passive,
+        PinType::Nic,
+        PinType::Unspecified,
+        PinType::PowerIn,
+        PinType::PowerOut,
+        PinType::OpenCollector,
+        PinType::OpenEmitter,
+        PinType::Nc,
+    ];
+}
+
+impl PinShape {
+    pub const ALL: [PinShape; 9] = [
+        PinShape::Line,
+        PinShape::Inverted,
+        PinShape::Clock,
+        PinShape::InvertedClock,
+        PinShape::InputLow,
+        PinShape::ClockLow,
+        PinShape::OutputLow,
+        PinShape::FallingEdgeClock,
+        PinShape::NonLogic,
+    ];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PinOrientation {
     Right,
