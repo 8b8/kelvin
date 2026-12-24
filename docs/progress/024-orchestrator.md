@@ -92,6 +92,13 @@ Together 30.1 M against 42.9 M: 30 % fewer. Set o is the best saving and the wor
 - Running: `024-opencode` (OpenCode in the chat, issue 77), `024-speed-wide` round 2 (checks on save, moving one part), `024-speed-place` (also: parts are placed on copper text).
 - Queue: a board file stores embedded data once per name, so saving a board whose footprints embed different files under one name drops all but one of them, in KiCad too (warn before the save, or rename; after 0.2.4); `Kelvin-linux-x86_64.AppImage` joins `PACKAGES` in `xtask/src/readme_claims.rs` together with the release documents of 0.2.4; the AppImage on a real desktop.
 
+## State on 24 December, 18:05
+
+- `024-tokens` holds everything that is finished: OpenCode, live speed, wide speed, placement speed, a schematic from a board, routing by hand (with the check that a drag leaves no broken rule), the manual and the release notes. Studio and speed rounds ended on the owner's word.
+- Full Linux round over four boxes before the last two merges: 4,675 tests, one failure (`an_accepted_change_through_do...` counted the early starts of a check as checks; the test was corrected), plus `agent-text`, which waits for the last text change. Windows compiles with all test targets and no warning.
+- Every export of 0.2.3 and this branch compared on the corpus (`~/kelvin-build/024/bytes/compare.py OLD NEW OUT k/3` over three boxes): 5,362 runs, the same bytes once dates, folders and random ids are masked; two DRC reports list the same findings in another order, because their old files have items without ids.
+- Open: `040-router-core` with escape and arena (the new router of 0.2.4), `024-sch-drawing` (tidy after `from: "board"`, overlaps in the labelled rows), then token round t63 with the unseen set p, `agent-text --update`, the AppImage in `PACKAGES`, the full gate, push.
+
 ## Waits for the owner
 
 - The MCP registry entry of 0.2.3: `mcp-publisher login github`, then `mcp-publisher publish server.json` in the release folder.

@@ -19,7 +19,7 @@ use super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
 use pieces::{holds, lift, pieces, touching};
 
 mod mend;
-mod pieces;
+pub(super) mod pieces;
 mod push;
 mod tether;
 mod vias;

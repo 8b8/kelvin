@@ -1876,3 +1876,15 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Kelvin does: `D` moves both traces and keeps the gap; `G` drags the one trace.
 - Outputs: the copper after a drag of a pair differs from KiCad's.
 - Decided: the orchestrator, 2026-12-24, on the owner's order of better routing by hand.
+
+### A drag by hand never leaves copper that breaks a rule or opens a net
+
+- Lane: 040-router-hand
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_shove.cpp` (`SHOVE::ShoveObstacleLine`, `SHOVE::shoveLineToHullSet`, `SHOVE::pushOrShoveVia`), `pcbnew/router/pns_dragger.cpp` (`DRAGGER::FixRoute`)
+- KiCad does: the third attempt to push a line may move its end when no via holds it, also when the end meets a locked track, such as an arc of a tuning pattern. A pushed via may leave the pad that it connects. The drop commits both.
+- Kelvin does: when the mouse rests and before the drop, `is_clean` (`crates/engine/src/router/clean.rs`) compares the dragged copper with the board before the drag. After a new clearance fault or a lost connection, `Router::step_back` (`pns_router/hand.rs`) starts the drag again from the untouched board and halves its way to the last clean place. With no clean place, the drop is refused. The walk to the nearest free place keeps the full clearance, not 0.0005 mm less. `shoved_aside` (`room.rs`) refuses such a push for ribbons and bundles. Mark obstacles mode is unchanged. A via that joins a trace only to a pour is not covered: the router does not hold the pours.
+- Why: the exact port leaves clearance errors and open connections that the user does not see (jetson: 5 errors down to 0.0616 of 0.1 mm, 1 open connection).
+- Test: `drag_refuses_locked_missing_or_blocked_members_without_a_partial_commit` (`crates/engine/src/core/route_drag_tests.rs`).
+- Outputs: a drag can end short of the mouse where KiCad's does not. KiCad's router logs and the replays of single traces give the same copper as before.
+- Decided: 2026-12-24, by the orchestrator.

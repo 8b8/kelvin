@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+mod flank;
+
+use self::flank::flanks;
 use super::beside::Surroundings;
 use super::world::{DIRS, DOWN, Extra, LEFT, Pt, RIGHT, Rect, UP, World, add, back, dir_index, distance, sub, times};
 
@@ -22,6 +25,7 @@ pub(super) struct Net {
     pub tagged: bool,
     pub named: bool,
     pub negative: bool,
+    pub driven: bool,
     pub marks: [Vec<Mark>; 4],
 }
 
@@ -540,10 +544,21 @@ impl<'a> Island<'a> {
             .or_else(|| members.iter().copied().find(|&part| self.parts[part].role == Role::Port))
             .unwrap_or(members[0]);
         self.place_free(start);
+        let mut failed: BTreeMap<usize, usize> = BTreeMap::new();
         while members.iter().any(|part| !self.done.contains(part)) {
             let mut waiting: Vec<usize> = members.iter().copied().filter(|part| !self.done.contains(part)).collect();
-            waiting.sort_by_key(|&part| (self.links(part).is_empty(), self.rank(part)));
-            let next = waiting.iter().copied().find(|&part| !self.links(part).is_empty() && self.place_linked(part));
+            waiting.sort_by_cached_key(|&part| (self.links(part).is_empty(), self.rank(part)));
+            let next = waiting.iter().copied().find(|&part| {
+                let targets: usize = self.links(part).iter().map(|(_, net)| self.pins[net].len()).sum();
+                if targets == 0 || failed.get(&part) == Some(&targets) {
+                    return false;
+                }
+                let placed = self.place_linked(part);
+                if !placed {
+                    failed.insert(part, targets);
+                }
+                placed
+            });
             if next.is_none() {
                 self.place_free(waiting[0]);
             }
@@ -759,7 +774,7 @@ pub(super) fn beside(parts: &[Part], nets: &[Net], around: &Surroundings) -> Opt
         }
         drawn.name_groups();
         tries += 1;
-        if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+        if tries > 8 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
             return Some(drawn.drawing());
         }
         labelled.extend(drawn.crowded.iter().copied());
@@ -812,7 +827,8 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
     for row in rows.values_mut() {
         row.sort_unstable();
     }
-    let in_rows: BTreeSet<usize> = rows.values().chain(loose.values()).flatten().map(|&(_, _, part)| part).collect();
+    let beside_chips = flanks(parts, nets, &mut rows);
+    let in_rows: BTreeSet<usize> = rows.values().chain(loose.values()).flatten().map(|&(_, _, part)| part).chain(beside_chips.values().flatten().copied()).collect();
     let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for index in 0..parts.len() {
         if !in_rows.contains(&index) {
@@ -832,9 +848,14 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
                         drawn.row(row, Some(*chip));
                     }
                 }
+                for (&(chip, rightward), held) in &beside_chips {
+                    if members.contains(&chip) {
+                        drawn.flank(chip, held, rightward);
+                    }
+                }
                 drawn.name_groups();
                 tries += 1;
-                if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+                if tries > 8 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
                     return (members, drawn);
                 }
                 labelled.extend(drawn.crowded.iter().copied());

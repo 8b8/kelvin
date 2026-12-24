@@ -126,6 +126,7 @@ pub struct Router<'r> {
     failure_reason: String,
     in_hand: bool,
     drag_waits: Option<V2>,
+    drag_from: Option<(V2, ItemSet, i32)>,
 }
 
 impl<'r> Router<'r> {
@@ -148,6 +149,7 @@ impl<'r> Router<'r> {
             failure_reason: String::new(),
             in_hand: false,
             drag_waits: None,
+            drag_from: None,
         }
     }
 
@@ -247,6 +249,7 @@ impl<'r> Router<'r> {
         if start_items.empty() {
             return false;
         }
+        self.drag_from = self.in_hand.then(|| (p, start_items.clone(), drag_mode));
 
         if let Some(resolver) = self.iface.get_rule_resolver() {
             resolver.clear_caches();
@@ -749,6 +752,10 @@ impl<'r> Router<'r> {
     pub fn fix_route(&mut self, p: V2, end_item: Option<ItemId>, force_finish: bool, force_commit: bool) -> bool {
         if let Some(logger) = &mut self.logger {
             logger.log(EventType::Fix, p, end_item.map(|id| self.world.item(id)), None, 0);
+        }
+
+        if !self.drag_is_clean() {
+            return false;
         }
 
         let mut ctx = algo_ctx!(self);

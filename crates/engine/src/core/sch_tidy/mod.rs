@@ -1,8 +1,12 @@
 mod beside;
+mod declutter;
+mod guard;
 mod layout;
 mod nets;
 mod shapes;
 mod world;
+
+pub use self::declutter::crowded_texts;
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -16,6 +20,7 @@ use crate::sch::items::{Junction, Line, LineLayer, NoConnect};
 use crate::sch::label::Label;
 use crate::sch::screen::SchItem;
 
+use self::declutter::declutter;
 use self::layout::Drawing;
 use self::nets::Sheetwork;
 use self::world::{Pt, Rect};
@@ -23,6 +28,7 @@ use super::{CommandError, Effect};
 use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
+use super::sch_wire::clean_up;
 use super::design::{DocId, Item};
 
 pub(super) const SCHEMATIC_TIDY: CommandDef = CommandDef {
@@ -32,10 +38,11 @@ pub(super) const SCHEMATIC_TIDY: CommandDef = CommandDef {
     description: "Draws one sheet, or the named symbols on it, the way an engineer does: signals run left to right, \
                   parts stand beside the pins they serve, supplies and grounds are power symbols, near pins are joined \
                   by wires and far ones by labels, and capacitors between two rails stand in a row by their chip. Every \
-                  pin keeps its net and every named net its name; the command refuses, changing nothing, if it could \
-                  not. With refs, only those symbols move and the rest of the sheet stays as it is. When the other \
+                  pin keeps its net and every net its name, and the rules check gains no finding: groups that could \
+                  not be drawn so are left as they were (kept_as_drawn says which), and the command refuses, \
+                  changing nothing, when none could. With refs, only those symbols move and the rest of the sheet stays as it is. When the other \
                   symbols stay, the named ones go to free room near the pins they connect to, inside the drawing frame. \
-                  Texts move below the circuit when the whole sheet is drawn.",
+                  Texts move below the circuit when the whole sheet is drawn. With refs as an empty list, no part moves: only the labels and texts of the added items are spaced apart.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("refs", ArgKind::Json, "References of the symbols to arrange, such as [\"U1\", \"C3\"]. Left out: every symbol of the sheet."),
@@ -120,16 +127,25 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         ),
     };
     let added: BTreeSet<Kiid> = args.opt_ids("added").into_iter().flatten().copied().collect();
-    let sheet = Sheetwork::read(commit, doc, refs.as_ref(), &added)?;
-    if sheet.parts.is_empty() {
-        commit.output(json!({ "arranged": 0, "left": sheet.left }));
-        return Ok(());
+    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, &added, grow))?;
+    commit.output(report);
+    Ok(())
+}
+
+fn draw(commit: &mut Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added: &BTreeSet<Kiid>, grow: bool) -> Result<Value, CommandError> {
+    if refs.is_some_and(BTreeSet::is_empty) {
+        declutter(commit, doc, &added.iter().copied().collect())?;
+        clean_up(commit, doc)?;
+        return Ok(json!({ "arranged": 0 }));
     }
-    let before = nets::connectivity(commit, doc);
+    let sheet = Sheetwork::read(commit, doc, refs, added)?;
+    if sheet.parts.is_empty() {
+        return Ok(json!({ "arranged": 0, "left": sheet.left }));
+    }
     let page = commit.design().screen(doc).page.clone();
     let current = PAPERS.iter().position(|(kind, ..)| *kind == page.page_type);
     let (paper, drawings) = match &sheet.around {
-        Some(around) => beside::place(&sheet.parts, &sheet.nets, around, current)?,
+        Some(around) => beside::place(&sheet.parts, &sheet.nets, around, current, grow)?,
         None => packed(&sheet, current),
     };
     if current.is_some_and(|current| current != paper) {
@@ -140,25 +156,21 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             Ok(())
         })?;
     }
-    let report = apply(commit, doc, &sheet, &drawings)?;
-    let after = nets::connectivity(commit, doc);
-    if let Some(difference) = nets::difference(&before, &after) {
-        return Err(CommandError::Refused(format!("the sheet was not changed, because a pin would leave its net: {difference}")));
-    }
-    commit.output(report);
-    Ok(())
+    apply(commit, doc, &sheet, &drawings)
 }
 
 fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing]) -> Result<Value, CommandError> {
+    let had: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).collect();
     for id in &sheet.removed {
         commit.remove(doc, *id)?;
     }
     let (mut wires, mut labels, mut powers) = (0, 0, 0);
     let mut named: HashSet<usize> = HashSet::new();
+    let mut spare = sheet.reused.clone();
     let mut taken: Vec<Vec<V2>> = vec![Vec::new(); sheet.nets.len()];
     for drawing in drawings {
         for placed in &drawing.parts {
-            sheet.move_symbol(commit, doc, placed.part, placed.shape, point(placed.at))?;
+            sheet.move_symbol(commit, doc, &mut spare, placed.part, placed.shape, point(placed.at))?;
             let held = &sheet.parts[placed.part];
             for ((offset, _), net) in held.shapes[placed.shape].pins.iter().zip(&held.nets) {
                 if let Some(net) = net {
@@ -192,7 +204,7 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
                 previous = next;
                 at = next;
             }
-            if sheet.put_mark(commit, doc, mark.net, drawn.symbol, point(at))? {
+            if sheet.put_mark(commit, doc, &mut spare, mark.net, drawn.symbol, point(at))? {
                 powers += 1;
             } else {
                 labels += 1;
@@ -202,24 +214,33 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
     }
     for (net, extra) in sheet.extra_names() {
         let Some(&at) = taken[net].last() else { continue };
-        commit.add(doc, Item::Sch(SchItem::Label(sheet.label_at(commit, doc, extra.kind, &extra.text, extra.shape, 2, at))))?;
+        let label = sheet.label_at(commit, doc, extra.kind, &extra.text, extra.shape, 2, at);
+        sheet.put_label(commit, doc, &mut spare, label)?;
         labels += 1;
     }
     for anchor in &sheet.anchors {
         let label: Option<Label> = anchor.label.as_ref().map(|name| sheet.label_at(commit, doc, name.kind, &name.text, name.shape, 2, anchor.at));
         match label {
             Some(label) => {
-                commit.add(doc, Item::Sch(SchItem::Label(label)))?;
+                sheet.put_label(commit, doc, &mut spare, label)?;
                 labels += 1;
             }
             None => {
-                sheet.put_anchor_power(commit, doc, anchor)?;
+                sheet.put_anchor_power(commit, doc, &mut spare, anchor)?;
                 powers += 1;
             }
         }
     }
+    let reused: Vec<Kiid> = sheet.reused.iter().copied().filter(|id| !spare.contains(id)).collect();
+    for id in spare {
+        commit.remove(doc, id)?;
+    }
     let bottom = drawings.iter().filter_map(|drawing| drawing.bounds).map(|rect| rect.y1.div_euclid(2)).max().unwrap_or(0);
     sheet.move_texts(commit, doc, (bottom + 4) * GRID)?;
+    let mut mine: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).filter(|id| !had.contains(id)).collect();
+    mine.extend(sheet.moved().chain(reused));
+    declutter(commit, doc, &mine)?;
+    clean_up(commit, doc)?;
     Ok(json!({
         "arranged": sheet.parts.len() - sheet.added_parts,
         "wires": wires,

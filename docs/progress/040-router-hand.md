@@ -56,7 +56,7 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 
 ## State (2026-12-24)
 
-Ready to merge. The eleven source checks (theme-check among them) are at 0, the app's route tests (17) and the engine's router, tool and route tests (519) pass, and KiCad's router logs pass. Replays of single traces give the same copper as before (walkaround `da459eb16cc84d52`, shove `f4c2ae3889b8abef`).
+Ready to merge. Nine of the eleven source checks are at 0. The other two fail in `024-tokens` too: file-size (`crates/engine/src/core/mod.rs`, 1,001 lines) and agent-text (the pinned hash and size of the tool list). The app's route tests (17) and the engine's router, tool and route tests (520) pass, and KiCad's router logs pass. Replays of single traces give the same copper as before (walkaround `da459eb16cc84d52`, shove `f4c2ae3889b8abef`).
 
 Drag of one track, ms per move (median / 95 % / 99 % / worst), same replay on `040-router` and here:
 
@@ -67,11 +67,26 @@ Drag of one track, ms per move (median / 95 % / 99 % / worst), same replay on `0
 | vme walkaround | 40.4 / 398 / 408 / 1144 | 1.3 / 8.0 / 12.0 / 76 |
 | vme shove | 406 / 1009 / 1012 / 1015 | 9.9 / 19.6 / 20.5 / 34 |
 
-KiCad's check after these drags: vme shove no new error. vme walkaround 4 reports of 0.1245 against 0.125 mm, jetson walkaround 9 clearance reports and 3 pair gaps: the same counts on `040-router`. jetson shove has 5 clearance errors (down to 0.0616 against 0.1 mm, `/CSI/CAM1.CSI0_D1+` with arcs) and 1 open connection. `040-router` gives the same ones: an old fault of shoving arcs, not fixed here.
+KiCad's check after these drags (new errors, zones filled again), before and after the check of the drop (`router/clean.rs`):
+
+| Replay | before | after |
+| --- | --- | --- |
+| jetson shove | 5 clearance (down to 0.0616 of 0.1 mm), 1 open | 0, 0 open |
+| jetson walkaround | 9 clearance (0.0995 of 0.1 mm), 3 pair gaps | 0 |
+| jetson pairs, walkaround | 6 clearance (0.0995 of 0.1 mm) | 0 |
+| jetson pairs, shove | 0 | 0 |
+| vme walkaround | 4 clearance (0.1245 of 0.125 mm) | 0 |
+| vme shove | 0 | 0 |
+
+The cause is KiCad's own. The arcs at `/CSI/CAM1.CSI0_D1+` belong to a tuning pattern, and `syncArc` locks those. The line to push ends at the locked arc, and the third attempt of `SHOVE::ShoveObstacleLine` moves that end, because only a via holds an end in place. The open connection is `SHOVE::pushOrShoveVia`: it moves a via off the pad that only this via connects. The 0.0995 mm reports come from Kelvin's walk to the nearest free place, which stopped exactly at the router's tolerance of 0.0005 mm.
+
+`is_clean` compares the dragged copper with the board before the drag: no new clearance fault, and every piece that met the old copper still meets the new. It runs when the mouse rests and before the drop, never on a move. When it fails, `Router::step_back` starts the drag again from the untouched board and halves its way to the last clean place. `shoved_aside` (ribbon and bundle) refuses such a push as well.
+
+Not covered: a via that connects a trace only to a pour can still be pushed out of the pour, because the router's world does not hold the pours.
 
 Ribbons on a plain two-connector board: 2, 8, 16, 32 and 64 traces finish in both modes, 95 % of the moves within 5.5 ms, KiCad finds no error and no piece under 1 µm.
 
-Left: the arc fault above; the tail of single traces (worst 320 to 440 ms) and of the jetson walkaround drag (worst 1 s); vme ribbons past 16 ms at 95 % (23.7 ms); the escape of the 383-ball bundle on vme; a ribbon that changes the layer by itself to finish.
+Left: the tail of single traces (worst 320 to 440 ms) and of the jetson walkaround drag (worst 1 s); vme ribbons past 16 ms at 95 % (23.7 ms); the escape of the 383-ball bundle on vme; a ribbon that changes the layer by itself to finish.
 
 ### Earlier measurements of the day
 

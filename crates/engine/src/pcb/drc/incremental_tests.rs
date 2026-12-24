@@ -104,6 +104,9 @@ pub(super) fn input(engine: &Engine, wanted: Wanted) -> DrcInput {
 }
 
 pub(super) fn reference(engine: &Engine, wanted: Wanted) -> Run {
+    if wanted.every {
+        return incremental(engine, wanted, None).0;
+    }
     let mut input = input(engine, wanted);
     if wanted.refill {
         input.refill_zones_reporting(&ProgressReporter::new(0));
