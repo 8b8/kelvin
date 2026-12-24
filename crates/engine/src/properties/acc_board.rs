@@ -348,7 +348,7 @@ fn board_connected_item(name: &str) -> Option<Accessor> {
         "Net Class" | "NetClass" => read_only(|cx, i| {
             let code = net_of(i).and_then(|code| usize::try_from(code).ok());
             let name = code.and_then(|code| match cx.net_settings {
-                Some(settings) => cx.nets.get(code).map(|net| super::net_class_name(net, settings)),
+                Some(settings) => cx.nets.get(code).map(|net| super::net_classes(settings).effective_name(net)),
                 None => cx.net_classes.get(code).cloned(),
             });
             Ok(Value::Str(name.unwrap_or_else(|| "Default".to_string())))
