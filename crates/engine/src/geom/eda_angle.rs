@@ -241,7 +241,7 @@ impl EdaAngle {
 
     pub fn round(self, digits: i32) -> EdaAngle {
         let p = 10.0_f64.powi(digits);
-        EdaAngle::degrees(ki_round(self.value * p) as f64 / p)
+        EdaAngle::degrees(f64::from(ki_round(self.value * p)) / p)
     }
 
     pub fn abs(self) -> EdaAngle {

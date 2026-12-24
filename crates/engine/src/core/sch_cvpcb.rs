@@ -250,9 +250,9 @@ fn equivalence_files(args: &Args, project: Option<&Project>) -> Result<Vec<Strin
         Some(Value::Null) | None => Ok(project.map(|project| project.file.equivalence_files()).unwrap_or_default()),
         Some(Value::Array(files)) => files
             .iter()
-            .map(|file| file.as_str().map(str::to_string).ok_or_else(|| CommandError::argument("equivalence_files", "each file name is a string".to_string())))
+            .map(|file| file.as_str().map(str::to_string).ok_or_else(|| CommandError::bad_argument("equivalence_files", "each file name is a string")))
             .collect(),
-        Some(_) => Err(CommandError::argument("equivalence_files", "a list of file names".to_string())),
+        Some(_) => Err(CommandError::bad_argument("equivalence_files", "a list of file names")),
     }
 }
 
@@ -459,7 +459,7 @@ fn assign(design: &Design, rows: &[Reference], edits: &mut FieldEdits, reference
 
 fn symbol_assign_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let Value::Array(list) = args.json("assignments") else {
-        return Err(CommandError::argument("assignments", "a list of {reference, footprint}".to_string()));
+        return Err(CommandError::bad_argument("assignments", "a list of {reference, footprint}"));
     };
     let design = commit.design();
     let rows = crate::core::sch_fields::symbol_list(design);
@@ -467,7 +467,7 @@ fn symbol_assign_footprints(commit: &mut Commit, args: &Args) -> Result<(), Comm
     for entry in list {
         let text = |name: &str| entry.get(name).and_then(Value::as_str);
         let (Some(reference), Some(footprint)) = (text("reference"), text("footprint")) else {
-            return Err(CommandError::argument("assignments", "each assignment has a reference and a footprint, both text".to_string()));
+            return Err(CommandError::bad_argument("assignments", "each assignment has a reference and a footprint, both text"));
         };
         let association = Association::new(0, footprint);
         if !association.new_footprint.is_empty() && !association.new_footprint.is_valid() {

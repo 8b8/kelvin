@@ -121,7 +121,7 @@ fn the_largest_stock_symbol_card_fits_its_byte_budget() {
 #[test]
 fn pick_finds_stock_parts_for_the_needs_we_ask_for() {
     let Some(manager) = stock_manager() else { return };
-    let needs: [(&str, &str, &str); 11] = [
+    let needs: [(&str, &str, &str); 24] = [
         ("cap 100nF 0603", "Device:C", "Capacitor_SMD:C_0603_1608Metric"),
         ("cap 10uF 1206", "Device:C", "Capacitor_SMD:C_1206_3216Metric"),
         ("res 10k 0805", "Device:R", "Resistor_SMD:R_0805_2012Metric"),
@@ -131,7 +131,20 @@ fn pick_finds_stock_parts_for_the_needs_we_ask_for() {
         ("ind 10uH 0603", "Device:L", "Inductor_SMD:L_0603_1608Metric"),
         ("hole M2", "Mechanical:MountingHole", "MountingHole:MountingHole_2.2mm_M2"),
         ("hole M3", "Mechanical:MountingHole", "MountingHole:MountingHole_3.2mm_M3"),
-        ("button smd", "Switch:SW_Push", ""),
+        ("hole M2.5", "Mechanical:MountingHole", "MountingHole:MountingHole_2.7mm_M2.5"),
+        ("button smd", "Switch:SW_Push", "Button_Switch_SMD:SW_SPST_PTS645Sx43SMTR92"),
+        ("10k 0805 res", "Device:R", "Resistor_SMD:R_0805_2012Metric"),
+        ("electrolytic 10uF cap", "Device:C_Polarized", "Capacitor_THT:CP_Radial_D5.0mm_P2.50mm"),
+        ("screw terminal 2", "Connector:Screw_Terminal_01x02", "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"),
+        ("JST PH 3 pin", "Connector_Generic:Conn_01x03", "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical"),
+        ("USB-C connector", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal"),
+        ("header 2x05", "Connector_Generic:Conn_02x05_Odd_Even", "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical"),
+        ("16MHz crystal", "Device:Crystal_GND24", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm"),
+        ("NE555 DIP-8", "Timer:NE555P", "Package_DIP:DIP-8_W7.62mm"),
+        ("AMS1117-3.3", "Regulator_Linear:AMS1117-3.3", "Package_TO_SOT_SMD:SOT-223-3_TabPin2"),
+        ("ATmega328P TQFP-32", "MCU_Microchip_ATmega:ATmega328P-A", "Package_QFP:TQFP-32_7x7mm_P0.8mm"),
+        ("2N7002", "Transistor_FET:2N7002", "Package_TO_SOT_SMD:SOT-23"),
+        ("LM358 SOIC-8", "Amplifier_Operational:LM358", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"),
         ("header 1x04", "Connector_Generic:Conn_01x04", "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"),
     ];
     for (need, symbol, footprint) in needs {

@@ -97,6 +97,8 @@ pub struct DxfPlugin {
     attributes: Attributes,
     extrusion: Extrusion,
     pub messages: Vec<String>,
+    pub only_layer: Option<String>,
+    left_out: Buffer,
 }
 
 impl DxfPlugin {
@@ -120,6 +122,8 @@ impl DxfPlugin {
             attributes: Attributes::default(),
             extrusion: Extrusion::default(),
             messages: Vec::new(),
+            only_layer: None,
+            left_out: Buffer::default(),
         }
     }
 
@@ -176,7 +180,14 @@ impl DxfPlugin {
         self.line_weight_to_width(self.attributes.width, layer)
     }
 
+    pub fn layer_names(&self) -> Vec<String> {
+        self.layers.iter().skip(1).map(|layer| layer.name.clone()).collect()
+    }
+
     fn buffer(&mut self) -> &mut Buffer {
+        if self.only_layer.as_ref().is_some_and(|wanted| !wanted.eq_ignore_ascii_case(&self.attributes.layer)) {
+            return &mut self.left_out;
+        }
         match self.current_block {
             Some(index) => &mut self.blocks[index].buffer,
             None => &mut self.internal,

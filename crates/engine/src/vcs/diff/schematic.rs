@@ -25,7 +25,7 @@ pub(super) struct Sheets<'a> {
 }
 
 impl<'a> Sheets<'a> {
-    fn new(loaded: &'a LoadedSchematic) -> Sheets<'a> {
+    pub(super) fn new(loaded: &'a LoadedSchematic) -> Sheets<'a> {
         let settings = loaded.project.as_ref().map_or_else(DrawingSettings::default, |project| DrawingSettings::from_project(|key| project.get(key).and_then(|value| value.as_f64())));
         Sheets { loaded, settings }
     }
@@ -43,7 +43,7 @@ impl<'a> Sheets<'a> {
         self.loaded.schematic.hierarchy.iter().filter(move |sheet| sheet.screen == screen).map(|sheet| &sheet.path)
     }
 
-    fn reference(&self, screen: usize, symbol: &Symbol) -> String {
+    pub(super) fn reference(&self, screen: usize, symbol: &Symbol) -> String {
         self.paths(screen)
             .find_map(|path| symbol.instance(path))
             .map(|instance| instance.reference.clone())
@@ -116,7 +116,7 @@ fn pair_sheets(before: &Sheets, after: &Sheets) -> Vec<SheetPair> {
     pairs
 }
 
-fn field_text(symbol: &Symbol, id: FieldId) -> &str {
+pub(super) fn field_text(symbol: &Symbol, id: FieldId) -> &str {
     symbol.fields.iter().find(|field| field.id == id).map_or("", |field| field.text.text.as_str())
 }
 

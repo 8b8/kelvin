@@ -7,21 +7,21 @@ use crate::sch::netlist::with_loaded;
 use super::schematic::Sheets;
 use super::{joined, Change, DiffError, ItemKind, Property, SheetPair, Status, RENAMED_FROM};
 
-type PinKey = (Vec<Kiid>, Kiid, String);
+pub(super) type PinKey = (Vec<Kiid>, Kiid, String);
 
-struct Pin {
-    label: String,
+pub(super) struct Pin {
+    pub label: String,
     screen: usize,
     symbol: Kiid,
 }
 
 #[derive(Default)]
-struct Net {
-    pins: BTreeMap<PinKey, Pin>,
+pub(super) struct Net {
+    pub pins: BTreeMap<PinKey, Pin>,
     items: Vec<(usize, Kiid)>,
 }
 
-fn nets(sheets: &Sheets, aliases: &HashMap<Kiid, Kiid>) -> Result<BTreeMap<String, Net>, DiffError> {
+pub(super) fn nets(sheets: &Sheets, aliases: &HashMap<Kiid, Kiid>) -> Result<BTreeMap<String, Net>, DiffError> {
     let loaded = sheets.loaded;
     let known = |id: Kiid| aliases.get(&id).copied().unwrap_or(id);
     with_loaded(loaded, |netlist| {

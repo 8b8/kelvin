@@ -196,6 +196,18 @@ impl NetClass {
         }
     }
 
+    fn sets(&self, default: &NetClass, own: &Param, usual: &Param) -> bool {
+        !self.is_default() && own.has() && own.parent != default.name && own.value != usual.value
+    }
+
+    pub fn sets_track_width_only(&self, default: &NetClass) -> bool {
+        self.sets(default, &self.track_width, &default.track_width) && !self.sets_pair_sizes(default)
+    }
+
+    pub fn sets_pair_sizes(&self, default: &NetClass) -> bool {
+        self.sets(default, &self.diff_pair_width, &default.diff_pair_width) || self.sets(default, &self.diff_pair_gap, &default.diff_pair_gap)
+    }
+
     pub fn add_missing_defaults(&mut self, default: &NetClass) -> bool {
         let parent = default.name.clone();
         let mut added = false;

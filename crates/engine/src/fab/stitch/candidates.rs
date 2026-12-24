@@ -198,7 +198,7 @@ impl<'a> Obstacles<'a> {
             return false;
         }
         let layers = self.pours.iter().filter(|(_, area)| area.holds(point, radius)).fold(Lset::EMPTY, |all, (layers, _)| all.or(*layers));
-        if layers.seq().len() < 2 {
+        if layers.count() < 2 {
             return false;
         }
         let hole_gap = |other: &Hole| between(point, other.center) >= f64::from(drill / 2 + other.radius + design.hole_to_hole_min);

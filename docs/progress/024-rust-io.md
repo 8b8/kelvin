@@ -60,7 +60,9 @@ These behave the same before and after. A fix would change behaviour, so the orc
 
 1. `import_gfx/tinyspline.rs`, `to_beziers`: a spline whose knots lie about 1e-4 apart makes the loop run forever. KiCad's tinyspline has the same fault.
 2. `import/altium/sch_loader.rs:167`: a damaged `.SchLib` panics with "a sheet is being loaded" (`imp.py`, `mounting_holes.SchLib`, copies 19, 22, 31, 38).
-3. Damaged files can ask for very large allocations: `mounting_holes.SchLib` copy 17 and `synthetic_testpoint.asc` copy 4 stop at a 5 GB limit, and one run without a limit used 32 GB.
+3. Two importers trust a size that a damaged file names, and the process dies. The released 0.2.3 dies in the same way on the same two files.
+   - PADS, `import/pads/parser_misc2.rs`, `get_layer_infos`: it makes one layer record for each number up to `MAXIMUMLAYER`. Copy 4 of `synthetic_testpoint.asc` names 99999999999, so memory grows until the system stops the process. This is the run that used 32 GB. KiCad's `PARSER::GetLayerInfos` has the same loop.
+   - Altium, `import/altium/compound_file_reader.rs`, `read_file`: it reserves the size that the directory entry of a stream names. Copy 17 of `mounting_holes.SchLib` names about 24.8 PB, so the process aborts at once and uses no memory.
 4. PADS shortcut pin tokens that hold both non-ASCII bytes and `{}`: the old code read each byte as one character, the new code keeps the text, as KiCad does. No corpus file and no fuzz case has one.
 
 ## Not touched

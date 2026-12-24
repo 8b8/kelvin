@@ -9,7 +9,7 @@ use crate::geom::shape::FlipDirection;
 use crate::kiid::Kiid;
 use crate::library::footprint::FOOTPRINT_EXTENSION;
 use crate::library::{LibraryError, LibraryKind};
-use crate::pcb::footprint::{Footprint, LibId};
+use crate::pcb::footprint::{FP_BOARD_ONLY, FP_EXCLUDE_FROM_BOM, FP_EXCLUDE_FROM_POS_FILES, Footprint, LibId};
 use crate::pcb::text::FieldId;
 use crate::pcb::trigo::ANGLE_0;
 use crate::sch::lib_symbol::str_num_cmp_ignore_case;
@@ -46,13 +46,14 @@ pub(super) const PLACE_FOOTPRINT: CommandDef = CommandDef {
         ArgDef::new("nets", ArgKind::Json, "Pad nets as {\"pad number\": \"net name\"}, such as {\"1\":\"VCC\",\"2\":\"GND\"}; every net must be on the board already. Omit to leave all pads without a net."),
         ArgDef::new("orientation", ArgKind::Number, "The orientation in degrees, counterclockwise. Omit for 0, or with near to let Kelvin turn a part that shares two nets."),
         ArgDef::new("side", ArgKind::Text, "The side of the board. Omit for front, or with near for the side of the target part.").values(&["front", "back"]),
+        ArgDef::new("board_only", ArgKind::Bool, "True for a part that has no symbol, such as a fiducial, logo or tooling hole: the checks then expect none, and the BOM and placement files leave it out."),
     ],
     kicad_actions: &["pcbnew.EditorControl.placeFootprint"],
     run: place_footprint,
 };
 
 fn read_footprint(design: &Design, nickname: &str, name: &str) -> Result<Option<Footprint>, CommandError> {
-    let library = design.library_manager.footprint_library(nickname).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let library = design.library_manager.footprint_library(nickname).map_err(crate::core::refused)?;
     match library.footprint(name) {
         Ok(footprint) => Ok(Some(footprint)),
         Err(LibraryError::NoSuchItem { .. }) => Ok(None),
@@ -119,7 +120,7 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
         };
         output["warning"] = json!(warning);
     }
-    let far = (placed.pos - found.ideal).euclidean_norm() as f64 / 1e6;
+    let far = f64::from((placed.pos - found.ideal).euclidean_norm()) / 1e6;
     let beside = target.name.split(['.', ':']).next().unwrap_or_default();
     if found.silk || found.blockers.iter().any(|name| name != beside) {
         let mut why = if far > 0.0 {
@@ -148,7 +149,7 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
             let target = pcb_place_near::target(design.pcb(), near)?;
             (V2::ZERO, Some((target.on_back(design.pcb()), target)))
         }
-        _ => return Err(CommandError::argument("at", "give one of `at` and `near`".to_string())),
+        _ => return Err(CommandError::bad_argument("at", "give one of `at` and `near`")),
     };
     let footprint = load_footprint(design, &LibId::parse(args.text("footprint")))?;
     if let Some(message) = unplaceable(&footprint.unread(), args.text("footprint")) {
@@ -160,6 +161,9 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
     let BoardItem::Footprint(footprint) = &mut item else { unreachable!("the item is a footprint") };
     for pad in &mut footprint.pads {
         pad.net = 0;
+    }
+    if args.opt_bool("board_only") == Some(true) {
+        footprint.attributes |= FP_BOARD_ONLY | FP_EXCLUDE_FROM_BOM | FP_EXCLUDE_FROM_POS_FILES;
     }
     for (id, name) in [(FieldId::Reference, "reference"), (FieldId::Value, "value")] {
         if let (Some(text), Some(field)) = (args.opt_text(name), footprint.fields.iter_mut().find(|field| field.id == id)) {
@@ -175,7 +179,7 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         let nets = nets.as_object().ok_or_else(|| CommandError::argument("nets", format!("expected {{\"pad number\": \"net name\"}}, found {nets}")))?;
         for (number, net) in nets {
             let net = net.as_str().ok_or_else(|| CommandError::argument("nets", format!("the net of pad {number} is {net}, not a net name")))?;
-            let code = design.pcb().find_net_by_name(net).ok_or_else(|| CommandError::argument("nets", format!("the board has no net {net:?}")))?;
+            let code = super::pcb_net_query::named_net(design.pcb(), net).ok_or_else(|| CommandError::argument("nets", format!("the board has no net {net:?}")))?;
             let mut pads = footprint.pads.iter_mut().filter(|pad| pad.number == *number).peekable();
             if pads.peek().is_none() {
                 return Err(CommandError::argument("nets", format!("{} has no pad {number}", args.text("footprint"))));

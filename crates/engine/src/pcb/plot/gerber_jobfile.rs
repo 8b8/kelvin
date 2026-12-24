@@ -185,9 +185,9 @@ impl<'a> GerberJobfileWriter<'a> {
         let minclearance_track2track = minclearance_outer;
         let mut min_pad_clearance_outer = default_clearance;
         let mut min_pad_clearance_inner = default_clearance;
-        for (fp_index, footprint) in board.footprints.iter().enumerate() {
-            for (pad_index, pad) in footprint.pads.iter().enumerate() {
-                let item = ItemId::Pad { footprint: fp_index as u32, pad: pad_index as u32 };
+        for (fp_index, footprint) in (0..).zip(board.footprints.iter()) {
+            for (pad_index, pad) in (0..).zip(footprint.pads.iter()) {
+                let item = ItemId::Pad { footprint: fp_index, pad: pad_index };
                 for layer in pad.padstack.layer_set.seq() {
                     let pad_clearance = engine.cached_own_clearance(&expr, item, layer);
                     if layer == B_CU || layer == F_CU {
@@ -218,12 +218,12 @@ impl<'a> GerberJobfileWriter<'a> {
         }
         let mut minclearance_outer = i32::MAX;
         let mut minclearance_inner = i32::MAX;
-        for (zone_index, zone) in board.zones.iter().enumerate() {
+        for (zone_index, zone) in (0..).zip(board.zones.iter()) {
             if zone.is_rule_area || !zone.is_on_copper_layer() {
                 continue;
             }
             for layer in zone.layers.seq() {
-                let zone_clearance = engine.cached_own_clearance(&expr, ItemId::Zone(zone_index as u32), layer);
+                let zone_clearance = engine.cached_own_clearance(&expr, ItemId::Zone(zone_index), layer);
                 if layer == B_CU || layer == F_CU {
                     minclearance_outer = minclearance_outer.min(zone_clearance);
                 } else {

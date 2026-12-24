@@ -15,11 +15,11 @@ use super::super::CommandError;
 
 impl Design {
     pub(crate) fn symbol_library(&self, nickname: &str) -> Result<Arc<SymbolLibrary>, CommandError> {
-        self.library_manager.symbol_library(nickname).map_err(|error| CommandError::Refused(error.to_string()))
+        self.library_manager.symbol_library(nickname).map_err(crate::core::refused)
     }
 
     fn symbol_library_file(&self, nickname: &str) -> Result<PathBuf, CommandError> {
-        let row = self.library_manager.row(LibraryKind::Symbol, nickname).map_err(|error| CommandError::Refused(error.to_string()))?;
+        let row = self.library_manager.row(LibraryKind::Symbol, nickname).map_err(crate::core::refused)?;
         Ok(row.path.clone())
     }
 
@@ -147,7 +147,7 @@ impl Design {
     }
 
     pub fn document(&self, name: &str) -> Result<DocId, CommandError> {
-        self.documents().into_iter().find(|&doc| self.name(doc) == name).ok_or_else(|| CommandError::UnknownDocument(name.to_string()))
+        self.documents().into_iter().find(|&doc| self.name(doc) == name || name == "board" && doc == DocId::Board).ok_or_else(|| CommandError::UnknownDocument(name.to_string()))
     }
 
     pub fn render(&self, doc: DocId) -> String {

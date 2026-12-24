@@ -1484,7 +1484,6 @@ fn set_pad_properties_applies_the_dialog_values_with_its_checks_in_one_undo_step
         (SURFACE, json!({ "corner_ratio": 60 })),
         (SURFACE, json!({ "size_x": 0 })),
         (SURFACE, json!({ "type": "through_hole" })),
-        (SURFACE, json!({ "net": "N9" })),
         (SURFACE, json!({ "shape": "trapezoid", "trapezoid_delta": 9_000_000 })),
         (SURFACE, json!({ "copper_layers": "all" })),
     ] {

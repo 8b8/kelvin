@@ -23,7 +23,7 @@ use crate::settings::color4d::wx_colour_set;
 use super::plot_tab::{PlotTrace, export_csv, set_trace_data, trace_id};
 use super::ngspice::{CancelFlag, Live, Ngspice};
 use super::workbook::{TabRun, Workbook, init_workbook};
-use super::{trace, type_to_name};
+use super::{text_run, trace, type_to_name};
 
 pub(super) const DEFAULT_OPTIONS: &str = "2544";
 
@@ -278,6 +278,14 @@ fn run_request_of(args: &Args) -> Result<RunRequest, CommandError> {
 pub fn run_request(loaded: &LoadedSchematic, request: &RunRequest) -> Result<Value, CommandError> {
     let multi = run_simulation_of(loaded, request)?;
     Ok(run_reply(&multi, request, false))
+}
+
+pub fn run_text(netlist: &str, folder: &std::path::Path, request: &RunRequest) -> Result<Value, CommandError> {
+    let ngspice = Ngspice::locate_with(request.ngspice.as_deref()).map_err(|error| CommandError::Refused(error.into()))?;
+    let extras = RunExtras { measurements: request.measurements.clone(), fourier: request.fourier.clone(), cancel: request.cancel.clone(), ..RunExtras::default() };
+    let timeout = Some(Duration::from_secs(request.timeout.max(1)));
+    let run = text_run::simulate(&ngspice, netlist, &request.command, &extras, folder, timeout).map_err(|error| CommandError::Refused(error.into()))?;
+    Ok(run_reply(&MultiRun { steps: Vec::new(), runs: vec![run] }, request, false))
 }
 
 fn measurements_json(simulation: &Simulation, request: &RunRequest) -> Vec<Value> {

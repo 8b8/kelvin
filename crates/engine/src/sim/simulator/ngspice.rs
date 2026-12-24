@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::io_error::IoError;
-use crate::sim::{files, includes};
+use crate::sim::{files, includes, strict};
 
 use super::SimType;
 use super::raw::{Data, RawPlot, Vector};
@@ -181,6 +181,7 @@ static FINISHED: AtomicBool = AtomicBool::new(false);
 static EXITED: AtomicBool = AtomicBool::new(false);
 static LOCKED: OnceLock<Ngspice> = OnceLock::new();
 static EXITED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+static RESTRICTED: AtomicBool = AtomicBool::new(false);
 
 const EXIT_SETTLE: Duration = Duration::from_secs(1);
 const HALT_SETTLE: Duration = Duration::from_millis(500);
@@ -547,6 +548,10 @@ impl Ngspice {
         &self.library
     }
 
+    pub fn restrict() {
+        RESTRICTED.store(true, Ordering::SeqCst);
+    }
+
     pub fn locate() -> Result<Ngspice, IoError> {
         Ngspice::locate_with(None)
     }
@@ -578,6 +583,13 @@ impl Ngspice {
             false => None,
         };
         let netlist = expanded.as_deref().unwrap_or(&session.netlist);
+        if RESTRICTED.load(Ordering::SeqCst) {
+            if expanded.is_none() {
+                return Err(IoError::new(format!("{}: the simulator is not locked.", strict::REFUSED)));
+            }
+            strict::netlist(netlist)?;
+            session.before.iter().chain(&session.after_load).chain(&session.after_run).try_for_each(|line| strict::command(line))?;
+        }
         let mut guard = INSTANCE.lock().unwrap_or_else(PoisonError::into_inner);
         if EXITED.swap(false, Ordering::SeqCst) {
             unload(guard.take());

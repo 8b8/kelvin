@@ -1,19 +1,23 @@
 use serde::Deserialize;
 
-use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, pin_one_dot, segment, shape};
+use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, dot_beside_pin_one, pin_one_dot, rectangle, segment, shape};
 use super::super::{LIBRARY_NICKNAME, PartError, file_safe_name};
 use super::ipc::{Density, Fillets, LeadKind, Range, Row, bga_pad, fillets, round_to, row};
+use crate::core::land_paste;
 use crate::geom::V2;
+use crate::geom::point_shapes::PointShapes;
 use crate::project::backup::sha256_hex;
 use crate::import::easyeda::pcb_parser::smd_mask;
 use crate::pcb::footprint::{Footprint, LibId};
 use crate::pcb::item::Drawing;
-use crate::pcb::layer::{B_CU, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, Lset};
+use crate::pcb::layer::{B_CU, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, Lset, PcbLayerId};
 use crate::pcb::pad::{Pad, PadAttrib, PadProp};
 use crate::pcb::text::FieldId;
 use crate::pcb::padstack::PadShape;
 use crate::pcb::shape::{FillType, ShapeType};
+use crate::pcb::polyline::LineChain;
 use crate::pcb::units::mm_to_iu;
+use crate::pcb::zone::Zone;
 
 const SILK_WIDTH_MM: f64 = 0.12;
 const SILK_OFFSET_MM: f64 = 0.11;
@@ -757,15 +761,66 @@ pub(crate) fn package_land(name: &str, package: &serde_json::Value, description:
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LandPad {
-    #[serde(deserialize_with = "super::text_or_number")]
+    #[serde(default, deserialize_with = "super::text_or_number")]
     number: String,
     at_mm: [f64; 2],
-    size_mm: [f64; 2],
+    size_mm: Option<[f64; 2]>,
     drill_mm: Option<f64>,
     shape: Option<String>,
+    paste: Option<serde_json::Value>,
 }
 
-pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &str, pin1_mark_mm: Option<&serde_json::Value>) -> Result<Footprint, PartError> {
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepoutArea {
+    name: String,
+    points_mm: Vec<[f64; 2]>,
+    layers: Vec<String>,
+    forbids: Vec<String>,
+}
+
+pub(crate) fn copper_layers(names: &[String]) -> Result<Lset, String> {
+    let mut layers = Lset::EMPTY;
+    for name in names {
+        layers = layers.or(match name.as_str() {
+            "*.Cu" => Lset::all_cu(),
+            "F&B.Cu" => Lset::of(&[F_CU, B_CU]),
+            _ => Lset::of(&[PcbLayerId::name_to_layer(name).filter(|layer| layer.is_copper()).ok_or_else(|| format!("{name:?} is no copper layer; use F.Cu, B.Cu, In1.Cu or *.Cu"))?]),
+        });
+    }
+    if layers.any() { Ok(layers) } else { Err("give one copper layer or more".to_owned()) }
+}
+
+pub(crate) fn keepout_zone(area: &KeepoutArea) -> Result<Zone, PartError> {
+    let fail = |why: String| bad(format!("keepouts, {:?}: {why}", area.name));
+    if area.points_mm.len() < 3 || area.points_mm.iter().flatten().any(|value| value.abs() > MOST_MM) {
+        return Err(fail(format!("an area has 3 corners or more, within ±{MOST_MM} mm of the origin")));
+    }
+    let points: Vec<V2> = area.points_mm.iter().map(|&[x, y]| point(x, y)).collect();
+    let mut outline = LineChain { shapes: PointShapes::plain(points.len()), points, ..LineChain::default() };
+    outline.set_closed(true);
+    let mut zone = Zone::new();
+    let forbids = |what: &str| area.forbids.iter().any(|one| one == what);
+    zone.is_rule_area = true;
+    zone.name.clone_from(&area.name);
+    zone.layers = copper_layers(&area.layers).map_err(fail)?;
+    zone.do_not_allow_tracks = forbids("tracks");
+    zone.do_not_allow_vias = forbids("vias");
+    zone.do_not_allow_pads = forbids("pads");
+    zone.do_not_allow_zone_fills = forbids("copperpour");
+    zone.do_not_allow_footprints = forbids("footprints");
+    zone.outline = vec![outline];
+    Ok(zone)
+}
+
+#[derive(Default)]
+pub(crate) struct Outline<'a> {
+    pub pin1_mark_mm: Option<&'a serde_json::Value>,
+    pub body_mm: Option<[f64; 2]>,
+    pub courtyard_mm: Option<f64>,
+}
+
+pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &str, outline: &Outline) -> Result<Footprint, PartError> {
     let rows = pads.as_array().filter(|rows| (1..=MOST_PADS).contains(&rows.len()))
         .ok_or_else(|| bad(format!("give 1 to {MOST_PADS} pads")))?;
     let mut footprint = Footprint::new();
@@ -773,10 +828,11 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
         let fail = |why: &str| bad(format!("pads[{index}]: {why}"));
         let spec: LandPad = serde_json::from_value(row.clone()).map_err(|e| fail(&e.to_string()))?;
         let [x, y] = spec.at_mm;
-        let [w, h] = spec.size_mm;
         let number = spec.number.trim();
-        if number.is_empty() {
-            return Err(fail("give a nonempty pad number"));
+        let peg = spec.drill_mm.filter(|_| number.is_empty() && spec.size_mm.is_none());
+        let [w, h] = spec.size_mm.or(peg.map(|drill| [drill, drill])).ok_or_else(|| fail("give size_mm"))?;
+        if number.is_empty() && peg.is_none() {
+            return Err(fail("give a pad number; a plain hole has only at_mm and drill_mm"));
         }
         if w < 0.000001 || h < 0.000001 || x.abs() + w / 2.0 > MOST_MM || y.abs() + h / 2.0 > MOST_MM {
             return Err(fail("use positive pad sizes and keep the footprint within ±500 mm of its origin"));
@@ -791,15 +847,35 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
             _ => return Err(fail("shape must be rect, roundrect, circle or oval")),
         };
         let mut made = pad(number, (x, y), (w, h), shape, smd_mask());
-        if let Some(drill) = spec.drill_mm {
+        if let Some(drill) = peg {
+            plate(&mut made, drill);
+            made.set_attribute(PadAttrib::Npth);
+        } else if let Some(drill) = spec.drill_mm {
             if drill < 0.000001 || drill >= w.min(h) || mm_to_iu(drill) >= mm_to_iu(w.min(h)) {
                 return Err(fail("drill_mm must be positive and smaller than both pad dimensions"));
             }
             plate(&mut made, drill);
         }
+        let windows = match &spec.paste {
+            Some(_) if spec.drill_mm.is_some() => return Err(fail("paste goes with a surface pad")),
+            Some(paste) => land_paste(&mut made, paste).map_err(|e| fail(&e.to_string()))?,
+            None => Vec::new(),
+        };
         footprint.pads.push(made);
+        footprint.pads.extend(windows);
     }
-    if let Some(value) = pin1_mark_mm {
+    if let Some([w, h]) = outline.body_mm {
+        if !(0.05..=MOST_MM).contains(&w) || !(0.05..=MOST_MM).contains(&h) {
+            return Err(bad("body_mm is the width and height of the part body in mm".to_owned()));
+        }
+        footprint.drawings.push(Drawing::Shape(rectangle(point(-w / 2.0, -h / 2.0), point(w / 2.0, h / 2.0), F_FAB, mm_to_iu(FAB_WIDTH_MM))));
+    }
+    let margin = outline.courtyard_mm.unwrap_or(0.25);
+    if !(0.0..=10.0).contains(&margin) {
+        return Err(bad("courtyard_mm is the margin around the body and pads, 0 to 10 mm".to_owned()));
+    }
+    finish(&mut footprint, name, description, "", margin, &mut Vec::new());
+    if let Some(value) = outline.pin1_mark_mm {
         let fail = |why: &str| bad(format!("pin1_mark_mm: {why}"));
         let [x, y] = <[f64; 2]>::deserialize(value).map_err(|e| fail(&e.to_string()))?;
         if x.abs() > MOST_MM || y.abs() > MOST_MM {
@@ -810,7 +886,8 @@ pub(crate) fn explicit_land(name: &str, pads: &serde_json::Value, description: &
         }
         let dot = pin_one_dot(&footprint, point(x, y)).ok_or_else(|| fail("the 0.3 mm dot needs 0.1 mm of clearance from every pad mask opening; move it outward"))?;
         footprint.drawings.push(Drawing::Shape(dot));
+    } else if let Some(dot) = dot_beside_pin_one(&footprint) {
+        footprint.drawings.push(Drawing::Shape(dot));
     }
-    finish(&mut footprint, name, description, "", 0.25, &mut Vec::new());
     Ok(footprint)
 }

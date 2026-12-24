@@ -198,9 +198,9 @@ impl PcbHandler {
             return Ok(visible);
         }
         let (_, board) = board(engine)?;
-        let enabled = board.enabled_layers.seq();
-        if enabled.iter().any(|layer| !board.layers[layer.0 as usize].visible) {
-            return Ok(Lset::of(&enabled.into_iter().filter(|layer| board.layers[layer.0 as usize].visible).collect::<Vec<_>>()));
+        let mut enabled = board.enabled_layers.seq();
+        if enabled.any(|layer| !board.layers[layer.0 as usize].visible) {
+            return Ok(Lset::of(&board.enabled_layers.seq().filter(|layer| board.layers[layer.0 as usize].visible).collect::<Vec<_>>()));
         }
         let bits = local_board_settings(engine).and_then(|local| parse_hex_bits(&local.visible_layers, 128));
         Ok(Lset(bits.unwrap_or(u128::MAX)))
@@ -239,7 +239,7 @@ impl PcbHandler {
         }
         let visible = self.visible_layers(engine)?;
         let previous = board(engine)?.1.enabled_layers;
-        let names: Vec<String> = unpack_layer_set(&request.layers).seq().into_iter().map(PcbLayerId::name).collect();
+        let names: Vec<String> = unpack_layer_set(&request.layers).seq().map(PcbLayerId::name).collect();
         let call = Call { command: "board.set_enabled_layers".to_string(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
         let applied = apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
         let removed = applied.output.iter().any(|output| output["removed_layers"].as_array().is_some_and(|layers| !layers.is_empty()));

@@ -187,27 +187,29 @@ fn resolve(ax: &Ax, place: &Place) -> Result<Target, AxError> {
     }
 }
 
-fn side_layers(board: &Board, target: &Target) -> Option<Vec<PcbLayerId>> {
+fn side_layers(board: &Board, target: &Target) -> Option<Lset> {
     let mut set = Lset::EMPTY;
     match target {
         Target::Items(items) => items.iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Net(code) => net_items(board, *code).iter().for_each(|item| set = set.or(item.layer_set(board))),
         Target::Outline | Target::Point(_) | Target::Courtyard(_) => return None,
     }
-    Some(set.copper_only().seq())
+    Some(set.copper_only())
 }
 
 fn common_layers(board: &Board, a: &Target, b: &Target, only: Option<PcbLayerId>) -> Vec<PcbLayerId> {
     if let Some(layer) = only {
-        let fits = |target: &Target| side_layers(board, target).is_none_or(|layers| layers.contains(&layer));
+        let fits = |target: &Target| side_layers(board, target).is_none_or(|layers| layers.contains(layer));
         return if fits(a) && fits(b) { vec![layer] } else { Vec::new() };
     }
     match (side_layers(board, a), side_layers(board, b)) {
-        (Some(x), Some(y)) => x.into_iter().filter(|layer| y.contains(layer)).collect(),
+        (Some(x), Some(y)) => x.and(y),
         (Some(x), None) => x,
         (None, Some(y)) => y,
-        (None, None) => board.enabled_layers.copper_only().seq(),
+        (None, None) => board.enabled_layers.copper_only(),
     }
+    .seq()
+    .collect()
 }
 
 fn cloned_item(expr: &ExprBoard, orig: &Board, item: ItemId) -> Option<ItemId> {
@@ -245,6 +247,9 @@ fn entries(expr: &ExprBoard, target: &Target, layer: PcbLayerId) -> Vec<Entry> {
     let board = expr.board;
     let mut out = Vec::new();
     let mut push = |item: ItemId, tag: Tag| {
+        if matches!(tag, Tag::Item(_)) && !item.is_on_layer(board, layer) {
+            return;
+        }
         let shape = expr.effective_shape(item, match tag {
             Tag::Courtyard(fp) if board.footprints[fp as usize].layer.is_back() => B_CRTYD,
             Tag::Courtyard(_) => F_CRTYD,
@@ -446,9 +451,10 @@ fn offer(best: &mut Option<(i64, V2, PcbLayerId, Kiid)>, width: i64, at: V2, lay
 impl Ax<'_> {
     fn drc_board(&self, path: &std::path::Path, orig: &Board) -> DrcBoard {
         let mut board = orig.clone();
-        crate::pcb::text_vars::set_project(&mut board, path);
+        let project = self.engine.project.as_ref().map(|project| &project.file);
+        crate::pcb::text_vars::set_project_from(&mut board, path, project);
         board.synchronize_properties();
-        DrcBoard::new(path, board, self.engine.project.as_ref().map(|project| project.file.clone()))
+        DrcBoard::new(path, board, project.cloned())
     }
 
     pub fn measure(&self, a: &Place, b: &Place, layer: Option<&str>) -> Result<Gap, AxError> {
@@ -694,7 +700,7 @@ mod tests {
     use crate::core::Engine;
     use crate::kiid::Kiid;
     use crate::pcb::board::Board;
-    use crate::pcb::layer::{F_CU, Lset};
+    use crate::pcb::layer::{B_CU, F_CU, Lset};
     use crate::pcb::polyline::LineChain;
     use crate::pcb::track::Track;
     use crate::pcb::zone::{Zone, ZoneFill};
@@ -811,6 +817,11 @@ mod tests {
             let x = 10.0 + next() * 2.0;
             rows_b.push(([x, y], [x + 20.0, y]));
             tracks.push(track(2, [x, y], [x + 20.0, y], 0.25, 300 + i));
+        }
+        for (net, x, n) in [(1, 200.0, 500), (2, 15.0, 501)] {
+            let BoardTrack::Track(mut under) = track(net, [x, 0.0], [x, 140.0], 0.25, n) else { unreachable!() };
+            under.layer = B_CU;
+            tracks.push(BoardTrack::Track(under));
         }
         *board.tracks = tracks;
         let (engine, _dir) = opened("measure-nets", board);

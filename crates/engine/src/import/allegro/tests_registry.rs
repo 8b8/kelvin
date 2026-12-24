@@ -481,7 +481,7 @@ fn layer_failures(board: &Board, expectation: &Value) -> Vec<String> {
         failures.extend(constraint_failure(count, i64::from(board.copper_layer_count)).map(|failure| format!("copper layer count: {failure}")));
     }
     if !names.is_empty() {
-        let actual: Vec<String> = board.enabled_layers.and(Lset::all_cu()).seq().into_iter().map(|layer| board.layer_name(layer)).collect();
+        let actual: Vec<String> = board.enabled_layers.and(Lset::all_cu()).seq().map(|layer| board.layer_name(layer)).collect();
         if actual != names {
             failures.push(format!("copper layer names {actual:?} differ from {names:?}"));
         }

@@ -120,20 +120,16 @@ impl PlotBoard<'_> {
 
 pub fn seq_stackup_for_plotting(set: Lset) -> Vec<PcbLayerId> {
     let mut seq = set.seq_of(&[B_CU, B_MASK, B_PASTE, B_SILKS, B_ADHES, B_CRTYD, B_FAB]);
-    let copper: Vec<PcbLayerId> = set.seq().into_iter().filter(|l| l.is_copper() && *l != B_CU).collect();
-    seq.extend(copper.into_iter().rev());
+    seq.extend(set.seq().rev().filter(|l| l.is_copper() && *l != B_CU));
     seq.extend(set.seq_of(&[F_MASK, F_PASTE, F_SILKS, F_ADHES, F_CRTYD, F_FAB]));
     seq.extend(set.seq_of(&[DWGS_USER, CMTS_USER, ECO1_USER, ECO2_USER]));
-    let user: Vec<PcbLayerId> = set.seq().into_iter().filter(|l| !l.is_copper() && l.0 >= USER_1.0).collect();
-    seq.extend(user.into_iter().rev());
+    seq.extend(set.seq().rev().filter(|l| !l.is_copper() && l.0 >= USER_1.0));
     seq.extend(set.seq_of(&[MARGIN, EDGE_CUTS]));
     seq
 }
 
 pub fn ui_order(set: Lset) -> Vec<PcbLayerId> {
-    let mut order = set.cu_stack();
-    order.extend(set.tech_and_user_ui_order());
-    order
+    set.ui_order()
 }
 
 pub fn plot_board_layers(out: &mut BoardPlotter, ctx: &PlotBoard, layers: &[PcbLayerId], plot_options: &PlotParams) {
@@ -403,7 +399,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
     for (fp_index, footprint) in board.footprints.iter().enumerate().filter(|(_, footprint)| !ctx.is_footprint_hidden(footprint)) {
         let dnp = footprint.dnp_for_variant(ctx.variant);
         itemplotter.out.p().start_block(None);
-        for (pad_index, pad) in footprint.pads.iter().enumerate() {
+        for (pad_index, pad) in (0..).zip(footprint.pads.iter()) {
             if ctx.is_item_hidden(LAYER_PADS) {
                 continue;
             }
@@ -420,13 +416,13 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
             if on_copper_layer && !pad.is_on_copper_layer() {
                 continue;
             }
-            let item = ItemRef::Pad { footprint: fp_index as u32, pad: pad_index as u32 };
-            if on_copper_layer && !layer_mask.seq().into_iter().any(|l| ctx.connectivity.flash_layer(board, item, l)) {
+            let item = ItemRef::Pad { footprint: fp_index as u32, pad: pad_index };
+            if on_copper_layer && !layer_mask.seq().any(|l| ctx.connectivity.flash_layer(board, item, l)) {
                 continue;
             }
             let mut color = Color4d::BLACK;
             if layer_mask.count() == 1 {
-                color = lset_color(plot_opt, layer_mask.seq()[0]);
+                color = lset_color(plot_opt, layer_mask.first());
             } else {
                 if pad_layers.and(layer_mask).contains(B_CU) {
                     color = lset_color(plot_opt, B_CU);
@@ -503,7 +499,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
     }
     let format = itemplotter.format;
     itemplotter.out.p().start_block(None);
-    for (index, track) in board.tracks.iter().enumerate() {
+    for (index, track) in (0..).zip(board.tracks.iter()) {
         let BoardTrack::Via(via) = track else { continue };
         if ctx.is_via_hidden(via.via_type) {
             continue;
@@ -520,8 +516,8 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
         if layer_mask.and(Lset::all_cu()).any() {
             width_adj = f64::from(itemplotter.fine_width_adj());
         }
-        let item = ItemRef::Track(index as u32);
-        if on_copper_layer && !layer_mask.seq().into_iter().any(|l| ctx.connectivity.flash_layer(board, item, l)) {
+        let item = ItemRef::Track(index);
+        if on_copper_layer && !layer_mask.seq().any(|l| ctx.connectivity.flash_layer(board, item, l)) {
             continue;
         }
         let mut diameter = 0;
@@ -536,7 +532,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
         gbr_metadata.netlist_metadata.not_in_net = net_name.is_empty();
         gbr_metadata.set_net_name(net_name);
         let mut color = if layer_mask.count() == 1 {
-            lset_color(plot_opt, layer_mask.seq()[0])
+            lset_color(plot_opt, layer_mask.first())
         } else {
             let via_type = match via.via_type {
                 crate::pcb::track::ViaType::Micro => 1,

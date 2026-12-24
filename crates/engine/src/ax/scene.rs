@@ -660,7 +660,7 @@ fn changes(old: &Board, new: &Board, unique: bool) -> Option<Diff> {
     }
     if !crate::pcb::shared::Shared::all_ptr_eq(&old.zones, &new.zones) {
         for (was, now) in paired(&old.zones, &new.zones, unique, |zone| zone.uuid, |a, b| a == b)? {
-            let full = [was, now].into_iter().flatten().any(|zone| zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer));
+            let full = [was, now].into_iter().flatten().any(|zone| zone.is_rule_area || zone.layers.seq().any(outline_layer));
             before.extend(was.map(|zone| zone.uuid));
             after.extend(now.map(|zone| zone.uuid));
             let items = [was, now].into_iter().flatten().map(|zone| zone.uuid).collect();

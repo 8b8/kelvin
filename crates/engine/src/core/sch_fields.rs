@@ -295,7 +295,7 @@ fn existing_column(design: &Design, arg: &str, name: &str) -> Result<(), Command
 
 fn new_column(design: &Design, arg: &str, name: &str) -> Result<(), CommandError> {
     if name.is_empty() {
-        return Err(CommandError::argument(arg, "the field needs a name".to_string()));
+        return Err(CommandError::bad_argument(arg, "the field needs a name"));
     }
     if columns(design, &table_symbols(design)).iter().any(|column| field_names_are_duplicates(column, name)) {
         return Err(CommandError::Refused(format!("the fields table already has a column {name}")));

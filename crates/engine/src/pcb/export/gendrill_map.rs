@@ -199,7 +199,7 @@ impl GendrillWriterBase<'_> {
         };
         p.plot_text(V2::new(plot_x, plot_y), &Color4d::UNSPECIFIED, "Drill Map:", &attrs, None, &Metrics::DEFAULT, None);
         let mut max_line_len = 0;
-        for (ii, tool) in self.tool_list_buffer.iter().enumerate() {
+        for (ii, tool) in (0..).zip(self.tool_list_buffer.iter()) {
             if tool.total_count == 0 {
                 continue;
             }
@@ -213,7 +213,7 @@ impl GendrillWriterBase<'_> {
             let x = ki_round(f64::from(plot_x) - f64::from(text_margin_after_symbol) * char_scale - f64::from(plot_diam) / 2.0);
             let y = ki_round(f64::from(plot_y) + scaled_char_size);
             p.set_current_line_width(get_marker_best_pen_size(plot_diam), None);
-            p.marker(V2::new(x, y), plot_diam, ii as u32);
+            p.marker(V2::new(x, y), plot_diam, ii);
             p.set_current_line_width(-1, None);
             let mut msg = format!("{:.3}mm / {:.4}\" ", diameter_in_mm(f64::from(tool.diameter)), diameter_in_inches(f64::from(tool.diameter)));
             msg.push_str(&tool_counts(tool));

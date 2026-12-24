@@ -31,14 +31,14 @@ impl Ipc2581Writer<'_> {
 
     pub(super) fn generate_layer_features(&mut self, step: NodeId) {
         let board = self.board;
-        let layers = board.enabled_layers.seq();
+        let layers = board.enabled_layers;
         let mut elements: BTreeMap<PcbLayerId, BTreeMap<i32, Vec<Feature>>> = BTreeMap::new();
         let mut push = |layer: PcbLayerId, net: i32, feature: Feature| elements.entry(layer).or_default().entry(net.max(0)).or_default().push(feature);
         for (index, track) in board.tracks.iter().enumerate() {
             match track {
                 BoardTrack::Via(via) => {
                     let flash = self.via_flash(index);
-                    for &layer in &layers {
+                    for layer in layers.seq() {
                         if flash(layer) {
                             push(layer, via.net, Feature::Track(index));
                         }
@@ -86,9 +86,9 @@ impl Ipc2581Writer<'_> {
                 }
             }
         }
-        let mut nets: Vec<(&str, i32)> = board.nets.iter().enumerate().map(|(code, name)| (name.as_str(), code as i32)).collect();
+        let mut nets: Vec<(&str, i32)> = (0..).zip(board.nets.iter()).map(|(code, name)| (name.as_str(), code)).collect();
         nets.sort_unstable();
-        for &layer in &layers {
+        for layer in layers.seq() {
             let layer_node = self.append_node(step, "LayerFeature");
             let layer_ref = self.layer_name_map.entry(layer).or_default().clone();
             self.add_attribute(layer_node, "layerRef", &layer_ref);

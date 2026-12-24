@@ -54,8 +54,8 @@ impl EdaShape {
             ShapeType::Circle => self.start.distance(self.end),
             _ => 0.0,
         };
-        if radius > i32::MAX as f64 / 2.0 {
-            radius = i32::MAX as f64 / 2.0;
+        if radius > f64::from(i32::MAX) / 2.0 {
+            radius = f64::from(i32::MAX) / 2.0;
         }
         ki_round(radius).max(1)
     }
@@ -344,8 +344,8 @@ impl EdaShape {
 
     fn arc_angles(&self) -> (EdaAngle, EdaAngle) {
         let c = self.shape_center_simple();
-        let start = EdaAngle::from_vector(self.start.x.wrapping_sub(c.x) as f64, self.start.y.wrapping_sub(c.y) as f64);
-        let mut end = EdaAngle::from_vector(self.end.x.wrapping_sub(c.x) as f64, self.end.y.wrapping_sub(c.y) as f64);
+        let start = EdaAngle::from_vector(f64::from(self.start.x.wrapping_sub(c.x)), f64::from(self.start.y.wrapping_sub(c.y)));
+        let mut end = EdaAngle::from_vector(f64::from(self.end.x.wrapping_sub(c.x)), f64::from(self.end.y.wrapping_sub(c.y)));
         if end == start {
             end = start + super::trigo::ANGLE_360;
         }

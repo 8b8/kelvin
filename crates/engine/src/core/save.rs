@@ -103,7 +103,10 @@ impl Engine {
         let board = design.board.as_ref().map(|(path, _)| path.clone());
         let sheets = design.schematic.iter().flat_map(|schematic| 0..schematic.screens.len()).map(|index| design.file(DocId::Screen(index)).to_path_buf());
         let drawing_sheet = design.drawing_sheet_doc.as_ref().map(|doc| doc.path.clone());
-        project.into_iter().chain(design.drc_rules_file()).chain(board).chain(sheets).chain(drawing_sheet).collect()
+        let beside = |extension: &str| self.project.as_ref().map(|project| project.path.with_extension(extension)).filter(|file| file.is_file());
+        let unread_board = board.is_none().then(|| beside("kicad_pcb")).flatten();
+        let unread_sheet = design.schematic.is_none().then(|| beside("kicad_sch")).flatten();
+        project.into_iter().chain(design.drc_rules_file()).chain(board).chain(sheets).chain(drawing_sheet).chain(unread_board).chain(unread_sheet).collect()
     }
 
     pub(crate) fn files_to_write(&self, editor: Editor) -> Vec<PathBuf> {
@@ -220,6 +223,7 @@ impl Engine {
         if !self.modified.is_empty() || self.project_modified || self.drc_rules_modified {
             self.backup_before_first_save()?;
         }
+        self.keep_files_of_run();
         let mut written = Vec::new();
         while let Some(doc) = self.modified.iter().copied().find(|doc| !held.contains(doc)) {
             if let DocId::Footprint(_) = doc {

@@ -15,7 +15,7 @@ use super::{REPLY_LIMIT, Request, Tag, lock, receive, send, spawn};
 const STACK: usize = 64 << 20;
 const REQUEST_LIMIT: usize = 1 << 30;
 
-type Run = fn(&LoadedSchematic, &str, &Value) -> Result<Value, Value>;
+type Run = fn(Option<LoadedSchematic>, &Path, &str, &Value) -> Result<Value, Value>;
 
 struct Line {
     from: File,
@@ -51,10 +51,14 @@ fn answer(request: &Request, run: Run) -> (Tag, Vec<u8>) {
     if let Some(found) = super::probe::run(&request.name, &request.args) {
         return (Tag::Done, found.to_string().into_bytes());
     }
-    let result = match load(request) {
-        Ok(loaded) => run(&loaded, &request.name, &request.args),
+    if request.strict {
+        Ngspice::restrict();
+    }
+    let loaded = match (!request.sheets.is_empty()).then(|| load(request)).transpose() {
+        Ok(loaded) => loaded,
         Err(why) => return (Tag::Broken, String::from(why).into_bytes()),
     };
+    let result = run(loaded, &request.root, &request.name, &request.args);
     let (tag, value) = match result {
         Ok(value) => (Tag::Done, value),
         Err(value) => (Tag::Failed, value),

@@ -671,7 +671,7 @@ impl State {
                 Ok(())
             }
             Err(error) => Err(match error.error {
-                kelvin_engine::core::CommandError::Argument { reason, .. } => reason,
+                kelvin_engine::core::CommandError::Argument { reason, .. } => reason.into_owned(),
                 other => other.to_string(),
             }),
         }

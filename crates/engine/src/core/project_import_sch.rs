@@ -277,7 +277,7 @@ pub(super) fn import_schematic(
         .zip(&imported.sheet_names)
         .map(|(top, name)| {
             let file = schematic.screens[top.screen].file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            json!({ "filename": file, "name": name, "uuid": top.uuid.to_string() })
+            json!({ "filename": file, "name": name, "uuid": top.uuid })
         })
         .collect();
     let mut project = ProjectFile::parse(&fs::read_to_string(project_file).map_err(refused)?).map_err(refused)?;

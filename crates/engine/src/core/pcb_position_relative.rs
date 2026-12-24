@@ -94,12 +94,12 @@ fn position_relative(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let design = commit.design();
     let reference = match args.opt_text("reference").unwrap_or("grid_origin") {
         "item" => {
-            let id = args.opt_id("reference_item").ok_or_else(|| CommandError::argument("reference_item", "Give the reference item.".to_string()))?;
+            let id = args.opt_id("reference_item").ok_or_else(|| CommandError::bad_argument("reference_item", "Give the reference item."))?;
             entry(design, id)?.1
         }
         "point" => match (args.opt_length("reference_x"), args.opt_length("reference_y")) {
             (Some(x), Some(y)) => design.offset(super::design::DocId::Board, i64::from(x), i64::from(y))?,
-            _ => return Err(CommandError::argument("reference_x", "Give the x and y of the reference point.".to_string())),
+            _ => return Err(CommandError::bad_argument("reference_x", "Give the x and y of the reference point.")),
         },
         _ => design.pcb().design.grid_origin,
     };
@@ -107,9 +107,9 @@ fn position_relative(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let anchor = selection_anchor(design, &ids)?;
     let translation = V2::new(
         i32::try_from(i64::from(reference.x) + i64::from(offset.x) - i64::from(anchor.x))
-            .map_err(|_| CommandError::argument("dx", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+            .map_err(|_| CommandError::bad_argument("dx", "the item would leave the board range of about 1 m; move it less"))?,
         i32::try_from(i64::from(reference.y) + i64::from(offset.y) - i64::from(anchor.y))
-            .map_err(|_| CommandError::argument("dy", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+            .map_err(|_| CommandError::bad_argument("dy", "the item would leave the board range of about 1 m; move it less"))?,
     );
     translate(commit, &ids, translation)
 }

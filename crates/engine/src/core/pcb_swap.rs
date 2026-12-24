@@ -139,7 +139,7 @@ fn swap(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     ids.retain(|id| !matches!(items.get(id), Some(BoardRef::Track(BoardTrack::Track(track))) if track.mid.is_none()));
     refuse_locked(commit, &ids)?;
     if ids.len() < 2 {
-        return Err(CommandError::argument("ids", "a swap needs two items that are not straight tracks".to_string()));
+        return Err(CommandError::bad_argument("ids", "a swap needs two items that are not straight tracks"));
     }
     let context = FlipContext::new(commit.design().pcb());
     for pair in ids.windows(2) {

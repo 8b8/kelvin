@@ -20,7 +20,7 @@ use crate::pcb::generator::{Generator, TuningMode, TuningPattern};
 use crate::pcb::layer::*;
 use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::pad_geom::PadEffectiveShape;
-use crate::pcb::padstack::{PadShape, PadstackMode, Primitive};
+use crate::pcb::padstack::{PadShape, PadstackMode, Primitive, ZONE_CONNECTION_FULL};
 use crate::pcb::shape::{FillType, LineStyle, Shape, ShapeType, Stroke};
 use crate::pcb::track::BoardTrack;
 use crate::pcb::trigo::{ANGLE_0, ANGLE_90};
@@ -31,8 +31,6 @@ use super::parser_pcb_records::AVia6;
 use super::pcb::*;
 use super::pcb_board::copper_layer_to_ordinal;
 use super::pcb_regions::is_inner_copper_layer;
-
-const ZONE_CONNECTION_FULL: i32 = 2;
 
 fn shape_bbox(shape: ShapeRef<'_>) -> Box2I {
     match shape {
@@ -80,7 +78,7 @@ fn altium_split_padstack_per_layer(pad: &mut Pad, board_copper: Lset) {
         return;
     }
     let copper = padstack.layer_set.and(board_copper);
-    let props: Vec<_> = copper.seq().into_iter().map(|layer| (layer, padstack.copper_layer(layer).clone())).collect();
+    let props: Vec<_> = copper.seq().map(|layer| (layer, padstack.copper_layer(layer).clone())).collect();
     padstack.mode = PadstackMode::Custom;
     for (layer, layer_props) in props {
         *padstack.copper_layer_mut(layer) = layer_props;

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use kelvin_engine::ax::{about_libraries, library_line};
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::core::checks::DrcInput;
 use kelvin_engine::fab::bundle::{Options, build};
@@ -226,9 +227,10 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     let (violations, footprint_tests) = input.run(options, Some(&reporter), |_, _, found, run| (found.to_vec(), run)).map_err(|refused| refused.to_string())?;
     let project = engine.project.as_ref().map(|project| project.file.clone());
     let design = &kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project.as_ref(), engine.design().pcb());
-    let (mut errors, mut unconnected, mut warnings, mut first) = (0usize, 0usize, 0usize, None::<String>);
+    let (mut errors, mut unconnected, mut warnings, mut first) = (0usize, 0usize, BTreeMap::<&str, usize>::new(), None::<String>);
     let (mut parity_errors, mut parity_warnings, mut parity_first) = (0usize, 0usize, None::<String>);
     let mut first_warning = None;
+    let unlisted = without_libraries(engine);
     for violation in &violations {
         let severity = violation.severity(design);
         let parity = violation.marker_type() == MarkerType::Parity;
@@ -242,7 +244,10 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
                 continue;
             }
             DrcSeverity::Warning => {
-                warnings += 1;
+                let rule = violation.code.settings_key();
+                if !(unlisted && about_libraries(rule)) {
+                    *warnings.entry(rule).or_default() += 1;
+                }
                 continue;
             }
             _ => continue,
@@ -252,12 +257,17 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     }
     let drc_row = if errors + unconnected > 0 {
         row("drc", "FAIL", format!("{errors} errors, {unconnected} unconnected (first: {})", first.unwrap_or_default()))
-    } else if warnings > 0 {
-        row("drc", "warn", format!("0 errors, 0 unconnected, {warnings} warnings"))
+    } else if !warnings.is_empty() {
+        let named: Vec<String> = warnings.iter().map(|(rule, count)| format!("{count} {rule}")).collect();
+        row("drc", "warn", format!("0 errors, 0 unconnected, {} warnings ({})", warnings.values().sum::<usize>(), named.join(", ")))
     } else {
         row("drc", "pass", "0 errors, 0 unconnected")
     };
-    let parity_row = if !footprint_tests {
+    let board_file = engine.design().file(DocId::Board);
+    let schematic_named = engine.project.as_ref().is_some_and(|project| project.root_schematics.iter().any(|sheet| sheet.exists() || sheet.file_stem() != board_file.file_stem())) || board_file.with_extension("kicad_sch").exists();
+    let parity_row = if !beside && engine.design().schematic.is_none() && !schematic_named {
+        row("parity", "n/a", "not applicable: the design has no schematic")
+    } else if !footprint_tests {
         row("parity", "FAIL", parity_why.unwrap_or_else(|| "not checked: schematic netlist could not be loaded".to_string()))
     } else if parity_errors > 0 {
         row("parity", "FAIL", format!("{parity_errors} mismatches (first: {})", parity_first.unwrap_or_default()))
@@ -269,11 +279,18 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     Ok((drc_row, parity_row))
 }
 
+fn without_libraries(engine: &Engine) -> bool {
+    library_line(engine).starts_with("skipped")
+}
+
 fn erc_row(engine: &Engine) -> Value {
     match reads::report(engine, Check::Erc, json!({})) {
         Ok(report) => {
             let errors = report["errors"].as_u64().unwrap_or(0);
-            let warnings = report["warnings"].as_u64().unwrap_or(0);
+            let unlisted = without_libraries(engine);
+            let about_library = |row: &&Value| unlisted && row["severity"] == "warning" && row["rule"].as_str().is_some_and(about_libraries);
+            let library_rows = report["violations"].as_array().map_or(0, |rows| rows.iter().filter(about_library).count());
+            let warnings = report["warnings"].as_u64().unwrap_or(0).saturating_sub(library_rows as u64);
             let first = report["violations"].as_array().and_then(|list| list.first()).and_then(|one| one["text"].as_str()).unwrap_or_default().to_string();
             if errors > 0 {
                 let detail = if first.is_empty() { format!("{errors} errors") } else { format!("{errors} errors (first: {first})") };

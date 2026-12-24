@@ -115,7 +115,7 @@ fn new_constraint_data(panel: ConstraintName, name: &str) -> ConstraintData {
         _ => ConstraintKind::BoolInput(false),
     };
     let mut data = ConstraintData::new(name, kind);
-    data.base.constraint_code = get_constraint_code(panel).to_string();
+    data.base.constraint_code = get_constraint_code(panel);
     data.base.is_new = true;
     data
 }

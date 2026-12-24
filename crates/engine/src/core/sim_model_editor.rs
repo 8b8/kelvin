@@ -133,7 +133,7 @@ fn fields_json(fields: &[SimField]) -> Vec<Value> {
 }
 
 fn read_session(value: &Value) -> Result<Session, CommandError> {
-    let bad = || CommandError::argument("session", "is not a state of sim.model_editor".to_string());
+    let bad = || CommandError::bad_argument("session", "is not a state of sim.model_editor");
     let fields = read_fields(value["fields"].as_array().ok_or_else(bad)?).ok_or_else(bad)?;
     let memory = value["memory"]
         .as_array()
@@ -415,7 +415,7 @@ fn apply_edit(setup: &Setup, mgr: &mut SimLibMgr, session: &mut Session, edit: &
                 let model_type = if matches!(previous.kind, Kind::Ibis(_) | Kind::SpiceFallback) { Type::None } else { previous.get_type() };
                 switch_builtin(setup, mgr, session, model_type);
             }
-            _ => return Err(CommandError::argument("edit", "set_source takes the source library or builtin".to_string())),
+            _ => return Err(CommandError::bad_argument("edit", "set_source takes the source library or builtin")),
         },
         "choose_device" => {
             let device = ALL_DEVICE_TYPES.iter().copied().find(|device| device_info(*device).field_value == text("device")).ok_or_else(|| CommandError::argument("edit", format!("unknown device '{}'", text("device"))))?;
@@ -424,7 +424,7 @@ fn apply_edit(setup: &Setup, mgr: &mut SimLibMgr, session: &mut Session, edit: &
             switch_builtin(setup, mgr, session, model_type);
         }
         "choose_type" => {
-            let index = edit["type"].as_u64().ok_or_else(|| CommandError::argument("edit", "choose_type takes the index of a type".to_string()))?;
+            let index = edit["type"].as_u64().ok_or_else(|| CommandError::bad_argument("edit", "choose_type takes the index of a type"))?;
             let model_type = type_of_index(index as usize).ok_or_else(|| CommandError::argument("edit", format!("no type {index}")))?;
             remember(setup, mgr, session);
             switch_builtin(setup, mgr, session, model_type);

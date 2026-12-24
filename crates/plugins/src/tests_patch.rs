@@ -50,7 +50,7 @@ fn a_call_that_fails_late_rolls_back_the_calls_before_it() {
     let reply = run(
         &mut engine,
         r#"let failed = "";
-try { kelvin.patch([{ref: "R1", value: "1k"}, {ref: "R2", fields: {NoSuchField: "x"}}]); } catch (error) { failed = error.message; }
+try { kelvin.patch([{ref: "R1", value: "1k"}, {ref: "R2", pins: {77: "GND"}}]); } catch (error) { failed = error.message; }
 return {failed, now: kelvin.find({kind:"symbol", ref:"R1"})[0].value};"#,
     );
     assert!(!reply["failed"].as_str().unwrap().is_empty(), "{reply}");

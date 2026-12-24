@@ -8,6 +8,7 @@ use kelvin_engine::fab::house::House;
 use kelvin_engine::core::Engine;
 use kelvin_engine::gerber::{Bounds, ExcellonDefaults, FileFunction, GerberImage, Hole, HoleShape, JobFile, Shape, IU_PER_MM, OUTDATED_JOB_FILE, is_excellon, is_rs274, read_excellon, read_gerber, read_job_entries};
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::drc::solder_mask::is_npth_with_no_copper;
 use kelvin_engine::pcb::layer::{B_PASTE, EDGE_CUTS, F_PASTE, Lset, PcbLayerId};
 use kelvin_engine::pcb::plot::pcbplot::{build_plot_file_name, gerber_protel_extension};
 use kelvin_engine::pcb::track::BoardTrack;
@@ -192,7 +193,7 @@ fn board_has_items(board: &Board, layer: PcbLayerId) -> bool {
         BoardTrack::Track(segment) => segment.layer == layer,
         BoardTrack::Via(via) => via.is_on_layer(layer, board),
     }) || board.zones.iter().any(|zone| zone.layers.contains(layer)) || board.footprints.iter().any(|footprint| {
-        footprint.pads.iter().any(|pad| pad.is_on_layer(layer))
+        footprint.pads.iter().any(|pad| pad.is_on_layer(layer) && !(layer.is_copper() && is_npth_with_no_copper(pad)))
             || footprint.drawings.iter().any(|drawing| drawing.layer() == layer)
             || footprint.fields.iter().any(|field| field.text.base.visible && field.text.layer == layer)
     }) || (!layer.is_copper() && board.drawings.iter().any(|drawing| drawing.layer() == layer))
@@ -369,7 +370,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         }
         let stem = board_path.file_stem().unwrap_or_default().to_string_lossy();
         let filename = |layer, protel| {
-            let ext = if protel { gerber_protel_extension(layer) } else { "gbr".to_string() };
+            let ext = if protel { gerber_protel_extension(layer) } else { "gbr".into() };
             build_plot_file_name(&stem, Path::new(""), &board.layer_name(layer), &ext)
         };
         let style = [true, false].map(|protel| layers.iter().any(|(&layer, files)| {

@@ -194,7 +194,7 @@ fn schematic_formatting_set(commit: &mut Commit, args: &Args) -> Result<(), Comm
     for (arg, spec) in lengths() {
         if let Some(value) = args.opt_int(arg) {
             check_length(arg, value)?;
-            let value = i32::try_from(value).map_err(|_| CommandError::argument(arg, "the length is out of range".to_string()))?;
+            let value = i32::try_from(value).map_err(|_| CommandError::bad_argument(arg, "the length is out of range"))?;
             lengths_given.push((spec, value));
         }
     }
@@ -202,7 +202,7 @@ fn schematic_formatting_set(commit: &mut Commit, args: &Args) -> Result<(), Comm
     for (arg, spec) in ratios() {
         match args.opt_json(arg) {
             None | Some(Value::Null) => {}
-            Some(value) => ratios_given.push((spec, check_ratio(arg, value.as_f64().ok_or_else(|| CommandError::argument(arg, "the ratio is a number".to_string()))?)?)),
+            Some(value) => ratios_given.push((spec, check_ratio(arg, value.as_f64().ok_or_else(|| CommandError::bad_argument(arg, "the ratio is a number"))?)?)),
         }
     }
     let flags_given: Vec<(Param<bool>, bool)> = flags().into_iter().filter_map(|(arg, spec)| args.opt_bool(arg).map(|value| (spec, value))).collect();

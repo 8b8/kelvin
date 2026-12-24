@@ -167,7 +167,7 @@ fn choices(kind: ValueKind, limit: Option<LayerLimit>, cx: &Cx) -> Vec<(i32, Str
             .map(|layer| (layer.0, layer.name()))
             .collect(),
         Choices::FootprintLayers => [F_CU, B_CU].into_iter().map(|layer| (layer.0, layer.name())).collect(),
-        Choices::Nets => cx.nets.iter().enumerate().map(|(code, name)| (code as i32, name.clone())).collect(),
+        Choices::Nets => (0..).zip(cx.nets.iter()).map(|(code, name)| (code, name.clone())).collect(),
         Choices::Dynamic => Vec::new(),
     }
 }

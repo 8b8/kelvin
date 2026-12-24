@@ -59,6 +59,8 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
+    nothing_open: bool,
+    folder: Option<std::path::PathBuf>,
     pub(crate) simulated: Option<Result<Value, Failure>>,
     pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
@@ -70,6 +72,9 @@ pub(crate) struct HostState {
 
 impl HostState {
     pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink, clock: Arc<Clock>) -> Result<HostState, Failure> {
+        if script.permissions.has(Permission::ProjectWrite) {
+            engine.start_board_project();
+        }
         let draft = engine.begin_draft().map_err(|busy| Failure::new("the design is busy", &script.label, busy.to_string(), "run it again when the other run ends"))?;
         let clean = draft.mark();
         Ok(HostState {
@@ -94,6 +99,8 @@ impl HostState {
             mode,
             by_user: false,
             attached: matches!(script.caller, Caller::Attached(_)),
+            nothing_open: script.nothing_open,
+            folder: script.folder.clone(),
             simulated: None,
             app: script.app.clone(),
             doubtful: false,
@@ -112,7 +119,7 @@ impl HostState {
     }
 
     pub(crate) fn simulates_apart(&self, op: &str) -> bool {
-        self.attached && op == "sim_run"
+        op == "sim_run" && (self.attached || self.permissions.simulates_strictly())
     }
 
     pub(crate) fn for_agent(&self) -> bool {
@@ -240,6 +247,7 @@ pub(crate) fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Re
 
 fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
+        "file_write" => "kelvin.write",
         "export_fab" => "kelvin.export.fab",
         "fab_check" => "kelvin.fab.check",
         "export_ibom" => "kelvin.export.ibom",
@@ -254,6 +262,7 @@ fn writes_or_starts(op: &str) -> Option<&'static str> {
     })
 }
 
+#[derive(PartialEq)]
 enum Need {
     AnyRead,
     Of(Permission),
@@ -266,6 +275,7 @@ const WRITES_FILES: Need = Need::Of(Permission::FilesWrite);
 const OPENS_PROGRAMS: Need = Need::Of(Permission::ProgramsOpen);
 
 const NEEDS: &[(&str, &str, &[Need])] = &[
+    ("import", "kelvin.import", &[Need::Of(Permission::ProjectWrite), WRITES_FILES]),
     ("pads", "kelvin.pads", &[READS_BOARD]),
     ("properties", "kelvin.properties", &[Need::AnyRead]),
     ("routing", "kelvin.inspect", &[READS_BOARD]),
@@ -285,6 +295,13 @@ const NEEDS: &[(&str, &str, &[Need])] = &[
     ("review", "kelvin.review", &[READS_BOARD]),
     ("stitch_plan", "kelvin.board.stitchPlan", &[READS_BOARD]),
     ("pours", "kelvin.board.pours", &[READS_BOARD]),
+    ("file_write", "kelvin.write", &[WRITES_FILES]),
+    ("file_read", "kelvin.read", &[READS_FILES]),
+    ("conflicts", "kelvin.conflicts", &[READS_FILES]),
+    ("fab_read", "kelvin.fab.read", &[READS_FILES]),
+    ("file_list", "kelvin.files", &[READS_FILES]),
+    ("diff", "kelvin.diff", &[READS_FILES]),
+    ("xray", "kelvin.xray", &[READS_BOARD]),
     ("export_fab", "kelvin.export.fab", &[READS_BOARD, WRITES_FILES]),
     ("export_ibom", "kelvin.export.ibom", &[READS_BOARD, WRITES_FILES]),
     ("export_model", "kelvin.export.model", &[READS_BOARD, WRITES_FILES]),
@@ -440,13 +457,46 @@ impl Host<'_> {
         let permissions = &self.state.permissions;
         if let Some((_, target, needed)) = NEEDS.iter().find(|(name, ..)| *name == op) {
             for needed in *needed {
+                if op == "sim_run" && *needed == OPENS_PROGRAMS && permissions.simulates_strictly() {
+                    continue;
+                }
                 match needed {
                     Need::AnyRead => permissions.require_any_read(target)?,
                     Need::Of(permission) => permissions.require(*permission, target)?,
                 }
             }
         }
+        let engine_free = matches!(op, "commands" | "help" | "import" | "fab_read" | "plugins" | "selection" | "mark" | "release") || op == "sim_run" && args["netlist"].is_string();
+        if self.state.nothing_open && op == "part_create" {
+            let folder = self.state.folder.clone();
+            return parts::create_loose(self.engine, folder.as_deref(), &self.state.reach, &mut self.state.outputs, parse(op, args)?);
+        }
+        if self.state.nothing_open
+            && matches!(op, "file_list" | "file_read" | "conflicts" | "datasheet_read")
+            && let Some(folder) = crate::policy::boundary(self.state.folder.as_deref().unwrap_or(std::path::Path::new("")))
+        {
+            let here = Engine::in_folder(folder);
+            return match op {
+                "file_list" => crate::files::list(&here, parse(op, args)?),
+                "file_read" => crate::files::read(&here, parse(op, args)?),
+                "conflicts" => crate::conflicts::conflicts(&here, permissions, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
+                _ => datasheet::datasheet(&here, &self.state.reach, &mut self.state.datasheets.pages, permissions, parse(op, args)?),
+            };
+        }
+        if self.state.nothing_open && !engine_free {
+            return Err(Failure::new("no design", op, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}; a library part needs no project: kelvin.lib.create({register: true, library, ...}); another tool's files come in with kelvin.import({file: \"board.brd\", to: \"board.kicad_pro\"}); kelvin.sim.run({netlist, command}) simulates text"));
+        }
+        if self.state.outputs.imported.is_some() && !engine_free {
+            return Err(Failure::new("imported", op, "the imported design opens with your next call", "return the import report, then work on the new design"));
+        }
         match op {
+            "import" => {
+                if self.state.attached || self.state.mode == Mode::Preview {
+                    return Err(Failure::new("not allowed", "kelvin.import", "an import writes files at once: it does not run in a preview or in the running app", "run it without preview in a standalone session"));
+                }
+                crate::import::run(self.engine, permissions, self.state.folder.as_deref(), &mut self.state.outputs, parse(op, args)?)
+            }
+            "fab_read" => crate::fab_read::run(&self.engine.design().dir, self.state.folder.as_deref(), permissions, parse(op, args)?),
             "query" => self.query(parse(op, args)?),
             "apply" => self.apply(parse(op, args)?),
             "try_copper" => self.try_candidates(try_copper::Trial::Copper, parse(op, args)?),
@@ -516,6 +566,12 @@ impl Host<'_> {
                 let net = args["net"].as_str().unwrap_or_default().to_string();
                 stitch::pours(self.engine, &net)
             }
+            "file_write" => crate::files::write(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
+            "file_read" => crate::files::read(self.engine, parse(op, args)?),
+            "file_list" => crate::files::list(self.engine, parse(op, args)?),
+            "conflicts" => crate::conflicts::conflicts(self.engine, permissions, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
+            "diff" => crate::insight::diff(self.engine, parse(op, args)?),
+            "xray" => crate::insight::xray(self.engine, parse(op, args)?),
             "export_fab" => export::fab(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
             "fab_check" => {
                 let args: export::FabCheckArgs = parse(op, args)?;
@@ -555,7 +611,7 @@ impl Host<'_> {
                 export::blender(self.engine, &self.state.reach, may_start, &mut self.state.outputs, args)
             }
             "intent" => crate::intent::run(permissions, self.engine, &self.state.reach, &mut self.state.outputs, args),
-            "commands" => Ok(self.commands(args["filter"].as_str().unwrap_or_default())),
+            "commands" => Ok(self.commands(args["filter"].as_str().unwrap_or_default(), args["api"] == true)),
             "help" => help(args["name"].as_str().unwrap_or_default(), self.state),
             "outline" => self.outline(),
             "selection" => Ok(json!(self.state.selection)),
@@ -638,7 +694,7 @@ impl Host<'_> {
     }
 
     fn prepare(&mut self, mut apply: Apply) -> Result<Prepared, Failure> {
-        for (index, call) in apply.calls.iter().enumerate() {
+        for (index, call) in apply.calls.iter_mut().enumerate() {
             let target = format!("calls[{index}] {}", call.command);
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
                 return Err(match policy::operation(&call.command) {
@@ -647,15 +703,17 @@ impl Host<'_> {
                     None => Failure { target, ..unknown(&call.command, "command") },
                 });
             };
-            if let Some(reason) = policy::refusal(def.effects, def.args) {
+            if matches!(def.name, "board.import_graphics" | "graphics.import") {
+                crate::files::drawing(self.engine, &target, &mut call.args)?;
+            } else if let Some(reason) = policy::runs_outside(def.effects) {
                 return Err(Failure::new("not allowed in a script", target, reason, &plan_hint(def.name)));
             }
         }
         let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
         crate::anchors::named_pads(self.engine, &mut apply.calls)?;
         crate::sugar::expand_routes(&mut apply.calls, &mut asked_nets)?;
-        let calls = self.engine.ax().resolve(&apply.calls).map_err(|error| script_failure(error, "kelvin.apply"))?;
-        for (index, call) in calls.iter().enumerate() {
+        let mut calls = self.engine.ax().resolve(&apply.calls).map_err(|error| script_failure(error, "kelvin.apply"))?;
+        for (index, call) in calls.iter_mut().enumerate() {
             if let Some(op) = policy::operation(&call.command) {
                 let target = format!("calls[{index}] {}", call.command);
                 let needed = policy::level_for(&op, &call.args);
@@ -664,16 +722,29 @@ impl Host<'_> {
                 {
                     level.require(needed, &target)?;
                 }
-                no_file_read(&op, &call.args, &target)?;
                 if self.state.for_agent() {
                     outside::worksheet_inside(&op, &call.args, &target)?;
                 }
+                self.admit_files(&op, call, &target)?;
             }
         }
         if let Some(failure) = invalid_calls(&calls, &apply.calls) {
             return Err(failure);
         }
         Ok(Prepared { given: apply.calls, calls, nets: asked_nets })
+    }
+
+    fn admit_files(&self, op: &policy::Operation, call: &mut Call, target: &str) -> Result<(), Failure> {
+        let named = policy::file_arguments(op.name, &call.args);
+        let writes = kelvin_engine::ax::stages_files(op.name, op.effects) || op.args.iter().any(|def| def.file == Some(kelvin_engine::core::FileArg::Path) && named.iter().any(|(name, _)| *name == def.name));
+        if writes {
+            self.state.permissions.require(Permission::FilesWrite, target)?;
+        } else if policy::read_argument(op, &call.args).is_some() {
+            self.state.permissions.require(Permission::FilesRead, target)?;
+        } else {
+            return Ok(());
+        }
+        outside::admit(self.engine, std::slice::from_mut(call)).map_err(|failure| Failure { target: target.to_owned(), ..failure })
     }
 
     fn extend(&mut self, given: &[Call], calls: &[Call], preview: bool) -> Result<Applied, Failure> {
@@ -774,10 +845,10 @@ impl Host<'_> {
         Ok(value)
     }
 
-    fn commands(&self, filter: &str) -> Value {
+    fn commands(&self, filter: &str, api: bool) -> Value {
         match filter.trim() {
             "" => json!(reference::groups()),
-            filter => json!(reference::operations(filter)),
+            filter => json!(reference::operations(filter, api)),
         }
     }
 
@@ -900,11 +971,11 @@ fn help(name: &str, state: &HostState) -> Result<Value, Failure> {
         "args": schema(op.args),
     });
     if let Some(reason) = op.refusal() {
-        help["refused"] = json!(format!("scripts cannot call it: {reason}"));
-    } else if let Some(file) = op.args.iter().find(|arg| arg.required && arg.file == Some(kelvin_engine::core::FileArg::Reads)) {
+        help["refused"] = json!(format!("scripts cannot call it: {reason}. {}", plan_hint(op.name)));
+    } else if !op.command && let Some(file) = op.args.iter().find(|arg| arg.required && arg.file == Some(kelvin_engine::core::FileArg::Reads)) {
         help["refused"] = json!(format!("{} reads a file. {}", file.name, plan_hint(name)));
-    } else if kelvin_engine::ax::stages_files(name, op.effects) {
-        help["refused"] = json!(format!("Scripts cannot commit file writes. {}", plan_hint(name)));
+    } else if op.command && kelvin_engine::ax::stages_files(name, op.effects) {
+        help["files"] = json!("written when the script ends, inside the project folder; a preview or a failed script writes none, undo does not remove them");
     }
     if let Some(text) = crate::sugar::text_for(op.name) {
         help["description"] = json!(format!("{} {text}", op.description));

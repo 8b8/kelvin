@@ -30,6 +30,7 @@ use crate::properties::units::string_from_value;
 pub(super) use crate::import::common::board::line_thickness;
 
 use super::parser::*;
+use super::pcb_io_eagle_load::text_size;
 use super::pcb_io_eagle_elements::*;
 use super::xml::XmlNode;
 use super::super::common::wx_log::WxLog;
@@ -175,6 +176,7 @@ pub struct PcbIoEagle {
     pub(super) xpath: Xpath,
     pub(super) library_cache: bool,
     pub(super) auto_match_layers: bool,
+    pub(super) kept_layers: Option<std::cell::RefCell<BTreeMap<i32, PcbLayerId>>>,
     pub(super) log: WxLog,
     pub(super) file_name: String,
 }
@@ -201,6 +203,7 @@ impl PcbIoEagle {
             xpath: Xpath::default(),
             library_cache: false,
             auto_match_layers: false,
+            kept_layers: None,
             log: WxLog::default(),
             file_name: String::new(),
         }
@@ -224,7 +227,7 @@ impl PcbIoEagle {
     }
 
     pub(super) fn kicad_layer(&self, eagle_layer: i32) -> PcbLayerId {
-        self.layer_map.get(self.eagle_layer_name(eagle_layer)).copied().unwrap_or(UNDEFINED_LAYER)
+        self.noted(eagle_layer, self.layer_map.get(self.eagle_layer_name(eagle_layer)).copied().unwrap_or(UNDEFINED_LAYER))
     }
 
     pub(super) fn eagle_layer_name(&self, layer: i32) -> &str {
@@ -274,7 +277,7 @@ impl PcbIoEagle {
         Ok(())
     }
 
-    fn default_kicad_layer(&self, eagle_layer: i32, is_library_cache: bool) -> PcbLayerId {
+    pub(super) fn default_kicad_layer(&self, eagle_layer: i32, is_library_cache: bool) -> PcbLayerId {
         use super::parser::layer::*;
         if (1..17).contains(&eagle_layer) {
             return PcbLayerId(self.cu_map[eagle_layer as usize]);
@@ -313,6 +316,7 @@ impl PcbIoEagle {
             let id = self.default_kicad_layer(self.eagle_layer_id(&layer.name), false);
             map.entry(layer.name.clone()).or_insert(id);
         }
+        self.keep_layers(&mut map);
         if self.auto_match_layers {
             map.retain(|_, id| *id != UNSELECTED_LAYER && *id != UNDEFINED_LAYER);
         }
@@ -935,19 +939,6 @@ fn copper_layer_to_ordinal(layer: PcbLayerId) -> i32 {
     }
 }
 
-pub(super) fn set_copper_layer_count(board: &mut Board, count: i32) {
-    board.copper_layer_count = count;
-    board.enabled_layers = board.enabled_layers.without(Lset::all_cu());
-    if count > 0 {
-        board.enabled_layers = board.enabled_layers.or(Lset::all_cu_mask(count));
-    }
-}
-
-fn text_size(layer: PcbLayerId) -> V2 {
-    let size = if layer.is_copper() && layer != F_SILKS && layer != B_SILKS { mm_to_iu(1.5) } else { mm_to_iu(1.0) };
-    V2 { x: size, y: size }
-}
-
 pub(super) fn set_zone_layer(zone: &mut Zone, layer: PcbLayerId) {
     if layer.0 >= 0 {
         zone.set_layer_set(Lset::of(&[layer]));
@@ -1008,6 +999,14 @@ pub(super) fn rect_center(r: &Erect) -> V2 {
     V2 { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }
 }
 
+pub(super) fn set_copper_layer_count(board: &mut Board, count: i32) {
+    board.copper_layer_count = count;
+    board.enabled_layers = board.enabled_layers.without(Lset::all_cu());
+    if count > 0 {
+        board.enabled_layers = board.enabled_layers.or(Lset::all_cu_mask(count));
+    }
+}
+
 pub(super) fn append_circle_zone(zone: &mut Zone, center: V2, radius: i32, width: i32) {
     let ring = |zone: &mut Zone, r: i32, hole: i32| {
         let segments = arc_to_segment_count(r, ARC_HIGH_DEF, ANGLE_360);
@@ -1025,4 +1024,4 @@ pub(super) fn append_circle_zone(zone: &mut Zone, center: V2, radius: i32, width
     }
 }
 
-pub use super::pcb_io_eagle_load::{can_read_board, check_header, load_board, load_board_with_templates};
+pub use super::pcb_io_eagle_load::{can_read_board, check_header, load_board, load_board_keeping_layers, load_board_with_templates};

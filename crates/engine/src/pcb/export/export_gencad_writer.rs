@@ -153,8 +153,8 @@ fn footprint_key(board: &Board, connectivity: &ConnectivityData, index: usize) -
         .map(|drawing| drawing_key(drawing, Some(footprint), HASH_FLAGS))
         .filter(|key| key != "0")
         .collect();
-    keys.extend(footprint.pads.iter().enumerate().map(|(pi, pad)| {
-        let item = ItemRef::Pad { footprint: index as u32, pad: pi as u32 };
+    keys.extend((0..).zip(footprint.pads.iter()).map(|(pi, pad)| {
+        let item = ItemRef::Pad { footprint: index as u32, pad: pi };
         pad_key(board, pad, Some(footprint), HASH_FLAGS, |layer| connectivity.flash_layer(board, item, layer))
     }));
     keys.sort();

@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use crate::core::CommandError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IoError(Cow<'static, str>);
 
@@ -37,6 +39,12 @@ impl From<String> for IoError {
 impl From<IoError> for String {
     fn from(error: IoError) -> String {
         error.0.into_owned()
+    }
+}
+
+impl From<IoError> for CommandError {
+    fn from(error: IoError) -> CommandError {
+        CommandError::Refused(error.into())
     }
 }
 

@@ -424,7 +424,7 @@ fn place_as_sheet(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     let block = super::linked_block(commit, &id)?;
     let doc = super::super::args::schematic_document_for_commit(commit, args)?;
     if !matches!(doc, DocId::Screen(_)) {
-        return Err(CommandError::argument("document", "a sheet from a design block goes on a schematic document".to_string()));
+        return Err(CommandError::bad_argument("document", "a sheet from a design block goes on a schematic document"));
     }
     let source = block.schematic_file.clone().unwrap_or_default();
     let placement = super::placement(args, doc);

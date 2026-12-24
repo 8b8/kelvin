@@ -326,6 +326,10 @@ impl Args {
         self.get(name).map(|value| of(value).unwrap_or_else(|| panic!("argument `{name}` is {value:?}, not {wanted}")))
     }
 
+    pub fn gives(&self, name: &str) -> bool {
+        self.get(name).is_some()
+    }
+
     pub fn declares(&self, name: &str) -> bool {
         self.values.iter().any(|(n, _)| *n == name)
     }

@@ -33,12 +33,17 @@ pub fn import_svg(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter)
     svg::import(&image).import_to(importer);
 }
 
-pub fn import_dxf(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter, unit: dxf::DxfImportUnits) {
+pub fn import_dxf(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter, unit: dxf::DxfImportUnits, only_layer: Option<&str>) {
     let mut plugin = dxf::DxfPlugin::new(importer.line_width_mm(), unit);
+    plugin.only_layer = only_layer.map(str::to_owned);
     dxflib::Reader::new().read(data, &mut plugin);
+    let layers = plugin.layer_names();
     let (buffer, messages) = plugin.into_buffer();
     for message in messages {
         importer.report_msg(message);
+    }
+    if let Some(wanted) = only_layer && !layers.iter().any(|name| name.eq_ignore_ascii_case(wanted)) {
+        importer.report_msg(format!("The file has no layer '{wanted}'; its layers: {}.", layers.join(", ")));
     }
     importer.set_scale(V2D::new(scale, scale));
     buffer.import_to(importer);

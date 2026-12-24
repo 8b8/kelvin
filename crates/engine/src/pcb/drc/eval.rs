@@ -831,11 +831,11 @@ pub fn is_net_tie_exclusion(board: &ExprBoard, track_net: i32, layer: PcbLayerId
         return false;
     }
     let groups = map_pad_numbers_to_net_tie_groups(fp);
-    fp.pads.iter().enumerate().any(|(index, pad)| {
+    (0..).zip(fp.pads.iter()).any(|(index, pad)| {
         groups.get(&pad.number).copied().unwrap_or(-1) >= 0
             && pad.net == track_net
             && board
-                .effective_shape(ItemId::Pad { footprint: footprint as u32, pad: index as u32 }, layer)
+                .effective_shape(ItemId::Pad { footprint: footprint as u32, pad: index }, layer)
                 .as_ref()
                 .collide_point(position, board.drc_epsilon(), None, None)
     })

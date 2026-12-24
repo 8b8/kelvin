@@ -168,7 +168,8 @@ fn rename(output: &Value) -> Option<Value> {
     if let Some(joined) = output.get("joined") {
         out["joined"] = joined.clone();
     }
-    Some(with_left(out.as_object().expect("a digest is an object").clone(), output))
+    let out = with_left(out.as_object().expect("a digest is an object").clone(), output);
+    (out.as_object().is_some_and(|out| out.len() > 1)).then_some(out)
 }
 
 fn exchange(output: &Value) -> Option<Value> {
