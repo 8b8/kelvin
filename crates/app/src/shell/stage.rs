@@ -822,7 +822,7 @@ fn empty_board(s: &State) -> Option<El> {
     if s.ui.view != View::Board || !matches!(s.opening, Opening::Ready) || s.tools.active.is_some() || s.first_run.is_some() {
         return None;
     }
-    let (_, board) = s.engine.as_ref()?.design().board.as_ref()?;
+    let board = s.board()?;
     if !board.footprints.is_empty() || !board.tracks.is_empty() || !board.drawings.is_empty() || !board.zones.is_empty() || !board.points.is_empty() {
         return None;
     }

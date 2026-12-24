@@ -4,7 +4,7 @@ use crate::pcb::trigo::EdaAngle;
 
 use super::access::*;
 use super::core::Accessor;
-use super::item::ItemRef;
+use super::item::{ItemMut, ItemRef};
 use super::value::{Rgba, Value};
 
 pub fn accessor(class: &str, name: &str) -> Option<Accessor> {
@@ -107,6 +107,17 @@ fn sch_v_align(value: i32) -> crate::sch::common::VAlign {
     }
 }
 
+fn edit_text(item: &mut ItemMut, pcb: impl FnOnce(&mut crate::pcb::text::EdaText), sch: impl FnOnce(&mut crate::sch::common::EdaText)) -> Done {
+    match text_mut(item) {
+        TextMut::Pcb(t) => {
+            pcb(t);
+            t.render_cache = None;
+        }
+        TextMut::Sch(t) => sch(t),
+    }
+    Ok(())
+}
+
 fn eda_text(name: &str) -> Option<Accessor> {
     match name {
         "Orientation" => read_write(
@@ -203,15 +214,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 }))
             },
             |_, i, v| {
-                let width = int(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.stroke_width = width;
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.thickness = width,
-                }
-                Ok(())
+                let value = int(v);
+                edit_text(i, |t| t.stroke_width = value, |t| t.thickness = value)
             },
         ),
         "Italic" => read_write(
@@ -220,15 +224,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 TextRef::Sch(t) => t.italic,
             })),
             |_, i, v| {
-                let flag = boolean(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.italic = flag;
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.italic = flag,
-                }
-                Ok(())
+                let value = boolean(v);
+                edit_text(i, |t| t.italic = value, |t| t.italic = value)
             },
         ),
         "Bold" => read_write(
@@ -237,15 +234,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 TextRef::Sch(t) => t.bold,
             })),
             |_, i, v| {
-                let flag = boolean(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.bold = flag;
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.bold = flag,
-                }
-                Ok(())
+                let value = boolean(v);
+                edit_text(i, |t| t.bold = value, |t| t.bold = value)
             },
         ),
         "Mirrored" => read_write(
@@ -254,15 +244,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 TextRef::Sch(t) => t.mirrored,
             })),
             |_, i, v| {
-                let flag = boolean(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.mirrored = flag;
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.mirrored = flag,
-                }
-                Ok(())
+                let value = boolean(v);
+                edit_text(i, |t| t.mirrored = value, |t| t.mirrored = value)
             },
         ),
         "Visible" => read_write(
@@ -271,15 +254,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 TextRef::Sch(t) => t.visible,
             })),
             |_, i, v| {
-                let flag = boolean(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.visible = flag;
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.visible = flag,
-                }
-                Ok(())
+                let value = boolean(v);
+                edit_text(i, |t| t.visible = value, |t| t.visible = value)
             },
         ),
         "Width" => read_write(
@@ -288,15 +264,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 TextRef::Sch(t) => t.size.x,
             })),
             |_, i, v| {
-                let width = int(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.size.x = crate::pcb::text::clamp_text_size(width);
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.size.x = clamp_sch_text_size(width),
-                }
-                Ok(())
+                let value = int(v);
+                edit_text(i, |t| t.size.x = crate::pcb::text::clamp_text_size(value), |t| t.size.x = clamp_sch_text_size(value))
             },
         ),
         "Height" => read_write(
@@ -305,15 +274,8 @@ fn eda_text(name: &str) -> Option<Accessor> {
                 TextRef::Sch(t) => t.size.y,
             })),
             |_, i, v| {
-                let height = int(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.size.y = crate::pcb::text::clamp_text_size(height);
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.size.y = clamp_sch_text_size(height),
-                }
-                Ok(())
+                let value = int(v);
+                edit_text(i, |t| t.size.y = crate::pcb::text::clamp_text_size(value), |t| t.size.y = clamp_sch_text_size(value))
             },
         ),
         "Horizontal Justification" => read_write(
@@ -327,14 +289,7 @@ fn eda_text(name: &str) -> Option<Accessor> {
             })),
             |_, i, v| {
                 let value = int(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.h_align = h_align(value);
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.h_align = sch_h_align(value),
-                }
-                Ok(())
+                edit_text(i, |t| t.h_align = h_align(value), |t| t.h_align = sch_h_align(value))
             },
         ),
         "Vertical Justification" => read_write(
@@ -348,14 +303,7 @@ fn eda_text(name: &str) -> Option<Accessor> {
             })),
             |_, i, v| {
                 let value = int(v);
-                match text_mut(i) {
-                    TextMut::Pcb(t) => {
-                        t.v_align = v_align(value);
-                        t.render_cache = None;
-                    }
-                    TextMut::Sch(t) => t.v_align = sch_v_align(value),
-                }
-                Ok(())
+                edit_text(i, |t| t.v_align = v_align(value), |t| t.v_align = sch_v_align(value))
             },
         ),
         "Color" => read_write(

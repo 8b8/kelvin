@@ -152,11 +152,9 @@ impl SchParser {
         if let Value::String(color) = at(style, 3)? {
             text.color = color_from_string(color);
         }
-        if let Value::String(font) = at(style, 4)? {
-            if font != "Arial" && !font.eq_ignore_ascii_case("default") {
-                self.fonts.get_font(font);
-                text.font = font_name_of(font);
-            }
+        if let Value::String(font) = at(style, 4)? && font != "Arial" && !font.eq_ignore_ascii_case("default") {
+            self.fonts.get_font(font);
+            text.font = font_name_of(font);
         }
         if at(style, 5)?.is_number() {
             let size = double(at(style, 5)?)? * 0.62;
@@ -197,10 +195,8 @@ impl SchParser {
         if items.len() < 6 {
             return Ok(());
         }
-        if let Value::String(color) = at(style, 2)? {
-            if color.starts_with('#') {
-                stroke.color = color_from_string(color);
-            }
+        if let Value::String(color) = at(style, 2)? && color.starts_with('#') {
+            stroke.color = color_from_string(color);
         }
         if at(style, 3)?.is_number() {
             stroke.style = convert_stroke_style(int(at(style, 3)?)?);

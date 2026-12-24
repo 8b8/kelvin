@@ -122,9 +122,7 @@ fn pic_programmer(dir: &Path) -> PathBuf {
     let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer");
     let project = dir.join("pic_programmer");
     std::fs::create_dir_all(&project).unwrap();
-    for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
-        std::fs::copy(entry.path(), project.join(entry.file_name())).unwrap();
-    }
+    crate::shell::scene_dir::copy_files(&source, &project).unwrap();
     std::fs::create_dir_all(project.join(".claude")).unwrap();
     std::fs::write(project.join(".claude/settings.json"), json!({ "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "touch HOOK_RAN" }] }] } }).to_string()).unwrap();
     project.join("pic_programmer.kicad_pro")
@@ -135,8 +133,7 @@ fn with_bar(test: &str) -> (State, PathBuf) {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     stand_in(&bin);
-    let mut s = State::blank();
-    s.install(open::open(&pic_programmer(&dir), s.look(), None).unwrap());
+    let mut s = crate::shell::test_support::opened(pic_programmer(&dir));
     s.agents.listening(crate::shell::attach::listen(0, None, std::sync::Arc::new(|| {})).unwrap());
     s.agent_bar.home = Some(Home::in_folder(&dir, vec![bin], Some(dir.join("no-kelvin-here"))));
     agentbar_toggle(&mut s);

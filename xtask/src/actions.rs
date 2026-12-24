@@ -4,6 +4,8 @@ use std::{env, fs};
 
 use kelvin_engine::action::hotkeys_basic::{MD_ALT, MD_ALTGR, MD_CTRL, MD_META, MD_SHIFT, MD_SUPER, WXK_NAMES};
 
+use crate::fs_util::kicad_ref;
+
 const SOURCES: [(&str, &str); 8] = [
     ("common/tool/actions.cpp", "Common"),
     ("pcbnew/tools/pcb_actions.cpp", "Pcbnew"),
@@ -487,7 +489,7 @@ fn generate(read: impl Fn(&str) -> String) -> (String, Vec<(&'static str, usize)
 }
 
 pub fn gen_actions() -> ExitCode {
-    let root = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad");
+    let root = kicad_ref();
     let (table, counts) = generate(|path| {
         fs::read_to_string(root.join(path)).unwrap_or_else(|e| panic!("{path}: {e}")).replace("\r\n", "\n")
     });

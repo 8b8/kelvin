@@ -262,18 +262,7 @@ mod tests {
         assert_eq!(refusal(&radius, &Value::Int(2_000_000), &error, MM), "Width: Value must be less than or equal to 1.27 mm");
     }),
         ];
-        for (label, case) in cases {
-            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(*case)) {
-                let message = if let Some(text) = payload.downcast_ref::<String>() {
-                    text.clone()
-                } else if let Some(text) = payload.downcast_ref::<&str>() {
-                    (*text).to_owned()
-                } else {
-                    String::new()
-                };
-                panic!("{label}: {message}");
-            }
-        }
+        crate::shell::test_support::run_cases(cases);
     }
 
 

@@ -90,7 +90,7 @@ impl State {
 
     pub(super) fn focus_position(&self, id: Kiid) -> Option<[f64; 2]> {
         let sheets = self.sheets.as_ref()?;
-        let schematic = self.engine.as_ref()?.design().schematic.as_ref()?;
+        let schematic = self.schematic()?;
         let screen = sheets.screen(schematic);
         screen.items.iter().find_map(|item| {
             let SchItem::Symbol(symbol) = item else { return None };
@@ -104,7 +104,7 @@ impl State {
     }
 
     pub fn pin_of(&self, reference: &str, number: &str) -> Option<(Kiid, usize)> {
-        let schematic = self.engine.as_ref()?.design().schematic.as_ref()?;
+        let schematic = self.schematic()?;
         self.doc.components.iter().filter(|component| component.reference == reference).flat_map(|component| component.symbols.iter()).find_map(|placed| {
             let screen = &schematic.screens[schematic.hierarchy[placed.sheet].screen].screen;
             screen.items.iter().find_map(|item| match item {

@@ -131,10 +131,8 @@ impl<'a> PadsSchSchematicBuilder<'a> {
         if !placement.reference.is_empty() {
             let mut reference = placement.reference.as_str();
             let sep_pos = reference.rfind('-').or_else(|| reference.rfind('.'));
-            if let Some(sep_pos) = sep_pos {
-                if reference.as_bytes().get(sep_pos + 1).is_some_and(u8::is_ascii_alphabetic) {
-                    reference = &reference[..sep_pos];
-                }
+            if let Some(sep_pos) = sep_pos && reference.as_bytes().get(sep_pos + 1).is_some_and(u8::is_ascii_alphabetic) {
+                reference = &reference[..sep_pos];
             }
             crate::sch::annotate::set_ref(symbol, current_sheet, &from_utf8(reference), false);
         }
@@ -270,10 +268,8 @@ impl<'a> PadsSchSchematicBuilder<'a> {
     pub fn create_title_block(&self) -> TitleBlock {
         let find_field = |candidates: &[&str]| -> String {
             for name in candidates {
-                if let Some(value) = self.params.fields.get(*name) {
-                    if !value.is_empty() {
-                        return value.clone();
-                    }
+                if let Some(value) = self.params.fields.get(*name) && !value.is_empty() {
+                    return value.clone();
                 }
             }
             String::new()

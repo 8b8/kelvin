@@ -428,14 +428,8 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         key: "models",
         scrim: "models-scrim",
         content: "models-content",
-        role: "dialog",
-        title: format!("{TITLE} of {}", p.reference),
-        subject: None,
         width: Width::Fixed(WIDTH),
-        height_hint: None,
-        top: None,
-        click_outside: false,
-        close: Some(State::close_footprint_models),
+        ..crate::dialogs::sheet_spec(format!("{TITLE} of {}", p.reference), State::close_footprint_models)
     };
     let primary = if valid {
         Primary::Ready { key: "models-ok".to_owned(), label: "Save model choices".to_owned(), press: State::footprint_models_ok }

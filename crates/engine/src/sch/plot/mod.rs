@@ -437,7 +437,7 @@ fn plot_sort_key(item: &SchItem) -> (u8, i32) {
     (item.type_rank(), layer)
 }
 
-fn item_pen_width(item: &SchItem, ctx: &PlotContext) -> i32 {
+pub(super) fn item_pen_width(item: &SchItem, ctx: &PlotContext) -> i32 {
     match item {
         SchItem::Line(line) => items::line_pen_width(line, ctx),
         SchItem::BusEntry(entry) => items::bus_entry_pen_width(entry, ctx),

@@ -8,6 +8,7 @@ mod extremes;
 mod fill;
 mod guard;
 mod model;
+mod records;
 mod unroll;
 mod write;
 

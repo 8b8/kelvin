@@ -7,6 +7,7 @@ use std::{env, fs};
 use kelvin_engine::pcb::model3d::vrml::load_vrml;
 use kelvin_engine::pcb::model3d::PluginManager;
 
+use crate::fs_util::{kicad_ref, oracle_root};
 use crate::oracle_run::{produce, stored};
 
 pub(crate) const BOARDS: &[&str] = &[
@@ -645,14 +646,14 @@ pub fn compare(rest: &[&str]) -> ExitCode {
     let memory = format.ends_with("-memory");
     let base_format = format.trim_end_matches("-memory");
     let linked = options.contains(&"--models-dir");
-    let demos = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/demos");
+    let demos = kicad_ref().join("demos");
     let (directory, board_list) = match models {
         Models::None => ("3d-model", BOARDS),
         Models::Project => ("3d-model-models", MODEL_BOARDS),
         Models::Library => ("3d-model-library", STEP_BOARDS),
         Models::Nodes => ("3d-model-nodes", NODE_BOARDS),
     };
-    let oracle = PathBuf::from(env::var("KELVIN_ORACLE").expect("KELVIN_ORACLE is set in .cargo/config.toml")).join(directory);
+    let oracle = oracle_root().join(directory);
     let (mut boards, mut identical, mut equal, mut failed) = (0, 0, 0, Vec::new());
     for relative in board_list.iter().filter(|b| filter.is_none_or(|f| b.contains(f))) {
         boards += 1;

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use kelvin_ax::attach::TOKEN_VAR;
 use serde_json::{Value, json};
 
+use crate::fs_util::{copy_tree, kicad_ref};
+
 fn request(run: &Path, server: &Value, token: &str, code: &str, save: bool) -> Value {
     let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "do", "arguments": {"code": code, "save": save, "verify": "none", "wait": 60}}});
     let output = run.join("reply.json");
@@ -42,7 +44,7 @@ fn request(run: &Path, server: &Value, token: &str, code: &str, save: bool) -> V
 fn attached_app_jobs_reject_review_edits_and_save_accepted_changes_only_in_work() {
     let bin = std::env::current_exe().unwrap();
     let cli = bin.parent().unwrap().parent().unwrap().join(format!("kelvin{}", std::env::consts::EXE_SUFFIX));
-    let source = crate::fs_util::kicad_ref().join("demos/pic_programmer");
+    let source = kicad_ref().join("demos/pic_programmer");
     let original = fs::read(source.join("pic_programmer.kicad_pcb")).unwrap();
     let u1_x = |path: &Path| crate::bench_ax::board::parse_pcb(path).unwrap().parts.into_iter().find(|part| part.reference == "U1").unwrap().x;
     let run = std::env::temp_dir().join(format!("kelvin-bench-attach-{}", std::process::id()));
@@ -50,7 +52,7 @@ fn attached_app_jobs_reject_review_edits_and_save_accepted_changes_only_in_work(
         let run = run.join(kind);
         let _ = fs::remove_dir_all(&run);
         for folder in ["work", "seed"] {
-            crate::fs_util::copy_tree(&source, &run.join(folder)).unwrap();
+            copy_tree(&source, &run.join(folder)).unwrap();
         }
         let job = json!({"family":"app","name":"pic_programmer","expect":{"app":{"kind":{(kind):{}}}}});
         fs::write(run.join("job.json"), job.to_string()).unwrap();

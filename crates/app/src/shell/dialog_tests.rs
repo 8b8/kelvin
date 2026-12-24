@@ -4,7 +4,7 @@ use kelvin_engine::import::schematic_format::{SchematicFileType, guess_schematic
 use serde_json::Value;
 
 use super::palette::form::{self, Outcome};
-use super::{State, View, open};
+use super::{State, View};
 use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
@@ -36,11 +36,8 @@ fn footer(s: &State) -> String {
 pub(super) fn project_copy(tag: &str) -> (PathBuf, State) {
     let source = Path::new(pic_path()).parent().unwrap();
     let directory = crate::test_ref::scratch(&format!("import-form-test-{tag}"));
-    for entry in std::fs::read_dir(source).unwrap().filter_map(Result::ok).filter(|e| e.path().is_file()) {
-        std::fs::copy(entry.path(), directory.join(entry.file_name())).unwrap();
-    }
-    let mut s = State::blank();
-    s.install(open::open(&directory.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
+    crate::shell::scene_dir::copy_files(source, &directory).unwrap();
+    let mut s = crate::shell::test_support::opened(directory.join("pic_programmer.kicad_pro"));
     s.set_view(View::Schematic);
     (directory, s)
 }
@@ -128,7 +125,7 @@ fn the_pad_dialog_loads_the_pad_and_sends_back_values_that_change_nothing() {
     s.item_action(ItemAction::PadProperties);
     let sent = args(&s);
     let before = s.engine.as_ref().unwrap().design().board.as_ref().map(|(_, board)| board.clone()).unwrap();
-    s.engine_call(kelvin_engine::core::Call { command: "board.set_pad_properties".into(), args: sent.clone() });
+    s.run_command("board.set_pad_properties", sent.clone());
     let after = s.engine.as_ref().unwrap().design().board.as_ref().map(|(_, board)| board.clone()).unwrap();
     let id = sent["selection"][0].as_str().unwrap().to_owned();
     let pad = |board: &kelvin_engine::pcb::board::Board| board.footprints.iter().flat_map(|f| &f.pads).find(|p| p.uuid.to_string() == id).cloned().unwrap();
@@ -151,7 +148,7 @@ fn the_pad_dialog_shows_a_pad_of_a_back_footprint_as_seen_from_the_front() {
     };
     let (footprint, front_pad) = find(&s);
     let shown_before = args(&s);
-    s.engine_call(kelvin_engine::core::Call { command: "board_item.flip".into(), args: serde_json::json!({ "ids": [footprint.uuid.to_string()] }) });
+    s.run_command("board_item.flip", serde_json::json!({ "ids": [footprint.uuid.to_string()] }));
     let (flipped, back_pad) = find(&s);
     assert!(flipped.is_flipped() && back_pad != front_pad, "the footprint is on the back now");
     s.item_action(ItemAction::PadProperties);
@@ -159,7 +156,7 @@ fn the_pad_dialog_shows_a_pad_of_a_back_footprint_as_seen_from_the_front() {
     for name in ["orientation", "size_x", "size_y", "offset_y", "copper_smd", "copper_through", "copper_npth"] {
         assert_eq!(shown_before.get(name), shown_after.get(name), "{name} is shown as for a footprint on the front");
     }
-    s.engine_call(kelvin_engine::core::Call { command: "board.set_pad_properties".into(), args: shown_after });
+    s.run_command("board.set_pad_properties", shown_after);
     assert_eq!(find(&s).1, back_pad, "the loaded values give the same pad back");
 }
 
@@ -191,7 +188,7 @@ fn the_pad_dialog_edits_the_inner_layers_of_a_front_inner_back_padstack_and_keep
     assert_eq!(size(&s), 3_000_000, "the inner layers show the size that was typed");
     let sent = args(&s);
     let id = sent["selection"][0].as_str().unwrap().to_owned();
-    s.engine_call(kelvin_engine::core::Call { command: "board.set_pad_properties".into(), args: sent });
+    s.run_command("board.set_pad_properties", sent);
     let board = s.engine.as_ref().unwrap().design().board.as_ref().map(|(_, board)| board.clone()).unwrap();
     let pad = board.footprints.iter().flat_map(|f| &f.pads).find(|p| p.uuid.to_string() == id).unwrap();
     assert_eq!(pad.padstack.mode, PadstackMode::FrontInnerBack);

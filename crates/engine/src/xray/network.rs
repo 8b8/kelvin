@@ -10,7 +10,6 @@ use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::vector2d::V2;
 use crate::pcb::board::Board;
 use crate::pcb::board_stackup::board_stackup;
-use crate::pcb::item_polygons::pad_to_polygon;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::setup::StackupItemType;
@@ -187,7 +186,7 @@ fn mesh_key(copper: &ShapePolySet, seeds: &[V2], options: &MeshOptions) -> u64 {
 
 fn pad_outline(pad: &Pad, layer: PcbLayerId, error: i32) -> ShapePolySet {
     let mut polygon = ShapePolySet::new();
-    pad_to_polygon(pad, &mut polygon, layer, 0, error, ErrorLoc::Inside, error);
+    pad.transform_shape_to_polygon(&mut polygon, layer, 0, error, ErrorLoc::Inside, error);
     polygon
 }
 

@@ -363,7 +363,7 @@ pub fn lib_pin_bbox(pin: &Pin, lib: &LibSymbol, include_name_and_number: bool) -
     bbox
 }
 
-fn lib_item_selected(unit: i32, body_style: i32, item_unit: i32, item_body_style: i32) -> bool {
+pub(super) fn lib_item_selected(unit: i32, body_style: i32, item_unit: i32, item_body_style: i32) -> bool {
     !(item_unit > 0 && unit > 0 && unit != item_unit) && !(item_body_style > 0 && body_style > 0 && body_style != item_body_style)
 }
 
@@ -495,10 +495,13 @@ pub fn spin_rotate(p: V2, spin: SpinStyle) -> V2 {
 }
 
 fn global_label_shape(label: &Label, shown: &str, settings: &DrawingSettings) -> Vec<V2> {
-    let margin = label_box_expansion(&label.text, settings);
+    let text_width = text_box(&label.text, shown).width() as i32;
+    global_label_outline(label, text_width, label_box_expansion(&label.text, settings), label_pen_width(label, settings))
+}
+
+pub(super) fn global_label_outline(label: &Label, text_width: i32, margin: i32, line_width: i32) -> Vec<V2> {
     let half_size = label.text.size.y / 2 + margin;
-    let line_width = label_pen_width(label, settings);
-    let symbol_length = text_box(&label.text, shown).width() as i32 + 2 * margin;
+    let symbol_length = text_width + 2 * margin;
     let x = symbol_length + line_width + 3;
     let y = half_size + line_width + 3;
     let mut points = vec![V2::new(0, 0), V2::new(0, -y), V2::new(-x, -y), V2::new(-x, 0), V2::new(-x, y), V2::new(0, y)];
@@ -525,7 +528,7 @@ fn global_label_shape(label: &Label, shown: &str, settings: &DrawingSettings) ->
     points
 }
 
-fn directive_shape(label: &Label) -> Vec<V2> {
+pub(super) fn directive_shape(label: &Label) -> Vec<V2> {
     let symbol = mils_to_iu(20.0);
     let pin = label.pin_length;
     let points: Vec<V2> = match label.shape {
@@ -562,11 +565,14 @@ fn directive_shape(label: &Label) -> Vec<V2> {
 }
 
 pub fn hier_body_bbox(text: &EdaText, shown: &str, settings: &DrawingSettings) -> Box2I {
+    hier_body_bbox_around(text, text_box(text, shown), text_offset(text, settings))
+}
+
+pub(super) fn hier_body_bbox_around(text: &EdaText, text_box: Box2I, margin: i32) -> Box2I {
     let pen_width = text_pen_width(text, 0);
-    let margin = text_offset(text, settings);
     let (mut x, mut y) = (text.pos.x, text.pos.y);
     let height = text.size.y + pen_width + margin;
-    let length = text_box(text, shown).width() as i32 + height;
+    let length = text_box.width() as i32 + height;
     let dangling = mils_to_iu(DANGLING_SYMBOL_SIZE);
     let (dx, dy) = match spin_style(text) {
         SpinStyle::Left => {
@@ -702,7 +708,11 @@ pub fn line_pen_width(line: &Line, settings: &DrawingSettings) -> i32 {
 }
 
 pub fn line_bbox(line: &Line, settings: &DrawingSettings) -> Box2I {
-    let width = line_pen_width(line, settings) / 2;
+    line_bbox_of_width(line, line_pen_width(line, settings))
+}
+
+pub(super) fn line_bbox_of_width(line: &Line, width: i32) -> Box2I {
+    let width = width / 2;
     let xmin = line.start.x.min(line.end.x) - width;
     let ymin = line.start.y.min(line.end.y) - width;
     let xmax = line.start.x.max(line.end.x) + width + 1;

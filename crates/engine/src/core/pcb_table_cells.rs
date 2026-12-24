@@ -153,10 +153,9 @@ fn selected_table(commit: &Commit, args: &Args) -> Result<(Table, Vec<usize>), C
 }
 
 fn change(commit: &mut Commit, args: &Args, edit: impl FnOnce(&mut Table, &[usize]) -> Result<(), CommandError>) -> Result<(), CommandError> {
-    let (table, cells) = selected_table(commit, args)?;
-    let mut edited = table.clone();
-    edit(&mut edited, &cells)?;
-    replace_table(commit, edited)
+    let (mut table, cells) = selected_table(commit, args)?;
+    edit(&mut table, &cells)?;
+    replace_table(commit, table)
 }
 
 pub(super) fn replace_table(commit: &mut Commit, table: Table) -> Result<(), CommandError> {
@@ -202,7 +201,7 @@ pub(super) fn set_position(table: &mut Table, wanted: V2) {
     }
 }
 
-fn copy_cell(source: &TableCell) -> TableCell {
+pub(super) fn copy_cell(source: &TableCell) -> TableCell {
     let mut cell = source.clone();
     cell.textbox.uuid = Kiid::random();
     cell.textbox.text.text.clear();

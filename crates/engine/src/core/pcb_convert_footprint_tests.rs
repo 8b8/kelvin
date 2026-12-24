@@ -4,6 +4,7 @@ use crate::pcb::footprint::Footprint;
 use crate::pcb::item::Drawing;
 use crate::pcb::shape::ShapeType;
 
+use super::footprint_edit::tests::write_library_project;
 use super::{Call, DocId, Engine};
 
 const RECT: &str = "dddddddd-0000-4000-8000-000000000010";
@@ -23,19 +24,12 @@ fn call(command: &str, args: serde_json::Value) -> Call {
 
 fn library_footprint(name: &str) -> Engine {
     let dir = crate::test_ref::scratch(&format!("convert-fp-{name}"));
-    std::fs::create_dir_all(dir.join("test.pretty")).unwrap();
-    std::fs::write(dir.join("p.kicad_pro"), "{}").unwrap();
+    write_library_project(&dir, FOOTPRINT);
     std::fs::write(
         dir.join("p.kicad_pcb"),
         "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (setup (pad_to_mask_clearance 0)))",
     )
     .unwrap();
-    std::fs::write(
-        dir.join("fp-lib-table"),
-        "(fp_lib_table (version 7) (lib (name \"Test\") (type \"KiCad\") (uri \"${KIPRJMOD}/test.pretty\") (options \"\") (descr \"\")))",
-    )
-    .unwrap();
-    std::fs::write(dir.join("test.pretty").join("R.kicad_mod"), FOOTPRINT).unwrap();
     let mut engine = Engine::open(&dir.join("p.kicad_pro")).unwrap();
     engine.apply_batch(&[call("footprint.edit", json!({ "footprint": "Test:R" }))]).unwrap();
     engine

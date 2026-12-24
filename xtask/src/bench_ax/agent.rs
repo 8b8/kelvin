@@ -6,6 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use crate::fs_util::copy_tree;
 use crate::bench_agent::arms::{ArmSpec, Host, Instructions, McpServer};
 
 pub const MODEL: &str = "claude-sonnet-5-5";
@@ -72,7 +73,7 @@ fn tool_path(spec: &ArmSpec, run_dir: &Path, kelvin: Option<&Path>) -> Result<Pa
 fn copy_skill(skill: &Path, client: &Path) -> Result<(), String> {
     let folder = skill.file_name().ok_or_else(|| format!("{} has no folder name", skill.display()))?;
     let dest = client.join(".claude/skills").join(folder);
-    crate::fs_util::copy_tree(skill, &dest).map_err(|e| format!("copy skill {}: {e}", skill.display()))
+    copy_tree(skill, &dest).map_err(|e| format!("copy skill {}: {e}", skill.display()))
 }
 
 fn budget_text(budget_usd: f64) -> String {

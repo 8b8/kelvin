@@ -492,11 +492,7 @@ impl Parser<'_> {
     }
 
     fn parse_general_section(&mut self) -> Result<()> {
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             if self.is("thickness") {
                 let thickness = self.parse_board_units("thickness")?;
                 self.board_mut().design.board_thickness = thickness;
@@ -669,11 +665,7 @@ impl Parser<'_> {
         let name = self.text();
         self.lx.need_symbol()?;
         let mut class = LegacyNetClass { name: name.clone(), ..LegacyNetClass::default() };
-        while self.next()? != Tok::Right {
-            if self.lx.cur_tok() != Tok::Left {
-                return Err(self.lx.expecting("("));
-            }
-            self.next()?;
+        while self.next_list()? {
             let key = self.text();
             if key == "add_net" {
                 self.lx.need_symbol_or_number()?;

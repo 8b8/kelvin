@@ -9,6 +9,8 @@ use kelvin_engine::sch::netlist::spice;
 use kelvin_launcher::layout;
 use serde_json::{Value, json};
 
+use crate::fs_util::kicad_ref;
+
 const STOCK_FOLDERS: [&str; 7] = ["symbols", "footprints", "blocks", "template", "scripting", "schemas", "internat"];
 const DEMO_BOARDS: [&str; 2] = ["pic_programmer", "stickhub"];
 const OPTIONAL_STOCK_FOLDERS: [&str; 3] = ["3dmodels", "colors", "plugins"];
@@ -728,7 +730,7 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         eprintln!("package-check: cannot create {}", scratch.display());
         return ExitCode::FAILURE;
     }
-    let demo = PathBuf::from(env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad").join("demos").join("simulation").join("rectifier");
+    let demo = kicad_ref().join("demos").join("simulation").join("rectifier");
     if copy_tree(&demo, &scratch.join("rectifier")).is_err() {
         eprintln!("package-check: cannot copy {}", demo.display());
         return ExitCode::FAILURE;

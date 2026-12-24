@@ -8,14 +8,12 @@ use rune::Mods;
 use serde_json::json;
 
 use super::super::keymap::Action;
-use super::super::{State, View, open, select_footprints};
+use super::super::{State, View, select_footprints};
 use super::{Active, edit};
 
 fn project() -> State {
     let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-    let mut s = State::blank();
-    s.install(open::open(path, s.look(), None).unwrap());
-    s
+    crate::shell::test_support::opened(path)
 }
 
 fn board() -> State {

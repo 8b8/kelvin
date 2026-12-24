@@ -10,7 +10,7 @@ use super::super::{Call, DocId, Engine};
 mod package;
 mod pad_commands;
 
-const R: &str = "(footprint \"R\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\") \
+pub(super) const R: &str = "(footprint \"R\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\") \
      (property \"Reference\" \"REF**\" (at 0 -2 0) (layer \"F.SilkS\") (uuid \"dddddddd-0000-4000-8000-000000000001\") \
      (effects (font (size 1 1) (thickness 0.15)))) \
      (property \"Value\" \"R\" (at 0 2 0) (layer \"F.Fab\") (uuid \"dddddddd-0000-4000-8000-000000000002\") \
@@ -30,8 +30,7 @@ fn project(name: &str) -> (Engine, PathBuf) {
     project_with(name, R)
 }
 
-fn project_with(name: &str, footprint_text: &str) -> (Engine, PathBuf) {
-    let dir = crate::test_ref::scratch(&format!("fp-edit-{name}"));
+pub(in crate::core) fn write_library_project(dir: &Path, footprint_text: &str) {
     std::fs::create_dir_all(dir.join("test.pretty")).unwrap();
     std::fs::write(dir.join("p.kicad_pro"), "{}").unwrap();
     std::fs::write(
@@ -40,6 +39,11 @@ fn project_with(name: &str, footprint_text: &str) -> (Engine, PathBuf) {
     )
     .unwrap();
     std::fs::write(dir.join("test.pretty").join("R.kicad_mod"), footprint_text).unwrap();
+}
+
+fn project_with(name: &str, footprint_text: &str) -> (Engine, PathBuf) {
+    let dir = crate::test_ref::scratch(&format!("fp-edit-{name}"));
+    write_library_project(&dir, footprint_text);
     let engine = Engine::open(&dir.join("p.kicad_pro")).unwrap();
     (engine, dir.join("test.pretty"))
 }

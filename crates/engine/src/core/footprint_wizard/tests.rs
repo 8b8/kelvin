@@ -36,11 +36,9 @@ fn each_wizard_builds_what_kicads_python_wizard_builds() {
     let cases = std::fs::read_to_string(dir.join("cases.json")).expect("the oracle holds cases.json");
     let cases: Vec<Value> = serde_json::from_str(&cases).unwrap();
     let mut failures = Vec::new();
-    let mut compared = 0;
     for case in &cases {
         let (name, variant) = (case["wizard"].as_str().unwrap(), case["variant"].as_str().unwrap());
         let Some(wizard) = wizard(name) else { continue };
-        compared += 1;
         let stem = format!("{name}__{variant}");
         let mut params = wizard.params();
         for (key, value) in case["values"].as_object().unwrap() {

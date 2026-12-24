@@ -100,12 +100,7 @@ fn arc_chord_params() {
     assert!(is_close(params.arc_angle(), 3.0 * PI / 2.0, 1.0));
 }),
     ];
-    for &(label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            let message = payload.downcast_ref::<String>().map(String::as_str).or_else(|| payload.downcast_ref::<&str>().copied()).unwrap_or("panic");
-            panic!("{label}: {message}");
-        }
-    }
+    crate::geom::test_cases::run_cases(cases);
 }
 
 #[test]

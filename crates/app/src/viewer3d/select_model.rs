@@ -343,14 +343,9 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         key: "select-model",
         scrim: "select-model-scrim",
         content: "select-model-content",
-        role: "dialog",
-        title: TITLE.to_owned(),
-        subject: None,
         width: Width::Fixed(WIDTH),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
-        top: None,
-        click_outside: false,
-        close: Some(State::select_model_close),
+        ..crate::dialogs::sheet_spec(TITLE, State::select_model_close)
     };
     let primary = if select.selected.is_some() {
         Primary::Ready { key: "select-model-ok".to_owned(), label: "Use this model".to_owned(), press: State::select_model_ok }
