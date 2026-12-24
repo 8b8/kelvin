@@ -130,6 +130,8 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
             run += (outer - pin) * dir;
             point[k] = pin + (outer - pin) * (1.0 - t).powi(2);
         }
+        let wetting = 1.0 + 0.063 * (center[0] * 37.0 + center[1] * 19.0 + 2.8 * x + y).sin();
+        let height = height * wetting;
         let [a, b] = point;
         let p = add(center, scale([a * c - b * s, a * s + b * c, up * (0.002 + height * t * t)], unit));
         let n = normalize([(x * c - y * s) * height * t, (x * s + y * c) * height * t, up * run.max(0.01) * (1.0 - t)]);
@@ -152,6 +154,43 @@ fn model(scene: &StudioScene, index: usize, owner: usize) -> &str {
         .and_then(|m| m.filename.rsplit(['/', '\\']).next()).unwrap_or_default()
 }
 
+pub(super) fn alignment(scene: &StudioScene, placed: &mut Instances) {
+    for draw in &placed.draws {
+        for id in draw.instances.clone() {
+            let inst = &mut placed.data[id as usize];
+            let owner = inst.params[2] as usize;
+            let file = model(scene, draw.mesh, owner);
+            if matches!(file.as_bytes(), [b'R' | b'C', b'_', b'0'..=b'9', ..]) && file.contains("Metric") {
+                let angle = 0.008 * (owner as f32 * 47.31).sin();
+                inst.world = crate::model3d::glm::rotate(&inst.world, angle, [0.0, 0.0, 1.0]);
+            }
+        }
+    }
+}
+
+fn header_pitch(file: &str) -> Option<f32> {
+    let (_, rest) = file.strip_prefix("PinHeader_")?.split_once("_P")?;
+    let (pitch, _) = rest.split_once("mm_Vertical.")?;
+    pitch.parse::<f32>().ok().filter(|p| (1.0..=3.96).contains(p))
+}
+
+pub(super) fn pins(scene: &StudioScene, mesh: usize, owner: usize, body: Bounds, tris: &mut [Item<Triangle>]) {
+    let Some(pitch) = header_pitch(model(scene, mesh, owner)) else { return };
+    if !body.hi[2].is_finite() { return; }
+    for item in tris {
+        let t = &mut item.value;
+        if t.material.to_le_bytes()[1] < 128 || item.bounds.hi[2] <= body.hi[2] { continue; }
+        for p in [&mut t.a, &mut t.b, &mut t.c] {
+            let length = (p[2] - body.hi[2]).max(0.0);
+            let phase = (p[0] / pitch).round() * 47.19 + (p[1] / pitch).round() * 19.73;
+            p[0] += length * 0.005 * (phase + 0.9).sin();
+            p[1] += length * 0.005 * (phase * 1.31).cos();
+            p[2] += length * 0.006 * ((phase * 1.7).sin() - 1.0);
+        }
+        *item = t.item();
+    }
+}
+
 pub(super) fn finish(scene: &StudioScene, index: usize, owner: usize, body: Bounds, local: Bounds, obj: &mut Object) {
     let fp = &scene.design.footprints[owner];
     let file = model(scene, index, owner);
@@ -171,6 +210,9 @@ pub(super) fn finish(scene: &StudioScene, index: usize, owner: usize, body: Boun
         obj.kind = 3;
         obj.lo = local.lo;
         obj.hi = local.hi;
+    } else if let Some(pitch) = header_pitch(file) {
+        obj.kind = 6;
+        obj.bands[0] = pitch.to_bits();
     } else if fp.reference().starts_with('J') || file.starts_with("Connector_") {
         obj.kind = 4;
     } else if file.starts_with("C_Disc_") {

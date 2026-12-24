@@ -184,6 +184,14 @@ impl Bvh {
                 }.item());
             }
         }
+        let mut dressed;
+        let placed = if dress_parts {
+            dressed = placed.clone();
+            details::alignment(scene, &mut dressed);
+            &dressed
+        } else {
+            placed
+        };
         details::assembly(scene, &arrays, placed, dress_parts, &mut tris);
         if !tris.is_empty() {
             let bounds = build(&mut tree.nodes, &mut tree.triangles, &mut tris, 4);
@@ -211,12 +219,15 @@ impl Bvh {
             }
             let mut body = Bounds::EMPTY;
             if dress_parts {
-                details::edges(&mut tris);
                 for item in &tris {
                     if item.value.material.to_le_bytes()[1] < 128 {
                         body = body.union(item.bounds);
                     }
                 }
+                if let Some(id) = draws().flat_map(|d| d.instances.clone()).next() {
+                    details::pins(scene, index, placed.data[id as usize].params[2] as usize, body, &mut tris);
+                }
+                details::edges(&mut tris);
             }
             let root = tree.nodes.len() as u32;
             let first = tree.triangles.len() as u32;

@@ -161,7 +161,9 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     n = faceForward(n, -view, n);
     if dot(local, local) < 1e-7 || dot(n, geo) < 0.1 { n = geo; }
     let mm = pos / f.plane.z;
-    let fleck = grain(mm);
+    let pixel = 2.0 * f.lens.z * f.lens.x / (f32(f.tree.z) * f.plane.z);
+    let detail = 1.0 / sqrt(1.0 + 480.0 * pixel * pixel);
+    let fleck = grain(mm) * detail;
     if tri.material == 4u {
         return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.205 + fleck * 0.055, vec3f(0.0));
     }
@@ -197,10 +199,12 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let bump = textureSampleLevel(slope, linear, uv, i32(side), 0.0).rg;
         let copper = layer.r * f.layers[side].x;
         let opening = max(layer.g, 1.0 - f.layers[side].y);
-        let ink = smoothstep(0.06, 0.94, layer.b + 0.24 * fleck) * f.layers[side].z * (1.0 - opening);
+        let ink = smoothstep(0.0, 1.0, layer.b + 0.11 * fleck) * f.layers[side].z * (1.0 - opening);
         let weave = sin(mm.xy * vec2f(10.83, 7.66)) * (1.0 - copper);
         let bare = opening * (1.0 - copper);
-        n = normalize(n + vec3f((-bump * 1.47 + weave * 0.008 + fleck * 0.011) * (1.0 - 0.72 * bare), 0.0));
+        let ripple = vec2f(grain(mm * 0.31), grain(mm * 0.31 + 0.44)) * detail;
+        let relief = bump * (1.76 / (1.0 + 2.7 * length(bump)));
+        n = normalize(n + vec3f((-relief + weave * 0.009 + ripple * 0.037 + fleck * 0.012) * (1.0 - 0.72 * bare), 0.0));
         let dye = srgb(f.mask[side].rgb);
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
         let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.89, 0.46, copper)));
@@ -208,7 +212,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let laminate = dye * 0.40 + transmittance * core * 0.26;
         let plated = dye * 0.54 + transmittance * vec3f(0.23, 0.315, 0.255);
         let mask = mix(laminate, plated, copper) * (1.0 + fabric);
-        let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * 0.86, ink);
+        let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * vec3f(0.86, 0.848, 0.82), ink);
         let metal = copper * opening;
         let buried = transmittance * vec3f(0.932, 0.623, 0.522) * copper * (1.0 - opening) * (1.0 - ink);
         let rough = mix(mix(f.sky.w - 0.035 * copper, 0.62, max(ink, opening)), f.finish.w, metal);
@@ -236,17 +240,34 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let size = max(obj.hi - obj.lo, vec3f(0.001));
     let uvw = (point - obj.lo) / size;
     let batch = grain(obj.inv[3].xyz);
-    let fine = vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33));
+    let fine = vec3f(fleck, grain(mm + 0.61) * detail, grain(mm + 0.33) * detail);
     if obj.kind == 3u && local.z > 0.95 && uvw.z > 0.98 {
         let slot = abs(dot(uvw.xy - 0.5, vec2f(0.8, 0.6)));
         let shade = smoothstep(0.043, 0.060, slot);
         return Material(n, geo, vec3f(0.0), vec3f(0.66, 0.61, 0.53) * mix(0.05, 1.0, shade), 0.29, vec3f(0.0));
     }
+    if obj.kind == 6u {
+        let pitch = bitcast<f32>(obj.bands[0]);
+        let pin = round(point.xy / pitch);
+        let offset = point.xy - pitch * pin;
+        let gap = abs(point.z - obj.hi.z);
+        let wear = grain(vec3f(pin, batch));
+        if params.y > 0.5 {
+            let satin = grain(point * vec3f(1.4, 1.4, 0.09));
+            let contact = 0.38 + 0.62 * smoothstep(0.0, 0.46, gap);
+            let bend = vec3f(offset, 0.0) * (0.19 / pitch) + fine * 0.023;
+            n = normalize(n + normalize(normals[0]) * satin * 0.056 + normals * bend / length(normals[0]));
+            return Material(n, geo, vec3f(0.0), conductor * contact * (0.90 + wear * 0.08), 0.29 + 0.07 * wear + 0.03 * satin, vec3f(0.0));
+        }
+        let seat = smoothstep(0.09, 0.27, max(abs(offset.x), abs(offset.y)) / pitch);
+        let foot = smoothstep(0.0, 0.36, point.z - obj.lo.z);
+        return Material(n, geo, srgb(c.rgb) * (0.55 + 0.45 * seat * foot), vec3f(0.035) * (0.4 + 0.6 * seat), 0.43 + wear * 0.075, vec3f(0.0));
+    }
     if params.y > 0.5 {
-        let streak = grain(point * vec3f(0.11, 2.3, 2.3));
-        let texture = grain(point * 2.4);
-        n = normalize(n + normalize(normals[1]) * streak * 0.057 + fine * 0.072);
-        let rough = select(0.255, 0.20, c.r - c.b > 0.22) + texture * 0.09 + batch * 0.045;
+        let streak = grain(point * vec3f(0.075, 1.6, 1.6)) * detail;
+        let texture = grain(point * 2.4) * detail;
+        n = normalize(n + normalize(normals[1]) * streak * 0.075 + fine * 0.036);
+        let rough = select(0.275, 0.23, c.r - c.b > 0.22) + texture * 0.065 + batch * 0.06;
         return Material(n, geo, vec3f(0.0), conductor * (0.97 + streak * 0.065), rough, vec3f(0.0));
     }
     if obj.count > 0u {
@@ -272,7 +293,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         n = normalize(n + fine * 0.12 + peel * select(0.045, 0.105, ceramic));
         let peak = smoothstep(0.81, 1.0, bright);
         base = mix(base, base * 0.65 + 0.026, peak);
-        base *= 1.0 + 0.26 * fleck + 0.072 * batch + 0.075 * peel.y;
+        base *= 1.0 + 0.26 * fleck + 0.118 * batch + 0.075 * peel.y;
         if obj.kind == 5u {
             n = normalize(n + sin(point.yzx * 4.2 + point.zxy) * 0.058);
             rough += peel.x * 0.12;
@@ -283,6 +304,10 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         }
         if dark {
             rough = 0.385;
+            let crown = vec3f((uvw.xy - 0.5) * 0.093, 0.0);
+            if local.z > 0.95 {
+                n = normalize(n + normals * crown / length(normals[0]));
+            }
             if local.z > 0.99 && uvw.z > 0.985 && min(size.x, size.y) > 4.0 {
                 let q = (uvw.xy - vec2f(0.77, 0.77)) * size.xy;
                 let r = length(q);
