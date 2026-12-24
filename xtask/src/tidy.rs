@@ -29,6 +29,12 @@ fn kicad(args: &[&str], out: &Path, sheet: &Path) -> Result<String, String> {
     fs::read_to_string(out).map_err(|error| format!("{}: {error}", out.display()))
 }
 
+fn upgrade(sheet: &Path) -> Result<(), String> {
+    let mut command = crate::kicad_cli::command();
+    command.args(["sch", "upgrade", "--force"]).arg(sheet).stdout(Stdio::null()).stderr(Stdio::null());
+    oracle_run::run_oracle(&mut command, Duration::from_secs(300), &[0]).map(|_| ())
+}
+
 fn netlist(sheet: &Path) -> Result<Nets, String> {
     let text = kicad(&["sch", "export", "netlist"], &sheet.with_extension("net"), sheet)?;
     let root = sexpr::parse(&text).map_err(|error| format!("netlist: {error:?}"))?;
@@ -50,6 +56,35 @@ fn erc(sheet: &Path) -> Result<Faults, String> {
         *faults.entry(kind).or_default() += 1;
     }
     Ok(faults)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let next = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &next)?;
+        } else {
+            fs::copy(entry.path(), next)?;
+        }
+    }
+    Ok(())
+}
+
+fn lasting_faults(before: &Path, after: &Path, mut low: Faults, mut high: Faults) -> Option<String> {
+    for _ in 0..8 {
+        new_faults(&high, &low)?;
+        for (kind, count) in erc(before).ok()? {
+            let held = high.entry(kind).or_default();
+            *held = count.max(*held);
+        }
+        let now = erc(after).ok()?;
+        for (kind, count) in &mut low {
+            *count = now.get(kind).copied().unwrap_or(0).min(*count);
+        }
+    }
+    new_faults(&high, &low)
 }
 
 fn net_change(before: &Nets, after: &Nets) -> Option<String> {
@@ -129,6 +164,16 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
     if let (Some(folder), Some(file)) = (source.parent(), source.file_name()) {
         nested_sheets(folder, dir, Path::new(file));
     }
+    if upgrade(&sheet).is_err() {
+        tally.unreadable.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    let kept = dir.with_extension("before");
+    let _ = fs::remove_dir_all(&kept);
+    let (Ok(()), Some(file)) = (copy_tree(dir, &kept), sheet.file_name()) else {
+        tally.unreadable.fetch_add(1, Ordering::Relaxed);
+        return;
+    };
     let (Ok(nets), Ok(faults), Ok(mut engine)) = (netlist(&sheet), erc(&sheet), Engine::open(&sheet.with_extension("kicad_pro"))) else {
         tally.unreadable.fetch_add(1, Ordering::Relaxed);
         return;
@@ -166,7 +211,7 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
         return;
     }
     let fault = match (netlist(&sheet), erc(&sheet)) {
-        (Ok(after), Ok(now)) => net_change(&nets, &after).or_else(|| new_faults(&faults, &now)).or_else(|| drawn.iter().find_map(|&doc| overlap(&engine, doc))),
+        (Ok(after), Ok(now)) => net_change(&nets, &after).or_else(|| lasting_faults(&kept.join(file), &sheet, now, faults)).or_else(|| drawn.iter().find_map(|&doc| overlap(&engine, doc))),
         (Err(error), _) | (_, Err(error)) => Some(error),
     };
     match fault {

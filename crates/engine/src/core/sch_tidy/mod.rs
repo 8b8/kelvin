@@ -161,10 +161,11 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
     }
     let (mut wires, mut labels, mut powers) = (0, 0, 0);
     let mut named: HashSet<usize> = HashSet::new();
+    let mut spare = sheet.reused.clone();
     let mut taken: Vec<Vec<V2>> = vec![Vec::new(); sheet.nets.len()];
     for drawing in drawings {
         for placed in &drawing.parts {
-            sheet.move_symbol(commit, doc, placed.part, placed.shape, point(placed.at))?;
+            sheet.move_symbol(commit, doc, &mut spare, placed.part, placed.shape, point(placed.at))?;
             let held = &sheet.parts[placed.part];
             for ((offset, _), net) in held.shapes[placed.shape].pins.iter().zip(&held.nets) {
                 if let Some(net) = net {
@@ -198,7 +199,7 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
                 previous = next;
                 at = next;
             }
-            if sheet.put_mark(commit, doc, mark.net, drawn.symbol, point(at))? {
+            if sheet.put_mark(commit, doc, &mut spare, mark.net, drawn.symbol, point(at))? {
                 powers += 1;
             } else {
                 labels += 1;
@@ -208,26 +209,31 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
     }
     for (net, extra) in sheet.extra_names() {
         let Some(&at) = taken[net].last() else { continue };
-        commit.add(doc, Item::Sch(SchItem::Label(sheet.label_at(commit, doc, extra.kind, &extra.text, extra.shape, 2, at))))?;
+        let label = sheet.label_at(commit, doc, extra.kind, &extra.text, extra.shape, 2, at);
+        sheet.put_label(commit, doc, &mut spare, label)?;
         labels += 1;
     }
     for anchor in &sheet.anchors {
         let label: Option<Label> = anchor.label.as_ref().map(|name| sheet.label_at(commit, doc, name.kind, &name.text, name.shape, 2, anchor.at));
         match label {
             Some(label) => {
-                commit.add(doc, Item::Sch(SchItem::Label(label)))?;
+                sheet.put_label(commit, doc, &mut spare, label)?;
                 labels += 1;
             }
             None => {
-                sheet.put_anchor_power(commit, doc, anchor)?;
+                sheet.put_anchor_power(commit, doc, &mut spare, anchor)?;
                 powers += 1;
             }
         }
     }
+    let reused: Vec<Kiid> = sheet.reused.iter().copied().filter(|id| !spare.contains(id)).collect();
+    for id in spare {
+        commit.remove(doc, id)?;
+    }
     let bottom = drawings.iter().filter_map(|drawing| drawing.bounds).map(|rect| rect.y1.div_euclid(2)).max().unwrap_or(0);
     sheet.move_texts(commit, doc, (bottom + 4) * GRID)?;
     let mut mine: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).filter(|id| !had.contains(id)).collect();
-    mine.extend(sheet.moved());
+    mine.extend(sheet.moved().chain(reused));
     declutter(commit, doc, &mine)?;
     clean_up(commit, doc)?;
     Ok(json!({

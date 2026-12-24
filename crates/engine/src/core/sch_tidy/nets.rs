@@ -10,7 +10,7 @@ use crate::sch::items::LineLayer;
 use crate::sch::label::{Label, LabelKind, LabelShape};
 use crate::sch::lib_symbol::{LibSymbol, PinType, PowerKind};
 use crate::sch::screen::{SchItem, Screen};
-use crate::sch::symbol::Symbol;
+use crate::sch::symbol::{Symbol, Transform};
 use crate::sch::wires;
 
 use super::GRID;
@@ -23,6 +23,7 @@ use crate::core::commit::Commit;
 use crate::core::design::{Design, DocId, Item};
 use crate::core::sch_connection::recalculate;
 use crate::core::sch_create::shown_reference;
+use crate::core::sch_edit::autoplace_placed_symbol;
 use crate::core::sch_pin_connect::{add_power, power_template};
 
 const WIRED_PINS: usize = 6;
@@ -123,6 +124,7 @@ pub(super) struct Sheetwork {
     pub nets: Vec<Net>,
     pub added_parts: usize,
     pub removed: Vec<Kiid>,
+    pub reused: Vec<Kiid>,
     pub anchors: Vec<Anchor>,
     pub around: Option<Surroundings>,
     pub fixed_bottom: Option<i32>,
@@ -158,6 +160,26 @@ fn natural(reference: &str) -> (String, u64) {
 
 fn value_of(symbol: &Symbol) -> String {
     symbol.fields.iter().find(|field| field.id == FieldId::Value).map(|field| field.text.text.clone()).unwrap_or_default()
+}
+
+fn place_power(commit: &mut Commit, doc: DocId, spare: &mut Vec<Kiid>, at: V2, held: &Symbol, lib: &LibSymbol, transform: Transform) -> Result<(), CommandError> {
+    let value = value_of(held);
+    let same = |id: &Kiid| commit.design().screen(doc).items.iter().find_map(|item| match item {
+        SchItem::Symbol(symbol) if item.uuid() == *id && value_of(symbol) == value && symbol.lib_id == held.lib_id => Some(symbol.clone()),
+        _ => None,
+    });
+    let Some((index, mut symbol)) = spare.iter().enumerate().find_map(|(index, id)| same(id).map(|symbol| (index, symbol))) else {
+        return add_power(commit, doc, at, &value, held, lib.clone(), transform);
+    };
+    let id = spare.remove(index);
+    let moved = at - symbol.position;
+    symbol.position = at;
+    for field in &mut symbol.fields {
+        field.text.pos += moved;
+    }
+    symbol.transform = transform;
+    autoplace_placed_symbol(commit.design(), doc, &mut symbol);
+    commit.replace(doc, id, Item::Sch(SchItem::Symbol(symbol)))
 }
 
 fn ground(name: &str) -> bool {
@@ -420,6 +442,7 @@ impl Sheetwork {
         let moving_at: BTreeSet<(i32, i32)> = pin_points.iter().filter(|(_, spot, _, _)| *spot == Spot::Moving).map(|(_, _, at, _)| (at.x, at.y)).collect();
 
         let mut removed: Vec<Kiid> = Vec::new();
+        let mut reused: Vec<Kiid> = Vec::new();
         let mut named: BTreeSet<(i32, i32)> = BTreeSet::new();
         let mut labels: BTreeMap<String, Vec<Name>> = BTreeMap::new();
         let mut powers: BTreeMap<String, (Symbol, LibSymbol)> = BTreeMap::new();
@@ -477,8 +500,9 @@ impl Sheetwork {
                 }
                 _ => {}
             }
-            if !removed.contains(&item.uuid()) {
-                removed.push(item.uuid());
+            let list = if matches!(item, SchItem::Symbol(_) | SchItem::Label(_)) { &mut reused } else { &mut removed };
+            if !list.contains(&item.uuid()) {
+                list.push(item.uuid());
             }
         }
 
@@ -648,7 +672,7 @@ impl Sheetwork {
             anchors.push(Anchor { at: *at, label: held.power.is_none().then(|| held.name.clone()), net: index });
         }
 
-        let gone: BTreeSet<Kiid> = removed.iter().copied().chain(movable.iter().map(|one| one.symbol.uuid)).collect();
+        let gone: BTreeSet<Kiid> = removed.iter().chain(&reused).copied().chain(movable.iter().map(|one| one.symbol.uuid)).collect();
         let fixed_bottom = screen.items.iter().filter(|item| !whole && !gone.contains(&item.uuid())).filter_map(|item| match item {
             SchItem::Text(text) => Some(text_bbox(&text.text, &text.text.text).bottom()),
             SchItem::Symbol(symbol) => Some(symbol_body_bbox(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name()), true, design.drawing.max_error).bottom()),
@@ -674,7 +698,7 @@ impl Sheetwork {
             Some(around)
         };
         let texts: Vec<Kiid> = screen.items.iter().filter(|item| whole && matches!(item, SchItem::Text(_))).map(SchItem::uuid).collect();
-        Ok(Sheetwork { parts, nets, added_parts, removed, anchors, around, fixed_bottom, left, data, net_data, texts })
+        Ok(Sheetwork { parts, nets, added_parts, removed, reused, anchors, around, fixed_bottom, left, data, net_data, texts })
     }
 
     pub(super) fn open_pins(&self, part: usize, shape: usize) -> Vec<(Pt, usize)> {
@@ -682,11 +706,11 @@ impl Sheetwork {
         turned.open.iter().map(|&pin| (turned.shape.pins[pin].0, pin)).collect()
     }
 
-    pub(super) fn move_symbol(&self, commit: &mut Commit, doc: DocId, part: usize, shape: usize, at: V2) -> Result<(), CommandError> {
+    pub(super) fn move_symbol(&self, commit: &mut Commit, doc: DocId, spare: &mut Vec<Kiid>, part: usize, shape: usize, at: V2) -> Result<(), CommandError> {
         let held = &self.data[part];
         let turned = &held.turned[shape];
         if let Some((symbol, lib)) = &held.flag {
-            return add_power(commit, doc, at, &value_of(symbol), symbol, lib.clone(), turned.symbol.transform);
+            return place_power(commit, doc, spare, at, symbol, lib, turned.symbol.transform);
         }
         let Some(id) = held.symbol else { return Ok(()) };
         let mut next = turned.symbol.clone();
@@ -704,22 +728,33 @@ impl Sheetwork {
         label
     }
 
-    pub(super) fn put_mark(&self, commit: &mut Commit, doc: DocId, net: usize, side: usize, at: V2) -> Result<bool, CommandError> {
+    pub(super) fn put_label(&self, commit: &mut Commit, doc: DocId, spare: &mut Vec<Kiid>, mut label: Label) -> Result<(), CommandError> {
+        let found = spare.iter().position(|id| commit.design().screen(doc).items.iter().any(|item| matches!(item, SchItem::Label(old) if old.uuid == *id && old.kind == label.kind && old.text.text == label.text.text)));
+        match found {
+            Some(index) => {
+                label.uuid = spare.remove(index);
+                commit.replace(doc, label.uuid, Item::Sch(SchItem::Label(label)))
+            }
+            None => commit.add(doc, Item::Sch(SchItem::Label(label))),
+        }
+    }
+
+    pub(super) fn put_mark(&self, commit: &mut Commit, doc: DocId, spare: &mut Vec<Kiid>, net: usize, side: usize, at: V2) -> Result<bool, CommandError> {
         let held = &self.net_data[net];
         if let Some((symbol, lib)) = &held.power {
             let mut transform = symbol.transform;
             transform.set_orientation(crate::core::sch_create::orientation(held.angles[side], ""));
-            add_power(commit, doc, at, &value_of(symbol), symbol, lib.clone(), transform)?;
+            place_power(commit, doc, spare, at, symbol, lib, transform)?;
             return Ok(true);
         }
         let label = self.label_at(commit, doc, held.name.kind, &held.name.text, held.name.shape, side, at);
-        commit.add(doc, Item::Sch(SchItem::Label(label)))?;
+        self.put_label(commit, doc, spare, label)?;
         Ok(false)
     }
 
-    pub(super) fn put_anchor_power(&self, commit: &mut Commit, doc: DocId, anchor: &Anchor) -> Result<(), CommandError> {
+    pub(super) fn put_anchor_power(&self, commit: &mut Commit, doc: DocId, spare: &mut Vec<Kiid>, anchor: &Anchor) -> Result<(), CommandError> {
         if let Some((symbol, lib)) = &self.net_data[anchor.net].power {
-            add_power(commit, doc, anchor.at, &value_of(symbol), symbol, lib.clone(), symbol.transform)?;
+            place_power(commit, doc, spare, anchor.at, symbol, lib, symbol.transform)?;
         }
         Ok(())
     }

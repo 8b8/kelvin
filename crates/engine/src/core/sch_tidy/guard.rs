@@ -27,18 +27,23 @@ struct Health {
 
 fn faults(commit: &Commit) -> Result<BTreeMap<(usize, &'static str), usize>, CommandError> {
     let design = commit.design();
-    let schematic = design.schematic().clone();
+    let mut schematic = design.schematic().clone();
+    for loaded in &mut schematic.screens {
+        loaded.screen.items.sort_by_key(|item| (item.type_rank(), item.uuid()));
+    }
     let mut hierarchy: Vec<usize> = (0..schematic.hierarchy.len()).collect();
     hierarchy.sort_by(|&a, &b| compare_page_num(&schematic.hierarchy[a].page_number, &schematic.hierarchy[b].page_number));
     let loaded = LoadedSchematic { top_names: vec!["Root".to_owned()], schematic, hierarchy, project: commit.project().map(|project| project.file.clone()), project_dir: design.dir.clone(), parsed_symbols: None };
     with_loaded(&loaded, |netlist| {
         let mut settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
-        for code in [ErcCode::LibSymbolIssues, ErcCode::LibSymbolMismatch, ErcCode::FootprintLinkIssues] {
+        for code in [ErcCode::LibSymbolIssues, ErcCode::FootprintLinkIssues] {
             settings.ignore(code);
         }
+        let markers = erc::run(netlist, &settings);
+        let spots: BTreeSet<_> = markers.iter().filter(|marker| !marker.excluded).map(|marker| (marker.screen, marker.item.code.key(), format!("{:?}{:?}{:?}{:?}{:?}", marker.position, marker.item.main, marker.item.aux, marker.item.message, marker.item.specific_sheet))).collect();
         let mut found = BTreeMap::new();
-        for marker in erc::run(netlist, &settings).iter().filter(|marker| !marker.excluded) {
-            *found.entry((marker.screen, marker.item.code.key())).or_default() += 1;
+        for (screen, code, _) in spots {
+            *found.entry((screen, code)).or_default() += 1;
         }
         Ok(found)
     })
