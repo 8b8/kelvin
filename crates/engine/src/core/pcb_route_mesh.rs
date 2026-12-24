@@ -249,25 +249,28 @@ pub(super) fn route(plan: &Plan, base: &Board, inputs: &RouterInputs, spec: &Ref
         for net in &mesh.nets { let (parts, _) = net.parts(&lattice, &net.paths); if parts.len() > 1 { for part in parts.iter().take(5) { eprintln!("MESH  part of {} root {} nodes {} grounded {} {:?}..{:?}", base.nets[net.code as usize], part.root, part.nodes.len(), part.grounded, lattice.place(part.bounds.low.0, part.bounds.low.1), lattice.place(part.bounds.high.0, part.bounds.high.1)); } for path in net.paths.iter().rev().take(5) { let e = |n: u32| (lattice.split(n).0, lattice.at(n), net.cover.as_ref().and_then(|c| c.group(&lattice, n))); eprintln!("MESH   path {:?} -> {:?} len {} vias {:?}", e(path.nodes[0]), e(*path.nodes.last().unwrap()), path.nodes.len(), path.vias(&lattice).collect::<Vec<_>>()); } } }
         for edge in ConnectivityData::build(&mut board.clone()).unconnected_edges() { eprintln!("MESH  edge {} {:?} {:?} {:?} {:?}", base.nets[edge.net as usize], edge.source, edge.source_pos, edge.target, edge.target_pos); }
         eprintln!("MESH poured: {open} open, {} bad, unjoined {unjoined} at {:.1} s", bad.len(), clock.elapsed().as_secs_f64());
-        if bad.is_empty() && !unjoined && best.as_ref().is_none_or(|(least, ..)| open < *least) {
-            best = Some((open, check, mesh.nets.clone()));
-            if open == 0 {
-                break;
-            }
-        }
         mesh.remove(&bad);
+        let faults = bad.len() + usize::from(unjoined);
+        if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
+            best = Some((open + faults, check, mesh.nets.clone()));
+        }
+        if open + faults == 0 {
+            break;
+        }
     }
     if let Some((_, _, nets)) = best {
         mesh.nets = nets;
-    } else {
-        for _ in 0..CHECKS {
-            let laid = lay::lay(&mesh, base);
-            let bad = judge.placed(&mut mesh, &laid);
-            if bad.is_empty() {
-                break;
-            }
-            mesh.remove(&bad);
+    }
+    for _ in 0..CHECKS {
+        let laid = lay::lay(&mesh, base);
+        let mut bad = judge.placed(&mut mesh, &laid);
+        if bad.is_empty() && let Some(board) = judge.pour(&laid) {
+            bad = judge.poured(&mut mesh, &laid, &board).0;
         }
+        if bad.is_empty() {
+            break;
+        }
+        mesh.remove(&bad);
     }
     Ok(lay::entries(&mesh, base, &plan.connections))
 }

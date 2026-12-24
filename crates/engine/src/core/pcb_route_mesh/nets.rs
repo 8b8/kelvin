@@ -28,6 +28,14 @@ pub(super) struct Terminal {
 #[derive(Clone)]
 pub(super) struct Path {
     pub(super) nodes: Vec<u32>,
+    pub(super) thin: Vec<bool>,
+}
+
+pub(super) struct Run {
+    pub(super) layer: usize,
+    pub(super) a: (i32, i32),
+    pub(super) b: (i32, i32),
+    pub(super) thin: bool,
 }
 
 #[derive(Clone)]
@@ -176,19 +184,19 @@ impl Path {
         }
     }
 
-    pub(super) fn runs(&self, lattice: &Lattice) -> Vec<(usize, (i32, i32), (i32, i32))> {
-        let mut runs: Vec<(usize, (i32, i32), (i32, i32))> = Vec::new();
+    pub(super) fn runs(&self, lattice: &Lattice) -> Vec<Run> {
+        let mut runs: Vec<Run> = Vec::new();
         let mut heading = None;
-        for pair in self.nodes.windows(2) {
+        for (pair, thin) in self.nodes.windows(2).zip(self.thin.windows(2)) {
             let ((layer, ax, ay), (other, bx, by)) = (lattice.split(pair[0]), lattice.split(pair[1]));
             if layer != other {
                 heading = None;
                 continue;
             }
-            let step = (bx - ax, by - ay);
+            let step = (bx - ax, by - ay, thin[0] || thin[1]);
             match runs.last_mut().filter(|_| heading == Some(step)) {
-                Some(run) => run.2 = (bx, by),
-                None => runs.push((layer, (ax, ay), (bx, by))),
+                Some(run) => run.b = (bx, by),
+                None => runs.push(Run { layer, a: (ax, ay), b: (bx, by), thin: step.2 }),
             }
             heading = Some(step);
         }
@@ -196,7 +204,7 @@ impl Path {
     }
 
     pub(super) fn pieces(&self, lattice: &Lattice) -> Vec<Piece> {
-        let mut pieces: Vec<Piece> = self.runs(lattice).into_iter().map(|(layer, a, b)| Piece::Track { layer, a, b }).collect();
+        let mut pieces: Vec<Piece> = self.runs(lattice).into_iter().map(|Run { layer, a, b, thin }| Piece::Track { layer, a, b, thin }).collect();
         pieces.extend(self.vias(lattice).map(|at| Piece::Via { at }));
         pieces
     }

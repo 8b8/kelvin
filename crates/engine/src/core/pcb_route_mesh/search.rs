@@ -53,7 +53,7 @@ impl Bounds {
 pub(super) struct Terrain<'a> {
     pub(super) lattice: &'a Lattice,
     pub(super) walls: &'a Walls,
-    pub(super) crowd: &'a [u8],
+    pub(super) crowd: [&'a [u8]; 2],
     pub(super) history: &'a [u16],
     pub(super) layer_cost: &'a [u32],
     pub(super) allowed: u32,
@@ -213,7 +213,7 @@ impl Scratch {
         if !terrain.passes(terrain.walls.via[spot]) || !(errand.via_clear)(x, y) {
             return;
         }
-        let cost = cost.saturating_add(terrain.via_cost + terrain.pressure(lattice.nodes() + spot));
+        let cost = cost.saturating_add(terrain.via_cost + terrain.pressure(terrain.crowd[0], lattice.nodes() + spot));
         for other in (0..lattice.layers.len()).filter(|&other| other != layer) {
             let node = lattice.node(other, x, y);
             let at = frame.at(other, x, y);
@@ -246,18 +246,32 @@ impl Terrain<'_> {
         wall == OPEN || wall == self.net
     }
 
-    fn pressure(&self, at: usize) -> u32 {
-        self.present * u32::from(self.crowd[at]).min(MANY) + u32::from(self.history[at])
+    fn pressure(&self, crowd: &[u8], at: usize) -> u32 {
+        self.present * u32::from(crowd[at]).min(MANY) + u32::from(self.history[at])
+    }
+
+    fn wide(&self, at: usize) -> Option<u32> {
+        self.passes(self.walls.track[at]).then(|| self.pressure(self.crowd[0], at))
+    }
+
+    fn thin(&self, at: usize) -> Option<u32> {
+        self.passes(self.walls.neck[at]).then(|| NECK + self.pressure(self.crowd[1], at))
     }
 
     fn ground(&self, node: u32) -> Option<u32> {
         let at = node as usize;
-        if self.passes(self.walls.track[at]) {
-            Some(self.pressure(at))
-        } else if self.passes(self.walls.neck[at]) {
-            Some(self.pressure(at) + NECK)
-        } else {
-            None
+        match self.wide(at) {
+            Some(wide) if wide <= NECK => Some(wide),
+            Some(wide) => Some(self.thin(at).map_or(wide, |thin| thin.min(wide))),
+            None => self.thin(at),
+        }
+    }
+
+    pub(super) fn narrows(&self, node: u32) -> bool {
+        let at = node as usize;
+        match (self.wide(at), self.thin(at)) {
+            (Some(wide), Some(thin)) => thin < wide,
+            (wide, _) => wide.is_none(),
         }
     }
 }

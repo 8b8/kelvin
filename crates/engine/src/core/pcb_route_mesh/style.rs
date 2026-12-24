@@ -37,13 +37,18 @@ impl Style {
         self.width.iter().zip(&self.clearance).map(|(width, clearance)| width + clearance).min().unwrap_or(0)
     }
 
-    pub(super) fn track_gap(&self, other: &Style, layer: usize) -> f64 {
-        f64::from(self.width[layer] + other.width[layer]) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]))
+    pub(super) fn width_at(&self, layer: usize, thin: bool) -> i32 {
+        if thin { self.neck[layer] } else { self.width[layer] }
     }
 
-    pub(super) fn via_gap(&self, other: &Style, layer: usize, gaps: &Gaps) -> f64 {
-        let ring = f64::from(self.via + other.width[layer]) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]));
-        ring.max(f64::from(self.drill + other.width[layer]) / 2.0 + f64::from(gaps.hole_clearance))
+    pub(super) fn track_gap(&self, thin: bool, other: &Style, other_thin: bool, layer: usize) -> f64 {
+        f64::from(self.width_at(layer, thin) + other.width_at(layer, other_thin)) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]))
+    }
+
+    pub(super) fn via_gap(&self, other: &Style, other_thin: bool, layer: usize, gaps: &Gaps) -> f64 {
+        let width = other.width_at(layer, other_thin);
+        let ring = f64::from(self.via + width) / 2.0 + f64::from(self.clearance[layer].max(other.clearance[layer]));
+        ring.max(f64::from(self.drill + width) / 2.0 + f64::from(gaps.hole_clearance))
     }
 
     pub(super) fn vias_gap(&self, other: &Style, gaps: &Gaps) -> f64 {

@@ -792,7 +792,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
-    while job.stop() == Stop::Run && laid.log != checkpoints.clean {
+    while !from_mesh && job.stop() == Stop::Run && laid.log != checkpoints.clean {
         job.set_phase(Phase::Checking);
         checkpoints.fills.rejoin_first = plan.full_check && plan.whole;
         let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
@@ -853,7 +853,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
     eprintln!("T dfm {:?}", job.elapsed());
-    let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
+    let completed = !from_mesh && power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
     eprintln!("T complete {:?}", job.elapsed());
     let stitched = !from_mesh && stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
     let rerouted = !from_mesh && reroute::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
@@ -876,7 +876,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             pairs.clear();
             read_back.unjoined += checked.unjoined;
             read_back.dangling_removed += checked.dangling_removed;
-            while job.stop() == Stop::Run {
+            while !from_mesh && job.stop() == Stop::Run {
                 let mut found = breaches(plan, base_board, inputs, &log, &mut fills, job);
                 if found.is_empty() || job.stop() != Stop::Run {
                     break;

@@ -5,7 +5,7 @@ const EPSILON: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Piece {
-    Track { layer: usize, a: (i32, i32), b: (i32, i32) },
+    Track { layer: usize, a: (i32, i32), b: (i32, i32), thin: bool },
     Via { at: (i32, i32) },
 }
 
@@ -17,20 +17,20 @@ pub(super) struct Span {
 }
 
 pub(super) struct Reach {
-    track: Vec<f64>,
-    track_to_via: Vec<f64>,
+    track: [Vec<f64>; 2],
+    track_to_via: [Vec<f64>; 2],
     via_to_track: Vec<f64>,
     vias: f64,
 }
 
 impl Reach {
-    pub(super) fn between(seen_by: &Style, owner: &Style, gaps: &Gaps, pitch: i32) -> Reach {
+    pub(super) fn between((seen_by, seen_thin): (&Style, bool), owner: &Style, gaps: &Gaps, pitch: i32) -> Reach {
         let layers = 0..seen_by.width.len();
         let scale = f64::from(pitch);
         Reach {
-            track: layers.clone().map(|layer| seen_by.track_gap(owner, layer) / scale).collect(),
-            track_to_via: layers.clone().map(|layer| seen_by.via_gap(owner, layer, gaps) / scale).collect(),
-            via_to_track: layers.map(|layer| owner.via_gap(seen_by, layer, gaps) / scale).collect(),
+            track: [false, true].map(|thin| layers.clone().map(|layer| seen_by.track_gap(seen_thin, owner, thin, layer) / scale).collect()),
+            track_to_via: [false, true].map(|thin| layers.clone().map(|layer| seen_by.via_gap(owner, thin, layer, gaps) / scale).collect()),
+            via_to_track: layers.map(|layer| owner.via_gap(seen_by, seen_thin, layer, gaps) / scale).collect(),
             vias: seen_by.vias_gap(owner, gaps) / scale,
         }
     }
@@ -98,9 +98,9 @@ pub(super) fn halo(lattice: &Lattice, pieces: &[Piece], reach: &Reach) -> Vec<Sp
     let vias = lattice.layers.len();
     for piece in pieces {
         match *piece {
-            Piece::Track { layer, a, b } => {
-                raster.capsule(layer, a, b, reach.track[layer]);
-                raster.capsule(vias, a, b, reach.track_to_via[layer]);
+            Piece::Track { layer, a, b, thin } => {
+                raster.capsule(layer, a, b, reach.track[usize::from(thin)][layer]);
+                raster.capsule(vias, a, b, reach.track_to_via[usize::from(thin)][layer]);
             }
             Piece::Via { at } => {
                 for layer in 0..vias {

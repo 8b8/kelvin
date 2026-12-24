@@ -12,11 +12,10 @@ use super::super::pcb_route_auto::{Connection, Entry};
 use super::super::pcb_route_limits::CopperIds;
 use super::negotiate::Mesh;
 use super::nets::{Net, Path};
-use super::walls::OPEN;
 
-fn track(net: &Net, mesh: &Mesh<'_>, layer: usize, start: V2, end: V2, narrow: bool) -> BoardTrack {
+fn track(net: &Net, mesh: &Mesh<'_>, layer: usize, start: V2, end: V2, thin: bool) -> BoardTrack {
     let style = &mesh.styles[net.style];
-    let width = if narrow { style.neck[layer] } else { style.width[layer] };
+    let width = style.width_at(layer, thin);
     BoardTrack::Track(Track { start, mid: None, end, width, layer: mesh.lattice.layers[layer], has_solder_mask: false, local_solder_mask_margin: None, net: net.code, locked: false, uuid: Kiid::NIL })
 }
 
@@ -31,26 +30,8 @@ fn through(at: V2, net: i32, diameter: i32, drill: i32) -> BoardTrack {
 
 fn copper(mesh: &Mesh<'_>, net: &Net, path: &Path) -> Vec<BoardTrack> {
     let lattice = mesh.lattice;
-    let walls = &mesh.walls[net.style];
-    let narrow = |layer: usize, (x, y): (i32, i32)| {
-        let wall = walls.track[lattice.node(layer, x, y) as usize];
-        wall != OPEN && i32::from(wall) != net.code
-    };
-    let mut items = Vec::new();
-    for (layer, a, b) in path.runs(lattice) {
-        let step = ((b.0 - a.0).signum(), (b.1 - a.1).signum());
-        let count = (b.0 - a.0).abs().max((b.1 - a.1).abs());
-        let spot = |along: i32| (a.0 + along * step.0, a.1 + along * step.1);
-        let thin = |along: i32| narrow(layer, spot(along)) || narrow(layer, spot(along + 1));
-        let mut from = 0;
-        for along in 1..=count {
-            if along == count || thin(along) != thin(from) {
-                let (start, end) = (spot(from), spot(along));
-                items.push(track(net, mesh, layer, lattice.place(start.0, start.1), lattice.place(end.0, end.1), thin(from)));
-                from = along;
-            }
-        }
-    }
+    let place = |(x, y): (i32, i32)| lattice.place(x, y);
+    let mut items: Vec<BoardTrack> = path.runs(lattice).into_iter().map(|run| track(net, mesh, run.layer, place(run.a), place(run.b), run.thin)).collect();
     let style = &mesh.styles[net.style];
     items.extend(path.vias(lattice).map(|(x, y)| through(lattice.place(x, y), net.code, style.via, style.drill)));
     items
