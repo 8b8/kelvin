@@ -89,7 +89,9 @@ pub(crate) struct ItemOf {
 pub(crate) fn item(engine: &Engine, permissions: &Permissions, args: ItemOf) -> Result<Value, Failure> {
     let ax = engine.ax();
     let uuid = ax.id_named(&args.id).map_err(|error| failed("kelvin.item", error))?;
-    permissions.require(crate::reads::document_of(engine, &uuid.to_string()), "kelvin.item")?;
+    if !permissions.has(Permission::BoardRead) || !permissions.has(Permission::SchematicRead) {
+        permissions.require(crate::reads::document_of(engine, &uuid.to_string()), "kelvin.item")?;
+    }
     if let Some((kind, row)) = ax.row_of(uuid).map_err(|error| failed("kelvin.item", error))? {
         let mut value = plain(row);
         value["kind"] = Value::from(kind.singular());
