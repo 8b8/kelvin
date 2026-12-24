@@ -25,7 +25,7 @@ fn sanitized(requested: Lset, copper_layers: i32) -> Lset {
 }
 
 fn proto(set: Lset) -> Vec<i32> {
-    set.seq().into_iter().map(layer_to_proto).collect()
+    set.seq().map(layer_to_proto).collect()
 }
 
 struct Gate<'a> {
@@ -110,7 +110,7 @@ fn removal(gate: &mut Gate, shared: &Arc<Mutex<Option<ApiServer>>>, document: &c
     let target = with_server(shared, |api| {
         let board = &api.engine.design().board.as_ref().expect("a board").1;
         let (front, back) = (board.design.tent_vias_front, board.design.tent_vias_back);
-        non_copper.seq().into_iter().filter(|layer| !MANDATORY.contains(layer)).find(|&layer| {
+        non_copper.seq().filter(|layer| !MANDATORY.contains(layer)).find(|&layer| {
             board.drawings.iter().any(|drawing| drawing.layer_set() == Lset::of(&[layer]))
                 && !board.zones.iter().any(|zone| zone.layers.contains(layer))
                 && !board.tracks.iter().any(|track| track.layer_set(board.copper_layer_count, front, back).contains(layer))

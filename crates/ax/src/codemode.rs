@@ -327,6 +327,8 @@ pub fn test(runner: &Runner, found: &Plugin, board: &Path, unsaved: bool, args: 
 
 #[derive(Default)]
 pub struct Plugins {
+    pub folder: Option<PathBuf>,
+    pub imported: Option<PathBuf>,
     known: Option<(Option<PathBuf>, Registry)>,
 }
 
@@ -356,8 +358,12 @@ pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, 
     let (args, mut out): (ExecuteArgs, Out) = parse("execute", args)?;
     if args.keep_build { out.syntax = Syntax::Do; }
     let callable = callable(plugins.refresh(project_folder(engine.as_deref())));
-    let engine = engine.ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, None, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}")))?;
+    let nothing_open = engine.is_none();
+    let mut unopened = nothing_open.then(Engine::empty);
+    let engine = engine.or(unopened.as_mut()).expect("one of the two exists");
     let mut script = Script::agent(args.code, Caller::Server(level));
+    script.nothing_open = nothing_open;
+    script.folder = plugins.folder.take();
     script.shell_docs = Some(external_docs);
     if let Some(value) = args.snapshot { script.params = serde_json::json!({"snapshot":value}); }
     script.author = Author::Agent { name: agent_name() };
@@ -369,6 +375,7 @@ pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, 
         script.limits.grace = REPORTING;
     }
     let ran = kelvin_plugins::run(engine, script, if args.preview { Mode::Preview } else { Mode::Apply });
+    plugins.imported = ran.outputs.imported.clone().filter(|_| ran.result.is_ok());
     let images = ran.outputs.picture.iter().filter(|_| ran.outputs.asked_to_show).cloned().collect();
     answer(&ran, args.preview, engine.run_changes(), out).map(|text| Reply { text, images })
 }

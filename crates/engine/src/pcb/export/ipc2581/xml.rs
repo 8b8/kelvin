@@ -313,11 +313,11 @@ impl XmlDoc {
             out.buf.push(' ');
             out.buf.push_str(x_name);
             out.buf.push_str("=\"");
-            super::write_float_val(&mut out.buf, run.scale * x as f64, run.sigfig);
+            super::write_float_val(&mut out.buf, run.scale * f64::from(x), run.sigfig);
             out.buf.push_str("\" ");
             out.buf.push_str(y_name);
             out.buf.push_str("=\"");
-            super::write_float_val(&mut out.buf, -run.scale * y as f64, run.sigfig);
+            super::write_float_val(&mut out.buf, -run.scale * f64::from(y), run.sigfig);
             out.buf.push_str("\"/>");
             out.flush_if_full();
         }

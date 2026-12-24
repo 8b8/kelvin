@@ -124,10 +124,11 @@ fn pdf_asked(engine: &Engine, state: &HostState, op: &str, args: &str) -> Option
 fn simulation(engine: &Engine, permissions: &Permissions, clocks: [Arc<Clock>; 2], op: &str, args: &str) -> Option<Aside> {
     let given: Value = serde_json::from_str(args).ok()?;
     let args: SimRun = parse(op, given.clone()).ok()?;
-    if [Permission::SchematicRead, Permission::ProgramsOpen].into_iter().any(|needed| permissions.require(needed, op).is_err()) {
+    let strict = permissions.simulates_strictly();
+    if permissions.require(Permission::SchematicRead, op).is_err() || !strict && permissions.require(Permission::ProgramsOpen, op).is_err() {
         return None;
     }
-    let begun = apart::script(engine, args, given);
+    let begun = apart::script(engine, args, given, strict);
     let job = engine.run_job();
     Aside::start(move |told| {
         let stop = || told.load(Ordering::Relaxed) || job.cancelled() || clocks.iter().any(|clock| clock.must_interrupt());

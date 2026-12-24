@@ -390,7 +390,7 @@ impl<'a> Context<'a> {
             let rotated = crate::pcb::trigo::rotate_point_about(anchor_fp.pos, ORIGIN, rot);
             disp = target_fp.pos - rotated;
         }
-        let mut new_outline: LineChain = ref_outline.clone();
+        let mut new_outline: LineChain = ref_outline;
         new_outline.rotate(rot, ORIGIN);
         new_outline.translate(disp);
         new_outline.set_closed(true);

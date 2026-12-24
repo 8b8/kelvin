@@ -20,7 +20,11 @@ fn execute(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, St
     if args["preview"] != true {
         session.recovery.before_write()?;
     }
-    codemode::execute(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
+    let reply = codemode::execute(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)?;
+    let Some(project) = session.plugins.imported.take() else { return Ok(reply) };
+    let syntax = session.syntax;
+    session.open_claimed(Some(project.clone()), || kelvin_ax::ax::open(serde_json::json!({ "path": project }), syntax))?;
+    Ok(reply)
 }
 
 fn plugin(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {

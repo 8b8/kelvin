@@ -167,7 +167,7 @@ impl<'a> Ipc2581Writer<'a> {
         }
         let pad_node = self.append_node(node, "Pad");
         self.add_padstack_for_via(pad_node, via, &flash);
-        self.add_location_node(pad_node, via.pos.x as f64, via.pos.y as f64);
+        self.add_location_node(pad_node, f64::from(via.pos.x), f64::from(via.pos.y));
         let mut dummy = Pad::new(V2::ZERO, self.board.copper_layer_count);
         let hole = via.drill_value(&self.board.legacy, self.board.net_name(via.net));
         dummy.padstack.drill.size = V2::new(hole, hole);
@@ -201,7 +201,7 @@ impl<'a> Ipc2581Writer<'a> {
             let drill = pad.padstack.drill.size;
             let plated = pad.attribute == PadAttrib::Pth;
             self.add_attribute(hole, "name", &format!("{}{}_{}", if plated { "PTH" } else { "NPTH" }, drill.x, drill.y));
-            let diameter = self.float_val(self.scale * drill.x as f64);
+            let diameter = self.float_val(self.scale * f64::from(drill.x));
             self.add_attribute(hole, "diameter", &diameter);
             self.add_attribute(hole, "platingStatus", if plated { "PLATED" } else { "NONPLATED" });
             self.add_attribute(hole, "plusTol", "0.0");
@@ -216,7 +216,7 @@ impl<'a> Ipc2581Writer<'a> {
             let layer_ref = self.layer_name_map.entry(layer).or_default().clone();
             self.add_attribute(pad_def, "layerRef", &layer_ref);
             self.add_attribute(pad_def, "padUse", "REGULAR");
-            self.add_location_node(pad_def, offset.x as f64, offset.y as f64);
+            self.add_location_node(pad_def, f64::from(offset.x), f64::from(offset.y));
             if has_hole(pad) || !flash(layer) {
                 let shape = circle_shape(offset, offset + pad.padstack.drill.size / 2.0);
                 self.add_shape(pad_def, &shape, None, false);
@@ -244,7 +244,7 @@ impl<'a> Ipc2581Writer<'a> {
         let drill = via.drill_value(&self.board.legacy, self.board.net_name(via.net));
         let hole = self.append_node(def, "PadstackHoleDef");
         self.add_attribute(hole, "name", &format!("PH{drill}"));
-        let diameter = self.float_val(self.scale * drill as f64);
+        let diameter = self.float_val(self.scale * f64::from(drill));
         self.add_attribute(hole, "diameter", &diameter);
         self.add_attribute(hole, "platingStatus", "VIA");
         self.add_attribute(hole, "plusTol", "0.0");
@@ -252,7 +252,7 @@ impl<'a> Ipc2581Writer<'a> {
         self.add_attribute(hole, "x", "0.0");
         self.add_attribute(hole, "y", "0.0");
         let add_pad_shape = |writer: &mut Self, layer: PcbLayerId, layer_ref: &str, drill_shape: bool| {
-            let radius = if drill_shape { ki_round(drill as f64 / 2.0) } else { ki_round(via.width(layer) as f64 / 2.0) };
+            let radius = if drill_shape { ki_round(f64::from(drill) / 2.0) } else { ki_round(f64::from(via.width(layer)) / 2.0) };
             let shape = circle_shape(V2::ZERO, V2::new(radius, 0));
             let pad_def = writer.append_node(def, "PadstackPadDef");
             writer.add_attribute(pad_def, "layerRef", layer_ref);

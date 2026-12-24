@@ -136,7 +136,7 @@ fn refill(board: &mut Board, setting: &Setting) -> Result<Vec<Kiid>, FabError> {
 
 pub(crate) fn violations(board: &Board, setting: &Setting) -> Vec<Violation> {
     let mut checked = board.clone();
-    crate::pcb::text_vars::set_project(&mut checked, setting.path);
+    crate::pcb::text_vars::set_project_from(&mut checked, setting.path, setting.project);
     checked.synchronize_properties();
     let mut examined = Examined::new(setting.path, checked, setting.project.cloned());
     let found = examined.run(Rules::Text(setting.rules, setting.rules_file), true);
@@ -276,7 +276,7 @@ impl Shaped {
             .chain(board.footprints.iter().flat_map(|footprint| &footprint.zones))
             .filter(|zone| !zone.is_rule_area && !zone.is_teardrop_area() && zone.net == request.net)
             .fold(Lset::EMPTY, |all, zone| all.or(zone.layers.and(Lset::all_cu_mask(board.copper_layer_count))));
-        if poured.seq().len() < 2 {
+        if poured.count() < 2 {
             return Err(FabError::Invalid(format!("net {:?} has copper zones on fewer than two layers: a stitching via would connect nothing", board.net_name(request.net))));
         }
         let (offset, area) = match request.along {

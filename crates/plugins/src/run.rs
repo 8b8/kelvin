@@ -48,6 +48,8 @@ pub struct Script {
     pub shell_docs: Option<fn() -> Vec<kelvin_engine::ax::Doc>>,
     pub refill: bool,
     pub app: Option<Value>,
+    pub nothing_open: bool,
+    pub folder: Option<std::path::PathBuf>,
 }
 
 impl Script {
@@ -69,6 +71,8 @@ impl Script {
             shell_docs: None,
             refill: true,
             app: None,
+            nothing_open: false,
+            folder: None,
         }
     }
 }
@@ -375,7 +379,24 @@ impl Session {
             }
             failure.settled(!self.state.outputs.files.is_empty() || !direct.is_empty(), self.state.doubtful)
         });
-        let draft = self.state.draft;
+        let mut draft = self.state.draft;
+        let writes = draft.file_writes();
+        let mut wrote = false;
+        let result = result.and_then(|value| {
+            if self.mode != Mode::Apply || taken_back || writes.is_empty() {
+                return Ok(value);
+            }
+            engine.write_draft_files(&mut draft).map_err(|cause| Failure::new("the files were not written", &self.label, cause, "the design is unchanged; correct the cause and run it again"))?;
+            wrote = true;
+            Ok(value)
+        });
+        if wrote {
+            for path in &writes {
+                self.state.outputs.record(path);
+            }
+        } else if result.is_ok() && !taken_back {
+            self.state.outputs.writes = writes.iter().map(|path| path.display().to_string()).collect();
+        }
         let mut diff = Diff::default();
         let mut parked = None;
         if result.is_ok() && !taken_back {
@@ -410,6 +431,12 @@ impl Session {
                 self.state.outputs.final_copper = Some(copper);
             }
         }
+        if result.is_ok() && !taken_back
+            && let Some(run) = self.state.outputs.autoroute.iter_mut().rev().find(|run| run["board_opens"].as_u64().is_some_and(|open| open > 0))
+            && let Ok(ratsnest) = engine.query("board.ratsnest", &json!({ "limit": 0 }))
+        {
+            run["board_opens"] = ratsnest["total"].clone();
+        }
         let undo_before = engine.undo_depth();
         let marked = result.is_ok() && diff.is_empty() && (draft.has_checkpoints() || draft.has_route_changes());
         match self.mode {
@@ -417,10 +444,10 @@ impl Session {
             Mode::Apply | Mode::Park if marked => {
                 engine.commit_draft(draft, &self.label, self.author);
             }
-            Mode::Apply if !diff.is_empty() => {
+            Mode::Apply if result.is_ok() && (!diff.is_empty() || wrote) => {
                 engine.commit_draft(draft, &self.label, self.author);
             }
-            Mode::Park if !diff.is_empty() => parked = Some(engine.park_draft(draft)),
+            Mode::Park if result.is_ok() && (!diff.is_empty() || draft.has_file_writes()) => parked = Some(engine.park_draft(draft)),
             Mode::Apply | Mode::Park | Mode::Preview => engine.abort_draft(draft),
         }
         engine.unstage_libraries();
@@ -578,7 +605,7 @@ fn returned(text: &str, file: &str) -> Result<Option<Value>, Failure> {
 }
 
 fn engine_free(op: &str) -> bool {
-    matches!(op, "selection" | "plugins" | "commands" | "help" | "mark" | "release")
+    matches!(op, "selection" | "plugins" | "commands" | "help" | "mark" | "release" | "import" | "fab_read")
 }
 
 #[derive(Deserialize)]

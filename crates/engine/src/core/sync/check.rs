@@ -311,6 +311,19 @@ mod tests {
         }
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }),
+            ("a_footprint_of_an_imported_board_without_a_link_to_its_symbol_is_updated_by_reference_and_not_added_twice", || {
+        let file = copy("pic_programmer", "unlinked");
+        let board = file.with_extension("kicad_pcb");
+        let unlinked: String = std::fs::read_to_string(&board).unwrap().lines().filter(|line| !line.trim_start().starts_with("(path \"")).map(|line| format!("{line}\n")).collect();
+        std::fs::write(&board, unlinked).unwrap();
+        let mut engine = Engine::open(&file).unwrap();
+        let placed = |engine: &Engine| engine.design().pcb().footprints.iter().filter(|footprint| footprint.reference() == "R1").map(|footprint| (footprint.pos, footprint.path.is_empty())).collect::<Vec<_>>();
+        let before = placed(&engine);
+        assert!(matches!(before[..], [(_, true)]), "{before:?}");
+        engine.apply_batch(&[Call { command: "board.update_from_schematic".into(), args: json!({ "references": ["R1"] }) }]).unwrap();
+        assert_eq!(placed(&engine), [(before[0].0, false)]);
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }),
         ];
         crate::test_ref::run_cases(cases);
     }

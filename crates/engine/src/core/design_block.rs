@@ -268,7 +268,7 @@ pub(super) fn apply_details(block: &mut DesignBlock, args: &Args) -> Result<(), 
 }
 
 fn field_rows(value: &Value) -> Result<Vec<(String, String)>, CommandError> {
-    let bad = || CommandError::argument("fields", "a list of [name, value] pairs of strings".to_string());
+    let bad = || CommandError::bad_argument("fields", "a list of [name, value] pairs of strings");
     let rows = value.as_array().ok_or_else(bad)?;
     rows.iter()
         .map(|row| match row.as_array().map(Vec::as_slice) {
@@ -381,7 +381,7 @@ fn selection_document(commit: &Commit, ids: &[Kiid]) -> Result<DocId, CommandErr
     let doc = commit.find(first)?;
     for &id in ids {
         if commit.find(id)? != doc {
-            return Err(CommandError::argument("ids", "the items must be in one document".to_string()));
+            return Err(CommandError::bad_argument("ids", "the items must be in one document"));
         }
     }
     Ok(doc)
@@ -409,7 +409,7 @@ fn update_from_selection(commit: &mut Commit, args: &Args) -> Result<(), Command
 fn group_link(commit: &Commit, group: Kiid) -> Result<(DocId, LibId), CommandError> {
     let (doc, slot) = commit.design().find_one(group)?;
     let link = match commit.design().get(doc, slot) {
-        super::design::Item::Sch(crate::sch::screen::SchItem::Group(group)) => group.design_block.clone(),
+        super::design::Item::Sch(crate::sch::screen::SchItem::Group(group)) => group.design_block,
         super::design::Item::Board(super::pcb_item::BoardItem::Group(group)) => {
             group.lib_id.as_deref().and_then(|text| LibId::parse(text).ok())
         }

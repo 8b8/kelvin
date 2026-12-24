@@ -198,7 +198,7 @@ fn apply(s: &mut State) {
         Ok(()) => close(s),
         Err(CommandError::Argument { name, reason }) => {
             if let Some(card) = s.tools.sizes.as_mut() {
-                card.error = Field::ALL.into_iter().find(|f| f.arg() == name).map(|field| (field, reason));
+                card.error = Field::ALL.into_iter().find(|f| f.arg() == name).map(|field| (field, reason.into_owned()));
             }
         }
         Err(error) => s.say_refusal("Track and via sizes", "route.set_sizes", &error),

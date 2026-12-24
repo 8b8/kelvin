@@ -227,7 +227,7 @@ fn digest(text: &str) -> u128 {
     let mut low = DefaultHasher::new();
     low.write_u8(2);
     low.write(text.as_bytes());
-    (high.finish() as u128) << 64 | low.finish() as u128
+    u128::from(high.finish()) << 64 | u128::from(low.finish())
 }
 
 fn footprint_head(footprint: &Footprint, flags: i32) -> String {
@@ -265,7 +265,7 @@ pub fn footprint_digest(board: &Board, footprint: &Footprint, flags: i32, pad_fl
         high.write_u128(value);
         low.write_u128(value);
     }
-    (high.finish() as u128) << 64 | low.finish() as u128
+    u128::from(high.finish()) << 64 | u128::from(low.finish())
 }
 
 pub fn footprint_item_keys(

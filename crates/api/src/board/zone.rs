@@ -128,7 +128,7 @@ pub fn pack_zone(ctx: &BoardCtx, zone: &Zone, footprint: Option<Kiid>) -> bt::Zo
         bt::ZoneType::ZtRuleArea
     } else if zone.teardrop_type != TeardropType::None {
         bt::ZoneType::ZtTeardrop
-    } else if zone.layers.seq().iter().any(|layer| layer.is_copper()) {
+    } else if zone.layers.seq().any(|layer| layer.is_copper()) {
         bt::ZoneType::ZtCopper
     } else {
         bt::ZoneType::ZtGraphical
@@ -187,7 +187,6 @@ pub fn pack_zone(ctx: &BoardCtx, zone: &Zone, footprint: Option<Kiid>) -> bt::Zo
     }
     let filled_polygons = fill_layers
         .seq()
-        .into_iter()
         .map(|layer| {
             let outlines = zone.fills.get(&layer).map_or(Vec::new(), |fill| fill.outlines.iter().map(|chain| vec![chain.clone()]).collect());
             bt::ZoneFilledPolygons { layer: layer_to_proto(layer), shapes: Some(pack_poly_set(&outlines)) }

@@ -188,8 +188,8 @@ fn net_node(graph: &ConnectionGraph, resolver: &Resolver, engine: &Engine, name:
             "sheet": node.sheet,
             "items": node.leaves.iter().map(|leaf| json!({
                 "text": leaf.text,
-                "id": leaf.id.to_string(),
-                "parent": leaf.parent.map(|parent| parent.to_string()),
+                "id": leaf.id,
+                "parent": leaf.parent,
                 "sheet": leaf.sheet,
                 "at": [leaf.at.x, leaf.at.y],
             })).collect::<Vec<_>>(),
@@ -286,11 +286,11 @@ pub(super) const CONNECTION_AT: QueryDef = QueryDef {
 fn connection_at(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
     let schematic = design.schematic();
-    let sheet = usize::try_from(args.int("sheet")).ok().filter(|&sheet| sheet < schematic.hierarchy.len()).ok_or_else(|| CommandError::argument("sheet", "no such sheet".to_string()))?;
+    let sheet = usize::try_from(args.int("sheet")).ok().filter(|&sheet| sheet < schematic.hierarchy.len()).ok_or_else(|| CommandError::bad_argument("sheet", "no such sheet"))?;
     let point = args.v2("at");
     let slop = args.opt_length("slop").unwrap_or(0);
     if slop < 0 {
-        return Err(CommandError::argument("slop", "the reach is not negative".to_string()));
+        return Err(CommandError::bad_argument("slop", "the reach is not negative"));
     }
     let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
     let graph = recalculate(design, &resolver);

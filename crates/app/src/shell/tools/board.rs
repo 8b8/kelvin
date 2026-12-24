@@ -534,8 +534,8 @@ fn footprint_in_visible_layers(board: &Board, footprint: &Footprint, at: V2, rea
     }
     let Some(bbox) = layer_bounding_box(board, footprint, layers) else { return false };
     bbox.contains(at)
-        && layers.seq().into_iter().any(|layer| hit_test_on_layer_rect(board, footprint, viewport, layer))
-        && (!direct_hit || layers.seq().into_iter().any(|layer| hit_test_on_layer(board, footprint, at, reach, layer)))
+        && layers.seq().any(|layer| hit_test_on_layer_rect(board, footprint, viewport, layer))
+        && (!direct_hit || layers.seq().any(|layer| hit_test_on_layer(board, footprint, at, reach, layer)))
 }
 
 fn owning_footprint(item: ItemId) -> Option<usize> {

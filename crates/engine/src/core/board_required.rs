@@ -81,6 +81,7 @@ const COMMANDS: &[&str] = &[
     "board.set_footprint_models",
     "board.set_footprint_properties",
     "board.set_pad_properties",
+    "board.set_paste",
     "board.step_sizes",
     "board.swap_layers",
     "board.table_add_column_after",

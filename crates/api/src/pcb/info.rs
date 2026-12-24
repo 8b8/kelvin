@@ -14,7 +14,7 @@ use kelvin_engine::pcb::board_connected_item::ItemRef as ConnectedRef;
 use kelvin_engine::pcb::item::{Drawing, PCB_ARC_T, PCB_PAD_T, PCB_SHAPE_T, PCB_TRACE_T, PCB_VIA_T, PCB_ZONE_T};
 use kelvin_engine::pcb::layer::{Lset, PcbLayerId, PCB_LAYER_ID_COUNT, RESCUE, UNDEFINED_LAYER};
 use kelvin_engine::pcb::net_settings::NetSettings;
-use kelvin_engine::pcb::text_vars::{board_resolve, set_project};
+use kelvin_engine::pcb::text_vars::{board_resolve, set_project_from};
 use kelvin_engine::sch::connectivity::graph::wx_cmp;
 use prost_types::Any;
 
@@ -321,7 +321,7 @@ impl PcbHandler {
         validate_document(engine, request.document.as_ref())?;
         let (path, board) = board(engine)?;
         let mut board = board.clone();
-        set_project(&mut board, path);
+        set_project_from(&mut board, path, engine.project.as_ref().map(|project| &project.file));
         let vars = board.project.as_ref().map(|project| project.vars.clone()).unwrap_or_default();
         let clock = Clock::now();
         let text = request

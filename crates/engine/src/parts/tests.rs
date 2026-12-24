@@ -103,7 +103,7 @@ fn parts_import_clean_once_and_re_save_unchanged() {
         assert!(report.verification.clean(), "{number}: {:?}", report.verification);
         assert_eq!(report.supply.as_ref().map(|supply| supply.price), Some(Some(0.002)), "{number}");
         let footprint = bench.footprint(&report.footprint_id);
-        assert!(footprint.zones.iter().all(|zone| zone.layers.seq().iter().all(|layer| layer.0 < USER_1.0)), "{number}: a lead outline of the source is left on a user layer");
+        assert!(footprint.zones.iter().all(|zone| zone.layers.seq().all(|layer| layer.0 < USER_1.0)), "{number}: a lead outline of the source is left on a user layer");
         assert_eq!(footprint.attributes & FP_SMD, FP_SMD, "{number}");
         let again = bench.import(number);
         assert!(again.already_present, "{number}");

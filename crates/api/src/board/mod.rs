@@ -96,7 +96,7 @@ impl Nets<'_> {
 }
 
 pub fn pack_layer_set(set: Lset) -> Vec<i32> {
-    set.seq().into_iter().map(layer_to_proto).collect()
+    set.seq().map(layer_to_proto).collect()
 }
 
 pub fn unpack_layer_set(layers: &[i32]) -> Lset {

@@ -29,9 +29,9 @@ use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::connectivity::ConnectivityData;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item_bbox::{drawing_bbox, track_bbox};
-use kelvin_engine::pcb::layer::{F_CU, PcbLayerId};
+use kelvin_engine::pcb::layer::{B_FAB, F_CU, F_FAB, F_SILKS, Lset, PcbLayerId};
 use kelvin_engine::pcb::track::BoardTrack;
-use kelvin_render::pcb::{BoardScene, Inputs, ItemId, Palette, ViewOptions, flash_reads_connectivity};
+use kelvin_render::pcb::{BoardScene, Inputs, ItemId, Palette, ViewOptions, Visibility, flash_reads_connectivity};
 use kelvin_render::sch::SheetScene;
 use kelvin_render::{Camera, Emphasis, Handle, Headless, LayerId, LayerStyle, Scene, Shape};
 
@@ -101,7 +101,7 @@ impl Overlay {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RenderArgs {
     #[serde(default)]
@@ -386,6 +386,15 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     };
     let mut shown = Vec::new();
     for name in &args.layers {
+        let whole = match name.to_ascii_lowercase().as_str() {
+            "f" | "front" | "top" => Some(Side::Front),
+            "b" | "back" | "bottom" => Some(Side::Back),
+            _ => None,
+        };
+        if let Some(side) = whole {
+            shown.extend(side.layers().into_iter().filter(|layer| !shown.contains(layer)).collect::<Vec<_>>());
+            continue;
+        }
         let layer = views::layer_named(board, name).ok_or_else(|| AxError::argument("layers", format!("no layer is named {name}"), "use KiCad layer names such as F.Cu or B.Cu"))?;
         if !shown.contains(&layer) {
             shown.push(layer);
@@ -638,7 +647,8 @@ fn scene_item(item: kelvin_engine::pcb::expr::item::ItemId) -> Option<ItemId> {
 }
 
 fn view_options() -> ViewOptions {
-    ViewOptions { palette: Palette::KiCad, ..ViewOptions::default() }
+    let visibility = Visibility { layers: Lset(!Lset::of(&[F_FAB, B_FAB]).0), ..Visibility::all() };
+    ViewOptions { palette: Palette::KiCad, visibility, active_layer: F_SILKS.0, ..ViewOptions::default() }
 }
 
 fn board_view(board: Arc<Board>, inputs: Inputs, revision: u64, held: Option<BoardView>) -> BoardView {

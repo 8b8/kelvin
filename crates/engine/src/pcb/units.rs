@@ -8,7 +8,7 @@ pub fn ki_round(value: f64) -> i32 {
         return 0;
     }
     let rounded = value.round();
-    rounded.clamp(i32::MIN as f64, i32::MAX as f64) as i32
+    rounded.clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
 pub fn mm_to_iu(mm: f64) -> i32 {

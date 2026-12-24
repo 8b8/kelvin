@@ -748,11 +748,11 @@ fn set_sizes(tool: &mut RouterTool, _: &Board, args: &Args) -> Result<Option<Str
             let resulting = (via_diameter.unwrap_or(current.custom_via_size.diameter), via_drill.unwrap_or(current.custom_via_size.drill));
             for (name, value) in [("width", width), ("via_diameter", via_diameter), ("via_drill", via_drill)] {
                 if value.is_some_and(|value| value < MIN_CUSTOM_SIZE) {
-                    return Err(CommandError::argument(name, "A size is at least 0.01 mm.".to_string()));
+                    return Err(CommandError::bad_argument(name, "A size is at least 0.01 mm."));
                 }
             }
             if resulting.0 <= resulting.1 {
-                return Err(CommandError::argument(if via_drill.is_some() { "via_drill" } else { "via_diameter" }, "Via hole size must be smaller than via diameter.".to_string()));
+                return Err(CommandError::bad_argument(if via_drill.is_some() { "via_drill" } else { "via_diameter" }, "Via hole size must be smaller than via diameter."));
             }
             tool.change_sizes(|choice| choice.use_custom_sizes(width, via_diameter, via_drill));
         }
@@ -792,7 +792,7 @@ fn set_sizes(tool: &mut RouterTool, _: &Board, args: &Args) -> Result<Option<Str
 
 fn pair_layer(board: &Board, argument: &str, layer: &str) -> Result<PcbLayerId, CommandError> {
     copper_layer(board, layer).map_err(|error| match error {
-        CommandError::Argument { reason, .. } => CommandError::argument(argument, reason),
+        CommandError::Argument { reason, .. } => CommandError::Argument { name: argument.to_string(), reason },
         other => other,
     })
 }
@@ -804,7 +804,7 @@ fn set_layer_pair(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<O
 }
 
 fn set_layer_pairs(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<String>, CommandError> {
-    let items = args.json("pairs").as_array().ok_or_else(|| CommandError::argument("pairs", "A list of layer pairs is needed.".to_string()))?;
+    let items = args.json("pairs").as_array().ok_or_else(|| CommandError::bad_argument("pairs", "A list of layer pairs is needed."))?;
     let mut infos = Vec::new();
     for item in items {
         let layer = |key: &str| {

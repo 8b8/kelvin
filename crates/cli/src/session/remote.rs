@@ -33,6 +33,7 @@ pub(crate) struct Remote {
     hello: Value,
     pub(crate) keys: kelvin_ax::do_keys::Keys,
     observed: Observations,
+    news: Vec<String>,
     pub(crate) source: String,
 }
 
@@ -79,8 +80,9 @@ impl Remote {
     pub(crate) fn join(stream: TcpStream, port: u16, hello: Value) -> std::io::Result<Remote> {
         let mut writer = stream.try_clone()?;
         let line = Arc::new(Mutex::new(Line { socket: stream.try_clone()?, cancelled: false, client_gone: false }));
-        writeln!(writer, "{hello}")?;
-        Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), source: String::new() })
+        stream.set_nodelay(true)?;
+        writer.write_all(format!("{hello}\n").as_bytes())?;
+        Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), news: Vec::new(), source: String::new() })
     }
 
     pub(crate) fn begin_observing(&mut self, args: &Value) {
@@ -107,7 +109,8 @@ impl Remote {
         let writer = stream.try_clone().map_err(|_| lost())?;
         let cancel = stream.try_clone().map_err(|_| lost())?;
         let mut socket = &writer;
-        writeln!(socket, "{hello}").map_err(|_| lost())?;
+        stream.set_nodelay(true).map_err(|_| lost())?;
+        socket.write_all(format!("{hello}\n").as_bytes()).map_err(|_| lost())?;
         self.reader = BufReader::new(stream);
         self.writer = writer;
         let mut line = locked(&self.line);
@@ -119,6 +122,14 @@ impl Remote {
         drop(line);
         self.hello = hello;
         Ok(())
+    }
+}
+
+impl Remote {
+    fn heard(&mut self, line: String) -> Result<ToolOutput, String> {
+        let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+        self.news.extend(reply["note"].as_str().map(str::to_owned));
+        reply_of(&reply)
     }
 }
 
@@ -138,7 +149,7 @@ impl mcp::Recover for Remote {
         Some(Arc::new(move || {
             let mut line = locked(&line);
             line.cancelled = true;
-            let _ = writeln!(line.socket, "{}", json!({ "cancel": true }));
+            let _ = line.socket.write_all(format!("{}\n", json!({ "cancel": true })).as_bytes());
         }))
     }
 
@@ -149,6 +160,10 @@ impl mcp::Recover for Remote {
             line.client_gone = true;
             let _ = line.socket.shutdown(Shutdown::Both);
         }))
+    }
+
+    fn take_late_note(&mut self) -> Option<String> {
+        (!self.news.is_empty()).then(|| std::mem::take(&mut self.news).join("\n"))
     }
 
     fn stops_jobs(&self) -> bool {
@@ -172,7 +187,7 @@ pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Resul
         return Err(format!("the call is {} bytes and the app takes at most {MAX_LINE_BYTES}; split it into smaller calls", request.len()));
     }
     match attempt(remote, &request) {
-        Attempt::Replied(line) => reply_of(line),
+        Attempt::Replied(line) => remote.heard(line),
         Attempt::Cancelled => Err(withheld()),
         Attempt::WriteFailed => {
             remote.reconnect()?;
@@ -231,7 +246,7 @@ fn observe(remote: &mut Remote, calls: Vec<Value>) -> Result<(), String> {
 
 fn resend(remote: &mut Remote, request: &str) -> Result<ToolOutput, String> {
     match attempt(remote, request) {
-        Attempt::Replied(line) => reply_of(line),
+        Attempt::Replied(line) => remote.heard(line),
         Attempt::Cancelled => Err(withheld()),
         Attempt::WriteFailed => Err(format!("Kelvin is not running on port {}; start it and call again", remote.port)),
         Attempt::ReadFailed => Err(lost_reply()),
@@ -262,7 +277,7 @@ fn attempt(remote: &mut Remote, request: &str) -> Attempt {
     if whole_line.withheld() {
         return Attempt::Cancelled;
     }
-    if writeln!(remote.writer, "{request}").is_err() {
+    if remote.writer.write_all(format!("{request}\n").as_bytes()).is_err() {
         return Attempt::WriteFailed;
     }
     drop(whole_line);
@@ -273,8 +288,7 @@ fn attempt(remote: &mut Remote, request: &str) -> Attempt {
     }
 }
 
-fn reply_of(line: String) -> Result<ToolOutput, String> {
-    let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+fn reply_of(reply: &Value) -> Result<ToolOutput, String> {
     output_of(reply.get("error"), &reply["ok"])
 }
 

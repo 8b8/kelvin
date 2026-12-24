@@ -510,12 +510,14 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     worlds.clean()?;
     let at_target = target_sizes(&mut worlds.tool, connection, layers, &route_layers);
     worlds.clean()?;
+    let rule = worlds.rules.map(|rules| rules.borrow_mut().sizes(connection.net, first, connection.from));
     let class_width = at_target.map_or(at_source.0, |sizes| at_source.0.min(sizes.0));
+    let class_width = rule.filter(|rule| rule.single).map_or(class_width, |rule| class_width.max(rule.width));
     let (diameter, drill) = at_target.filter(|sizes| sizes.1 < at_source.1).map_or((at_source.1, at_source.2), |sizes| (sizes.1, sizes.2));
     let intent = plan.net_intent(connection.net);
     let base_width = intent.map_or(class_width, |i| i.width(class_width)).max(board_min);
     let prefer = intent.filter(|i| stats.rung != 2 && i.preferred(first, base_width) > base_width);
-    let preferred = prefer.filter(|_| !worlds.rules.is_some_and(|rules| rules.borrow_mut().sizes(connection.net, first, connection.from).explicit_width));
+    let preferred = prefer.filter(|_| !rule.is_some_and(|rule| rule.explicit_width));
     let class_width = preferred.map_or(base_width, |i| i.preferred(first, base_width));
     let class_width = if stats.rung == 1 { base_width + (class_width - base_width) / 2 } else { class_width };
     stats.attempt_width = class_width;

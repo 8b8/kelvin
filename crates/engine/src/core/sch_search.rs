@@ -3,6 +3,7 @@
 use crate::core::ReadScope;
 use serde_json::{Value as Json, json};
 
+use crate::kiid::Kiid;
 use crate::libeval::units::{EdaDataType, EdaUnits, SCH_IU_SCALE};
 use crate::library::pattern::CombinedMatcher;
 use crate::properties::units::message_text_from_value;
@@ -93,7 +94,7 @@ impl Pane<'_> {
         self.resolver.field_shown_text(&unescape_string(text), place.sheet)
     }
 
-    fn row(&self, id: String, place: &Placed, cells: Vec<String>) -> Json {
+    fn row(&self, id: Kiid, place: &Placed, cells: Vec<String>) -> Json {
         json!({ "id": id, "sheet": place.entry.path.as_string(), "cells": cells })
     }
 
@@ -185,7 +186,7 @@ fn symbols(pane: &Pane, netlist: &Netlist) -> (Vec<&'static str>, Vec<Json>) {
                 symbol.lib_id.format(),
                 description.unwrap_or_default(),
             ];
-            pane.row(symbol.uuid.to_string(), &place, cells)
+            pane.row(symbol.uuid, &place, cells)
         })
         .collect();
     (vec!["Reference", "Value", "Footprint", "Page", "X", "Y", "Excl. Sim", "Excl. BOM", "Excl. Board", "Excl. Pos Files", "DNP", "Library Link", "Library Description"], rows)
@@ -198,7 +199,7 @@ fn powers(pane: &Pane) -> (Vec<&'static str>, Vec<Json>) {
         .map(|(place, _, symbol)| {
             let [x, y] = pane.at(symbol.position);
             let cells = vec![pane.resolver.symbol_ref(place.screen, symbol, place.sheet, true), pane.field_text(&place, symbol, FieldId::Value), place.entry.page_number.clone(), x, y];
-            pane.row(symbol.uuid.to_string(), &place, cells)
+            pane.row(symbol.uuid, &place, cells)
         })
         .collect();
     (vec!["Reference", "Value", "Page", "X", "Y"], rows)
@@ -215,7 +216,7 @@ fn texts(pane: &Pane) -> (Vec<&'static str>, Vec<Json>) {
             };
             if pane.matches(text) {
                 let [x, y] = pane.at(at);
-                rows.push(pane.row(item.uuid().to_string(), &place, vec![kind.to_string(), pane.shown(text, &place), place.entry.page_number.clone(), x, y]));
+                rows.push(pane.row(item.uuid(), &place, vec![kind.to_string(), pane.shown(text, &place), place.entry.page_number.clone(), x, y]));
             }
         }
     }
@@ -235,7 +236,7 @@ fn labels(pane: &Pane) -> (Vec<&'static str>, Vec<Json>) {
                     LabelKind::Directive => "Directive",
                 };
                 let [x, y] = pane.at(label.text.pos);
-                rows.push(pane.row(item.uuid().to_string(), &place, vec![kind.to_string(), pane.shown(&label.text.text, &place), place.entry.page_number.clone(), x, y]));
+                rows.push(pane.row(item.uuid(), &place, vec![kind.to_string(), pane.shown(&label.text.text, &place), place.entry.page_number.clone(), x, y]));
             }
         }
     }
@@ -250,7 +251,7 @@ fn groups(pane: &Pane) -> (Vec<&'static str>, Vec<Json>) {
             let SchItem::Group(group) = item else { continue };
             if pane.matches(&unescape_string(&group.name)) {
                 let [x, y] = pane.at(work.bbox(item).centre());
-                rows.push(pane.row(group.uuid.to_string(), &place, vec![unescape_string(&group.name), place.entry.page_number.clone(), x, y]));
+                rows.push(pane.row(group.uuid, &place, vec![unescape_string(&group.name), place.entry.page_number.clone(), x, y]));
             }
         }
     }

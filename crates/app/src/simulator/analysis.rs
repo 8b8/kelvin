@@ -258,7 +258,7 @@ impl State {
         match reply {
             Err(error) => {
                 let message = match error {
-                    kelvin_engine::core::CommandError::Argument { reason, .. } => reason,
+                    kelvin_engine::core::CommandError::Argument { reason, .. } => reason.into_owned(),
                     other => other.to_string(),
                 };
                 if let Some(form) = self.analysis_mut() {

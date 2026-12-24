@@ -360,7 +360,7 @@ fn footprint_stackup(board: &Board, arguments: &Arguments) -> Result<Value, ApiR
         StackupMode::ExpandInnerLayers => 0,
         StackupMode::CustomLayers => 1,
     };
-    Ok(json!({ "mode": mode, "layers": footprint.stackup_layers.seq().iter().map(|layer| layer.0).collect::<Vec<_>>() }))
+    Ok(json!({ "mode": mode, "layers": footprint.stackup_layers.seq().map(|layer| layer.0).collect::<Vec<_>>() }))
 }
 
 pub(super) fn answer(engine: &Engine, board: &Board, connectivity: &ConnectivityData, name: &str, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {

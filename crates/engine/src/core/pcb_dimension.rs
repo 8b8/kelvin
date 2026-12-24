@@ -193,7 +193,7 @@ fn new_dimension(board: &Board, project: Option<&Project>, layer: PcbLayerId, ki
 fn measured_points(args: &Args, origin: &str) -> Result<(V2, V2), CommandError> {
     let (start, end) = (point(args, origin)?, point(args, "end")?);
     if start == end {
-        return Err(CommandError::argument("end", "a dimension whose origin and end are the same point is not valid".to_string()));
+        return Err(CommandError::bad_argument("end", "a dimension whose origin and end are the same point is not valid"));
     }
     Ok((start, end))
 }

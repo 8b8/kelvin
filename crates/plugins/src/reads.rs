@@ -279,14 +279,14 @@ pub fn zones_at(engine: &Engine, points: &[[i64; 2]]) -> Result<Value, Failure> 
         return Err(Failure::example("no board", "kelvin.board.zonesAt", "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()"));
     };
     let coordinate = |value: i64| i32::try_from(value).map_err(|_| Failure::new("bad arguments", "kelvin.board.zonesAt", format!("{value} is out of range"), "lengths are in nanometres"));
-    let zones: Vec<_> = board.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| (zone, zone.layers.copper_only().seq())).collect();
+    let zones: Vec<_> = board.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| (zone, zone.layers.copper_only())).collect();
     points
         .iter()
         .map(|&[x, y]| {
             let at = V2::new(coordinate(x)?, coordinate(y)?);
             let mut covering = Vec::new();
             for (zone, layers) in &zones {
-                for &layer in layers {
+                for layer in layers.seq() {
                     if zone.hit_test_filled_area(layer, at, 0) {
                         covering.push(json!({ "net": board.net_name(zone.net.max(0)), "layer": layer.standard_name() }));
                     }
@@ -395,7 +395,7 @@ pub fn pads(engine: &Engine, refs: Option<&[String]>) -> Result<Vec<Value>, Fail
                     }
                 }
             }
-            let layers: Vec<String> = pad.padstack.layer_set.copper_only().seq().into_iter().map(|layer| layer.standard_name()).collect();
+            let layers: Vec<String> = pad.padstack.layer_set.copper_only().seq().map(|layer| layer.standard_name()).collect();
             out.push(json!({
                 "id": pad.uuid.to_string(),
                 "reference": footprint.reference(),
@@ -562,7 +562,11 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     let mut net_counts: HashMap<String, usize> = HashMap::new();
     for name in &board.nets {
         if !name.is_empty() {
-            *net_counts.entry(classes.effective_name(name).clone()).or_default() += 1;
+            let named = classes.effective_constituents(name);
+            let own = named.iter().filter(|class| class.as_str() != kelvin_engine::pcb::netclass::DEFAULT).count();
+            for class in named.into_iter().filter(|class| own == 0 || class != kelvin_engine::pcb::netclass::DEFAULT) {
+                *net_counts.entry(class).or_default() += 1;
+            }
         }
     }
     let mut class_rows: Vec<Value> = net_settings

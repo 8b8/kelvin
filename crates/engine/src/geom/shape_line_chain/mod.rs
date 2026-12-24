@@ -162,7 +162,7 @@ impl ShapeLineChain {
             let z_value = ClipperZValue::new(input.shapes[i as usize], shape_offset);
             let z_value_ptr = z_value_buffer.len();
             z_value_buffer.push(z_value);
-            c_path.push(Point64::new_z(vertex.x as i64, vertex.y as i64, z_value_ptr as i64));
+            c_path.push(Point64::new_z(i64::from(vertex.x), i64::from(vertex.y), z_value_ptr as i64));
         }
         arc_buffer.extend(input.arcs.iter().cloned());
         c_path
@@ -527,7 +527,7 @@ impl ShapeLineChain {
         let mut l: i64 = 0;
         for i in 0..self.segment_count() {
             if !self.is_arc_segment(i as usize) {
-                l += self.csegment(i).length() as i64;
+                l += i64::from(self.csegment(i).length());
             }
         }
         for arc in &self.arcs {

@@ -75,15 +75,15 @@ fn a_check_without_library_tables_says_that_the_library_checks_were_skipped() {
     for name in ["sym-lib-table", "fp-lib-table"] {
         std::fs::write(dir.join(name), format!("({} (version 7))", name.replace('-', "_"))).unwrap();
     }
-    assert_eq!(super::check::library_line_at(Some(&dir), None, false), "skipped (no library table)");
+    assert_eq!(super::check::library_line_at(Some(&dir), None), "skipped (no library table)");
     let with_table = scratch("one-lib-table");
     std::fs::write(with_table.join("sym-lib-table"), "(sym_lib_table\n\t(version 7)\n\t(lib (name \"Mine\") (type \"KiCad\") (uri \"libs\") (options \"\") (descr \"Mine d\"))\n)\n").unwrap();
-    assert_eq!(super::check::library_line_at(Some(&dir), Some(&with_table), true), "ran against 1 symbol and 0 footprint libraries");
+    assert_eq!(super::check::library_line_at(Some(&dir), Some(&with_table)), "ran against 1 symbol and 0 footprint libraries");
     let file = dir.join("b.kicad_pcb");
     std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
     let engine = Engine::open(&file).unwrap();
     let report = checked(&engine, CheckArgs::default());
-    let expected = super::check::library_line_at(crate::project::user_settings_dir().as_deref(), Some(&dir), false);
+    let expected = super::check::library_line_at(crate::project::user_settings_dir().as_deref(), Some(&dir));
     assert_eq!(report.library_checks, Some(expected));
 }
 
@@ -790,7 +790,7 @@ fn a_check_inside_a_draft_leaves_the_committed_report_in_place() {
 
     assert_eq!(engine.ax().last_check(Checked::Drc).map(|report| report.revision), Some(committed.revision));
     assert_eq!(drc_status(&engine), Some(status));
-    assert_eq!(engine.ax().violation(1, Checked::Drc).ok().map(|violation| violation.at), Some(committed.spots[0].at));
+    assert_eq!(engine.ax().violation(1, Checked::Drc).ok().map(|violation| violation.at), committed.spots.first().map(|spot| spot.at));
 }
 
 #[test]

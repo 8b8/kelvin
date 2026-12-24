@@ -656,11 +656,10 @@ fn rebase(project: Option<&VcsProject>, _: &Args) -> Result<Value, CommandError>
 
 fn pcb_merge(project: &VcsProject, args: &Args) -> Result<Value, CommandError> {
     let merge = repo(project)?.pcb_merge(args.text("path")).map_err(refused)?;
-    let list = |set: &std::collections::BTreeSet<crate::kiid::Kiid>| set.iter().map(|uuid| uuid.to_string()).collect::<Vec<_>>();
     Ok(json!({
-        "we_modified_they_deleted": list(&merge.we_modified_they_deleted),
-        "they_modified_we_deleted": list(&merge.they_modified_we_deleted),
-        "both_modified": list(&merge.both_modified),
+        "we_modified_they_deleted": merge.we_modified_they_deleted,
+        "they_modified_we_deleted": merge.they_modified_we_deleted,
+        "both_modified": merge.both_modified,
     }))
 }
 

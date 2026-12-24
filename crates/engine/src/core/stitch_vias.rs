@@ -93,8 +93,8 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let size = match (length(args, "diameter")?, length(args, "drill")?) {
         (Some(diameter), Some(drill)) => Some((diameter, drill)),
         (None, None) => None,
-        (Some(_), None) => return Err(CommandError::argument("drill", "give the drill with the diameter".to_string())),
-        (None, Some(_)) => return Err(CommandError::argument("diameter", "give the diameter with the drill".to_string())),
+        (Some(_), None) => return Err(CommandError::bad_argument("drill", "give the drill with the diameter")),
+        (None, Some(_)) => return Err(CommandError::bad_argument("diameter", "give the diameter with the drill")),
     };
     let spacing = length(args, "spacing")?.unwrap_or(stitch::DEFAULT_SPACING);
     let offset = length(args, "offset")?;
@@ -105,7 +105,7 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     let (net, along) = match args.text("along") {
         "edge" => {
-            let name = args.opt_text("net").ok_or_else(|| CommandError::argument("net", "name the net of the vias".to_string()))?;
+            let name = args.opt_text("net").ok_or_else(|| CommandError::bad_argument("net", "name the net of the vias"))?;
             (stitch::net_code(board, name).map_err(refused)?, Along::Edge)
         }
         followed => {
