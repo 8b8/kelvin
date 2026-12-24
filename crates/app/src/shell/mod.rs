@@ -79,7 +79,6 @@ pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
 pub(crate) mod native_menu;
-mod picked;
 mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
@@ -493,7 +492,6 @@ pub struct State {
     Handed pub waker: Option<Waker>,
     Handed pub(crate) leaving: leaving::Leaving,
     Window pub(crate) native_menu: native_menu::Refresh,
-    Tab pub(crate) picked: picked::Picked,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
     Window window_memory: frame::WindowMemory,
@@ -909,7 +907,6 @@ impl State {
             autosave: Default::default(),
             leaving: Default::default(),
             native_menu: Default::default(),
-            picked: Default::default(),
             find_bar: None,
             agent_bar: Box::default(),
             console: None,

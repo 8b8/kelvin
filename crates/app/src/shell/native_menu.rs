@@ -19,6 +19,7 @@ pub(crate) struct Refresh {
     signature: u64,
     at: f64,
     failed: Option<String>,
+    pub(crate) picked: super::palette::menu::picked::Picked,
 }
 
 fn noop(_: &mut State, _: &mut rune::Tx) {}

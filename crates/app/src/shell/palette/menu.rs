@@ -25,7 +25,7 @@ mod board_tools;
 mod footprint;
 mod view_menus;
 mod view_rows;
-mod sch_tools;
+mod sch_tools; pub(crate) mod picked;
 mod measure;
 use measure::{height, item_h, row_h, width};
 pub(in crate::shell) use bar::{bar_key, toggle_bar};

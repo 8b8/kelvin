@@ -6,7 +6,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::expr::item::{self, ItemId};
 
-use super::State;
+use crate::shell::State;
 
 #[derive(Default)]
 pub(crate) struct Picked(RefCell<Option<Held>>);
@@ -21,7 +21,7 @@ struct Held {
 pub(crate) fn board_items(s: &State) -> Rc<[ItemId]> {
     let Some((engine, (_, board))) = s.engine.as_ref().and_then(|engine| Some((engine, engine.design().board.as_ref()?))) else { return Rc::from([]) };
     let wanted = s.shown_selection();
-    let mut held = s.picked.0.borrow_mut();
+    let mut held = s.native_menu.picked.0.borrow_mut();
     if let Some(held) = held.as_ref()
         && held.board.as_ptr() == Arc::as_ptr(board)
         && held.revision == engine.revision()

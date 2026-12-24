@@ -9,8 +9,9 @@ use kelvin_engine::pcb::item::{PCB_ARC_T, PCB_DIM_ALIGNED_T, PCB_DIM_CENTER_T, P
 use kelvin_engine::pcb::shape::ShapeType;
 use kelvin_engine::properties::ItemRef;
 
+use super::picked;
 use super::{Condition, Entry, Kind, always, board_has_items, board_properties, more_than_one, not_empty, tool_active};
-use crate::shell::{State, View, picked};
+use crate::shell::{State, View};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Part {

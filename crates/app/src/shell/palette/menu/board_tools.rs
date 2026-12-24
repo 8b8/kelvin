@@ -5,8 +5,9 @@ use kelvin_engine::pcb::item::{PCB_ARC_T, PCB_BARCODE_T, PCB_FIELD_T, PCB_GENERA
 use kelvin_engine::pcb::shape::ShapeType;
 
 use super::edit::{K, Locate, PAD_TYPES, S, board_of, count, has_types, in_footprint_editor, never, only_types, parts};
+use super::picked;
 use super::{Condition, Entry, Kind, always, has_other_end, have_highlight, more_than_one, not_empty, not_routing, tool_active};
-use crate::shell::{State, picked};
+use crate::shell::State;
 use crate::shell::tools::{self, board};
 
 fn push(entries: &mut Vec<Entry>, kind: Kind, condition: Condition, order: i32) {
