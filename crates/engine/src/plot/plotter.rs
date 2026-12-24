@@ -142,6 +142,10 @@ impl PlotterBase {
         self.out.extend_from_slice(text.as_bytes());
     }
 
+    pub fn write_fmt(&mut self, text: std::fmt::Arguments) {
+        std::io::Write::write_fmt(&mut self.out, text).expect("a Vec takes every byte");
+    }
+
     pub fn user_to_device_coordinates(&self, coordinate: V2) -> V2D {
         let pos = coordinate - self.plot_offset;
         let mut x = f64::from(pos.x) * self.plot_scale;

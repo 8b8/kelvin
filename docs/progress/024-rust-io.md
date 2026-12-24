@@ -89,8 +89,70 @@ No test was added: the count is capped, and each fault needs a damaged file that
 ## Findings, not changed
 
 1. PADS shortcut pin tokens that hold both non-ASCII bytes and `{}`: the old code read each byte as one character, the new code keeps the text, as KiCad does. No corpus file and no fuzz case has one.
-2. The Gerber zip reader loads an entry whose checksum is wrong (`GERBER-RoyalBlue54L-NFC-Antenna.zip` with one damaged byte), without a message.
+2. Fixed in round 3: the Gerber zip reader loaded an entry with a wrong checksum without a message.
 
 ## Not touched
 
 The save, history and recovery files of `vcs/` and the updater need the `verify-save-recovery` and `verify-update-launch` runs, so they got no rewrite. Three small edits are there: `core/save.rs` passes an `Option<&mut _>` on without `as_deref_mut`, `update/unpack.rs` passes `bad` instead of a closure, and two tests changed a literal and a borrow.
+
+## Round 3 (2026-12-24): the weakest code by measurement
+
+Tools on the MacBook in `~/kelvin-build/024/rust-io`: `smells.py` counts patterns by area, `prof.sh` counts allocations and takes the best user time of three runs, `prof.c` with `top.py` samples stacks by CPU time or by allocation. Numbers below are of the optimized build on `jetson-agx-thor-baseboard` (the largest demo board). Loading the board and writing its position file makes 0.57 M allocations; the rest is the work of each job.
+
+| Rank | Place | Count before | What is weak |
+| --- | --- | --- | --- |
+| 1 | `pcb/plot/start.rs`, `initialize_plotter` | 25 % of the CPU time and 26 % of the 18.4 M allocations of the Gerber export | the bounding box of the whole board, with every text laid out, once for each output file |
+| 2 | `plot/gerber.rs`, `emit_dcode` | 22 % of the allocations, 11 % of the time | a new `String` for each point |
+| 3 | `plot/gerber.rs`, `plot_text` | 19 % of the allocations, 8 % of the time | to read |
+| 4 | `plot/gerber_metadata.rs`, `format_net_attribute` | 13 % of the allocations | five strings for each item, also when nothing changed; UTF-16 and back for each name |
+| 5 | `pcb/export/ipc2581`, `add_xy` and `float_val` | 34 % of 14.5 M allocations | a new `String` for each coordinate, grown twice |
+| 6 | `pcb/export/hash_eda.rs`, `write_shape_key` | 15 % of the IPC-2581 allocations, 5 % of the time | the key grows from empty; two point lists for each shape |
+| 7 | `pcb/export/odb`, `add_system_attribute`, `gen_legal_entity_name` | 33 % of 7.4 M allocations | the name of the same attribute made legal for each stroke of each letter |
+| 8 | `geom/shape_poly_set/split.rs`, `CrossingChain::new` | 30 % of 22.9 M DRC allocations, 8 % of the time | a list for each chain |
+| 9 | `pcb/expr/functions.rs` | 20 % of the DRC allocations | a copy of each string argument, an `Arc` for each true or false |
+| 10 | `plot/pdf.rs`, `circle`, `pen_to`, `emit_set_rgb_color` | 18 % of 3.5 M allocations | a new `String` for each operator |
+
+By pattern (tests left out, areas of other lanes left out): `xtask` has 594 `Result<_, String>` and 28 index loops, `engine/core` 70 and 121, `app/shell` 130 and 11, `engine/geom` 115 index loops and 2,253 integer casts (most in ported Clipper code). `app/shell/actions.rs`, `run_unflashed`, is the longest function with 733 lines, one `match` with an arm for each action.
+
+### What changed
+
+Ranks 1 to 10 of the table (`2cc4bee8a6`), and:
+
+- `fab_check.rs`, one function for eight checks, is split into `layers`, `package` and `drills` (`ce9f4b7cd6`).
+- The scene gate of `xtask`, a `run` of 459 lines, is `scenes/gate.rs` with one function for each check (`ce9f4b7cd6`).
+- `copy_rule_area_contents` copies routing, other items and placement in three steps; the parent of a group comes from a map (`81da4ae19e`).
+- The DRC finds the net tie group of a pad without a map of all pads of the footprint for each pair, and reads net class names without a copy (`f6b8bd84ff`).
+- `ShapeLineChain::clear_arcs` drops all arcs in one pass (`27ec95b5c2`). It scanned every point once for each arc.
+
+### Measurements
+
+Box `kelvin-1`, optimized builds (`opt-level` 3) of `6fd399a2c6` (before) and `f6b8bd84ff` (after). Allocations of one run on `jetson-agx-thor-baseboard`; user time in interleaved runs, 7 of each build (`ab.py`). The rows marked * were measured at `ce9f4b7cd6`.
+
+| Job | Allocations before | after | Best time before, s | after, s | Best | Median |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gerber * | 18,359,869 | 3,799,211 | 2.975 | 2.227 | -25.1 % | -22.6 % |
+| DRC | 22,912,640 | 13,317,765 | 7.623 | 7.162 | -6.0 % | -2.7 % |
+| IPC-2581 | 14,493,709 | 8,476,227 | 3.112 | 2.993 | -3.8 % | -3.1 % |
+| PDF * | 3,496,820 | 2,479,982 | 1.923 | 1.883 | -2.1 % | -3.6 % |
+| ODB++ * | 7,407,744 | 4,288,335 | 3.504 | 3.467 | -1.1 % | -1.3 % |
+| SVG * | 2,447,537 | 2,024,022 | 1.545 | 1.559 | +0.9 % | -0.5 % |
+
+Only the Gerber gain is far above the noise. The changes behind PDF, ODB++ and SVG stay because they read better and allocate less, not for speed.
+
+### Proof
+
+- Exports: `compare.py` with builds of `6fd399a2c6` and `27ec95b5c2`, 5,362 runs, 109 differ. In 104 of them only fresh UUIDs of old files differ, in 3 IPC-2581 files only the `NOREF_` names made from such UUIDs, in 2 (`ZoneFill-4.0.7`, `tools/newstroke/font`) only the known random order of the DRC findings (`classify.py`).
+- Checksum warning: the copper file of `GERBER-RoyalBlue54L-NFC-Antenna.zip` with one changed digit and the old checksum. `kelvin.fab.read` gives `warnings: ["The checksum of the zip entry RoyalBlue54L-NFC-Antenna-CuTop.gbr is wrong, so the layer may be damaged"]`, and `kelvin.import` has the same line in its notes and writes the board. The undamaged zip gives no warning. The Gerber viewer, EasyEDA zips and `kelvin.export.fab_check` were not run on a damaged zip.
+- The file of the first report (`c-6-89-any-GERBER-RoyalBlue54L-NFC-Antenna.zip`) is refused now, because its damaged copper reaches further than a board can.
+
+- Fuzz on the merged head (`f6b8bd84ff`), once, 12 minutes, 4 GB and 20 s for each run: 623,134 runs, no abort and no panic, 4 hangs. Three were one fault, an Altium stackup whose links form a loop (`45173784c9`). The fourth was an Allegro board with a circular chain of segments, which gave 50,000 arcs to the quadratic `clear_arcs`. It took 45 s before and takes 11 s now, one run of each beside a test run. Reading the other link loops showed one more, the holes of an Allegro shape (`6b31fafc1f`); no file shows it. `replay.py` at `27ec95b5c2`: all 34 saved files end. The long run was not repeated after the fixes.
+- Undamaged foreign files (`same.py`): the 463 files give the same result before and after.
+- Scene gate: the old and the new `xtask` with the same app on three simulator scenes, once with the contract and once with three wrong lines added. The same report and failures. The picture of `simulator-ac` changes from run to run with the old gate too, so its determinism probe can fail at random. The full gate over 1,388 scenes was not run.
+
+### Left alone, already good
+
+`plot/fmt.rs`, the pinch and overlap search of `split.rs`, `project/zip.rs`, `font/layout.rs`. Long but true to KiCad: `pcb/drc/eval.rs`, `inspection_clearance.rs`, `core/pcb_cleanup_tracks.rs`, `core/pcb_cleanup_graphics.rs`. One `match` with an arm for each action: `api/pcb/query_shape_poly.rs`, `run_unflashed`. The about 20 `&Vec` and `&String` parameters left are not in hot paths. The deflate of ODB++ costs time, but its bytes must stay. The DRC profile is flat: no function has more than 4 % of its own.
+
+### Checks at the end of round 3
+
+Tests of engine, plugins, api, render, ax, app and `xtask` at `27ec95b5c2`: 4,253 passed, 1 failed, 251 ignored. At `cb0a9ccff4` the same set passed whole, 4,254. The failure is `project::manager_tests::a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not`, line 166: the lock is still held after its file is closed. It passed 40 times alone and 12 times with the other project tests, and this branch does not change the lock code. A child process that another test starts at that moment can inherit the open file; that cause is likely, not proven. The seven source checks pass.

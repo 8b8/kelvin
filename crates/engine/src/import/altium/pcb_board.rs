@@ -192,6 +192,9 @@ impl AltiumPcb<'_> {
         while layerid < elem.stackup.len() && layerid != 0 {
             layerid = elem.stackup[layerid - 1].next_id;
             layercount += 1;
+            if layercount > elem.stackup.len() {
+                return Err(IoError::new("Board6 stream, the layers of the stackup form a loop"));
+            }
         }
         let kicad_layercount = if layercount.is_multiple_of(2) { layercount } else { layercount + 1 };
         self.set_copper_layer_count(kicad_layercount as i32);

@@ -154,6 +154,7 @@ pub fn enumerate_symbol_lib(library_path: &Path, log: &mut WxLog) -> Result<Vec<
         names.push(title);
     }
     let entries = zip_entries(library_path)?;
+    log_warnings(&entries, log);
     let mut parser = SchParser::default();
     let mut result = Vec::new();
     for name in names {
@@ -165,6 +166,12 @@ pub fn enumerate_symbol_lib(library_path: &Path, log: &mut WxLog) -> Result<Vec<
         log.message(&line);
     }
     Ok(result)
+}
+
+fn log_warnings(entries: &[ZipEntry], log: &mut WxLog) {
+    for warning in entries.iter().filter_map(|entry| entry.warning.as_ref()) {
+        log.message(warning);
+    }
 }
 
 struct ProjectData {
@@ -275,6 +282,7 @@ pub fn load_schematic_file(
     let root_name = selected.name.clone();
 
     let entries = zip_entries(path)?;
+    log_warnings(&entries, log);
     let mut parser = SchParser::default();
     let data = load_all_data_from_project(path, &project, &entries, &mut parser, log)?;
     let sheet_count = selected.sheets.len();

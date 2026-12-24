@@ -12,7 +12,7 @@ use crate::geom::{V2, V2D};
 use crate::sch::common::LineStyle;
 use crate::settings::color4d::Color4d;
 
-use super::fmt::{f6, general, write_fixed};
+use super::fmt::{general, write_fixed};
 use super::pdf_detached::Recording;
 use super::pdf_outline_font::PdfOutlineFontManager;
 use super::pdf_stroke_font::PdfStrokeFontManager;
@@ -135,6 +135,13 @@ pub fn write_double(out: &mut String, value: f64) {
         let kept = start + out[start..].trim_end_matches('0').trim_end_matches('.').len();
         out.truncate(kept);
     }
+}
+
+fn write_point(out: &mut String, x: f64, y: f64) {
+    write_double(out, x);
+    out.push(' ');
+    write_double(out, y);
+    out.push(' ');
 }
 
 fn encode_double_general(value: f64) -> String {
@@ -299,9 +306,12 @@ impl PsLike for PdfPlotter {
             g = (g * a) + (1.0 - a);
             b = (b * a) + (1.0 - a);
         }
-        let (r, g, b) = (encode_double(r), encode_double(g), encode_double(b));
-        let line = format!("{r} {g} {b} rg {r} {g} {b} RG\n");
-        self.base.write(&line);
+        let mut rgb = String::with_capacity(32);
+        for component in [r, g, b] {
+            write_double(&mut rgb, component);
+            rgb.push(' ');
+        }
+        write!(self.base, "{rgb}rg {rgb}RG\n");
     }
 }
 
@@ -436,37 +446,22 @@ impl Plotter for PdfPlotter {
         }
         let magic = radius * 0.551784;
         let (x, y) = (pos_dev.x, pos_dev.y);
-        let e = encode_double;
-        let line = format!(
-            "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {}\n",
-            e(x - radius),
-            e(y),
-            e(x - radius),
-            e(y + magic),
-            e(x - magic),
-            e(y + radius),
-            e(x),
-            e(y + radius),
-            e(x + magic),
-            e(y + radius),
-            e(x + radius),
-            e(y + magic),
-            e(x + radius),
-            e(y),
-            e(x + radius),
-            e(y - magic),
-            e(x + magic),
-            e(y - radius),
-            e(x),
-            e(y - radius),
-            e(x - magic),
-            e(y - radius),
-            e(x - radius),
-            e(y - magic),
-            e(x - radius),
-            e(y),
-            paint_op
-        );
+        let mut line = String::with_capacity(256);
+        write_point(&mut line, x - radius, y);
+        line.push_str("m ");
+        for curve in [
+            [(x - radius, y + magic), (x - magic, y + radius), (x, y + radius)],
+            [(x + magic, y + radius), (x + radius, y + magic), (x + radius, y)],
+            [(x + radius, y - magic), (x + magic, y - radius), (x, y - radius)],
+            [(x - magic, y - radius), (x - radius, y - magic), (x - radius, y)],
+        ] {
+            for (x, y) in curve {
+                write_point(&mut line, x, y);
+            }
+            line.push_str("c ");
+        }
+        line.push(paint_op);
+        line.push('\n');
         self.base.write(&line);
     }
 
@@ -480,16 +475,19 @@ impl Plotter for PdfPlotter {
         let path = self.arc_path(center, start_angle, angle, radius);
         let mut s = String::new();
         if path.len() >= 2 {
-            s.push_str(&format!("{} {} m ", encode_double(path[0].x), encode_double(path[0].y)));
+            write_point(&mut s, path[0].x, path[0].y);
+            s.push_str("m ");
             for point in &path[1..] {
-                s.push_str(&format!("{} {} l ", encode_double(point.x), encode_double(point.y)));
+                write_point(&mut s, point.x, point.y);
+                s.push_str("l ");
             }
         }
         if fill == FillT::NoFill {
             s.push_str("S\n");
         } else {
             let pos_dev = self.dev(to_v2i(center));
-            s.push_str(&format!("{} {} l b\n", encode_double(pos_dev.x), encode_double(pos_dev.y)));
+            write_point(&mut s, pos_dev.x, pos_dev.y);
+            s.push_str("l b\n");
         }
         self.base.write(&s);
     }
@@ -557,7 +555,11 @@ impl Plotter for PdfPlotter {
         }
         if self.base.pen_state != plume || pos != self.base.pen_lastpos {
             let pos_dev = self.dev(pos);
-            let line = format!("{} {} {}\n", f6(pos_dev.x), f6(pos_dev.y), if plume == b'D' { 'l' } else { 'm' });
+            let mut line = String::with_capacity(32);
+            write_fixed(&mut line, pos_dev.x, 6);
+            line.push(' ');
+            write_fixed(&mut line, pos_dev.y, 6);
+            line.push_str(if plume == b'D' { " l\n" } else { " m\n" });
             self.base.write(&line);
         }
         self.base.pen_state = plume;

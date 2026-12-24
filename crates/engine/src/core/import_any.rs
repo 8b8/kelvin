@@ -224,6 +224,7 @@ fn gerbers_into_project(input: &Path, project: &Path) -> Result<Value, CommandEr
     let file = project.with_extension("kicad_pcb");
     super::project_import::write_text(&file, &crate::pcb::write_board(&board))?;
     let mut log = vec![format!("Read {} copper layers, {} pads, {} holes and {} nets. A board only: Gerbers carry no schematic", circuit.copper.len(), circuit.pads.len(), circuit.holes.len(), circuit.nets.len())];
+    log.extend(circuit.warnings.iter().map(|warning| format!("Warning: {warning}")));
     if !circuit.unknown.is_empty() {
         log.push(format!("Not understood, so left out: {}", circuit.unknown.join(", ")));
     }

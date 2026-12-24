@@ -24,7 +24,7 @@ use super::describe::item_position;
 use super::engine::Constraint;
 use super::eval::is_net_tie_exclusion;
 use super::geometry::flash_layer;
-use super::item_props::{self, is_connected, is_on_copper_layer, is_teardrop_area, map_pad_numbers_to_net_tie_groups, pad_of, zone_of};
+use super::item_props::{self, is_connected, is_on_copper_layer, is_teardrop_area, map_pad_numbers_to_net_tie_groups, net_tie_group, pad_of, zone_of};
 use super::phase::{self, phase};
 use super::provider::DrcRun;
 use super::rtree::effective_parent_shape;
@@ -417,10 +417,9 @@ impl Clearance<'_, '_> {
             other.parent_footprint() == pad_item.parent_footprint() && !pad.number.is_empty() && pad.number == other_pad.number
         });
         if other.parent_footprint() == pad_item.parent_footprint() {
-            let groups = map_pad_numbers_to_net_tie_groups(fp);
-            let pad_group = groups.get(&pad.number).copied().unwrap_or(0);
+            let pad_group = net_tie_group(fp, pad);
             if let Some(other_pad) = other_pad {
-                if pad_group >= 0 && pad_group == groups.get(&other_pad.number).copied().unwrap_or(0) {
+                if pad_group >= 0 && pad_group == net_tie_group(fp, other_pad) {
                     test_clearance = false;
                     test_shorting = false;
                 }

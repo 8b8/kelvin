@@ -380,8 +380,7 @@ impl Ipc2581Writer<'_> {
                 let hole = self.append_node(set, "Hole");
                 self.add_attribute(hole, "name", &format!("H{hole_count}"));
                 hole_count += 1;
-                let diameter = self.float_val(self.scale * f64::from(diameter));
-                self.add_attribute(hole, "diameter", &diameter);
+                self.add_float_attribute(hole, "diameter", self.scale * f64::from(diameter));
                 self.add_attribute(hole, "platingStatus", plating);
                 self.add_attribute(hole, "plusTol", "0.0");
                 self.add_attribute(hole, "minusTol", "0.0");

@@ -2,13 +2,14 @@
 // order, with their names and inflated contents.
 
 use crate::io_error::IoError;
+use crate::project::zip::checksum_warning;
 use miniz_oxide::inflate::decompress_to_vec;
-
 
 pub struct ZipEntry {
     pub name: String,
     pub is_dir: bool,
     pub data: Vec<u8>,
+    pub warning: Option<String>,
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Option<usize> {
@@ -35,6 +36,7 @@ pub fn read_entries(bytes: &[u8]) -> Result<Vec<ZipEntry>, IoError> {
             return Err(corrupt());
         }
         let method = u16_at(bytes, at + 10).ok_or_else(corrupt)?;
+        let checksum = u32_at(bytes, at + 16).ok_or_else(corrupt)?;
         let compressed_size = u32_at(bytes, at + 20).ok_or_else(corrupt)?;
         let size = u32_at(bytes, at + 24).ok_or_else(corrupt)?;
         let name_len = u16_at(bytes, at + 28).ok_or_else(corrupt)?;
@@ -57,7 +59,8 @@ pub fn read_entries(bytes: &[u8]) -> Result<Vec<ZipEntry>, IoError> {
         if data.len() != size {
             return Err(corrupt());
         }
-        entries.push(ZipEntry { is_dir: name.ends_with('/'), name, data });
+        let warning = checksum_warning(&name, checksum as u32, &data, "file");
+        entries.push(ZipEntry { is_dir: name.ends_with('/'), name, data, warning });
     }
     Ok(entries)
 }

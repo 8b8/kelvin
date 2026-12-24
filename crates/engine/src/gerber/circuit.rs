@@ -125,6 +125,7 @@ pub struct Circuit {
     pub graphics: Vec<FabFile>,
     pub drill_files: Vec<String>,
     pub unknown: Vec<String>,
+    pub warnings: Vec<String>,
     pub outline: Option<(V2, V2)>,
     pub extent: Option<(V2, V2)>,
     pub holes: Vec<DrillHole>,
@@ -147,7 +148,7 @@ impl Circuit {
     }
 }
 
-fn entries(path: &Path) -> Result<Vec<(String, Vec<u8>)>, GerberError> {
+fn entries(path: &Path) -> Result<(Vec<(String, Vec<u8>)>, Vec<String>), GerberError> {
     if path.is_dir() {
         let mut files = Vec::new();
         for entry in std::fs::read_dir(path)? {
@@ -158,15 +159,19 @@ fn entries(path: &Path) -> Result<Vec<(String, Vec<u8>)>, GerberError> {
             }
         }
         files.sort_by(|a, b| a.0.cmp(&b.0));
-        return Ok(files);
+        return Ok((files, Vec::new()));
     }
+    let mut warnings = Vec::new();
     let mut files: Vec<(String, Vec<u8>)> = zip_entries(&std::fs::read(path)?)?
         .into_iter()
-        .map(|entry| (entry.name.rsplit(['/', '\\']).next().unwrap_or_default().to_owned(), entry.data))
+        .map(|entry| {
+            warnings.extend(entry.warning);
+            (entry.name.rsplit(['/', '\\']).next().unwrap_or_default().to_owned(), entry.data)
+        })
         .filter(|(name, _)| !name.is_empty() && !name.starts_with('.'))
         .collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(files)
+    Ok((files, warnings))
 }
 
 fn has(bytes: &[u8], text: &[u8]) -> bool {
@@ -184,7 +189,7 @@ fn is_gerber_text(bytes: &[u8]) -> bool {
 
 pub fn is_fabrication_set(path: &Path) -> bool {
     let zip = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
-    (path.is_dir() || zip && path.is_file()) && entries(path).is_ok_and(|files| files.iter().any(|(_, bytes)| has(bytes, b"%FS")))
+    (path.is_dir() || zip && path.is_file()) && entries(path).is_ok_and(|(files, _)| files.iter().any(|(_, bytes)| has(bytes, b"%FS")))
 }
 
 fn guessed_layer(name: &str) -> Option<PcbLayerId> {
@@ -375,12 +380,14 @@ struct Read {
     graphics: Vec<FabFile>,
     drills: Vec<DrillSource>,
     unknown: Vec<String>,
+    warnings: Vec<String>,
 }
 
 fn sort_files(path: &Path) -> Result<Read, GerberError> {
     let mut gerbers: Vec<(String, GerberImage)> = Vec::new();
-    let mut read = Read { copper: Vec::new(), graphics: Vec::new(), drills: Vec::new(), unknown: Vec::new() };
-    for (name, bytes) in entries(path)? {
+    let (files, warnings) = entries(path)?;
+    let mut read = Read { copper: Vec::new(), graphics: Vec::new(), drills: Vec::new(), unknown: Vec::new(), warnings };
+    for (name, bytes) in files {
         if name.to_ascii_lowercase().ends_with(".gbrjob") {
             continue;
         }
@@ -539,7 +546,7 @@ fn is_via(hole: &DrillHole, lands: &[&Land], opened: bool, any_mask: bool) -> bo
 }
 
 pub fn read_circuit(path: &Path) -> Result<Circuit, GerberError> {
-    let Read { copper, graphics, drills, mut unknown } = sort_files(path)?;
+    let Read { copper, graphics, drills, mut unknown, warnings } = sort_files(path)?;
     if copper.is_empty() && drills.is_empty() && graphics.is_empty() {
         return Err(GerberError::Archive(format!("{} holds no Gerber or drill file that Kelvin reads", path.display())));
     }
@@ -703,6 +710,7 @@ pub fn read_circuit(path: &Path) -> Result<Circuit, GerberError> {
         copper,
         graphics,
         unknown,
+        warnings,
         outline,
         extent,
         holes,

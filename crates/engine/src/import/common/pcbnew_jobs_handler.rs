@@ -221,7 +221,7 @@ pub const LIBRARY_PLUGINS: &[LibraryPlugin] = &[
     LibraryPlugin {
         name: "EasyEDA / JLCEDA Std",
         can_read_library: easyeda::pcb::can_read_board,
-        footprint_enumerate: |path, _| easyeda::pcb::footprint_enumerate(path),
+        footprint_enumerate: |path, log| easyeda::pcb::footprint_enumerate(path, log),
         footprint_load: |path, name, _| easyeda::pcb::footprint_load(path, name),
     },
     LibraryPlugin {

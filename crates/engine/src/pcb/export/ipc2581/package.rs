@@ -306,8 +306,7 @@ impl Ipc2581Writer<'_> {
                         pad_angle = (-pad_angle).normalized();
                     }
                     if pad_angle != ANGLE_0 {
-                        let value = self.float_val(pad_angle.degrees());
-                        self.add_attribute(xform, "rotation", &value);
+                        self.add_float_attribute(xform, "rotation", pad_angle.degrees());
                     }
                 }
                 self.add_pad_location_node(pin, pad, Some(&fp));

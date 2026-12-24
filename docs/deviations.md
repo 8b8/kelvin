@@ -1768,6 +1768,30 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: none for a file that KiCad loads within these limits. For any other file there is an error in place of an output.
 - Decided: the orchestrator, 2026-12-24.
 
+### A zip entry with a wrong checksum is loaded with a warning
+
+- Lane: 024-rust-io
+- Reason class: loses or corrupts work
+- KiCad source: `gerbview/files.cpp` (`unarchiveFiles`) and `pcbnew/pcb_io/easyedapro`, `eeschema/sch_io/easyedapro` (`EASYEDAPRO::IterateZipFiles`), `pcbnew/pcb_io/easyeda/pcb_io_easyeda_plugin.cpp` (`FindBoardInStream`)
+- KiCad does: checks no checksum of its own and loads the entry. Whether a message appears depends on `wxZipInputStream`.
+- Kelvin does: loads the entry in the same way and adds one line that names it: "The checksum of the zip entry <name> is wrong, so the layer may be damaged" ("the file" for an EasyEDA project). The line is in the messages of the Gerber viewer, in the log of an import, in `warnings` of `kelvin.fab.read`, and in the reason that `kelvin.export.fab_check` gives for a refused zip.
+- Why: a damaged copper layer that loads without a word can send a wrong board to the fab.
+- Test: none; `docs/progress/024-rust-io.md` has the run on a damaged zip.
+- Outputs: the board, the layers and their order are the same. Only the message is added.
+- Decided: the orchestrator, 2026-12-24.
+
+### Links that form a loop in a damaged Altium or Allegro board end
+
+- Lane: 024-rust-io
+- Reason class: crashes
+- KiCad source: `pcbnew/pcb_io/altium/altium_pcb.cpp` (`ParseBoard6Data`, the loops over `nextId`), `pcbnew/pcb_io/allegro/allegro_builder.cpp` (`shapeToPolySet`, the loop over the holes)
+- KiCad does: follows the link from each layer or hole to the next until it finds 0. When the links of a damaged file form a loop, it never ends.
+- Kelvin does: returns the error "Board6 stream, the layers of the stackup form a loop" when it has followed more links than there are layers. The holes of an Allegro shape end at the first hole that comes a second time.
+- Why: the import hangs, and with it the app and the unsaved work in every open document.
+- Test: none; `docs/progress/024-rust-io.md` has the run on the damaged Altium files. The Allegro loop was found by reading and has no file.
+- Outputs: none for a file that KiCad loads. An Altium file with a loop gives an error in place of a hang, an Allegro file loads.
+- Decided: under the orchestrator's rule of 2026-12-24 that a damaged file must never end Kelvin; this entry waits for the orchestrator's word.
+
 ### An Altium library symbol without a display mode is a load error when it has graphics
 
 - Lane: 024-rust-io

@@ -61,25 +61,24 @@ fn initialize_plotter(plotter: &mut BoardPlotter, ctx: &PlotBoard, opts: &PlotPa
     } else {
         (page_info, page_size_iu, 1.0, opts.scale != 1.0 || opts.auto_scale)
     };
-    let bbox = compute_bounding_box(ctx.board, ctx.visibility, false, false);
-    let board_center = bbox.centre();
-    let board_size = bbox.size();
-    let compound_scale = if opts.auto_scale && board_size.x > 0 && board_size.y > 0 {
-        let xscale = (f64::from(paper_size_iu.x) * 0.8) / board_size.x as f64;
-        let yscale = (f64::from(paper_size_iu.y) * 0.8) / board_size.y as f64;
-        xscale.min(yscale) * paperscale
-    } else {
-        opts.scale * paperscale
-    };
-    let offset = if autocenter {
-        V2::new(
+    let (compound_scale, offset) = if autocenter {
+        let bbox = compute_bounding_box(ctx.board, ctx.visibility, false, false);
+        let board_center = bbox.centre();
+        let board_size = bbox.size();
+        let compound_scale = if opts.auto_scale && board_size.x > 0 && board_size.y > 0 {
+            let xscale = (f64::from(paper_size_iu.x) * 0.8) / board_size.x as f64;
+            let yscale = (f64::from(paper_size_iu.y) * 0.8) / board_size.y as f64;
+            xscale.min(yscale) * paperscale
+        } else {
+            opts.scale * paperscale
+        };
+        let offset = V2::new(
             ki_round(f64::from(board_center.x) - (f64::from(paper_size_iu.x) / 2.0) / compound_scale),
             ki_round(f64::from(board_center.y) - (f64::from(paper_size_iu.y) / 2.0) / compound_scale),
-        )
-    } else if opts.use_aux_origin {
-        ctx.board.design.aux_origin
+        );
+        (compound_scale, offset)
     } else {
-        V2::default()
+        (opts.scale * paperscale, if opts.use_aux_origin { ctx.board.design.aux_origin } else { V2::default() })
     };
     let p = plotter.p();
     p.set_page_settings(PageSettings {
