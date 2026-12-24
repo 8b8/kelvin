@@ -12,21 +12,50 @@
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const prefixOf = (ref) => (/^[A-Za-z]+/.exec(ref) ?? [""])[0].toUpperCase();
   const itemName = (id) => id.slice(id.indexOf(":") + 1);
-  const isNet = (net) => Boolean(net) && !net.startsWith("unconnected-(");
+  const unconnected = (net) => net.startsWith("unconnected-(");
 
-  const symbolNumbers = new Map();
+  const sharedNets = (rows) => {
+    const pins = new Map();
+    for (const row of rows) {
+      for (const pad of row.pads) {
+        if (pad.net) pins.set(pad.net, (pins.get(pad.net) ?? new Set()).add(`${row.ref} ${pad.number}`));
+      }
+    }
+    return new Set([...pins].filter(([, held]) => held.size > 1).map(([net]) => net));
+  };
+
+  const symbolPins = new Map();
   const numbersOf = (symbol) => {
-    if (!symbolNumbers.has(symbol)) {
-      let numbers = null;
+    if (!symbolPins.has(symbol)) {
+      let types = null;
       try {
         const pins = k.query("library.item", { kind: "symbol", lib_id: symbol }).item.pin_list;
-        numbers = new Set(pins.filter((pin) => pin.body_style <= 1).flatMap((pin) => logicalNumbers(pin.number)));
+        types = new Map(pins.filter((pin) => pin.body_style <= 1).flatMap((pin) => logicalNumbers(pin.number).map((number) => [number, pin.type])));
       } catch {
-        numbers = null;
+        types = null;
       }
-      symbolNumbers.set(symbol, numbers);
+      symbolPins.set(symbol, types);
     }
-    return symbolNumbers.get(symbol);
+    return symbolPins.get(symbol);
+  };
+
+  const misfits = (parts) => {
+    const found = new Map();
+    const drivers = new Map();
+    for (const part of parts) {
+      const types = numbersOf(part.symbol);
+      if (!types) continue;
+      for (const pad of part.pads.filter((one) => one.net)) {
+        const type = types.get(pad.number);
+        if (type === "no_connect") found.set(part, `the board wires pad ${pad.number}, which ${part.symbol} marks as not connected`);
+        else if (type === "output" || type === "power_out") drivers.set(pad.net, (drivers.get(pad.net) ?? new Map()).set(`${part.ref} ${pad.number}`, part));
+      }
+    }
+    for (const [net, held] of drivers) {
+      if (held.size < 2) continue;
+      for (const part of held.values()) found.set(part, `the board ties outputs together on ${net}, which ${part.symbol} would make an ERC error`);
+    }
+    return found;
   };
   const sameNumbers = (symbol, numbers) => {
     const held = numbersOf(symbol);
@@ -125,7 +154,9 @@
     const taken = new Set();
     const parts = [];
     const rows = k.query("board.footprint_pins");
-    const fromASchematic = rows.some((row) => row.pads.some((pad) => pad.net.startsWith("unconnected-(")));
+    const fromASchematic = rows.some((row) => row.pads.some((pad) => unconnected(pad.net)));
+    const shared = sharedNets(rows);
+    const isNet = (net) => Boolean(net) && (!unconnected(net) || shared.has(net));
     for (const row of rows) {
       const copper = row.pads.filter((pad) => pad.copper && pad.number !== "");
       const netted = new Set(copper.filter((pad) => pad.net).map((pad) => pad.number));
@@ -133,8 +164,8 @@
       const wired = pads.some((pad) => isNet(pad.net));
       if (!wired && (row.board_only || !pads.length || /^(FID|LOGO)/i.test(row.ref) || NOT_A_PART.test(row.footprint))) continue;
       if (!pads.length) continue;
-      if (!row.ref || /[\s*?.]/.test(row.ref)) {
-        skipped.push({ ref: row.ref, why: "the reference cannot name a symbol; rename the footprint and build again" });
+      if (/[\s*?.]/.test(row.ref) || !/\d$/.test(row.ref)) {
+        skipped.push({ ref: row.ref, why: "the reference has no number or cannot name a symbol; rename the footprint and build again" });
         continue;
       }
       if (taken.has(row.ref)) {
@@ -143,7 +174,7 @@
         continue;
       }
       taken.add(row.ref);
-      parts.push({ ...row, pads, numbers: [...new Set(pads.map((pad) => pad.number))].sort(natural) });
+      parts.push({ ...row, pads: pads.map((pad) => (isNet(pad.net) ? pad : { ...pad, net: "" })), numbers: [...new Set(pads.map((pad) => pad.number))].sort(natural) });
     }
     return parts;
   };
@@ -181,7 +212,7 @@
     const nets = new Map();
     for (const part of parts) {
       for (const number of part.numbers) {
-        const held = [...new Set(part.pads.filter((pad) => pad.number === number).map((pad) => pad.net).filter(isNet))];
+        const held = [...new Set(part.pads.filter((pad) => pad.number === number).map((pad) => pad.net).filter(Boolean))];
         if (held.length > 1) skipped.push({ ref: part.ref, why: `pads ${number} are on ${held.join(" and ")}; the pin is on ${held[0]}` });
         if (!held.length) continue;
         if (!nets.has(held[0])) nets.set(held[0], []);
@@ -197,7 +228,7 @@
       return label;
     };
     for (const [name, pins] of nets) {
-      if (name.startsWith("Net-(") && !link) {
+      if (unconnected(name) || (name.startsWith("Net-(") && !link)) {
         const [first] = [...pins].sort((a, b) => natural(a.ref, b.ref) || natural(a.token, b.token));
         info.set(name, { label: unused(`${first.ref}_${first.token}`), global });
         renamed += 1;
@@ -234,23 +265,30 @@
       const library = `${stem.replace(/[^A-Za-z0-9_.+-]+/g, "_")}-board`;
       const boxes = new Map();
       const guessed = [];
+      const why = new Map();
       for (const part of parts) {
         const chosen = choose(part, symbolAsked(part.ref));
-        if (chosen) {
-          part.symbol = chosen.symbol;
-          if (chosen.why) guessed.push({ ref: part.ref, symbol: chosen.symbol, why: chosen.why });
-          continue;
+        part.symbol = chosen?.symbol;
+        if (chosen?.why) why.set(part, chosen.why);
+      }
+      for (const [part, reason] of misfits(parts.filter((one) => one.symbol && symbolAsked(one.ref) === undefined))) {
+        part.symbol = undefined;
+        why.set(part, `${reason}; drawn as a box`);
+      }
+      for (const part of parts) {
+        if (!part.symbol) {
+          const pins = pinsOfPads(part);
+          const shape = JSON.stringify([part.value, part.footprint, pins]);
+          if (!boxes.has(shape)) {
+            const base = (part.value || itemName(part.footprint) || part.ref).replace(/[^A-Za-z0-9_.+-]+/g, "_").slice(0, 60) || "PART";
+            let name = base;
+            for (let count = 2; [...boxes.values()].some((box) => box.name === name); count += 1) name = `${base}_${count}`;
+            boxes.set(shape, { name, text: boxText(name, prefixOf(part.ref) || "U", pins) });
+          }
+          part.symbol = `${library}:${boxes.get(shape).name}`;
+          if (!why.has(part)) why.set(part, `no symbol is named ${JSON.stringify(part.value)} with pads ${part.numbers.slice(0, 6).join(",")}${part.numbers.length > 6 ? ",..." : ""}; drawn as a box`);
         }
-        const pins = pinsOfPads(part);
-        const shape = JSON.stringify([part.value, part.footprint, pins]);
-        if (!boxes.has(shape)) {
-          const base = (part.value || itemName(part.footprint) || part.ref).replace(/[^A-Za-z0-9_.+-]+/g, "_").slice(0, 60) || "PART";
-          let name = base;
-          for (let count = 2; [...boxes.values()].some((box) => box.name === name); count += 1) name = `${base}_${count}`;
-          boxes.set(shape, { name, text: boxText(name, prefixOf(part.ref) || "U", pins) });
-        }
-        part.symbol = `${library}:${boxes.get(shape).name}`;
-        guessed.push({ ref: part.ref, symbol: part.symbol, why: `no symbol is named ${JSON.stringify(part.value)} with pads ${part.numbers.slice(0, 6).join(",")}${part.numbers.length > 6 ? ",..." : ""}; drawn as a box` });
+        if (why.has(part)) guessed.push({ ref: part.ref, symbol: part.symbol, why: why.get(part) });
       }
       if (boxes.size) {
         k.apply("symbol_library.create", { path: `${library}.kicad_sym` });
@@ -267,7 +305,9 @@
 
       const symbols = [...k.find({ kind: "symbol", fields: ["id", "ref"], limit: 1000000 })];
       const byRef = new Map(parts.map((part) => [part.ref, part]));
-      const edits = parts.flatMap((part) => Object.entries(part.fields).map(([field, value]) => ({ reference: part.ref, field, value })));
+      const edits = parts.flatMap((part) => Object.entries(part.fields)
+        .filter(([field]) => !/^(reference|value|footprint)$/i.test(field))
+        .map(([field, value]) => ({ reference: part.ref, field, value })));
       if (edits.length) k.apply("symbol.set_fields", { edits });
       for (const [attribute, wanted] of [["dnp", (part) => part.dnp], ["exclude_from_bom", (part) => !part.in_bom]]) {
         const ids = symbols.filter((row) => byRef.has(row.ref) && wanted(byRef.get(row.ref))).map((row) => row.id);

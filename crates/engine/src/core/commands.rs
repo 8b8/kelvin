@@ -48,7 +48,7 @@ pub static COMMANDS: &[CommandDef] = &[
                       no schematic; the next save writes it. Refuses when a schematic is open or a file of that name exists.",
         args: &[],
         kicad_actions: &[],
-        run: super::sch_new::create,
+        run: super::pcb_from_board::create_schematic,
     },
     CommandDef {
         name: "board.link_symbols",

@@ -47,7 +47,7 @@ fn faults(commit: &Commit) -> Result<BTreeMap<(usize, &'static str), usize>, Com
         }
         Ok(found)
     })
-    .map_err(|error| CommandError::Refused(error.to_string()))
+    .map_err(CommandError::from)
 }
 
 fn stacked(commit: &Commit, doc: DocId) -> usize {
@@ -141,7 +141,8 @@ pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw:
         return Ok(guard.reports.remove(0));
     }
     let groups = nets::clusters(commit, doc, refs.as_ref());
-    if groups.len() > 1 {
+    let others_stay = refs.is_none() || nets::clusters(commit, doc, None).iter().flatten().count() > groups.iter().flatten().count();
+    if groups.len() > 1 && others_stay {
         guard.halve(commit, &groups)?;
     }
     let why = guard.why.unwrap_or_default();
