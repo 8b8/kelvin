@@ -267,7 +267,9 @@
 
       const symbols = [...k.find({ kind: "symbol", fields: ["id", "ref"], limit: 1000000 })];
       const byRef = new Map(parts.map((part) => [part.ref, part]));
-      const edits = parts.flatMap((part) => Object.entries(part.fields).map(([field, value]) => ({ reference: part.ref, field, value })));
+      const edits = parts.flatMap((part) => Object.entries(part.fields)
+        .filter(([field]) => !/^(reference|value|footprint)$/i.test(field))
+        .map(([field, value]) => ({ reference: part.ref, field, value })));
       if (edits.length) k.apply("symbol.set_fields", { edits });
       for (const [attribute, wanted] of [["dnp", (part) => part.dnp], ["exclude_from_bom", (part) => !part.in_bom]]) {
         const ids = symbols.filter((row) => byRef.has(row.ref) && wanted(byRef.get(row.ref))).map((row) => row.id);
