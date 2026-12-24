@@ -242,3 +242,9 @@ Third and final development pass at 864 × 540, 32 samples, before opening the r
 | Colour | Complex | 1.6 | 96.1 | 34.0 | 21.5 |
 
 Workspace all-targets passed. Four render tests, one AX test and five viewer tests passed, one ignored. The first file-size run found six extra lines in the keymap. Grouped opposite 3D camera actions in pairs and saw zero problems on rerun without changing the limit. Schedule, keys, sides and prompt verified against locked.sha256. Freeze here.
+
+Frozen renderer 4dee37a324. Final workspace all-targets, query validation and all six source checks passed. dead-pub still warns that two items with one name hide each other. The shared build cache measured 45 GB and no target exists on this laptop. Paused kelvin-3. Inspected sparse-verify.png. The centre is now on the row of populated parts. It leaves more empty board at the top than an art-directed close-up would.
+
+Tier A recorded 3 wins, no ties and 3 losses against a target of 4. Judges preferred Kelvin for a launch on Fire 24 E, RP2040 Base and USB-C FUSB302. Only DonConIOmini won the separate realism question. The white-background shots show why the row of even pins, sterile chip faces and dark reflection still give the renderer away. Inspected blind/round7/A/{1..6}.png directly or with full-size crops in shots/round7/A*-view.png. See A/verdicts.md and A/key.md for the pairings and original judgements. All halves checked losslessly after pairing.
+
+The CLI model entry counts in order are 142/156, 87/88, 41/41, 32/33, 58/61 and 61/63. Pinpath’s 12 Keystone test points refer to a missing THTPad STEP and are through-hole footprints. The preflight excluded all test points. It scores 142/144 by that rule but 142/156 (91.0%) if those are fitted parts. Treat this as a qualification caveat on both tiers. No substitution after seeing the images. The five other designs clear the 95% floor under both counts.
