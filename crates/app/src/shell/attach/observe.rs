@@ -16,20 +16,26 @@ pub(super) fn steps<'a>(tool: &'a str, args: &'a Value) -> Vec<(&'a str, &'a Val
     }
 }
 
-fn run(steps: Vec<Started>, views: &mut Views, stopped: impl Fn() -> bool) -> Vec<Value> {
-    steps
-        .into_iter()
-        .map_while(|step| {
-            (!stopped()).then(|| match step {
-                Started::Done(reply) => reply,
-                Started::Away(job) => job(views),
+fn run(steps: Vec<Started>, stopped: impl Fn() -> bool) -> Vec<Value> {
+    std::thread::scope(|scope| {
+        let running: Vec<_> = steps
+            .into_iter()
+            .map_while(|step| {
+                (!stopped()).then(|| match step {
+                    Started::Done(reply) => Ok(reply),
+                    Started::Away(job) => Err(scope.spawn(move || job(&mut Views::default()))),
+                })
             })
-        })
-        .map(|reply| match reply {
-            Ok(reply) => json!({ "ok": reply_value(reply) }),
-            Err(error) => json!({ "error": error }),
-        })
-        .collect()
+            .collect();
+        running
+            .into_iter()
+            .map(|step| step.unwrap_or_else(|running| running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
+            .map(|reply| match reply {
+                Ok(reply) => json!({ "ok": reply_value(reply) }),
+                Err(error) => json!({ "error": error }),
+            })
+            .collect()
+    })
 }
 
 impl State {
@@ -48,8 +54,8 @@ impl State {
                 break;
             }
         }
-        self.agent_away(session, reply, move |views, stopped| {
-            Ok(json!({ "replies": run(prepared, views, stopped) }))
+        self.agent_away(session, reply, move |_, stopped| {
+            Ok(json!({ "replies": run(prepared, stopped) }))
         });
     }
 
@@ -163,7 +169,7 @@ mod tests {
             }))
         };
         let asked = Cell::new(0);
-        let replies = run(vec![job(), job(), job()], &mut Views::default(), || asked.replace(asked.get() + 1) >= 1);
+        let replies = run(vec![job(), job(), job()], || asked.replace(asked.get() + 1) >= 1);
         assert_eq!((replies.len(), ran.load(Ordering::SeqCst)), (1, 1));
     }
 }

@@ -15,7 +15,6 @@ use crate::libeval::drc_rule::DrcConstraintType;
 use crate::pcb::board::Board;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::connectivity::algo::ReadOnly;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::cache::max_clearance_value;
 use crate::pcb::drc::engine::DrcEngine;
@@ -201,7 +200,7 @@ fn own_reach(item: BoardRef) -> i32 {
 fn clearance_reach<'a>(design: &Design, board: &Board, project: Option<&ProjectFile>, pickers: impl Iterator<Item = &'a Picker>) -> i32 {
     let settings = BoardDesignSettings::load(project, board);
     let nets = NetSettings::load(project, &board.legacy);
-    let connectivity = ConnectivityData::build(&mut ReadOnly { board, wrote: false });
+    let connectivity = ConnectivityData::default();
     let expr = ExprBoard::new(board, &settings, &nets, &connectivity);
     let rules = design.rules_source();
     let engine = DrcEngine::with_rules_text(&expr, rules.text, &rules.name).0;
