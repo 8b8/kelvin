@@ -36,6 +36,7 @@ const REPAIRS: usize = 6;
 const FARTHER: i32 = 50_000;
 const WIDEST_HALF: i32 = 1_000_000;
 const CELLS_ACROSS: i32 = 3;
+const MOST_BYTES: usize = 3_000_000_000;
 
 pub(in crate::core) struct Joined {
     pub(in crate::core) nets: [i32; 2],
@@ -108,9 +109,11 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
     }
     let area = Bounds::whole(board);
     let finest = styles.iter().map(|(style, _)| style.pitch(0) / CELLS_ACROSS).min().unwrap_or(COARSEST).clamp(FINEST, COARSEST);
-    let grid = Grid::over(area, finest);
+    let fits = |step: i32| Grid::over(area, step).cells() * (layers.len() * 3 + 6) * styles.len() <= MOST_BYTES;
+    let grid = [finest, COARSEST].into_iter().find(|&step| fits(step)).map(|step| Grid::over(area, step));
     let mut worlds = Vec::new();
     for (style, net) in styles {
+        let Some(grid) = grid else { break };
         let gap = |near: Near| clearance_near(spec, layers, net, near);
         let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
         worlds.push(World::new(grid, style, walls, couples));
@@ -143,6 +146,9 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
     let mut board = board.clone();
     board.tracks.extend(exits.copper.values().flatten().cloned());
     let Planned { links, style_of, mut worlds } = read(&board, &mut spec, &design, &layers, &couples, &exits);
+    if worlds.is_empty() {
+        return Ok(links.iter().map(|link| Joined { nets: link.nets, between: [link.ends[0].at[0], link.ends[1].at[0]], laid: Err("the board is too large for the search of pairs") }).collect());
+    }
     let shapes: Vec<Style> = worlds.iter().map(|world| world.style.clone()).collect();
     let mut weaver = Weaver::new(&mut worlds, &links, style_of.clone(), &pace);
     weaver.weave();
