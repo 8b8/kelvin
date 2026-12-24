@@ -20,6 +20,13 @@
 
   const prop = (row, property, value, id = row.id) => ({ command: "item.set", args: { id, property, value } });
   const set = (property, check) => (row, value, out, name) => out.push(prop(row, property, check(value, name)));
+  const DISPLAY = { Silkscreen: "SilkS", Adhesive: "Adhes", Courtyard: "CrtYd", "User.Drawings": "Dwgs.User", "User.Comments": "Cmts.User", "User.Eco1": "Eco1.User", "User.Eco2": "Eco2.User" };
+  const layerName = (v) => own(DISPLAY, v) ? DISPLAY[v] : string(v, "layer").replace(/\.(Silkscreen|Adhesive|Courtyard)$/, (all, word) => `.${DISPLAY[word]}`);
+  const onLayer = (row, value, out) => out.push(prop(row, "Layer", layerName(value)));
+  const PADS = ["change", "leave"];
+  const wire = (args) => (row, value, out, name) => (out.wire ??= {}, Object.assign(out.wire, args(value, name)));
+  const sendWire = (row, out) => out.wire && out.push({ command: "board_item.set_track_via_properties", args: { selection: [row.id], ...out.wire } });
+  const connected = wire((value) => ({ connected_pads: PADS.includes(value) ? value : fail("connected_pads is change (the pads on this copper take the net too) or leave") }));
   const length = (property, check = number) => (row, value, out, name) => out.push(prop(row, property, nm(check(value, name))));
   const gone = (row) => [{ command: "item.delete", args: { ids: [row.id] } }];
   const both = (row, value, out, name) => ["Width", "Height"].forEach((property) => out.push(prop(row, property, nm(positive(value, name)))));
@@ -40,6 +47,18 @@
     const found = k.query("item", { id: row.id });
     const size = `(size ${positive(change.w ?? row.w, "w")} ${positive(change.h ?? row.h, "h")})`;
     out.push({ command: "item.replace", args: { id: row.id, text: found.text.replace(/\(size [^)]*\)/, size) } });
+  };
+  const SHAPES = ["input", "output", "bidirectional", "tri_state", "passive"];
+  const pinned = (row, value, out, name, change) => {
+    if (out.pinned) return;
+    out.pinned = true;
+    const owner = k.items({ document: "schematic", kind: "sheet" }).map((one) => k.query("item", { id: one.id, document: one.document })).find((one) => one.text.includes(`(uuid "${row.id}")`)) ?? fail("the sheet of this pin is not found");
+    const end = owner.text.indexOf(`(uuid "${row.id}")`), start = owner.text.lastIndexOf("(pin ", end);
+    let block = owner.text.slice(start, end);
+    if (change.shape !== undefined && !SHAPES.includes(change.shape)) fail(`shape is ${SHAPES.join(", ")}`);
+    block = block.replace(/^\(pin "((?:[^"\\]|\\.)*)" (\S+)/, (all, text, shape) => `(pin ${JSON.stringify(string(change.text ?? row.text, "text"))} ${change.shape ?? shape}`)
+      .replace(/\(at (\S+) (\S+)/, (all) => `(at ${number(change.x ?? row.x, "x")} ${number(change.y ?? row.y, "y")}`);
+    out.push({ command: "item.replace", args: { id: owner.id, text: owner.text.slice(0, start) + block + owner.text.slice(end) } });
   };
   const replaced = (row, out, edit) => {
     const found = k.query("item", { document: "board", id: row.id });
@@ -85,19 +104,21 @@
     out.field ??= {};
     Object.assign(out.field, args(value, row, name, change));
   };
-  const place = (value, row, name, change) => ({ at: [nm(number(change.x ?? row.x, "x")), nm(number(change.y ?? row.y, "y"))] });
+  const place = (value, row, name, change) => ({ at: [nm(number(change.x ?? row.x, "x")), nm(number(change.y ?? row.y, "y"))], autoplace_fields: false });
   const MANDATORY = ["Reference", "Value", "Footprint", "Datasheet", "Description", "Sheetname", "Sheetfile"];
 
   const SCOPES = { local: "label", global: "global_label", hier: "hierarchical_label", hierarchical: "hierarchical_label", directive: "netclass_flag" };
 
   const TABLE = {
     track: {
-      set: { net: set("Net", string), layer: set("Layer", string), width: length("Width", positive), locked: set("Locked", flag), x1: length("Start X"), y1: length("Start Y"), x2: length("End X"), y2: length("End Y") },
+      set: { net: wire((value) => ({ net: string(value, "net") })), connected_pads: connected, layer: onLayer, width: length("Width", positive), locked: set("Locked", flag), x1: length("Start X"), y1: length("Start Y"), x2: length("End X"), y2: length("End Y") },
+      finish: sendWire,
       computed: { length: "set x1, y1, x2, y2", xm: "move an arc's middle with kelvin.apply(\"board_item.move_point\", ...)", ym: "move an arc's middle with kelvin.apply(\"board_item.move_point\", ...)" },
       remove: gone,
     },
     via: {
-      set: { net: set("Net", string), locked: set("Locked", flag), x: length("Position X"), y: length("Position Y"), size: length("Diameter", positive), drill: length("Hole", positive), layers: stack },
+      set: { net: wire((value) => ({ net: string(value, "net") })), connected_pads: connected, locked: set("Locked", flag), x: length("Position X"), y: length("Position Y"), size: length("Diameter", positive), drill: length("Hole", positive), layers: stack },
+      finish: sendWire,
       computed: {},
       remove: gone,
     },
@@ -107,7 +128,7 @@
       remove: gone,
     },
     shape: {
-      set: { layer: set("Layer", string), width: length("Line Width", number), locked: set("Locked", flag), x1: corner, y1: corner, x2: corner, y2: corner, cx: circle, cy: circle, d: circle, points: outline },
+      set: { layer: onLayer, width: length("Line Width", number), locked: set("Locked", flag), x1: corner, y1: corner, x2: corner, y2: corner, cx: circle, cy: circle, d: circle, points: outline },
       computed: { shape: "add a shape of the other form and remove this one", closed: "set points", ends: "set x1, y1, x2, y2 or points", loose: "move an end onto its neighbour with x1, y1, x2, y2", gap: "move an end onto its neighbour", filled: "set it in the file with kelvin.apply(\"item.replace\", ...)", name: "it names the layer and form" },
       remove: gone,
     },
@@ -115,7 +136,7 @@
       set: {
         text: set("Text", string), x: (row, value, out, name, change) => row.on === "schematic" ? moved(row, value, out, name, change) : out.push(prop(row, "Position X", nm(number(value, name)))),
         y: (row, value, out, name, change) => row.on === "schematic" ? moved(row, value, out, name, change) : out.push(prop(row, "Position Y", nm(number(value, name)))),
-        layer: set("Layer", string), size: (row, value, out, name) => row.on === "schematic" ? out.push(prop(row, "Text Size", nm(positive(value, name)))) : both(row, value, out, name),
+        layer: onLayer, size: (row, value, out, name) => row.on === "schematic" ? out.push(prop(row, "Text Size", nm(positive(value, name)))) : both(row, value, out, name),
         angle: (row, value, out) => row.on === "schematic" ? turned(row, value, out) : out.push(prop(row, "Orientation", degrees(value))),
         locked: set("Locked", flag), bold: set("Bold", flag), italic: set("Italic", flag), thickness: (row, value, out, name) => out.push(prop(row, "Thickness", nm(number(value, name)))),
       },
@@ -124,7 +145,7 @@
     },
     boardfield: {
       set: {
-        text: boardField(set("Text", string)), shown: boardField(set("Visible", flag)), x: boardField(length("Position X")), y: boardField(length("Position Y")), layer: boardField(set("Layer", string)),
+        text: boardField(set("Text", string)), shown: boardField(set("Visible", flag)), x: boardField(length("Position X")), y: boardField(length("Position Y")), layer: boardField(onLayer),
         size: boardField(both), angle: boardField((row, value, out) => out.push(prop(row, "Orientation", degrees(value)))), bold: boardField(set("Bold", flag)), italic: boardField(set("Italic", flag)),
         thickness: boardField(length("Thickness")),
       },
@@ -139,7 +160,7 @@
     schfield: {
       set: {
         text: sheetField((value) => ({ text: string(value, "text") })), shown: sheetField((value) => ({ visible: flag(value, "shown") })), size: sheetField((value) => ({ size: nm(positive(value, "size")) })),
-        x: sheetField(place), y: sheetField(place), angle: sheetField((value) => ({ orientation: degrees(value) % 180 === 90 ? "vertical" : "horizontal" })),
+        x: sheetField(place), y: sheetField(place), angle: sheetField((value) => ({ orientation: degrees(value) === 90 ? "vertical" : degrees(value) === 0 ? "horizontal" : fail("a schematic field's angle is 0 or 90") })),
         bold: sheetField((value) => ({ bold: flag(value, "bold") })), italic: sheetField((value) => ({ italic: flag(value, "italic") })),
       },
       computed: { field: "add the new name and remove this one", on: "it says where the field is", ref: "rename the part with kelvin.rename", sheet: "it follows the symbol", layer: "a schematic field has no layer" },
@@ -158,14 +179,14 @@
     },
     sheet: {
       set: {
-        sheet: set("Sheet Name", string), x: moved, y: moved, w: resized, h: resized,
+        sheet: (row, value, out) => out.push(prop(row, "Sheet Name", string(value, "sheet").replace(/^.*\/(?=.)|\/$/g, ""))), x: moved, y: moved, w: resized, h: resized,
         page: (row, value, out) => out.push({ command: "sheet.set_page_number", args: { id: row.id, page: String(value) } }),
       },
       computed: { file: "add a sheet with the other file and remove this one", parts: "it counts the parts on the sheet", labels: "it counts the labels on the sheet" },
       remove: gone,
     },
     sheet_pin: {
-      set: { text: set("Text", string), x: moved, y: moved, shape: set("Shape", string) },
+      set: { text: pinned, x: pinned, y: pinned, shape: pinned },
       computed: { sheet: "a sheet pin stays on its sheet" },
       remove: gone,
     },
@@ -174,7 +195,7 @@
       computed: { net: "name it with a label: kelvin.add({kind: \"label\", text, x, y})", length: "set x1, y1, x2, y2", sheet: "a wire stays on its sheet" },
       remove: gone,
     },
-    junction: { set: { x: moved, y: moved }, computed: { sheet: "a junction stays on its sheet" }, remove: gone },
+    junction: { set: {}, computed: { x: "a junction sits where wires meet: move the wires (x1, y1, x2, y2)", y: "a junction sits where wires meet: move the wires (x1, y1, x2, y2)", sheet: "a junction stays on its sheet" }, remove: gone },
     group: {
       set: { name: set("Name", string), locked: set("Locked", flag) },
       computed: { members: "add or remove with kelvin.apply(\"board_item.add_to_group\", {ids})", on: "it says where the group is", sheet: "it says where the group is" },
@@ -184,6 +205,10 @@
       set: { value: set("Value", string), x: length("Position X"), y: length("Position Y"), angle: (row, value, out) => out.push(prop(row, "Orientation", String(degrees(value)))), dnp: set("Do not Populate", flag) },
       computed: { lib: "swap the symbol with kelvin.patch(row, {symbol})", sheet: "a power symbol stays on its sheet", footprint: "a power symbol has no footprint", unit: "a power symbol has one unit", ref: "the reference of a power symbol is its own" },
       remove: gone,
+    },
+    symbol: {
+      set: { x: length("Position X"), y: length("Position Y"), angle: (row, value, out) => out.push(prop(row, "Orientation", String(degrees(value)))) },
+      computed: {},
     },
     net: {
       set: {
@@ -225,6 +250,7 @@
   };
 
   const calls = (row, change) => {
+    if (row.kind === "sheet" && row.x == null) fail("the root sheet is the design itself: it has no name or box");
     const kind = tableOf(row), table = TABLE[kind];
     if (!table) fail(`a ${row.kind} cannot be changed here`);
     if (change === null) return table.remove(row);

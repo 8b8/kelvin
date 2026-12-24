@@ -89,14 +89,14 @@ impl Kind {
             Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint", "angle", "rot"]),
             Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill"]),
             Kind::Net => (&["net", "pads", "unrouted"], &["class", "tracks", "vias", "length"]),
-            Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length"]),
-            Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
+            Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length", "locked"]),
+            Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers", "locked"]),
             Kind::Hole => (
                 &["id", "type", "pad", "net", "x", "y", "drill", "shape"],
                 &["source", "ref", "plated", "side", "length", "slot", "from", "to", "layers", "copper_at", "part_id", "footprint", "filled", "capped", "backdrill", "post_machining"],
             ),
             Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2", "points", "locked"]),
-            Kind::Shape => (&["ref", "id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "cx", "cy", "d", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends"]),
+            Kind::Shape => (&["ref", "id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "cx", "cy", "d", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends", "locked"]),
             Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref", "number"]),
             Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id", "size", "angle"]),
             Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id", "x", "y", "w", "h"]),
@@ -384,7 +384,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
         .fields
         .iter()
         .flat_map(|field| match field.as_str() {
-            "*" => defaults.iter().chain(extras).copied().filter(|name| !matches!(*name, "angle" | "courtyard")).collect(),
+            "*" => defaults.iter().chain(extras).copied().filter(|name| *name != "courtyard" && (*name != "angle" || !extras.contains(&"rot"))).collect(),
             "at" => vec!["x", "y"],
             field => vec![field],
         })
@@ -830,6 +830,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         ("xm", mid(|p| p.x)),
                         ("ym", mid(|p| p.y)),
                         ("length", Cell::Number(mm(track_length(segment).round() as i64))),
+                        ("locked", Cell::Flag(segment.locked)),
                     ];
                     Some(Candidate { distance, uuid: segment.uuid, part: None, net: Some(segment.net), row })
                 }
@@ -848,6 +849,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         ("size", Cell::Number(mm(size.into()))),
                         ("drill", Cell::Number(mm(via.padstack.drill.size.x.into()))),
                         ("layers", Cell::Text(copper_layers(board, layers).join(" "))),
+                        ("locked", Cell::Flag(via.locked)),
                     ];
                     Some(Candidate { distance, uuid: via.uuid, part: None, net: Some(via.net), row })
                 }

@@ -1,5 +1,5 @@
 "use strict";
-((layouts, fields, library) => {
+((layouts, fields, library, rowsOfKind) => {
   const k = globalThis.kelvin;
   const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
   const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "drill", "label", "unit", "models", "shape", "number", "type", "w", "h"];
@@ -618,7 +618,9 @@
     return out;
   };
 
-  const all = (kind) => [...k.find({ kind, fields: ["*"], limit: 1000000, quiet: true })];
+  const whole = (row, change) => (change.x === undefined) === (change.y === undefined) ? change : { x: row.x, y: row.y, ...change };
+
+  const all = (kind) => rowsOfKind(kind);
   const keyOf = (row) => row.kind === "net" ? row.net : row.kind === "field" ? `${row.id} ${row.on} ${row.field} ${row.sheet}` : `${row.id}`;
   const fresh = (row, cache) => {
     let table = cache.get(row.kind);
@@ -668,8 +670,8 @@
   const assign = (entries, options) => {
     if (options?.preview) throw refuse([{ at: "patch", why: "use do with preview: true to preview these edits" }]);
     const problems = [], cache = new Map(), legacy = [], renames = {}, table = [];
-    for (const { row: given, id, change, at } of entries) {
-      let row = given ? snapshot(given) : byId(id, at, problems);
+    for (const { row: given, id, change, at, taken } of entries) {
+      let row = taken ?? (given ? snapshot(given) : byId(id, at, problems));
       if (!row) continue;
       if (change === undefined || (change !== null && (typeof change !== "object" || Array.isArray(change)))) {
         problems.push({ at, why: "say what to change, such as {layer: \"B.Cu\"}, or null to remove" });
@@ -680,19 +682,32 @@
         if (wanted && wanted[key] !== undefined) problems.push({ at, why: `${key} of a ${row.kind} is computed: ${why}` });
       }
       if (row.kind === "hole") row = { ...row, kind: row.source === "via" || row.source === undefined && !row.ref ? "via" : "pad" };
+      if (row.kind === "symbol" && wanted && !row.ref?.startsWith("#")) {
+        const placed = Object.fromEntries(Object.entries(alias(wanted)).filter(([key]) => ["x", "y", "rot", "angle", "pos"].includes(key)));
+        if (placed.pos) [placed.x, placed.y] = placed.pos;
+        if (placed.rot !== undefined) placed.angle = placed.rot;
+        delete placed.pos;
+        delete placed.rot;
+        if (Object.keys(placed).length) {
+          const now = fresh(row, cache);
+          if (now) table.push({ row: now, change: placed, at });
+          for (const key of ["x", "y", "rot", "angle", "pos", "position", "at", "rotation", "orientation"]) delete wanted[key];
+          if (!Object.keys(wanted).length) continue;
+        }
+      }
       if (["part", "symbol"].includes(row.kind) && !row.ref?.startsWith("#")) {
         if (wanted && wanted.ref !== undefined) {
           if (wanted.ref !== row.ref) renames[row.ref] = wanted.ref;
           delete wanted.ref;
         }
         if (wanted === null) legacy.push([row.ref, null]);
-        else if (Object.keys(wanted).length) legacy.push([row.ref, alias(wanted)]);
+        else if (Object.keys(wanted).length) legacy.push([row.ref, whole(row, alias(wanted))]);
         continue;
       }
       if (row.kind === "pad") {
         const number = row.number ?? row.pad?.slice(row.ref.length + 1);
         if (wanted === null) problems.push({ at, why: "a pad leaves with its footprint; change the footprint in the library" });
-        else legacy.push([`${row.ref}.${number}`, alias(wanted)]);
+        else legacy.push([`${row.ref}.${number}`, whole(row, alias(wanted))]);
         continue;
       }
       if (row.kind === "pin") {
@@ -753,5 +768,5 @@
     return patchParts(first, second, third);
   };
 
-  return { patch, separate };
+  return { patch, separate, held: (entries) => assign(entries), snapshot: (row) => snapshot(row) };
 })

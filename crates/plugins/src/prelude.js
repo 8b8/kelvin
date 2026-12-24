@@ -35,7 +35,14 @@
   const inspection = lazy(globalThis.__loadInspect);
   const layouts = lazy(globalThis.__loadLayout);
   const loadPatch = globalThis.__loadPatch;
-  const patcher = lazy(() => loadPatch()(layouts, fields(), libraries));
+  const rowsOfKind = (kind) => call("find", { kind, fields: ["*"], limit: 1000000 })[plural[kind]].map((one) => {
+    const numbered = kind === "pin" ? "pin" : kind === "pad" || kind === "hole" ? "pad" : undefined;
+    if (!numbered || typeof one[numbered] !== "string") return one;
+    const ref = one.ref ?? one[numbered].slice(0, one[numbered].lastIndexOf("."));
+    return { ...one, ref, number: one[numbered].slice(ref.length + 1) };
+  });
+  const patcher = lazy(() => loadPatch()(layouts, fields(), libraries, rowsOfKind));
+  const assigned = new Map();
   const loadAssign = globalThis.__loadAssign;
   const fields = lazy(() => loadAssign()({ bad, addedId }));
   const loadLibrary = globalThis.__loadLibrary;
@@ -88,6 +95,11 @@
   let renaming = new Map();
   const relabel = (old, to, done) => renaming.set(old, { to, done });
   const settle = () => {
+    if (assigned.size) {
+      const entries = [...assigned.values()];
+      assigned.clear();
+      patcher().held(entries);
+    }
     if (!waiting.length && !renaming.size) return;
     const edits = waiting;
     const names = renaming;
@@ -522,7 +534,7 @@
     return filter;
   };
 
-  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "in_sim", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "members", "thickness", "bold", "italic", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
+  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "in_sim", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "members", "thickness", "bold", "italic", "uuid", "toJSON", "__kind", "__document", "source", "number", "on", "sheet", "net", "field", "ref", "x", "y", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
   const middle = (row) => (typeof row.x === "number" ? [row.x, row.y] : typeof row.x1 === "number" ? [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2] : undefined);
   const spelled = {
     name: (row, kind) => ({ net: row.net, zone: row.net, track: row.net, via: row.net, label: row.text, text: row.text, sheet: row.sheet, pad: row.pad, hole: row.pad })[kind] ?? row.ref,
@@ -552,7 +564,9 @@
         enumerable: slot.enumerable, configurable: true, get: () => held,
         set: (next) => {
           if (next === held) return;
-          patcher().patch(value, { [name]: next });
+          let entry = assigned.get(value);
+          if (!entry) assigned.set(value, entry = { taken: patcher().snapshot(value), change: {}, at: `${kind} ${value.ref ?? value.text ?? value.name ?? value.id}` });
+          entry.change[name] = next;
           held = next;
         },
       });
