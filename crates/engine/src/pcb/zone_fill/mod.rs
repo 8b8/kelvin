@@ -657,12 +657,13 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
         }
     }
 
-    let mut removed_island_layers: BTreeSet<(u32, PcbLayerId)> = BTreeSet::new();
-    let mut initially_fully_isolated: BTreeSet<(u32, PcbLayerId)> = BTreeSet::new();
+    let mut removed_island_layers: BTreeSet<FillKey> = BTreeSet::new();
+    let mut initially_fully_isolated: BTreeSet<FillKey> = BTreeSet::new();
     for (&z, zone_islands) in &islands_map {
+        let z = z as usize;
         let mut all_layers_fully_isolated = true;
         for (&layer, layer_islands) in zone_islands {
-            if layer_islands.isolated_outlines.len() == state.fills[&(z as usize, layer)].outline_count() as usize {
+            if layer_islands.isolated_outlines.len() == state.fills[&(z, layer)].outline_count() as usize {
                 initially_fully_isolated.insert((z, layer));
             } else {
                 all_layers_fully_isolated = false;
@@ -675,8 +676,8 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
             if layer_islands.isolated_outlines.is_empty() {
                 continue;
             }
-            let poly = state.fills.get_mut(&(z as usize, layer)).expect("every fill item has a fill");
-            if remove_islands(&mut board.zones[z as usize], layer, poly, &layer_islands.isolated_outlines) {
+            let poly = state.fills.get_mut(&(z, layer)).expect("every fill item has a fill");
+            if remove_islands(&mut board.zones[z], layer, poly, &layer_islands.isolated_outlines) {
                 removed_island_layers.insert((z, layer));
             }
             if cancelled(rules) {
@@ -780,7 +781,7 @@ struct Refill<'r> {
 }
 
 impl Refill<'_> {
-    fn run(&mut self, removed_island_layers: &BTreeSet<(u32, PcbLayerId)>, initially_fully_isolated: &BTreeSet<(u32, PcbLayerId)>) -> bool {
+    fn run(&mut self, removed_island_layers: &BTreeSet<FillKey>, initially_fully_isolated: &BTreeSet<FillKey>) -> bool {
         if !self.rules.iterative_refill {
             return true;
         }
@@ -788,7 +789,7 @@ impl Refill<'_> {
         if removed_island_layers.is_empty() && seeds.is_empty() {
             return true;
         }
-        let mut changed: BTreeSet<(u32, PcbLayerId)> = removed_island_layers.clone();
+        let mut changed: BTreeSet<FillKey> = removed_island_layers.clone();
         changed.extend(seeds);
         let mut progress_reported = false;
         for iteration in 0..MAX_REFILL_ITERATIONS {
@@ -807,7 +808,7 @@ impl Refill<'_> {
                 }
             }
             let _scope = op_trace::scope(&format!("refill_wave{iteration}"));
-            let before: Vec<u128> = to_refill.iter().map(|&(z, layer)| hash_of(&self.state.fills[&(z as usize, layer)])).collect();
+            let before: Vec<u128> = to_refill.iter().map(|&(z, layer)| hash_of(&self.state.fills[&(z, layer)])).collect();
             self.refill_wave(&to_refill);
             if cancelled(self.rules) {
                 return true;
@@ -819,7 +820,7 @@ impl Refill<'_> {
             changed = to_refill
                 .iter()
                 .zip(before)
-                .filter(|&(&(z, layer), old)| hash_of(&self.state.fills[&(z as usize, layer)]) != old)
+                .filter(|&(&(z, layer), old)| hash_of(&self.state.fills[&(z, layer)]) != old)
                 .map(|(&key, _)| key)
                 .collect();
             if changed.is_empty() {
@@ -832,7 +833,7 @@ impl Refill<'_> {
         true
     }
 
-    fn same_net_overlap_seeds(&self) -> BTreeSet<(u32, PcbLayerId)> {
+    fn same_net_overlap_seeds(&self) -> BTreeSet<FillKey> {
         let board = &*self.board;
         let board_cu = Lset::all_cu_mask(board.copper_layer_count);
         let infos = zone_infos(board);
@@ -844,7 +845,8 @@ impl Refill<'_> {
         }
         let mut seeds = BTreeSet::new();
         for &z in self.zones {
-            let lower = &infos[z as usize];
+            let z = z as usize;
+            let lower = &infos[z];
             if lower.zone.is_rule_area || lower.zone.teardrop_type != super::zone::TeardropType::None {
                 continue;
             }
@@ -852,7 +854,7 @@ impl Refill<'_> {
             let lower_layers = lower.zone.layers.and(board_cu);
             for &h in candidates {
                 let higher = &infos[h];
-                if h == z as usize || higher.zone.priority <= lower.zone.priority || !lower.bbox.intersects(&higher.bbox) {
+                if h == z || higher.zone.priority <= lower.zone.priority || !lower.bbox.intersects(&higher.bbox) {
                     continue;
                 }
                 for layer in lower_layers.and(higher.zone.layers).seq() {
@@ -863,16 +865,17 @@ impl Refill<'_> {
         seeds
     }
 
-    fn candidates(&mut self, changed: &BTreeSet<(u32, PcbLayerId)>) -> Vec<(u32, PcbLayerId)> {
+    fn candidates(&mut self, changed: &BTreeSet<FillKey>) -> Vec<FillKey> {
         let zones = zone_infos(self.board);
         let mut list = Vec::new();
         let mut seen = BTreeSet::new();
         for &(changed_zone, changed_layer) in changed {
-            let changed_info = &zones[changed_zone as usize];
+            let changed_info = &zones[changed_zone];
             let mut bbox = changed_info.bbox;
             bbox.inflate_by(self.state.worst_clearance);
             for &z in self.zones {
-                let info = &zones[z as usize];
+                let z = z as usize;
+                let info = &zones[z];
                 if info.zone.is_rule_area || !info.zone.layers.contains(changed_layer) {
                     continue;
                 }
@@ -881,7 +884,7 @@ impl Refill<'_> {
                     continue;
                 }
                 if z != changed_zone && !same_net {
-                    if !zone_knockout_may_interact(&zones, self.state, self.rules.design, z as usize, changed_zone as usize) {
+                    if !zone_knockout_may_interact(&zones, self.state, self.rules.design, z, changed_zone) {
                         continue;
                     }
                 } else if !info.bbox.intersects(&bbox) {
@@ -895,7 +898,7 @@ impl Refill<'_> {
         list
     }
 
-    fn refill_wave(&mut self, items: &[(u32, PcbLayerId)]) {
+    fn refill_wave(&mut self, items: &[FillKey]) {
         let board_cu = Lset::all_cu_mask(self.board.copper_layer_count);
         let mut snapshot_layers = Lset::EMPTY;
         for &(_, layer) in items {
@@ -929,9 +932,9 @@ impl Refill<'_> {
                 let _adopted = op_trace::adopt(&context);
                 let _scope = op_trace::scope(&format!("refill z{z} {}", layer.name()));
                 let filler = Filler::new(&worker, &zones, None, state, None, iterative);
-                let refilled = filler.refill_zone_from_cache(z as usize, layer, &snapshot);
+                let refilled = filler.refill_zone_from_cache(z, layer, &snapshot);
                 if let Some(refilled) = &refilled {
-                    cache_fill_triangulation(board, z as usize, layer, &refilled.fill, self.rules.memo);
+                    cache_fill_triangulation(board, z, layer, &refilled.fill, self.rules.memo);
                 }
                 refilled
             })
@@ -943,34 +946,33 @@ impl Refill<'_> {
         for (&(z, layer), refilled) in items.iter().zip(refilled) {
             let Some(refilled) = refilled else { continue };
             if let Some(cached) = refilled.cache {
-                self.state.refill_results.insert((z as usize, layer), cached);
+                self.state.refill_results.insert((z, layer), cached);
             }
-            self.state.fills.insert((z as usize, layer), refilled.fill);
+            self.state.fills.insert((z, layer), refilled.fill);
         }
-        let keys: Vec<FillKey> = items.iter().map(|&(z, layer)| (z as usize, layer)).collect();
-        publish_fills(self.board, self.state, &keys);
+        publish_fills(self.board, self.state, items);
     }
 
-    fn remove_refill_islands(&mut self, items: &[(u32, PcbLayerId)], initially_fully_isolated: &BTreeSet<(u32, PcbLayerId)>) {
+    fn remove_refill_islands(&mut self, items: &[FillKey], initially_fully_isolated: &BTreeSet<FillKey>) {
         let mut map: BTreeMap<u32, BTreeMap<PcbLayerId, IsolatedIslands>> = BTreeMap::new();
         for &(z, layer) in items {
-            map.entry(z).or_default().insert(layer, IsolatedIslands::default());
+            map.entry(z as u32).or_default().insert(layer, IsolatedIslands::default());
         }
         refresh_zones_in_connectivity(self.connectivity, self.board, map.keys().copied());
         self.connectivity.fill_isolated_islands_map(self.board, &mut map);
         for (&z, zone_islands) in &map {
+            let z = z as usize;
             for (&layer, layer_islands) in zone_islands {
                 if layer_islands.isolated_outlines.is_empty() {
                     continue;
                 }
-                let poly = self.state.fills.get_mut(&(z as usize, layer)).expect("every refill item has a fill");
+                let poly = self.state.fills.get_mut(&(z, layer)).expect("every refill item has a fill");
                 if initially_fully_isolated.contains(&(z, layer)) && layer_islands.isolated_outlines.len() == poly.outline_count() as usize {
                     continue;
                 }
-                remove_islands(&mut self.board.zones[z as usize], layer, poly, &layer_islands.isolated_outlines);
+                remove_islands(&mut self.board.zones[z], layer, poly, &layer_islands.isolated_outlines);
             }
         }
-        let keys: Vec<FillKey> = items.iter().map(|&(z, layer)| (z as usize, layer)).collect();
-        publish_fills(self.board, self.state, &keys);
+        publish_fills(self.board, self.state, items);
     }
 }
