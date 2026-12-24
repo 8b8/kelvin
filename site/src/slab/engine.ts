@@ -13,6 +13,8 @@ export type Manifest = {
   [key: string]: unknown;
 };
 
+export type Viewport = Pick<Window, 'innerWidth' | 'innerHeight' | 'devicePixelRatio' | 'scrollY'>;
+
 export interface Rect {
   left: number;
   top: number;
@@ -119,7 +121,7 @@ export function setScrolling(on: boolean): void {
 }
 
 const later: (run: (deadline?: IdleDeadline) => void) => void =
-  'requestIdleCallback' in window
+  'requestIdleCallback' in globalThis
     ? (run) => requestIdleCallback(run, { timeout: 300 })
     : (run) => setTimeout(() => run(), 16);
 
@@ -151,13 +153,12 @@ function enqueue(slab: Slab, step: () => boolean): void {
 }
 
 class Gpu {
-  readonly canvas = document.createElement('canvas');
   readonly gl: WebGL2RenderingContext;
   readonly loc: Record<string, WebGLUniformLocation | null> = {};
   alive = true;
   directSlab: Slab | null = null;
 
-  constructor() {
+  constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas = document.createElement('canvas')) {
     const gl = this.canvas.getContext('webgl2', {
       antialias: false,
       alpha: false,
@@ -165,7 +166,7 @@ class Gpu {
     });
     if (!gl) throw new Error('webgl2');
     this.gl = gl;
-    this.canvas.addEventListener('webglcontextlost', (e) => {
+    this.canvas.addEventListener('webglcontextlost', (e: Event) => {
       e.preventDefault();
       this.alive = false;
       for (const slab of slabs) slab.drop();
@@ -316,7 +317,7 @@ export class Slab {
   lastTop = NaN;
   scale = 1;
   private gpu: Gpu;
-  private ctx: CanvasRenderingContext2D;
+  private ctx?: CanvasRenderingContext2D;
   private tex: WebGLTexture[] = [];
   private loading = 0;
   private ptrTarget = new Float32Array(3);
@@ -330,17 +331,23 @@ export class Slab {
   }
 
   constructor(
-    readonly canvas: HTMLCanvasElement,
+    readonly canvas: HTMLCanvasElement | OffscreenCanvas,
     readonly name: string,
   ) {
-    this.gpu = shared();
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) throw new Error('2d');
-    this.ctx = ctx;
+    if ('getBoundingClientRect' in canvas) {
+      this.gpu = shared();
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) throw new Error('2d');
+      this.ctx = ctx;
+    } else {
+      this.gpu = new Gpu(canvas);
+      this.gpu.directSlab = this;
+    }
     slabs.add(this);
   }
 
   syncRect(): Rect {
+    if (!('getBoundingClientRect' in this.canvas)) return this.rect;
     const r = this.canvas.getBoundingClientRect();
     this.rect.left = r.left;
     this.rect.top = r.top;
@@ -352,6 +359,7 @@ export class Slab {
   }
 
   attachDirect(): void {
+    if (!('parentElement' in this.canvas) || !('className' in this.gpu.canvas)) return;
     const parent = this.canvas.parentElement;
     if (!parent || this.gpu.directSlab === this) return;
     this.gpu.directSlab = this;
@@ -361,7 +369,7 @@ export class Slab {
   }
 
   detachDirect(snapshot: boolean): void {
-    if (this.gpu.directSlab !== this) return;
+    if (this.gpu.directSlab !== this || !('remove' in this.gpu.canvas)) return;
     if (snapshot && this.ready && this.gpu.alive) {
       this.gpu.directSlab = null;
       this.fullDrawn = false;
@@ -390,6 +398,11 @@ export class Slab {
     const stale = () => turn !== this.loading || this.parked || !this.gpu.alive;
     if (stale()) {
       for (const img of maps) img.close();
+      return;
+    }
+    if (!this.ctx) {
+      this.tex = maps.map((img, unit) => this.gpu.texture(unit, img));
+      this.ready = true;
       return;
     }
     if (now) {
@@ -563,7 +576,7 @@ export class Slab {
     return false;
   }
 
-  draw(clock: number, moving = false, scaleCap = 1): void {
+  draw(clock: number, moving = false, scaleCap = 1, viewport: Viewport = window): void {
     if (!this.ready || !this.gpu.alive) return;
     const direct = this.gpu.directSlab === this;
     if (this.gpu.directSlab && !direct) return;
@@ -573,7 +586,7 @@ export class Slab {
     const cw = r.width;
     const ch = r.height;
     if (cw === 0 || ch === 0) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(viewport.devicePixelRatio || 1, 2);
     const k = Math.min(dpr, Math.max(2880, this.manifest.w) / cw);
     const pw = Math.round(cw * k);
     const ph = Math.round(ch * k);
@@ -591,8 +604,8 @@ export class Slab {
 
     const c = this.crop(cw, ch);
     const m = this.manifest;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = viewport.innerWidth;
+    const vh = viewport.innerHeight;
     const baseScale = direct ? 1 : moving ? Math.min(0.75, 1.15 / k) : 1;
     this.scale = Math.min(baseScale, scaleCap);
 
@@ -641,10 +654,10 @@ export class Slab {
     const sliceTop = r.top + f0 * r.height;
     const sliceH = (f1 - f0) * r.height;
     gl.uniform4f(loc.uScreen, r.width / vw, sliceH / vh, r.left / vw, sliceTop / vh);
-    gl.uniform1f(loc.uPageY, (r.top + window.scrollY) * ((m.H * 1.6 * c[1]) / ch) - c[3] * m.H * 1.6);
+    gl.uniform1f(loc.uPageY, (r.top + viewport.scrollY) * ((m.H * 1.6 * c[1]) / ch) - c[3] * m.H * 1.6);
     gl.uniform1f(loc.uView, vh / vw);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    if (!direct) {
+    if (!direct && this.ctx) {
       if (this.scale < 1 && sw > 2 && sh > 2) {
         this.ctx.drawImage(
           this.gpu.canvas,

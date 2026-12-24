@@ -1,10 +1,70 @@
 import { Slab } from './engine';
+import { introFrame, type Frame } from './intro-frame';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
+function playOffscreen(canvas: HTMLCanvasElement, name: string, signal: AbortSignal) {
+  return new Promise<DOMRect | undefined>((resolve, reject) => {
+    const worker = new Worker(new URL('./intro-worker.ts', import.meta.url), { type: 'module' });
+    let frame = 0;
+    let ctx: ImageBitmapRenderingContext | null = null;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      worker.terminate();
+      signal.removeEventListener('abort', abort);
+    };
+    const abort = () => {
+      stop();
+      resolve(undefined);
+    };
+    const failed = () => {
+      stop();
+      if (ctx) resolve(undefined);
+      else reject(new Error('Offscreen WebGL unavailable'));
+    };
+    signal.addEventListener('abort', abort);
+    worker.onerror = (event) => {
+      event.preventDefault();
+      failed();
+    };
+    worker.onmessageerror = failed;
+    worker.onmessage = ({ data }: MessageEvent<Frame | 'ready' | null>) => {
+      if (!data) return failed();
+      if (data !== 'ready') {
+        const { image, word } = data;
+        ctx ??= canvas.getContext('bitmaprenderer');
+        if (!ctx) {
+          image.close();
+          return failed();
+        }
+        if (canvas.width !== image.width) canvas.width = image.width;
+        if (canvas.height !== image.height) canvas.height = image.height;
+        ctx.transferFromImageBitmap(image);
+        canvas.classList.add('is-lit');
+        if (word) {
+          stop();
+          return resolve(word);
+        }
+      }
+      frame = requestAnimationFrame((now) => {
+        const viewport = { innerWidth, innerHeight, devicePixelRatio, scrollY };
+        worker.postMessage({ now, viewport, rect: canvas.getBoundingClientRect().toJSON() });
+      });
+    };
+    worker.postMessage(name);
+  });
+}
+
 export async function playIntro(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<DOMRect | undefined> {
-  const portrait = matchMedia('(max-aspect-ratio: 5/4)').matches;
-  const slab = new Slab(canvas, portrait ? 'intro-m' : 'intro');
+  const name = matchMedia('(max-aspect-ratio: 5/4)').matches ? 'intro-m' : 'intro';
+  if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof ImageBitmapRenderingContext !== 'undefined') {
+    try {
+      return await playOffscreen(canvas, name, signal);
+    } catch {
+      if (signal.aborted) return;
+    }
+  }
+  const slab = new Slab(canvas, name);
   let frame = 0;
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame);
@@ -13,38 +73,20 @@ export async function playIntro(canvas: HTMLCanvasElement, signal: AbortSignal):
   });
   await slab.load(true);
   if (signal.aborted || !slab.ready) return;
-  const end = Number(slab.manifest.t_word_end);
-  const [x, y, w, h] = slab.manifest.word as number[];
-  slab.hold[1] = slab.hold[2] = 0.14;
-  slab.done[1] = end - 0.85;
-  slab.done[2] = end;
-  slab.focus = [0.5, (y + h / 2) / slab.manifest.H];
+  const render = introFrame(slab);
   slab.attachDirect();
   return new Promise((resolve) => {
     signal.addEventListener('abort', () => resolve(undefined), { once: true });
-    const start = performance.now();
-    let previous = start;
-    let slow = 0;
     const draw = (now: number) => {
       if (!slab.ready) return resolve(undefined);
-      const t = Math.max(0, (now - start) / 1000);
-      const dt = now - previous;
-      previous = now;
-      if (dt > 27 && t > 0.1) slow++;
-      slab.time = 0.18 + t * 1.66;
-      slab.syncRect();
-      const done = slab.time >= end + 1.22;
-      const cap = slow >= 5 && !done ? Math.max(0.72, 1 / devicePixelRatio) : 1;
-      slab.draw(now / 1000, false, cap);
-      if (!done) {
+      const word = render(now, window);
+      if (!word) {
         frame = requestAnimationFrame(draw);
         return;
       }
-      const [left, top] = slab.toClient(x, y);
-      const [right, bottom] = slab.toClient(x + w, y + h);
       slab.detachDirect(true);
       canvas.classList.add('is-lit');
-      resolve(new DOMRect(left, top, right - left, bottom - top));
+      resolve(word);
     };
     frame = requestAnimationFrame(draw);
   });
