@@ -152,3 +152,7 @@ Only the Gerber gain is far above the noise. The changes behind PDF, ODB++ and S
 ### Left alone, already good
 
 `plot/fmt.rs`, the pinch and overlap search of `split.rs`, `project/zip.rs`, `font/layout.rs`. Long but true to KiCad: `pcb/drc/eval.rs`, `inspection_clearance.rs`, `core/pcb_cleanup_tracks.rs`, `core/pcb_cleanup_graphics.rs`. One `match` with an arm for each action: `api/pcb/query_shape_poly.rs`, `run_unflashed`. The about 20 `&Vec` and `&String` parameters left are not in hot paths. The deflate of ODB++ costs time, but its bytes must stay. The DRC profile is flat: no function has more than 4 % of its own.
+
+### Checks at the end of round 3
+
+Tests of engine, plugins, api, render, ax, app and `xtask` at `27ec95b5c2`: 4,253 passed, 1 failed, 251 ignored. At `cb0a9ccff4` the same set passed whole, 4,254. The failure is `project::manager_tests::a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not`, line 166: the lock is still held after its file is closed. It passed 40 times alone and 12 times with the other project tests, and this branch does not change the lock code. A child process that another test starts at that moment can inherit the open file; that cause is likely, not proven. The seven source checks pass.
