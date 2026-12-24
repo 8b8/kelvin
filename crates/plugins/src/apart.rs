@@ -3,6 +3,7 @@ use std::path::Path;
 use kelvin_engine::core::{Args, CommandError, Engine, find_query};
 use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
 use kelvin_engine::sim::simulator::queries::{WORKER_QUERIES, worker_query};
+use kelvin_engine::sim::strict;
 use kelvin_engine::sim::worker::{self, Limits, Request, Stop, Worker, longest_wait};
 use serde_json::{Map, Value, json};
 
@@ -83,6 +84,9 @@ impl Host<'_> {
 pub(crate) fn script(engine: &Engine, args: SimRun, given: Value, strict: bool) -> Result<impl FnOnce(&dyn Fn() -> bool) -> Result<Value, Failure> + Send + use<>, Failure> {
     if args.ngspice.is_some() {
         return Err(Failure::new("not allowed for an agent", TARGET, OWN_SIMULATOR, "leave ngspice out"));
+    }
+    if strict && let Err(refused) = args.command.iter().flat_map(|command| command.lines()).try_for_each(strict::command) {
+        return Err(sim::failed(refused.to_string(), None));
     }
     let mut given = if given.is_null() { Value::Object(Map::new()) } else { given };
     let limits = timed(&mut given, args.timeout.unwrap_or(sim::DEFAULT_TIMEOUT));

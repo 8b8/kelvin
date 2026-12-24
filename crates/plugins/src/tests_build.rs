@@ -483,8 +483,14 @@ const LAMP_SPEC: &str = r##"const r = kelvin.build({
   finish: {pour: {net: "GND", layers: ["F.Cu"]}},
 });
 kelvin.apply("zone.fill", {});
-const ground = [...kelvin.find({kind: "track", fields: ["net"], limit: 1000})].filter((track) => track.net === "GND").length;
-return {replaced: r.finish.pour.replaced, ground, open: kelvin.board.opens({limit: 0}).total};"##;
+const faults = () => kelvin.board.opens({limit: 0}).total + kelvin.drc().errors;
+const before = faults();
+const needless = [...kelvin.find({kind: "track", fields: ["id", "net"], limit: 1000})].filter((track) => track.net === "GND" && kelvin.attempt(() => {
+  kelvin.apply("item.delete", {ids: [track.id]});
+  kelvin.apply("zone.fill", {});
+  return faults() <= before;
+}).ok);
+return {needless: needless.length, open: kelvin.board.opens({limit: 0}).total};"##;
 
 const SECOND_POUR: &str = r##"const first = [...kelvin.find({kind: "zone", fields: ["id"], limit: 5})][0].id;
 const r = kelvin.board.pour({net: "GND", layers: ["F.Cu", "B.Cu"], clearance_mm: 0.3});
@@ -505,7 +511,7 @@ fn a_pour_connects_every_ground_pad_and_leaves_no_ground_track_it_makes_needless
     let (_dir, mut engine) = project("build-pour-keeps");
     let reply = value(go(&mut engine, LAMP_SPEC, Mode::Apply));
     assert_eq!(reply["open"], json!(0), "a refill leaves a pad unconnected: {reply}");
-    assert!(reply["ground"] == json!(0) || reply["replaced"]["tracks"].as_u64() > Some(0), "ground tracks beside the pour that makes them needless: {reply}");
+    assert_eq!(reply["needless"], json!(0), "ground tracks beside the pour that makes them needless: {reply}");
 }
 
 #[test]

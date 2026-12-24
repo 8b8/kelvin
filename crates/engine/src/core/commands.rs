@@ -882,6 +882,11 @@ pub(super) fn set_item_property(commit: &mut Commit, id: Kiid, field: Option<&st
         let context = FlipContext::new(commit.design().pcb());
         return pcb_property::set_property(commit, &context, id, property, value);
     }
+    if matches!(doc, DocId::Footprint(_)) && matches!(property, "Position X" | "Position Y")
+        && let Some(to) = value.as_i64().and_then(|to| i32::try_from(to).ok())
+    {
+        return super::footprint_edit::place_child(commit, doc, id, property == "Position X", to);
+    }
     let slot = commit.design().locate(doc, holder).ok_or(CommandError::UnknownItem(id))?;
     let mut item = commit.design().get(doc, slot);
     let target = item_properties::Target { id, field };

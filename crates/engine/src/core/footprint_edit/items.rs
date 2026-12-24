@@ -20,6 +20,7 @@ use crate::pcb::zone::Zone;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+use super::super::design::DocId;
 use crate::pcb::board::Board;
 
 use super::super::pcb_edit;
@@ -339,6 +340,22 @@ pub(super) fn move_child(child: ChildMut, delta: V2) {
         ChildMut::Point(point) => point.pos += delta,
         ChildMut::Group(_) => {}
     }
+}
+
+pub(in crate::core) fn place_child(commit: &mut Commit, doc: DocId, id: Kiid, across: bool, to: i32) -> Result<(), CommandError> {
+    modify_footprint(commit, doc, |footprint| {
+        let child = child_mut(footprint, id).ok_or(CommandError::UnknownItem(id))?;
+        let at = match &child {
+            ChildMut::Field(field) => Some(field.text.base.pos),
+            ChildMut::Pad(pad) => Some(pad.pos),
+            ChildMut::Point(point) => Some(point.pos),
+            ChildMut::Drawing(drawing) => pcb_item::position(BoardItem::Drawing((*drawing).clone()).as_ref()),
+            ChildMut::Zone(_) | ChildMut::Group(_) => None,
+        };
+        let at = at.ok_or_else(|| CommandError::Refused(format!("{id} has no position of its own; move it with footprint_item.move and dx, dy")))?;
+        move_child(child, if across { V2::new(to - at.x, 0) } else { V2::new(0, to - at.y) });
+        Ok(())
+    })
 }
 
 fn item_group(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {

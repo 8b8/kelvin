@@ -890,15 +890,22 @@
   };
 
   const solidPads = (base, ids, measure, noWorse, refill) => {
-    const pads = [...new Set(base.rows.flatMap(row => (row.uuids ?? []).filter(uuid => !ids.includes(uuid))))];
-    if (!pads.length) return null;
+    const pads = new Set();
+    const names = new Set();
     const done = attempt(() => {
-      apply("board.set_pad_properties", { selection: pads, zone_connection: "solid" });
-      if (!refill()) return false;
-      const after = measure();
+      let after = base;
+      for (let round = 0; after.starved && round < 4; round += 1) {
+        const found = after.rows.flatMap(row => (row.uuids ?? []).filter(uuid => !ids.includes(uuid) && !pads.has(uuid)));
+        if (!found.length) return false;
+        for (const uuid of found) pads.add(uuid);
+        for (const row of after.rows) names.add(row.pad);
+        apply("board.set_pad_properties", { selection: [...pads], zone_connection: "solid" });
+        if (!refill()) return false;
+        after = measure();
+      }
       return after.starved === 0 && noWorse(after);
     });
-    return done.ok ? base.rows.map(row => row.pad) : null;
+    return done.ok ? [...names] : null;
   };
 
   const bridgePads = (net, base, zones, measure, noWorse, refill, until) => {

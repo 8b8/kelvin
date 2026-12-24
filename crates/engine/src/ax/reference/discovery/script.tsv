@@ -49,6 +49,7 @@ kelvin.changes	what differs from the saved files or a checkpoint|unsaved items a
 kelvin.query	run one engine query by its name with arguments
 kelvin.commands	which engine commands and queries exist matching a word|discover available operations
 kelvin.help	argument schema signature and reply type of a command or script function
+kelvin.import	bring in convert migrate another tool's design Eagle Altium CADSTAR PADS EasyEDA gEDA LTspice files to KiCad
 kelvin.selection	references of the parts the user has selected in the app
 kelvin.plugins	installed plugins available to scripts and their parameters
 kelvin.plugin	run a JavaScript plugin inside this script and use its result

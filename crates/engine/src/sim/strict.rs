@@ -38,6 +38,8 @@ fn names_a_file(lower: &str) -> bool {
     })
 }
 
+const JOINS: &str = "a backslash at the end joins the next line to this one";
+
 fn unsafe_text(line: &str) -> Option<&'static str> {
     if line.chars().any(|c| c.is_control() && c != '\t') {
         return Some("it holds a control character");
@@ -100,6 +102,9 @@ pub fn netlist(text: &str) -> Result<(), SimError> {
     for (at, raw) in text.lines().enumerate() {
         let place = format!("netlist line {}", at + 1);
         let line = raw.trim();
+        if line.ends_with('\\') {
+            return Err(refused(&place, raw, JOINS));
+        }
         if comment(line) {
             let lower = line.to_ascii_lowercase();
             if lower.starts_with("*#") || lower.contains("ng_script") {
@@ -139,6 +144,9 @@ pub fn netlist(text: &str) -> Result<(), SimError> {
 
 pub fn command(line: &str) -> Result<(), SimError> {
     let place = "simulator command";
+    if line.trim_end().ends_with('\\') {
+        return Err(refused(place, line, JOINS));
+    }
     if let Some(why) = unsafe_text(line) {
         return Err(refused(place, line, why));
     }
@@ -200,6 +208,8 @@ mod tests {
             "u1 stim d_source",
             "N1 a b osdimod",
             "+ .include x\n.include y",
+            "R2 out 0 1k \\\\",
+            "* a comment \\\\",
         ] {
             assert!(netlist(&deck(line)).is_err(), "{line:?} got through");
         }
@@ -207,7 +217,7 @@ mod tests {
         for fine in ["meas tran t1 when v(out)=0.5 rise=1", "alter @r1=2k", "let user0 = v(out)/v(in)", "set ngbehavior=ltpsa", "fourier 1000 v(out)"] {
             command(fine).unwrap_or_else(|error| panic!("{fine}: {}", error.0));
         }
-        for bad in ["shell id", "meas tran x max v(out); shell id", "echo hi > x", "let a = $<", "source x", "write x", "wrdata x v(out)", "set sourcepath=/", "set ngbehavior=a; shell id", "setplot new"] {
+        for bad in ["shell id", "meas tran x max v(out); shell id", "echo hi > x", "let a = $<", "source x", "write x", "wrdata x v(out)", "set sourcepath=/", "set ngbehavior=a; shell id", "setplot new", "fourier 1000 v(out) \\\\"] {
             assert!(command(bad).is_err(), "{bad:?} got through");
         }
     }

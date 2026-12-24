@@ -38,7 +38,7 @@ pub(crate) fn run(engine: &Engine, permissions: &Permissions, folder: Option<&Pa
         let limit = boundary(base).ok_or_else(|| Failure::new("needs level all", "kelvin.import", "no design is open and this session was not started in a project folder", "start kelvin in the folder of the files, or ask the user to run it with `kelvin mcp --level all`"))?;
         import_stays_inside(&file, &to, &limit).map_err(|cause| Failure::new("needs level all", "kelvin.import", cause, "copy the files into the project folder, or ask the user to run `kelvin mcp --level all`"))?;
     }
-    let mut report = import_any(&file, &to, args.sch_id.as_deref(), args.overwrite).map_err(|error| Failure::new("import failed", "kelvin.import", error.to_string(), "kelvin.import({file, to, sch_id, overwrite})"))?;
+    let mut report = import_any(&file, &to, args.sch_id.as_deref(), args.overwrite, level < Level::All).map_err(|error| Failure::new("import failed", "kelvin.import", error.to_string(), "kelvin.import({file, to, sch_id, overwrite})"))?;
     let project = PathBuf::from(report["project"].as_str().unwrap_or_default());
     for name in report["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         let written = project.with_file_name(name);

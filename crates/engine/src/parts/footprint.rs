@@ -281,7 +281,7 @@ fn add_courtyard(footprint: &mut Footprint, margin_mm: f64) {
     footprint.drawings.push(Drawing::Shape(rectangle(low, high, F_CRTYD, mm_to_iu(COURTYARD_WIDTH_MM))));
 }
 
-fn courtyard_box(footprint: &Footprint) -> (V2, V2) {
+pub(super) fn courtyard_box(footprint: &Footprint) -> (V2, V2) {
     let mut bounds: Option<Box2I> = None;
     for drawing in &footprint.drawings {
         if let Drawing::Shape(shape) = drawing

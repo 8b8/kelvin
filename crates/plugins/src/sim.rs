@@ -571,7 +571,7 @@ fn missing_models(loaded: &LoadedSchematic) -> Vec<String> {
     found.unwrap_or_default()
 }
 
-fn failed(cause: String, loaded: Option<&LoadedSchematic>) -> Failure {
+pub(crate) fn failed(cause: String, loaded: Option<&LoadedSchematic>) -> Failure {
     if cause.contains(strict::REFUSED) {
         return Failure::new("needs level all", TARGET, cause, "use R, C, L, V, I, D, Q, M and X lines with .model and .subckt, or ask the user to start the server with `kelvin mcp --level all`");
     }

@@ -1617,6 +1617,8 @@
 
       const done = { applied: spec.dry_run !== true };
       const added = [...onBoard].filter((ref) => !before.refs.has(ref));
+      const fitted = added.length ? k.apply("constraints.set", { fit_parts: true }).output[0] : [];
+      if (fitted.length) done.rules_fitted = fitted.map((row) => `${row.rule} ${row.from_mm} to ${row.to_mm} mm for ${row.for_parts.join(", ")}`);
       const wanted = new Set(nets.map(targetNet));
       const open = Object.keys(k.board.opens({ limit: 0 }).nets).filter((net) => wanted.has(net));
       let routed = 0;
@@ -1646,7 +1648,7 @@
         done.pour = { net, added: missingLayers, kept };
         if (vias) done.pour.plane_vias = vias;
         if (missingLayers.length) {
-          const result = pourForBuild({ bridge: true, ...settings, net, layers: missingLayers });
+          const result = pourForBuild({ bridge: true, ...(settings.pad_connection || settings.thermal ? {} : { thermal: "auto" }), ...settings, net, layers: missingLayers });
           if (result.plane_vias) done.pour.plane_vias = vias + result.plane_vias;
           if (result.bridges) done.pour.bridges = result.bridges;
           if (result.starved_thermal) done.pour.starved_thermal = result.starved_thermal;
@@ -1664,16 +1666,29 @@
         if (open.length) done.route = { nets: open.length, run: false };
         lay(false);
       } else {
-        const whole = () => !Object.keys(k.board.opens({ limit: 0 }).nets).some((net) => wanted.has(net))
-          && !done.pour?.starved_thermal;
-        const planed = finishing.pour && open.includes(finishing.pour.net) && k.board.opens({ limit: 0 }).total <= layouts().PLANE_FIRST_MOST && k.attempt(() => {
+        const gaps = () => {
+          const nets = k.board.opens({ limit: 0 }).nets;
+          return Object.keys(nets).reduce((sum, net) => sum + (wanted.has(net) ? nets[net] : 0), 0);
+        };
+        let planed = Infinity;
+        const planeFirst = (good) => k.attempt(() => {
           lay(true);
-          return whole();
+          planed = gaps();
+          return good();
         }).ok;
-        if (!planed) {
+        const again = () => {
           delete done.route;
           delete done.pour;
-          lay(false);
+          return true;
+        };
+        const plane = finishing.pour && open.includes(finishing.pour.net) && k.board.opens({ limit: 0 }).total <= layouts().PLANE_FIRST_MOST;
+        if (!(plane && planeFirst(() => !planed && !done.pour?.starved_thermal)) && again()) {
+          const kept = k.attempt(() => {
+            lay(false);
+            return gaps() <= planed;
+          });
+          if (kept.error) throw kept.error;
+          if (!kept.ok && again()) planeFirst(() => true);
         }
       }
       if (!poured && !routed && added.length && zones.length) {

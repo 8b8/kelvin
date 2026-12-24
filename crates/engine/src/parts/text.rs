@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::PartError;
-use super::footprint::{body_box, pad_box};
+use super::footprint::{body_box, courtyard_box, pad_box};
 use super::named::footprint_errors;
 use crate::core::Design;
 use crate::pcb::footprint::{Footprint, LibId};
@@ -33,11 +33,8 @@ pub(super) fn land_line(footprint: &Footprint) -> String {
     if let Some((low, high)) = body_box(footprint) {
         line.push_str(&format!(". F.Fab body {},{} to {},{}", mm(low.x), mm(low.y), mm(high.x), mm(high.y)));
     }
-    let yard = courtyard(footprint, F_CRTYD);
-    if yard.outline_count() > 0 {
-        let bbox = yard.bbox(0);
-        line.push_str(&format!(". courtyard {},{} to {},{}", mm(bbox.left()), mm(bbox.top()), mm(bbox.right()), mm(bbox.bottom())));
-    }
+    let (low, high) = courtyard_box(footprint);
+    line.push_str(&format!(". courtyard {},{} to {},{}", mm(low.x), mm(low.y), mm(high.x), mm(high.y)));
     line
 }
 

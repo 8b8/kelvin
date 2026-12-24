@@ -17,7 +17,7 @@ use crate::pcb::net_settings::NetSettings;
 use crate::project::local_settings::LocalSettings;
 use crate::project::project_file::ProjectFile;
 
-use super::{DocId, Engine, SaveError};
+use super::{DocId, Engine, OpenError, SaveError};
 use super::project_import_settings::{apply_loaded_net_settings, legacy_rules};
 
 const DESIGN_SETTINGS: &str = "board.design_settings";
@@ -119,10 +119,25 @@ pub(super) fn new_project_files(board: &Board, stem: &str, legacy_project: Optio
 }
 
 impl Engine {
+    pub(crate) fn holds_unwritten_project(&self) -> bool {
+        self.board_project_pending && self.project.is_some()
+    }
+
+    pub fn open_again(&self, path: &Path) -> Result<Engine, OpenError> {
+        let mut again = Engine::open(path)?;
+        if self.holds_unwritten_project() {
+            again.start_board_project();
+        }
+        Ok(again)
+    }
+
     pub fn start_board_project(&mut self) {
+        if !self.board_project_pending || self.project.is_some() {
+            return;
+        }
         let board_file = self.design.file(DocId::Board).to_path_buf();
         let project_file = board_file.with_extension("kicad_pro");
-        if !self.board_project_pending || self.project.is_some() || project_file.exists() {
+        if project_file.exists() {
             return;
         }
         let Some(board) = self.design.board_snapshot() else { return };
