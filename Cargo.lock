@@ -7464,6 +7464,7 @@ dependencies = [
  "kelvin-engine",
  "kelvin-launcher",
  "kelvin-render",
+ "libc",
  "miniz_oxide 0.8.9",
  "png 0.18.1",
  "prost",
