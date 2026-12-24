@@ -17,7 +17,7 @@ use super::super::pcb_route_limits::CopperIds;
 const SHARE: u32 = 4;
 
 pub(super) struct Couple {
-    nets: [i32; 2],
+    pub(super) nets: [i32; 2],
     copper: Vec<BoardTrack>,
 }
 

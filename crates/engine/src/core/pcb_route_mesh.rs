@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::connectivity::ConnectivityData;
+use crate::router::pns_kicad_iface::BoardChange;
 
 use super::CommandError;
 use super::job::Job;
@@ -143,6 +144,15 @@ struct Desk<'a> {
 }
 
 impl Desk<'_> {
+    fn without_couples(&self, mesh: &Mesh<'_>, faulty: &BTreeSet<usize>) -> Checked {
+        let mut checked = self.checked(mesh);
+        let nets: BTreeSet<i32> = faulty.iter().flat_map(|&couple| self.couples[couple].nets).collect();
+        let lies_on = |change: &BoardChange| matches!(change, BoardChange::Add { item, .. } if nets.contains(&item.net()));
+        checked.log.retain(|entry| !entry.changes.iter().any(lies_on));
+        checked.open += nets.len();
+        checked
+    }
+
     fn checked(&self, mesh: &Mesh<'_>) -> Checked {
         let plan = self.request.plan;
         let mut log = lay::entries(mesh, self.base, &plan.connections);
@@ -195,9 +205,8 @@ impl Desk<'_> {
         for _ in 0..HARVESTS {
             let Some(verdict) = self.inspect(mesh) else { break };
             if verdict.bad.is_empty() {
-                if verdict.couples.is_empty() {
-                    self.offer(mesh, checkpoints);
-                }
+                let Request { plan, base, inputs, job, .. } = *self.request;
+                checkpoints.offer(plan, base, inputs, self.without_couples(mesh, &verdict.couples), job);
                 break;
             }
             mesh.remove(&verdict.bad);
