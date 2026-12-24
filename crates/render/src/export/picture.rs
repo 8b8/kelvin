@@ -69,7 +69,7 @@ impl Composition {
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
         let sign = if edge > 0.0 { -1.0 } else { 1.0 };
         let azimuth = (16.0 + 16.0 * short / x.max(y)).min(36.0);
-        let elevation = if placed.data.is_empty() { 55.0 } else { 33.0 + (tall / short * 41.0).min(17.0) };
+        let elevation = if placed.data.is_empty() { 55.0 } else { 24.0 + (tall / short * 36.0).min(11.0) };
         let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
             let Drawing::Text(text) = drawing else { return None };
             (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
@@ -84,7 +84,7 @@ impl Composition {
             Self::Editorial => (front, 0.0),
         };
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
-        let tangent = 18.0 / (115.0 * aspect.max(1.0));
+        let tangent = 18.0 / (145.0 * aspect.max(1.0));
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
         camera.max_zoom = camera.max_zoom.max(2.0 / tangent);
         camera.set_t0_and_t1_current_t();

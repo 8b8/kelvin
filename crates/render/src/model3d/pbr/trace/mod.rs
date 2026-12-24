@@ -129,7 +129,7 @@ impl Photographer {
         let p = camera.projection_matrix;
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
-        let aperture = if close { (f.plane[2] * 1.35).min(focus * 0.017) } else { focus * 0.0008 };
+        let aperture = if close { (f.plane[2] * 1.35).min(focus * 0.017) } else { (f.plane[2] * 3.1).min(focus * 0.0048) };
         f.lens = [1.0 / p[0][0], 1.0 / p[1][1], focus, if ortho { -1.0 } else { aperture }];
         let up = [0.0, 0.0, if f.eye[2][2] < 0.0 { -1.0 } else { 1.0 }];
         let right = normalize([f.eye[0][0], f.eye[0][1], 0.0]);
