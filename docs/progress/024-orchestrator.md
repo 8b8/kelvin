@@ -60,6 +60,25 @@ Unseen set hold-h (five tasks, two runs, all passed): t34 894,763 tokens, 0.2.3 
 
 Set hold-k (five tasks, two runs), unseen: t44 9 of 10, 4,207,778 tokens; 0.2.3 10 of 10, 4,132,568. Its cause: a build on a routed board removed all copper on the nets of the new part and tried every old open connection again. After the fixes, seen: t45 10 of 10, 1,858,136.
 
+All unseen sets at their first look, tokens a run of the five tasks (from the raw runs in `~/kelvin-build/024/tok/runs`; numbers elsewhere in this file can be later looks):
+
+| Set | Build | Kelvin | 0.2.3 | Change | Passed (Kelvin, 0.2.3) |
+| --- | --- | --- | --- | --- | --- |
+| a | t8 | 1,528,940 | 1,864,463 | -18 % | 5 of 5, 5 of 5 |
+| b | t10 | 3,643,788 | 6,025,415 | -40 % | 5 of 5, 5 of 5 |
+| c | t23 | 1,445,663 | 1,710,107 | -15 % | 9 of 10, 5 of 5 |
+| d | t26 | 1,656,401 | 1,348,034 | +23 % | 10 of 10, 4 of 5 |
+| e | t31 | 1,572,704 | 1,855,585 | -15 % | 8 of 10, 8 of 10 |
+| f | t29 | 798,063 | 849,414 | -6 % | 10 of 10, 10 of 10 |
+| g | t37 | 2,347,191 | 2,594,166 | -10 % | 10 of 10, 10 of 10 |
+| h | t34 | 447,382 | 1,492,825 | -70 % | 10 of 10, 10 of 10 |
+| i | t39 | 1,510,843 | 2,659,401 | -43 % | 8 of 10, 10 of 10 |
+| j | t41 | 755,574 | 676,763 | +12 % | 10 of 10, 10 of 10 |
+| k | t44 | 2,103,889 | 2,066,284 | +2 % | 9 of 10, 10 of 10 |
+| l | t49 | 4,104,123 | 4,763,269 | -14 % | 9 of 10, 8 of 10 |
+
+Together 21.9 M against 27.9 M: 21 % fewer, with the same pass rate (94 %, 95 %). A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
+
 ## Waits for the owner
 
 - The MCP registry entry of 0.2.3: `mcp-publisher login github`, then `mcp-publisher publish server.json` in the release folder.
