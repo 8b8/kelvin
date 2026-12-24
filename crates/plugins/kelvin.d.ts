@@ -255,11 +255,14 @@ interface KelvinExport {
    */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size?: [number, number]; bytes?: number; would_write?: string };
   /**
-   * The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png.
-   * Defaults: side "top", width 1600, angled false, picture false. In a preview the reply is only would_write.
-   * Example: return kelvin.export.render3d({side: "bottom"})
+   * Studio writes a whole-board product PNG and a hero close-up at 1600 × 900 and 96 samples by default.
+   * Set shot for one image or reference for a close-up of a visible part. Use side or angled for a manual view.
+   * Width 200 to 4000, height 1 to 4000, samples 1 to 4096, fill 50 to 95 percent (default 78).
+   * Set dress_parts to false to omit bevels, textures, bands and component labels. Set picture to show the primary PNG.
+   * Preview returns would_write and, for a pair, would_write_hero.
+   * Example: return kelvin.export.render3d({reference: "U3"})
    */
-  render3d(options?: { side?: "top" | "bottom"; file?: string; width?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { reference?: string; shot?: "product" | "hero" | "rim" | "macro" | "diagonal" | "editorial"; preset?: "auto" | "black-glass" | "stone" | "sun" | "colour" | "porcelain" | "dark" | "warm" | "diagonal"; samples?: number; fill?: number; dress_parts?: boolean; chip_names?: boolean; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; hero?: string; would_write_hero?: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**

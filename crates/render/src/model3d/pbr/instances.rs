@@ -112,7 +112,7 @@ pub fn instances(adapter: &BoardAdapter, scene: &StudioScene, highlighted: &[usi
                 grow(&mut bounds_min, &mut bounds_max, &world, info.bbox_min, info.bbox_max);
             }
             let opacity = model.opacity.min(1.0) as f32;
-            let instance = Instance { world, normal: glm::inverse_transpose3(&world), params: [if selected { 1.0 } else { 0.0 }, opacity, 0.0, 0.0] };
+            let instance = Instance { world, normal: glm::inverse_transpose3(&world), params: [if selected { 1.0 } else { 0.0 }, opacity, index as f32, 0.0] };
             per_mesh[mesh][usize::from(opacity < 1.0)].push(instance);
         }
     }

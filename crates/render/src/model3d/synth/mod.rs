@@ -1,5 +1,5 @@
 mod axial;
-mod bands;
+pub(super) mod bands;
 mod batteries;
 mod chips;
 mod classify;
@@ -10,9 +10,9 @@ mod headers;
 mod leaded;
 mod leadless;
 mod local;
-mod marking;
+pub(super) mod marking;
 mod mesh;
-mod names;
+pub(super) mod names;
 mod palette;
 mod radial;
 mod sockets;

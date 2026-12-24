@@ -142,6 +142,12 @@ pub struct Viewer3d {
     pub parts: Parts,
     moving: Option<Moving>,
     pub look: studio::Look,
+    pending_shot: Option<kelvin_render::export::Composition>,
+    studio_reference: Option<String>,
+    studio_fill: u8,
+    studio_shot: kelvin_render::export::Composition,
+    macro_lens: bool,
+    dress_parts: bool,
     capture: Option<studio::Capture>,
     pub studio_gpu: Option<studio::StudioGpu>,
     pub stock: stock_models::StockModels,
@@ -196,6 +202,12 @@ impl Default for Viewer3d {
             parts: parts::at_start(),
             moving: None,
             look: studio::at_start(),
+            pending_shot: None,
+            studio_reference: None,
+            studio_fill: kelvin_render::export::Composition::DEFAULT_FILL,
+            studio_shot: Default::default(),
+            macro_lens: false,
+            dress_parts: true,
             capture: None,
             studio_gpu: None,
             stock: stock_models::StockModels::default(),
@@ -243,7 +255,7 @@ fn build(board: Arc<Board>, project: Option<ProjectFile>, cfg: Eda3dViewerSettin
         None => Vec::new(),
     };
     scene.models = create_scene::load_3d_models(&adapter, &mut cache);
-    let missing = missing_models(&board, &cache);
+    let missing = missing_models(&adapter, &scene);
     let stock = if parts.fill_missing && !missing.is_empty() { stock::plan(&board, &cache, stock::stock_footprint_dir().as_deref()) } else { stock::Plan::default() };
     stage.store(3, Ordering::Relaxed);
     let studio = Arc::new(StudioScene::new(&adapter, &scene, as_made.as_ref()));
@@ -255,13 +267,15 @@ fn build(board: Arc<Board>, project: Option<ProjectFile>, cfg: Eda3dViewerSettin
     Ok(Built { adapter, lists, studio, raytrace, kicad_background, scene_engine, warning, seconds: started.elapsed().as_secs_f64(), missing, stand_ins, stock })
 }
 
-fn missing_models(board: &Board, cache: &ModelCache) -> Vec<(String, String)> {
+fn missing_models(adapter: &BoardAdapter, scene: &create_scene::OpenglScene) -> Vec<(String, String)> {
     let mut missing = Vec::new();
-    for footprint in &board.footprints {
-        let base_path = cache.footprint_library_path(footprint);
-        for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-            if let Some(tried) = cache.not_found(&model.filename, &base_path) {
-                missing.push((footprint.reference().to_owned(), tried));
+    for footprint in &adapter.board.footprints {
+        if !adapter.is_footprint_shown(footprint) {
+            continue;
+        }
+        for model in &footprint.models {
+            if model.show && model.opacity > f64::from(f32::EPSILON) && !model.filename.is_empty() && !scene.models.contains_key(&model.filename) {
+                missing.push((footprint.reference().to_owned(), model.filename.clone()));
             }
         }
     }
@@ -340,10 +354,12 @@ impl Viewer3d {
         if self.moving.is_some() {
             return;
         }
+        self.pending_shot = None;
+        self.macro_lens = false;
         self.camera.interpolation_mode = CameraInterpolation::Bezier;
         self.camera.set_t0_and_t1_current_t();
         self.camera.view_command_t1(view);
-        if matches!(view, View3dType::Top | View3dType::Bottom) {
+        if matches!(view, View3dType::Top | View3dType::Bottom) || (view != View3dType::Flip && self.camera.perspective_angle != 45.0) {
             self.fit_board_t1();
         }
         let speed = match view {
@@ -371,6 +387,8 @@ impl Viewer3d {
     }
 
     fn fit_screen(&mut self, animate: bool) {
+        self.macro_lens = false;
+        self.pending_shot = None;
         self.navigation.stop();
         self.moving = None;
         self.camera.interpolation_mode = CameraInterpolation::Bezier;
@@ -457,7 +475,7 @@ impl Viewer3d {
     }
 
     pub fn scene_options(&mut self, change: impl Fn(&mut Eda3dViewerSettings), moving: bool) {
-        self.cfg = appearance::load_settings();
+        self.cfg = appearance::load_settings(self.look.studio);
         change(&mut self.cfg);
         self.settings_loaded = true;
         self.mouse_is_moving = moving;
@@ -491,7 +509,7 @@ impl State {
             return;
         }
         if !viewer.settings_loaded {
-            viewer.cfg = appearance::load_settings();
+            viewer.cfg = appearance::load_settings(viewer.look.studio);
             viewer.settings_loaded = true;
         }
         let Some(engine) = &self.engine else { return };
