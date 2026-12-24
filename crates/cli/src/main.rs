@@ -1,3 +1,5 @@
+#[cfg(all(target_os = "linux", target_env = "gnu", not(feature = "mem-probe")))]
+mod allocator;
 #[cfg(test)]
 mod board_only_tests;
 mod delivery;
@@ -21,9 +23,9 @@ use kelvin_ax::access::{Level, asked_level};
 #[global_allocator]
 static ALLOCATOR: kelvin_engine::kprobe::Counting = kelvin_engine::kprobe::Counting;
 
-#[cfg(all(target_os = "linux", not(feature = "mem-probe")))]
+#[cfg(all(target_os = "linux", target_env = "gnu", not(feature = "mem-probe")))]
 #[global_allocator]
-static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static ALLOCATOR: allocator::Allocator = allocator::Allocator;
 
 fn leveled(given: &[String]) -> (Vec<String>, Option<Level>, String) {
     let (mut words, mut flag) = (Vec::new(), None);

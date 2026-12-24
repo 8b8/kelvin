@@ -278,7 +278,7 @@ test_ref.rs	wait	1
 vcs/compare/load.rs	wait	1
 vcs/compare/mod.rs	file	2
 vcs/mod.rs	file	1
-vcs/scenes.rs	file	5
+vcs/scenes.rs	file	7
 vcs/tests_dialogs.rs	file	5
 viewer3d/appearance.rs	settings	2
 viewer3d/export.rs	file	1
@@ -287,7 +287,7 @@ viewer3d/preview.rs	wait	1
 viewer3d/raytrace.rs	wait	1
 viewer3d/select_model.rs	file	1
 viewer3d/stock_models.rs	wait	1
-viewer3d/studio.rs	file	5
+viewer3d/studio.rs	file	7
 viewer3d/studio.rs	process	1
 viewer3d/studio.rs	wait	1
 viewer3d/viewports.rs	whole design	1
