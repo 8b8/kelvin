@@ -148,9 +148,11 @@
     if (o.max_dist_mm !== undefined) args.max_dist_mm = number(target, "max_dist_mm", o.max_dist_mm, DECOUPLE_HINT);
     for (const key of ["via_fanout", "unroute"]) if (o[key] !== undefined && typeof o[key] !== "boolean") throw refuse(target, `${key} is ${shown(o[key])}; expected true or false`, DECOUPLE_HINT);
     return finish(guarded(deps, { opens: true }, () => {
-      const unrouted = o.unroute === false ? 0 : unroute(args.caps);
+      const stood = new Map(o.unroute === false ? [] : args.caps.map((ref) => [ref, [...padRows([ref])]]));
       const placed = k.apply("board.decouple", args).output[0];
-      const reply = unrouted ? { ...placed, unrouted } : placed;
+      const moved = placed.placed.map((row) => row.ref);
+      const routed = moved.length && stood.size ? follow(moved, moved.flatMap((ref) => stood.get(ref) ?? [])) : undefined;
+      const reply = routed ? { ...placed, ...routed } : placed;
       if (o.via_fanout !== true) return reply;
       const vias = fanout(args.caps);
       return { ...reply, vias: vias.made, ...(vias.left.length ? { vias_left: vias.left } : {}) };
@@ -178,6 +180,7 @@
       for (const kind of ["track", "via"]) for (const row of k.find({ kind, box: [part.x1, part.y1, part.x2, part.y2], fields: ["id"], limit: 1000000 })) ids.add(row.id);
     }
     if (ids.size) k.apply("item.delete", { ids: [...ids] });
+    if (moved.length) k.attempt(() => k.apply("board.tidy_silkscreen", { refs: moved, rotate: true, apply: true }));
     return { ...done, ...(ids.size ? { unrouted: ids.size, next: "route all" } : {}) };
   };
 
@@ -187,6 +190,7 @@
     return rows.filter((row) => !wanted || wanted.has(row.net)).map((row) => row.id);
   };
 
+  const PLANE_FIRST_MOST = 150;
   const REROUTE_HINT = 'kelvin.board.reroute({nets: ["VM", "OUT*"]}) or {classes: ["Power"]}, {box: [x1, y1, x2, y2]}, {all: true}';
   const reroute_nets = (names_, seconds, region) => {
     const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
@@ -211,6 +215,44 @@
     for (const { document, text } of items) k.apply("item.add", { document, text });
     if (zones.length) k.apply("zone.fill", {});
     return { value, again: [...new Set(zones.map((zone) => zone.net))] };
+  };
+
+  const fanout_net = (net) => {
+    const done = k.attempt(() => k.apply("board.fanout", { nets: [net], preview: false }).output[0]);
+    return done.ok ? done.value.added_count : 0;
+  };
+
+  const plane_vias = (net, layers) => {
+    const held = pourNets().find((pour) => pour.net === net)?.layers ?? [];
+    const outline = k.board.outline().polygons?.[0]?.outline;
+    const temporary = (outline ? layers.filter((layer) => !held.includes(layer)) : [])
+      .map((layer) => k.apply("board.add_zone", { net, layer, points: outline }).diff.added.find((item) => item.id).id);
+    k.apply("zone.fill", {});
+    const vias = fanout_net(net);
+    if (temporary.length) k.apply("item.delete", { ids: temporary });
+    return vias;
+  };
+
+  const join_plane = (net) => {
+    const vias = fanout_net(net);
+    const apart = () => k.board.opens({ nets: [net], limit: 100 }).edges.length;
+    let open = apart();
+    for (const aside of [false, true]) {
+      if (!open) break;
+      k.attempt(() => {
+        const route = () => reroute_nets([net], 20);
+        if (aside) suspended(route);
+        else {
+          route();
+          k.apply("zone.fill", {});
+        }
+        const left = apart();
+        if (left >= open) return false;
+        open = left;
+        return true;
+      });
+    }
+    return { vias, open };
   };
 
   const solidify = (deps) => {
@@ -257,9 +299,26 @@
       const ids = copperOf(picked.names);
       if (ids.length) k.apply("item.delete", { ids });
       const pours = pourNets();
-      const route = () => reroute_nets(picked.names, seconds, picked.box);
       const quiet = o.suspend_zones !== false && pours.length > 0;
-      const { value: routed, again } = quiet ? suspended(route) : { value: route(), again: [] };
+      const whole = (planes) => {
+        const vias = planes.reduce((sum, plane) => sum + plane_vias(plane.net, plane.layers), 0);
+        const names = planes.length
+          ? (picked.names ?? Object.keys(k.board.opens({ limit: 0 }).nets)).filter((net) => !planes.some((plane) => plane.net === net))
+          : picked.names;
+        const route = () => names && !names.length ? { routed: 0, vias: 0, failed: [] } : reroute_nets(names, seconds, picked.box);
+        const done = quiet ? suspended(route) : { value: route(), again: [] };
+        for (const plane of planes) join_plane(plane.net);
+        return { routed: { ...done.value, vias: done.value.vias + vias }, again: done.again };
+      };
+      const planes = quiet && !picked.box && k.board.opens({ limit: 0 }).total <= PLANE_FIRST_MOST ? pours.filter((pour) => !picked.names || picked.names.includes(pour.net)) : [];
+      let kept;
+      if (planes.length) k.attempt(() => {
+        const done = whole(planes);
+        if (k.board.opens({ limit: 0 }).total) return false;
+        kept = done;
+        return true;
+      });
+      const { routed, again } = kept ?? whole([]);
       if (o.refill !== false && !quiet) k.apply("zone.fill", {});
       const reply = { ripped: ids.length, routed: routed.routed, vias: routed.vias };
       if (again.length) reply.refilled = again;
@@ -440,5 +499,5 @@
     return lines.join("\n");
   };
 
-  return { place_group, arrange, decouple, reroute, converge, read, follow, padRows };
+  return { place_group, arrange, decouple, reroute, converge, read, follow, padRows, plane_vias, join_plane, PLANE_FIRST_MOST };
 })();

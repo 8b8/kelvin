@@ -407,7 +407,7 @@
     args: { selection: [move.ref], x: Math.round(move.x * 1e6), y: Math.round(move.y * 1e6), orientation: move.angle },
   });
 
-  const build = (spec, pourForBuild, copperState) => {
+  const build = (spec, pourForBuild, copperState, layouts) => {
     const problems = [];
     const problem = (entry) => {
       if (problems.length < 100) problems.push(entry);
@@ -1509,40 +1509,60 @@
       const wanted = new Set(nets.map(targetNet));
       const open = Object.keys(k.board.opens({ limit: 0 }).nets).filter((net) => wanted.has(net));
       let routed = 0;
-      let held;
-      if (open.length && spec.dry_run === true) {
-        done.route = { nets: open.length, run: false };
-      } else if (open.length) {
-        const shove = noCopper();
-        if (finishing.pour) held = new Set(shove ? [] : copperRows().map(row => row.id));
-        const options = { nets: open, retry: true, shove, max_seconds: seconds, check: "fast" };
-        const result = k.apply("board.autoroute", options).output[0];
-        routed = result.routed;
-        done.route = { routed, of: result.connections, vias: result.vias, shove };
-        if (result.stopped) done.route.stopped = result.stopped;
-        if (result.open_by?.next) done.route.next = result.open_by.next;
-      }
-
-      const zones = k.find({ kind: "zone", fields: ["net", "layers", "keepout", "teardrop"], limit: 1000000 }).filter((zone) => !zone.teardrop && !zone.keepout);
       let poured = false;
-      if (finishing.pour) {
+      let zones;
+      const lay = (planeFirst) => {
+        const shove = noCopper();
+        const held = finishing.pour && new Set(shove ? [] : copperRows().map(row => row.id));
+        const vias = planeFirst ? layouts().plane_vias(finishing.pour.net, finishing.pour.layers) : 0;
+        const signals = planeFirst ? open.filter((net) => net !== finishing.pour.net) : open;
+        routed = 0;
+        poured = false;
+        if (signals.length && spec.dry_run !== true) {
+          const options = { nets: signals, retry: true, shove, max_seconds: seconds, check: "fast" };
+          const result = k.apply("board.autoroute", options).output[0];
+          routed = result.routed;
+          done.route = { routed, of: result.connections, vias: result.vias + vias, shove };
+          if (result.stopped) done.route.stopped = result.stopped;
+          if (result.open_by?.next) done.route.next = result.open_by.next;
+        }
+        zones = k.find({ kind: "zone", fields: ["net", "layers", "keepout", "teardrop"], limit: 1000000 }).filter((zone) => !zone.teardrop && !zone.keepout);
+        if (!finishing.pour) return;
         const { net, layers, settings } = finishing.pour;
         const kept = layers.filter((layer) => zones.some((zone) => zone.net === net && zone.layers.split(" ").includes(layer)));
         const missingLayers = layers.filter((layer) => !kept.includes(layer));
         const routedHere = held && copperRows(true).filter((row) => row.net === net && !held.has(row.id));
         done.pour = { net, added: missingLayers, kept };
+        if (vias) done.pour.plane_vias = vias;
         if (missingLayers.length) {
           const result = pourForBuild({ bridge: true, ...settings, net, layers: missingLayers });
+          if (result.plane_vias) done.pour.plane_vias = vias + result.plane_vias;
           if (result.bridges) done.pour.bridges = result.bridges;
           if (result.starved_thermal) done.pour.starved_thermal = result.starved_thermal;
           poured = true;
-        }
-        if (routedHere?.length) {
+        } else if (planeFirst) layouts().join_plane(net);
+        if (!planeFirst && routedHere?.length) {
           const live = poured && new Set(copperRows().map(row => row.id));
           const removed = leaveToPour(net, live ? routedHere.filter(row => live.has(row.id)) : routedHere);
-          const vias = removed.filter((row) => row.x1 === undefined).length;
-          if (removed.length) done.pour.replaced = { tracks: removed.length - vias, vias };
-          if (done.route) done.route.vias -= vias;
+          const gone = removed.filter((row) => row.x1 === undefined).length;
+          if (removed.length) done.pour.replaced = { tracks: removed.length - gone, vias: gone };
+          if (done.route) done.route.vias -= gone;
+        }
+      };
+      if (spec.dry_run === true) {
+        if (open.length) done.route = { nets: open.length, run: false };
+        lay(false);
+      } else {
+        const whole = () => !Object.keys(k.board.opens({ limit: 0 }).nets).some((net) => wanted.has(net))
+          && !done.pour?.starved_thermal;
+        const planed = finishing.pour && open.includes(finishing.pour.net) && k.board.opens({ limit: 0 }).total <= layouts().PLANE_FIRST_MOST && k.attempt(() => {
+          lay(true);
+          return whole();
+        }).ok;
+        if (!planed) {
+          delete done.route;
+          delete done.pour;
+          lay(false);
         }
       }
       if (!poured && !routed && added.length && zones.length) {
@@ -1578,6 +1598,9 @@
       if (report.error) return false;
       if (finishing) {
         report.finish = finish(report, finishing.seconds);
+      } else if (report.board?.placed === "auto") {
+        const added = [...partRefs()].filter((ref) => !before.refs.has(ref));
+        if (added.length) k.attempt(() => k.apply("board.tidy_silkscreen", { refs: added, rotate: true, apply: true }));
       }
       return spec.dry_run !== true && report.finish?.applied !== false;
     });

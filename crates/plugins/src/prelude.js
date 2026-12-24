@@ -11,7 +11,7 @@
   };
   const builder = lazy(globalThis.__loadBuild);
   const build = (spec) => {
-    const result = builder().build(spec, pour, copperState);
+    const result = builder().build(spec, pour, copperState, layouts);
     if (result.error === "spec" || result.finish?.blocked?.length) {
       const problem = result.problems?.[0];
       const reason = problem ? [problem.why, problem.fix].join(". ") : "Placement rolled back: " + result.finish.blocked.join(", ");
@@ -921,8 +921,9 @@
       if (!Array.isArray(fill?.refused) || fill.refused.length) fail("Zone fill failed. " + (fill?.warnings ?? []).join(" "));
       if (fill.refill_converged !== true) fail("Zone refill did not converge. Check the pour priorities and spacing.");
       const poured = [...reused.map(z => ({layer: z.layers, id: z.id})), ...added];
+      const plane = asked !== false && pad_connection !== "none" ? layouts().join_plane(net) : undefined;
       const repair = !["full", "solid", "none"].includes(pad_connection) ? relievePour(net, poured.map(zone => zone.id), settings, layers, bridge, note, auto) : undefined;
-      return {net, zones: poured, added: missing, kept, refilled:fill.zones, ...repair};
+      return {net, zones: poured, added: missing, kept, refilled:fill.zones, ...(plane?.vias ? {plane_vias: plane.vias} : {}), ...(plane?.open ? {unreached: plane.open} : {}), ...repair};
     });
     if (!change.ok) throw change.error;
     return change.value;
