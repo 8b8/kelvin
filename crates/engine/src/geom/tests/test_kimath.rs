@@ -24,12 +24,7 @@ fn kimath_intercepts_cases() {
     assert!(intercepts_negative_x(145.0, 225.0));
 }),
     ];
-    for &(label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-            let message = payload.downcast_ref::<String>().map(String::as_str).or_else(|| payload.downcast_ref::<&str>().copied()).unwrap_or("panic");
-            panic!("{label}: {message}");
-        }
-    }
+    crate::test_ref::run_cases(cases);
 }
 
 fn fmix64(mut k: u64) -> u64 {

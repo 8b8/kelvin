@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 libs/kimath/src/geometry/shape_nearest_points.cpp.
 
+use super::box2::Box2I;
 use super::seg::Seg;
 use super::shape::ShapeRef;
 use super::shape_arc::ShapeArc;
@@ -8,6 +9,12 @@ use super::shape_line_chain_base::LineChainBase;
 use super::shape_rect::ShapeRect;
 use super::shape_segment::ShapeSegment;
 use super::vector2d::V2;
+
+const ROUNDING_SLACK: i32 = 100;
+
+fn ordered_box(a: V2, b: V2) -> Box2I {
+    Box2I::by_corners(V2::new(a.x.min(b.x), a.y.min(b.y)), V2::new(a.x.max(b.x), a.y.max(b.y)))
+}
 
 fn np_circle_circle(a: &ShapeCircle, b: &ShapeCircle, pt_a: &mut V2, pt_b: &mut V2) -> bool {
     let delta = b.center() - a.center();
@@ -65,7 +72,7 @@ fn np_circle_seg(circle: &ShapeCircle, seg: &Seg, pt_a: &mut V2, pt_b: &mut V2) 
     true
 }
 
-fn keep_nearest(min_dist_sq: &mut i64, a: V2, b: V2, dist_sq: i64, pt_a: &mut V2, pt_b: &mut V2) {
+pub(super) fn keep_nearest(min_dist_sq: &mut i64, a: V2, b: V2, dist_sq: i64, pt_a: &mut V2, pt_b: &mut V2) {
     if dist_sq < *min_dist_sq {
         *min_dist_sq = dist_sq;
         *pt_a = a;
@@ -73,25 +80,42 @@ fn keep_nearest(min_dist_sq: &mut i64, a: V2, b: V2, dist_sq: i64, pt_a: &mut V2
     }
 }
 
-fn np_circle_lcb(circle: &ShapeCircle, chain_base: &dyn LineChainBase, pt_a: &mut V2, pt_b: &mut V2) -> bool {
+fn keep_nearest_on_chain(
+    chain_base: &dyn LineChainBase,
+    pt_a: &mut V2,
+    pt_b: &mut V2,
+    to_seg: impl Fn(&Seg) -> Option<(V2, V2, i64)>,
+    to_arc: impl Fn(&ShapeArc) -> (V2, V2, i64),
+) -> bool {
     let chain = chain_base.as_line_chain();
     let mut min_dist_sq = i64::MAX;
     for i in 0..chain_base.get_segment_count() {
         if chain.is_some_and(|c| c.is_arc_segment(i)) {
             continue;
         }
-        let (mut a, mut b) = (V2::ZERO, V2::ZERO);
-        if np_circle_seg(circle, &chain_base.get_segment(i as i32), &mut a, &mut b) {
-            keep_nearest(&mut min_dist_sq, a, b, (b - a).squared_euclidean_norm(), pt_a, pt_b);
+        if let Some((a, b, dist_sq)) = to_seg(&chain_base.get_segment(i as i32)) {
+            keep_nearest(&mut min_dist_sq, a, b, dist_sq, pt_a, pt_b);
         }
     }
     if let Some(chain) = chain {
         for j in 0..chain.arc_count() {
-            let (arc_pt, circle_pt, dist_sq) = chain.arc(j).nearest_points_circle(circle);
-            keep_nearest(&mut min_dist_sq, circle_pt, arc_pt, dist_sq, pt_a, pt_b);
+            let (a, b, dist_sq) = to_arc(chain.arc(j));
+            keep_nearest(&mut min_dist_sq, a, b, dist_sq, pt_a, pt_b);
         }
     }
     min_dist_sq < i64::MAX
+}
+
+fn np_circle_lcb(circle: &ShapeCircle, chain_base: &dyn LineChainBase, pt_a: &mut V2, pt_b: &mut V2) -> bool {
+    let to_seg = |seg: &Seg| {
+        let (mut a, mut b) = (V2::ZERO, V2::ZERO);
+        np_circle_seg(circle, seg, &mut a, &mut b).then(|| (a, b, (b - a).squared_euclidean_norm()))
+    };
+    let to_arc = |arc: &ShapeArc| {
+        let (arc_pt, circle_pt, dist_sq) = arc.nearest_points_circle(circle);
+        (circle_pt, arc_pt, dist_sq)
+    };
+    keep_nearest_on_chain(chain_base, pt_a, pt_b, to_seg, to_arc)
 }
 
 fn np_rect_rect(a: &ShapeRect, b: &ShapeRect, pt_a: &mut V2, pt_b: &mut V2) -> bool {
@@ -113,24 +137,15 @@ fn np_seg_seg(a: &Seg, b: &Seg, pt_a: &mut V2, pt_b: &mut V2) -> bool {
 }
 
 fn np_seg_lcb(seg: &Seg, chain_base: &dyn LineChainBase, pt_a: &mut V2, pt_b: &mut V2) -> bool {
-    let chain = chain_base.as_line_chain();
-    let mut min_dist_sq = i64::MAX;
-    for i in 0..chain_base.get_segment_count() {
-        if chain.is_some_and(|c| c.is_arc_segment(i)) {
-            continue;
-        }
+    let to_seg = |other: &Seg| {
         let (mut a, mut b) = (V2::ZERO, V2::ZERO);
-        if np_seg_seg(seg, &chain_base.get_segment(i as i32), &mut a, &mut b) {
-            keep_nearest(&mut min_dist_sq, a, b, (b - a).squared_euclidean_norm(), pt_a, pt_b);
-        }
-    }
-    if let Some(chain) = chain {
-        for j in 0..chain.arc_count() {
-            let (arc_pt, seg_pt, dist_sq) = chain.arc(j).nearest_points_seg(seg);
-            keep_nearest(&mut min_dist_sq, seg_pt, arc_pt, dist_sq, pt_a, pt_b);
-        }
-    }
-    min_dist_sq < i64::MAX
+        np_seg_seg(seg, other, &mut a, &mut b).then(|| (a, b, (b - a).squared_euclidean_norm()))
+    };
+    let to_arc = |arc: &ShapeArc| {
+        let (arc_pt, seg_pt, dist_sq) = arc.nearest_points_seg(seg);
+        (seg_pt, arc_pt, dist_sq)
+    };
+    keep_nearest_on_chain(chain_base, pt_a, pt_b, to_seg, to_arc)
 }
 
 fn np_lcb_lcb(a: &dyn LineChainBase, b: &dyn LineChainBase, pt_a: &mut V2, pt_b: &mut V2) -> bool {
@@ -201,21 +216,7 @@ fn np_arc_arc(arc_a: &ShapeArc, arc_b: &ShapeArc, pt_a: &mut V2, pt_b: &mut V2) 
 }
 
 fn np_arc_lcb(arc: &ShapeArc, chain_base: &dyn LineChainBase, pt_a: &mut V2, pt_b: &mut V2) -> bool {
-    let chain = chain_base.as_line_chain();
-    let mut min_dist_sq = i64::MAX;
-    for i in 0..chain_base.get_segment_count() {
-        if chain.is_some_and(|c| c.is_arc_segment(i)) {
-            continue;
-        }
-        let (a, b, dist_sq) = arc.nearest_points_seg(&chain_base.get_segment(i as i32));
-        keep_nearest(&mut min_dist_sq, a, b, dist_sq, pt_a, pt_b);
-    }
-    if let Some(chain) = chain {
-        for j in 0..chain.arc_count() {
-            let (a, b, dist_sq) = arc.nearest_points_arc(chain.arc(j));
-            keep_nearest(&mut min_dist_sq, a, b, dist_sq, pt_a, pt_b);
-        }
-    }
+    keep_nearest_on_chain(chain_base, pt_a, pt_b, |seg| Some(arc.nearest_points_seg(seg)), |other| arc.nearest_points_arc(other));
     true
 }
 
@@ -331,12 +332,16 @@ fn nearest_points_single_shapes(a: ShapeRef<'_>, b: ShapeRef<'_>, pt_a: &mut V2,
     }
     if let S::PolySet(poly_set) = b {
         let mut min_dist_sq = i64::MAX;
+        let reach = a.bbox(ROUNDING_SLACK);
         let mut it = poly_set.citerate_segments();
         while it.valid() {
-            let seg = ShapeSegment::from_seg(it.get(poly_set), 0);
-            let (mut pa, mut pb) = (V2::ZERO, V2::ZERO);
-            if nearest_points_single_shapes(a, ShapeRef::Segment(&seg), &mut pa, &mut pb) {
-                keep_nearest(&mut min_dist_sq, pa, pb, (pb - pa).squared_euclidean_norm(), pt_a, pt_b);
+            let edge = it.get(poly_set);
+            if reach.squared_distance_box(&ordered_box(edge.a, edge.b)) < min_dist_sq {
+                let seg = ShapeSegment::from_seg(edge, 0);
+                let (mut pa, mut pb) = (V2::ZERO, V2::ZERO);
+                if nearest_points_single_shapes(a, ShapeRef::Segment(&seg), &mut pa, &mut pb) {
+                    keep_nearest(&mut min_dist_sq, pa, pb, (pb - pa).squared_euclidean_norm(), pt_a, pt_b);
+                }
             }
             it.advance(poly_set);
         }

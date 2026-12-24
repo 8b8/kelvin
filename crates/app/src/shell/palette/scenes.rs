@@ -214,11 +214,16 @@ pub fn edit_symbol_copy(s: &mut State) {
     }
 }
 
+pub fn symbol_library(s: &mut State) {
+    let Some(nickname) = s.engine.as_ref().and_then(|engine| engine.libraries().chooser_rows(kelvin_engine::library::LibraryKind::Symbol).nth(2).map(|row| row.nickname.clone())) else { return };
+    s.show_symbol_editor();
+    s.select_symbol_library(&nickname);
+}
+
 pub fn probe_pin(s: &mut State) {
     s.set_view(super::super::View::Schematic);
     let reference = s.doc.components.iter().find(|component| s.pin_of(&component.reference, "1").is_some()).map(|component| component.reference.clone()).unwrap_or_default();
-    let mut mail = format!(r#"$PART: "{reference}" $PAD: "1""#);
-    s.express_mail(crate::shell::kiway::Frame::Schematic, crate::shell::kiway::Mail::CrossProbe, &mut mail);
+    s.probe_symbol_or_pin(&reference, Some("1"));
     s.zoom_to_selection(false);
     s.canvases[super::super::SHEET].points_per_nm *= 0.04;
 }

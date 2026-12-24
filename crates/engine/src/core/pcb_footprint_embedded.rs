@@ -73,7 +73,7 @@ fn selected_footprint(commit: &Commit, args: &Args) -> Result<Kiid, CommandError
 
 fn add_embedded_file(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = selected_footprint(commit, args)?;
-    let file = read_file(commit, args.text("file"))?;
+    let file = read_file(commit.design(), args.text("file"))?;
     commit.modify_changed(DocId::Board, id, |slot| {
         let Item::Board(BoardItem::Footprint(footprint)) = slot else { return };
         add_file(&mut footprint.embedded_files, file);

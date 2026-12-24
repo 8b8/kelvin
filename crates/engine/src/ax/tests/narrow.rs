@@ -719,7 +719,7 @@ fn text_dims_crossref_cases() {
                 assert!(counts.windows(2).all(|pair| pair[0] != pair[1]), "the value does not change the finding, so the test proves nothing: {counts:?}");
                         }),
     ];
-    run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 const COURTYARD_U1: &str = "77777777-0000-4000-8000-000000000001";

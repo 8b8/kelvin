@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::import::common::embedded_files::{compress_and_encode, decompress_and_decode};
 use crate::project::env_vars::Environment;
-use crate::sch::embedded::{EmbeddedFile, EmbeddedFileType, EmbeddedFiles};
+use crate::pcb::embedded::{EmbeddedFile, EmbeddedFileType, EmbeddedFiles};
 use crate::sch::common::{KiidPath, unescape_string};
 use crate::sch::eeschema_helpers::{LoadedSchematic, load_schematic_with};
 use crate::sch::erc::describe::current_sheet;
@@ -152,7 +152,7 @@ fn read_session(value: &Value) -> Result<Session, CommandError> {
         .flatten()
         .map(|file| {
             let (name, data, hash) = (file["name"].as_str()?, file["data"].as_str()?, file["hash"].as_str()?);
-            Some(EmbeddedFile { name: name.to_string(), kind: EmbeddedFileType::Other, compressed_encoded_data: data.to_string(), data_hash: hash.to_string() })
+            Some(EmbeddedFile { name: name.to_string(), file_type: EmbeddedFileType::Other, compressed_encoded_data: data.to_string(), data_hash: hash.to_string() })
         })
         .collect::<Option<Vec<_>>>()
         .ok_or_else(bad)?;
@@ -346,7 +346,7 @@ fn embed_file(mgr: &mut SimLibMgr, session: &mut Session, path: &str) -> Result<
     let name = std::path::Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).ok_or_else(|| CommandError::argument("edit", format!("'{path}' names no file")))?;
     let (compressed_encoded_data, data_hash) = compress_and_encode(&bytes);
     session.embedded.retain(|file| file.name != name);
-    session.embedded.push(EmbeddedFile { name: name.clone(), kind: EmbeddedFileType::Other, compressed_encoded_data, data_hash });
+    session.embedded.push(EmbeddedFile { name: name.clone(), file_type: EmbeddedFileType::Other, compressed_encoded_data, data_hash });
     mgr.add_embedded_file(&name, bytes);
     Ok(format!("{EMBED_PREFIX}{name}"))
 }
@@ -702,7 +702,7 @@ fn set_library_model(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     };
     store_model_fields(&mut symbol.fields, &session, &original, Field::display_name, mils_to_iu(50.0));
     for file in used_embedded_files(&session) {
-        symbol.embedded_files.0.insert(file.name.clone(), file);
+        symbol.embedded_files.insert(file.name.clone(), file);
     }
     commit.set_library_symbol(doc, name, Some(symbol));
     Ok(())
@@ -742,7 +742,7 @@ fn set_model(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if !used.is_empty() {
         commit.edit_schematic_embedded_files(|files, _| {
             for file in used {
-                files.0.insert(file.name.clone(), file);
+                files.insert(file.name.clone(), file);
             }
         });
     }

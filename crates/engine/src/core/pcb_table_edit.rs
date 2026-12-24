@@ -48,18 +48,6 @@ pub(super) const EDIT_TABLE: CommandDef = CommandDef {
     run: edit_table,
 };
 
-fn style_of(name: Option<&str>, current: LineStyle) -> LineStyle {
-    match name {
-        Some("dash") => LineStyle::Dash,
-        Some("dot") => LineStyle::Dot,
-        Some("dash_dot") => LineStyle::DashDot,
-        Some("dash_dot_dot") => LineStyle::DashDotDot,
-        Some("solid") => LineStyle::Solid,
-        _ if current == LineStyle::Default => LineStyle::Solid,
-        _ => current,
-    }
-}
-
 fn stroke_of(on: bool, width: Option<i64>, style: Option<&str>, current: &Stroke, default_width: i32) -> Result<Stroke, CommandError> {
     let mut stroke = current.clone();
     stroke.width = if on {
@@ -68,7 +56,7 @@ fn stroke_of(on: bool, width: Option<i64>, style: Option<&str>, current: &Stroke
     } else {
         -1
     };
-    stroke.style = style_of(style, current.style);
+    stroke.style = style.and_then(LineStyle::from_token).unwrap_or(current.style).or_solid();
     Ok(stroke)
 }
 

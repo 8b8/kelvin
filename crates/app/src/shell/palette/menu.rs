@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 common/tool/conditional_menu.cpp, with the entries of the board and schematic canvas menus
 // from pcbnew/tools/pcb_selection_tool.cpp, pcbnew/tools/edit_tool.cpp, eeschema/tools/sch_selection_tool.cpp,
-// eeschema/tools/sch_edit_tool.cpp, gerbview/tools/gerbview_selection_tool.cpp, 3d-viewer/3d_viewer/tools/eda_3d_controller.cpp,
-// common/tool/grid_menu.cpp and EDA_DRAW_FRAME::AddStandardSubMenus.
+// eeschema/tools/sch_edit_tool.cpp, gerbview/tools/gerbview_selection_tool.cpp, 3d-viewer/3d_viewer/tools/eda_3d_controller.cpp, common/tool/grid_menu.cpp and EDA_DRAW_FRAME::AddStandardSubMenus.
 
 use kelvin_engine::action::find_action;
 use kelvin_engine::core::{COMMANDS, DocId};
@@ -26,6 +25,7 @@ mod footprint;
 mod view_menus;
 mod view_rows;
 mod sch_tools;
+pub(crate) mod picked;
 mod measure;
 use measure::{height, item_h, row_h, width};
 pub(in crate::shell) use bar::{bar_key, toggle_bar};

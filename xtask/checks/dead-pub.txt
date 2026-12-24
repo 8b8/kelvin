@@ -13,28 +13,13 @@ crates/ax/src/ax/reply.rs::allow_dead_code	1	the attribute covers the serde repl
 crates/ax/src/cli/mod.rs::job_command_paths	kept: CLI job surface helper, no caller yet
 crates/ax/src/cli/schema.rs::job_from_json	kept: JSON job form of the CLI surface, no caller yet
 crates/engine/src/action/construction_manager.rs::involves_all_given_real_items	unwired KiCad port: pcb_grid_helper.cpp:2028
-crates/engine/src/action/grid_helper.rs::clear_mask_flag	unwired KiCad port: eeschema/tools/sch_line_wire_bus_tool.cpp (KiCad GRID_HELPER::ClearMaskFlag)
-crates/engine/src/action/grid_helper.rs::set_aux_axes	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/action/grid_helper.rs::set_mask_flag	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/action/hotkeys_basic.rs::add_hotkey_name	unwired KiCad port: common/tool/tool_action.cpp:169 (TOOL_ACTION calls AddHotkeyName)
-crates/engine/src/action/mod.rs::find_by_hot_key	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/action/pcb_grid_helper.rs::get_snapped	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/action/pcb_grid_helper.rs::on_board_item_removed	unwired KiCad port: pcbnew/board.cpp (KiCad BOARD::OnBoardItemRemoved)
 crates/engine/src/action/snap_line_manager.rs::has_complete_snap_line	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/calc/standard_lists.rs::CABLE_CONDUCTOR_RESISTIVITIES_OHM_M	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/calc/standard_lists.rs::CABLE_TEMPERATURE_COEFFICIENTS_PER_C	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/calc/standard_lists.rs::RELATIVE_DIELECTRIC_CONSTANTS	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/calc/standard_lists.rs::RESISTIVITIES_OHM_M	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/clipboard.rs::get_tabular_data	unwired KiCad port: eeschema/dialogs/dialog_lib_edit_pin_table.cpp:976 (GetTabularDataFromClipboard)
-crates/engine/src/clipboard.rs::get_utf8	unwired KiCad port: symbol_editor.cpp:1368
-crates/engine/src/clipboard.rs::save_tabular_data	unwired KiCad port: eeschema/dialogs/dialog_lib_edit_pin_table.cpp:935 (SaveTabularDataToClipboard)
 crates/engine/src/core/engine_route.rs::route_courtyard_conflicts	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/core/footprint_edit.rs::CHILD_KINDS	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::get_default_symbol_fields	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::in_progress_loads_clear	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::in_progress_loads_insert	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/database/sch_io_database.rs::in_progress_loads_len	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/design_block/mod.rs::get_search_terms	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/arc_chord_params.rs::chord_length	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/arc_chord_params.rs::normal_unit_vec	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/geom/convert_basic_shapes_to_polygon.rs::RECT_NO_CHAMFER	no caller outside test code today; kept (the checks lane removes no code)
@@ -61,9 +46,6 @@ crates/engine/src/http_lib/sch_io_http_lib.rs::get_modify_hash	no caller outside
 crates/engine/src/http_lib/sch_io_http_lib.rs::get_sub_library_description	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/http_lib/sch_io_http_lib.rs::set_connection_builder	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/http_lib/sch_io_http_lib.rs::set_source_patcher	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/i18n/translations.rs::is_loaded	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/i18n/translations.rs::ngettext	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/i18n/translations.rs::pgettext	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/import/allegro/block_types.rs::allow_dead_code	1	ported Allegro block structs; a field no code reads is read from the stream and dropped
 crates/engine/src/import/allegro/mod.rs::load_board_with_net_settings	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/import/altium/parser_pcb.rs::DIFF_PAIR_CLASS	no caller outside test code today; kept (the checks lane removes no code)
@@ -128,25 +110,10 @@ crates/engine/src/import/eagle/parser.rs::USER7	no caller outside test code toda
 crates/engine/src/import/eagle/parser.rs::USER8	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/import/kicad_legacy/schematic.rs::load_screen	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/import/kicad_legacy/schematic_write.rs::save_schematic_file	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/jobs/layers.rs::layer_refs	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/jobs/layers.rs::resolve_layers	unwired KiCad port: pcbnew_jobs_handler.cpp:987
 crates/engine/src/libeval/compiler.rs::TR_ASSIGN	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/libeval/compiler.rs::TR_UNDEFINED	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/libeval/value.rs::set_from	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/library/manager.rs::is_footprint_lib_writable	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/library/symbol_import_manager.rs::build_dependency_maps	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:125
-crates/engine/src/library/symbol_import_manager.rs::check_existing_symbols	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:197
-crates/engine/src/library/symbol_import_manager.rs::deselect_all	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:476
-crates/engine/src/library/symbol_import_manager.rs::deselect_with_descendants	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:433
-crates/engine/src/library/symbol_import_manager.rs::get_auto_selection_count	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:335
-crates/engine/src/library/symbol_import_manager.rs::get_conflicts	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:540
-crates/engine/src/library/symbol_import_manager.rs::get_direct_derivatives	unwired KiCad port: SYMBOL_IMPORT_MANAGER::GetDirectDerivatives (eeschema/symbol_import_manager.cpp:170), the import dialog manager API in eeschema/dialogs/dialog_import_symbol_select.cpp
-crates/engine/src/library/symbol_import_manager.rs::get_manual_selection_count	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:334
-crates/engine/src/library/symbol_import_manager.rs::get_selected_descendants	unwired KiCad port: SYMBOL_IMPORT_MANAGER::GetSelectedDescendants (eeschema/symbol_import_manager.cpp:235), the import dialog manager API in eeschema/dialogs/dialog_import_symbol_select.cpp
-crates/engine/src/library/symbol_import_manager.rs::get_symbol_count	unwired KiCad port: SYMBOL_IMPORT_MANAGER symbols table (eeschema/symbol_import_manager.cpp), read by eeschema/dialogs/dialog_import_symbol_select.cpp
-crates/engine/src/library/symbol_import_manager.rs::get_symbol_info	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:223
-crates/engine/src/library/symbol_import_manager.rs::get_symbols_to_import	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:355
-crates/engine/src/library/symbol_import_manager.rs::set_symbol_selected	unwired KiCad port: eeschema/dialogs/dialog_import_symbol_select.cpp:419
 crates/engine/src/pcb/connectivity/algo.rs::item_exists	unwired KiCad port: connectivity_data.cpp:309
 crates/engine/src/pcb/connectivity/from_to_cache.rs::query_from_to_path	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/pcb/connectivity/mod.rs::clear_ratsnest	unwired KiCad port: board_commit.cpp:587, zone_filler.cpp:501, specctra_import.cpp:607, drc_cache_generator.cpp:312
@@ -254,8 +221,6 @@ crates/engine/src/text_eval/mod.rs::has_variable_callback	no caller outside test
 crates/engine/src/text_eval/mod.rs::set_vcs_context	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/text_eval/mod.rs::with_callback	no caller outside test code today; kept (the checks lane removes no code)
 crates/engine/src/text_eval/value.rs::is_truthy	no caller outside test code today; kept (the checks lane removes no code)
-crates/engine/src/validators.rs::get_field_validation_error_message	unwired KiCad port: sch_sheet.cpp:2136
-crates/engine/src/validators.rs::netname_validator_is_valid	unwired KiCad port: eeschema/sch_validators.cpp:44 (SCH_NETNAME_VALIDATOR::IsValid calls NETNAME_VALIDATOR::IsValid)
 crates/engine/src/vcs/branch.rs::branch_exists	no caller outside test code today; kept (the checks lane removes no code)
 crates/render/src/pcb/mod.rs::handle_count	no caller outside test code today; kept (the checks lane removes no code)
 crates/render/src/renderer/mod.rs::set_page_table	no caller outside test code today; kept (the checks lane removes no code)

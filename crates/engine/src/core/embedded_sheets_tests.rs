@@ -49,8 +49,8 @@ fn a_schematic_embeds_its_drawing_sheet_in_the_step_that_sets_the_link_and_undo_
     let missing = Call { command: "schematic.set_page_settings".to_string(), args: json!({ "drawing_sheet": "kicad-embed://own.kicad_wks" }) };
     assert!(engine.apply_batch(&[missing]).is_err(), "a link to a file that is not embedded is refused");
     apply(&mut engine, "schematic.set_page_settings", json!({ "drawing_sheet_embed": "own.kicad_wks" }));
-    let embedded = engine.design().schematic().embedded_files.0.get("own.kicad_wks").expect("the file is embedded");
-    assert_eq!(embedded.kind, crate::sch::embedded::EmbeddedFileType::Worksheet);
+    let embedded = engine.design().schematic().embedded_files.get("own.kicad_wks").expect("the file is embedded");
+    assert_eq!(embedded.file_type, crate::pcb::embedded::EmbeddedFileType::Worksheet);
     let project = engine.project.as_ref().unwrap();
     assert_eq!(project.file.schematic_drawing_sheet_file(), "kicad-embed://own.kicad_wks");
     let path = project.schematic_drawing_sheet_file.clone().expect("the link resolves to a file");
@@ -58,7 +58,7 @@ fn a_schematic_embeds_its_drawing_sheet_in_the_step_that_sets_the_link_and_undo_
     assert_eq!(engine.design().drawing_sheet.items.len(), 1, "the sheet is the embedded empty one");
 
     engine.undo().unwrap();
-    assert!(engine.design().schematic().embedded_files.0.is_empty());
+    assert!(engine.design().schematic().embedded_files.is_empty());
     assert_eq!(engine.project.as_ref().unwrap().schematic_drawing_sheet_file, None);
     assert_eq!(engine.design().drawing_sheet.items.len(), default_items);
     engine.redo().unwrap();
@@ -67,7 +67,7 @@ fn a_schematic_embeds_its_drawing_sheet_in_the_step_that_sets_the_link_and_undo_
 
     apply(&mut engine, "schematic.set_page_settings", json!({ "drawing_sheet": "" }));
     assert_eq!(engine.design().drawing_sheet.items.len(), default_items, "the default sheet returns while the embedded copy stays in the file");
-    assert!(engine.design().schematic().embedded_files.0.contains_key("own.kicad_wks"));
+    assert!(engine.design().schematic().embedded_files.contains_key("own.kicad_wks"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

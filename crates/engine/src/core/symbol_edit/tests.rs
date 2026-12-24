@@ -790,7 +790,7 @@ fn a_file_is_embedded_in_a_library_symbol_extracted_and_removed_and_undo_brings_
     std::fs::write(dir.join("part.pdf"), b"datasheet bytes").unwrap();
     let embedded = |engine: &Engine| {
         let design = engine.design();
-        design.lib(design.library("Lib").unwrap()).symbol("R").unwrap().embedded_files.0.keys().cloned().collect::<Vec<_>>()
+        design.lib(design.library("Lib").unwrap()).symbol("R").unwrap().embedded_files.keys().cloned().collect::<Vec<_>>()
     };
     apply(&mut engine, "lib_symbol.add_embedded_file", json!({ "library": "Lib", "symbol": "R", "file": "part.pdf" }));
     assert_eq!(embedded(&engine), ["part.pdf"]);

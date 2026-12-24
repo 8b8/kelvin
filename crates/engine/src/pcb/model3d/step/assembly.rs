@@ -4,7 +4,9 @@
 
 use std::collections::HashMap;
 
-use truck_stepio::r#in::ruststep::ast::{EntityInstance, Name, Parameter, Record};
+use truck_stepio::r#in::ruststep::ast::{EntityInstance, Parameter, Record};
+
+use super::records::{arguments, entities, entity, number, simple_records};
 
 pub type Matrix = [[f64; 4]; 3];
 
@@ -16,35 +18,9 @@ pub struct Placements {
     by_shell: HashMap<u64, Vec<Matrix>>,
 }
 
-fn arguments(record: &Record) -> &[Parameter] {
-    match &record.parameter {
-        Parameter::List(items) => items,
-        _ => &[],
-    }
-}
-
-fn entity(parameter: &Parameter) -> Option<u64> {
-    match parameter {
-        Parameter::Ref(Name::Entity(id)) => Some(*id),
-        _ => None,
-    }
-}
-
-fn entities(parameter: &Parameter) -> Vec<u64> {
-    match parameter {
-        Parameter::List(items) => items.iter().filter_map(entity).collect(),
-        _ => Vec::new(),
-    }
-}
-
 fn vector(records: &HashMap<u64, &Record>, parameter: Option<&Parameter>) -> Option<[f64; 3]> {
     let direction = records.get(&entity(parameter?)?)?;
     let Some(Parameter::List(components)) = arguments(direction).get(1) else { return None };
-    let number = |parameter: &Parameter| match parameter {
-        Parameter::Real(value) => Some(*value),
-        Parameter::Integer(value) => Some(*value as f64),
-        _ => None,
-    };
     let [x, y, z] = components.as_slice() else { return None };
     Some([number(x)?, number(y)?, number(z)?])
 }
@@ -101,13 +77,7 @@ pub fn apply(m: &Matrix, p: [f64; 3]) -> [f64; 3] {
 
 impl Placements {
     pub fn read(instances: &[EntityInstance]) -> Placements {
-        let records: HashMap<u64, &Record> = instances
-            .iter()
-            .filter_map(|instance| match instance {
-                EntityInstance::Simple { id, record } => Some((*id, record)),
-                EntityInstance::Complex { .. } => None,
-            })
-            .collect();
+        let records = simple_records(instances);
         let mut solids: HashMap<u64, Vec<u64>> = HashMap::new();
         for (id, record) in &records {
             if !record.name.ends_with("SHAPE_REPRESENTATION") {

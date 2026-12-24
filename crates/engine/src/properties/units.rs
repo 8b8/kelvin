@@ -175,12 +175,7 @@ mod tests {
                 assert_eq!(string_from_value(&PCB_IU_SCALE, EdaUnits::Mm, 1.0, false, EdaDataType::Distance), "0.000001");
             }),
         ];
-        for (label, case) in cases {
-            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)) {
-                let message = payload.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default();
-                panic!("{label}: {message}");
-            }
-        }
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

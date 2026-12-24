@@ -401,10 +401,8 @@ pub fn load_symbol_from_part(
         }
     }
 
-    if !part.desc.is_empty() {
-        if let Some(field) = symbol.field_mut(FieldId::Description) {
-            field.set_text(&part.desc);
-        }
+    if !part.desc.is_empty() && let Some(field) = symbol.field_mut(FieldId::Description) {
+        field.set_text(&part.desc);
     }
     if !part.keywords.is_empty() {
         symbol.keywords = part.keywords.clone();

@@ -171,5 +171,5 @@ fn edit_queue_equivalence_cases() {
             ]);
         }),
     ];
-    crate::shell::test_support::run_cases(cases);
+    crate::test_cases::run_cases(cases);
 }

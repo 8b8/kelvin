@@ -1,0 +1,62 @@
+# 040 router arena: the judge
+
+Branch `040-router-arena`, box kelvin-c-4. Brief: `~/kelvin-build/briefs/040-router-arena.md`. Code: `xtask/src/router_bench/arena.rs` and `arena/`.
+
+## How a run is judged
+
+1. KiCad opens a copy of the original, fills its zones, saves and checks it. That is the "original" side.
+2. The tracks, vias, teardrops and tuning patterns are cut out of KiCad's file as text; KiCad fills and checks again. That is the input. It is kept in `~/arena/prepared/<hash of board, project, rules, variant, KiCad version>`.
+3. The router gets a copy of the input and writes a board. Wall time, CPU time and peak memory are those of its whole process, from start to exit.
+4. Only the tracks and vias of the router's board are put on the judge's own copy of the input. A router cannot change pads, nets, zones, rules or severities.
+5. KiCad fills and checks that board. Errors are compared by kind, severity and the ids of the items, not by count.
+6. A board without a result scores 0, it does not drop out.
+
+Severities: a copper fault that the project ignores is raised to KiCad's default. KiCad stops at 499 open connections and 199 errors of one kind: opens over the limit are counted again in parts of the board with fewer nets; a capped error kind is named in the notes.
+
+`router-arena check-judge` runs the counterexamples below through KiCad.
+
+## Review of the old bench (astra-plan-review.md, findings 1 to 7 and 20)
+
+| Finding | Answer |
+| --- | --- |
+| 1 equal counts hide a new error | Taken. Errors match by identity. Counterexample in `check-judge`: 1 clearance error before, 1 after on other items, reported as 1 new |
+| 2 completion 1.0 for 0 to 1 opens; `{}` is a clean report; cap of 499 | Taken. All three in `check-judge`: completion 0; `{}`, a report without its list of opens and a report about another file are refused; 600 opens are counted as 600 by KiCad in parts and by Kelvin's connectivity. Regrouped pads (`{A,B},{C}` to `{A},{B,C}`) count as a broken join |
+| 3 lost `.kicad_dru`, cache by name, zones removed with rule areas | Taken. Rules travel with the board, the cache key is the content, no zone is ever removed except teardrops. Counterexample with a custom rule in `check-judge`. Freerouting gets the DSN, the `.kicad_dru`, the `.kicad_pro` and the `.kicad_pcb`, its documented way to read what a DSN lacks; class widths, clearances and vias below the board's minimums are raised to them |
+| 4 cap of four threads behind the 16-core claim | Holds: `auto_job.rs` caps a route run at 4 threads. The arena pins a run to its cores and reports wall and CPU seconds; `--repeat-cores 1,4,16` compares the copper. No 16-core claim can be made before core lifts the cap |
+| 5 time stops before refill and save | Taken. Time is the router's whole process, input file to saved board. Vias and length come from the judged file |
+| 6 looks reward leaving nets out | Taken. `looks.rs`, `return_path.rs`, `pairs.rs`, `liberties.rs` replace the old scorer in the arena. Corners, jogs, planes and detours compare only nets that both closed, original beside result. Straight pieces are merged first (ten pieces score like one, in `check-judge`). Wanted pairs come from the original's copper (half of it side by side), so a dropped leg counts as an open pair with 0 coupling; skew is the longest pin-to-pin path with via depth and die length. The planes are frozen from the input; a track on a plane layer without another plane beside it counts as without a plane |
+| 7 blind and sealed | Sealed: taken, see below. Blind pages: taken, `router-arena blind`: original, Freerouting and Kelvin in random order under numbers, one page a board, the key in a separate file. Signs of origin that are not copper (lock marks, teardrops) are taken off all three |
+| 20 replay gate passes without the strict comparison | Taken. `xtask/src/pns/mod.rs`: the KiCad 10 replay also needs the strict comparison; 10 of 10 pass it |
+
+## Faults found in the judge itself
+
+- **KiCad's solder mask check does not repeat.** On one board eight checks gave 11, 11, 11, 11, 11, 12, 15 and 17 bridges: it names whichever track its threads meet first. The openings are the same each time, so a bridge counts once for each opening. Limit: a second bridge at an opening that was already bridged is not seen as new.
+- **Two arena runs at once used the same cores** (Freerouting got 79 CPU seconds in 300 s). Each core is now reserved with a lock file in `~/arena/cores`.
+- **KiCad names one clash for each track** unless it is asked for all, so an old clash of a locked track could look new when the track was cut elsewhere. The judge now runs with `--all-track-errors`; inputs were prepared again (`arena-2`).
+- **A build during a run changed the judge under it.** Judge and router are now copied to `<out>/programs` for the run.
+- **Blind pages told which was the original** (lock shadows and teardrops). Removed.
+- **Freerouting did not get the zone rules of boards with named copper layers** (26 of the 54 prepared inputs; vme: "applied to 0 of 134 planes"): the DSN carries the user's layer names, as KiCad's does, and Freerouting looks for `F.Cu`. The arena exports with the standard names. The first Freerouting run on `core` was started before this fix; the boards it touches are run again.
+- **Our SES import lost the class drill.** A via with the class's own drill is saved with 0.3 mm. That gave Freerouting 5 false drill errors on sonde; the arena writes the class's drill. The product has the same fault: `kelvin do` with `board.import_specctra_session` on the demo pic saves `(size 1.6) (drill 0.3)` where class and session say 0.6. Reported in `requests.md`, not fixed here.
+- Design rules that Freerouting cannot read are listed in the record (`rules_unread`) and counted in the notes. It applies a clearance rule wherever it may match, so such a rule can only make it stricter.
+
+## Board sets
+
+`open` and `sealed` have 20 boards each, 4 to 8 layers, 40 different authors, found by `~/kelvin-build/040/arena/tools/`: `find_boards.py` (1,152 repositories, 691 boards), `fetch_boards.py` (254 fetched, 156 fit), `check_boards.py` (one per author, no copy of a KiCad demo, no two boards with 60 % equal footprints, KiCad's own check), `split_boards.py` (nothing open and at most 10 errors in the original; pairs of similar size, a coin decides). Addresses, commits and licences stand in `boards.json` of each set. Names of `sealed` stand only in `~/kelvin-build/040/arena/sealed/` and on box kelvin-c-4. Whether a person or a router drew an original is not known.
+
+## Freerouting
+
+2.6.0, the newest release, jar with SHA-256 `a2929fe3…` (checked at each run), Java 25, 4 cores, the same time limit as Kelvin. Settings tried on mixer and stickhub, 300 s, 2 cores that other runs shared:
+
+| Settings | mixer open | stickhub open |
+| --- | --- | --- |
+| defaults | 2 | 5 |
+| planes first | 0 | 5 |
+| 40 passes without gain, patient optimizer | 2 | 2 |
+| both | 2 | 0 |
+| planes first, no limit on passes without gain | 1 | 1 |
+
+"Both" is the arena's setting for Freerouting; `-- ARGS` replaces it.
+
+## State
+
+See `~/kelvin-build/040/arena/results/` for tables.
