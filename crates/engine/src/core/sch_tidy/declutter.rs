@@ -22,7 +22,9 @@ use crate::core::sch_create::shown_reference;
 use crate::core::sch_edit::autoplace_placed_label;
 
 const TOUCH: i32 = 2000;
+const GAP: i32 = 2500;
 const KISS: i32 = 500;
+const NUMBER: i32 = 14_000;
 const EDGE: i32 = 100_000;
 
 #[derive(Clone, Copy)]
@@ -39,6 +41,10 @@ impl Area {
 
     fn inner(self, by: i32) -> Area {
         Area(self.0 + by, self.1 + by, self.2 - by, self.3 - by)
+    }
+
+    fn spaced(self) -> Area {
+        Area(self.0 - GAP, self.1 + KISS, self.2 + GAP, self.3 - KISS)
     }
 
     fn meets(self, other: Area) -> bool {
@@ -96,12 +102,17 @@ impl Scene {
             let Some(length) = length.filter(|length| *length > 0) else { continue };
             let outward = crate::core::sch_create::pin_outward(symbol, lib, pin.uuid);
             let root = pin.position - V2::new(outward.x.signum() * length, outward.y.signum() * length);
-            self.shapes.push((format!("a pin of {reference}"), Area::of(pin.position, root)));
+            let number = match lib {
+                Some(lib) if lib.show_pin_numbers && outward.y == 0 => V2::new(0, -NUMBER),
+                Some(lib) if lib.show_pin_numbers => V2::new(-NUMBER, 0),
+                _ => V2::ZERO,
+            };
+            self.shapes.push((format!("a pin of {reference}"), Area::of(pin.position, root + number)));
         }
     }
 
     fn hits(&self, own: Owner, area: Area) -> Vec<&str> {
-        let texts = self.texts.iter().filter(|(owner, _, held)| *owner != own && area.inner(KISS).meets(held.inner(KISS))).map(|(_, name, _)| name.as_str());
+        let texts = self.texts.iter().filter(|(owner, _, held)| *owner != own && area.spaced().meets(held.spaced())).map(|(_, name, _)| name.as_str());
         let tight = area.inner(TOUCH);
         let shapes = self.shapes.iter().filter(|(_, held)| tight.meets(*held)).map(|(name, _)| name.as_str());
         let lines = self.wires.iter().filter(|(a, b)| tight.meets(Area::of(*a, *b))).map(|_| "a wire");
@@ -220,6 +231,11 @@ fn move_label(commit: &mut Commit, doc: DocId, scene: &Scene, id: Kiid) -> Resul
     }
     spots.sort_by_key(|at| (i64::from(at.x - home.x).pow(2) + i64::from(at.y - home.y).pow(2), at.y, at.x));
     spots.dedup();
+    let ends: HashSet<(V2, V2)> = net.iter().filter(|&&(a, b)| is_point_on_segment(a, b, home)).map(|&(a, b)| (a, b)).collect();
+    let free_end = !scene.pins.contains(&home) && ends.len() == 1 && ends.iter().any(|&(a, b)| a == home || b == home);
+    if free_end {
+        spots = vec![home];
+    }
     let fits = |next: &Label| scene.clear(Owner::Label(id), label_area(design, next));
     for &at in spots.iter().filter(|&&at| !foreign(at) && (own(at) || at == home)) {
         if let Some(next) = (0..4).map(|spin| turned_at(design, doc, label, at, spin)).find(|next| fits(next)) {
