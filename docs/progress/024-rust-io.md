@@ -82,6 +82,8 @@ Proof, on box `kelvin-1`, scripts in `~/kelvin-build/024/rust-io` on the MacBook
 - `angles.rs`: 111,748 angles over 360,000 degrees, KiCad's loops against the new code. The same bits.
 - `same.py`: the 463 undamaged foreign files through the build before and after, UUIDs and times masked and lines sorted. No difference.
 
+After that, `024-tokens` was merged (`98b09cedee`): 4 conflicts and 3 type errors, no clippy finding. Clippy, `cargo check --workspace --all-targets`, the six source checks and theme-check pass. The tests of engine, plugins, app, api and render: 4,012 passed, 0 failed, 246 ignored. The crash runs were made before this merge and not repeated.
+
 No test was added: the count is capped, and each fault needs a damaged file that no weaker test stands in for.
 
 ## Findings, not changed
