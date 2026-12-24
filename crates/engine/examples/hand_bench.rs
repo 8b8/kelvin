@@ -378,14 +378,16 @@ fn ribbon(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result
         let (first, last) = (&bundle.nets[0], bundle.nets.len());
         let pads: Vec<V2> = bundle.from.iter().map(|(_, at)| *at).chain([bundle.to]).collect();
         let path = hand_moves(start, bundle.to, options.step, &mut walked);
+        let mut ghostly = false;
         let shown_at = [path.len() / 4, path.len() / 2, path.len() * 3 / 4, path.len() - 1];
         for (step, point) in path.into_iter().enumerate() {
             replay.step(engine, "route.move", json!({ "at": at(point) }), || format!("net {first} and {last} step {step}"));
+            ghostly = options.ghost && replay.ghost(engine);
             if shown_at.contains(&step) {
                 draw(engine, 0, &format!("ribbon-{first}-{step:04}"), options, &pads);
             }
         }
-        if replay.step(engine, "route.attempt_finish", json!({}), String::new) {
+        if replay.step(engine, if ghostly { "route.take_ghost" } else { "route.attempt_finish" }, json!({}), String::new) {
             replay.step(engine, "route.cancel", json!({}), String::new);
         } else {
             replay.finished += 1;

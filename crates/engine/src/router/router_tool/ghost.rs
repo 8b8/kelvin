@@ -1,8 +1,10 @@
 use crate::pcb::layer::{B_CU, F_CU};
 
-use super::super::ghost::{Head, Quest};
+use super::super::ghost::{GhostEffort, Head, Quest};
+use super::super::maze::Patience;
 use super::super::pns_item::ItemRef;
 use super::super::pns_kicad_iface::Preview;
+use super::super::pns_placement_algo::Placer;
 use super::super::pns_layerset::PnsLayerRange;
 use super::super::pns_router::{commit_routing, Router, RouterIface};
 use super::RouterTool;
@@ -14,9 +16,21 @@ fn at_the_head(router: &mut Router<'_>) -> Option<Head> {
 }
 
 impl RouterTool {
-    pub fn find_ghost(&mut self) -> Option<(i64, usize)> {
+    pub fn patience(&self) -> Patience {
+        self.state.patience.clone()
+    }
+
+    pub fn find_ghost(&mut self, effort: GhostEffort) -> Option<(i64, usize)> {
         self.with(|iface, router, state| {
             state.ghosts.ghost = None;
+            if matches!(router.placer(), Some(Placer::Ribbon(_))) {
+                if effort == GhostEffort::Full {
+                    router.ghost_of_ribbon(&state.patience);
+                }
+                let Some(Placer::Ribbon(ribbon)) = router.placer() else { return None };
+                let longest = ribbon.ghost().iter().map(|line| line.line.length()).max()?;
+                return Some((longest, 0));
+            }
             if !router.routing_in_progress() || router.is_placing_via() || router.current_line().is_none() {
                 return None;
             }
@@ -25,14 +39,17 @@ impl RouterTool {
             let net = router.get_current_nets()[0];
             let through = PnsLayerRange::new(iface.get_pns_layer_from_board_layer(F_CU.0), iface.get_pns_layer_from_board_layer(B_CU.0));
             let sizes = router.sizes().clone();
-            state.ghosts.find(&mut router.algo_ctx(), &sizes, Quest { net, target, goal, goal_layers, through }, &head);
+            state.ghosts.find(&mut router.algo_ctx(), &sizes, Quest { net, target, goal, goal_layers, through }, &head, effort, &state.patience);
             let ghost = state.ghosts.ghost.as_ref()?;
             Some((ghost.lines.iter().map(|line| line.line.length()).sum(), ghost.vias.len()))
         })
     }
 
     pub fn ghost_preview(&mut self) -> Preview {
-        self.with(|iface, _, state| {
+        self.with(|iface, router, state| {
+            if let Some(Placer::Ribbon(ribbon)) = router.placer() {
+                return iface.drawn(ribbon.ghost().iter().map(ItemRef::from));
+            }
             let Some(ghost) = &state.ghosts.ghost else { return Preview::default() };
             iface.drawn(ghost.lines.iter().map(ItemRef::from).chain(ghost.vias.iter().map(ItemRef::from)))
         })
@@ -40,6 +57,9 @@ impl RouterTool {
 
     pub fn take_ghost(&mut self) -> bool {
         let taken = self.with(|_, router, state| {
+            if matches!(router.placer(), Some(Placer::Ribbon(_))) {
+                return router.take_ribbon_ghost();
+            }
             let Some(ghost) = state.ghosts.ghost.take() else { return false };
             if at_the_head(router).is_none_or(|head| head.node != ghost.node) {
                 return false;

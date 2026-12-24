@@ -1,5 +1,6 @@
 use crate::geom::V2;
 
+use super::super::maze::Patience;
 use super::super::part_dragger::PartDragger;
 use super::super::ribbon::RibbonPlacer;
 use super::super::pns_itemset::ItemSet;
@@ -35,6 +36,17 @@ impl<'r> Router<'r> {
             Some(Placer::Ribbon(ribbon)) => ribbon.finish(&mut algo_ctx!(self)),
             _ => false,
         }
+    }
+
+    pub(in crate::router) fn ghost_of_ribbon(&mut self, patience: &Patience) {
+        if let Some(Placer::Ribbon(ribbon)) = &mut self.placer {
+            ribbon.find_ghost(&mut algo_ctx!(self), patience);
+        }
+    }
+
+    pub(in crate::router) fn take_ribbon_ghost(&mut self) -> bool {
+        let Some(Placer::Ribbon(ribbon)) = &mut self.placer else { return false };
+        ribbon.take_ghost(&mut algo_ctx!(self))
     }
 
     pub fn start_dragging_parts(&mut self, p: V2, dragger: PartDragger) -> bool {

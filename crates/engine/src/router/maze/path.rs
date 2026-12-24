@@ -1,9 +1,8 @@
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-
 use crate::geom::V2;
 
 use super::grid::{Grid, FREE, TAKEN};
+use super::patience::Patience;
+use super::queue::Queue;
 
 pub(super) const AHEAD: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 pub(super) const LENGTH: [u32; 2] = [40, 57];
@@ -13,12 +12,16 @@ const UNSEEN: u32 = u32::MAX;
 const NOWHERE: u8 = 8;
 const BY_AN_END: i32 = 2;
 const DISPUTED: u32 = 20;
+const POCKET: usize = 1_500;
 
 pub(in crate::router) struct Search {
     reached: Vec<u32>,
     heading: Vec<u8>,
     touched: Vec<u32>,
     effort: usize,
+    patience: Patience,
+    waiting: Queue,
+    pocket: Vec<u32>,
 }
 
 pub(in crate::router) struct Crowd<'a> {
@@ -30,11 +33,11 @@ pub(in crate::router) struct Crowd<'a> {
 
 impl Search {
     pub(in crate::router) fn new(grid: &Grid) -> Search {
-        Search { reached: vec![UNSEEN; grid.cells()], heading: vec![NOWHERE; grid.cells()], touched: Vec::new(), effort: 0 }
+        Search { reached: vec![UNSEEN; grid.cells()], heading: vec![NOWHERE; grid.cells()], touched: Vec::new(), effort: 0, patience: Patience::default(), waiting: Queue::default(), pocket: Vec::new() }
     }
 
-    pub(in crate::router) fn allow(&mut self, effort: usize) {
-        self.effort = effort;
+    pub(in crate::router) fn allow(&mut self, effort: usize, patience: &Patience) {
+        (self.effort, self.patience) = (effort, patience.clone());
     }
 
     pub(in crate::router) fn path(&mut self, grid: &Grid, crowd: &Crowd<'_>, owner: u8, from: V2, to: V2, course: &[V2]) -> Option<Vec<V2>> {
@@ -51,14 +54,17 @@ impl Search {
         let (goal_x, goal_y) = grid.split(goal);
         let left = |x: i32, y: i32| {
             let (dx, dy) = ((x - goal_x).unsigned_abs(), (y - goal_y).unsigned_abs());
-            LENGTH[0] * dx.abs_diff(dy) + LENGTH[1] * dx.min(dy)
+            (LENGTH[0] + OFF_COURSE[0]) * dx.abs_diff(dy) + (LENGTH[1] + OFF_COURSE[1]) * dx.min(dy)
         };
-        let mut waiting = BinaryHeap::new();
+        if self.is_sealed(grid, start, goal, open) {
+            return None;
+        }
+        self.waiting.clear();
         let (x, y) = grid.split(start);
         self.reached[start] = 0;
         self.touched.push(start as u32);
-        waiting.push((Reverse(left(x, y)), 0, start as u32));
-        while let Some((_, reached, cell)) = waiting.pop() {
+        self.waiting.push(left(x, y), 0, start as u32);
+        while let Some((reached, cell)) = self.waiting.pop() {
             let cell = cell as usize;
             if reached != self.reached[cell] {
                 continue;
@@ -67,6 +73,9 @@ impl Search {
                 return Some(self.walk_back(grid, start, goal, from, to));
             }
             self.effort = self.effort.checked_sub(1)?;
+            if self.effort % 1024 == 0 && self.patience.is_out() {
+                return None;
+            }
             let (x, y) = grid.split(cell);
             let came = self.heading[cell];
             for (heading, (step_x, step_y)) in AHEAD.iter().enumerate() {
@@ -86,11 +95,37 @@ impl Search {
                     }
                     self.reached[next] = next_reached;
                     self.heading[next] = heading as u8;
-                    waiting.push((Reverse(next_reached + left(x, y)), next_reached, next as u32));
+                    self.waiting.push(next_reached + left(x, y), next_reached, next as u32);
                 }
             }
         }
         None
+    }
+
+    fn is_sealed(&mut self, grid: &Grid, start: usize, goal: usize, open: impl Fn(usize, i32, i32) -> bool) -> bool {
+        const SEEN: u8 = NOWHERE + 1;
+        self.pocket.clear();
+        self.pocket.push(goal as u32);
+        self.heading[goal] = SEEN;
+        let (mut next, mut met) = (0, false);
+        while next < self.pocket.len() && self.pocket.len() < POCKET && !met {
+            let (x, y) = grid.split(self.pocket[next] as usize);
+            next += 1;
+            for (x, y) in AHEAD.map(|(step_x, step_y)| (x + step_x, y + step_y)) {
+                if !(0..grid.wide).contains(&x) || !(0..grid.high).contains(&y) {
+                    continue;
+                }
+                let cell = y as usize * grid.wide as usize + x as usize;
+                met |= cell == start;
+                if self.heading[cell] != SEEN && open(cell, x, y) {
+                    self.heading[cell] = SEEN;
+                    self.pocket.push(cell as u32);
+                }
+            }
+        }
+        let sealed = !met && next == self.pocket.len();
+        self.pocket.iter().for_each(|cell| self.heading[*cell as usize] = NOWHERE);
+        sealed
     }
 
     fn walk_back(&self, grid: &Grid, start: usize, goal: usize, from: V2, to: V2) -> Vec<V2> {

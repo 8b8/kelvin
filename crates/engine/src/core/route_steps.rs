@@ -16,7 +16,7 @@ use crate::router::ribbon::RibbonBlocked;
 use crate::router::pns_kicad_iface::{DiffPairSize, SizeChoice};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_via::ViaType;
-use crate::router::router_tool::{LayerEvent, RouterTool};
+use crate::router::router_tool::{GhostEffort, LayerEvent, RoutePatience, RouterTool};
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::pcb_route::{copper_layer, mode, net, point, refusal, size, RouterInputs, Warm};
@@ -44,6 +44,7 @@ pub(super) struct RouteSession {
     pub(super) generation: u64,
     pub(super) inputs: Option<RouterInputs>,
     tracks: Option<usize>,
+    patience: Option<RoutePatience>,
 }
 
 impl std::fmt::Debug for RouteSession {
@@ -93,10 +94,13 @@ impl RouteLoan {
         if let Some(settings) = self.settings.take() {
             tool.change_settings(|current| *current = settings);
         }
-        self.ran = find_route_step(name)
+        let ran = find_route_step(name)
             .ok_or_else(|| CommandError::UnknownCommand(name.to_string()))
             .and_then(|def| Ok((def, Args::parse(def.args, args)?)))
             .and_then(|(def, args)| (def.run)(tool, &self.board, &args));
+        if name != "route.ghost" {
+            self.ran = ran;
+        }
     }
 
     pub fn fail(&mut self, why: &str) {
@@ -124,7 +128,13 @@ impl RouteSession {
         self.size_choice = Some(tool.size_choice());
         self.layer_pairs = Some(tool.layer_pairs());
         self.lent_settings = Some(self.settings.clone().unwrap_or_else(|| tool.settings()));
+        self.patience = Some(tool.patience());
+        self.patience.iter().for_each(RoutePatience::renew);
         Some(self.loan(board, Some(tool), None))
+    }
+
+    pub(super) fn hurry(&self) {
+        self.patience.iter().for_each(RoutePatience::end);
     }
 
     pub(super) fn lend_new(&mut self, board: Arc<Board>, inputs: RouterInputs) -> Option<RouteLoan> {
@@ -472,10 +482,11 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         name: "route.ghost",
         title: "Show the completion",
         description: "Finds the best way from the end of the head to the nearest unrouted item of its net, over all copper layers, and keeps it as the ghost of the route. The ghost keeps every rule and moves nothing. The note gives its length and its vias, or says that there is none. Any step that changes the route drops it.",
-        args: &[],
+        args: &[ArgDef::new("glance", ArgKind::Bool, "Only look when the search from the target already reaches here, for use beside each mouse move.").default("false")],
         kicad_actions: &[],
-        run: |tool, _, _| {
-            Ok(Some(match tool.find_ghost() {
+        run: |tool, _, args| {
+            let effort = if args.bool("glance") { GhostEffort::Glance } else { GhostEffort::Full };
+            Ok(Some(match tool.find_ghost(effort) {
                 Some((length, vias)) => format!("The ghost ends the route in {:.3} mm with {vias} vias.", length as f64 / 1e6),
                 None => "There is no completion from here.".to_string(),
             }))

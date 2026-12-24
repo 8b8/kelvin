@@ -1,6 +1,7 @@
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 
+use super::maze::Patience;
 use super::pns_algo_base::AlgoCtx;
 use super::pns_item::{ItemRef, ItemView, NetHandle, ANY_T, SOLID_T};
 use super::pns_itemset::ItemSet;
@@ -17,6 +18,8 @@ use super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
 mod bank;
 mod frame;
 mod front;
+mod gather;
+mod ghost;
 mod loom;
 mod thread;
 mod ways;
@@ -104,6 +107,7 @@ struct Shown {
     end: Frame,
     flush: bool,
     aim: Aim,
+    ghost: Option<Vec<Line>>,
 }
 
 pub struct RibbonPlacer {
@@ -120,6 +124,7 @@ pub struct RibbonPlacer {
     blocked: Option<RibbonBlocked>,
     committed: bool,
     loom: Option<Loom>,
+    ghost_loom: Option<(Vec<usize>, usize, Loom)>,
 }
 
 #[derive(Clone)]
@@ -147,7 +152,7 @@ enum Aim {
 
 impl Shown {
     fn new(plan: Plan, top: Option<NodeId>, node: NodeId, heads: Vec<Line>) -> Shown {
-        Shown { order: plan.order, top, node, heads, end: plan.end, flush: plan.flush, aim: plan.aim }
+        Shown { order: plan.order, top, node, heads, end: plan.end, flush: plan.flush, aim: plan.aim, ghost: None }
     }
 }
 
@@ -167,6 +172,7 @@ impl RibbonPlacer {
             blocked: None,
             committed: false,
             loom: None,
+            ghost_loom: None,
         }
     }
 
@@ -360,7 +366,8 @@ impl RibbonPlacer {
 
     fn solve(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>, to: V2, aim: Aim) -> Result<Shown, RibbonBlocked> {
         let found = match self.ways(ctx.world, to, aim) {
-            Err(why) if aim == Aim::Targets => return self.homeward(ctx, loom).ok_or(why),
+            Err(why) if aim == Aim::Targets => return self.homeward(ctx, loom, &Patience::default()).ok_or(why),
+            Err(RibbonBlocked::NoRoom) if aim == Aim::Cursor => Vec::new(),
             found => found?,
         };
         let node = self.stop().node;
@@ -393,11 +400,17 @@ impl RibbonPlacer {
                 *loom = self.loom(ctx.world, to);
             }
             let loom = loom.as_mut().ok_or(RibbonBlocked::NoRoom)?;
-            loom.search.allow(EFFORT);
+            loom.search.allow(EFFORT, &Patience::default());
             for way in found.iter().take(WALKS_TRIED) {
                 let split = if aim == Aim::Cursor { self.split(ctx.world, loom, way) } else { Some(way.clone()) };
                 let Some(plan) = split.and_then(|way| self.plan(&way, aim)) else { continue };
                 if let Some(shown) = self.threaded(ctx, loom, &plan) {
+                    return Ok(shown);
+                }
+            }
+            if aim == Aim::Cursor {
+                loom.search.allow(EFFORT, &Patience::default());
+                if let Some(shown) = self.gathered(ctx.world, loom, to).and_then(|plan| self.threaded(ctx, loom, &plan)) {
                     return Ok(shown);
                 }
             }
@@ -409,23 +422,23 @@ impl RibbonPlacer {
                 return Ok(Shown::new(plan, None, node, heads));
             }
         }
-        if aim == Aim::Targets { self.homeward(ctx, loom).ok_or(RibbonBlocked::NoRoom) } else { Err(RibbonBlocked::NoRoom) }
+        if aim == Aim::Targets { self.homeward(ctx, loom, &Patience::default()).ok_or(RibbonBlocked::NoRoom) } else { Err(RibbonBlocked::NoRoom) }
     }
 
-    fn homeward(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>) -> Option<Shown> {
+    fn homeward(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Option<Loom>, patience: &Patience) -> Option<Shown> {
         let targets: Vec<Target> = self.strands.iter().map(|strand| strand.target).collect::<Option<_>>()?;
         if targets.iter().any(|target| !target.layers.overlaps_layer(self.layer)) {
             return None;
         }
         let middle = targets[targets.len() / 2].at;
-        if loom.as_ref().is_none_or(|loom| !targets.iter().all(|target| loom.holds(target.at))) {
+        if loom.as_ref().is_none_or(|loom| !targets.iter().map(|target| target.at).chain(self.starts()).all(|at| loom.holds(at))) {
             *loom = self.loom(ctx.world, middle);
         }
         let starts = self.starts();
         let end = Frame { origin: middle, heading: Heading::nearest(starts[starts.len() / 2], middle) };
         let paths = starts.iter().zip(&targets).map(|(start, target)| vec![*start, target.at]).collect();
         let loom = loom.as_mut()?;
-        loom.search.allow(HOMEWARD_EFFORT);
+        loom.search.allow(HOMEWARD_EFFORT, patience);
         self.threaded(ctx, loom, &Plan { order: (0..self.strands.len()).collect(), paths, end, flush: false, aim: Aim::Targets })
     }
 
@@ -521,17 +534,28 @@ impl RibbonPlacer {
         self.show(ctx, self.cursor, Aim::Targets) && self.fix_route(ctx)
     }
 
-    pub fn fix_route(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
-        let Some(shown) = self.shown.take() else { return false };
-        let node = ctx.world.branch(shown.node);
+    fn with_heads(&self, world: &mut World<'_>, shown: &Shown) -> NodeId {
+        let node = world.branch(shown.node);
         for head in &shown.heads {
             let mut line = head.clone();
             if line.ends_with_via() {
                 let via = line.via().clone_item();
                 line.remove_via();
-                ctx.world.add_via(node, via);
+                world.add_via(node, via);
             }
-            ctx.world.add_line(node, &mut line, false);
+            world.add_line(node, &mut line, false);
+        }
+        node
+    }
+
+    pub fn fix_route(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
+        let Some(shown) = self.shown.take() else { return false };
+        let node = self.with_heads(ctx.world, &shown);
+        self.ghost_loom = None;
+        for stop in &mut self.stops {
+            if let From::Scattered(anchors) = &mut stop.from {
+                *anchors = shown.order.iter().map(|&strand| anchors[strand]).collect();
+            }
         }
         self.strands = shown.order.iter().map(|&strand| self.strands[strand].clone()).collect();
         let ends: Vec<V2> = shown.heads.iter().map(Line::clast_point).collect();

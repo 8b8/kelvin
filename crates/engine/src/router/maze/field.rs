@@ -1,10 +1,9 @@
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-
 use crate::geom::V2;
 
 use super::grid::{Grid, FREE, TAKEN};
 use super::path::{joined, AHEAD, LENGTH, TURNED};
+use super::patience::Patience;
+use super::queue::Queue;
 
 const DROP: u32 = 1_600;
 const UNSEEN: u32 = u32::MAX;
@@ -18,7 +17,7 @@ pub(in crate::router) struct Field {
     drops: Vec<bool>,
     reached: Vec<u32>,
     came: Vec<u8>,
-    waiting: BinaryHeap<(Reverse<u32>, u32, u32)>,
+    waiting: Queue,
     toward: (i32, i32, usize),
     goal: V2,
 }
@@ -35,15 +34,15 @@ impl Field {
         let states = count * sheets.len();
         let start = grid.cell(goal)?;
         let layers = 0..sheets.len();
-        let mut field = Field { grid, sheets, drops, reached: vec![UNSEEN; states], came: vec![HERE; states], waiting: BinaryHeap::new(), toward: (x, y, toward.1), goal };
+        let mut field = Field { grid, sheets, drops, reached: vec![UNSEEN; states], came: vec![HERE; states], waiting: Queue::default(), toward: (x, y, toward.1), goal };
         for layer in layers.filter(|layer| goal_layers(*layer)) {
             field.offer(layer * count + start, 0, HERE);
         }
         Some(field)
     }
 
-    pub(in crate::router) fn holds(&self, p: V2) -> bool {
-        self.grid.cell(p).is_some()
+    pub(in crate::router) fn is_shut_in(&self) -> bool {
+        self.waiting.is_empty()
     }
 
     fn left(&self, state: usize) -> u32 {
@@ -57,7 +56,7 @@ impl Field {
         if reached < self.reached[state] {
             self.reached[state] = reached;
             self.came[state] = came;
-            self.waiting.push((Reverse(reached + self.left(state)), reached, state as u32));
+            self.waiting.push(reached + self.left(state), reached, state as u32);
         }
     }
 
@@ -65,11 +64,11 @@ impl Field {
         self.sheets[layer][cell] != TAKEN
     }
 
-    fn grown_to(&mut self, wanted: usize, effort: usize) -> bool {
+    fn grown_to(&mut self, wanted: usize, effort: usize, patience: &Patience) -> bool {
         let count = self.grid.cells();
         let mut spent = 0;
         while self.came[wanted] & CLOSED == 0 {
-            let Some((_, reached, state)) = self.waiting.pop() else { return false };
+            let Some((reached, state)) = self.waiting.pop() else { return false };
             let state = state as usize;
             if reached != self.reached[state] || self.came[state] & CLOSED != 0 {
                 continue;
@@ -95,21 +94,21 @@ impl Field {
                     self.offer(other * count + cell, reached + DROP, DROPPED + layer as u8);
                 }
             }
-            if spent >= effort {
+            if spent >= effort || spent % 1024 == 0 && patience.is_out() {
                 break;
             }
         }
         self.came[wanted] & CLOSED != 0
     }
 
-    pub(in crate::router) fn way_home(&mut self, from: V2, layer: usize, effort: usize) -> Option<Vec<Leg>> {
+    pub(in crate::router) fn way_home(&mut self, from: V2, layer: usize, effort: usize, patience: &Patience) -> Option<Vec<Leg>> {
         let count = self.grid.cells();
         let (x, y) = self.grid.split(self.grid.cell(from)?);
         let beside = std::iter::once((0, 0)).chain(AHEAD).map(|(dx, dy)| (x + dx, y + dy));
         let inside = beside.filter(|(x, y)| (0..self.grid.wide).contains(x) && (0..self.grid.high).contains(y));
         let start = inside.map(|(x, y)| y as usize * self.grid.wide as usize + x as usize).find(|cell| self.open(layer, *cell))?;
         let mut state = layer * count + start;
-        if !self.grown_to(state, effort) {
+        if !self.grown_to(state, effort, patience) {
             return None;
         }
         let mut legs = Vec::new();

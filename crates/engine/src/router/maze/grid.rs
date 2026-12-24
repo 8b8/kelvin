@@ -53,6 +53,10 @@ impl Grid {
         ((0..self.wide).contains(&x) && (0..self.high).contains(&y)).then(|| y as usize * self.wide as usize + x as usize)
     }
 
+    pub(in crate::router) fn at(&self, cell: usize) -> V2 {
+        self.point(cell)
+    }
+
     pub(super) fn split(&self, cell: usize) -> (i32, i32) {
         ((cell % self.wide as usize) as i32, (cell / self.wide as usize) as i32)
     }

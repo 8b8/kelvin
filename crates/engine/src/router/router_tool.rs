@@ -19,6 +19,7 @@ use crate::project::layer_pairs::{LayerPair, LayerPairSettings};
 use crate::project::project_file::ProjectFile;
 
 use super::ghost::GhostFinder;
+use super::maze::Patience;
 use super::part_dragger::PartDragger;
 use super::pns_router::{DM_ANY, DM_FREE_ANGLE, RouterState};
 use super::pns_item::{BoardItemRef, ItemId, ItemKey, ItemRef, NetHandle, ANY_T, ARC_T, MK_LOCKED, SEGMENT_T, SOLID_T, VIA_T};
@@ -44,6 +45,8 @@ mod ribbon;
 
 use events::{idle_layer_event, prepare_interactive, update_end_item, on_track_via_size_changed, switch_layer_on_via_placement, update_sizes_after_router_event, handle_layer_switch, blocking_item};
 
+pub use super::ghost::GhostEffort;
+pub use super::maze::Patience as RoutePatience;
 pub use field::FieldProbe;
 pub use meter::{RouteMeter, RouteNear, RouteNet};
 pub use optimize::{OptimizeEffort, OptimizeOptions, OptimizeReport};
@@ -97,6 +100,7 @@ struct ToolState {
     dirty: bool,
     vias_at_least_board_minimum: bool,
     ghosts: GhostFinder,
+    patience: Patience,
 }
 
 pub struct RouterTool {
@@ -131,6 +135,7 @@ impl RouterTool {
             dirty: false,
             vias_at_least_board_minimum: false,
             ghosts: GhostFinder::default(),
+            patience: Patience::default(),
             start_with_via: false,
             layer_pairs,
             highlight: Vec::new(),
