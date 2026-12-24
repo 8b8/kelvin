@@ -467,8 +467,8 @@ fn reported(outcome: &Outcome, shown: impl Fn(&Value, &mut Map<String, Value>), 
             }
         }
     }
-    if !autoroute.is_empty() {
-        let autoroute = if autoroute.len() == 1 { autoroute.remove(0) } else { json!(autoroute) };
+    if let Some(last) = autoroute.pop() {
+        let autoroute = if autoroute.is_empty() { last } else { json!({"passes": autoroute.len() + 1, "last": last}) };
         out.insert("autoroute".into(), autoroute);
     }
     let repeated = |report: &Report| {

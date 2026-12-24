@@ -31,7 +31,7 @@ const POUR: &str = r##"out.push(kelvin.board.pour(@SPEC@));
 const AUTOPLACE: &str = r##"{ out.push(kelvin.layout.arrange(@ARGS@)); }
 "##;
 
-const STITCH: &str = r##"{ const args = @ARGS@; const layers = new Set([...kelvin.find({kind: "zone", net: args.net, fields: ["layers", "keepout"], limit: 1000})].filter(zone => !zone.keepout).flatMap(zone => zone.layers.split(" "))); if (args.along !== "edge" && layers.size === 1) out.push("stitch " + args.net + ": nothing to do, its pour is on one layer"); else { const done = kelvin.apply("board.stitch_vias", args); out.push(done.output?.[0] ?? done); } }
+const STITCH: &str = r##"{ const args = @ARGS@; const layers = new Set([...kelvin.find({kind: "zone", net: args.net, fields: ["layers", "keepout"], limit: 1000})].filter(zone => !zone.keepout).flatMap(zone => zone.layers.split(" "))); if (args.along !== "edge" && layers.size === 1) { const done = kelvin.board.pour({net: args.net, layers: [...layers]}); out.push("stitch " + args.net + ": " + (done.plane_vias ? done.plane_vias + " vias from surface pads down to the pour" : done.unreached ? "no via fits" : "nothing to add, every pad of the net reaches the pour on " + [...layers][0]) + (done.unreached ? ", " + done.unreached + " connections still open" : "")); } else { const done = kelvin.apply("board.stitch_vias", args); out.push(done.output?.[0] ?? done); } }
 "##;
 
 const CHECK: &str = r##"out.push(kelvin.inspect({refill: true, layout: true}));
