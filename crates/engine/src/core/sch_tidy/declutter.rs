@@ -231,8 +231,11 @@ fn move_label(commit: &mut Commit, doc: DocId, scene: &Scene, id: Kiid) -> Resul
     }
     spots.sort_by_key(|at| (i64::from(at.x - home.x).pow(2) + i64::from(at.y - home.y).pow(2), at.y, at.x));
     spots.dedup();
-    let ends: HashSet<(V2, V2)> = net.iter().filter(|&&(a, b)| is_point_on_segment(a, b, home)).map(|&(a, b)| (a, b)).collect();
-    let free_end = !scene.pins.contains(&home) && ends.len() == 1 && ends.iter().any(|&(a, b)| a == home || b == home);
+    let ways_out: HashSet<(i32, i32)> = net.iter().filter(|&&(a, b)| is_point_on_segment(a, b, home)).flat_map(|&(a, b)| [a, b]).filter(|&end| end != home).map(|end| ((end.x - home.x).signum(), (end.y - home.y).signum())).collect();
+    if ways_out.is_empty() && !scene.pins.contains(&home) {
+        return Ok(false);
+    }
+    let free_end = !scene.pins.contains(&home) && ways_out.len() == 1;
     if free_end {
         spots = vec![home];
     }
