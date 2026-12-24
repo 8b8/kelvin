@@ -15,6 +15,7 @@ struct Frame {
     layers: array<vec4f, 2>,
     finish: vec4f,
     body: vec4f,
+    boardz: vec4f,
     floor: vec4f,
     sky: vec4f,
     lights: array<Panel, 2>,
@@ -149,12 +150,16 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         return Material(n, geo, vec3f(0.16, 0.154, 0.14), vec3f(0.027), 0.66);
     }
     if tri.material == 2u {
-        return Material(n, geo, vec3f(0.0), f.finish.rgb, f.finish.w);
+        let depth = min(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
+        let cavity = smoothstep(0.0, 0.5, depth);
+        return Material(n, geo, vec3f(0.0), f.finish.rgb * (1.0 - 0.55 * cavity), f.finish.w + cavity * 0.14);
     }
     if tri.material == 1u {
         let core = srgb(f.body.rgb);
         if abs(geo.z) < 0.5 {
-            let cut = mix(core, vec3f(0.37, 0.26, 0.135), 0.72) * (1.0 + fleck * 0.29 + 0.065 * sin(mm.z * 39.27));
+            let fibre = sin(39.27 * mm.z) * (0.7 + 0.3 * cos(dot(mm.xy, vec2f(11.0, 8.0))));
+            let milling = sin(dot(mm.xy, vec2f(89.0, 71.0)));
+            let cut = mix(core, vec3f(0.41, 0.35, 0.17), 0.58) * (1.0 + fleck * 0.09 + 0.055 * fibre + 0.025 * milling);
             return Material(n, geo, cut, vec3f(0.04), 0.68);
         }
         let side = select(1u, 0u, local.z > 0.0);
@@ -165,7 +170,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let opening = max(layer.g, 1.0 - f.layers[side].y);
         let ink = layer.b * f.layers[side].z * (1.0 - opening);
         let weave = sin(mm.xy * vec2f(10.83, 7.66)) * (1.0 - copper);
-        n = normalize(n + vec3f(-bump + weave * 0.008 + fleck * 0.011, 0.0));
+        let bare = opening * (1.0 - copper);
+        n = normalize(n + vec3f((-bump + weave * 0.008 + fleck * 0.011) * (1.0 - 0.72 * bare), 0.0));
         let dye = srgb(f.mask[side].rgb);
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
         let transmittance = pow(max(dye, vec3f(0.001)), vec3f(path * mix(0.79, 0.55, copper)));
@@ -199,7 +205,13 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         base *= 1.0 + 0.21 * fleck + 0.045 * batch;
     }
     let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.766, 0.306), c.r - c.b > 0.22);
-    let rough = select(mix(params.z, 0.22, params.w), 0.29, ceramic);
+    var rough = select(mix(params.z, 0.22, params.w), 0.29, ceramic);
+    if params.y > 0.5 && c.r - c.b <= 0.22 {
+        let brush = (obj.inv * vec4f(pos, 1.0)).xyz;
+        let streak = grain(brush * vec3f(0.11, 2.3, 2.3));
+        n = normalize(n + normalize(normals[1]) * streak * 0.026);
+        rough = max(rough, 0.31);
+    }
     let variation = select(0.0, batch * 0.1, mould);
     return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + variation + fleck * 0.075);
 }

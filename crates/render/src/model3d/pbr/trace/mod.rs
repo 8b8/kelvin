@@ -40,6 +40,7 @@ struct Frame {
     layers: [Vec4; 2],
     finish: Vec4,
     body: Vec4,
+    boardz: Vec4,
     floor: Vec4,
     sky: Vec4,
     lights: [Panel; 2],
@@ -82,6 +83,7 @@ impl StudioHeadless {
             layers,
             finish: finish_params(scene.finish),
             body: scene.body_color,
+            boardz: [scene.surface_z[0], scene.surface_z[1], 0.0, 0.0],
             plane: [0.0, 0.0, scene.units_per_mm, 0.0],
             tree: [tree.root, tree.nodes.len() as u32, self.size.0, self.size.1],
             ..Frame::zeroed()

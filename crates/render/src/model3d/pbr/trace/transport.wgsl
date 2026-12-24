@@ -110,7 +110,7 @@ fn path(pixel: vec2u) -> Pixel {
         let brdf = ggx(m, -d, next, chance);
         if brdf.w < 1e-8 { break; }
         previous_pdf = brdf.w;
-        throughput *= brdf.rgb / previous_pdf;
+        throughput = min(throughput * brdf.rgb / previous_pdf, vec3f(8.0));
         if depth >= 2u {
             let survive = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.08, 0.94);
             if rand() >= survive { break; }
