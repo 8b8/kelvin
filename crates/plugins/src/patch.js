@@ -239,7 +239,68 @@
 
   const sides = { f: "front", front: "front", b: "back", back: "back" };
 
+  const removed = (refs, options) => {
+    const problems = [], gone = new Set(), ids = new Set();
+    for (const target of targets({ ref: refs }, "remove", problems)) {
+      if (target.kind === "pad") problems.push({ at: "remove", why: `${target.name} is a pad; name the part` });
+      ids.add(target.id);
+      gone.add(target.name);
+    }
+    if (problems.length) throw refuse(problems);
+    const { board, schematic } = k.summary();
+    const all = (kind, fields) => [...k.find({ kind, fields, limit: 1000000 })];
+    const drawings = () => new Map(k.items({ document: "schematic" }).map((item) => [item.id, item]));
+    const spot = (document, x, y) => `${document} ${Math.round(x * 1000)} ${Math.round(y * 1000)}`;
+    const held = schematic ? drawings() : new Map();
+    const loose = new Set();
+    if (schematic) {
+      const document = new Map(all("symbol", ["id", "sheet"]).map((row) => [row.sheet, held.get(row.id)?.document]));
+      for (const pin of all("pin", ["ref", "sheet", "x", "y"])) if (gone.has(pin.ref)) loose.add(spot(document.get(pin.sheet), pin.x, pin.y));
+    }
+    const dangling = () => new Set(board ? (k.apply("board.cleanup_tracks_and_vias", { dangling_tracks: true, dangling_vias: true, dry_run: true }).output?.[0]?.report ?? []).flatMap((row) => row.items) : []);
+    const opens = () => (board ? k.board.opens({ limit: 0 }).nets : {});
+    const before = dangling(), linked = opens();
+    k.apply("item.delete", { ids: [...ids] });
+    if (schematic) {
+      const document = new Map([...drawings()].map(([id, item]) => [id, item.document]));
+      const sheets = new Map(all("symbol", ["id", "sheet"]).map((row) => [row.sheet, document.get(row.id)]));
+      const pins = new Set(all("pin", ["ref", "sheet", "x", "y"]).filter((pin) => !pin.ref.startsWith("#") || /^#FLG/.test(pin.ref)).map((pin) => spot(sheets.get(pin.sheet), pin.x, pin.y)));
+      const at = (row) => spot(document.get(row.id), row.x, row.y);
+      const wires = all("wire", ["id", "x1", "y1", "x2", "y2"]).map((row) => ({ id: row.id, ends: [spot(document.get(row.id), row.x1, row.y1), spot(document.get(row.id), row.x2, row.y2)] }));
+      const tags = [...all("label", ["id", "x", "y"]), ...all("power", ["id", "ref", "x", "y"]).filter((row) => !/^#FLG/.test(row.ref ?? ""))].map((row) => ({ id: row.id, at: at(row) }));
+      for (const item of drawings().values()) if (item.kind === "no_connect") tags.push({ id: item.id, at: spot(item.document, item.x / 1e6, item.y / 1e6) });
+      const drop = new Set(), open = [...loose];
+      while (open.length) {
+        const here = open.pop();
+        if (pins.has(here)) continue;
+        const joined = wires.filter((wire) => !drop.has(wire.id) && wire.ends.includes(here));
+        if (joined.length > 1) continue;
+        tags.filter((tag) => tag.at === here).forEach((tag) => drop.add(tag.id));
+        for (const wire of joined) drop.add(wire.id), open.push(wire.ends.find((end) => end !== here) ?? here);
+      }
+      if (drop.size) k.apply("item.delete", { ids: [...drop] });
+    }
+    const cut = Object.entries(opens()).filter(([net, count]) => count > (linked[net] ?? 0)).map(([net]) => net);
+    const joined = cut.length ? k.board.autoroute({ nets: cut }) : undefined;
+    let copper = 0;
+    for (let round = 0; board && round < 100; round++) {
+      const fresh = [...dangling()].filter((id) => !before.has(id));
+      if (!fresh.length) break;
+      copper += fresh.length;
+      k.apply("item.delete", { ids: fresh });
+    }
+    return { removed: [...gone], ...(joined ? { joined_again: cut } : {}), ...(copper ? { tracks_removed: copper } : {}) };
+  };
+
   const patch = (first, second, third) => {
+    const nulls = second === null ? [].concat(first) : first && typeof first === "object" && !Array.isArray(first) ? Object.keys(first).filter((ref) => first[ref] === null && !KEYS.includes(ref)) : [];
+    if (nulls.length) {
+      const rest = second === null ? {} : Object.fromEntries(Object.entries(first).filter(([, change]) => change !== null));
+      const how = second === null ? third : second;
+      if (how?.preview) throw refuse([{ at: nulls.join(", "), why: "a removal has no preview; use do with preview: true" }]);
+      const done = removed(nulls);
+      return Object.keys(rest).length ? { ...done, ...patch(rest, second) } : done;
+    }
     const named = (typeof first === "string" || (Array.isArray(first) && first.length > 0 && first.every((one) => typeof one === "string"))) && second && typeof second === "object";
     const isMap = first && typeof first === "object" && !Array.isArray(first) && Object.keys(first).length > 0
       && Object.entries(first).every(([key, change]) => !KEYS.includes(key) && change && typeof change === "object" && !Array.isArray(change));

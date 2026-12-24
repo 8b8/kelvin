@@ -320,14 +320,13 @@
         const { board, schematic } = call("summary");
         if (want !== "board" || !board || !schematic) return [];
         const seats = new Map(read("part", "parts").map((row) => [row.ref, row]));
-        return read("symbol", "symbols").flatMap((row) => ["value", "footprint"].filter((field) => seats.has(row.ref) && seats.get(row.ref)[field] && (row[field] ?? "") !== seats.get(row.ref)[field]).map((field) => ({ ref: row.ref, field, has: row[field] ?? "", want: seats.get(row.ref)[field], id: row.id })));
+        return read("symbol", "symbols").flatMap((row) => ["value", "footprint"].filter((field) => seats.has(row.ref) && seats.get(row.ref)[field] && (row[field] ?? "") !== seats.get(row.ref)[field]).map((field) => ({ ref: row.ref, field, has: row[field] ?? "", want: seats.get(row.ref)[field] })));
       };
       const first = compare();
       const fields = unlike();
-      const told = fields.map(({ id, ...row }) => row);
-      if (!fix || !(first.wrong.length || fields.length)) return { ...first.report, ...(told.length ? { fields: told } : {}) };
-      if (fields.length) k.patch(fields.map(({ id, field, want: text }) => ({ id, [field]: text })));
-      if (!first.wrong.length) return { ...first.report, fixed: told };
+      if (!fix || !(first.wrong.length || fields.length)) return { ...first.report, ...(fields.length ? { fields } : {}) };
+      if (fields.length) k.apply("symbol.set_fields", { edits: fields.map(({ ref, field, want: value }) => ({ reference: ref, field: field === "value" ? "Value" : "Footprint", value })) });
+      if (!first.wrong.length) return { ...first.report, fixed: fields };
       const patch = {};
       for (const { pin, want: net } of first.wrong) {
         const at = pin.lastIndexOf(".");
@@ -342,7 +341,7 @@
         k.apply("pin.connect", { pins: wires });
       } else ({ routes, symbols_moved_apart: apart } = k.patch(patch));
       const after = compare().report;
-      return { checked: after.checked, fixed: [...first.wrong, ...told], wrong: after.wrong, ...(after.missing ? { missing: after.missing } : {}), ...(after.unlisted ? { unlisted: after.unlisted } : {}), ...(apart?.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}) };
+      return { checked: after.checked, fixed: [...first.wrong, ...fields], wrong: after.wrong, ...(after.missing ? { missing: after.missing } : {}), ...(after.unlisted ? { unlisted: after.unlisted } : {}), ...(apart?.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}) };
     };
 
     const cell = (value) => {

@@ -122,6 +122,10 @@ impl Diff {
                 before.is_none() && !named_in_rules
             } else if path.starts_with("net_classes[") || path == "net_classes.order" || path == "project.net_settings.netclass_patterns" {
                 classes && !named_in_rules
+            } else if path == "board_setup.enabled_layers" {
+                !named_in_rules && keeps_all(before.as_ref(), after.as_ref())
+            } else if path == "board_setup.has_stackup" || path.starts_with("board_setup.stackup") {
+                !named_in_rules
             } else if path == "drc_rules" {
                 rules
             } else if path.starts_with("project.board.design_settings.") {
@@ -149,6 +153,10 @@ impl Diff {
 fn severity(value: Option<&Value>) -> Option<usize> {
     let name = value?.as_str()?.to_lowercase();
     ["ignore", "warning", "error"].iter().position(|known| *known == name)
+}
+
+fn keeps_all(before: Option<&Value>, after: Option<&Value>) -> bool {
+    before.and_then(Value::as_array).zip(after.and_then(Value::as_array)).is_some_and(|(before, after)| before.iter().all(|layer| after.contains(layer)))
 }
 
 fn class_clearances(facts: &Facts) -> Option<(f64, f64)> {
