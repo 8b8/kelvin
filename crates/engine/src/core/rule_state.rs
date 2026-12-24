@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::Engine;
+use super::design::Design;
 use super::part_limits::LIMITS;
 use crate::kiid::Kiid;
 use crate::library::manager::LibraryManager;
@@ -16,6 +17,7 @@ use crate::pcb::layer::PcbLayerId;
 use crate::pcb::padstack::{ZONE_CONNECTION_FULL, ZONE_CONNECTION_INHERITED};
 use crate::pcb::polyline::LineChain;
 use crate::pcb::zone::{TeardropType, Zone};
+use crate::sch::screen::SchItem;
 
 const PROJECT_SECTIONS: [&str; 7] = ["tuning_profiles.tuning_profiles_impedance_geometric", "erc", "schematic.connection_grid_size", "component_class_settings", "board.design_settings.rules", "board.design_settings.rule_severities", "board.design_settings.drc_exclusions"];
 const SAME_REACH_NM: i64 = 100;
@@ -186,17 +188,22 @@ fn named_classes(value: Option<&Value>) -> Option<(Vec<&str>, BTreeMap<&str, &Va
 pub(crate) struct RuleState {
     shared: Facts,
     names_matter: bool,
+    stands_alone: bool,
     layer_names: Vec<String>,
     areas: BTreeMap<String, BTreeSet<String>>,
     parts: BTreeMap<Kiid, Part>,
     pours: BTreeMap<Kiid, Pour>,
 }
 
+fn no_symbols(design: &Design) -> bool {
+    design.schematic.as_ref().is_none_or(|schematic| schematic.screens.iter().all(|held| !held.screen.items.iter().any(|item| matches!(item, SchItem::Symbol(_)))))
+}
+
 impl RuleState {
     pub(crate) fn of(engine: &Engine) -> RuleState {
         let design = engine.design();
         let project = engine.project.as_ref().map(|project| &project.file);
-        let mut state = RuleState { names_matter: design.drc_rules.is_some(), ..RuleState::default() };
+        let mut state = RuleState { names_matter: design.drc_rules.is_some(), stands_alone: no_symbols(design), ..RuleState::default() };
         for section in PROJECT_SECTIONS {
             if let Some(value) = project.and_then(|file| file.get(section)) {
                 flatten(&mut state.shared, &format!("project.{section}"), value);
@@ -292,6 +299,7 @@ impl RuleState {
         let mut changed = Vec::new();
         let mut diff = Diff::default();
         let tighter = self.only_adds_tighter_rules(before);
+        let both_alone = before.stands_alone && self.stands_alone;
         let names_matter = before.names_matter || self.names_matter && !tighter;
         let renamed = names_matter && self.layer_names != before.layer_names;
         if self.shared != before.shared || renamed {
@@ -321,7 +329,7 @@ impl RuleState {
                 Some(old) if old.rules.same(&part.rules) => continue,
                 None if old.is_some_and(|old| old.rules.same(&part.rules)) => continue,
                 Some(_) => changed.push(format!("the check settings of {}", part.reference)),
-                None if part.rules.is_plain() || part.unwired && part.rules.text == BOARD_ONLY && part.rules.reach.is_empty() => continue,
+                None if part.rules.is_plain() || (part.unwired || both_alone) && part.rules.text == BOARD_ONLY && part.rules.reach.is_empty() => continue,
                 None if libraries.footprint(&part.fpid).is_ok_and(|original| part_rules(&original).same(&part.rules)) => continue,
                 None => changed.push(format!("{} carries check settings that its library footprint does not", part.reference)),
             }
