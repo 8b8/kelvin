@@ -104,8 +104,18 @@ fn push_number(ctx: &mut PcbContext, value: bool) {
     ctx.push(Arc::new(Value::from_f64(if value { 1.0 } else { 0.0 })));
 }
 
-fn string_argument(ctx: &mut PcbContext, message: &str) -> Option<String> {
-    let arg = ctx.pop().as_string();
+struct StringArgument(Arc<Value>);
+
+impl std::ops::Deref for StringArgument {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+fn string_argument(ctx: &mut PcbContext, message: &str) -> Option<StringArgument> {
+    let arg = StringArgument(ctx.pop());
     if arg.is_empty() {
         if ctx.has_error_callback() {
             ctx.report_error(message);
@@ -123,10 +133,10 @@ fn board_and_item<'b>(ctx: &PcbContext<'b>, vref: Option<&dyn VarRef<PcbExpr>>) 
 
 fn from_to(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let item = object_of(ctx, vref);
-    let to = ctx.pop().as_string();
-    let from = ctx.pop().as_string();
+    let to = ctx.pop();
+    let from = ctx.pop();
     let on_path = match (item, ctx.env.board) {
-        (Some(item), Some(board)) => board.is_on_from_to_path(item, &from, &to),
+        (Some(item), Some(board)) => board.is_on_from_to_path(item, from.as_str(), to.as_str()),
         _ => false,
     };
     push_number(ctx, on_path);
@@ -134,7 +144,7 @@ fn from_to(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
 
 fn exists_on_layer(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let item = object_of(ctx, vref);
-    let layer_name = ctx.pop().as_string();
+    let layer_name = StringArgument(ctx.pop());
     let Some((board, item)) = item.and_then(|item| Some((ctx.env.board?, item))) else {
         push_number(ctx, false);
         return;
@@ -150,7 +160,7 @@ fn exists_on_layer(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let mask = choices.matching(&layer_name);
     let result = if ctx.has_error_callback() {
         if !choices.any_match(&layer_name) {
-            ctx.report_error(&format!("Unrecognized layer '{layer_name}'"));
+            ctx.report_error(&format!("Unrecognized layer '{}'", &*layer_name));
         }
         mask.seq().any(|layer| item.is_on_layer(board.board, layer))
     } else {
@@ -250,8 +260,8 @@ fn courtyard_function(
     let layer = ctx.env.layer;
     let thin = ctx.env.thin_edge(item);
     let transient = board.is_transient(item) || thin.is_some();
-    let memoize = !transient && selector != "A" && selector != "B";
-    let key = (item, selector.clone(), layer, ctx.env.constraint);
+    let memoize = !transient && !matches!(&*selector, "A" | "B");
+    let key = (item, selector.to_string(), layer, ctx.env.constraint);
     if memoize {
         if let Some(whole) = board.memo.courtyard_results[which as usize].get(&key) {
             push_number(ctx, whole);
@@ -390,8 +400,8 @@ fn do_intersects_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>, 
     };
     let layer = ctx.env.layer;
     let transient = board.is_transient(item) || ctx.env.thin_edge(item).is_some();
-    let memoize = !transient && selector != "A" && selector != "B";
-    let key = (item, selector.clone(), layer, ctx.env.constraint);
+    let memoize = !transient && !matches!(&*selector, "A" | "B");
+    let key = (item, selector.to_string(), layer, ctx.env.constraint);
     if memoize {
         if let Some(whole) = board.memo.area_results.get(&key) {
             push_number(ctx, whole);
@@ -475,8 +485,8 @@ fn enclosed_by_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let layer = ctx.env.layer;
     let candidate = ctx.env.thin_edge(item).filter(|shape| matches!(shape.as_ref(), Shape::PolySet(_)));
     let transient = board.is_transient(item) || candidate.is_some();
-    let memoize = !transient && selector != "A" && selector != "B";
-    let key = (item, selector.clone(), layer, ctx.env.constraint);
+    let memoize = !transient && !matches!(&*selector, "A" | "B");
+    let key = (item, selector.to_string(), layer, ctx.env.constraint);
     if memoize {
         if let Some(whole) = board.memo.enclosed_results.get(&key) {
             push_number(ctx, whole);
@@ -717,7 +727,7 @@ fn has_netclass(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
 fn has_exact_netclass(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
     let Some(name) = string_argument(ctx, "Missing netclass name argument to hasExactNetclass()") else { return };
     let result = board_and_item(ctx, vref)
-        .is_some_and(|(board, item)| is_connected(board.board, item) && board.effective_net_class(item).name() == name);
+        .is_some_and(|(board, item)| is_connected(board.board, item) && board.effective_net_class(item).name() == *name);
     push_number(ctx, result);
 }
 

@@ -130,7 +130,7 @@ impl GerberPlotter {
     }
 
     fn emit_dcode(&mut self, pt: V2D, dcode: i32) {
-        self.write(&format!("X{}Y{}D{:02}*\n", ki_round(pt.x), ki_round(pt.y), dcode));
+        write!(self.base, "X{}Y{}D{:02}*\n", ki_round(pt.x), ki_round(pt.y), dcode);
     }
 
     fn td_line(&self) -> &'static str {
@@ -165,10 +165,8 @@ impl GerberPlotter {
         if clear_dict {
             self.clear_net_attribute();
         }
-        if !short_attribute.is_empty() {
-            self.write(&short_attribute);
-        }
-        if self.use_x2_format && !data.extra_data.is_empty() {
+        self.write(&short_attribute);
+        if self.use_x2_format {
             self.write(&data.extra_data);
         }
     }
@@ -245,7 +243,7 @@ impl GerberPlotter {
             let idx = self.get_or_create_aperture(size, radius, rotation, kind, attribute, custom);
             self.current_aperture_idx = Some(idx);
             let dcode = self.apertures[idx].dcode;
-            self.write(&format!("D{dcode}*\n"));
+            write!(self.base, "D{dcode}*\n");
         }
     }
 
@@ -265,7 +263,7 @@ impl GerberPlotter {
             let idx = self.get_or_create_aperture_corners(corners, rotation, kind, attribute, custom);
             self.current_aperture_idx = Some(idx);
             let dcode = self.apertures[idx].dcode;
-            self.write(&format!("D{dcode}*\n"));
+            write!(self.base, "D{dcode}*\n");
         }
     }
 
@@ -381,7 +379,7 @@ impl GerberPlotter {
         let device_arc = ShapeArc::new(truncate(self.device(start)), truncate(self.device(arc.arc_mid())), truncate(dev_end), 0);
         self.write("G75*\n");
         self.write(if device_arc.is_clockwise() { "G02*\n" } else { "G03*\n" });
-        self.write(&format!("X{}Y{}I{}J{}D01*\n", ki_round(dev_end.x), ki_round(dev_end.y), ki_round(dev_rel_center.x), ki_round(dev_rel_center.y)));
+        write!(self.base, "X{}Y{}I{}J{}D01*\n", ki_round(dev_end.x), ki_round(dev_end.y), ki_round(dev_rel_center.x), ki_round(dev_rel_center.y));
         self.write("G01*\n");
     }
 
@@ -393,7 +391,7 @@ impl GerberPlotter {
         let dev_rel_center = self.device(center) - self.device(start);
         self.write("G75*\n");
         self.write(if start_angle > end_angle { "G03*\n" } else { "G02*\n" });
-        self.write(&format!("X{}Y{}I{}J{}D01*\n", ki_round(dev_end.x), ki_round(dev_end.y), ki_round(dev_rel_center.x), ki_round(dev_rel_center.y)));
+        write!(self.base, "X{}Y{}I{}J{}D01*\n", ki_round(dev_end.x), ki_round(dev_end.y), ki_round(dev_rel_center.x), ki_round(dev_rel_center.y));
         self.write("G01*\n");
     }
 
@@ -574,17 +572,17 @@ impl Plotter for GerberPlotter {
         self.am_freepoly_list.clear();
         for line in self.base.header_extra_lines.clone() {
             if !line.is_empty() {
-                self.write(&format!("{line}\n"));
+                write!(self.base, "{line}\n");
             }
         }
         let leading = if self.gerber_unit_inch { 3 } else { 4 };
         let fmt = self.gerber_unit_fmt;
-        self.write(&format!("%FSLAX{leading}{fmt}Y{leading}{fmt}*%\n"));
+        write!(self.base, "%FSLAX{leading}{fmt}Y{leading}{fmt}*%\n");
         let unit = if self.gerber_unit_inch { "inch" } else { "mm" };
-        self.write(&format!("G04 Gerber Fmt {leading}.{fmt}, Leading zero omitted, Abs format (unit {unit})*\n"));
+        write!(self.base, "G04 Gerber Fmt {leading}.{fmt}, Leading zero omitted, Abs format (unit {unit})*\n");
         let title = format!("{} {}", self.base.creator, self.build_version);
         let date = self.creation_date.clone();
-        self.write(&format!("G04 Created by KiCad ({title}) date {date}*\n"));
+        write!(self.base, "G04 Created by KiCad ({title}) date {date}*\n");
         self.write(if self.gerber_unit_inch { "%MOIN*%\n" } else { "%MOMM*%\n" });
         self.write("%LPD*%\n");
         self.write("G01*\n");

@@ -235,52 +235,61 @@ struct CrossingChain<'a> {
     points: &'a [V2],
     y0: i64,
     step: i64,
-    buckets: Vec<Vec<u32>>,
+    starts: Vec<u32>,
+    edges: Vec<u32>,
 }
 
 impl<'a> CrossingChain<'a> {
     fn new(chain: &'a ShapeLineChain) -> CrossingChain<'a> {
         let points = if chain.is_closed() && chain.point_count() >= 3 { chain.cpoints() } else { &[] };
         let count = points.len();
-        let edge_y = |i: usize| {
-            let (p1, p2) = (points[i], points[if i + 1 == count { 0 } else { i + 1 }]);
-            (i64::from(p1.y.min(p2.y)), i64::from(p1.y.max(p2.y)), p1.y == p2.y)
-        };
         let (low, high) = points.iter().fold((i64::MAX, i64::MIN), |(lo, hi), p| (lo.min(i64::from(p.y)), hi.max(i64::from(p.y))));
+        let bucket_spans = |step: i64| {
+            (0..count).filter_map(move |i| {
+                let (y1, y2) = (i64::from(points[i].y), i64::from(points[if i + 1 == count { 0 } else { i + 1 }].y));
+                (y1 != y2).then(|| (i as u32, ((y1.min(y2) - low) / step) as usize, ((y1.max(y2) - low) / step) as usize))
+            })
+        };
         let mut bucket_count = (count / 8).max(1);
         let mut step;
         loop {
             step = high.saturating_sub(low).max(0) / bucket_count as i64 + 1;
-            let entries: i64 = (0..count).filter(|&i| !edge_y(i).2).map(|i| (edge_y(i).1 - low) / step - (edge_y(i).0 - low) / step + 1).sum();
-            if entries <= 8 * count as i64 + 64 || bucket_count == 1 {
+            let entries: usize = bucket_spans(step).map(|(_, first, last)| last - first + 1).sum();
+            if entries <= 8 * count + 64 || bucket_count == 1 {
                 break;
             }
             bucket_count /= 2;
         }
-        let mut buckets = vec![Vec::new(); if count == 0 { 0 } else { bucket_count }];
-        for i in 0..count {
-            let (min_y, max_y, flat) = edge_y(i);
-            if flat {
-                continue;
-            }
-            for bucket in &mut buckets[((min_y - low) / step) as usize..=((max_y - low) / step) as usize] {
-                bucket.push(i as u32);
+        let mut starts = vec![0u32; bucket_count + 2];
+        for (_, first, last) in bucket_spans(step) {
+            starts[first + 2..=last + 2].iter_mut().for_each(|start| *start += 1);
+        }
+        for bucket in 2..starts.len() {
+            starts[bucket] += starts[bucket - 1];
+        }
+        let mut edges = vec![0; starts[bucket_count + 1] as usize];
+        for (edge, first, last) in bucket_spans(step) {
+            for next in &mut starts[first + 1..=last + 1] {
+                edges[*next as usize] = edge;
+                *next += 1;
             }
         }
-        CrossingChain { points, y0: low, step, buckets }
+        starts.pop();
+        CrossingChain { points, y0: low, step, starts, edges }
     }
 
     fn point_inside(&self, pt: V2) -> bool {
         let y = i64::from(pt.y);
-        if self.buckets.is_empty() || y < self.y0 {
+        if y < self.y0 {
             return false;
         }
-        let Some(bucket) = self.buckets.get(((y - self.y0) / self.step) as usize) else {
+        let bucket = ((y - self.y0) / self.step) as usize;
+        let Some(&[from, to]) = self.starts.get(bucket..bucket + 2).and_then(|span| span.first_chunk()) else {
             return false;
         };
         let count = self.points.len();
         let mut inside = false;
-        for &i in bucket {
+        for &i in &self.edges[from as usize..to as usize] {
             let i = i as usize;
             let p1 = self.points[i];
             let p2 = self.points[if i + 1 == count { 0 } else { i + 1 }];

@@ -148,8 +148,7 @@ impl<'a> Ipc2581Writer<'a> {
         self.add_padstack_for_pad(pad_node, pad_item, Some(fp), &flash);
         if pad_item.padstack.orientation != ANGLE_0 {
             let xform = self.append_node(pad_node, "Xform");
-            let rotation = self.float_val(pad_item.padstack.orientation.normalized().degrees());
-            self.add_attribute(xform, "rotation", &rotation);
+            self.add_float_attribute(xform, "rotation", pad_item.padstack.orientation.normalized().degrees());
         }
         self.add_pad_location_node(pad_node, pad_item, None);
         self.add_pad_shape(pad_node, pad_item, Some(fp), layer, &flash);
@@ -201,8 +200,7 @@ impl<'a> Ipc2581Writer<'a> {
             let drill = pad.padstack.drill.size;
             let plated = pad.attribute == PadAttrib::Pth;
             self.add_attribute(hole, "name", &format!("{}{}_{}", if plated { "PTH" } else { "NPTH" }, drill.x, drill.y));
-            let diameter = self.float_val(self.scale * f64::from(drill.x));
-            self.add_attribute(hole, "diameter", &diameter);
+            self.add_float_attribute(hole, "diameter", self.scale * f64::from(drill.x));
             self.add_attribute(hole, "platingStatus", if plated { "PLATED" } else { "NONPLATED" });
             self.add_attribute(hole, "plusTol", "0.0");
             self.add_attribute(hole, "minusTol", "0.0");
@@ -244,8 +242,7 @@ impl<'a> Ipc2581Writer<'a> {
         let drill = via.drill_value(&self.board.legacy, self.board.net_name(via.net));
         let hole = self.append_node(def, "PadstackHoleDef");
         self.add_attribute(hole, "name", &format!("PH{drill}"));
-        let diameter = self.float_val(self.scale * f64::from(drill));
-        self.add_attribute(hole, "diameter", &diameter);
+        self.add_float_attribute(hole, "diameter", self.scale * f64::from(drill));
         self.add_attribute(hole, "platingStatus", "VIA");
         self.add_attribute(hole, "plusTol", "0.0");
         self.add_attribute(hole, "minusTol", "0.0");
