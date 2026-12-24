@@ -246,7 +246,7 @@ fn not_found(manager: &LibraryManager, lib_id: &str, kind: LibraryKind, error: L
     AxError::new(Fault::NotFound, Some(lib_id), error.to_string(), hint).choices(choices)
 }
 
-fn side_of(pin: &Pin) -> &'static str {
+pub(crate) fn pin_side(pin: &Pin) -> &'static str {
     match pin.orientation {
         PinOrientation::Right => "left",
         PinOrientation::Left => "right",
@@ -302,7 +302,7 @@ pub fn symbol_card_from(manager: &LibraryManager, load: impl Fn(&str) -> Result<
             name: if pin.name == "~" { String::new() } else { pin.name.clone() },
             kind: pin_type_token(pin.kind),
             unit: pin.unit,
-            side: side_of(pin),
+            side: pin_side(pin),
             x_mm: sch_mm(i64::from(pin.position.x)),
             y_mm: sch_mm(i64::from(-pin.position.y)),
             length_mm: sch_mm(i64::from(pin.length)),

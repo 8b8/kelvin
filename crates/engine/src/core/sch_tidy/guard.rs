@@ -134,7 +134,7 @@ impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, Comman
     }
 }
 
-pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw: impl Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, CommandError>) -> Result<Value, CommandError> {
+pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw: impl Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, CommandError>, space: impl Fn(&mut Commit) -> Result<(), CommandError>) -> Result<Value, CommandError> {
     let before = Health::read(commit, doc)?;
     let mut guard = Guard { doc, before: &before, draw, attempts: 0, reports: Vec::new(), kept: BTreeSet::new(), why: None };
     if guard.attempt(commit, refs.as_ref(), true)? {
@@ -147,6 +147,17 @@ pub(super) fn keep_what_holds(commit: &mut Commit, doc: DocId, refs: Refs, draw:
     let why = guard.why.unwrap_or_default();
     if guard.kept.is_empty() {
         return Err(CommandError::Refused(format!("the sheet was not changed, because {why}")));
+    }
+    let spaced = commit.trial(|trial| {
+        space(trial)?;
+        match before.worse(trial, doc)? {
+            Some(why) => Err(CommandError::Refused(why)),
+            None => Ok(()),
+        }
+    });
+    match spaced {
+        Ok(()) | Err(CommandError::Refused(_)) => {}
+        Err(error) => return Err(error),
     }
     let as_drawn: Vec<&String> = groups.iter().flatten().filter(|reference| !guard.kept.contains(*reference)).collect();
     let mut report = guard.reports.pop().unwrap_or_default();

@@ -11,27 +11,28 @@
 - Hidden pins that carry a wire, label, power symbol or no-connect move with their part.
 - Gate: `cargo xtask tidy-gate [--pictures <folder>] [filter]`. It upgrades each corpus sheet once with `kicad-cli`, and re-runs ERC on a new finding, because KiCad's counts vary between runs on one file.
 
-## Gate results (2026-12-24, box kelvin-5, `--profile perf`, head a47362411a)
+## Gate results (2026-12-24, box kelvin-5, `--profile perf`, head fc66ff8cc7)
 
 | Set | Result |
 | --- | --- |
-| 20 built circuits | 20 good, 0 failed, slowest build 0.8 s, 0 overlapping texts |
+| 20 built circuits | 20 good, 0 failed, slowest build 0.7 s, 0 overlapping texts |
 | Corpus schematics | 420 good, 0 failed, 4 unreadable |
-| Corpus sheets | 340 arranged, 146 partly kept, 163 unchanged |
-| Overlapping texts on arranged sheets | 22942 before, 15819 after |
-| Slowest sheet, under 8 parallel jobs | 26.7 s (`vme-wren/fpga-power`) |
+| Corpus sheets | 344 arranged, 146 partly kept, 159 unchanged |
+| Overlapping texts on arranged sheets | 22865 before, 15114 after |
+| Slowest sheet, under 8 parallel jobs | 26.4 s (`vme-wren/fpga-power`) |
 
-Tests of engine, plugins, ax and cli: 3627 passed, 0 failed. The seven source checks and `cargo check --workspace --all-targets` pass.
+Tests of engine, plugins, ax and cli: 3293 passed and 1 failed in the run that stopped at the engine library (`ax::tests::shape_cache_release_cases`, a timing test of the board check's cache; 3 of 3 passes alone). The seven source checks and `cargo check --workspace --all-targets` pass.
 
-From-board, 17 demo boards (33 sheets): 8 sheets tidied (6 on 01a1b1b5a2 by the same count), netlist equal on 17 of 17 boards, 0 KiCad ERC errors. Overlapping texts 6449 before, 3231 after. `interf_u` takes 2.5 s without the retry skip, so the skip is gone.
+From-board, 17 demo boards (33 sheets): no sheet refused (8 tidied before), netlist equal on 17 of 17 boards, 0 KiCad ERC errors. Overlapping texts 2291 before, 681 after, with neighbouring global labels on a 2.54 mm pitch no longer counted and no-connect crosses counted (the earlier measure gave 3231 before, 4689 after). `build({from:"board"})`: interf_u 2.4 s, jetson about 70 s, vme-wren about 80 s.
 
 Pictures: `~/kelvin-build/024/sch-drawing/from-board/`, `~/kelvin-build/024/drawing/`, `~/kelvin-build/024/sch-drawing/beside/`.
 
 ## Remaining
 
-- Whole-sheet layout itself often fails on drawn sheets (a pin would leave or join a net: `pic_programmer` U2 pin 10, `vme_interface`, most from-board sheets). The guard keeps those parts as drawn. These layout faults are next.
-- Sheets with more than 120 new parts stay in rows.
-- Overlaps left in from-board rows are on large connector and module sheets on 2.54 mm pin columns (`cm5`, `vme-wren`, `jetson`, the `interf_u` FPGA): label over label, and label over a power symbol.
+- Labels lie on pin numbers that are wider than their pin (`interf_u` FPGA, "A10"). The overlap measure does not see it.
+- The tip of a ground symbol on a sideways pin touches the wire of the next pin (`pic_programmer` P3, pins 31 and 32).
+- Parts and texts run over the title block or below the page on from-board sheets (`cm5`, `interf_u`, `video`).
+- `vme-wren` keeps about 500 overlaps and `coldfire` about 90: labels over bodies, pins and wires in parts kept as drawn.
+- Which sheets are only partly arranged is not measured for from-board drawings.
 - `kelvin do`'s checked save can refuse a tidied sheet that KiCad counts as unchanged: its verify pairs findings by item and position, and on a sub-sheet opened alone it lists 11 `pin_not_connected` where `sch erc` lists 14.
 - The three label warnings on `video` (a part put in series on a net with a drawn global label) were not re-run after the guard landed.
-- `vme-wren/vme_interface` takes about 14 s on an idle box.

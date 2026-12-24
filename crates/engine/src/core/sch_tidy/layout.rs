@@ -207,6 +207,37 @@ impl<'a> Island<'a> {
             clear.then_some((index, extra))
         })
     }
+    fn mark_cluster(&self, net: usize, outward: Pt, pins: &[Pt], extra: &mut Extra, marked: &mut Vec<Marked>) -> Option<()> {
+        let mut anchor = pins[0];
+        let mut facing = outward;
+        let mut wires = Vec::new();
+        if pins.len() > 1 {
+            let natural = if self.nets[net].kind == NetKind::Supply { UP } else { DOWN };
+            let bus: Vec<Pt> = pins.iter().map(|pin| add(*pin, times(outward, 2))).collect();
+            for (pin, joint) in pins.iter().zip(&bus) {
+                wires.push((net, vec![*pin, *joint]));
+            }
+            let (first, last) = (bus[0], bus[bus.len() - 1]);
+            wires.push((net, vec![first, last]));
+            let lower = if (last.1, last.0) > (first.1, first.0) { last } else { first };
+            let upper = if lower == last { first } else { last };
+            anchor = if natural == UP { upper } else { lower };
+            facing = if outward.0 == 0 { outward } else { natural };
+            if !bus.iter().all(|point| self.world.pin_fits(*point, Some(net))) {
+                return None;
+            }
+        }
+        let held = extra.wires.len();
+        extra.wires.extend(wires);
+        let Some((index, mark)) = self.choose_mark(net, anchor, facing, extra) else {
+            extra.wires.truncate(held);
+            return None;
+        };
+        extra.solids.extend(mark.solids);
+        extra.wires.extend(mark.wires);
+        marked.push(Marked { net, at: anchor, outward: dir_index(facing), mark: index });
+        Some(())
+    }
     fn trial(&self, part: usize, shape: usize, at: Pt) -> Option<Trial> {
         let held = &self.parts[part];
         let drawn = &held.shapes[shape];
@@ -225,32 +256,12 @@ impl<'a> Island<'a> {
             extra.pins.push((cell, net.unwrap_or(usize::MAX)));
         }
         let mut marked = Vec::new();
-        for cluster in self.clusters(part, shape, at) {
-            let (net, outward, pins) = cluster;
-            let mut anchor = pins[0];
-            let mut facing = outward;
-            if pins.len() > 1 {
-                let natural = if self.nets[net].kind == NetKind::Supply { UP } else { DOWN };
-                let bus: Vec<Pt> = pins.iter().map(|pin| add(*pin, times(outward, 2))).collect();
-                for (pin, joint) in pins.iter().zip(&bus) {
-                    extra.wires.push((net, vec![*pin, *joint]));
-                }
-                let (first, last) = (bus[0], bus[bus.len() - 1]);
-                extra.wires.push((net, vec![first, last]));
-                let lower = if (last.1, last.0) > (first.1, first.0) { last } else { first };
-                let upper = if lower == last { first } else { last };
-                anchor = if natural == UP { upper } else { lower };
-                facing = if outward.0 == 0 { outward } else { natural };
-                for point in &bus {
-                    if !self.world.pin_fits(*point, Some(net)) {
-                        return None;
-                    }
+        for (net, outward, pins) in self.clusters(part, shape, at) {
+            if self.mark_cluster(net, outward, &pins, &mut extra, &mut marked).is_none() {
+                for pin in pins.chunks(1) {
+                    self.mark_cluster(net, outward, pin, &mut extra, &mut marked)?;
                 }
             }
-            let (index, mark) = self.choose_mark(net, anchor, facing, &extra)?;
-            extra.solids.extend(mark.solids);
-            extra.wires.extend(mark.wires);
-            marked.push(Marked { net, at: anchor, outward: dir_index(facing), mark: index });
         }
         let mut spoken = Vec::new();
         for (index, ((offset, outward), net)) in drawn.pins.iter().zip(&held.nets).enumerate() {
@@ -515,7 +526,7 @@ impl<'a> Island<'a> {
         }
         let at = (around.x0.div_euclid(2), around.y1.div_euclid(2) - own.y0.div_euclid(2) + 410);
         let extra = Extra { solids: held.shapes[shape].solids.iter().map(|rect| rect.shift(at)).collect(), pins: held.shapes[shape].pins.iter().zip(&held.nets).map(|((offset, _), net)| (add(at, *offset), net.unwrap_or(usize::MAX))).collect(), wires: Vec::new() };
-        let marked = self.clusters(part, shape, at).into_iter().map(|(net, outward, pins)| Marked { net, at: pins[0], outward: dir_index(outward), mark: 0 }).collect();
+        let marked = self.clusters(part, shape, at).into_iter().flat_map(|(net, outward, pins)| pins.into_iter().map(move |at| Marked { net, at, outward: dir_index(outward), mark: 0 })).collect();
         self.settle(part, Trial { shape, at, extra, marked, spoken: Vec::new() }, Vec::new());
     }
 
