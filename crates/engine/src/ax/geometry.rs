@@ -39,7 +39,7 @@ pub fn arc_points(start: V2, mid: V2, end: V2) -> Vec<V2> {
 fn line_box_distance(points: &[V2], target: &Box2I) -> i64 {
     match points {
         [one] => point_box_distance(*one, target),
-        _ => points.windows(2).map(|pair| segment_box_distance(pair[0], pair[1], target)).min().unwrap_or(i64::MAX),
+        _ => points.array_windows().map(|&[a, b]| segment_box_distance(a, b, target)).min().unwrap_or(i64::MAX),
     }
 }
 

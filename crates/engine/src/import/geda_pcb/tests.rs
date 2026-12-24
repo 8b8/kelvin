@@ -71,10 +71,10 @@ fn footprint_load_reads_the_pads_and_names_the_footprint_after_the_file() {
 fn a_broken_file_fails_the_whole_library_with_its_message() {
     let dir = library("broken", &[("good.fp", SO8_FP), ("bad.fp", "Foo[1 2 3]\n"), ("empty.fp", "")]);
     let error = footprint_enumerate(&dir, &mut WxLog::default()).expect_err("the library has broken files");
-    assert!(error.contains("Unknown token 'Foo' in '"), "{error}");
-    assert!(error.contains("bad.fp', line 1, offset 0."), "{error}");
-    assert!(error.contains("empty.fp: empty file"), "{error}");
-    assert!(error.contains("\n\n"), "{error}");
+    assert!(error.message().contains("Unknown token 'Foo' in '"), "{error}");
+    assert!(error.message().contains("bad.fp', line 1, offset 0."), "{error}");
+    assert!(error.message().contains("empty.fp: empty file"), "{error}");
+    assert!(error.message().contains("\n\n"), "{error}");
 }
 
 #[test]
@@ -102,7 +102,7 @@ fn footprint_delete_removes_the_file_of_the_footprint_and_refuses_a_missing_one(
     assert!(!dir.join("a.fp").exists());
     assert!(dir.join("b.fp").exists());
     let error = footprint_delete(&dir, "a", &mut WxLog::default()).expect_err("a is gone");
-    assert!(error.starts_with("Library '") && error.ends_with("has no footprint 'a'."), "{error}");
+    assert!(error.message().starts_with("Library '") && error.message().ends_with("has no footprint 'a'."), "{error}");
     assert_eq!(footprint_enumerate(&dir, &mut WxLog::default()), Ok(vec!["b".to_string()]));
 }
 
@@ -124,11 +124,11 @@ fn delete_library_removes_a_folder_of_kicad_mod_files_and_refuses_the_others() {
 
     let with_fp = library("delete-library-fp", &[("a.fp", SO8_FP)]);
     let error = delete_library(&with_fp).expect_err("KiCad accepts only .kicad_mod files");
-    assert!(error.starts_with("Unexpected file '") && error.contains("a.fp"), "{error}");
+    assert!(error.message().starts_with("Unexpected file '") && error.message().contains("a.fp"), "{error}");
     assert!(with_fp.join("a.fp").exists());
 
     let with_folder = library("delete-library-folder", &[("a.kicad_mod", "x")]);
     std::fs::create_dir(with_folder.join("sub")).unwrap();
     let error = delete_library(&with_folder).expect_err("sub-folders are refused");
-    assert!(error.contains("has unexpected sub-folders."), "{error}");
+    assert!(error.message().contains("has unexpected sub-folders."), "{error}");
 }

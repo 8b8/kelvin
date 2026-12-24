@@ -218,7 +218,7 @@ fn serve_loop<S: Pipe>(mut stream: S, connection: u64, callback: &Callback, time
 fn reply_rejected<S: Pipe>(stream: &mut S, timeouts: &Timeouts, text: &str) {
     let deadline = Instant::now() + timeouts.body;
     if let Some(header) = read_backtrace_header(stream, deadline) {
-        let reply = crate::server::failure_bytes("", crate::server::bad_request(text.to_string()));
+        let reply = crate::server::failure_bytes("", crate::server::bad_request(text));
         let _ = write_message(stream, &header, &reply);
     }
 }
@@ -564,7 +564,7 @@ mod tests {
         let mut frame = vec![MESSAGE_TYPE];
         frame.extend_from_slice(&oversized.to_be_bytes());
         frame.extend_from_slice(&(REQUEST_ID_FLAG | 1).to_be_bytes());
-        frame.extend_from_slice(&vec![0u8; 64]);
+        frame.extend_from_slice(&[0u8; 64]);
         stream.write_all(&frame).expect("the head is written");
         stream.flush().expect("the head flushes");
         let mut head = [0u8; 9];

@@ -142,8 +142,8 @@ fn loaded_schematic(design: &Design, project: Option<&Project>) -> Result<Loaded
 
 fn netlist_text(design: &Design, project: Option<&Project>) -> Result<String, CommandError> {
     let loaded = loaded_schematic(design, project)?;
-    refuse_unread_netlist(&loaded).map_err(CommandError::Refused)?;
-    with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::Refused)
+    refuse_unread_netlist(&loaded).map_err(CommandError::from)?;
+    with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::from)
 }
 
 pub(super) const ITEM_NAME: QueryDef = QueryDef {
@@ -231,7 +231,7 @@ fn netlist_as_reread(design: &Design) -> Result<Netlist, CommandError> {
     let root = std::path::absolute(design.file(DocId::Screen(0))).map_err(|error| CommandError::Refused(error.to_string()))?;
     let text = write_schematic(&schematic.screens[schematic.top_levels[0].screen].screen);
     let loaded = load_schematic_texts(&root, None, BTreeMap::from([(root.clone(), text.into_bytes())])).map_err(|error| CommandError::Refused(error.to_string()))?;
-    let text = with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::Refused)?;
+    let text = with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr()))?;
     parse_netlist(&text).map_err(crate::core::refused)
 }
 

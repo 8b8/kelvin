@@ -55,7 +55,7 @@ impl<'a> GerberJobfileWriter<'a> {
         json.set("MaterialStackup", self.json_material_stackup());
         let mut text = json.dump(2);
         text.push('\n');
-        crate::richio::write_text(full_filename.as_ref(), text.as_bytes()).is_ok()
+        crate::richio::write_text(full_filename, text.as_bytes()).is_ok()
     }
 
     fn json_header(&self, date: &DateTime) -> Json {

@@ -103,7 +103,7 @@ const ARG_NAMES: [&str; 43] = [
 const LISTED_CHOICES: usize = 4;
 
 fn with_choices(tool: &str, given: &Value, mut error: AxError) -> AxError {
-    let (Some(target), Some(def)) = (error.target.clone(), TOOLS.iter().find(|def| def.name == tool)) else { return error };
+    let (Some(target), Some(def)) = (&error.target, TOOLS.iter().find(|def| def.name == tool)) else { return error };
     for choice in error.choices.iter().take(LISTED_CHOICES) {
         let swapped = swapped(given, &target, choice);
         let Value::Object(args) = &swapped else { continue };
@@ -262,12 +262,24 @@ fn new_project(args: OpenArgs, out: Out) -> Result<(Engine, Reply), AxError> {
         }
     }
     if !existing.is_empty() {
+        if existing.len() == files.len()
+            && let Ok(engine) = read_design(&project_file, &args.path)
+            && is_blank(&engine)
+        {
+            return Ok(first_summary(engine, out, |_, _| {}));
+        }
         return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} already exists", existing.join(", ")), "open it without create"));
     }
     let made = project_op("project.new", &json!({ "path": args.path, "create_folder": create_folder }))
         .map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "check that the folder can be written"))?;
     let project = made["project"].as_str().map(Path::new).unwrap_or(&project_file);
     Ok(first_summary(read_design(project, &args.path)?, out, |_, summary| summary.created = files.iter().map(|file| shown_path(file)).collect()))
+}
+
+fn is_blank(engine: &Engine) -> bool {
+    let design = engine.design();
+    let board = design.board.as_ref().is_some_and(|(_, board)| board.footprints.is_empty() && board.tracks.is_empty() && board.zones.is_empty() && board.drawings.is_empty());
+    board && design.schematic.as_ref().is_some_and(|schematic| schematic.screens.iter().all(|held| held.screen.items.is_empty()))
 }
 
 fn shown_path(file: &Path) -> String {
@@ -935,8 +947,8 @@ fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let warning = engine.save_warning(&written);
     let history = author.and_then(|author| engine.run_title(&author)).map(|title| record_in_history(engine, title));
     let next: Vec<Hint> = warning.iter().map(|_| Hint::new("edit", "create the project file, then save again").arg("calls", json!([{ "command": CREATE_PROJECT_CALL }]))).collect();
-    let dir = engine.design().dir.clone();
-    let written = written.iter().map(|path| path.strip_prefix(&dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
+    let dir = &engine.design().dir;
+    let written = written.iter().map(|path| path.strip_prefix(dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
     let not_written = engine.kept_sheets().to_vec();
     Ok(Reply::text(out.text(&Saved { written, revision: engine.revision(), upgraded, warning, not_written, history }, &next)))
 }

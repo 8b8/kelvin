@@ -355,7 +355,7 @@ fn make_unreadable(path: &Path) -> Option<impl Sized> {
 #[cfg(unix)]
 fn make_unreadable(path: &Path) -> Option<()> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0)).ok()?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).ok()?;
     std::fs::File::open(path).is_err().then_some(())
 }
 
@@ -396,7 +396,7 @@ fn a_backup_that_leaves_a_file_out_names_it() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&board, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&board, std::fs::Permissions::from_mode(0o000)).unwrap();
     }
     let settings = AutoBackup { enabled: true, format: BackupFormat::Zip, location: BackupLocation::ProjectDir, limit_total_files: 0, limit_daily_files: 0, min_interval: 0, limit_total_size: 0 };
     let at = LocalTime { year: 2026, month: 12, day: 8, hour: 1, minute: 2, second: 3 };

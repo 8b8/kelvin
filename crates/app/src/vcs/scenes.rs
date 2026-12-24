@@ -30,8 +30,8 @@ pub fn changes(s: &mut State) {
 
 pub fn ready(s: &mut State) {
     open(s, Section::Changes);
-    let paths: Vec<String> = s.vcs.info.iter().flat_map(|info| &info.changes).map(|change| change.path.clone()).collect();
-    s.vcs.toggled = paths.into_iter().map(|path| (path, true)).collect();
+    let paths = s.vcs.info.iter().flat_map(|info| &info.changes).map(|change| change.path.clone());
+    s.vcs.toggled = paths.map(|path| (path, true)).collect();
     s.vcs.message = TextEdit::new("Move the programming header to the board edge");
 }
 
@@ -59,7 +59,7 @@ pub fn branches(s: &mut State) {
 
 pub fn branches_chosen(s: &mut State) {
     open(s, Section::Branches);
-    let other = s.vcs.info.iter().flat_map(|info| &info.all_branches).find(|branch| branch.name != s.vcs.new_branch.text).map(|branch| branch.name.clone());
+    let other = s.vcs.info.iter().flat_map(|info| &info.all_branches).find(|branch| branch.name != s.vcs.new_branch.text).map(|branch| &branch.name);
     if let Some(name) = other {
         s.vcs.new_branch = TextEdit::new(name);
     }
@@ -142,9 +142,7 @@ pub fn remote_local(s: &mut State) {
         || PathBuf::from("remote.git"),
         |engine| {
             let dir = &engine.design().dir;
-            dir.parent()
-                .map(|parent| parent.join("remote.git"))
-                .unwrap_or_else(|| dir.join("remote.git"))
+            dir.parent().map_or_else(|| dir.join("remote.git"), |parent| parent.join("remote.git"))
         },
     );
     typed_remote(s, &path.to_string_lossy().replace('\\', "/"), "");

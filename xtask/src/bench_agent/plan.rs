@@ -193,8 +193,8 @@ fn regression_lines(previous: &[NightResult], today: &NightResult) -> Vec<String
         if family.runs.is_empty() {
             continue;
         }
-        let rates: Vec<f64> = past.iter().filter_map(|run| run.families.iter().find(|item| item.family == family.family && !item.runs.is_empty())).map(|item| item.pass_rate()).collect();
-        let costs: Vec<f64> = past.iter().filter_map(|run| run.families.iter().find(|item| item.family == family.family && !item.runs.is_empty())).map(|item| item.cost_usd()).collect();
+        let rates: Vec<f64> = past.iter().filter_map(|run| run.families.iter().find(|item| item.family == family.family && !item.runs.is_empty())).map(FamilyNight::pass_rate).collect();
+        let costs: Vec<f64> = past.iter().filter_map(|run| run.families.iter().find(|item| item.family == family.family && !item.runs.is_empty())).map(FamilyNight::cost_usd).collect();
         if rates.is_empty() {
             continue;
         }
@@ -298,7 +298,7 @@ fn execute_at(args: &[&str], repo: &Path, runner: &Runner) -> Result<ExitCode, S
             "--root" => root = Some(PathBuf::from(value()?)),
             "--runs" => runs_dir = Some(PathBuf::from(value()?)),
             "--date" => date = Some(value()?.to_string()),
-            "--budget" => budget = value()?.parse().map_err(|_| "--budget takes USD as a number".to_string())?,
+            "--budget" => budget = value()?.parse().map_err(|_| "--budget takes USD as a number")?,
             "--dry" => is_dry = true,
             other if other.starts_with("--") => return Err(format!("unknown flag {other}")),
             other => return Err(format!("unexpected argument {other:?}")),

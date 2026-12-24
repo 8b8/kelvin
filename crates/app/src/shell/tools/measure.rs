@@ -219,16 +219,16 @@ pub fn overlay(s: &State, m: &Measure) -> Vec<El> {
     let length = dx.hypot(dy);
     let mut labels = Vec::new();
     if length > 0.0 {
-        let along = [(dx / length) as f32, (dy / length) as f32];
-        let tick_dir = [-along[1], along[0]];
+        let [along_x, along_y] = [(dx / length) as f32, (dy / length) as f32];
+        let [tick_dir_x, tick_dir_y] = [-along_y, along_x];
         let (space, major, mid) = tick_format(pixels_per_iu, units);
         let ticks = (length / space).ceil() as i64;
         let minor = MINOR_TICK as f32;
-        let viewport = super::canvas(s).viewport();
+        let [width, height] = super::canvas(s).viewport();
         for i in 0..ticks {
             let distance = (space * i as f64 * pixels_per_iu) as f32;
-            let p = [o[0] + along[0] * distance, o[1] + along[1] * distance];
-            if p[0] < -40.0 || p[1] < -40.0 || p[0] > viewport[0] as f32 + 40.0 || p[1] > viewport[1] as f32 + 40.0 {
+            let p = [o[0] + along_x * distance, o[1] + along_y * distance];
+            if p[0] < -40.0 || p[1] < -40.0 || p[0] > width as f32 + 40.0 || p[1] > height as f32 + 40.0 {
                 continue;
             }
             let (factor, label) = if i % i64::from(major) == 0 {
@@ -238,20 +238,20 @@ pub fn overlay(s: &State, m: &Measure) -> Vec<El> {
             } else {
                 (1.0, false)
             };
-            shape = shape.line(p, [p[0] + tick_dir[0] * minor * factor, p[1] + tick_dir[1] * minor * factor], 1.0, LineCap::Butt, color);
+            shape = shape.line(p, [p[0] + tick_dir_x * minor * factor, p[1] + tick_dir_y * minor * factor], 1.0, LineCap::Butt, color);
             if label {
                 let offset = minor * (MAJOR_TICK_LENGTH_FACTOR as f32 + 1.0);
-                labels.push((dimension_label("", space * i as f64, units, false), [p[0] + tick_dir[0] * offset, p[1] + tick_dir[1] * offset]));
+                labels.push((dimension_label("", space * i as f64, units, false), [p[0] + tick_dir_x * offset, p[1] + tick_dir_y * offset]));
             }
         }
         let back = (MINOR_TICK * MAJOR_TICK_LENGTH_FACTOR) as f32;
         for k in 0..=2 {
             let distance = (length * pixels_per_iu) as f32 * k as f32 / 2.0;
-            let p = [o[0] + along[0] * distance, o[1] + along[1] * distance];
-            shape = shape.line(p, [p[0] - tick_dir[0] * back, p[1] - tick_dir[1] * back], 1.0, LineCap::Butt, color);
+            let p = [o[0] + along_x * distance, o[1] + along_y * distance];
+            shape = shape.line(p, [p[0] - tick_dir_x * back, p[1] - tick_dir_y * back], 1.0, LineCap::Butt, color);
         }
         let lead = minor * MID_TICK_LENGTH_FACTOR as f32;
-        shape = shape.line(o, [o[0] - along[0] * lead, o[1] - along[1] * lead], 1.0, LineCap::Butt, color);
+        shape = shape.line(o, [o[0] - along_x * lead, o[1] - along_y * lead], 1.0, LineCap::Butt, color);
     }
     out.push(canvas(shape).key("ruler").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     for (k, (label, at)) in labels.into_iter().enumerate() {
@@ -262,19 +262,19 @@ pub fn overlay(s: &State, m: &Measure) -> Vec<El> {
     out
 }
 
-pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, at: [f32; 2]) -> El {
+pub(super) fn readout(s: &State, strings: Vec<String>, origin: V2, end: V2, [at_x, at_y]: [f32; 2]) -> El {
     let c = &s.theme.c;
     let width = strings.iter().map(|line| line.chars().count() as f32 * 7.2 + 18.0).fold(132.0, f32::max);
     let height = LINE_PITCH * strings.len() as f32 + 8.0;
     let pref = if super::tuning_tool(s) { [1, 1] } else { [if end.y < origin.y { -1 } else { 1 }, if end.x < origin.x { 1 } else { -1 }] };
     let viewport = super::canvas(s).viewport();
     let floor = viewport[1] as f32 - crate::shell::frame::ABOVE_PALETTE;
-    let place = |q: [i32; 2]| {
-        let x = if q[0] < 0 { at[0] + TEXT_OFFSET } else { at[0] - TEXT_OFFSET - width };
-        let y = if q[1] > 0 { at[1] - LINE_PITCH - height } else { at[1] + LINE_PITCH };
+    let place = |[qx, qy]: [i32; 2]| {
+        let x = if qx < 0 { at_x + TEXT_OFFSET } else { at_x - TEXT_OFFSET - width };
+        let y = if qy > 0 { at_y - LINE_PITCH - height } else { at_y + LINE_PITCH };
         [x, y]
     };
-    let fits = |p: [f32; 2]| p[0] >= 0.0 && p[1] >= 0.0 && p[0] + width <= viewport[0] as f32 && p[1] + height <= floor;
+    let fits = |[px, py]: [f32; 2]| px >= 0.0 && py >= 0.0 && px + width <= viewport[0] as f32 && py + height <= floor;
     let candidates = [pref, [-pref[0], pref[1]], [pref[0], -pref[1]], [-pref[0], -pref[1]]];
     let mut p = candidates.into_iter().map(place).find(|&p| fits(p)).unwrap_or_else(|| place(pref));
     p[0] = p[0].clamp(0.0, (viewport[0] as f32 - width).max(0.0));

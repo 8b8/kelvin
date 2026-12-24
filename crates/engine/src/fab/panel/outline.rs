@@ -219,7 +219,7 @@ impl Prepared {
         let rectangular = is_rectangle(&outline, &bbox);
         let max_error = board.design.max_error;
         let mut obstacles = Vec::new();
-        for track in board.tracks.iter() {
+        for track in &board.tracks {
             let net = |code: i32| board.net_name(code).to_string();
             let (segment, drill, label) = match track {
                 BoardTrack::Track(track) => (track.mid.is_none().then_some((track.start, track.end, track.width / 2)), None, format!("a track of {}", net(track.net))),

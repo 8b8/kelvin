@@ -14,7 +14,7 @@ pub(crate) fn failed(target: &str, error: AxError) -> Failure {
     let fault = serde_json::to_value(error.error).ok().and_then(|value| value.as_str().map(|name| name.replace('_', " "))).unwrap_or_default();
     let target = match error.target {
         Some(own) => format!("{target} {own}"),
-        None => target.to_string(),
+        None => target.to_owned(),
     };
     let hint = if error.choices.is_empty() { error.hint } else { format!("{}; choices: {}", error.hint, error.choices.join(", ")) };
     Failure::new(&fault, target, error.cause, hint).with(detail)

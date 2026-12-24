@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::io_error::IoError;
 use crate::geom::box2::Box2I;
 use crate::geom::shape::{ErrorLoc, ShapeRef, ARC_HIGH_DEF};
 use crate::geom::shape_circle::ShapeCircle;
@@ -30,7 +31,6 @@ use super::parser_pcb_records::AVia6;
 use super::pcb::*;
 use super::pcb_board::copper_layer_to_ordinal;
 use super::pcb_regions::is_inner_copper_layer;
-use super::AltiumError;
 
 fn shape_bbox(shape: ShapeRef<'_>) -> Box2I {
     match shape {
@@ -178,7 +178,7 @@ impl AltiumPcb<'_> {
         }
     }
 
-    fn via_diameter_on(&self, via: &AVia6, layer: PcbLayerId) -> u32 {
+    fn via_diameter_on(&self, via: &AVia6, layer: PcbLayerId) -> i32 {
         match via.viamode {
             pad_mode::TOP_MIDDLE_BOTTOM if layer == F_CU => via.diameter_by_layer[ALTIUM_TOP_PADSTACK_IDX],
             pad_mode::TOP_MIDDLE_BOTTOM if layer == B_CU => via.diameter_by_layer[ALTIUM_BOTTOM_PADSTACK_IDX],
@@ -234,7 +234,7 @@ impl AltiumPcb<'_> {
         extension_pads.insert((footprint, pads.len() - 1));
     }
 
-    pub(super) fn helper_fold_component_copper_into_pads(&mut self) -> Result<(), AltiumError> {
+    pub(super) fn helper_fold_component_copper_into_pads(&mut self) -> Result<(), IoError> {
         let max_error = self.board.design.max_error;
         let board_copper = self.board.enabled_layers.and(Lset::all_cu());
         let mut extension_pads = BTreeSet::new();
@@ -264,7 +264,7 @@ impl AltiumPcb<'_> {
                 let netcode = self.get_net_code(via.net)?;
                 let mut touched = None;
                 for layer in board_copper.seq() {
-                    let land = ShapeCircle::new(via.position, (self.via_diameter_on(&via, layer) / 2) as i32);
+                    let land = ShapeCircle::new(via.position, (self.via_diameter_on(&via, layer).cast_unsigned() / 2).cast_signed());
                     touched = altium_find_touching_pad(self.board, footprint, layer, netcode, ShapeRef::Circle(&land), None);
                     if touched.is_some() {
                         break;

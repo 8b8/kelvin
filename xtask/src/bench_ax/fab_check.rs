@@ -69,7 +69,7 @@ fn references_in(content: &str) -> BTreeSet<String> {
             let letters = word.trim_end_matches(|c: char| c.is_ascii_digit());
             !letters.is_empty() && letters.len() < word.len() && letters.chars().all(|c| c.is_ascii_uppercase())
         })
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect()
 }
 

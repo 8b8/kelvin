@@ -21,8 +21,8 @@ pub(super) fn board_path(name: &str) -> PathBuf {
 #[test]
 fn a_file_before_allegro_16_is_refused() {
     let message = load_board_file(&board_path("v13_header/v13_header.brd"), &mut WxLog::default()).expect_err("the board is refused");
-    assert!(message.contains("predates Allegro 16.0"));
-    assert!(message.contains("Allegro PCB Design"));
+    assert!(message.message().contains("predates Allegro 16.0"));
+    assert!(message.message().contains("Allegro PCB Design"));
 }
 
 pub(super) fn all_board_files() -> Vec<PathBuf> {

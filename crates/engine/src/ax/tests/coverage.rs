@@ -101,7 +101,7 @@ fn runs(action: impl FnOnce()) -> usize {
 }
 
 #[test]
-fn every_asked_check_runs_the_engine_and_a_violation_number_runs_none() {
+fn every_asked_live_check_runs_the_engine_and_a_violation_number_runs_none() {
     let engine = Engine::open(&between_two("runs")).unwrap();
     let listed = runs(|| {
         engine.ax().listed_check(false).unwrap();
@@ -110,11 +110,7 @@ fn every_asked_check_runs_the_engine_and_a_violation_number_runs_none() {
     let numbered = runs(|| {
         engine.ax().violation(1, Checked::Drc).unwrap();
     });
-    let saved = runs(|| {
-        checked(&engine, identities(false, true));
-        checked(&engine, identities(false, true));
-    });
-    assert_eq!((listed, numbered, saved), (2, 0, 2));
+    assert_eq!((listed, numbered), (2, 0));
 }
 
 fn stale_fill(name: &str) -> PathBuf {

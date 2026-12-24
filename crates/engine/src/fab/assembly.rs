@@ -188,7 +188,7 @@ fn pad_center(footprint: &Footprint, max_error: i32) -> V2 {
         bounds.merge(&crate::pcb::item_bbox::pad_bbox(pad, max_error));
     }
     let center = bounds.center();
-    let center = V2::new(center.x as i32, center.y as i32);
+    let center = V2::new(center.x, center.y);
     if !turned {
         return center;
     }
@@ -329,7 +329,7 @@ struct Selection<'a> {
     report: Assembly,
 }
 
-fn select<'a>(parts: &'a [Part], keep: impl Fn(&Part) -> bool) -> Selection<'a> {
+fn select(parts: &[Part], keep: impl Fn(&Part) -> bool) -> Selection<'_> {
     let mut report = Assembly::default();
     let chosen: Vec<&Part> = parts
         .iter()

@@ -557,8 +557,8 @@ fn visit_order(board: &Board) -> Vec<(ItemId, Candidate<'_>)> {
                 list.push((ItemId::FpDrawing { footprint: fp, drawing: drawing_index }, Candidate::FpDrawing(footprint, drawing)));
             }
         }
-        list.extend((0..).zip(footprint.pads.iter()).map(|(pad, item)| (ItemId::Pad { footprint: fp, pad: pad }, Candidate::Pad(footprint, item))));
-        list.extend((0..).zip(footprint.fields.iter()).map(|(field, item)| (ItemId::Field { footprint: fp, field: field }, Candidate::Field(footprint, item))));
+        list.extend((0..).zip(footprint.pads.iter()).map(|(pad, item)| (ItemId::Pad { footprint: fp, pad }, Candidate::Pad(footprint, item))));
+        list.extend((0..).zip(footprint.fields.iter()).map(|(field, item)| (ItemId::Field { footprint: fp, field }, Candidate::Field(footprint, item))));
         list.push((ItemId::Footprint(fp), Candidate::Item(BoardRef::Footprint(footprint))));
     }
     list.extend((0..).zip(board.drawings.iter()).map(|(index, item)| (ItemId::Drawing(index), Candidate::Item(BoardRef::Drawing(item)))));

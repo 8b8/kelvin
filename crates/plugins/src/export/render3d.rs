@@ -57,7 +57,7 @@ fn picture(engine: &Engine, side: Side, width: u32, angled: bool) -> Result<Imag
 
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {
     let board = outputs::board_path(engine, OP)?;
-    let file = if args.file.is_empty() { format!("3d/{}-{}.png", outputs::stem(&board), args.side.word()) } else { args.file.clone() };
+    let file = if args.file.is_empty() { format!("3d/{}-{}.png", outputs::stem(&board), args.side.word()) } else { args.file };
     let root = outputs::project_dir(engine, OP)?;
     let target = outputs::target(engine, OP, &file, "png")?;
     if reach.dry {

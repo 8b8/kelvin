@@ -196,7 +196,7 @@ fn with_rules_texts(pass: memo::Pass, board: &mut Board, path: &Path, project: O
     let design = BoardDesignSettings::load(project, board);
     let net_settings = NetSettings::load(project, &board.legacy);
     let memo = memo::for_board(path);
-    board.zone_triangulations.fill_memo = memo.as_ref().map(std::sync::Arc::downgrade).unwrap_or_default();
+    board.zone_triangulations.set_fill_memo(memo.as_ref().map(std::sync::Arc::downgrade).unwrap_or_default());
     let rules = FillRules {
         design: &design,
         net_settings: &net_settings,

@@ -77,8 +77,10 @@ All unseen sets at their first look, tokens a run of the five tasks (from the ra
 | k | t44 | 2,103,889 | 2,066,284 | +2 % | 9 of 10, 10 of 10 |
 | l | t49 | 4,104,123 | 4,763,269 | -14 % | 9 of 10, 8 of 10 |
 | m | t53 | 1,180,568 | 2,144,072 | -45 % | 10 of 10, 10 of 10 |
+| n | t56 | 5,060,424 | 7,798,903 | -35 % | 10 of 10, 10 of 10 |
+| o | t59 | 1,932,859 | 5,043,868 | -62 % | 7 of 10, 9 of 10 |
 
-Together 23.1 M against 30.0 M: 23 % fewer, with the same pass rate (94 %, 95 %). A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
+Together 30.1 M against 42.9 M: 30 % fewer. Set o is the best saving and the worst pass rate, so its failures count more than its tokens: two runs of the tram jig (and one of 0.2.3) name a net `/RP2040/RUN` that a schematic label writes to the file as `/RP2040{slash}RUN`, which the grader compares as text; one run of the hive stencil also cut the paste on eight lead pads that the mail said to leave. A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
 
 ## Waits for the owner
 

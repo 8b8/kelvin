@@ -258,19 +258,19 @@ fn rays<'a>(slanting: &'a Slanting) -> impl Iterator<Item = Ray> + 'a {
     between.into_iter().flatten().chain(of_pins).chain(slanting.parts.iter().flat_map(move |target| diagonals(target.extent.pivot())))
 }
 
-fn gap_to(ray: &Ray, p: [f64; 2]) -> f64 {
-    let (d, t) = ([ray.along[0] as f64, ray.along[1] as f64], [f64::from(ray.through.x), f64::from(ray.through.y)]);
-    ((p[0] - t[0]) * d[1] - (p[1] - t[1]) * d[0]).abs() / d[0].hypot(d[1])
+fn gap_to(ray: &Ray, [px, py]: [f64; 2]) -> f64 {
+    let (d, t) = (ray.along.map(|v| v as f64), [f64::from(ray.through.x), f64::from(ray.through.y)]);
+    ((px - t[0]) * d[1] - (py - t[1]) * d[0]).abs() / d[0].hypot(d[1])
 }
 
 fn onto(ray: &Ray, p: [f64; 2]) -> [f64; 2] {
-    let (d, t) = ([ray.along[0] as f64, ray.along[1] as f64], [f64::from(ray.through.x), f64::from(ray.through.y)]);
+    let (d, t) = (ray.along.map(|v| v as f64), [f64::from(ray.through.x), f64::from(ray.through.y)]);
     let k = ((p[0] - t[0]) * d[0] + (p[1] - t[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]);
     [t[0] + d[0] * k, t[1] + d[1] * k]
 }
 
 fn crossing(a: &Ray, b: &Ray) -> Option<[f64; 2]> {
-    let (d, e) = ([a.along[0] as f64, a.along[1] as f64], [b.along[0] as f64, b.along[1] as f64]);
+    let (d, e) = (a.along.map(|v| v as f64), b.along.map(|v| v as f64));
     let turn = d[0] * e[1] - d[1] * e[0];
     if turn == 0.0 || a.through == b.through {
         return None;
@@ -297,7 +297,7 @@ fn slanted(request: &Request, slanting: &Slanting, apart: &[(Extent, Extent)]) -
         }
     }
     let kept = || nearest.iter().flatten();
-    let distance = |p: [f64; 2]| (p[0] - raw[0]).hypot(p[1] - raw[1]);
+    let distance = |[px, py]: [f64; 2]| (px - raw[0]).hypot(py - raw[1]);
     let mid = middle(slanting.pins);
     let to_middle = mid.map(|m| [f64::from(m.x), f64::from(m.y)]).filter(|&m| distance(m) <= reach);
     let crossed = kept().flat_map(|(_, a)| kept().filter_map(move |(_, b)| crossing(a, b))).filter(|&p| distance(p) <= reach).min_by(|a, b| distance(*a).total_cmp(&distance(*b)));
@@ -368,8 +368,8 @@ fn snap_axis(request: &Request, axis: usize, free: impl Fn(i64) -> bool) -> Opti
             offer(before.range(axis)[1] + room / 2 - lo);
         }
     }
-    for pair in row.windows(2) {
-        let gap = pair[1].range(axis)[0] - pair[0].range(axis)[1];
+    for &[a, b] in row.array_windows() {
+        let gap = b.range(axis)[0] - a.range(axis)[1];
         if gap <= SAME {
             continue;
         }
@@ -451,9 +451,9 @@ fn gaps(placed: &Extent, targets: &[Target]) -> Vec<Gap> {
             if gap <= SAME {
                 continue;
             }
-            let others = row.windows(2).filter(|pair| (pair[1].range(axis)[0] - pair[0].range(axis)[1] - gap).abs() <= 2 * SAME);
+            let others = row.array_windows().filter(|&[a, b]| (b.range(axis)[0] - a.range(axis)[1] - gap).abs() <= 2 * SAME);
             let mirrored = [mine_before, mine_after].into_iter().flatten().filter(|(l, _, g)| !std::ptr::eq(*l, low) && (g - gap).abs() <= 2 * SAME);
-            let matching: Vec<(Extent, Extent)> = others.map(|pair| (pair[0], pair[1])).chain(mirrored.map(|(l, h, _)| (*l, *h))).collect();
+            let matching: Vec<(Extent, Extent)> = others.map(|&[low, high]| (low, high)).chain(mirrored.map(|(l, h, _)| (*l, *h))).collect();
             if matching.is_empty() {
                 continue;
             }

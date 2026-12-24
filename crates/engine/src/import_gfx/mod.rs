@@ -24,6 +24,7 @@ mod nanosvg_tests;
 mod svg_tests;
 
 use crate::geom::vector2d::V2D;
+use crate::io_error::IoError;
 
 use importer::GraphicsImporter;
 
@@ -33,10 +34,10 @@ pub fn import_svg(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter)
     svg::import(&image).import_to(importer);
 }
 
-pub fn import_dxf(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter, unit: dxf::DxfImportUnits, only_layer: Option<&str>) {
+pub fn import_dxf(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter, unit: dxf::DxfImportUnits, only_layer: Option<&str>) -> Result<(), IoError> {
     let mut plugin = dxf::DxfPlugin::new(importer.line_width_mm(), unit);
     plugin.only_layer = only_layer.map(str::to_owned);
-    dxflib::Reader::new().read(data, &mut plugin);
+    dxflib::Reader::new().read(data, &mut plugin)?;
     let layers = plugin.layer_names();
     let (buffer, messages) = plugin.into_buffer();
     for message in messages {
@@ -47,4 +48,5 @@ pub fn import_dxf(data: &[u8], scale: f64, importer: &mut impl GraphicsImporter,
     }
     importer.set_scale(V2D::new(scale, scale));
     buffer.import_to(importer);
+    Ok(())
 }

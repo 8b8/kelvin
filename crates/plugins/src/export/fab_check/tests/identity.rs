@@ -4,7 +4,7 @@ use super::*;
 
 fn read(name: &str, function: &str) -> ReadFile {
     let text = format!("%TF.FileFunction,{function}*%\n%FSLAX46Y46*%\n%MOMM*%\nM02*\n");
-    let image = read_gerber(text.as_bytes());
+    let image = read_gerber(text.as_bytes()).unwrap();
     assert!(image.file_function.is_some(), "{function} is not read as a file function");
     ReadFile { name: name.to_owned(), kind: "gerber", bytes: text.len() as u64, skipped: false, ended: true, image: Some(image), messages: Vec::new(), job_files: None }
 }

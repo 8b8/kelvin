@@ -339,6 +339,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         object.remove("ok");
     }
     let declared = (matches!(action, Some(Action::Setup)) || keys.local && matches!(action, Some(Action::Code(_)))).then(|| reply.as_object_mut()?.remove("declared_rules")).flatten();
+    let only_rules = reply.as_object_mut().and_then(|reply| reply.remove("only_rules")).is_some();
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && (save || applied && verify != Verify::Off);
     let facts = checks.then(|| facts_of(state, inner));
@@ -384,11 +385,16 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
                         let mut verdict = delta(&before, &after);
                         let first_schematic = !erc && before["coverage"]["parity"] == "no_schematic";
-                        gate_holds(&mut holds, &before, &after, &if first_schematic { without_parity(&verdict) } else { verdict.clone() });
+                        let copper_as_saved = !erc && saving::only_rules_changed(only_rules, &facts.unsaved);
+                        let mut gated = if first_schematic { without_parity(&verdict) } else { verdict.clone() };
+                        if copper_as_saved && saving::keep_only_opens(&mut gated) {
+                            verdict["copper"] = json!("unchanged; it breaks the new rules at these places");
+                        }
+                        gate_holds(&mut holds, &before, &after, &gated);
                         if !first_schematic && breaks_parity(&verdict, &facts.unsaved) {
                             holds.entry(Held::Parity).or_default();
                         }
-                        if !erc && after["coverage"]["zones"] == "may_be_stale" {
+                        if !erc && !copper_as_saved && after["coverage"]["zones"] == "may_be_stale" {
                             let why = "DRC used stale copper. Refill the affected pours with zone.fill_selected or use zone.fill_dirty to include unfilled zones. Resolve any refill warnings before saving.";
                             holds.entry(Held::NotChecked).or_default().push(why.into());
                             verdict["not_checked"] = json!(why);

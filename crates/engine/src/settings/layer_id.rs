@@ -33,7 +33,7 @@ pub fn lset_name(layer: i32) -> String {
 }
 
 pub fn is_copper_layer(layer: i32) -> bool {
-    layer & 1 == 0 && layer < PCB_LAYER_ID_COUNT && layer >= 0
+    layer & 1 == 0 && (0..PCB_LAYER_ID_COUNT).contains(&layer)
 }
 
 pub fn layer_name(layer: i32) -> String {
@@ -244,7 +244,7 @@ pub fn map_pcb_layer_to_3d_layer(layer: i32) -> i32 {
     if let Some((layer_3d, _)) = FIXED_3D_LAYERS.iter().find(|(_, pcb)| *pcb == layer) {
         return *layer_3d;
     }
-    if layer >= USER_1 && layer <= USER_45 && (layer - USER_1) % 2 == 0 {
+    if (USER_1..=USER_45).contains(&layer) && (layer - USER_1) % 2 == 0 {
         return LAYER_3D_USER_1 + (layer - USER_1) / 2;
     }
     UNDEFINED_LAYER

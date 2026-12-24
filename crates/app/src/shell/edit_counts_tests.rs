@@ -304,7 +304,7 @@ fn what_an_edit_and_a_frame_copy_on_jetson() {
         let pad = board.footprints.iter().flat_map(|f| &f.pads).find(|p| p.net > 0).unwrap();
         let other = board.nets.iter().enumerate().find(|&(code, name)| code as i32 != pad.net && code > 0 && !name.is_empty()).unwrap().1.clone();
         let via_at = board.footprints.iter().flat_map(|f| &f.pads).find(|p| p.net > 0).map(|p| p.pos).unwrap();
-        let hover: Vec<V2> = board.footprints.iter().step_by(11).flat_map(|f| f.pads.first().map(|p| p.pos)).collect();
+        let hover: Vec<V2> = board.footprints.iter().step_by(11).filter_map(|f| f.pads.first().map(|p| p.pos)).collect();
         (footprint, small, track, some_track, pad.uuid.to_string(), other, via_at, hover)
     };
     let edits: Vec<(&str, Step)> = vec![

@@ -36,7 +36,7 @@ fn parse(args: &[String]) -> Result<Request, String> {
         }
     }
     if request.snap.is_empty() || request.symbol.is_some() == request.footprint.is_some() {
-        return Err(USAGE.to_string());
+        return Err(USAGE.to_owned());
     }
     Ok(request)
 }
@@ -54,7 +54,7 @@ fn draw(request: &Request) -> Result<Preview, String> {
         }
         _ => unreachable!("parse needs exactly one of the two"),
     };
-    preview.ok_or_else(|| "the item draws nothing".to_string())
+    preview.ok_or_else(|| "the item draws nothing".to_owned())
 }
 
 pub fn run(args: &[String]) -> Outcome {

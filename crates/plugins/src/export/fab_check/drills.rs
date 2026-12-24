@@ -89,7 +89,7 @@ pub(super) fn check(board: &Board, reads: &[ReadFile], fix: &str, problems: &mut
         let npth = pad.attribute == PadAttrib::Npth;
         groups[usize::from(npth && separate)].0.push(Drill::board(segment.get_start(), segment.get_end(), segment.width(), !npth));
     }
-    for track in board.tracks.iter() {
+    for track in &board.tracks {
         if let BoardTrack::Via(via) = track && via.padstack.drill.size.x > 0 {
             groups[0].0.push(Drill::board(via.pos, via.pos, via.padstack.drill.size.x, true));
         }
@@ -99,7 +99,7 @@ pub(super) fn check(board: &Board, reads: &[ReadFile], fix: &str, problems: &mut
         let group = usize::from(is_npth(read));
         for hole in image.holes() {
             let Some(file) = Drill::file(hole) else {
-                problems.push(problem("drill_geometry_unchecked", format!("{} contains a curved drill path that cannot be matched to a board pad or via", read.name), fix.into()));
+                problems.push(problem("drill_geometry_unchecked", &format!("{} contains a curved drill path that cannot be matched to a board pad or via", read.name), fix));
                 flag(flags, "drill_geometry_unchecked", [read.name.as_str()]);
                 return;
             };
@@ -109,7 +109,7 @@ pub(super) fn check(board: &Board, reads: &[ReadFile], fix: &str, problems: &mut
     for (i, (expected, actual)) in groups.into_iter().enumerate() {
         let what = if !separate { "holes" } else if i == 0 { "plated holes" } else { "non-plated holes" };
         if let Some((kind, detail)) = difference(expected, actual, what) {
-            problems.push(problem(kind, detail, fix.into()));
+            problems.push(problem(kind, &detail, fix));
             flag(flags, kind, drills.iter().filter(|file| usize::from(is_npth(file)) == i).map(|read| read.name.as_str()));
         }
     }

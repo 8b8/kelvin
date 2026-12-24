@@ -15,7 +15,8 @@ use crate::pcb::expr::item::ItemId;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_courtyard::courtyard;
 use crate::pcb::item_bbox::{pad_bbox, track_bbox};
-use crate::pcb::layer::{B_CRTYD, B_CU, F_CRTYD, F_CU, PcbLayerId};
+use crate::pcb::layer::{B_CRTYD, B_CU, B_MASK, B_PASTE, F_CRTYD, F_CU, F_MASK, F_PASTE, PcbLayerId};
+use crate::pcb::pad::Pad;
 use crate::pcb::track::BoardTrack;
 
 use super::error::{AxError, Fault};
@@ -48,6 +49,9 @@ pub enum Kind {
     Field,
     Text,
     Wire,
+    Junction,
+    SheetPin,
+    Group,
 }
 
 impl Kind {
@@ -69,6 +73,9 @@ impl Kind {
             Kind::Field => "fields",
             Kind::Text => "texts",
             Kind::Wire => "wires",
+            Kind::Junction => "junctions",
+            Kind::SheetPin => "sheet_pins",
+            Kind::Group => "groups",
         }
     }
 
@@ -79,24 +86,27 @@ impl Kind {
     pub fn fields(self) -> (&'static [&'static str], &'static [&'static str]) {
         match self {
             Kind::Part => (&["ref", "value", "x", "y", "side"], &["footprint", "angle", "rot", "pads", "dnp", "id", "x1", "y1", "x2", "y2", "sheet_path", "models", "courtyard", "locked"]),
-            Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint"]),
-            Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint"]),
-            Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill"]),
+            Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint", "angle", "rot"]),
+            Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint", "angle", "rot"]),
+            Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill", "mask", "paste", "mask_mm", "paste_mm", "tech"]),
             Kind::Net => (&["net", "pads", "unrouted"], &["class", "tracks", "vias", "length"]),
-            Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length"]),
-            Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
+            Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length", "locked"]),
+            Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers", "locked"]),
             Kind::Hole => (
                 &["id", "type", "pad", "net", "x", "y", "drill", "shape"],
                 &["source", "ref", "plated", "side", "length", "slot", "from", "to", "layers", "copper_at", "part_id", "footprint", "filled", "capped", "backdrill", "post_machining"],
             ),
-            Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2"]),
-            Kind::Shape => (&["ref", "id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "cx", "cy", "d", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends"]),
+            Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "teardrop", "x1", "y1", "x2", "y2", "points", "locked"]),
+            Kind::Shape => (&["ref", "id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "cx", "cy", "d", "loose", "gap"], &["points", "points_more", "closed", "filled", "name", "ends", "locked"]),
             Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref", "number"]),
-            Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id"]),
-            Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id"]),
-            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown", "x", "y"], &["id", "layer", "size", "angle"]),
-            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown", "size", "angle"]),
+            Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id", "size", "angle"]),
+            Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id", "x", "y", "w", "h"]),
+            Kind::Field => (&["on", "ref", "field", "text", "sheet", "shown", "x", "y"], &["id", "layer", "size", "angle", "thickness", "bold", "italic"]),
+            Kind::Text => (&["id", "text", "layer", "x", "y"], &["shown", "size", "angle", "thickness", "bold", "italic", "locked", "on", "sheet"]),
             Kind::Wire => (&["id", "sheet", "x1", "y1", "x2", "y2"], &["net", "length"]),
+            Kind::Junction => (&["id", "sheet", "x", "y"], &[]),
+            Kind::SheetPin => (&["id", "sheet", "text", "shape", "x", "y"], &[]),
+            Kind::Group => (&["id", "name", "members", "on"], &["locked", "sheet"]),
         }
     }
 
@@ -112,6 +122,9 @@ impl Kind {
             Kind::Sheet => &[],
             Kind::Field => &["ref", "text", "field"],
             Kind::Text => &["text", "layer"],
+            Kind::Junction => &["near", "box"],
+            Kind::SheetPin => &["text", "near", "box"],
+            Kind::Group => &["name"],
         }
     }
 }
@@ -372,7 +385,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
         .fields
         .iter()
         .flat_map(|field| match field.as_str() {
-            "*" => defaults.iter().chain(extras).copied().filter(|name| !matches!(*name, "angle" | "courtyard")).collect(),
+            "*" => defaults.iter().chain(extras).copied().filter(|name| *name != "courtyard" && (*name != "angle" || !extras.contains(&"rot"))).collect(),
             "at" => vec!["x", "y"],
             field => vec![field],
         })
@@ -409,7 +422,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     let shared: Vec<bool> = shown.iter().map(|candidate| shares_reference(names, kind, &candidate.row)).collect();
     let selectors = shared.contains(&true);
     let rows: Vec<Row> = shown
-        .into_iter()
+        .iter_mut()
         .zip(shared)
         .map(|(candidate, shared)| {
             let mut row: Vec<(&'static str, Cell)> = Vec::new();
@@ -502,6 +515,9 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
         Kind::Sheet => super::find_sch::sheets(engine, names, query)?,
         Kind::Field | Kind::Text => super::find_sch::field_rows(engine, names, query)?,
         Kind::Wire => super::find_sch::wires(engine, names, query)?,
+        Kind::Junction => super::find_sch::junctions(engine, names, query)?,
+        Kind::SheetPin => super::find_sch::sheet_pins(engine, names, query)?,
+        Kind::Group => super::find_sch::groups(engine, names, query)?,
         Kind::Net if engine.design().board.is_none() => super::find_sch::nets(engine, names, query)?,
         kind => {
             let board = engine.design().board.as_ref().map(|(_, board)| &**board).ok_or_else(AxError::no_board)?;
@@ -663,6 +679,15 @@ pub fn copper_layers(board: &Board, layers: impl IntoIterator<Item = PcbLayerId>
     layers.into_iter().filter(|layer| layer.is_copper() && board.is_layer_enabled(*layer)).map(|layer| layer.standard_name()).collect()
 }
 
+fn open_sides(pad: &Pad, front: PcbLayerId, back: PcbLayerId) -> &'static str {
+    match (pad.padstack.layer_set.contains(front), pad.padstack.layer_set.contains(back)) {
+        (true, true) => "both",
+        (true, false) => "front",
+        (false, true) => "back",
+        (false, false) => "none",
+    }
+}
+
 fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
     let mut found = Vec::new();
     let max_error = board.design.max_error;
@@ -689,10 +714,15 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("type", Cell::Text(format!("{:?}", pad.attribute).to_lowercase())),
                 ("layers", Cell::Text(copper_layers(board, pad.padstack.layer_set.seq()).join(" "))),
                 ("id", Cell::Text(pad.uuid.to_string())),
-                ("w", Cell::Number(mm(bbox.width().into()))),
-                ("h", Cell::Number(mm(bbox.height().into()))),
+                ("w", Cell::Number(mm(bbox.width()))),
+                ("h", Cell::Number(mm(bbox.height()))),
                 ("shape", Cell::Text(format!("{:?}", pad.shape(if footprint.layer == B_CU { B_CU } else { F_CU })).to_lowercase())),
                 ("drill", if pad.padstack.drill.size.x > 0 { Cell::Number(mm(pad.padstack.drill.size.x.into())) } else { Cell::Empty }),
+                ("mask", Cell::Text(open_sides(pad, F_MASK, B_MASK).to_owned())),
+                ("paste", Cell::Text(open_sides(pad, F_PASTE, B_PASTE).to_owned())),
+                ("mask_mm", pad.padstack.solder_mask_margin.map_or(Cell::Empty, |margin| Cell::Number(mm(margin.into())))),
+                ("paste_mm", pad.padstack.solder_paste_margin.map_or(Cell::Empty, |margin| Cell::Number(mm(margin.into())))),
+                ("tech", Cell::Text(pad.padstack.layer_set.seq().into_iter().filter(|layer| !layer.is_copper()).map(|layer| layer.standard_name()).collect::<Vec<_>>().join(" "))),
             ];
             found.push(Candidate { distance, uuid: pad.uuid, part: Some(f), net: Some(pad.net), row });
         }
@@ -734,16 +764,16 @@ fn nets(board: &Board, filter: &Filter) -> Vec<Candidate> {
         for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
             offer(pad.net, filter.layer.is_some_and(|layer| pad.is_on_layer(layer)), &|target: &Box2I| target.distance_box(&pad_bbox(pad, board.design.max_error)));
         }
-        for track in board.tracks.iter() {
+        for track in &board.tracks {
             match track {
                 BoardTrack::Track(segment) => offer(segment.net, filter.layer == Some(segment.layer), &|target: &Box2I| track_box_distance(segment, target)),
                 BoardTrack::Via(via) => {
                     let radius = i64::from(via.width(F_CU) / 2);
-                    offer(via.net, filter.layer.is_some_and(|layer| via.is_on_layer(layer, board)), &|target: &Box2I| (point_box_distance(via.pos, target) - radius).max(0))
+                    offer(via.net, filter.layer.is_some_and(|layer| via.is_on_layer(layer, board)), &|target: &Box2I| (point_box_distance(via.pos, target) - radius).max(0));
                 }
             }
         }
-        for zone in board.zones.iter() {
+        for zone in &board.zones {
             if let (Some(code), Some(layer)) = (slot(zone.net), filter.layer) {
                 on_layer[code] |= zone.layers.contains(layer);
             }
@@ -765,7 +795,7 @@ fn nets(board: &Board, filter: &Filter) -> Vec<Candidate> {
             row: vec![("net", Cell::Text(shown_net(name).into_owned()))],
         })
         .collect();
-    found.sort_by(|a, b| text_of(&a.row, "net").map(natural).cmp(&text_of(&b.row, "net").map(natural)));
+    found.sort_by_key(|a| text_of(&a.row, "net").map(natural));
     found
 }
 
@@ -815,6 +845,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         ("xm", mid(|p| p.x)),
                         ("ym", mid(|p| p.y)),
                         ("length", Cell::Number(mm(track_length(segment).round() as i64))),
+                        ("locked", Cell::Flag(segment.locked)),
                     ];
                     Some(Candidate { distance, uuid: segment.uuid, part: None, net: Some(segment.net), row })
                 }
@@ -833,6 +864,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         ("size", Cell::Number(mm(size.into()))),
                         ("drill", Cell::Number(mm(via.padstack.drill.size.x.into()))),
                         ("layers", Cell::Text(copper_layers(board, layers).join(" "))),
+                        ("locked", Cell::Flag(via.locked)),
                     ];
                     Some(Candidate { distance, uuid: via.uuid, part: None, net: Some(via.net), row })
                 }
@@ -892,6 +924,8 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
                 ("y1", Cell::Number(mm(bbox.top().into()))),
                 ("x2", Cell::Number(mm(bbox.right().into()))),
                 ("y2", Cell::Number(mm(bbox.bottom().into()))),
+                ("points", Cell::Numbers(zone.outline.first().map_or_else(Vec::new, |chain| chain.points.iter().flat_map(|point| [mm(point.x.into()), mm(point.y.into())]).collect()))),
+                ("locked", Cell::Flag(zone.locked)),
             ];
             Some(Candidate { distance, uuid: zone.uuid, part: None, net: Some(zone.net), row })
         })

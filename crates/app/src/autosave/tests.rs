@@ -845,7 +845,7 @@ fn an_autosave_that_fails_says_so_once_until_one_succeeds() {
     failing(&mut s, false);
     assert_eq!(told(&s), 1);
     let save = if cfg!(target_os = "macos") { "\u{2318}S" } else { "Ctrl+S" };
-    let detail = format!("{}", s.ui.toasts.last().unwrap().detail);
+    let detail = s.ui.toasts.last().unwrap().detail.to_string();
     assert!(detail.contains(&format!("Save with {save} ")), "{detail}");
     failing(&mut s, false);
     assert_eq!(told(&s), 1, "the second failure of a run says nothing new");

@@ -56,10 +56,10 @@ impl Script {
     pub fn agent(source: impl Into<String>, caller: Caller) -> Script {
         Script {
             source: source.into(),
-            file: "script.js".to_string(),
+            file: "script.js".to_owned(),
             params: json!({}),
-            label: "Agent script".to_string(),
-            author: Author::Agent { name: "Agent".to_string() },
+            label: "Agent script".to_owned(),
+            author: Author::Agent { name: "Agent".to_owned() },
             caller,
             permissions: caller.permissions(),
             selection: Vec::new(),
@@ -160,6 +160,7 @@ pub struct Session {
     author: Author,
     file: String,
     before: Option<Arc<Board>>,
+    saved_before: bool,
 }
 
 impl HostState {
@@ -202,6 +203,7 @@ impl Session {
         let guest = sandbox::spawn(request, clock.clone(), logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
         let mut session = Session::over(state, script, mode, clock, heap, guest);
         session.before = engine.design().board.as_ref().map(|(_, board)| board.clone());
+        session.saved_before = engine.modified().is_empty();
         Ok(session)
     }
 
@@ -211,7 +213,7 @@ impl Session {
             Ok(guest) => (vec![Frame { guest, clock: clock.clone(), file: script.file.clone(), outer: None }], None),
             Err(failure) => (Vec::new(), Some(Err(failure))),
         };
-        Session { state, frames, clock, heap, held: None, aside: None, prepared: false, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None }
+        Session { state, frames, clock, heap, held: None, aside: None, prepared: false, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None, saved_before: false }
     }
 
     pub fn review_file_writes(&mut self) {
@@ -340,10 +342,7 @@ impl Session {
     }
 
     pub fn finish(mut self, engine: &mut Engine) -> Outcome {
-        let result = match self.result.take() {
-            Some(result) => result,
-            None => return self.cancel(engine),
-        };
+        let Some(result) = self.result.take() else { return self.cancel(engine) };
         let result = result.and_then(|text| returned(&text, &self.file));
         let taken_back = result.is_ok() && self.state.outputs.build_failure.is_some();
         let result = result.and_then(|value| {
@@ -409,6 +408,7 @@ impl Session {
             && let (Some(was), Some((_, now))) = (&self.before, &engine.design().board)
         {
             self.state.outputs.changed = crate::changed::properties(was, now);
+            self.state.outputs.only_rules = self.saved_before && crate::changed::only_rules(&diff, was, now);
         }
         if result.is_ok() && !diff.modified.is_empty() {
             let mut pours = self.state.refilled;
@@ -508,7 +508,7 @@ impl Session {
             stop
         }));
         self.state.interrupt = Some(reporter.clone());
-        engine.set_interrupt(Some(reporter.clone()));
+        engine.set_interrupt(Some(reporter));
         let started = Instant::now();
         let state = &mut self.state;
         let reply = catch_unwind(AssertUnwindSafe(|| {
@@ -542,11 +542,11 @@ impl Session {
             Ok(Ok(Err(child))) => self.frames.push(child),
             Ok(Err(failure)) => frame.guest.reply(json!({ "err": failure.detailed("kelvin.plugin", Effects::UNTOUCHED) }).to_string()),
             Err(panic) => {
-                let cause = panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|text| text.to_string()));
+                let cause = panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(std::string::ToString::to_string));
                 self.abandon(Failure::new(
                     "engine fault",
                     format!("kelvin.{op}"),
-                    cause.unwrap_or_else(|| "the engine panicked".to_string()),
+                    cause.unwrap_or_else(|| "the engine panicked".to_owned()),
                     "the changes of this run were taken back; avoid this call and report it as a Kelvin bug",
                 ));
             }
