@@ -83,15 +83,15 @@ pub(super) struct Lanes {
 
 impl Lanes {
     pub(super) fn new(gaps: &[i32]) -> Lanes {
-        let even = |length: f64| (length / 2.0).ceil() as i64 * 2;
+        let whole = |length: f64| (length / 4.0).ceil() as i64 * 4;
         let running = |gap: &dyn Fn(i32) -> i64| {
             let mut at = vec![0];
             gaps.iter().for_each(|&wanted| at.push(at[at.len() - 1] + gap(wanted)));
-            let middle = even((at[at.len() - 1] / 2) as f64);
+            let middle = at[at.len() - 1] / 2;
             at.iter_mut().for_each(|lane| *lane -= middle);
             at
         };
-        Lanes { straight: running(&|gap| i64::from(gap)), diagonal: running(&|gap| even(f64::from(gap) * std::f64::consts::SQRT_2)) }
+        Lanes { straight: running(&|gap| whole(f64::from(gap))), diagonal: running(&|gap| whole(f64::from(gap) * std::f64::consts::SQRT_2)) }
     }
 
     pub(super) fn aside(&self, lane: usize, heading: Heading) -> i64 {

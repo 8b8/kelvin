@@ -6,6 +6,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 
+use rustc_hash::FxHashMap;
+
 use crate::core::design::RulesText;
 use crate::geom::V2;
 use crate::libeval::drc_rule::{DrcConstraintType, DrcRuleCondition};
@@ -26,14 +28,14 @@ use crate::kiid::Kiid;
 use crate::router::pns_counters::{self, Counter};
 use super::BoardChange;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DummyKind {
     Track,
     Arc,
     Via,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DummyUpdate {
     pub kind: DummyKind,
     pub index: usize,
@@ -50,13 +52,24 @@ pub enum ToolItem {
     Via { via_type: ViaType, top: PcbLayerId, bottom: PcbLayerId, net: i32 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RuleItem {
     Board(ItemId),
     Dummy(DummyUpdate),
 }
 
+impl RuleItem {
+    fn is_whole(&self) -> bool {
+        !matches!(self, RuleItem::Dummy(update) if update.end.is_none() || update.width.is_none())
+    }
+}
+
+type Question = (DrcConstraintType, Option<RuleItem>, Option<RuleItem>, PcbLayerId);
+
+const MOST_ANSWERS: usize = 1 << 18;
+
 pub struct BoardRules {
+    answers: RefCell<FxHashMap<Question, Constraint>>,
     board: RefCell<Board>,
     design: BoardDesignSettings,
     net_settings: NetSettings,
@@ -163,7 +176,7 @@ impl BoardRules {
         });
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, clearance_ceiling, first_dummy, has_connectivity }
+        BoardRules { answers: RefCell::default(), board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, clearance_ceiling, first_dummy, has_connectivity }
     }
 
     pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {
@@ -207,6 +220,7 @@ impl BoardRules {
     }
 
     pub fn follow(&self, changes: &[BoardChange], original: impl Fn(Kiid) -> Option<u32>) {
+        self.answers.borrow_mut().clear();
         let mut board = self.board.borrow_mut();
         let mut connectivity = self.connectivity.borrow_mut();
         let mut appended = self.appended.borrow_mut();
@@ -343,11 +357,24 @@ impl BoardRules {
     }
 
     pub fn eval(&self, ty: DrcConstraintType, a: Option<RuleItem>, b: Option<RuleItem>, layer: PcbLayerId) -> Constraint {
+        let question = (ty, a, b, layer);
+        let kept = self.engine.has_geometry_dependent_rules && [a, b].iter().flatten().all(RuleItem::is_whole);
+        if let Some(known) = self.answers.borrow().get(&question).filter(|_| kept) {
+            return known.clone();
+        }
         let a = a.map(|a| self.resolve(a));
         let b = b.map(|b| self.resolve(b));
         if self.engine.has_geometry_dependent_rules {
             pns_counters::bump(Counter::PlaceRuleChecks);
         }
-        self.with(|expr| self.engine.eval_rules(expr, ty, a, b, layer))
+        let answer = self.with(|expr| self.engine.eval_rules(expr, ty, a, b, layer));
+        if kept {
+            let mut answers = self.answers.borrow_mut();
+            if answers.len() == MOST_ANSWERS {
+                answers.clear();
+            }
+            answers.insert(question, answer.clone());
+        }
+        answer
     }
 }

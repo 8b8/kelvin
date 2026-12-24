@@ -373,6 +373,10 @@ impl Dragger {
         }
     }
 
+    pub(in crate::router) fn has_reached(&self, p: V2) -> bool {
+        self.drag_status && self.last_valid_point == p
+    }
+
     pub fn set_mode(&mut self, mode: i32) {
         self.mode = mode;
     }

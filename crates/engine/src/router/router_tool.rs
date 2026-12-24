@@ -408,6 +408,7 @@ impl RouterTool {
                 return Err(RouteFailure::new("Only tracks, vias and footprints can be dragged.", at));
             }
             state.dirty = true;
+            router.follow_a_hand();
             for id in router.get_world().find_items_by_uuid(super::pns_node::World::ROOT, *first) {
                 router.get_world_mut().base_mut(id).unmark(MK_LOCKED);
             }

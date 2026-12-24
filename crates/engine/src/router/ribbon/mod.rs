@@ -24,6 +24,7 @@ mod gather;
 mod ghost;
 mod knot;
 mod loom;
+mod site;
 mod thread;
 mod ways;
 
@@ -41,6 +42,8 @@ const SHOVES_TRIED: usize = 4;
 const IN_HAND: usize = 60_000;
 const AT_REST: usize = 6_000_000;
 const HOMEWARD_EFFORT: usize = 2_000_000;
+const SHORTEST_LEG: f64 = 100_000.0;
+const PRESSED: f64 = 1e12;
 const FAR: f64 = 1_000_000.0;
 const TRY_AGAIN: f64 = 1_000_000.0;
 
@@ -154,7 +157,7 @@ pub struct RibbonPlacer {
     patience: Patience,
     unfinished: bool,
     at_rest: bool,
-    shove_waits: bool,
+    rest_waits: bool,
     ghost_loom: Option<(Vec<usize>, usize, Loom)>,
 }
 
@@ -211,7 +214,7 @@ impl RibbonPlacer {
             patience: Patience::default(),
             unfinished: false,
             at_rest: false,
-            shove_waits: false,
+            rest_waits: false,
             ghost_loom: None,
         }
     }
@@ -282,7 +285,7 @@ impl RibbonPlacer {
 
     fn bends(&self, spacing: &Spacing) -> Bends {
         let half = spacing.half_width();
-        Bends { lead: half * TURN, link: 2.0 * half * TURN, corner: half.max(200_000.0) * 0.5 }
+        Bends { lead: half * TURN + SHORTEST_LEG, link: 2.0 * half * TURN + SHORTEST_LEG, corner: half.max(200_000.0) * 0.5 }
     }
 
     fn via_banks(&self, world: &World<'_>, order: &[usize], at: V2) -> Vec<Exit> {
@@ -384,6 +387,11 @@ impl RibbonPlacer {
         Some(Plan { order: exit.order.clone(), paths: paths.collect::<Option<_>>()?, end: Frame { origin, heading }, flush: landing.is_none(), aim })
     }
 
+    fn pressed(&self, world: &World<'_>, exit: &Exit) -> f64 {
+        let solid = |(&strand, points): (&usize, &Vec<V2>)| points.len() > 1 && world.check_colliding(self.stop().node, ItemRef::from(&self.line(strand, points)), SOLID_T).is_some();
+        if exit.order.iter().zip(&exit.strands).any(solid) { PRESSED } else { 0.0 }
+    }
+
     fn ways(&self, world: &World<'_>, to: V2, aim: Aim) -> Result<Vec<Way>, RibbonBlocked> {
         let mut wrong = RibbonBlocked::NoRoom;
         let mut found = Vec::new();
@@ -398,9 +406,11 @@ impl RibbonPlacer {
             }
             match self.landings(world, &exit.order, aim, to) {
                 Ok(landings) => {
+                    let leaving = cost(&exit) + self.pressed(world, &exit);
                     for landing in landings {
+                        let landed = cost(&landing) + self.pressed(world, &landing);
                         let between = ways(mouth, heading, landing.mouth(), Some(landing.frame.heading.turned(4)), &bends);
-                        found.extend(between.into_iter().map(|way| Way { cost: way.cost + cost(&exit) + cost(&landing), exit: exit.clone(), landing: Some(landing.clone()), guide: way.points }));
+                        found.extend(between.into_iter().map(|way| Way { cost: way.cost + leaving + landed, exit: exit.clone(), landing: Some(landing.clone()), guide: way.points }));
                     }
                 }
                 Err(why) => wrong = why,
@@ -441,7 +451,7 @@ impl RibbonPlacer {
             Err(RibbonBlocked::NoRoom) if aim == Aim::Cursor => Vec::new(),
             found => found?,
         };
-        self.shove_waits |= ctx.settings.mode() == PnsMode::Shove && !self.at_rest;
+        self.rest_waits |= ctx.settings.mode() == PnsMode::Shove && !self.at_rest;
         if ctx.settings.mode() == PnsMode::Shove && self.at_rest {
             for plan in found.iter().take(SHOVES_TRIED).filter_map(|way| self.plan(way, aim)) {
                 if let Some(shown) = self.shoved(ctx, plan) {
@@ -566,7 +576,7 @@ impl RibbonPlacer {
             return false;
         }
         let nearest = targets.iter().map(|at| f64::from(at.x - p.x).hypot(f64::from(at.y - p.y))).fold(f64::MAX, f64::min);
-        nearest < 600_000.0
+        nearest < 1_000_000.0
     }
 
     pub(in crate::router) fn is_unfinished(&self) -> bool {
@@ -595,15 +605,15 @@ impl RibbonPlacer {
         self.cursor = p;
         self.patience = Patience::default();
         self.allowed.set(IN_HAND);
-        self.shove_waits = false;
+        self.rest_waits = false;
         let shown = self.reach(ctx, p);
-        self.unfinished = self.is_spent() || self.shove_waits;
+        self.unfinished = self.is_spent() || self.rest_waits;
         shown
     }
 
     fn reach(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
         if self.placing_via {
-            return self.show(ctx, p, Aim::Vias);
+            return self.show(ctx, p, Aim::Vias) || self.show_vias_near(ctx, p);
         }
         if self.near_targets(p) && self.show(ctx, p, Aim::Targets) {
             return true;

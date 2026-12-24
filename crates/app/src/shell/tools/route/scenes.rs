@@ -87,6 +87,10 @@ pub fn scene(s: &mut State, kind: &str) {
         "drag-pair" => scene_drag_pair(s, mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
         "ribbon" => scene_ribbon(s, &layer),
+        "ribbon-via" => {
+            scene_ribbon(s, &layer);
+            s.run(Action::RoutePlaceVia);
+        }
         "ghost" => scene_ghost(s, &layer),
         "pad-exit" => scene_pad_exit(s, &layer, mode),
         _ => {

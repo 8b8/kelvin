@@ -284,19 +284,23 @@ fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(
     Ok(())
 }
 
-fn pair(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
+fn track(engine: &mut Engine, options: &Options, replay: &mut Replay, pairs: bool) -> Result<(), String> {
     let board = engine.design().pcb();
     let names: BTreeSet<&str> = board.nets.iter().map(String::as_str).collect();
     let paired = |net: i32| [("P", "N"), ("+", "-")].iter().any(|(one, other)| board.net_name(net).strip_suffix(one).is_some_and(|stem| names.contains(format!("{stem}{other}").as_str())));
     let ordinary = 3e6..12e6;
-    let mut tracks: Vec<_> = board.tracks.iter().filter_map(|track| if let BoardTrack::Track(track) = track { Some(track) } else { None }).filter(|track| paired(track.net) && ordinary.contains(&(track.end - track.start).euclidean_norm().into())).collect();
+    let mut tracks: Vec<_> = board.tracks.iter().filter_map(|track| if let BoardTrack::Track(track) = track { Some(track) } else { None }).filter(|track| (!pairs || paired(track.net)) && ordinary.contains(&(track.end - track.start).euclidean_norm().into())).collect();
     tracks.sort_by_key(|track| track.uuid);
     let mut seen = BTreeSet::new();
     let tracks: Vec<_> = tracks.into_iter().filter(|track| seen.insert(track.net)).take(options.paths).map(|track| (track.uuid, track.start + (track.end - track.start) / 2.0, track.layer)).collect();
     for (uuid, middle, layer) in tracks {
         let board_layer = layer;
         let layer = engine.design().pcb().layer_name(layer);
-        if !replay.step(engine, "route.drag", json!({ "at": at(middle), "items": [uuid.to_string()], "layer": layer, "mode": options.mode, "pair": true }), String::new) {
+        let mut args = json!({ "at": at(middle), "items": [uuid.to_string()], "layer": layer, "mode": options.mode });
+        if pairs {
+            args["pair"] = true.into();
+        }
+        if !replay.step(engine, "route.drag", args, String::new) {
             continue;
         }
         for step in 0..60 {
@@ -488,7 +492,8 @@ fn bench(options: &Options) -> Result<Value, String> {
         match options.gesture.as_str() {
             "trace" => trace(&mut engine, options, &mut replay)?,
             "ribbon" => ribbon(&mut engine, options, &mut replay)?,
-            "pair" => pair(&mut engine, options, &mut replay)?,
+            "pair" => track(&mut engine, options, &mut replay, true)?,
+            "drag" => track(&mut engine, options, &mut replay, false)?,
             "part" => part(&mut engine, options, &mut replay)?,
             other => return Err(format!("unknown gesture {other}")),
         }
@@ -528,7 +533,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part|ribbon|pair] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--bare] [--save FILE] [--draw DIR] [--digest] [--worst N]");
+            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|drag|pair|part|ribbon] [--strands N] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--bare] [--save FILE] [--draw DIR] [--digest] [--worst N]");
             ExitCode::FAILURE
         }
     }

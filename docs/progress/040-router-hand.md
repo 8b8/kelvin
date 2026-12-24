@@ -9,6 +9,9 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 - **Ribbon** (`router/ribbon`). First closed forms: pads leave in one of 8 headings, columns of pads escape through channels, and the bundle follows the cheapest clean octilinear way. When that way is blocked, `router/maze` searches every lane on one grid with rising prices for shared cells. Every lane is checked exactly before it is shown. On a layer change the vias drop in two staggered rows. `board.route_ribbon` does the same for agents: nets or pads, the points of the path, and the points at which the layer changes. The owner's "draw the lane" needs nothing more: while a ribbon is routed, each click is a point of that path.
   Two efforts here too: a small allowance of searched cells for each move (`IN_HAND`), a large one at rest (`AT_REST`, `route.settle`); pushing other copper aside also waits for the rest. Every clean front is remembered as a knot (`ribbon/knot.rs`), so the next move goes on from there. At the first stop the ribbon finds its own order: two traces that cross change places between the rounds of the search.
 - **Pair and bundle drag** (`router/bundle_dragger.rs`). Parallel tracks move as one rigid body: one offset for all, corners in closed form, staggered 45 degree legs where the tracks end at pads. All or nothing; when blocked it halves its way to the wall. In shove mode the push happens at rest. In the app D takes the other half of a differential pair along; G still drags one trace. `route.drag` has the argument `pair`, off by default, so scripts keep KiCad's behaviour. When the other half is locked it stays, and KiCad's own dragger moves the one trace.
+- **Drag of one track** (`pns_router/hand.rs`, `move_dragging`). KiCad's dragger, with two efforts when a person drags in shove mode: a move spends a work-counted part of the shove limit. `route.settle` runs the full KiCad drag when the hand rests, and always before the drop, so what is committed comes from the full drag. A new move interrupts a settle. KiCad's logs run without the small effort.
+- **Rule answers** (`pns_kicad_iface/rules.rs`). On a board with rules that read geometry, each answer is kept for its exact question (segment, neighbour, layer, kind) until the board changes. Neighbours whose shapes do not touch at the widest clearance of the board are not asked for at all.
+- **Vias near the pointer** (`ribbon/site.rs`). When the vias of a ribbon do not fit at the pointer, they go to the nearest place that has room.
 - **Bodies** (`crates/app/src/shell/tools/route/bodies.rs`). The dragged and the pushed parts are drawn where the engine puts them. Alt pushes other parts aside.
 - **Ghost** (`router/ghost.rs`, `maze/field.rs`). One search field over all copper layers, grown from the target and kept while the board stands still. A mouse move reads the way back. The result is checked exactly, and `route.take_ghost` lays the lines that were shown. A ghost belongs to one branch of the router's world, so a late one can never be taken. The ribbon's ghost lives inside the shown ribbon and dies with it.
 
@@ -39,6 +42,7 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 - Fifteen times the search effort for a bundle deep inside a BGA (vme, nets 383 and up): still no escape. The search needs a better plan for its channels, not more work.
 - Solving each ribbon move from the pads: in a BGA the front lost its place at every move. Knots replaced it.
 - KiCad's multi-dragger for pairs: one trace hops round each via and the other does not, and a move takes 125 ms (median) on the longest pairs of jetson. Kept for selections that are not parallel.
+- Stopping a walkaround drag 0.02 mm short of the wall while the hand moves: faster, but the drop then lays something that was not shown.
 - Remembering shove clusters between moves: about 20 % on the dense tail of a single shove.
 
 ## Faults found by proof, not by the check
@@ -46,6 +50,8 @@ Branch `040-router-hand`, box kelvin-c-3. Brief: `~/kelvin-build/briefs/040-rout
 - The ribbon laid its vias and went on along the same layer: KiCad's check was clean and nothing was open. The start of a ribbon did not register the layer pair. Only the count of tracks for each layer showed it. A test of this needs a line in `test-count.txt`; the sentence would be: "without this test, a ribbon drops a via bank and stays on its layer, and no check notices".
 - `board.route_ribbon` with `nets` took for each net the pad nearest the first point, so half of a bus could start at the wrong end. All nets now start at one end.
 
+- The closed form refused every straight landing on pads: the last leg was exactly as long as its bend needs, rounding made the outer trace 1 nm too short, and it counted as running backwards. A ribbon of 32 did not finish between two connectors on an empty board. No corpus replay showed it, only a plain board did.
+- A ribbon that was finished at rest was found and not drawn.
 - A settled part drag was computed and never drawn, so a drop could lay something that nobody had seen. `settle` now redraws.
 
 ## State (2026-12-24)
@@ -60,3 +66,8 @@ Part drag, ms per move (median / 95 % / 99 % / worst), parts up to 40 pads: vide
 KiCad's check after saved part drags: no clearance error on video, coldfire, jetson and vme. New are only overlaps of courtyards and silkscreen where the drag put a part there. Open connections: 0 on video and coldfire. On vme 7 and on jetson 1, all from pours: a power chip was pulled out of its copper areas, which no trace drag can keep (KiCad's does not either).
 
 Ribbon command on a clean two-connector board, 8 nets: no layer change, one bank pair on a straight and on a bent path: no error, nothing open, both layers used. A ribbon that ends on the wrong layer is refused with that reason.
+
+## For the orchestrator
+
+- Dragging one track in shove mode: KiCad gives each move up to 1 s of wall-clock time. Kelvin's app gives a move a small counted effort and runs the full drag at rest and before the drop. The dropped copper comes from a full KiCad drag, but the shoves of the moves before it can differ from KiCad's. If you count that as a deviation, it needs an entry in `docs/deviations.md`.
+- D on one trace of a differential pair drags both. KiCad drags one. G drags one in both programs.

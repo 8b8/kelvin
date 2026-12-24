@@ -124,6 +124,8 @@ pub struct Router<'r> {
     mode: RouterMode,
     logger: Option<Logger>,
     failure_reason: String,
+    in_hand: bool,
+    drag_waits: Option<V2>,
 }
 
 impl<'r> Router<'r> {
@@ -144,6 +146,8 @@ impl<'r> Router<'r> {
             mode: RouterMode::RouteSingle,
             logger: None,
             failure_reason: String::new(),
+            in_hand: false,
+            drag_waits: None,
         }
     }
 
@@ -597,21 +601,6 @@ impl<'r> Router<'r> {
         Some(other_end_item)
     }
 
-    fn move_dragging(&mut self, p: V2) -> bool {
-        self.iface.erase_view();
-
-        let dragger = self.dragger.as_mut().expect("a dragger while dragging");
-        let mut ctx = algo_ctx!(self);
-        let ret = dragger.drag(&mut ctx, p);
-        let dragged = dragger.traces();
-
-        self.leader_segments = dragger.get_last_committed_leader_segments();
-
-        let node = dragger.current_node();
-        self.update_view(node, &dragged, true);
-        ret
-    }
-
     fn display_violation(&self, current: ItemRef<'_>, mark_id: ItemId, removed: &mut Vec<ItemId>) {
         let item_to_mark = self.world.item(mark_id);
         let clearance = self.world.get_clearance(current, item_to_mark, true);
@@ -817,6 +806,7 @@ impl<'r> Router<'r> {
 
         self.placer = None;
         self.dragger = None;
+        self.drag_waits = None;
 
         self.iface.erase_view();
 

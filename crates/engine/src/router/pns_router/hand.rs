@@ -6,7 +6,12 @@ use super::super::part_dragger::{Blocked, PartDragger};
 use super::super::ribbon::RibbonPlacer;
 use super::super::pns_itemset::ItemSet;
 use super::super::pns_line::Line;
+use super::super::pns_node::World;
+use super::super::pns_routing_settings::PnsMode;
+use super::super::time_limit::{deterministic, while_patient};
 use super::{AlgoCtx, DragAlgo, Placer, Router, RouterState, PNS_HEAD_TRACE};
+
+const SHOVE_IN_HAND: i32 = 20;
 
 macro_rules! algo_ctx {
     ($router:expr) => {
@@ -125,6 +130,40 @@ impl<'r> Router<'r> {
         true
     }
 
+    pub(in crate::router) fn follow_a_hand(&mut self) {
+        self.in_hand = true;
+    }
+
+    pub(super) fn move_dragging(&mut self, p: V2) -> bool {
+        self.drag_waits = None;
+        let brief = self.in_hand && self.settings.mode() == PnsMode::Shove && matches!(&self.dragger, Some(DragAlgo::Dragger(dragger)) if dragger.current_node() != World::ROOT);
+        if !brief {
+            return self.drag_on(p);
+        }
+        let limit = std::mem::replace(&mut self.settings.shove_time_limit, SHOVE_IN_HAND);
+        let ret = {
+            let _counted = deterministic();
+            self.drag_on(p)
+        };
+        self.settings.shove_time_limit = limit;
+        self.drag_waits = matches!(&self.dragger, Some(DragAlgo::Dragger(dragger)) if !dragger.has_reached(p)).then_some(p);
+        ret
+    }
+
+    fn drag_on(&mut self, p: V2) -> bool {
+        self.iface.erase_view();
+
+        let dragger = self.dragger.as_mut().expect("a dragger while dragging");
+        let ret = dragger.drag(&mut algo_ctx!(self), p);
+        let dragged = dragger.traces();
+
+        self.leader_segments = dragger.get_last_committed_leader_segments();
+
+        let node = dragger.current_node();
+        self.update_view(node, &dragged, true);
+        ret
+    }
+
     pub fn drag_blocked(&self) -> Option<Blocked> {
         match &self.dragger {
             Some(DragAlgo::Part(dragger)) if !dragger.is_unfinished() => dragger.blocked(),
@@ -142,6 +181,11 @@ impl<'r> Router<'r> {
             }
             return;
         }
+        if let Some(p) = self.drag_waits.take() {
+            while_patient(patience, || self.drag_on(p));
+            self.drag_waits = patience.is_out().then_some(p);
+            return;
+        }
         let dragger = self.dragger.as_mut();
         let Some(dragger) = dragger.filter(|dragger| dragger.is_unfinished()) else { return };
         dragger.settle(&mut algo_ctx!(self), patience);
@@ -153,7 +197,7 @@ impl<'r> Router<'r> {
     pub fn is_unfinished(&self) -> bool {
         match &self.placer {
             Some(Placer::Ribbon(ribbon)) => ribbon.is_unfinished(),
-            _ => self.dragger.as_ref().is_some_and(DragAlgo::is_unfinished),
+            _ => self.drag_waits.is_some() || self.dragger.as_ref().is_some_and(DragAlgo::is_unfinished),
         }
     }
 

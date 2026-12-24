@@ -629,6 +629,10 @@ fn probe_gap(a: &Probe<'_>, b: &Probe<'_>, layer: i32) -> i64 {
     }
 }
 
+fn is_beyond(item: &ItemRef<'_>, head: &ItemRef<'_>, layer: i32, widest: i32) -> bool {
+    matches!((item.shape(layer), head.shape(layer)), (Some(item), Some(head)) if !head.collide(&item, widest, None, None))
+}
+
 pub(super) fn collide_simple(
     this: Probe<'_>,
     head: Probe<'_>,
@@ -722,6 +726,8 @@ pub(super) fn collide_simple(
     } else if different_nets_only && (item.is_free_pad() || hitem.is_free_pad()) && !run_physical_only {
         clearance = -1;
     } else if ceiling.is_some_and(|ceiling| gap > i64::from(ceiling + line_width_h + line_width_i) + GAP_ROUNDING) {
+        clearance = -1;
+    } else if ceiling.is_some_and(|ceiling| is_beyond(&item, &hitem, layer, ceiling + line_width_h + line_width_i)) {
         clearance = -1;
     } else if gap > GAP_ROUNDING && gap > i64::from(reach(ctx).max(0) + line_width_h + line_width_i) + GAP_ROUNDING {
         clearance = -1;
