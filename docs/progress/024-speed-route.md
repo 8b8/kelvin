@@ -191,3 +191,11 @@ Peak memory: coldfire 1865 to 1009 MB, multichannel 526 to 386 MB, StickHub 227 
 ### Arena
 
 `040-router-arena` merged (2d4f914678). `router-arena --set loop --limit 40` on kelvin-4 with the merged build: mixer 89.0 %, StickHub 76.5 % (stopped by the 40 s limit), pic 98.8 %, sonde 100 %; 0 new errors.
+
+`router-arena --set core --limit 1200 --kelvin ~/024/kelvin-L` (d1d2539c56), against the baseline of `040-router` 44464a067b (same judge, 1200 s): mean done 67.3 to 71.8 %, open 7222 to 6723, new errors 8 to 8 (qa14559 in both), 1 of 21 finished in both. Changes are on the boards that hit the limit: video 63.6 to 86.2 % (now finishes, 1139 s), tinytapeout 9.0 to 80.3 %, royalblue 60.2 to 63.0 % (finishes, 990 s), thor 18.2 to 15.6 % (both stopped by the limit; the baseline box ran other jobs beside it), vme 0.3 to 0.3 %. Equal done on the others, faster: coldfire 734 to 243 s, onair 474 to 304 s, cm5 250 to 126 s, qa22475 119 to 56 s. Run in `~/arena/runs/1798104436` on kelvin-4. Pictures judged: tinytapeout's opens bunch round the central QFN (an escape problem, not search speed); thor is mostly open at the limit.
+
+### Left
+
+- The quality bar is still NOT met in sum: lay-again-alone (b0092acef8, now `040-router-core`'s file) adds vias and length where it routes more (CM5 78 to 131 vias, interf_u 14 to 30).
+- pic_programmer is at 1.6 to 2.1x depending on the box hour; the rest of its time is checks and refills (core's files).
+- In the search: `allowed_on`'s five-probe tiles (Astra), a label per heading, sharing via answers between the efforts of one search (about 2 % of StickHub), and the widest flood after a sealed failure (about 0.3 s each, 133 on coldfire), which must keep its tie order to keep the output.
