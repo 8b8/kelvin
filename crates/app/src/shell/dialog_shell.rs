@@ -209,7 +209,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
             let weight = if action.danger { Weight::Danger } else { Weight::Secondary };
             let button = chrome::button_if(k, action.key, &action.label, weight, action.disabled.is_none()).h(space::BUTTON_H);
             let button = match &action.disabled {
-                Some(reason) => button.help(reason.clone()),
+                Some(reason) => button.help(reason),
                 None => button,
             };
             button.on_press_tx(move |s: &mut State, tx| press(s, tx))

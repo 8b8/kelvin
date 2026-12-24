@@ -463,7 +463,7 @@ impl State {
 
     pub fn fields_table_filter(&mut self) {
         let t = table(self);
-        let text = t.filter.text.clone();
+        let text = &t.filter.text;
         t.settings.insert("filter_string".into(), json!(text));
         self.fields_table_load();
     }
@@ -610,7 +610,7 @@ impl State {
         }
         let place = shown.iter().position(|&c| c == column).unwrap_or(0);
         let (row, column) = match step {
-            Step::Down => (follow(after, t).or_else(|| follow(edited.clone(), t)).unwrap_or(row), column),
+            Step::Down => (follow(after, t).or_else(|| follow(edited, t)).unwrap_or(row), column),
             Step::Right => (follow(edited, t).unwrap_or(row), shown[(place + 1).min(shown.len() - 1)]),
             Step::Left => (follow(edited, t).unwrap_or(row), shown[place.saturating_sub(1)]),
             Step::Stay => (follow(edited, t).unwrap_or(row), column),

@@ -1229,7 +1229,7 @@ impl State {
         if message.is_empty()
             && let Ok(Some((description, count))) = &applied
         {
-            self.say(feedback::Kind::HiddenEdit { undo: true }, description.clone(), format!("{count} {} changed.", if *count == 1 { "item" } else { "items" }));
+            self.say(feedback::Kind::HiddenEdit { undo: true }, description, format!("{count} {} changed.", if *count == 1 { "item" } else { "items" }));
         }
         if !message.is_empty() {
             confirm::html_message_box(self, "Apply Design Block Layout", &message);

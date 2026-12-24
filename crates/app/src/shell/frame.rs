@@ -238,7 +238,7 @@ pub(crate) fn sync_window(s: &mut State, tx: &mut Tx, now: f64) {
     let name = tabs.iter().find(|tab| tab.active).map_or("Kelvin", |tab| tab.title.as_str());
     let next = (window_title(name, cfg!(target_os = "macos")), super::hud::unsaved(s), super::workspace::opened_file(s));
     if s.window_memory.title.as_ref() != Some(&next) {
-        tx.set_title(next.0.clone());
+        tx.set_title(&next.0);
         tx.set_document_edited(next.1);
         tx.set_represented_file(next.2.clone());
         s.window_memory.title = Some(next);

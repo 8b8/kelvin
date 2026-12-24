@@ -79,7 +79,7 @@ pub fn measurement_tag(s: &State) -> Option<El> {
         .items_center()
         .radius(radius::TIP)
         .fill(c.ink)
-        .child(text(label.clone()).font(ty::FIGURE).color(c.ground));
+        .child(text(&label).font(ty::FIGURE).color(c.ground));
     Some(
         row().key("checks-measurement")
             .pin(Some(left), Some(top), None, None)

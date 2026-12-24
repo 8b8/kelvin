@@ -153,7 +153,7 @@ pub fn open(s: &mut State) {
 }
 
 fn draw_in_background(s: &mut State) {
-    let Some(waker) = s.waker.clone() else { return };
+    let Some(waker) = &s.waker else { return };
     let (send, drawn) = channel();
     s.manager.welcome.drawn = Some(drawn);
     for (index, card) in s.manager.welcome.cards.iter().enumerate().filter(|(_, card)| card.plate == Plate::Drawing) {

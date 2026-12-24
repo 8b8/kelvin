@@ -59,7 +59,7 @@ pub fn branches(s: &mut State) {
 
 pub fn branches_chosen(s: &mut State) {
     open(s, Section::Branches);
-    let other = s.vcs.info.iter().flat_map(|info| &info.all_branches).find(|branch| branch.name != s.vcs.new_branch.text).map(|branch| branch.name.clone());
+    let other = s.vcs.info.iter().flat_map(|info| &info.all_branches).find(|branch| branch.name != s.vcs.new_branch.text).map(|branch| &branch.name);
     if let Some(name) = other {
         s.vcs.new_branch = TextEdit::new(name);
     }

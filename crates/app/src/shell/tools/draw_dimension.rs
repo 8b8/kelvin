@@ -157,7 +157,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     shape = draw_marks::markers(shape, &ends, ink, halo);
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     if !matches!(dimension.kind, DimensionKind::Center) {
-        let label = dimension.text.base.text.clone();
+        let label = dimension.text.base.text;
         let at = to_screen(dimension.text.base.pos);
         let half = label.chars().count() as f32 * 3.4;
         out.push(draw_marks::value_pill(s, label, [at[0] - half, at[1] - 18.0]));

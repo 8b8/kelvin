@@ -251,7 +251,7 @@ pub(super) fn commit(s: &mut State, kind: Kind, mut points: Vec<V2>) {
     let done = match kind {
         Kind::Pin => {
             let (unit, body_style) = (s.symbol_editor.unit, s.symbol_editor.body_style);
-            let number = s.symbol_editor.next_pin.clone();
+            let number = &s.symbol_editor.next_pin;
             let orientation = facing(s, points[0]);
             let defaults = &s.ui.symbol_editor;
             let mils = |value: i32| i64::from(value) * 25_400;

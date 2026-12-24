@@ -105,7 +105,7 @@ fn sheet_row(entries: &[SheetEntry], index: usize, current: bool, collapsed: &Ha
         })
         .child(disclosure(index, &entry.path, has_children(entries, index), collapsed.contains(&entry.path), c))
         .child(weighted(&entry.name, ty::LABEL, ty::LABEL_STRONG, current, if current { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
-        .child(text(entry.page.clone()).font(ty::FIGURE).color(if current { c.ink } else { c.ink_muted }))
+        .child(text(&entry.page).font(ty::FIGURE).color(if current { c.ink } else { c.ink_muted }))
 }
 
 fn header(s: &State, sheets: &Sheets, c: &Colors) -> El {

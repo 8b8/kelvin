@@ -65,7 +65,7 @@ fn drawn(s: &State, tags: Vec<Tag>) -> Vec<El> {
         .map(|tag| el().key(format!("{}-ring", tag.key)).pin(Some(tag.at[0] - MARK / 2.0), Some(tag.at[1] - MARK / 2.0), None, None).size(MARK, MARK).radius(MARK / 2.0).border(step::HALF, c.ink))
         .collect();
     for (tag, area) in tags.into_iter().zip(areas) {
-        let body = row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::TIP).fill(c.ink).child(text(tag.label.clone()).font(ty::FIGURE).color(c.ground));
+        let body = row().h(space::FIELD_H).px(step::S2).items_center().radius(radius::TIP).fill(c.ink).child(text(&tag.label).font(ty::FIGURE).color(c.ground));
         let middle = (area[0] + area[2]) / 2.0;
         let holder = row().key(tag.key).pin(Some(middle - TAG_W / 2.0), Some(area[1]), None, None).w(TAG_W).justify_center().label(tag.label).child(body);
         out.push(match tag.choose {
@@ -99,7 +99,7 @@ fn readout(s: &State) -> Option<El> {
         .radius(radius::TIP)
         .fill(c.ink)
         .child(el().size(step::S2, step::S2).radius(radius::MARK).fill(swatch))
-        .child(text(said.clone()).font(ty::FIGURE).color(c.ground));
+        .child(text(&said).font(ty::FIGURE).color(c.ground));
     let [x, y] = point.map(|v| v as f32);
     let left = (x - TAG_W / 2.0).clamp(0.0, (canvas.viewport()[0] as f32 - TAG_W).max(0.0));
     Some(col().key("xray-readout").pin(Some(left), Some((y - READ_LIFT).max(0.0)), None, None).w(TAG_W).items_center().label(said).child(body))

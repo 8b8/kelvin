@@ -192,7 +192,7 @@ impl State {
 
     pub fn fields_table_format_save(&mut self) {
         let t = table(self);
-        let Some(name) = t.export.naming.as_ref().map(|edit| edit.text.trim().to_owned()).filter(|name| !name.is_empty()) else { return };
+        let Some(name) = t.export.naming.as_ref().map(|edit| edit.text.trim()).filter(|name| !name.is_empty()) else { return };
         if t.export.presets.iter().any(|p| p.read_only && p.name == name) {
             t.export.preset_error = Some("Default presets cannot be modified. Use a different name.".into());
             return;

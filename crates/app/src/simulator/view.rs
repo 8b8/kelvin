@@ -215,7 +215,7 @@ fn tabs(s: &State, c: &Colors) -> El {
 fn point_rows(c: &Colors, points: &[(String, String)], h: f32) -> El {
     let rows = ((h / POINT_H).floor().max(1.0)) * POINT_H;
     crate::shell::chrome::scrolled(col().h(rows).min_h(0.0)).child(col().px(12.0).children(points.iter().map(|(signal, value)| {
-        row().h(POINT_H).gap(12.0).items_center().child(text(signal.clone()).font(ty::FIGURE).color(c.ink).w(180.0).shrink()).child(text(value.clone()).font(ty::FIGURE).color(c.ink_muted))
+        row().h(POINT_H).gap(12.0).items_center().child(text(signal).font(ty::FIGURE).color(c.ink).w(180.0).shrink()).child(text(value).font(ty::FIGURE).color(c.ink_muted))
     })))
 }
 
@@ -750,7 +750,7 @@ fn plot_area(s: &State, c: &Colors, w: f32, h: f32) -> El {
             .gap(4.0)
             .px(24.0)
             .child(text("Nothing could be plotted").font(ty::BODY_STRONG).color(c.ink))
-            .children(run.problems.iter().map(|problem| text(problem.clone()).font(ty::LABEL).color(c.ink_muted).wrap())),
+            .children(run.problems.iter().map(|problem| text(problem).font(ty::LABEL).color(c.ink_muted).wrap())),
         Some(_) => col().w(w).h(h).center().gap(4.0).child(text("No signal is plotted").font(ty::BODY_STRONG).color(c.ink)).child(text("Open Signals and choose a trace to plot.").font(ty::LABEL).color(c.ink_muted)),
         None => col().w(w).h(h).center().gap(4.0).child(text("Run the simulation").font(ty::BODY_STRONG).color(c.ink)).child(text("Enter a command or use the schematic directive.").font(ty::LABEL).color(c.ink_muted)),
     }

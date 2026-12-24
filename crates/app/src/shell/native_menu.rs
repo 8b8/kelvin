@@ -165,7 +165,7 @@ fn signature(s: &State, rows: &[Row]) -> u64 {
 }
 
 pub(crate) fn refresh(s: &mut State) {
-    let Some(handle) = s.native_menu.handle.clone() else { return };
+    let Some(handle) = &s.native_menu.handle else { return };
     if !cfg!(target_os = "macos") && !rune::is_headless() {
         return;
     }

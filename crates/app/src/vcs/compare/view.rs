@@ -191,7 +191,7 @@ fn pins_on_canvas(s: &State, compare: &Compare) -> Vec<El> {
                 .focusable(true)
                 .preserve_focus_on_press(true)
                 .label(format!("Review pin {id}: {}", pin.note))
-                .help(pin.note.clone())
+                .help(&pin.note)
                 .on_press(move |s: &mut State| s.compare_pin_show(id))
         })
         .collect()
@@ -276,8 +276,8 @@ fn pin_card(s: &State, compare: &Compare, k: &Kit, size: [f32; 2]) -> Option<El>
             .padding(PAD)
             .gap(8.0)
             .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
-            .child(row().gap(8.0).items_center().child(pin_dot(c, pin, 18.0)).child(Cut::Middle.text(pin.author.clone()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(text(ago(pin.created)).font(ty::LABEL).color(c.ink_muted)))
-            .child(text(pin.note.clone()).font(ty::BODY).color(c.ink).wrap())
+            .child(row().gap(8.0).items_center().child(pin_dot(c, pin, 18.0)).child(Cut::Middle.text(&pin.author).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(text(ago(pin.created)).font(ty::LABEL).color(c.ink_muted)))
+            .child(text(&pin.note).font(ty::BODY).color(c.ink).wrap())
             .child(pin_actions(pin, k, "card")),
     )
 }
@@ -384,8 +384,8 @@ fn menu(s: &State, compare: &Compare, left: f32, room: f32) -> Option<El> {
     let c = &s.theme.c;
     let end = compare.menu?;
     let current = match end {
-        End::From => compare.from.clone(),
-        End::To => compare.to.clone(),
+        End::From => &compare.from,
+        End::To => &compare.to,
     };
     let first = match end {
         End::From => menu_row(c, "compare-menu-head".into(), "HEAD".into(), "last commit".into(), current.is_none(), end, None),
@@ -494,12 +494,12 @@ fn entry_row(s: &State, compare: &Compare, at: usize, entry: &Entry, rail: bool)
     let c = &s.theme.c;
     let focused = compare.focus == Some(at);
     let sheet = (compare.pages() > 1 || compare.kind == DocKind::Schematic)
-        .then(|| compare.loaded.as_ref().and_then(|loaded| loaded.pages.iter().find(|page| page.sheet == entry.sheet)).map(|page| page.title.clone()))
+        .then(|| compare.loaded.as_ref().and_then(|loaded| loaded.pages.iter().find(|page| page.sheet == entry.sheet)).map(|page| &page.title))
         .flatten()
         .filter(|_| compare.pages() > 1);
     let unsaid: Vec<&String> = entry.details.iter().filter(|line| focused && !entry.headline.contains(line.as_str())).collect();
-    let details = (!unsaid.is_empty()).then(|| col().pt(4.0).gap(2.0).children(entry.details.iter().map(|line| text(line.clone()).font(ty::LABEL).color(c.ink_muted).wrap())));
-    let headline = (focused || !rail).then(|| text(entry.headline.clone()).font(ty::LABEL).color(if focused { c.ink } else { c.ink_muted }));
+    let details = (!unsaid.is_empty()).then(|| col().pt(4.0).gap(2.0).children(entry.details.iter().map(|line| text(line).font(ty::LABEL).color(c.ink_muted).wrap())));
+    let headline = (focused || !rail).then(|| text(&entry.headline).font(ty::LABEL).color(if focused { c.ink } else { c.ink_muted }));
     row().key(format!("compare-entry-{at}"))
         .px(PAD - space::ROW_PAD)
         .child(
@@ -525,7 +525,7 @@ fn entry_row(s: &State, compare: &Compare, at: usize, entry: &Entry, rail: bool)
                         .min_w(0.0)
                         .child(
                             row().gap(8.0)
-                                .child(Cut::Middle.text(entry.name.clone()).font(ty::LABEL_STRONG).color(c.ink).grow(1.0).min_w(0.0))
+                                .child(Cut::Middle.text(&entry.name).font(ty::LABEL_STRONG).color(c.ink).grow(1.0).min_w(0.0))
                                 .children(sheet.map(|sheet| Cut::Middle.text(sheet).font(ty::LABEL).color(c.ink_muted).max_w(100.0))),
                         )
                         .children(headline.map(|headline| if focused { headline.wrap() } else { headline.max_lines(2) }))
@@ -600,7 +600,7 @@ fn pins_list(s: &State, compare: &Compare, k: &Kit) -> El {
                         col().grow(1.0)
                             .min_w(0.0)
                             .gap(2.0)
-                            .child(text(pin.note.clone()).font(ty::LABEL).color(if pin.resolved { c.ink_muted } else { c.ink }).wrap())
+                            .child(text(&pin.note).font(ty::LABEL).color(if pin.resolved { c.ink_muted } else { c.ink }).wrap())
                             .child(text(format!("{} \u{b7} {}{}", pin.author, ago(pin.created), if pin.resolved { " \u{b7} resolved" } else { "" })).font(ty::MICRO).color(c.ink_muted)),
                     ),
             )

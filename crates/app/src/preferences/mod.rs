@@ -827,7 +827,7 @@ impl State {
     pub fn preferences_edited(&mut self, page: usize, row: usize) {
         let preferences = panel(self);
         let file = PAGES[page].file;
-        let text = preferences.edits[page][row].text.trim().to_owned();
+        let text = preferences.edits[page][row].text.trim();
         preferences.invalid.retain(|bad| *bad != (page, row));
         match &PAGES[page].rows[row] {
             Row::Text(_, path) => preferences.put(file, path, Value::String(preferences.edits[page][row].text.clone())),

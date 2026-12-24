@@ -60,7 +60,7 @@ fn rotate_call(command: &str, ids: &[String], center: Option<&Value>, angle: f64
 fn label_for(s: &State, ids: &[String]) -> String {
     let reference = match ids {
         [one] if s.ui.view == View::Board => Kiid::parse(one).and_then(|id| {
-            s.engine.as_ref()?.design().pcb().footprints.iter().find(|footprint| footprint.uuid == id).map(|footprint| footprint.reference().to_owned())
+            s.engine.as_ref()?.design().pcb().footprints.iter().find(|footprint| footprint.uuid == id).map(|footprint| footprint.reference())
         }),
         _ => None,
     };

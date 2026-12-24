@@ -78,7 +78,7 @@ fn seed_bus(s: &mut State) -> bool {
 
 fn zoom_to_highlighted(s: &mut State) {
     let (name, current) = match s.sheets.as_ref() {
-        Some(sheets) => (sheets.highlighted.clone(), sheets.current),
+        Some(sheets) => (&sheets.highlighted, sheets.current),
         None => return,
     };
     let reply = s.engine.as_ref().and_then(|engine| engine.query("schematic.net_navigator", &json!({ "filter": "DATA" })).ok());

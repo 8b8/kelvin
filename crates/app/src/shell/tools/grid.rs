@@ -251,7 +251,7 @@ struct Built {
 }
 
 fn snap_args(s: &State, at: V2, use_grid: bool, keep: &dyn Fn(Kiid) -> bool) -> Option<serde_json::Value> {
-    let active = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone())?;
+    let active = s.doc.layer(s.doc.active_layer).map(|row| &row.name)?;
     let magnetic = Magnetic::of(s);
     let world = board::mirror(s, at);
     let skip: Vec<String> = s.selected.iter().filter(|id| !keep(**id)).map(Kiid::to_string).collect();

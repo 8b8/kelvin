@@ -324,13 +324,13 @@ fn symbol_hit(libraries: &LibraryManager, lib_id: &str, power: bool) -> Option<S
     let lib = libraries.symbol(lib_id).ok().filter(|lib| (lib.power != PowerKind::Normal) == power)?;
     let (library, name) = lib_id.split_once(':')?;
     let description = lib.field_by_name("Description").map(|field| field.text.text.clone()).unwrap_or_default();
-    Some(hit(library, name, description, lib.keywords.clone(), 0))
+    Some(hit(library, name, description, lib.keywords, 0))
 }
 
 fn footprint_hit(libraries: &LibraryManager, lib_id: &str) -> Option<SearchHit> {
     let footprint = libraries.footprint(lib_id).ok()?;
     let (library, name) = lib_id.split_once(':')?;
-    Some(hit(library, name, footprint.lib_description.clone(), footprint.keywords.clone(), footprint.pads.len()))
+    Some(hit(library, name, footprint.lib_description, footprint.keywords, footprint.pads.len()))
 }
 
 fn placed_ids(design: &kelvin_engine::core::Design) -> Vec<String> {
@@ -499,7 +499,6 @@ fn refresh_preview(s: &mut State) {
     }
     if chooser.footprints {
         if chooser.tab3d && let Some(lib_id) = &lib_id {
-            let lib_id = lib_id.clone();
             s.start_footprint_3d(&lib_id);
         }
         let loaded = lib_id.zip(s.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().footprint(&lib_id).ok());

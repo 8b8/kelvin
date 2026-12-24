@@ -462,7 +462,7 @@ fn place_text(s: &mut State, tx: &mut Tx) {
         form.preset_point("at", [i64::from(at.x), i64::from(at.y)]);
         form.fill("layer", &layer);
     });
-    tx.focus_when_shown(if kind == Kind::ReferenceImage { "arg-file" } else { "arg-text" }.to_owned(), false);
+    tx.focus_when_shown(if kind == Kind::ReferenceImage { "arg-file" } else { "arg-text" }, false);
 }
 
 fn place_between(s: &mut State, tx: &mut Tx, command: &'static str, layer: Option<String>) {
@@ -476,7 +476,7 @@ fn place_between(s: &mut State, tx: &mut Tx, command: &'static str, layer: Optio
         form.preset_point("end", [i64::from(end.x), i64::from(end.y)]);
         form.fill("layer", &layer);
     });
-    tx.focus_when_shown("arg-text".to_owned(), false);
+    tx.focus_when_shown("arg-text", false);
 }
 
 fn on_shape_end(s: &State, at: V2) -> bool {
@@ -673,12 +673,12 @@ fn step_via_size(s: &mut State, forward: bool) {
     match engine.route_step("route.set_sizes", &json!({ "choice": choice })) {
         Ok(step) => {
             if let Some(note) = step.note {
-                s.say(crate::shell::feedback::Kind::Mode, "Via size".to_owned(), note);
+                s.say(crate::shell::feedback::Kind::Mode, "Via size", note);
             }
         }
         Err(error) => {
             let words = s.command_error_words("route.set_sizes", &error);
-            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Not done".to_owned(), words);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Not done", words);
         }
     }
 }
@@ -917,7 +917,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
         shape = if d.kind == Kind::RuleArea {
             draw_marks::dashed(shape, &chain, false, stroke, rune::Color { a: 0.9, ..ink })
         } else {
-            halo_stroke(shape, chain.clone(), false, stroke, ink, halo)
+            halo_stroke(shape, chain, false, stroke, ink, halo)
         };
         shape = draw_marks::markers(shape, &[first, last], ink, halo);
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));

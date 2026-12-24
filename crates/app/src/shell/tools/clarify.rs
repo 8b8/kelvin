@@ -186,7 +186,7 @@ pub fn highlight_scene(s: &mut State) {
     use kelvin_render::pcb::ItemId as Painted;
 
     s.ui.view = super::super::View::Board;
-    let Some(board) = s.engine.as_ref().map(|engine| std::sync::Arc::new(engine.design().pcb().clone())) else { return };
+    let Some(board) = s.engine.as_ref().map(|engine| std::sync::Arc::new(engine.design().pcb())) else { return };
     for (f, footprint) in board.footprints.iter().enumerate() {
         let Some((k, field)) = footprint.fields.iter().enumerate().find(|(_, field)| field.id == FieldId::Reference && field.text.base.visible) else { continue };
         let centre = field.text.base.pos;

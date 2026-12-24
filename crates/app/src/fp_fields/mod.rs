@@ -314,7 +314,7 @@ impl State {
         t.cell = None;
         let Some(choice) = pick.choices.get(index) else { return };
         if choice.value != t.rows[pick.row].cells[pick.column] {
-            self.fp_fields_set(pick.row, pick.column, &choice.value.clone());
+            self.fp_fields_set(pick.row, pick.column, &choice.value);
         }
         tx.focus_when_shown(cell_key(pick.row, pick.column), true);
     }

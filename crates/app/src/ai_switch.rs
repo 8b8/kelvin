@@ -89,7 +89,7 @@ fn confirm_removal(s: &mut State, machine: Machine, exe: String) {
         }
         for client in clients {
             if let Err(error) = disconnect(&machine, client, &exe) {
-                s.say(Kind::SaveFailed, format!("{} still has its entry", client.name()), error.cause.to_string());
+                s.say(Kind::SaveFailed, format!("{} still has its entry", client.name()), error.cause);
             }
         }
     }).buttons(&[(Reply::No, "Keep them"), (Reply::Yes, "Remove")], Some(Reply::No)).destructive(Reply::Yes);

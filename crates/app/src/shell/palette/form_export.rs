@@ -810,6 +810,6 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             .child(head)
             .child(boxed)
             .children((!note.is_empty()).then(|| text(note).font(ty::LABEL).color(c.ink_muted).wrap()))
-            .children(export.notice.as_ref().map(|notice| text(notice.clone()).font(ty::LABEL).color(c.warning).wrap())),
+            .children(export.notice.as_ref().map(|notice| text(notice).font(ty::LABEL).color(c.warning).wrap())),
     )
 }

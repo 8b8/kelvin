@@ -603,7 +603,7 @@ impl Pcb {
 
     pub fn appear(&mut self, scene: &mut Scene, board: &Board, hidden: &HashSet<i32>, opacity: Opacities, mode: HighContrastMode, hi_contrast_factor: f64) {
         self.with(scene, |b, inputs| {
-            let visibility = Visibility { hidden_elements: hidden.clone(), ..b.view().visibility.clone() };
+            let visibility = Visibility { hidden_elements: hidden.clone(), ..b.view().visibility };
             b.set_visibility(board, inputs, visibility);
             b.set_active_layer(board, inputs, b.view().active_layer, mode);
             if b.view().opacity != opacity {
@@ -798,7 +798,7 @@ impl Pcb {
     }
 
     pub fn keep_references_of(&mut self, pads: &[Kiid]) {
-        let board = self.board().clone();
+        let board = self.board();
         self.kept = board
             .footprints
             .iter()
@@ -833,7 +833,7 @@ impl Pcb {
 
     pub fn hide_removed(&mut self, scene: &mut Scene, board: &Board) {
         let kept: HashSet<Kiid> = top_level_ids(board).collect();
-        let removed: Vec<Kiid> = top_level_ids(&self.snapshot.clone()).filter(|id| !kept.contains(id)).collect();
+        let removed: Vec<Kiid> = top_level_ids(&self.snapshot).filter(|id| !kept.contains(id)).collect();
         self.hide(scene, &removed);
     }
 

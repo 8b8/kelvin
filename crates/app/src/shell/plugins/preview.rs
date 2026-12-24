@@ -288,7 +288,7 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
                         .items_center()
                         .radius(radius::TIP)
                         .fill(c.panel.alpha(0.85))
-                        .child(text(words.clone()).font(ty::FIGURE).color(ink.line.alpha(1.0))),
+                        .child(text(words).font(ty::FIGURE).color(ink.line.alpha(1.0))),
                 );
             }
         }
@@ -323,7 +323,7 @@ pub(super) fn block(s: &State, c: &Colors) -> Option<El> {
             .gap(8.0)
             .items_start()
             .child(text(mark).font(ty::LABEL_STRONG).color(ink).w(34.0))
-            .child(text(problem.text.clone()).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+            .child(text(&problem.text).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
     });
     let more = preview.problems.len().saturating_sub(PROBLEMS);
     let show = (!preview.shapes.is_empty()).then(|| {

@@ -282,7 +282,7 @@ fn detail(s: &State, panel: &Panel) -> Option<El> {
         (false, true) => "Layout",
         (false, false) => "Empty",
     };
-    let line = |value: &str| text(value.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap();
+    let line = |value: &str| text(value).font(ty::LABEL).color(c.ink_muted).wrap();
     Some(
         col()
             .key("design-block-detail")

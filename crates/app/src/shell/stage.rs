@@ -662,7 +662,7 @@ pub(super) fn notice(s: &State, key: &str, title: String, detail: String, busy: 
     let c = &s.theme.c;
     let title = text(title).font(ty::BODY_STRONG).color(c.ink);
     let title = if busy { title.role("status") } else { title };
-    col().key(key.to_owned())
+    col().key(key)
         .max_w(440.0)
         .gap(6.0)
         .items_center()

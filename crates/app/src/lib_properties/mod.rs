@@ -225,7 +225,7 @@ fn texts(edits: &[TextEdit]) -> Vec<String> {
 
 impl State {
     pub fn open_lib_properties(&mut self) {
-        let Some((library, symbol)) = self.symbol_editor.open.as_deref().and_then(|lib_id| lib_id.split_once(':')).map(|(a, b)| (a.to_owned(), b.to_owned())) else {
+        let Some((library, symbol)) = self.symbol_editor.open.as_deref().and_then(|lib_id| lib_id.split_once(':')).map(|(a, b)| (a, b)) else {
             self.say(Kind::Refusal { near: None }, TITLE, "Open a symbol first.");
             return;
         };
@@ -308,8 +308,8 @@ impl State {
     }
 
     fn lib_properties_calls(&self) -> Result<Vec<Call>, String> {
-        let p = self.lib_properties.as_ref().ok_or_else(|| "Symbol Properties is closed.".to_owned())?;
-        let name = p.name.text.trim().to_owned();
+        let p = self.lib_properties.as_ref().ok_or("Symbol Properties is closed.")?;
+        let name = p.name.text.trim();
         if name.is_empty() {
             return Err("Symbol must have a name.".to_owned());
         }
@@ -348,7 +348,7 @@ impl State {
             "jumper_pin_groups": texts(&p.groups).into_iter().filter(|group| !group.is_empty()).collect::<Vec<_>>(),
         });
         if p.inside {
-            let offset = length_nm(p.offset.text.trim(), p.display).ok_or_else(|| "The pin name offset is not a length.".to_owned())?;
+            let offset = length_nm(p.offset.text.trim(), p.display).ok_or("The pin name offset is not a length.")?;
             args["pin_name_offset"] = json!(offset);
         }
         if p.derived {
@@ -360,7 +360,7 @@ impl State {
                 args["parent"] = json!(parent);
             }
         } else {
-            let count = p.unit_count.text.trim().parse::<i64>().ok().filter(|count| (1..=64).contains(count)).ok_or_else(|| "The number of units is 1 to 64.".to_owned())?;
+            let count = p.unit_count.text.trim().parse::<i64>().ok().filter(|count| (1..=64).contains(count)).ok_or("The number of units is 1 to 64.")?;
             let names = texts(&p.unit_names);
             let body_names: Vec<String> = texts(&p.body_names).into_iter().filter(|name| !name.is_empty()).collect();
             if p.body == 2 && body_names.len() < 2 {

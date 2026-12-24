@@ -561,7 +561,7 @@ impl State {
     }
 
     pub fn first_run_gate_primary(&mut self, tx: &mut Tx) {
-        match run(self).blocked.clone() {
+        match run(self).blocked {
             Some(Blocked::Unreadable) => self.first_run_browse_folder(tx),
             Some(_) => self.first_run_gate_open_project(),
             None => {}
@@ -613,7 +613,7 @@ impl State {
             let skill = kelvin_ax::ax::shell::skill();
             let agents = clients.into_iter().flat_map(|(machine, exe, clients)| {
                 clients.into_iter().map(|(client, config)| {
-                    let result = kelvin_ax::ax::connect(&machine, client, &exe, &skill, false).map(|_| ()).map_err(|error| error.cause.to_string());
+                    let result = kelvin_ax::ax::connect(&machine, client, &exe, &skill, false).map(|_| ()).map_err(|error| error.cause);
                     (client, config, result)
                 }).collect::<Vec<_>>()
             }).collect();

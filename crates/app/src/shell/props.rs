@@ -395,9 +395,9 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
             });
             let alternates = lib_pin.filter(|lib_pin| !lib_pin.alternates.is_empty());
             let shown = match alternates {
-                Some(lib_pin) if pin.alt.is_empty() => lib_pin.name.clone(),
-                Some(_) => pin.alt.clone(),
-                None => pin.base_name.clone(),
+                Some(lib_pin) if pin.alt.is_empty() => &lib_pin.name,
+                Some(_) => &pin.alt,
+                None => &pin.base_name,
             };
             let mut reason = lib_pin.map(|lib_pin| format!("Electrical type: {}. Graphic style: {}.", pin_type_text(lib_pin.kind), pin_shape_text(lib_pin.shape)));
             if let Some(lib_pin) = alternates {

@@ -104,8 +104,8 @@ fn lock_button(s: &State, c: &Colors) -> Option<El> {
 
 fn heading(s: &State, sel: &Selection, c: &Colors) -> El {
     let name = Cut::Middle.text(super::super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink).min_w(0.0).shrink();
-    let kind = (!sel.kind.is_empty()).then(|| text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted));
-    let value = (!sel.value.is_empty()).then(|| Cut::Middle.text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).min_w(0.0));
+    let kind = (!sel.kind.is_empty()).then(|| text(&sel.kind).font(ty::LABEL).color(c.ink_muted));
+    let value = (!sel.value.is_empty()).then(|| Cut::Middle.text(&sel.value).font(ty::LABEL).color(c.ink_muted).min_w(0.0));
     let clear = icon_button(c, "inspector-clear".into(), &glyphs::CLOSE, space::ROW_H, false)
         .label("Clear selection")
         .help("Clear selection")

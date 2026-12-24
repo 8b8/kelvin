@@ -530,7 +530,7 @@ fn sheet_overlay(s: &State) -> Vec<El> {
     shape = arrow(shape, a, b, OUTLINE + 2.0 * ARROW_HALO, c.panel);
     shape = arrow(shape, a, b, OUTLINE + 0.5, c.accent);
     let moved = (f64::from(to.x) - f64::from(from.x)).hypot(f64::from(to.y) - f64::from(from.y)) * f64::from(super::SCH_IU_NM);
-    let label = pending.asked.first().and_then(|call| call.args.get("ids")).and_then(|ids| ids.as_array()).and_then(|ids| ids.first()).and_then(|id| id.as_str()).filter(|id| Kiid::parse(id).is_none()).unwrap_or("moved").to_owned();
+    let label = pending.asked.first().and_then(|call| call.args.get("ids")).and_then(|ids| ids.as_array()).and_then(|ids| ids.first()).and_then(|id| id.as_str()).filter(|id| Kiid::parse(id).is_none()).unwrap_or("moved");
     let at = [a[0].max(b[0]), b[1]];
     vec![
         canvas(shape).key("ghost-sheet").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once()),

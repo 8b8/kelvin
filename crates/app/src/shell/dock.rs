@@ -704,10 +704,10 @@ fn header_row(s: &State, title: &str, action: Action) -> El {
         .radius(crate::theme::radius::ROW), c)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(title.to_owned())
+        .label(title)
         .on_press(move |s: &mut State| s.run(action))
         .child(disclosure(c, false))
-        .child(Cut::Tail.text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
+        .child(Cut::Tail.text(title).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
 }
 
 fn schematic_stack(s: &State, width: f32, room: f32) -> El {
@@ -840,7 +840,7 @@ fn inspector_body(s: &State) -> El {
 }
 
 fn note(message: &str, c: &crate::theme::Colors) -> El {
-    row().px(16.0).py(12.0).child(text(message.to_owned()).font(ty::LABEL).color(c.ink_muted))
+    row().px(16.0).py(12.0).child(text(message).font(ty::LABEL).color(c.ink_muted))
 }
 
 fn header_of(s: &State, tab: BottomTab) -> Option<El> {
@@ -892,7 +892,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
             .radius(crate::theme::radius::ROW), c)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label(tab.label().to_owned())
+            .label(tab.label())
             .on_press_tx(move |s: &mut State, tx| {
                 let via = if tx.by_keys() { Via::Key } else { Via::Pointer };
                 if selected && tab.on_demand() {
@@ -906,7 +906,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
                     tx.instant();
                 }
             })
-            .child(text(tab.label().to_owned()).font(if selected { ty::BODY_STRONG } else { ty::BODY }).color(if selected { c.ink } else { c.ink_muted }));
+            .child(text(tab.label()).font(if selected { ty::BODY_STRONG } else { ty::BODY }).color(if selected { c.ink } else { c.ink_muted }));
         if selected && tab.on_demand() {
             item = item.child(icon(&rune_kit::glyphs::CLOSE, crate::theme::step::S2H).color(c.ink_muted).a11y_hidden());
         }

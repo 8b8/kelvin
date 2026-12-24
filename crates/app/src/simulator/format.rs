@@ -74,7 +74,7 @@ impl State {
         let simulator = sim(self);
         let Some(run) = simulator.run.as_ref() else { return };
         let title = if axis == 0 { Some(&run.titles.x) } else { run.traces.first().map(|trace| &run.titles.y[trace.axis.min(2)]) };
-        let units = title.and_then(|title| title.split_once('(')).and_then(|(_, rest)| rest.split_once(')')).map_or("", |(unit, _)| unit).to_owned();
+        let units = title.and_then(|title| title.split_once('(')).and_then(|(_, rest)| rest.split_once(')')).map_or("", |(unit, _)| unit);
         let mut format = SpiceValueFormat::from_string(&simulator.cursor_formats[1][axis]);
         format.update_units(&units);
         let mut form = Form::new(0, &format.to_format_string());

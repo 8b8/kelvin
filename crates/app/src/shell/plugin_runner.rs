@@ -568,7 +568,7 @@ impl State {
             run.reported |= !messages.is_empty();
             let silent = !run.reported;
             for message in &messages {
-                self.say(Kind::Info, name.clone(), message.clone());
+                self.say(Kind::Info, name.clone(), message);
             }
             if finished {
                 self.plugins.api_run = None;

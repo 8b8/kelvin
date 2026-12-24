@@ -147,7 +147,7 @@ fn card(c: &Colors, k: &Kit, assignment: &Assignment, i: usize, invalid: bool, m
     let conditions: Vec<El> = assignment.conditions.iter().enumerate().map(|(j, condition)| condition_row(c, k, condition, i, j)).collect();
     let key = format!("component-class-add-{i}");
     let labels: Vec<&str> = TYPES.iter().map(|(_, label, ..)| *label).collect();
-    let add = Select::new(key.clone(), &labels)
+    let add = Select::new(&key, &labels)
         .width(260.0)
         .current(None)
         .placeholder("Add Condition")

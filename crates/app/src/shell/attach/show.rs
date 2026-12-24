@@ -143,7 +143,7 @@ fn tag(s: &State, placed: &mut Vec<Placed>, key: String, anchor: [f32; 2], away:
         .fill(c.raised)
         .border(1.0, color)
         .transition(motion::at_once())
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(text(label).font(ty::LABEL).color(c.ink))
 }
 
 pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {

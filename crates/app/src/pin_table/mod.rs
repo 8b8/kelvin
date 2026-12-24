@@ -214,7 +214,7 @@ pub(super) fn draft_of(pin: &Value, keep_original: bool) -> Draft {
 }
 
 fn load(s: &State, library: &str, symbol: &str) -> Result<Vec<Draft>, String> {
-    let engine = s.engine.as_ref().ok_or_else(|| "No project is open.".to_owned())?;
+    let engine = s.engine.as_ref().ok_or("No project is open.")?;
     let answer = engine.query("lib_symbol.pin_table", &json!({ "library": library, "symbol": symbol })).map_err(|error| error.to_string())?;
     Ok(answer["pins"].as_array().into_iter().flatten().map(|pin| draft_of(pin, true)).collect())
 }
@@ -496,7 +496,7 @@ impl State {
         if calls.is_empty() {
             return true;
         }
-        let Some((library, symbol)) = self.pin_table.as_ref().map(|t| (t.library.clone(), t.symbol.clone())) else { return false };
+        let Some((library, symbol)) = self.pin_table.as_ref().map(|t| (&t.library, &t.symbol)) else { return false };
         let calls = calls
             .into_iter()
             .map(|(command, mut args)| {

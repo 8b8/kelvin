@@ -525,7 +525,7 @@ impl State {
 
     pub fn simulator_suggest_measurement(&mut self, function: &str) {
         let simulator = sim(self);
-        let signal = simulator.chosen.iter().find(|signal| signal.starts_with(['V', 'I', 'P'])).map(|signal| signal.split(" (").next().unwrap_or(signal).to_owned()).unwrap_or_else(|| "V(out)".to_owned());
+        let signal = simulator.chosen.iter().find(|signal| signal.starts_with(['V', 'I', 'P'])).map(|signal| signal.split(" (").next().unwrap_or(signal)).unwrap_or("V(out)");
         simulator.measure_input = TextEdit::new(&format!("{function} {signal}"));
     }
 

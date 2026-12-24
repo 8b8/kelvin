@@ -125,7 +125,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
 }
 
 pub fn scene(s: &mut State, state: &str) {
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
+    let Some(dir) = s.engine.as_ref().map(|engine| &engine.design().dir) else { return };
     for (name, body) in [("logo.svg", LOGO), ("outline.dxf", OUTLINE)] {
         let _ = std::fs::write(dir.join(name), body);
     }
@@ -150,7 +150,7 @@ pub fn scene(s: &mut State, state: &str) {
         });
         return;
     }
-    let Some(layer) = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone()) else { return };
+    let Some(layer) = s.doc.layer(s.doc.active_layer).map(|row| &row.name) else { return };
     begin(s, json!({ "layer": layer, "file": "logo.svg", "scale": 1.0, "group": true, "fix_discontinuities": true, "tolerance": 1_000_000 }));
     let centre = s.canvases[crate::shell::BOARD].center;
     let at = V2::new((centre[0] + 4.0e6) as i32, (centre[1] - 3.0e6) as i32);

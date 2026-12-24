@@ -206,7 +206,7 @@ impl State {
         }
         let mut generator = BomGenerator::new(&adding.path);
         if !generator.is_ok {
-            dialog.error = Some(generator.info.clone());
+            dialog.error = Some(generator.info);
             dialog.adding = Some(adding);
             return;
         }

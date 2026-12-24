@@ -81,7 +81,7 @@ fn label_of(s: &State, conflicts: &[Conflict], ids: &[Kiid]) -> Option<String> {
     let board = s.board()?;
     let other = board.footprints.iter().find(|footprint| footprint.uuid == other_conflict.item)?;
     let reference = other.reference();
-    let name = if reference.is_empty() { "another footprint".to_owned() } else { reference.to_owned() };
+    let name = if reference.is_empty() { "another footprint" } else { reference };
     let shown = dimension_label("", distance as f64 * editor(s).nm_per_iu(), units(s), true);
     Some(format!("Overlapping {name} courtyard by {shown} \u{2014} move {dir} to clear"))
 }

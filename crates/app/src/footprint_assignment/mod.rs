@@ -324,7 +324,7 @@ impl State {
     pub fn fp_refresh(&mut self, follow_assignment: bool) {
         let assign = tool(self);
         let component = assign.model.netlist.components.get(assign.cursor);
-        let text = assign.search.text.trim().to_owned();
+        let text = assign.search.text.trim();
         let found = assign.model.candidates(component, &assign.library, &text, assign.filters);
         assign.total = found.len();
         assign.status = if assign.loading.is_some() { assign.loading_line() } else { filter_status(assign.filters, component, &assign.library, &text, found.len()) };

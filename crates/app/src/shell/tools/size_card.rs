@@ -262,7 +262,7 @@ pub(super) fn menu_row(s: &State, key: String, label: String, on: bool, press: i
 
 pub(super) fn heading(s: &State, label: &str) -> El {
     let c = &s.theme.c;
-    row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted))
+    row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(label).font(ty::LABEL).color(c.ink_muted))
 }
 
 fn field_row(s: &State, card: &SizeCard, field: Field) -> El {
@@ -340,7 +340,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
     let height = (s.ui.window_size[1] - crate::shell::frame::CANVAS_TOP - crate::shell::frame::ABOVE_PALETTE - 272.0).clamp(space::ROW_H, space::ROW_H * VISIBLE_ROWS);
     let list = chrome::glide(List::RouteSizes, chrome::hovered(s, List::RouteSizes), space::ROW_H, card.entries.len(), rows, c);
     let list = chrome::scrolled(col().child(list).shrink().min_h(0.0).max_h(height));
-    let error = card.error.as_ref().map(|(_, message)| col().px(space::ROW_PAD).child(text(message.clone()).font(ty::LABEL).color(c.error).w_full().wrap()));
+    let error = card.error.as_ref().map(|(_, message)| col().px(space::ROW_PAD).child(text(message).font(ty::LABEL).color(c.error).w_full().wrap()));
     let custom = col()
         .gap(2.0)
         .child(heading(s, if card.custom { "Custom values (in use)" } else { "Custom values" }))

@@ -147,7 +147,7 @@ pub fn view(s: &State) -> Option<El> {
         let [x, y] = place(s, point, [w, space::CONTROL], viewport);
         let c = &s.theme.c;
         return Some(chrome::pill(c).key("tool-hint").pin(Some(x), Some(y), None, None).max_w(w).px(space::ROW_PAD)
-            .child(text(words.clone()).font(ty::LABEL).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(words)));
+            .child(text(&words).font(ty::LABEL).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(words)));
     }
     let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, space::CONTROL];
     let [x, y] = place(s, point, size, canvas(s).viewport());

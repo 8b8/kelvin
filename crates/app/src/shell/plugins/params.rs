@@ -150,7 +150,7 @@ impl Panel {
             .map(|param| {
                 let mut field = Field::new(param);
                 if let Some(kept) = old.and_then(|panel| panel.fields.iter().find(|kept| kept.param.name == param.name && kept.param.kind == param.kind && kept.param.default == param.default)) {
-                    field.text = TextEdit::new(kept.text.text.clone());
+                    field.text = TextEdit::new(&kept.text.text);
                     field.on = kept.on;
                 }
                 field

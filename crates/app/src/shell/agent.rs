@@ -76,7 +76,7 @@ pub fn presence(s: &State, session: &AgentSession) -> El {
         .role("status")
         .label(format!("{} is attached", session.name))
         .child(presence_dot(c, !pending))
-        .child(text(session.name.clone()).font(ty::LABEL_STRONG).color(c.ink))
+        .child(text(&session.name).font(ty::LABEL_STRONG).color(c.ink))
         .child(Cut::Tail.text(doing).font(ty::LABEL).color(c.ink_muted).shrink())
         .child(text(elapsed(session.elapsed_s)).font(ty::FIGURE).color(c.ink_muted))
 }
@@ -104,7 +104,7 @@ fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
     let mut details = col().key("run-details").gap(4.0).padding(space::ROW_PAD);
     match &card.review {
         None => {
-            details = details.child(Cut::Tail.text(card.latest.clone()).font(ty::BODY_STRONG).color(c.ink))
+            details = details.child(Cut::Tail.text(&card.latest).font(ty::BODY_STRONG).color(c.ink))
                 .child(text("Comparing with the saved design…").font(ty::LABEL).color(c.ink_muted));
         }
         Some(Err(error)) => {
@@ -114,9 +114,9 @@ fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
         }
         Some(Ok(review)) => {
             for line in &review.summaries {
-                details = details.child(text(line.clone()).font(ty::LABEL_STRONG).color(c.ink).wrap());
+                details = details.child(text(line).font(ty::LABEL_STRONG).color(c.ink).wrap());
             }
-            let item = |line: &String| text(line.clone()).font(ty::LABEL).color(c.ink).wrap();
+            let item = |line: &String| text(line).font(ty::LABEL).color(c.ink).wrap();
             details = details.children(review.items.iter().take(2).map(item));
             for picture in &review.pictures {
                 let (w, h) = picture.size();

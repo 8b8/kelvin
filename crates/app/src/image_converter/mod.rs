@@ -276,7 +276,7 @@ impl State {
         if !crate::dialogs::session_only() {
             let config = crate::dialogs::app_settings(new_bitmap2cmp_settings);
             self.image_converter_settings = Settings::from_config(&config);
-            self.image_converter_history = config.base.params.system_file_history.clone();
+            self.image_converter_history = config.base.params.system_file_history;
         }
         let mut sx = ImageSize::new();
         sx.set_unit(self.image_converter_settings.unit);

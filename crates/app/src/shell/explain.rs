@@ -34,7 +34,7 @@ impl Explained {
 }
 
 pub(crate) fn details(raw: &str, c: &Colors) -> El {
-    text("Details").font(ty::LABEL).color(c.accent).focusable(true).help(raw.to_owned())
+    text("Details").font(ty::LABEL).color(c.accent).focusable(true).help(raw)
 }
 
 pub(crate) fn explain(kind: ErrorKind<'_>, raw: &str, path: Option<&Path>) -> Explained {

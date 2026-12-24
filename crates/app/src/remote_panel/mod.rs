@@ -154,7 +154,7 @@ impl RemotePanel {
     fn registrar(&self) -> LibraryRegistrar {
         let (settings, project_dir, settings_dir) = (self.settings.clone(), self.project_dir.clone(), self.settings_dir.clone());
         Box::new(move |table_type, path, nickname| {
-            let table = table_path(&settings, project_dir.as_ref(), settings_dir.as_ref(), table_type).ok_or_else(|| "Unable to access the library table.".to_owned())?;
+            let table = table_path(&settings, project_dir.as_ref(), settings_dir.as_ref(), table_type).ok_or("Unable to access the library table.")?;
             ensure_remote_library_entry(&table, table_type, nickname, &path.to_string_lossy())
         })
     }
@@ -433,7 +433,7 @@ impl State {
         work(move || {
             let client = client();
             let started = start_interactive_login(&client, &provider).and_then(|pending| {
-                let pending = pending.ok_or_else(|| "This provider does not need a sign-in.".to_owned())?;
+                let pending = pending.ok_or("This provider does not need a sign-in.")?;
                 if browser(&pending.authorization_url()) { Ok(pending) } else { Err("Unable to open the system browser for sign-in.".to_owned()) }
             });
             match started {

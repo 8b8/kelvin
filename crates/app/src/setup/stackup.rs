@@ -534,7 +534,7 @@ impl Draft {
         let kind: El = if item.dielectric() && j == 0 {
             let key = format!("stackup-type-{i}");
             let toggle = key.clone();
-            Select::new(key.clone(), &CORE_PREPREG)
+            Select::new(&key, &CORE_PREPREG)
                 .appearance(SelectAppearance::Field)
                 .width(TYPE_W)
                 .current(Some(if item.type_name == "core" { "Core" } else { "PrePreg" }))
@@ -562,7 +562,7 @@ impl Draft {
             let toggle = key.clone();
             let material_kit = if sub.material.text == NOT_SPECIFIED { hint } else { k };
             let field = input(material_kit, &sub.material, format!("stackup-material-text-{i}-{j}"), false, MATERIAL_W, move |s: &mut State| &mut draft(s).items[i].subs[j].material);
-            let pick = Select::new(key.clone(), &labels)
+            let pick = Select::new(&key, &labels)
                 .details(&details)
                 .width(PICK_W)
                 .current(None)
@@ -619,7 +619,7 @@ impl Draft {
             let last = labels.len() - 1;
             let chosen = labels.clone();
             let unspecified = current == NOT_SPECIFIED;
-            let select = Select::new(key.clone(), &labels)
+            let select = Select::new(&key, &labels)
                 .appearance(SelectAppearance::Field)
                 .width(COLOR_W)
                 .current((!unspecified).then_some(current.as_str()))
