@@ -402,6 +402,7 @@ fn ortho_zero_to_one(half: f32, near: f32, far: f32) -> Mat4 {
 pub(super) fn finish_params(finish: Finish) -> [f32; 4] {
     match finish {
         Finish::Gold => [1.0, 0.766, 0.306, 0.255],
+        Finish::Nickel => [0.66, 0.61, 0.53, 0.32],
         Finish::Tin => [0.71, 0.71, 0.72, 0.36],
         Finish::Silver => [0.99, 0.985, 0.974, 0.22],
         Finish::Copper => [0.932, 0.623, 0.522, 0.35],

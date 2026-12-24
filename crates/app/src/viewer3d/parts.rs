@@ -9,10 +9,16 @@ use super::Viewer3d;
 use crate::shell::State;
 use crate::shell::feedback::Kind;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parts {
     pub fill_missing: bool,
     pub hide_synthesized: bool,
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self { fill_missing: false, hide_synthesized: true }
+    }
 }
 
 impl Parts {
@@ -28,8 +34,11 @@ impl Parts {
 
 pub fn load(dir: &Path) -> Parts {
     let settings = crate::kelvin_json::read(dir);
-    let flag = |pointer: &str| settings.pointer(pointer).and_then(Value::as_bool).unwrap_or(false);
-    Parts { fill_missing: flag("/missing_models/fill"), hide_synthesized: flag("/missing_models/hide_synthesized") }
+    let mut parts = Parts::default();
+    let flag = |pointer: &str| settings.pointer(pointer).and_then(Value::as_bool);
+    parts.fill_missing = flag("/missing_models/fill").unwrap_or(parts.fill_missing);
+    parts.hide_synthesized = flag("/missing_models/hide_synthesized").unwrap_or(parts.hide_synthesized);
+    parts
 }
 
 pub fn save(dir: &Path, parts: Parts) -> Result<(), String> {

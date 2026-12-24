@@ -2,7 +2,7 @@ use super::super::camera::{ProjectionType, TrackBall};
 use super::super::glm;
 use super::presets::Lighting;
 use super::util::{TextureSpec, texture};
-use super::{Instances, StudioHeadless, StudioScene, View};
+use super::{Backdrop, PlaceKey, Preset, View};
 
 pub const STILL_SAMPLES: u32 = 16;
 
@@ -21,17 +21,13 @@ pub(super) fn sample_light(light: &mut Lighting, sample: u32) {
     light.key_softness = 1.8;
 }
 
-fn exposure(camera: &TrackBall, index: u32, aperture: f32) -> TrackBall {
+fn exposure(camera: &TrackBall, index: u32) -> TrackBall {
     let mut result = camera.clone();
     let sample = [(index as f32 + 0.5) / STILL_SAMPLES as f32, (index.reverse_bits() as f32 / 4294967296.0) + 0.5 / STILL_SAMPLES as f32];
-    let lens = disk((index * 7) % STILL_SAMPLES, STILL_SAMPLES);
-    let distance = (-camera.camera_pos[2]).max(0.1);
     for axis in 0..2 {
         let shift = (sample[axis] * 2.0 - 1.0) / camera.window_size[axis] as f32;
         if camera.projection_type == ProjectionType::Perspective {
-            let offset = lens[axis] * aperture;
-            result.view_matrix[3][axis] -= offset;
-            result.projection_matrix[2][axis] -= shift + offset * camera.projection_matrix[axis][axis] / distance;
+            result.projection_matrix[2][axis] -= shift;
         } else {
             result.projection_matrix[3][axis] += shift;
         }
@@ -39,33 +35,41 @@ fn exposure(camera: &TrackBall, index: u32, aperture: f32) -> TrackBall {
     result
 }
 
-impl StudioHeadless {
-    pub fn still(&mut self, scene: &StudioScene, view: &View, placed: &Instances, macro_lens: bool, mut proceed: impl FnMut(u32) -> bool) -> bool {
-        let sum = texture(&self.device, TextureSpec {
-            label: "studio exposure",
-            size: self.size,
-            layers: 1,
-            mips: 1,
-            samples: 1,
+#[derive(PartialEq)]
+pub(super) struct Pose {
+    view: glm::Mat4,
+    projection: glm::Mat4,
+    preset: Preset,
+    key: PlaceKey,
+    backdrop: Backdrop,
+    selection: [f32; 3],
+    size: (u32, u32),
+}
+
+impl Pose {
+    pub fn of(view: &View, size: (u32, u32)) -> Self {
+        Pose {
+            view: view.camera.view_matrix, projection: view.camera.projection_matrix,
+            preset: view.preset, key: view.key.clone(), backdrop: view.backdrop, selection: view.selection, size,
+        }
+    }
+}
+
+pub(super) struct Rest {
+    pub pose: Pose,
+    pub sum: Option<wgpu::TextureView>,
+    pub count: u32,
+}
+
+impl Rest {
+    pub fn next(&mut self, device: &wgpu::Device, camera: &TrackBall) -> TrackBall {
+        self.sum.get_or_insert_with(|| texture(device, TextureSpec {
+            label: "Studio resting exposure", size: self.pose.size, layers: 1, mips: 1, samples: 1,
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        }).create_view(&Default::default());
-        let output = self.target.create_view(&Default::default());
-        let aperture = if macro_lens { (scene.units_per_mm * 1.35).min(view.camera.camera_pos[2].abs() * 0.017) } else { 0.0 };
-        for index in 0..STILL_SAMPLES {
-            if !proceed(index) {
-                return false;
-            }
-            let camera = exposure(view.camera, index, aperture);
-            let sampled = View { camera: &camera, key: view.key.clone(), ..*view };
-            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("studio exposure") });
-            self.studio.render_sample(&self.device, &self.queue, &mut encoder, scene, &sampled, &|| placed.clone(), self.size, &sum, index + 1);
-            if index + 1 == STILL_SAMPLES {
-                self.studio.resolve(&self.device, &mut encoder, &sum, &output);
-            }
-            let submitted = self.queue.submit([encoder.finish()]);
-            self.device.poll(wgpu::PollType::Wait { submission_index: Some(submitted), timeout: None }).expect("GPU finishes the exposure");
-        }
-        proceed(STILL_SAMPLES)
+        }).create_view(&Default::default()));
+        let sample = exposure(camera, self.count);
+        self.count += 1;
+        sample
     }
 }

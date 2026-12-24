@@ -177,7 +177,7 @@ fn sync_layer_preset_selection(adapter: &mut BoardAdapter) {
     }
 }
 
-pub fn load_settings() -> Eda3dViewerSettings {
+pub fn load_settings(studio: bool) -> Eda3dViewerSettings {
     let mut file = new_eda_3d_viewer_settings();
     file.write_file = false;
     if let Some(dir) = user_settings_dir() {
@@ -186,7 +186,7 @@ pub fn load_settings() -> Eda3dViewerSettings {
     let mut cfg = file.values;
     cfg.render_engine = 0;
     if cfg.current_layer_preset == LEGACY_PRESET_FLAG {
-        cfg.use_stackup_colors = false;
+        cfg.use_stackup_colors &= studio;
         if cfg.find_preset(LEGACY_COLORS).is_none() {
             let theme = kelvin_engine::settings::color_settings::create_builtin_color_settings().remove(0).values;
             let mut preset = LayerPreset3d::new(LEGACY_COLORS);
@@ -210,7 +210,7 @@ pub(super) fn save_settings(cfg: &Eda3dViewerSettings) -> bool {
 impl State {
     pub fn viewer3d_for_preferences(&mut self) -> JsonSettings<Eda3dViewerSettings> {
         if !self.viewer3d.settings_loaded {
-            self.viewer3d.cfg = if crate::dialogs::session_only() { Eda3dViewerSettings::default() } else { load_settings() };
+            self.viewer3d.cfg = if crate::dialogs::session_only() { Eda3dViewerSettings::default() } else { load_settings(self.viewer3d.look.studio) };
             self.viewer3d.settings_loaded = true;
         }
         let mut settings = new_eda_3d_viewer_settings();
@@ -514,9 +514,9 @@ fn missing_model_rows(s: &State) -> El {
     let fill = (!s.viewer3d.studio_shown()).then(|| {
         check_row(s, "fill-models3d", "Fill in missing models", parts.fill_missing, Vec::new(), |s| {
             let parts = s.viewer3d.parts;
-            s.set_missing_model_parts(Parts { fill_missing: !parts.fill_missing, ..parts });
+            s.set_missing_model_parts(Parts { fill_missing: !parts.fill_missing, hide_synthesized: false });
         })
-        .help("Where a model does not load, look in the installed KiCad libraries, then build a synthesized part. The Studio look always does this.")
+        .help("Look in the installed KiCad libraries, then use a synthesized part if no model is available.")
     });
     let hide = s.viewer3d.shown_parts().fill_missing.then(|| {
         check_row(s, "hide-synthesized3d", "Hide synthesized parts", parts.hide_synthesized, Vec::new(), |s| {

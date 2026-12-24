@@ -3,6 +3,9 @@ use bytemuck::{Pod, Zeroable};
 use super::super::super::glm::{self, Mat4, Vec3};
 use super::super::{Instances, ModelArrays, StudioScene};
 
+mod details;
+mod hardware;
+
 #[derive(Clone, Copy)]
 struct Bounds {
     lo: Vec3,
@@ -63,6 +66,7 @@ pub(super) struct Triangle {
     nc: u32,
     cb: u32,
     cc: u32,
+    edge: [u32; 4],
 }
 
 #[repr(C)]
@@ -72,7 +76,7 @@ pub(super) struct Object {
     root: u32,
     end: u32,
     opacity: f32,
-    id: u32,
+    first: u32,
 }
 
 #[derive(Default)]
@@ -174,9 +178,10 @@ impl Bvh {
                 }.item());
             }
         }
+        details::assembly(scene, &arrays, placed, &mut tris);
         if !tris.is_empty() {
             let bounds = build(&mut tree.nodes, &mut tree.triangles, &mut tris, 4);
-            objects.push(Item { bounds, value: Object { inverse: glm::IDENTITY, root: 0, end: tree.nodes.len() as u32, opacity: 1.0, id: 0 } });
+            objects.push(Item { bounds, value: Object { inverse: glm::IDENTITY, root: 0, end: tree.nodes.len() as u32, opacity: 1.0, first: 0 } });
         }
         for (index, mesh) in scene.meshes.iter().enumerate() {
             let draws = || placed.draws.iter().filter(|draw| draw.mesh == index);
@@ -192,19 +197,21 @@ impl Bvh {
                     let [a, b, c] = [0, 1, 2].map(|i| arrays.vertices[indices[i] as usize]);
                     let [na, nb, nc] = [a, b, c].map(|v| u32::from_le_bytes(v.normal.map(|x| x as u8)));
                     let [color, cb, cc] = [a, b, c].map(|v| u32::from_le_bytes(v.color));
-                    tris.push(Triangle { a: a.position, b: b.position, c: c.position, na, nb, nc, material, color, cb, cc }.item());
+                    tris.push(Triangle { a: a.position, b: b.position, c: c.position, na, nb, nc, material, color, cb, cc, edge: [0; 4] }.item());
                 }
             }
             if tris.is_empty() {
                 continue;
             }
+            details::edges(&mut tris);
             let root = tree.nodes.len() as u32;
+            let first = tree.triangles.len() as u32;
             let local = build(&mut tree.nodes, &mut tree.triangles, &mut tris, 4);
             let end = tree.nodes.len() as u32;
             for i in draws().flat_map(|draw| draw.instances.clone()) {
                 let instance = &placed.data[i as usize];
                 let bounds = local.transformed(&instance.world);
-                let value = Object { inverse: glm::inverse(&instance.world), root, end, opacity: instance.params[1], id: i + 1 };
+                let value = Object { inverse: glm::inverse(&instance.world), root, end, opacity: instance.params[1], first };
                 objects.push(Item { bounds, value });
             }
         }

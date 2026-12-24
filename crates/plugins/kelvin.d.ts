@@ -236,11 +236,11 @@ interface KelvinExport {
    */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number]; would_write?: string };
   /**
-   * The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png.
-   * Defaults: side "top", width 1600, angled false, picture false. In a preview the reply is only would_write.
+   * Path-traced Studio PNG. Defaults: hero, porcelain, 1600 × 900, 64 samples. Width 200 to 4000, height 1 to 4000, samples 1 to 4096. Use side or angled instead of shot for manual views.
+   * The file defaults to 3d/<board>-<side>.png. Set picture to show it. A preview returns only would_write.
    * Example: return kelvin.export.render3d({side: "bottom"})
    */
-  render3d(options?: { side?: "top" | "bottom"; file?: string; width?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
+  render3d(options?: { shot?: "hero" | "macro" | "editorial"; preset?: "porcelain" | "dark" | "warm"; samples?: number; side?: "top" | "bottom"; file?: string; width?: number; height?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number]; would_write?: string };
 }
 
 /**

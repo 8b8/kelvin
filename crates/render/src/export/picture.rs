@@ -114,10 +114,25 @@ impl Default for Shot {
 }
 
 pub fn studio_picture(input: &Input, shot: Shot, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
+    render(input, shot, None, reporter)
+}
+
+#[derive(Clone, Copy)]
+pub struct Photo {
+    pub composition: Option<Composition>,
+    pub preset: Preset,
+    pub samples: u32,
+}
+
+pub fn studio_photo(input: &Input, shot: Shot, photo: Photo, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
+    render(input, shot, Some(photo), reporter)
+}
+
+fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Reporter) -> Result<((u32, u32), Vec<u8>), ExportError> {
     super::refuse_unread(input)?;
     let mut adapter = board3d::viewer_adapter(&sanitize::without_placeholder_drills(input.board), input.project, false, reporter)?;
     let mut cache = model_cache(input);
-    if let Ok((display, _)) = synth::with_stand_ins(&adapter.board, &mut cache) {
+    if photo.is_none() && let Ok((display, _)) = synth::with_stand_ins(&adapter.board, &mut cache) {
         adapter.board = Arc::new(display);
     }
     let mut camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
@@ -133,8 +148,12 @@ pub fn studio_picture(input: &Input, shot: Shot, reporter: &mut Reporter) -> Res
     let studio = StudioScene::new(&adapter, &scene, None);
     let placed = instances(&adapter, &studio, &[]);
     let points = drawn_points(&studio, &placed);
-    frame(&mut camera, &points, MARGIN);
-    if shot.height.is_none() {
+    if let Some(composition) = photo.and_then(|p| p.composition) {
+        composition.compose(&mut camera, &studio, &placed);
+    } else {
+        frame(&mut camera, &points, MARGIN);
+    }
+    if shot.height.is_none() && photo.is_none_or(|p| p.composition.is_none()) {
         for _ in 0..HEIGHT_PASSES {
             camera.set_cur_window_size([shot.width as i32, followed_height(&camera, &points) as i32]);
             frame(&mut camera, &points, MARGIN);
@@ -145,6 +164,13 @@ pub fn studio_picture(input: &Input, shot: Shot, reporter: &mut Reporter) -> Res
     let (vertices, indices) = model_arrays(&scene);
     let mut headless = StudioHeadless::new(&studio, ModelArrays { vertices: &vertices, indices: &indices }, size);
     let view = View { camera: &camera, preset: Preset::default(), key: place_key(&adapter, &studio, &[]), backdrop: Backdrop::Studio, selection: [0.0; 3] };
+    if let Some(photo) = photo {
+        let view = View { preset: photo.preset, ..view };
+        let arrays = ModelArrays { vertices: &vertices, indices: &indices };
+        let mut rig = headless.photographer(&studio, arrays, &placed, view.key.layers).map_err(ExportError::Board)?;
+        let rgba = rig.picture(&view, photo.composition == Some(Composition::Macro), photo.samples, |_| true).expect("uninterrupted exposure");
+        return Ok((size, rgba));
+    }
     headless.draw(&studio, &view, &|| placed.clone());
     Ok((size, headless.rgba()))
 }

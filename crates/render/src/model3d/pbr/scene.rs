@@ -38,6 +38,7 @@ pub struct SurfaceVertex {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Finish {
     Gold,
+    Nickel,
     Tin,
     Silver,
     Copper,
@@ -68,6 +69,7 @@ pub struct StudioMesh {
 
 #[derive(Debug, Clone)]
 pub struct StudioScene {
+    pub(super) design: std::sync::Arc<kelvin_engine::pcb::board::Board>,
     pub origin: [f32; 2],
     pub extent: [f32; 2],
     pub surface_size: [u32; 2],
@@ -135,8 +137,26 @@ fn surface_vertices(list: &RenderList, map_z: impl Fn(f32) -> f32) -> Vec<Surfac
         .collect()
 }
 
-fn finish_of(copper: Sfvec4f) -> Finish {
-    let [r, g, b, _] = copper;
+fn finish_of(adapter: &BoardAdapter) -> Finish {
+    if adapter.cfg.use_stackup_colors {
+        let name = adapter.board.design.stackup.finish_type.to_ascii_lowercase();
+        if name.ends_with("gold") || name.ends_with("ig") {
+            return Finish::Gold;
+        }
+        if name.ends_with("nickel") {
+            return Finish::Nickel;
+        }
+        if name.ends_with("silver") {
+            return Finish::Silver;
+        }
+        if name.starts_with("hal") || name.starts_with("hasl") || name.ends_with("tin") {
+            return Finish::Tin;
+        }
+        if name.ends_with("osp") || name.ends_with("copper") {
+            return Finish::Copper;
+        }
+    }
+    let [r, g, b, _] = adapter.copper_color;
     if r - b > 0.25 && g - b > 0.12 && (r - g) < 0.35 {
         Finish::Gold
     } else if r - g > 0.15 && r - b > 0.25 {
@@ -193,7 +213,10 @@ impl StudioScene {
         ];
         let top = adapter.layer_zcoord_top.get(&F_MASK).copied().unwrap_or(adapter.board_body_thickness_3du / 2.0);
         let bottom = adapter.layer_zcoord_bottom.get(&B_MASK).copied().unwrap_or(-adapter.board_body_thickness_3du / 2.0);
-        let board = scene.board_with_holes.as_ref().map(|list| surface_vertices(list, |z| bottom + z * (top - bottom))).unwrap_or_default();
+        let mut board = scene.board_with_holes.as_ref().map(|list| surface_vertices(list, |z| bottom + z * (top - bottom))).unwrap_or_default();
+        for (cover, z, up) in [(scene.via_front_cover.as_ref().map(|c| &c.top_triangles), top, 1.0), (scene.via_back_cover.as_ref().map(|c| &c.bot_triangles), bottom, -1.0)] {
+            board.extend(cover.into_iter().flatten().map(|v| SurfaceVertex { position: [v.position[0], v.position[1], z], normal: [0.0, 0.0, up] }));
+        }
         let mut metal = Vec::new();
         for list in [&scene.pad_holes, &scene.microvia_holes].into_iter().flatten() {
             metal.extend(surface_vertices(list, |z| z));
@@ -205,6 +228,7 @@ impl StudioScene {
             faces.extend(list.middle_contours_quads.iter().map(|vertex| SurfaceVertex { position: [vertex.position[0], vertex.position[1], bottom + vertex.position[2] * (top - bottom)], normal: vertex.normal }));
         }
         let mut studio = StudioScene {
+            design: adapter.board.clone(),
             origin,
             extent,
             surface_size,
@@ -219,7 +243,7 @@ impl StudioScene {
             mask_color: [adapter.solder_mask_color_top, adapter.solder_mask_color_bot],
             silk_color: [adapter.silk_screen_color_top, adapter.silk_screen_color_bot],
             body_color: adapter.board_body_color,
-            finish: finish_of(adapter.copper_color),
+            finish: finish_of(adapter),
             manufactured,
             meshes: Vec::new(),
             mesh_of: HashMap::new(),

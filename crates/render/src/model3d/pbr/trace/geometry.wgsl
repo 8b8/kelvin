@@ -34,7 +34,7 @@ struct Object {
     root: u32,
     end: u32,
     opacity: f32,
-    id: u32,
+    first: u32,
 };
 
 struct Triangle {
@@ -48,6 +48,7 @@ struct Triangle {
     nc: u32,
     cb: u32,
     cc: u32,
+    edge: vec4u,
 };
 
 struct Pixel {
@@ -57,7 +58,6 @@ struct Pixel {
 };
 
 @group(0) @binding(0) var<uniform> f: Frame;
-@group(0) @binding(1) var<storage, read> nodes: array<Node>;
 @group(0) @binding(2) var<storage, read> triangles: array<Triangle>;
 @group(0) @binding(3) var<storage, read> objects: array<Object>;
 @group(0) @binding(4) var<storage, read_write> film: array<Pixel>;
@@ -98,67 +98,12 @@ fn reciprocal(d: vec3f) -> vec3f {
     return 1.0 / select(d, vec3f(1e-20), abs(d) < vec3f(1e-20));
 }
 
-fn inside(node: Node, o: vec3f, inv: vec3f, limit: f32) -> bool {
-    let a = (node.lo - o) * inv;
-    let b = (node.hi - o) * inv;
-    let lo = min(a, b);
-    let hi = max(a, b);
-    return max(max(lo.x, lo.y), max(lo.z, 0.0)) <= min(min(hi.x, hi.y), min(hi.z, limit));
-}
-
-fn intersect(o: vec3f, d: vec3f, distance: f32, shadow: bool) -> Hit {
+fn ground(o: vec3f, d: vec3f, distance: f32) -> Hit {
     var hit = Hit(distance, MISS, 0u, vec2f(0.0));
-    let inv = reciprocal(d);
-    let plane = (f.plane.x - o.z) * inv.z;
+    let plane = (f.plane.x - o.z) * reciprocal(d).z;
     if d.z * f.plane.y < 0.0 && plane > 0.000001 && plane < distance {
         hit.t = plane;
         hit.index = GROUND;
-    }
-    var top = f.tree.x;
-    while top < f.tree.y {
-        let node = nodes[top];
-        if !inside(node, o, inv, hit.t) {
-            top = node.next;
-            continue;
-        }
-        top++;
-        if node.first == 0u { continue; }
-        let id = node.first >> 3u;
-        let obj = objects[id];
-        let origin = (obj.inv * vec4f(o, 1.0)).xyz;
-        let dir = (obj.inv * vec4f(d, 0.0)).xyz;
-        let local_inv = reciprocal(dir);
-        var j = obj.root;
-        while j < obj.end {
-            let leaf = nodes[j];
-            if !inside(leaf, origin, local_inv, hit.t) {
-                j = leaf.next;
-                continue;
-            }
-            j++;
-            let count = leaf.first & 7u;
-            for (var i = 0u; i < count; i++) {
-                let k = (leaf.first >> 3u) + i;
-                let tri = triangles[k];
-                let e = tri.b - tri.a;
-                let g = tri.c - tri.a;
-                let p = cross(dir, g);
-                let det = dot(e, p);
-                if abs(det) < 1e-14 { continue; }
-                let s = origin - tri.a;
-                let u = dot(s, p) / det;
-                if u < 0.0 || u > 1.0 { continue; }
-                let q = cross(s, e);
-                let v = dot(dir, q) / det;
-                if v < 0.0 || u + v > 1.0 { continue; }
-                let t = dot(g, q) / det;
-                if t > 0.000001 && t < hit.t {
-                    if (tri.material & 255u) == 3u && obj.opacity * unpack4x8unorm(tri.color).w < rand() { continue; }
-                    hit = Hit(t, k, id, vec2f(u, v));
-                    if shadow { return hit; }
-                }
-            }
-        }
     }
     return hit;
 }
@@ -197,6 +142,12 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     if dot(local, local) < 1e-7 || dot(n, geo) < 0.1 { n = geo; }
     let mm = pos / f.plane.z;
     let fleck = grain(mm);
+    if tri.material == 4u {
+        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.235 + fleck * 0.055);
+    }
+    if tri.material == 5u {
+        return Material(n, geo, vec3f(0.16, 0.154, 0.14), vec3f(0.027), 0.66);
+    }
     if tri.material == 2u {
         return Material(n, geo, vec3f(0.0), f.finish.rgb, f.finish.w);
     }
@@ -226,8 +177,27 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         return Material(n, geo, base * (1.0 - metal), mix(vec3f(0.043), f.finish.rgb, metal), rough + 0.055 * fleck);
     }
     let params = unpack4x8unorm(tri.material);
+    let area = length(cross(tri.b - tri.a, tri.c - tri.a));
+    let distances = weights * area / max(vec3f(1e-7), vec3f(length(tri.c - tri.b), length(tri.a - tri.c), length(tri.b - tri.a)));
+    var rounded = n;
+    for (var k = 0u; k < 3u; k++) {
+        let bevel = 1.0 - smoothstep(0.0, mix(0.048, 0.021, params.y), distances[k]);
+        if tri.edge[k] != 0u && bevel > 0.0 {
+            var other = normalize(normals * unpack4x8snorm(tri.edge[k]).xyz);
+            if dot(normals * cross(tri.b - tri.a, tri.c - tri.a), geo) < 0.0 { other = -other; }
+            rounded += bevel * other;
+        }
+    }
+    if dot(rounded, view) > 0.0 { n = normalize(rounded); }
     let c = unpack4x8unorm(tri.color) * weights.x + unpack4x8unorm(tri.cb) * weights.y + unpack4x8unorm(tri.cc) * weights.z;
-    let base = srgb(c.rgb);
+    var base = srgb(c.rgb);
+    let mould = max(base.r, max(base.g, base.b)) < 0.075;
+    let ceramic = c.r > c.g && c.g > c.b && c.r - c.b > 0.08 && params.y < 0.5;
+    if mould {
+        n = normalize(n + vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33)) * 0.067);
+        base *= 1.0 + 0.21 * fleck;
+    }
     let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.766, 0.306), c.r - c.b > 0.22);
-    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), mix(params.z, 0.22, params.w) + fleck * 0.075);
+    let rough = select(mix(params.z, 0.22, params.w), 0.29, ceramic);
+    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + fleck * 0.075);
 }

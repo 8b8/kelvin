@@ -175,7 +175,7 @@ impl State {
         viewer.preview.failed = None;
         viewer.preview.lib_id = key.to_owned();
         if !viewer.settings_loaded {
-            viewer.cfg = appearance::load_settings();
+            viewer.cfg = appearance::load_settings(viewer.look.studio);
             viewer.settings_loaded = true;
         }
         let chrome = self.theme.c.ground.premul_srgb(1.0);

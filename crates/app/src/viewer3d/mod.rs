@@ -142,6 +142,8 @@ pub struct Viewer3d {
     pub parts: Parts,
     moving: Option<Moving>,
     pub look: studio::Look,
+    pending_shot: Option<kelvin_render::export::Composition>,
+    macro_lens: bool,
     capture: Option<studio::Capture>,
     pub studio_gpu: Option<studio::StudioGpu>,
     pub stock: stock_models::StockModels,
@@ -196,6 +198,8 @@ impl Default for Viewer3d {
             parts: parts::at_start(),
             moving: None,
             look: studio::at_start(),
+            pending_shot: None,
+            macro_lens: false,
             capture: None,
             studio_gpu: None,
             stock: stock_models::StockModels::default(),
@@ -340,10 +344,12 @@ impl Viewer3d {
         if self.moving.is_some() {
             return;
         }
+        self.pending_shot = None;
+        self.macro_lens = false;
         self.camera.interpolation_mode = CameraInterpolation::Bezier;
         self.camera.set_t0_and_t1_current_t();
         self.camera.view_command_t1(view);
-        if matches!(view, View3dType::Top | View3dType::Bottom) {
+        if matches!(view, View3dType::Top | View3dType::Bottom) || (view != View3dType::Flip && self.camera.perspective_angle != 45.0) {
             self.fit_board_t1();
         }
         let speed = match view {
@@ -371,6 +377,8 @@ impl Viewer3d {
     }
 
     fn fit_screen(&mut self, animate: bool) {
+        self.macro_lens = false;
+        self.pending_shot = None;
         self.navigation.stop();
         self.moving = None;
         self.camera.interpolation_mode = CameraInterpolation::Bezier;
@@ -457,7 +465,7 @@ impl Viewer3d {
     }
 
     pub fn scene_options(&mut self, change: impl Fn(&mut Eda3dViewerSettings), moving: bool) {
-        self.cfg = appearance::load_settings();
+        self.cfg = appearance::load_settings(self.look.studio);
         change(&mut self.cfg);
         self.settings_loaded = true;
         self.mouse_is_moving = moving;
@@ -491,7 +499,7 @@ impl State {
             return;
         }
         if !viewer.settings_loaded {
-            viewer.cfg = appearance::load_settings();
+            viewer.cfg = appearance::load_settings(viewer.look.studio);
             viewer.settings_loaded = true;
         }
         let Some(engine) = &self.engine else { return };

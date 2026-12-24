@@ -1,11 +1,11 @@
 use kelvin_engine::core::Engine;
-use kelvin_render::export::Shot;
+use kelvin_render::export::{Composition, Photo, Shot};
+use kelvin_render::model3d::pbr::{Preset, PHOTO_SAMPLES};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::error::Failure;
 use crate::outputs::{self, Outputs, Reach};
-use crate::picture::Image;
 
 const OP: &str = "kelvin.export.render3d";
 
@@ -28,48 +28,63 @@ impl Side {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Render3dArgs {
-    #[serde(default = "top")]
-    side: Side,
+    side: Option<Side>,
+    height: Option<u32>,
+    shot: Option<String>,
+    preset: Option<String>,
+    samples: Option<u32>,
     #[serde(default)]
     file: String,
     #[serde(default = "wide")]
     width: u32,
-    #[serde(default)]
-    angled: bool,
+    angled: Option<bool>,
     #[serde(default)]
     picture: bool,
-}
-
-fn top() -> Side {
-    Side::Top
 }
 
 fn wide() -> u32 {
     1600
 }
 
-fn picture(engine: &Engine, side: Side, width: u32, angled: bool) -> Result<Image, String> {
-    let board = outputs::board_path(engine, OP).map_err(|failure| failure.to_string())?;
-    let flat = Shot { width, height: None, tilt_degrees: 0.0, turn_degrees: 0.0, bottom: side == Side::Bottom };
-    let shot = if angled { Shot { tilt_degrees: Shot::default().tilt_degrees, turn_degrees: Shot::default().turn_degrees, ..flat } } else { flat };
-    super::studio(engine, &board, shot)
+fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
+    let invalid = |reason| Failure::new("invalid Studio options", OP, reason, "use shot, or set side and angled");
+    let manual = args.side.is_some() || args.angled.is_some();
+    let composition = match args.shot.as_deref() {
+        Some(_) if manual => return Err(invalid("shot conflicts with side or angled")),
+        None if manual => None,
+        None | Some("hero") => Some(Composition::Hero),
+        Some("macro") => Some(Composition::Macro),
+        Some("editorial") => Some(Composition::Editorial),
+        _ => return Err(invalid("shot must be hero, macro or editorial")),
+    };
+    let preset = Preset::from_key(args.preset.as_deref().unwrap_or("porcelain")).ok_or_else(|| invalid("preset must be porcelain, dark or warm"))?;
+    let samples = args.samples.unwrap_or(PHOTO_SAMPLES);
+    if !(1..=4096).contains(&samples) || args.height.is_some_and(|h| !(1..=4000).contains(&h)) {
+        return Err(invalid("use 1 to 4096 samples and a height from 1 to 4000"));
+    }
+    let width = args.width.clamp(200, 4000);
+    let height = args.height.or_else(|| composition.map(|_| (width * 9 + 8) / 16));
+    let flat = Shot { width, height, tilt_degrees: 0.0, turn_degrees: 0.0, bottom: args.side == Some(Side::Bottom) };
+    let shot = if args.angled.unwrap_or(false) { Shot { tilt_degrees: Shot::default().tilt_degrees, turn_degrees: Shot::default().turn_degrees, ..flat } } else { flat };
+    Ok((shot, Photo { composition, preset, samples }))
 }
 
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {
     let board = outputs::board_path(engine, OP)?;
-    let file = if args.file.is_empty() { format!("3d/{}-{}.png", outputs::stem(&board), args.side.word()) } else { args.file.clone() };
+    let (shot, photo) = options(&args)?;
+    let side = args.side.unwrap_or(Side::Top).word();
+    let file = if args.file.is_empty() { format!("3d/{}-{side}.png", outputs::stem(&board)) } else { args.file.clone() };
     let root = outputs::project_dir(engine, OP)?;
     let target = outputs::target(engine, OP, &file, "png")?;
     if reach.dry {
         return Ok(json!({ "would_write": file }));
     }
-    let width = args.width.clamp(200, 4000);
-    let image = picture(engine, args.side, width, args.angled).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+    let image = super::picture3d(engine, &board, shot, Some(photo)).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
     let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
     written.write(OP, &target, &png)?;
     if args.picture {
         written.picture = Some(png);
         written.asked_to_show = true;
     }
-    Ok(json!({ "file": super::shown(&root, &target), "side": args.side.word(), "size": [image.size.0, image.size.1] }))
+    Ok(json!({ "file": super::shown(&root, &target), "side": side, "size": [image.size.0, image.size.1] }))
 }

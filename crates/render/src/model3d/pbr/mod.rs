@@ -14,7 +14,6 @@ pub use canvas::StudioCanvas;
 pub use instances::{Instances, instances, model_bounds};
 pub use renderer::{place_key, Backdrop, ModelArrays, PlaceKey, Studio, View, OUTPUT_FORMAT};
 pub use scene::StudioScene;
-pub use still::STILL_SAMPLES;
 pub use trace::{Photographer, PHOTO_SAMPLES};
 
 pub struct StudioHeadless {
@@ -28,7 +27,7 @@ pub struct StudioHeadless {
 
 impl StudioHeadless {
     pub fn new(scene: &StudioScene, models: ModelArrays, size: (u32, u32)) -> StudioHeadless {
-        let (device, queue) = crate::headless::headless_device();
+        let (device, queue) = crate::headless::studio_device();
         let started = std::time::Instant::now();
         let mut studio = Studio::new(&device, &queue);
         studio.load(&device, &queue, scene, models);

@@ -164,7 +164,11 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
         let mut photo = if bench.is_none() {
             let arrays = ModelArrays { vertices: &vertices, indices: &indices };
             match headless.photographer(&studio_scene, arrays, &placed, place_key(adapter, &studio_scene, &[]).layers) {
-                Ok(photo) => Some(photo),
+                Ok(photo) => {
+                    let traversal = if photo.ray_queries() { "ray queries" } else { "compute BVH" };
+                    lines.push(format!("Studio photo: {samples} samples, {traversal}"));
+                    Some(photo)
+                }
                 Err(reason) => return (lines, Err(reason)),
             }
         } else {

@@ -48,6 +48,7 @@ struct Frame {
 }
 
 pub struct Photographer {
+    queries: bool,
     device: wgpu::Device,
     queue: wgpu::Queue,
     size: (u32, u32),
@@ -72,7 +73,6 @@ impl StudioHeadless {
             }
             Ok(data_buffer(device, queue, name, data, Usage::STORAGE))
         };
-        let nodes = storage("Studio nodes", bytemuck::cast_slice(&tree.nodes))?;
         let triangles = storage("Studio triangles", bytemuck::cast_slice(&tree.triangles))?;
         let objects = storage("Studio instances", bytemuck::cast_slice(&tree.objects))?;
         let frame = Frame {
@@ -90,16 +90,25 @@ impl StudioHeadless {
         let buffer = |usage| device.create_buffer(&wgpu::BufferDescriptor { label: Some("Photo tile"), size: BYTES, usage, mapped_at_creation: false });
         let pixels = buffer(Usage::STORAGE | Usage::COPY_SRC);
         let read = buffer(Usage::COPY_DST | Usage::MAP_READ);
-        let module = shader(device, "Studio transport", concat!(include_str!("geometry.wgsl"), include_str!("transport.wgsl")));
+        let acceleration = tree.acceleration(device, queue);
+        let nodes;
+        let (source, traversal) = if let Some(tlas) = acceleration.as_ref() {
+            (concat!(include_str!("query.wgsl"), include_str!("geometry.wgsl"), include_str!("transport.wgsl")), tlas.as_binding())
+        } else {
+            nodes = storage("Studio nodes", bytemuck::cast_slice(&tree.nodes))?;
+            (concat!(include_str!("compute.wgsl"), include_str!("geometry.wgsl"), include_str!("transport.wgsl")), nodes.as_entire_binding())
+        };
+        let module = shader(device, "Studio transport", source);
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("Studio transport"), layout: None, module: &module, entry_point: Some("trace"), compilation_options: Default::default(), cache: None,
         });
         let (surface, slope) = self.studio.photo_maps(device, queue, scene, layers);
         let group = bind_group(device, "Studio photo", &pipeline.get_bind_group_layout(0), &[
-            uniform.as_entire_binding(), nodes.as_entire_binding(), triangles.as_entire_binding(), objects.as_entire_binding(), pixels.as_entire_binding(),
+            uniform.as_entire_binding(), traversal, triangles.as_entire_binding(), objects.as_entire_binding(), pixels.as_entire_binding(),
             wgpu::BindingResource::TextureView(surface), wgpu::BindingResource::TextureView(slope), wgpu::BindingResource::Sampler(&linear_sampler(device, 1)),
         ]);
         Ok(Photographer {
+            queries: acceleration.is_some(),
             device: device.clone(), queue: queue.clone(), size: self.size, pipeline, group, uniform, pixels, read, frame,
             bounds: [placed.bounds_min, placed.bounds_max],
         })
@@ -107,6 +116,10 @@ impl StudioHeadless {
 }
 
 impl Photographer {
+    pub fn ray_queries(&self) -> bool {
+        self.queries
+    }
+
     fn compose(&mut self, view: &View, close: bool) {
         let f = &mut self.frame;
         let camera = view.camera;
@@ -145,7 +158,13 @@ impl Photographer {
                 emission: vec4(emission, 4.0 * width * height * span * span),
             }
         };
-        f.lights = [panel(-0.64, 0.28, 0.87, 0.67, 0.46, key), panel(0.66, 0.53, 0.43, 0.58, 0.082, edge)];
+        let rise = (extent[2] / span).clamp(0.0, 0.5);
+        let aspect = (extent[0].min(extent[1]) / span).clamp(0.2, 1.0);
+        let grazing = (1.0 - f.eye[2][2].abs()).clamp(0.0, 1.0);
+        f.lights = [
+            panel(-0.73, 0.13 + 0.13 * aspect, 0.82 + rise * 0.5, 0.61, 0.46 + 0.08 * aspect, key),
+            panel(0.72, 0.52, 0.37 + 0.38 * rise + 0.12 * grazing, 0.52 + 0.09 * aspect, 0.072, edge),
+        ];
     }
 
     pub fn picture(&mut self, view: &View, close: bool, samples: u32, mut progress: impl FnMut(f32) -> bool) -> Option<Vec<u8>> {
