@@ -199,6 +199,12 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let detail = 1.0 / sqrt(1.0 + 480.0 * pixel * pixel);
     let fleck = grain(mm) * detail;
     if tri.material == 4u {
+        if f.base.w != 0.0 {
+            let meniscus = grain(mm * 0.94);
+            let tilt = vec3f(grain(mm * 3.7), grain(mm * 3.7 + 1.7), 0.0);
+            n = normalize(n + vec3f(n.xy * meniscus * 0.32, 0.0) + tilt * 0.060);
+            return Material(n, geo, vec3f(0.0), vec3f(0.69, 0.70, 0.72), 0.19 + meniscus * 0.084, vec3f(0.0));
+        }
         return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.155 + fleck * 0.025, vec3f(0.0));
     }
     if tri.material == 6u {
@@ -277,6 +283,22 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let batch = grain(obj.inv[3].xyz);
     let grit = point * vec3f(6.4, 6.4, 5.7) + 3.1 * point.yzx - 2.3 * point.zxy;
     let fine = vec3f(grain(grit), grain(grit + 0.61), grain(grit + 0.33)) * detail;
+    if obj.kind == 8u && f.base.w != 0.0 {
+        var low = obj.lo;
+        var high = obj.hi;
+        let a = bitcast<f32>(obj.bands[0]);
+        let b = bitcast<f32>(obj.bands[1]);
+        if params.y < 0.5 { low.x = a; high.x = b; }
+        else if point.x < 0.5 * (a + b) { high.x = a; }
+        else { low.x = b; }
+        let radius = min(0.034, size.y * 0.055);
+        let centre = (low + high) * 0.5;
+        let delta = point - centre;
+        let edge = sign(delta) * max(vec3f(0.0), abs(delta) - max(vec3f(0.0), (high - low) * 0.5 - radius));
+        if dot(edge, local) > 0.0 {
+            n = normalize(unrounded + normals * edge / (length(normals[0]) * radius));
+        }
+    }
     if obj.kind == 3u && local.z > 0.95 && uvw.z > 0.98 {
         let slot = abs(dot(uvw.xy - 0.5, vec2f(0.8, 0.6)));
         let shade = smoothstep(0.043, 0.060, slot);
@@ -354,9 +376,9 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             let crown = vec3f((uvw.xy - 0.5) * 0.093, 0.0);
             if local.z > 0.95 && uvw.z > 0.99 && min(size.x, size.y) > 2.0 {
                 let inset = max(vec2f(0.0), min(point.xy - obj.lo.xy, obj.hi.xy - point.xy));
-                let width = min(select(0.098, pixel * f32(f.tree.z) * 0.00145, f.base.w != 0.0), min(size.x, size.y) * 0.022);
+                let width = min(select(0.098, pixel * f32(f.tree.z) * (0.00162 + 0.00032 * uvw.x), f.base.w != 0.0), min(size.x, size.y) * 0.022);
                 let edge = sign(uvw.xy - 0.5) * (1.0 - smoothstep(vec2f(0.0), vec2f(width), inset));
-                let bevel = vec3f(select(edge * 0.67, edge * (0.90 - 0.48 * abs(edge)), f.base.w != 0.0), 0.0);
+                let bevel = vec3f(select(edge * 0.67, edge * (1.04 - 0.61 * abs(edge)), f.base.w != 0.0), 0.0);
                 rough = mix(rough, 0.18, smoothstep(0.08, 0.48, length(edge)));
                 let powder = grain(grit + batch) * detail;
                 reflectance *= 1.0 + 0.50 * powder;

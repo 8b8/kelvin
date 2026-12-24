@@ -215,6 +215,12 @@ pub(super) fn finish(scene: &StudioScene, index: usize, owner: usize, body: Boun
         obj.bands[0] = pitch.to_bits();
     } else if fp.reference().starts_with('J') || file.starts_with("Connector_") {
         obj.kind = 4;
+    } else if file.starts_with("C_0") && file.contains("Metric") && body.lo[0].is_finite() {
+        obj.kind = 8;
+        obj.bands[0] = body.lo[0].to_bits();
+        obj.bands[1] = body.hi[0].to_bits();
+        obj.lo = local.lo;
+        obj.hi = local.hi;
     } else if file.starts_with("C_Disc_") {
         obj.kind = 5;
     }
