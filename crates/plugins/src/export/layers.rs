@@ -70,7 +70,7 @@ pub(crate) fn layers(engine: &Engine, reach: &Reach, written: &mut Outputs, args
     if let Some(message) = refusal(&board.unread(), Output::Plot(&shown)) {
         return Err(refused(message, "draw these layers in KiCad 11"));
     }
-    let file = if args.file.is_empty() { format!("layers/{}-{}.png", outputs::stem(&path), args.layers.join("-").replace('.', "_")) } else { args.file.clone() };
+    let file = if args.file.is_empty() { format!("layers/{}-{}.png", outputs::stem(&path), args.layers.join("-").replace('.', "_")) } else { args.file };
     let root = outputs::project_dir(engine, OP)?;
     let target = outputs::target(engine, OP, &file, "png")?;
     if reach.dry {

@@ -62,7 +62,7 @@ pub struct SimRun {
 }
 
 fn bad(cause: String, hint: &str) -> Failure {
-    Failure::new("bad arguments", TARGET, cause, hint.to_string())
+    Failure::new("bad arguments", TARGET, cause, hint)
 }
 
 fn texts(values: &Option<Vec<String>>) -> Vec<String> {
@@ -625,7 +625,7 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
                 tuners: tuners(&args.tune)?,
                 measurements: texts(&args.measure),
                 fourier: analyses.iter().map(|asked| (fourier_vector(&asked.signal), asked.fundamental.clone())).collect(),
-                ngspice: args.ngspice.clone(),
+                ngspice: args.ngspice,
                 cancel: CancelFlag(Some(flag.clone())),
                 live: capture,
                 ..RunRequest::default()

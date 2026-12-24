@@ -22,7 +22,7 @@ fn centre_of(local: &Local) -> Option<V2f> {
 
 pub fn electrolytic_can(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()> {
     let (positive, negative) = pair(local)?;
-    let centre = centre_of(local)?;
+    let [centre_x, centre_y] = centre_of(local)?;
     let diameter = name.labelled("D").or_else(|| local.fab.map(|fab| fab.width().max(fab.height()))).unwrap_or(6.3).clamp(3.0, 40.0);
     if name.labelled("H").is_none() {
         builder.estimate();
@@ -37,7 +37,7 @@ pub fn electrolytic_can(builder: &mut Builder, local: &Local, name: &Name<'_>) -
         d => d * 1.8,
     });
     let radius = diameter / 2.0;
-    let frame = Frame::at([centre[0], centre[1], 0.0]);
+    let frame = Frame::at([centre_x, centre_y, 0.0]);
     let sleeve = if diameter >= 10.0 { palette::SLEEVE_BLACK } else { palette::SLEEVE_BLUE };
     builder.revolve(palette::RUBBER, &frame, &[[radius - 0.45, 0.02], [radius - 0.45, 0.55]], 36);
     let groove = 1.45f32.min(tall * 0.16);
@@ -57,7 +57,7 @@ pub fn electrolytic_can(builder: &mut Builder, local: &Local, name: &Name<'_>) -
     let vent = radius * 0.62;
     let thin = (radius * 0.035).max(0.04);
     for turn in [0.5f32, 2.6, 4.5] {
-        let slot = Frame::rotated([centre[0], centre[1], 0.0], turn);
+        let slot = Frame::rotated([centre_x, centre_y, 0.0], turn);
         builder.boxed(palette::PLASTIC_DARK, &slot, [0.0, -thin / 2.0, tall - 0.11], [vent, thin / 2.0, tall - 0.085]);
     }
     let toward = (negative.at[1] - positive.at[1]).atan2(negative.at[0] - positive.at[0]);
@@ -120,12 +120,12 @@ pub fn disc_capacitor(builder: &mut Builder, local: &Local, name: &Name<'_>) -> 
     }
     let diameter = name.labelled("D").or_else(|| local.fab.map(|fab| fab.width().max(fab.height()))).unwrap_or(5.0).clamp(2.0, 30.0);
     let thickness = name.labelled("W").unwrap_or(diameter * 0.45).clamp(1.0, 12.0);
-    let centre = centre_of(local)?;
+    let [centre_x, centre_y] = centre_of(local)?;
     let angle = (second.at[1] - first.at[1]).atan2(second.at[0] - first.at[0]);
     let (sine, cosine) = angle.sin_cos();
     let radius = diameter / 2.0;
     let height = radius + 1.1;
-    let frame = Frame { origin: [centre[0], centre[1], height], x: [cosine, sine, 0.0], y: [0.0, 0.0, 1.0], z: [sine, -cosine, 0.0] };
+    let frame = Frame { origin: [centre_x, centre_y, height], x: [cosine, sine, 0.0], y: [0.0, 0.0, 1.0], z: [sine, -cosine, 0.0] };
     let half = thickness / 2.0;
     let profile = [[radius * 0.7, -half], [radius * 0.9, -half * 0.82], [radius, -half * 0.3], [radius, half * 0.3], [radius * 0.9, half * 0.82], [radius * 0.7, half]];
     builder.revolve(palette::DISC_ORANGE, &frame, &profile, 36);
@@ -134,7 +134,7 @@ pub fn disc_capacitor(builder: &mut Builder, local: &Local, name: &Name<'_>) -> 
     let wire = lead_radius(first).min(0.35);
     for (pad, sign) in [(first, -1.0f32), (second, 1.0)] {
         let inner = (distance(first.at, second.at) / 2.0).min(radius * 0.55);
-        let start = [centre[0] + cosine * sign * inner, centre[1] + sine * sign * inner, height - radius * 0.7];
+        let start = [centre_x + cosine * sign * inner, centre_y + sine * sign * inner, height - radius * 0.7];
         builder.tube(palette::TIN, &[start, [pad.at[0], pad.at[1], 0.45], [pad.at[0], pad.at[1], local.legs_reach()]], wire, 10);
     }
     Some(())
@@ -160,7 +160,7 @@ pub fn box_capacitor(builder: &mut Builder, local: &Local, name: &Name<'_>) -> O
 
 pub fn through_led(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()> {
     let (cathode, anode) = pair(local)?;
-    let centre = [(cathode.at[0] + anode.at[0]) / 2.0, (cathode.at[1] + anode.at[1]) / 2.0];
+    let [centre_x, centre_y] = [(cathode.at[0] + anode.at[0]) / 2.0, (cathode.at[1] + anode.at[1]) / 2.0];
     let diameter = name.labelled("D").or_else(|| name.leading_millimetres()).unwrap_or(5.0).clamp(1.5, 20.0);
     let radius = diameter / 2.0;
     let body_height = if diameter >= 4.5 { diameter + 3.6 } else { diameter + 2.2 };
@@ -181,7 +181,7 @@ pub fn through_led(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Opt
         .into_iter()
         .map(|p| [p[0].min(flat), p[1]])
         .collect();
-    let frame = Frame::rotated([centre[0], centre[1], lift], toward);
+    let frame = Frame::rotated([centre_x, centre_y, lift], toward);
     builder.loft(lens, &frame, &[(outline.clone(), 0.05), (outline, 1.0)], true, true);
     let shoulder = tall - radius;
     let mut profile = vec![[radius, 0.98], [radius, shoulder]];
@@ -189,8 +189,8 @@ pub fn through_led(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Opt
         let a = std::f32::consts::FRAC_PI_2 * step as f32 / 9.0;
         profile.push([radius * a.cos(), shoulder + radius * a.sin()]);
     }
-    builder.revolve(lens, &Frame::at([centre[0], centre[1], lift]), &profile, 36);
-    builder.boxed(palette::STEEL, &Frame::rotated([centre[0], centre[1], lift], toward), [-0.15, -0.22, 1.2], [radius * 0.55, 0.22, shoulder * 0.62]);
+    builder.revolve(lens, &Frame::at([centre_x, centre_y, lift]), &profile, 36);
+    builder.boxed(palette::STEEL, &Frame::rotated([centre_x, centre_y, lift], toward), [-0.15, -0.22, 1.2], [radius * 0.55, 0.22, shoulder * 0.62]);
     let wire = 0.25;
     for pad in [cathode, anode] {
         leg(builder, local, [pad.at[0], pad.at[1], lift + 0.5], pad.at, wire);
@@ -227,14 +227,14 @@ pub fn chip_axis_led(builder: &mut Builder, local: &Local, name: &Name<'_>) -> O
 }
 
 pub fn drum_inductor(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()> {
-    let centre = centre_of(local)?;
+    let [centre_x, centre_y] = centre_of(local)?;
     let diameter = name.labelled("D").or_else(|| local.fab.map(|fab| fab.width().min(fab.height()))).unwrap_or(7.0).clamp(2.0, 30.0);
     let tall = name.labelled("H").unwrap_or_else(|| {
         builder.estimate();
         diameter * 1.1
     });
     let radius = diameter / 2.0;
-    let frame = Frame::at([centre[0], centre[1], 0.0]);
+    let frame = Frame::at([centre_x, centre_y, 0.0]);
     let flange = (tall * 0.18).max(0.4);
     builder.revolve(palette::FERRITE, &frame, &[[radius - 0.15, 0.1], [radius, 0.25], [radius, flange]], 36);
     builder.revolve(palette::COPPER, &frame, &[[radius * 0.82, flange], [radius * 0.9, tall * 0.35], [radius * 0.9, tall * 0.65], [radius * 0.82, tall - flange]], 36);

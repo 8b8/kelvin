@@ -184,7 +184,7 @@ fn route(options: Options) -> Outcome {
         Err(outcome) => return outcome,
     };
     job.keep_after_route(opening.elapsed() * AFTER_ROUTE_OPENS);
-    let input = match engine.autoroute_input(&Value::Object(options.args.clone())) {
+    let input = match engine.autoroute_input(&Value::Object(options.args)) {
         Ok(input) => input,
         Err(error) => return Outcome::failed(1, error),
     };

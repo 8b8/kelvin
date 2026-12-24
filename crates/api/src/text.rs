@@ -59,7 +59,7 @@ pub fn handle_get_text_as_shapes(request: &cmd::GetTextAsShapes) -> Result<cmd::
         };
         let base = deserialize(&text)?;
         if get_font(&base.font_name, base.bold, base.italic, &[]).is_outline() {
-            return Err(status(ApiStatusCode::AsUnimplemented, "Kelvin does not return the outlines of an outline font as shapes yet".to_string()));
+            return Err(status(ApiStatusCode::AsUnimplemented, "Kelvin does not return the outlines of an outline font as shapes yet"));
         }
         let shown = unescape_string(&base.text);
         let compound = effective_shown_text_shape(&base, &shown, base.angle.normalized());

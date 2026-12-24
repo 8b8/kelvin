@@ -466,9 +466,9 @@ fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, S
 }
 
 pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
-    let name = args["name"].as_str().ok_or("query: name is the name of a query")?.to_owned();
+    let name = args["name"].as_str().ok_or("query: name is the name of a query")?;
     if name == kelvin_ax::cli::bounded::NAME { return output(kelvin_ax::cli::bounded::run(session.engine.as_ref(), session.access.level(), &args)?); }
-    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() }, "write": args["write"].clone() });
+    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() }, "write": args["write"] });
     session.admit("query", &mut asked)?;
     let name = asked["name"].as_str().unwrap_or_default().to_owned();
     let args = asked["args"].take();
@@ -498,7 +498,7 @@ fn vcs_command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOut
 }
 
 pub(crate) fn agent_vcs(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
-    let name = args["name"].as_str().ok_or("vcs: name is the name of a Git command")?.to_owned();
+    let name = args["name"].as_str().ok_or("vcs: name is the name of a Git command")?;
     let def = find_vcs_command(&name).ok_or_else(|| format!("no Git command has this name: {name}"))?;
     let mut vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
     session.access.operation(def.name, &vargs).map_err(|failure| failure.to_string())?;
@@ -526,7 +526,7 @@ pub(crate) fn agent_vcs(session: &mut Session, args: Value) -> Result<ToolOutput
 }
 
 pub(crate) fn agent_project(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
-    let name = args["name"].as_str().ok_or("project: name is the name of a project operation")?.to_owned();
+    let name = args["name"].as_str().ok_or("project: name is the name of a project operation")?;
     let def = find_project_op(&name).ok_or_else(|| format!("no project operation has this name: {name}"))?;
     let vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
     let folder = session.engine.as_ref().map(|engine| engine.design().dir.clone()).unwrap_or_default();

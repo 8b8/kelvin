@@ -345,7 +345,7 @@ fn signal_values(simulation: &Simulation, sim_type: SimType, label: &str, expect
     let (name, trace_type) = vector_name_from_signal_name(label, sim_type, &simulation.command, &BTreeMap::new());
     let vector = match name.split_once('(') {
         Some((_, inner)) if trace_type & trace::POWER != 0 => format!("{}:power", inner.trim_end_matches(')')),
-        _ => name.clone(),
+        _ => name,
     };
     let values = simulation.results.get_complex_vector(&vector, None);
     if values.len() != expected {

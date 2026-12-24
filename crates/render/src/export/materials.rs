@@ -45,7 +45,7 @@ pub struct Materials {
 
 impl Materials {
     pub fn add(&mut self, material: Material) -> usize {
-        let same = |existing: &Material| Material { name: String::new(), ..existing.clone() } == Material { name: String::new(), ..material.clone() };
+        let same = |existing: &Material| Material { name: String::new(), ..existing.clone() } == Material { name: String::new(), ..material };
         if let Some(index) = self.list.iter().position(same) {
             return index;
         }

@@ -34,7 +34,7 @@ pub fn run_place(args: &[String]) -> Outcome {
                 None => return Outcome::failed(1, PLACE_USAGE),
             },
             "-o" | "--output" => match rest.next() {
-                Some(file) => output = Some(file.clone()),
+                Some(file) => output = Some(file),
                 None => return Outcome::failed(1, PLACE_USAGE),
             },
             "--negate-bottom-x" => negate_bottom_x = true,

@@ -197,7 +197,7 @@ pub(crate) fn unreadable(target: &str, signature: Option<String>, error: &serde_
                 problem = Some(Problem::new(field.trim_matches('`'), ProblemKind::UnknownKey, "the command has no argument of this name"));
                 format!("{field} is not an argument of {target}")
             }
-            None => said.to_string(),
+            None => said,
         },
     };
     let hint = match signature {
@@ -230,7 +230,7 @@ pub(crate) fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Re
                     && detail.problems.is_empty()
                 {
                     detail.total = Some(1);
-                    detail.problems.push(Problem::new(name, ProblemKind::InvalidValue, failure.cause.clone()));
+                    detail.problems.push(Problem::new(name, ProblemKind::InvalidValue, &failure.cause));
                 }
             }
         }
@@ -387,7 +387,7 @@ fn unknown(name: &str, kind: &str) -> Failure {
     }
     let redirect = kelvin_engine::core::instead_of(name);
     if !redirect.is_empty() {
-        return Failure::new(&format!("unknown {kind}"), name, format!("no {kind} has this name"), redirect.trim().to_owned());
+        return Failure::new(&format!("unknown {kind}"), name, format!("no {kind} has this name"), redirect.trim());
     }
     if command.is_some() && let Some(doc) = reference::sdk(name.strip_suffix("()").unwrap_or(name))
         && doc.name.starts_with("kelvin.")
@@ -513,7 +513,7 @@ impl Host<'_> {
             "review" => facade::review(self.engine, parse(op, facade::lengths("kelvin.review", args)?)?),
             "stitch_plan" => stitch::stitch_plan(self.engine, parse(op, args)?),
             "pours" => {
-                let net = args["net"].as_str().unwrap_or_default().to_string();
+                let net = args["net"].as_str().unwrap_or_default();
                 stitch::pours(self.engine, &net)
             }
             "export_fab" => export::fab(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
@@ -678,7 +678,7 @@ impl Host<'_> {
 
     fn extend(&mut self, given: &[Call], calls: &[Call], preview: bool) -> Result<Applied, Failure> {
         let mark = self.state.draft.mark();
-        let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
+        let (clock, interrupt) = (&self.state.clock, &self.state.interrupt);
         let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
         let draft = &mut self.state.draft;
         self.engine.run_job().set_previewing(preview);

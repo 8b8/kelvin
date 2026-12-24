@@ -64,7 +64,7 @@ pub(crate) fn expand_routes(calls: &mut Vec<Call>, asked: &mut Vec<Option<String
             return Err(Failure::new("bad arguments", target, "waypoints is not a list of [x, y] points", "pass waypoints: [[x, y], ...] in nanometres, or leave it out"));
         };
         let args = call.args.as_object_mut().expect("a route call has object arguments");
-        let refused = |cause: String| Failure::new("bad arguments", target.clone(), cause, "a waypoint route takes from, to, waypoints, layer, width and net; the router and its mode are not used");
+        let refused = |cause: String| Failure::new("bad arguments", target, cause, "a waypoint route takes from, to, waypoints, layer, width and net; the router and its mode are not used");
         let extra: Vec<&str> = args.keys().map(String::as_str).filter(|name| !["from", "to", "waypoints", "layer", "width", "net"].contains(name)).collect();
         if let Some(extra) = extra.first() {
             return Err(refused(format!("a waypoint route takes from, to, waypoints, layer, width and net; {extra} is not one of them")));

@@ -40,7 +40,7 @@ pub(crate) fn detail_of(error: &AxError, operation: &str) -> Detail {
         return Detail::clone(detail);
     }
     let reason = Reason::from(error.error);
-    let problem = error.target.as_deref().filter(|_| reason == Reason::BadArgument).map(|name| Problem::new(name, ProblemKind::InvalidValue, error.cause.clone()));
+    let problem = error.target.as_deref().filter(|_| reason == Reason::BadArgument).map(|name| Problem::new(name, ProblemKind::InvalidValue, &error.cause));
     Detail::new(reason, operation, Effects::UNTOUCHED).problems(problem.into_iter().collect()).candidates(error.choices.clone())
 }
 

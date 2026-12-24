@@ -305,7 +305,7 @@ impl BoardScene {
         let owners = Arc::make_mut(&mut self.owners);
         for &h in handles {
             self.scene.remove(h);
-            owners[h.0 as usize] = Owner::NONE;
+            owners[h.index()] = Owner::NONE;
         }
     }
 
@@ -336,7 +336,7 @@ impl BoardScene {
         }
         if entry.handles.iter().any(|&h| self.item_of(h) != Some(item)) {
             let owners = Arc::make_mut(&mut self.owners);
-            entry.handles.iter().for_each(|h| owners[h.0 as usize] = Owner::of(item));
+            entry.handles.iter().for_each(|h| owners[h.index()] = Owner::of(item));
         }
         let (_, deps, bounds) = painted.items[0];
         let (layers, anys) = (painted.reads[0], painted.anys[0]);

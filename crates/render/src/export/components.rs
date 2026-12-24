@@ -108,7 +108,6 @@ fn instances(
             unresolved.push(model.filename.clone());
             continue;
         };
-        let loaded = loaded.clone();
         let key = Key { source: Source::File(path), opacity: model.opacity.to_bits(), baked_scale: baked_scale(model) };
         if let Some(mesh) = library.mesh(document, key, stem(&model.filename), &loaded, model.opacity) {
             out.push(placed(mesh, stem(&model.filename), model));
@@ -157,7 +156,7 @@ pub fn add(adapter: &BoardAdapter, shape: &BoardShape, cache: &mut ModelCache, o
             "" => format!("footprint {}", index + 1),
             reference => reference.to_string(),
         };
-        let mut node = Node::named(name.clone());
+        let mut node = Node::named(&name);
         node.extras.insert("reference".into(), json!(footprint.reference()));
         node.extras.insert("value".into(), json!(footprint.value()));
         node.extras.insert("footprint".into(), json!(footprint.fpid.item));

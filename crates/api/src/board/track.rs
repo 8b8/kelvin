@@ -354,7 +354,7 @@ pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut
     padstack.mode = padstack_mode_from_proto(proto.r#type());
     padstack.layer_set = unpack_layer_set(&proto.layers);
     padstack.orientation = unpack_angle(proto.angle.as_ref());
-    unpack_drill(&mut padstack.drill, &proto.drill.clone().unwrap_or_default())?;
+    unpack_drill(&mut padstack.drill, &proto.drill.unwrap_or_default())?;
     if let Some(front) = &proto.front_post_machining {
         unpack_post_machining(&mut padstack.front_post_machining, front);
     }
@@ -392,8 +392,8 @@ pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut
         }
     }
     padstack.unconnected_layer_mode = unconnected_layer_mode_from_proto(proto.unconnected_layer_removal());
-    let front = proto.front_outer_layers.clone().unwrap_or_default();
-    let back = proto.back_outer_layers.clone().unwrap_or_default();
+    let front = proto.front_outer_layers.unwrap_or_default();
+    let back = proto.back_outer_layers.unwrap_or_default();
     padstack.front_mask = unpack_optional(front.solder_mask_mode, MASKED);
     padstack.back_mask = unpack_optional(back.solder_mask_mode, MASKED);
     padstack.front_covering = unpack_optional(front.covering_mode, COVERED);

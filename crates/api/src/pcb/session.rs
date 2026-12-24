@@ -232,10 +232,10 @@ impl PcbHandler {
     ) -> Result<bc::BoardEnabledLayersResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         if request.copper_layer_count % 2 != 0 {
-            return Err(bad_request("copper_layer_count must be an even number".to_string()));
+            return Err(bad_request("copper_layer_count must be an even number"));
         }
         if request.copper_layer_count > 32 {
-            return Err(bad_request("copper_layer_count must be below %d".to_string()));
+            return Err(bad_request("copper_layer_count must be below %d"));
         }
         let visible = self.visible_layers(engine)?;
         let previous = board(engine)?.1.enabled_layers;
@@ -295,7 +295,7 @@ impl PcbHandler {
     }
 
     pub(super) fn handle_set_appearance(&mut self, request: &bc::SetBoardEditorAppearanceSettings) {
-        let settings = request.settings.clone().unwrap_or_default();
+        let settings = request.settings.unwrap_or_default();
         self.session.appearance = Some(Appearance {
             contrast: match settings.inactive_layer_display() {
                 bc::InactiveLayerDisplayMode::IldmDimmed => 1,

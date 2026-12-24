@@ -88,13 +88,13 @@ fn replace_attribute(tag: &str, name: &str, value: &str) -> String {
     format!("{}{value}{}", &tag[..start], &tag[end..])
 }
 
-fn framed(svg: &str, top_left: [f64; 2], size: [f64; 2]) -> Option<String> {
+fn framed(svg: &str, [top_left_x, top_left_y]: [f64; 2], [width, height]: [f64; 2]) -> Option<String> {
     let start = svg.find("<svg")?;
     let end = start + svg[start..].find('>')?;
     let mut tag = svg[start..end].to_string();
-    tag = replace_attribute(&tag, "width", &format!("{:.6}mm", size[0]));
-    tag = replace_attribute(&tag, "height", &format!("{:.6}mm", size[1]));
-    tag = replace_attribute(&tag, "viewBox", &format!("{:.6} {:.6} {:.6} {:.6}", top_left[0], top_left[1], size[0], size[1]));
+    tag = replace_attribute(&tag, "width", &format!("{:.6}mm", width));
+    tag = replace_attribute(&tag, "height", &format!("{:.6}mm", height));
+    tag = replace_attribute(&tag, "viewBox", &format!("{:.6} {:.6} {:.6} {:.6}", top_left_x, top_left_y, width, height));
     Some(format!("{}{tag}{}", &svg[..start], &svg[end..]))
 }
 
@@ -252,7 +252,7 @@ fn marked_boards(board: &Board) -> Vec<(String, String)> {
         } else if let Some(name) = content.strip_prefix("PCB3D_BR_") {
             corners.entry(sanitized(name)).or_default()[1].get_or_insert(at);
         } else if let Some(stack) = content.strip_prefix("PCB3D_STACK_") {
-            stacks.push((stack.to_string(), at));
+            stacks.push((stack, at));
         }
     }
     let boards: BTreeMap<String, ([f64; 2], [f64; 2])> = corners

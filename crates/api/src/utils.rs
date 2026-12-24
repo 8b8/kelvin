@@ -316,7 +316,7 @@ pub fn unpack_shape(shape: &mut EdaShape, input: &ct::GraphicShape) -> Result<()
     shape.bezier_c1 = V2::default();
     shape.bezier_c2 = V2::default();
     shape.proxy_item = false;
-    let attributes = input.attributes.clone().unwrap_or_default();
+    let attributes = &input.attributes.unwrap_or_default();
     let filled = attributes.fill.as_ref().is_some_and(|fill| fill.fill_type() == ct::GraphicFillType::GftFilled);
     shape.fill = if filled { FillType::FilledShape } else { FillType::NoFill };
     unpack_stroke(&mut shape.stroke, &attributes.stroke.unwrap_or_default())?;

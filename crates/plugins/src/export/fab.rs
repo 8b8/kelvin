@@ -204,7 +204,7 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     let mut input = DrcInput::new(engine).map_err(|error| error.to_string())?;
     let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(0)));
     if refill {
-        let report = input.refill_zones_reporting(&reporter).ok_or_else(|| "zone refill was cancelled".to_string())?;
+        let report = input.refill_zones_reporting(&reporter).ok_or_else(|| "zone refill was cancelled")?;
         if let Some(error) = &report.rules_error {
             return Err(format!("zone refill refused, the custom rules do not compile: {error}"));
         }
@@ -274,7 +274,7 @@ fn erc_row(engine: &Engine) -> Value {
         Ok(report) => {
             let errors = report["errors"].as_u64().unwrap_or(0);
             let warnings = report["warnings"].as_u64().unwrap_or(0);
-            let first = report["violations"].as_array().and_then(|list| list.first()).and_then(|one| one["text"].as_str()).unwrap_or_default().to_string();
+            let first = report["violations"].as_array().and_then(|list| list.first()).and_then(|one| one["text"].as_str()).unwrap_or_default();
             if errors > 0 {
                 let detail = if first.is_empty() { format!("{errors} errors") } else { format!("{errors} errors (first: {first})") };
                 row("erc", "FAIL", detail)
@@ -369,7 +369,7 @@ fn shrink(reply: &mut Value) {
         if longest <= 40 {
             break;
         }
-        let detail = rows[at]["detail"].as_str().unwrap_or_default().to_string();
+        let detail = rows[at]["detail"].as_str().unwrap_or_default();
         let cut: String = detail.chars().take(longest / 2).collect();
         rows[at]["detail"] = json!(cut);
     }

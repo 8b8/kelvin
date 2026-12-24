@@ -127,8 +127,8 @@ impl TriangleDisplayList {
         let contour_normals: Vec<Sfvec2f> = contour_points
             .windows(2)
             .map(|pair| {
-                let n = normalize2([pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]]);
-                if invert_face_direction { [n[1], -n[0]] } else { [-n[1], n[0]] }
+                let [nx, ny] = normalize2([pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]]);
+                if invert_face_direction { [ny, -nx] } else { [-ny, nx] }
             })
             .collect();
         if invert_face_direction {

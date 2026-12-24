@@ -326,7 +326,7 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
     let definition_attributes = definition.attributes.clone().unwrap_or_default();
     footprint.lib_description = definition_attributes.description;
     footprint.keywords = definition_attributes.keywords;
-    let overrides = msg.overrides.clone().unwrap_or_default();
+    let overrides = msg.overrides.unwrap_or_default();
     footprint.clearance = overrides.copper_clearance.as_ref().map(|c| unpack_distance(Some(c), "copper_clearance")).transpose()?;
     footprint.solder_mask_margin = overrides.solder_mask.and_then(|mask| mask.solder_mask_margin).map(|m| unpack_distance(Some(&m), "solder_mask_margin")).transpose()?;
     if let Some(paste) = &overrides.solder_paste {
@@ -358,7 +358,7 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
         if item.type_url == FOOTPRINT_3D_MODEL_URL {
             if let Some(model) = unpack_any::<bt::Footprint3DModel>(item) {
                 footprint.models.push(Model3d {
-                    filename: model.filename.clone(),
+                    filename: model.filename,
                     show: model.visible,
                     opacity: model.opacity,
                     scale: unpack_vector3(model.scale.as_ref()),

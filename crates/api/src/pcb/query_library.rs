@@ -164,7 +164,7 @@ fn format(board: &Board, board_uuid: Kiid, arguments: &Arguments) -> Result<Valu
 }
 
 fn nicknames(engine: &Engine) -> Value {
-    json!({ "names": engine.libraries().rows(LibraryKind::Footprint).iter().filter(|row| !row.disabled).map(|row| row.nickname.clone()).collect::<Vec<_>>() })
+    json!({ "names": engine.libraries().rows(LibraryKind::Footprint).iter().filter(|row| !row.disabled).map(|row| &row.nickname).collect::<Vec<_>>() })
 }
 
 fn nickname_footprints(engine: &Engine, arguments: &Arguments) -> Value {

@@ -57,7 +57,7 @@ fn read_list(file: &Path) -> (Vec<Trusted>, Option<Vec<u8>>, bool) {
 
 fn unreadable_name(file: &Path, number: usize) -> PathBuf {
     let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    let date = kelvin_engine::vcs::format_iso_combined(seconds)[..10].to_owned();
+    let date = &kelvin_engine::vcs::format_iso_combined(seconds)[..10];
     let mut name = file.as_os_str().to_os_string();
     name.push(if number == 0 { format!(".unreadable-{date}") } else { format!(".unreadable-{date}-{number}") });
     PathBuf::from(name)
@@ -387,7 +387,7 @@ fn verified(file: &Path, plugin: &Plugin) -> Result<Option<Content>, Failure> {
     };
     Err(Failure::new(
         "plugin not trusted",
-        plugin.manifest.id.clone(),
+        &plugin.manifest.id,
         cause,
         format!("read the files in {dir} (it starts at {}), then run `kelvin plugin trust {dir}`", plugin.manifest.entry, dir = plugin.dir.display()),
     ))

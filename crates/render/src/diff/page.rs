@@ -90,8 +90,8 @@ pub(super) struct Page {
 }
 
 impl Page {
-    pub fn new(width: u32, height: u32, ground: Rgb) -> Page {
-        let pixel = [byte(ground[0]), byte(ground[1]), byte(ground[2]), 255];
+    pub fn new(width: u32, height: u32, [ground_x, ground_y, ground_z]: Rgb) -> Page {
+        let pixel = [byte(ground_x), byte(ground_y), byte(ground_z), 255];
         Page { width, height, rgba: pixel.iter().copied().cycle().take((width * height * 4) as usize).collect() }
     }
 
@@ -181,12 +181,12 @@ impl Page {
                 }
                 crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let mut winding = 0;
-                for pair in crossings.windows(2) {
-                    winding += pair[0].1;
+                for &[a, b] in crossings.array_windows() {
+                    winding += a.1;
                     if winding == 0 {
                         continue;
                     }
-                    let (from, to) = (pair[0].0 - left as f32, pair[1].0 - left as f32);
+                    let (from, to) = (a.0 - left as f32, b.0 - left as f32);
                     for cell in from.floor().max(0.0) as usize..(to.ceil() as usize).min(width) {
                         coverage[cell] += (to.min(cell as f32 + 1.0) - from.max(cell as f32)).max(0.0) / ROWS as f32;
                     }

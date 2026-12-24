@@ -380,7 +380,7 @@ impl Painter<'_> {
             gal.is_stroke = true;
             gal.is_fill = false;
             gal.line_width = self.line_width(pen, state, shadows);
-            gal.stroke_color = color.clone();
+            gal.stroke_color = color;
             let tri = |gal: &mut Gal, a: V2D, b: V2D, c: V2D| {
                 gal.draw_line(a, b);
                 gal.draw_line(b, c);

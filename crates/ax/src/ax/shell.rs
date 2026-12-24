@@ -325,7 +325,7 @@ pub(super) fn parse_flags(command: Option<&Command>, words: &[String]) -> Result
             Some((flag, value)) => (flag, Some(value.to_owned())),
             None => (flag, None),
         };
-        let mut value = |name: &str| inline.clone().or_else(|| words.next().cloned()).ok_or_else(|| format!("--{name} needs a value"));
+        let mut value = |name: &str| inline.or_else(|| words.next().cloned()).ok_or_else(|| format!("--{name} needs a value"));
         match flag {
             "project" => parsed.project = Some(value("project")?),
             "json" => parsed.json = true,

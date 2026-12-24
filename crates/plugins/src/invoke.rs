@@ -45,7 +45,7 @@ fn known(engine: &Engine, param: &Param, name: &str) -> Result<(), Failure> {
     if near.is_empty() {
         near = names.iter().map(String::as_str).take(8).collect();
     }
-    Err(Failure::new("bad parameter", param.name.clone(), format!("the board has no {what} {name:?}"), format!("such as {}", near.join(", "))))
+    Err(Failure::new("bad parameter", &param.name, format!("the board has no {what} {name:?}"), format!("such as {}", near.join(", "))))
 }
 
 fn references(engine: &Engine, param: &Param, value: &Value, selection: &[String]) -> Result<Value, Failure> {
@@ -58,7 +58,7 @@ fn references(engine: &Engine, param: &Param, value: &Value, selection: &[String
             true => ("no part is selected".to_string(), format!("select parts, or set {} to references such as R1,C*", param.name)),
             false => (format!("{value} names no part"), "references such as R1, a list R1,C3, or globs R*".to_string()),
         };
-        return Err(Failure::new("bad parameter", param.name.clone(), cause, hint));
+        return Err(Failure::new("bad parameter", &param.name, cause, hint));
     }
     Ok(Value::Array(found.iter().map(|part| part["reference"].clone()).collect()))
 }
@@ -75,7 +75,7 @@ fn chosen_file(engine: &Engine, param: &Param, value: &Value) -> Result<Value, F
         false => project,
     };
     if !found.is_file() {
-        return Err(Failure::new("bad parameter", param.name.clone(), format!("there is no file at {}", found.display()), "give the path of a file that exists"));
+        return Err(Failure::new("bad parameter", &param.name, format!("there is no file at {}", found.display()), "give the path of a file that exists"));
     }
     Ok(Value::String(found.display().to_string()))
 }
@@ -94,7 +94,7 @@ pub fn files_of_project(plugin: &Plugin, given: &Map<String, Value>, project: &P
         let Some(path) = std::path::absolute(&path).ok().filter(|_| inside) else {
             return Err(Failure::new(
                 "not allowed for an attached agent",
-                param.name.clone(),
+                &param.name,
                 format!("{typed} is not a file inside the project folder"),
                 "copy the file into the project folder and name it there, or ask the user to run the plugin from its panel",
             ));
@@ -111,7 +111,7 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
             true => "the plugin takes no parameters".to_string(),
             false => format!("its parameters are {}", known.join(", ")),
         };
-        return Err(Failure::new("unknown parameter", unknown.clone(), format!("{} has no parameter of this name", manifest.id), hint));
+        return Err(Failure::new("unknown parameter", unknown, format!("{} has no parameter of this name", manifest.id), hint));
     }
     let mut out = Map::new();
     for param in &manifest.params {
@@ -130,8 +130,8 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
                 ParamKind::File => "\"file.txt\"".to_string(),
             };
             return Err(match param.choices.is_empty() {
-                true => Failure::example("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), format!("{{{}: {filled}}}", param.name)),
-                false => Failure::choices("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), &param.choices),
+                true => Failure::example("missing parameter", &param.name, format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), format!("{{{}: {filled}}}", param.name)),
+                false => Failure::choices("missing parameter", &param.name, format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), &param.choices),
             });
         };
         let mut value = param.coerce(value)?;

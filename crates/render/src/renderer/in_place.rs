@@ -83,8 +83,8 @@ impl Renderer {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn keep_overview(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, camera: &Camera, size: (u32, u32), extent: Extent, rest: Vec<u8>) {
         let Some(board) = self.board.as_ref().filter(|b| b.fresh && b.camera == *camera && b.used == size) else { return };
-        let half = [f64::from(size.0) / 2.0 / camera.pixels_per_nm, f64::from(size.1) / 2.0 / camera.pixels_per_nm];
-        let window = Extent { lo: [camera.center[0] - half[0], camera.center[1] - half[1]], hi: [camera.center[0] + half[0], camera.center[1] + half[1]] };
+        let [half_x, half_y] = [f64::from(size.0) / 2.0 / camera.pixels_per_nm, f64::from(size.1) / 2.0 / camera.pixels_per_nm];
+        let window = Extent { lo: [camera.center[0] - half_x, camera.center[1] - half_y], hi: [camera.center[0] + half_x, camera.center[1] + half_y] };
         let inside = extent.area() > 0.0 && (0..2).all(|k| extent.lo[k] >= window.lo[k] && extent.hi[k] <= window.hi[k]);
         let wider = self.overview.as_ref().is_none_or(|o| camera.pixels_per_nm <= o.camera.pixels_per_nm);
         if inside || wider {
@@ -154,7 +154,7 @@ pub(super) fn lane_masks(lanes: impl Iterator<Item = u32>) -> Vec<u32> {
     masks
 }
 
-pub(super) fn damage_regions(damage: &[(u32, (V2, V2))], view: &View, size: (u32, u32), visible: &[(usize, bool)], changed: &mut [bool]) -> Vec<[u32; 4]> {
+pub(super) fn damage_regions(damage: &[(LayerId, (V2, V2))], view: &View, size: (u32, u32), visible: &[(usize, bool)], changed: &mut [bool]) -> Vec<[u32; 4]> {
     let mut drawn = vec![false; changed.len()];
     for &(i, _) in visible {
         drawn[i] = true;
@@ -165,38 +165,33 @@ pub(super) fn damage_regions(damage: &[(u32, (V2, V2))], view: &View, size: (u32
     let px = |v: i32, k: usize| (f64::from(v) - f64::from(view.center[k])) * scale + f64::from(view.anchor[k]);
     let mut rects: Vec<[u32; 4]> = Vec::new();
     for &(layer, (lo, hi)) in damage {
-        let layer = layer as usize;
+        let layer = layer.index();
         if !drawn.get(layer).copied().unwrap_or(false) {
             continue;
         }
         changed[layer] = true;
         let clamp = |v: f64, n: u32| v.clamp(0.0, f64::from(n)) as u32;
-        let r = [
-            clamp((px(lo.x, 0) - margin).floor(), size.0),
-            clamp((px(lo.y, 1) - margin).floor(), size.1),
-            clamp((px(hi.x, 0) + margin).ceil(), size.0),
-            clamp((px(hi.y, 1) + margin).ceil(), size.1),
-        ];
-        if r[2] > r[0] && r[3] > r[1] {
-            rects.push(r);
+        let (x0, y0) = (clamp((px(lo.x, 0) - margin).floor(), size.0), clamp((px(lo.y, 1) - margin).floor(), size.1));
+        let (x1, y1) = (clamp((px(hi.x, 0) + margin).ceil(), size.0), clamp((px(hi.y, 1) + margin).ceil(), size.1));
+        if x1 > x0 && y1 > y0 {
+            rects.push([x0, y0, x1, y1]);
         }
     }
     merge_regions(rects)
 }
 
 pub(super) fn merge_regions(mut rects: Vec<[u32; 4]>) -> Vec<[u32; 4]> {
-    let join = |a: [u32; 4], b: [u32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
-    let area = |r: [u32; 4]| u64::from(r[2] - r[0]) * u64::from(r[3] - r[1]);
-    let meet = |a: [u32; 4], b: [u32; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+    let area = |[x0, y0, x1, y1]: [u32; 4]| u64::from(x1 - x0) * u64::from(y1 - y0);
+    let meet = |[ax0, ay0, ax1, ay1]: [u32; 4], [bx0, by0, bx1, by1]: [u32; 4]| ax0 <= bx1 && bx0 <= ax1 && ay0 <= by1 && by0 <= ay1;
     if rects.len() > 64 {
-        return rects.into_iter().reduce(join).into_iter().collect();
+        return rects.into_iter().reduce(chunks::union).into_iter().collect();
     }
     loop {
         let mut best: Option<(u64, usize, usize, bool)> = None;
         for a in 0..rects.len() {
             for b in a + 1..rects.len() {
                 let touching = meet(rects[a], rects[b]);
-                let cost = area(join(rects[a], rects[b])).saturating_sub(area(rects[a]) + area(rects[b]));
+                let cost = area(chunks::union(rects[a], rects[b])).saturating_sub(area(rects[a]) + area(rects[b]));
                 if best.is_none_or(|(c, _, _, t)| (touching && !t) || (touching == t && cost < c)) {
                     best = Some((cost, a, b, touching));
                 }
@@ -204,7 +199,7 @@ pub(super) fn merge_regions(mut rects: Vec<[u32; 4]>) -> Vec<[u32; 4]> {
         }
         match best {
             Some((_, a, b, touching)) if touching || rects.len() > MAX_REGIONS => {
-                let merged = join(rects[a], rects[b]);
+                let merged = chunks::union(rects[a], rects[b]);
                 rects.swap_remove(b);
                 rects[a] = merged;
             }

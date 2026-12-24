@@ -149,7 +149,7 @@ fn place(output: &Value) -> Option<Value> {
     }
     let mut out = json!({
         "ref": output["placed"].as_str()?,
-        "at": at.clone(),
+        "at": at,
         "side": output["side"].as_str()?,
     });
     if left_of(output).is_some() {

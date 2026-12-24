@@ -223,7 +223,6 @@ impl ApiServer {
         let Some((_, type_name)) = message.type_url.rsplit_once('/') else {
             return Err(bad_request("could not parse inner message type"));
         };
-        let type_name = type_name.to_string();
         let mut result = self.common.handle(&type_name, request, &mut self.engine);
         if is_unhandled(&result)
             && let Some(pcb) = &mut self.pcb

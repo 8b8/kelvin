@@ -476,8 +476,8 @@ impl Painter<'_> {
                     match glyph {
                         Glyph::Stroke(g) => {
                             for stroke in &g.strokes {
-                                for w in stroke.windows(2) {
-                                    let (a, b) = (super::gal::v(w[0].x, w[0].y), super::gal::v(w[1].x, w[1].y));
+                                for &[from, to] in stroke.array_windows() {
+                                    let (a, b) = (super::gal::v(from.x, from.y), super::gal::v(to.x, to.y));
                                     transform_oval_to_polygon(&mut shape, a, b, pen, self.max_error, ErrorLoc::Inside, 0);
                                 }
                             }

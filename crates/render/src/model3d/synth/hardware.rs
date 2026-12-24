@@ -75,9 +75,9 @@ pub fn can_crystal(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Opt
     }
     let tall = name.labelled("H").unwrap_or(if name.has("4h") || name.has("-s") { 4.1 } else { 13.4 });
     let centre = body.center();
-    let size = body.size();
+    let [width, height] = body.size();
     let stadium = |inset: f32| {
-        let (w, h) = (size[0] - 2.0 * inset, size[1] - 2.0 * inset);
+        let (w, h) = (width - 2.0 * inset, height - 2.0 * inset);
         shift(&rounded_rect(w, h, w.min(h) / 2.0, 12), centre)
     };
     builder.loft(palette::STEEL, &Frame::IDENTITY, &[(stadium(0.0), 0.35), (stadium(0.0), 0.85)], true, true);
@@ -109,14 +109,14 @@ pub fn tact_switch(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Opt
 pub fn usb_receptacle(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()> {
     let body = local.body()?;
     let pads = local.pad_bounds()?;
-    let toward = [body.center()[0] - pads.center()[0], body.center()[1] - pads.center()[1]];
-    let horizontal = toward[0].abs() > toward[1].abs();
-    let direction: V2f = if horizontal { [toward[0].signum(), 0.0] } else { [0.0, if toward[1] > 0.0 { 1.0 } else { -1.0 }] };
+    let [toward_x, toward_y] = [body.center()[0] - pads.center()[0], body.center()[1] - pads.center()[1]];
+    let horizontal = toward_x.abs() > toward_y.abs();
+    let direction: V2f = if horizontal { [toward_x.signum(), 0.0] } else { [0.0, if toward_y > 0.0 { 1.0 } else { -1.0 }] };
     let (depth, across) = if horizontal { (body.width(), body.height()) } else { (body.height(), body.width()) };
     let type_c = name.has("type-c") || name.has("usb-c") || name.has("usb_c") || name.has("typec");
     let tall = or_estimate(builder, name.labelled("H"), if type_c { 3.3 } else if name.has("micro") { 2.9 } else { (across * 0.55).clamp(3.0, 8.0) });
-    let centre = body.center();
-    let frame = Frame::side([centre[0], centre[1], 0.0], direction);
+    let [centre_x, centre_y] = body.center();
+    let frame = Frame::side([centre_x, centre_y, 0.0], direction);
     let outline = |w: f32, h: f32, z: f32, r: f32| shift(&rounded_rect(h, w, r, 8), [z, 0.0]);
     let radius = if type_c { tall * 0.46 } else { 0.35 };
     let shell = outline(across, tall, tall / 2.0 + 0.05, radius);
@@ -159,9 +159,9 @@ pub fn connector(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Optio
         }
         let contacts: Vec<&LocalPad> = local.electrical().collect();
         for pad in &contacts {
-            let at = inner.nearest_inside(pad.at, 0.15);
+            let [at_x, at_y] = inner.nearest_inside(pad.at, 0.15);
             let thin = (pad.size()[0].min(pad.size()[1]) * 0.35).clamp(0.08, 0.5);
-            builder.boxed(palette::GOLD, &Frame::IDENTITY, [at[0] - thin / 2.0, at[1] - thin / 2.0, tall * 0.4], [at[0] + thin / 2.0, at[1] + thin / 2.0, tall * 0.82]);
+            builder.boxed(palette::GOLD, &Frame::IDENTITY, [at_x - thin / 2.0, at_y - thin / 2.0, tall * 0.4], [at_x + thin / 2.0, at_y + thin / 2.0, tall * 0.82]);
         }
     } else {
         builder.body(finish, &Frame::IDENTITY, body.center(), body.size(), [tall * 0.4, tall], 0.2, 0.12);
@@ -180,12 +180,12 @@ pub fn spacer(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<(
     let ring = local.pads.iter().map(|pad| pad.size()[0].min(pad.size()[1])).fold(0.0f32, f32::max);
     let outer = (if ring > drill + 0.5 { ring * 0.88 } else { drill + 2.0 }) / 2.0;
     let inner = (drill / 2.0).min(outer - 0.3);
-    let centre = local.pads.first().map_or([0.0, 0.0], |pad| pad.at);
-    let frame = Frame::at([centre[0], centre[1], 0.0]);
+    let [centre_x, centre_y] = local.pads.first().map_or([0.0, 0.0], |pad| pad.at);
+    let frame = Frame::at([centre_x, centre_y, 0.0]);
     let profile = [[inner, 0.0], [outer - 0.15, 0.0], [outer, 0.15], [outer, tall - 0.15], [outer - 0.15, tall], [inner, tall], [inner, 0.0]];
-    for pair in profile.windows(2) {
+    for &[a, b] in profile.array_windows() {
         let ring_of = |p: V2f| (circle(p[0], 36), p[1]);
-        builder.loft(palette::BRASS, &frame, &[ring_of(pair[0]), ring_of(pair[1])], false, false);
+        builder.loft(palette::BRASS, &frame, &[ring_of(a), ring_of(b)], false, false);
     }
     Some(())
 }
@@ -334,8 +334,8 @@ pub fn buzzer(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<(
     let diameter = name.disc().map(|(diameter, _)| diameter).or_else(|| name.labelled("D")).unwrap_or_else(|| body.width().min(body.height()));
     let tall = or_estimate(builder, name.labelled("H").or_else(|| name.disc().map(|(_, height)| height)), 10.0);
     let radius = diameter.clamp(2.0, 50.0) / 2.0;
-    let centre = body.center();
-    let frame = Frame::at([centre[0], centre[1], 0.0]);
+    let [centre_x, centre_y] = body.center();
+    let frame = Frame::at([centre_x, centre_y, 0.0]);
     builder.revolve(palette::PLASTIC_BLACK, &frame, &[[radius - 0.2, 0.05], [radius, 0.25], [radius, tall - 0.3], [radius - 0.3, tall]], 40);
     builder.flat(palette::CAVITY, &frame, &triangulate(&circle(radius * 0.16, 20)), tall + 0.008);
     for pad in local.electrical().filter(|pad| pad.through_hole) {

@@ -244,7 +244,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         return Err(Failure::new("bad arguments", OP, "compact: true and all_files: true ask for opposite replies", "pass only one of them; all_files lists every file with bounds and counts, compact lists only flagged files"));
     }
     let brief = !args.all_files && args.compact != Some(false);
-    let folder_arg = if args.folder.is_empty() { "fab".to_string() } else { args.folder.clone() };
+    let folder_arg = if args.folder.is_empty() { "fab".to_string() } else { args.folder };
     let refuse = |cause: String| Failure::new("the fab package cannot be read", OP, cause, "pass a folder inside the project, such as \"fab\"");
     let (folder_arg, folder) = super::delivery::resolve_package(engine, OP, folder_arg)?;
     let Some((board_path, shared)) = engine.design().board.as_ref() else {
@@ -524,7 +524,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
                     }
                 }
                 _ => {
-                    problems.push(problem("zip_unchecked", "Expected one ZIP matching the export report".into(), fix_fab.clone()));
+                    problems.push(problem("zip_unchecked", "Expected one ZIP matching the export report".into(), fix_fab));
                     flag(&mut flags, "zip_unchecked", archives.iter().map(String::as_str));
                 }
             }

@@ -23,20 +23,20 @@ pub fn lead_radius(pad: &LocalPad) -> f32 {
     if drill > 0.0 { (drill * 0.36).clamp(0.22, 0.65) } else { 0.28 }
 }
 
-pub fn leg(builder: &mut Builder, local: &Local, from: V3, at: V2f, radius: f32) {
-    builder.tube(palette::TIN, &[from, [at[0], at[1], local.legs_reach()]], radius, 10);
+pub fn leg(builder: &mut Builder, local: &Local, from: V3, [at_x, at_y]: V2f, radius: f32) {
+    builder.tube(palette::TIN, &[from, [at_x, at_y, local.legs_reach()]], radius, 10);
 }
 
-fn bent_lead(builder: &mut Builder, local: &Local, start: V3, direction: V2f, at: V2f, radius: f32) {
+fn bent_lead(builder: &mut Builder, local: &Local, start: V3, [direction_x, direction_y]: V2f, [at_x, at_y]: V2f, radius: f32) {
     let bend = (radius * 2.6).max(0.6);
     let height = start[2];
-    let corner = [at[0] - direction[0] * bend, at[1] - direction[1] * bend, height];
+    let corner = [at_x - direction_x * bend, at_y - direction_y * bend, height];
     let mut path = vec![start, corner];
     for step in 1..=4 {
         let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 4.0;
-        path.push([corner[0] + direction[0] * bend * angle.sin(), corner[1] + direction[1] * bend * angle.sin(), height - bend * (1.0 - angle.cos())]);
+        path.push([corner[0] + direction_x * bend * angle.sin(), corner[1] + direction_y * bend * angle.sin(), height - bend * (1.0 - angle.cos())]);
     }
-    path.push([at[0], at[1], local.legs_reach()]);
+    path.push([at_x, at_y, local.legs_reach()]);
     builder.tube(palette::TIN, &path, radius, 10);
 }
 

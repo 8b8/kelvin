@@ -135,7 +135,7 @@ fn entry(class: &cp::NetClass) -> serde_json::Value {
 
 pub fn handle_set_net_classes(engine: &mut Engine, client: &str, request: &cmd::SetNetClasses) -> Result<(), ApiResponseStatus> {
     if engine.project.is_none() {
-        return Err(status(ApiStatusCode::AsNotReady, "no valid project is loaded, cannot set net classes".to_string()));
+        return Err(status(ApiStatusCode::AsNotReady, "no valid project is loaded, cannot set net classes"));
     }
     let replace = request.merge_mode() == ct::MapMergeMode::MmmReplace;
     let existing: BTreeSet<String> = if replace { BTreeSet::new() } else { settings(engine).net_classes.keys().cloned().collect() };

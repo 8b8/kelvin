@@ -202,7 +202,7 @@ fn progress_note(job: &Job, called: Instant, token: &Value, next_tick: &mut Dura
     let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
     let message = format!("{base} ({} s)", elapsed.as_secs());
     let millis = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
-    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))
+    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token, "progress": millis, "message": message } }))
 }
 
 fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {

@@ -277,7 +277,7 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Resul
             zone.layer_properties.insert(layer_from_proto(properties.layer), offset);
         }
     }
-    let border = msg.border.clone().unwrap_or_default();
+    let border = &msg.border.unwrap_or_default();
     zone.hatch_style = border_style_from_proto(border.style());
     zone.hatch_pitch = unpack_distance(border.pitch.as_ref(), "pitch")?;
     if msg.filled {

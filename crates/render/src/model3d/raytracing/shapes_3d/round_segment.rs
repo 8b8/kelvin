@@ -72,9 +72,9 @@ impl RoundSegment {
         None
     }
 
-    fn end_cap_root(&self, ray: &Ray, cap_center: [f32; 2]) -> Option<f32> {
-        let oc_x = f64::from(ray.origin[0] - cap_center[0]);
-        let oc_y = f64::from(ray.origin[1] - cap_center[1]);
+    fn end_cap_root(&self, ray: &Ray, [cap_center_x, cap_center_y]: [f32; 2]) -> Option<f32> {
+        let oc_x = f64::from(ray.origin[0] - cap_center_x);
+        let oc_y = f64::from(ray.origin[1] - cap_center_y);
         let p_dot_p = oc_x * oc_x + oc_y * oc_y;
         let a = f64::from(ray.dir[0]) * f64::from(ray.dir[0]) + f64::from(ray.dir[1]) * f64::from(ray.dir[1]);
         let b = f64::from(ray.dir[0]) * oc_x + f64::from(ray.dir[1]) * oc_y;

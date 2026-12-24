@@ -361,7 +361,7 @@ fn guest_in(trust_list: &Path, plugin: &Plugin, params: &Value, logs: LogSink, s
     let preview = scratch.as_ref().map(|scratch| scratch.0.to_string_lossy());
     let request = json!({ "run": { "entry": plugin.manifest.entry, "params": params, "seconds": budget.as_secs(), "preview": preview } }).to_string();
     if worker.send(&request).is_err() {
-        return Err(Failure::new("Python does not answer", plugin.manifest.id.clone(), worker.last_words(), "the Python worker stopped; run the plugin again"));
+        return Err(Failure::new("Python does not answer", &plugin.manifest.id, worker.last_words(), "the Python worker stopped; run the plugin again"));
     }
     Ok(PythonGuest { worker: Some(worker), logs, _scratch: scratch })
 }

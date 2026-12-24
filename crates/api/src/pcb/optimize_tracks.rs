@@ -24,7 +24,7 @@ impl PcbHandler {
         Self::validate_item_header_document(engine, request.header.as_ref()).map_err(|_| unhandled())?;
         let mut args = json!({ "remove_loops": request.remove_loops });
         if !request.items.is_empty() {
-            args["items"] = json!(request.items.iter().map(|id| id.value.clone()).collect::<Vec<_>>());
+            args["items"] = json!(request.items.iter().map(|id| &id.value).collect::<Vec<_>>());
         }
         if !request.nets.is_empty() {
             args["nets"] = json!(request.nets);

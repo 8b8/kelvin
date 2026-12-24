@@ -93,8 +93,8 @@ impl LayerItem {
         let mut bbox = BoundingBox3d::new([bbox_2d.min[0], bbox_2d.min[1], z_min], [bbox_2d.max[0], bbox_2d.max[1], z_max]);
         bbox.scale_next_up();
         bbox.scale(1.0001);
-        let centroid_2d = object_2d.centroid();
-        let centroid = [centroid_2d[0], centroid_2d[1], (z_max + z_min) * 0.5];
+        let [centroid_2d_x, centroid_2d_y] = object_2d.centroid();
+        let centroid = [centroid_2d_x, centroid_2d_y, (z_max + z_min) * 0.5];
         let board_item = object_2d.board_item();
         let mut object = Object3d::new(Shape3d::LayerItem(LayerItem { object_2d, diffuse_color: [0.0; 3], bevel_thickness_3du }), bbox, centroid);
         object.board_item = board_item;

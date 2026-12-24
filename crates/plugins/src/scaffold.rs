@@ -123,7 +123,7 @@ pub(crate) fn write_plugin(root: &Path, id: &str, name: Option<&str>, descriptio
     );
     let text = manifest(id, &title, description, runtime, params);
     let parsed = Manifest::parse(&text)?;
-    let entry = parsed.entry.clone();
+    let entry = &parsed.entry;
     let entry_name = match runtime {
         Runtime::Js => "index.js",
         Runtime::Python => "plugin.py",

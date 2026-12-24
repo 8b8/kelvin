@@ -46,10 +46,10 @@ fn footprint_matrix(adapter: &BoardAdapter, footprint: &Footprint) -> Mat4 {
     glm::scale_matrix(&matrix, [unit; 3])
 }
 
-fn grow(min: &mut [f32; 3], max: &mut [f32; 3], world: &Mat4, low: [f32; 3], high: [f32; 3]) {
+fn grow(min: &mut [f32; 3], max: &mut [f32; 3], world: &Mat4, [low_x, low_y, low_z]: [f32; 3], [high_x, high_y, high_z]: [f32; 3]) {
     for corner in 0..8 {
-        let p = [if corner & 1 == 0 { low[0] } else { high[0] }, if corner & 2 == 0 { low[1] } else { high[1] }, if corner & 4 == 0 { low[2] } else { high[2] }];
-        let w = glm::mul_vec4(world, [p[0], p[1], p[2], 1.0]);
+        let [px, py, pz] = [if corner & 1 == 0 { low_x } else { high_x }, if corner & 2 == 0 { low_y } else { high_y }, if corner & 4 == 0 { low_z } else { high_z }];
+        let w = glm::mul_vec4(world, [px, py, pz, 1.0]);
         for axis in 0..3 {
             min[axis] = min[axis].min(w[axis]);
             max[axis] = max[axis].max(w[axis]);

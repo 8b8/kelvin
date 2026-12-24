@@ -89,7 +89,7 @@ impl Param {
     }
 
     pub fn coerce(&self, value: &Value) -> Result<Value, Failure> {
-        let refuse = |cause: String| Failure::new("bad parameter", self.name.clone(), cause, format!("{} is a {}", self.name, self.kind.name()));
+        let refuse = |cause: String| Failure::new("bad parameter", &self.name, cause, format!("{} is a {}", self.name, self.kind.name()));
         let text = value.as_str();
         match self.kind {
             ParamKind::LengthMm | ParamKind::Int => {
@@ -213,7 +213,7 @@ pub fn valid_id(id: &str) -> bool {
 
 impl Manifest {
     pub fn parse(text: &str) -> Result<Manifest, Failure> {
-        let bad = |target: &str, cause: String, hint: &str| Failure::new("bad manifest", format!("{FILE_NAME}{target}"), cause, hint.to_string());
+        let bad = |target: &str, cause: String, hint: &str| Failure::new("bad manifest", format!("{FILE_NAME}{target}"), cause, hint);
         let manifest: Manifest = toml::from_str(text).map_err(|error| bad("", error.to_string().trim_end().to_string(), &key_hint(error.message())))?;
         if !valid_id(&manifest.id) {
             return Err(bad(" id", format!("{:?} is not an id", manifest.id), "use lower-case letters, digits, - and _"));

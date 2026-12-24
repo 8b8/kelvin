@@ -69,7 +69,7 @@ impl Painter<'_> {
                     gal.stroke_color = color.clone();
                     gal.fill_color = color;
                     let mut text_item = text.text_item();
-                    let font_name = if text.font_face.is_empty() { self.settings.default_font.clone() } else { text.font_face.clone() };
+                    let font_name = if text.font_face.is_empty() { &self.settings.default_font } else { &text.font_face };
                     text_item.attributes.stroke_width = text_item.effective_pen_width(0).max(default_pen);
                     let face = font::get_font(&font_name, text.bold, text.italic, &[]);
                     let glyphs = face.draw(&text_item.shown_text, text_item.draw_pos, kelvin_engine::geom::V2::ZERO, &text_item.attributes, &Metrics::DEFAULT);

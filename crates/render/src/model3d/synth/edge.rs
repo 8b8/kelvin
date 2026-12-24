@@ -15,12 +15,12 @@ struct Facing {
 fn facing(local: &Local) -> Option<Facing> {
     let body = local.body()?;
     let pads = Rect::around(local.pads.iter().map(|pad| pad.at))?;
-    let toward = [body.center()[0] - pads.center()[0], body.center()[1] - pads.center()[1]];
-    let horizontal = toward[0].abs() > toward[1].abs();
-    let direction: V2f = if horizontal { [if toward[0] > 0.0 { 1.0 } else { -1.0 }, 0.0] } else { [0.0, if toward[1] > 0.0 { 1.0 } else { -1.0 }] };
+    let [toward_x, toward_y] = [body.center()[0] - pads.center()[0], body.center()[1] - pads.center()[1]];
+    let horizontal = toward_x.abs() > toward_y.abs();
+    let direction: V2f = if horizontal { [if toward_x > 0.0 { 1.0 } else { -1.0 }, 0.0] } else { [0.0, if toward_y > 0.0 { 1.0 } else { -1.0 }] };
     let (depth, width) = if horizontal { (body.width(), body.height()) } else { (body.height(), body.width()) };
-    let centre = body.center();
-    let frame = Frame::side([centre[0], centre[1], 0.0], direction);
+    let [centre_x, centre_y] = body.center();
+    let frame = Frame::side([centre_x, centre_y, 0.0], direction);
     let cross = Frame { origin: frame.origin, x: frame.z, y: frame.y, z: frame.x };
     Some(Facing { cross, near: -depth / 2.0, far: depth / 2.0, width })
 }
@@ -35,9 +35,9 @@ fn legs(builder: &mut Builder, local: &Local, from: f32) {
     }
 }
 
-fn slab(builder: &mut Builder, finish: palette::Finish, facing: &Facing, along: [f32; 2], width: f32, height: [f32; 2], radius: f32) {
-    let ring = shift(&rounded_rect(width, height[1] - height[0], radius, 6), [0.0, (height[0] + height[1]) / 2.0]);
-    builder.loft(finish, &facing.cross, &[(ring.clone(), along[0]), (ring, along[1])], true, true);
+fn slab(builder: &mut Builder, finish: palette::Finish, facing: &Facing, [near, far]: [f32; 2], width: f32, [low, high]: [f32; 2], radius: f32) {
+    let ring = shift(&rounded_rect(width, high - low, radius, 6), [0.0, (low + high) / 2.0]);
+    builder.loft(finish, &facing.cross, &[(ring.clone(), near), (ring, far)], true, true);
 }
 
 fn d_shape(width: f32, height: f32, centre: f32) -> Vec<V2f> {
@@ -45,7 +45,7 @@ fn d_shape(width: f32, height: f32, centre: f32) -> Vec<V2f> {
     let slant = h * 0.35;
     [[-w + slant, -h], [w - slant, -h], [w - slant * 0.4, -h + slant * 0.4], [w, h - slant * 0.4], [w - slant * 0.4, h], [-w + slant * 0.4, h], [-w, h - slant * 0.4], [-w + slant * 0.4, -h + slant * 0.4]]
         .iter()
-        .map(|p| [p[0], p[1] + centre])
+        .map(|&[px, py]| [px, py + centre])
         .collect()
 }
 

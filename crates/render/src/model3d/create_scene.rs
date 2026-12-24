@@ -73,9 +73,9 @@ pub(super) fn generate_ring(center: Sfvec2f, inner_radius: f32, outer_radius: f3
     let mut ii = 0;
     while ii < 3600 {
         let angle = (if invert_order { 3600 - ii } else { ii }) as f32 * 2.0 * std::f32::consts::PI / 3600.0;
-        let rotated_dir = [angle.cos(), angle.sin()];
-        inner.push([center[0] + rotated_dir[0] * inner_radius, center[1] + rotated_dir[1] * inner_radius]);
-        outer.push([center[0] + rotated_dir[0] * outer_radius, center[1] + rotated_dir[1] * outer_radius]);
+        let [rotated_dir_x, rotated_dir_y] = [angle.cos(), angle.sin()];
+        inner.push([center[0] + rotated_dir_x * inner_radius, center[1] + rotated_dir_y * inner_radius]);
+        outer.push([center[0] + rotated_dir_x * outer_radius, center[1] + rotated_dir_y * outer_radius]);
         ii += delta;
     }
     inner.push(inner[0]);

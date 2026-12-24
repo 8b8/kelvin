@@ -43,8 +43,8 @@ pub struct Page {
     handles: Vec<Handle>,
 }
 
-fn color(rgba: [f64; 4]) -> Color4d {
-    Color4d::new(rgba[0], rgba[1], rgba[2], rgba[3])
+fn color([r, g, b, a]: [f64; 4]) -> Color4d {
+    Color4d::new(r, g, b, a)
 }
 
 fn iu(mils: f64, iu_per_mm: f64) -> i32 {
