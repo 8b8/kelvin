@@ -1,5 +1,5 @@
-use std::borrow::Borrow;
 use std::cmp;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
+use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::sch::netlist::spice::{OPTION_DEFAULT_FLAGS, OPTION_ONLY_COMMAND, SpiceExporter, convert_to_spice_markup};
 use kelvin_engine::sch::netlist::with_loaded;
 use kelvin_engine::sim::simulator::circuit_model::{command_to_sim_type, sch_text_sim_command};
@@ -526,18 +527,18 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
     }
 }
 
-enum Source<L> {
-    Schematic(L),
+enum Source {
+    Schematic(Box<LoadedSchematic>),
     Netlist(String),
 }
 
-fn analysis_command<L: Borrow<LoadedSchematic>>(source: &Source<L>, explicit: Option<&str>) -> Result<String, Failure> {
+fn analysis_command(source: &Source, explicit: Option<&str>) -> Result<String, Failure> {
     let command = match (explicit, source) {
         (Some(given), _) if given.trim().is_empty() => return Err(bad("command is blank".to_string(), "omit command to use the schematic's analysis")),
         (Some(given), Source::Schematic(_)) => given.to_owned(),
         (given, Source::Netlist(netlist)) => text_run::analysis_of(netlist, given.unwrap_or_default()).map_err(|error| failure(error.0))?,
-        (None, Source::Schematic(loaded)) => with_loaded(loaded.borrow(), |netlist| Ok(sch_text_sim_command(&mut SpiceExporter::new(netlist, false))))
-            .map_err(|why| failed(why, Some(loaded.borrow())))?,
+        (None, Source::Schematic(loaded)) => with_loaded(loaded, |netlist| Ok(sch_text_sim_command(&mut SpiceExporter::new(netlist, false))))
+            .map_err(|why| failed(why, Some(loaded)))?,
     };
     if let Err((_, problem)) = crate::sim_summary::single_analysis(&command) {
         return Err(bad(problem, "choose one analysis in command, for example {command: '.op'}"));
@@ -669,12 +670,41 @@ pub(crate) fn cancelled(command: Option<&str>, notes: &[String]) -> Value {
     })
 }
 
+fn without_plain_connectors(loaded: &mut LoadedSchematic) -> Vec<String> {
+    let mut names = BTreeSet::new();
+    for held in &mut loaded.schematic.screens {
+        for item in &mut held.screen.items {
+            let SchItem::Symbol(symbol) = item else { continue };
+            let plain = (symbol.lib_id.lib_nickname.starts_with("Connector") || symbol.lib_id.lib_nickname == "Mechanical") && !symbol.fields.iter().any(|field| field.name.starts_with("Sim.") && !field.text.text.is_empty());
+            if plain && !symbol.excluded_from_sim {
+                symbol.excluded_from_sim = true;
+                names.insert(symbol.instances.first().map_or_else(|| symbol.prefix.clone(), |instance| instance.reference.clone()));
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
 pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
     let folder = engine.design().dir.clone();
     run_on(|| simulation_input(engine).map_err(|error| Failure::new("simulation failed", TARGET, error.to_string(), "open a schematic first, or pass netlist: the SPICE text")), &folder, args, stop)
 }
 
-pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L, Failure>, folder: &Path, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
+pub(crate) fn run_on(load: impl FnOnce() -> Result<LoadedSchematic, Failure>, folder: &Path, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
+    let mut left_out = Vec::new();
+    let load = || {
+        let mut loaded = load()?;
+        left_out = without_plain_connectors(&mut loaded);
+        Ok(loaded)
+    };
+    let mut reply = run_loaded(load, folder, args, stop)?;
+    if !left_out.is_empty() {
+        reply["left_out"] = json!(format!("{}: connectors have no simulation model", left_out.join(", ")));
+    }
+    Ok(reply)
+}
+
+fn run_loaded(load: impl FnOnce() -> Result<LoadedSchematic, Failure>, folder: &Path, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
     let points = args.points.unwrap_or(DEFAULT_POINTS).clamp(1, MAX_POINTS);
     within_limits(&args)?;
     let cap = if args.detail.unwrap_or(false) { DETAIL_CAP_BYTES } else { CAP_BYTES };
@@ -705,13 +735,13 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
         let result = (|| {
             let source = match &args.netlist {
                 Some(netlist) => Source::Netlist(netlist.clone()),
-                None => Source::Schematic(load()?),
+                None => Source::Schematic(Box::new(load()?)),
             };
             let command = analysis_command(&source, args.command.as_deref())?;
             let mut measured = texts(&args.measure);
             let named = |text: &String| text.contains('(') && !text.contains("(/");
             let nets = match &source {
-                Source::Schematic(loaded) if requested.iter().chain(&measured).chain(analyses.iter().map(|asked| &asked.signal)).any(named) => net_names(loaded.borrow()),
+                Source::Schematic(loaded) if requested.iter().chain(&measured).chain(analyses.iter().map(|asked| &asked.signal)).any(named) => net_names(loaded),
                 _ => Vec::new(),
             };
             for text in requested.iter_mut().chain(&mut measured).chain(analyses.iter_mut().map(|asked| &mut asked.signal)) {
@@ -732,7 +762,7 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
                 ..RunRequest::default()
             };
             let mut reply = match &source {
-                Source::Schematic(loaded) => run_request(loaded.borrow(), &request),
+                Source::Schematic(loaded) => run_request(loaded, &request),
                 Source::Netlist(netlist) => run_text(netlist, folder, &request),
             };
             if let Ok(reply) = &mut reply {
@@ -768,7 +798,7 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
                 Err(Failure::new("simulation failed", TARGET, cause, "pass command, such as \".tran 1u 5m\", or add a simulation directive to the schematic"))
             } else {
                 let loaded = match &source {
-                    Source::Schematic(loaded) => Some(loaded.borrow()),
+                    Source::Schematic(loaded) => Some(&**loaded),
                     Source::Netlist(_) => None,
                 };
                 Err(match loaded {

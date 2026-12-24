@@ -298,6 +298,7 @@ const NEEDS: &[(&str, &str, &[Need])] = &[
     ("file_write", "kelvin.write", &[WRITES_FILES]),
     ("file_read", "kelvin.read", &[READS_FILES]),
     ("conflicts", "kelvin.conflicts", &[READS_FILES]),
+    ("fab_read", "kelvin.fab.read", &[READS_FILES]),
     ("file_list", "kelvin.files", &[READS_FILES]),
     ("diff", "kelvin.diff", &[READS_FILES]),
     ("xray", "kelvin.xray", &[READS_BOARD]),
@@ -465,7 +466,7 @@ impl Host<'_> {
                 }
             }
         }
-        let engine_free = matches!(op, "commands" | "help" | "import" | "plugins" | "selection" | "mark" | "release") || op == "sim_run" && args["netlist"].is_string();
+        let engine_free = matches!(op, "commands" | "help" | "import" | "fab_read" | "plugins" | "selection" | "mark" | "release") || op == "sim_run" && args["netlist"].is_string();
         if self.state.nothing_open && op == "part_create" {
             let folder = self.state.folder.clone();
             return parts::create_loose(self.engine, folder.as_deref(), &self.state.reach, &mut self.state.outputs, parse(op, args)?);
@@ -495,6 +496,7 @@ impl Host<'_> {
                 }
                 crate::import::run(self.engine, permissions, self.state.folder.as_deref(), &mut self.state.outputs, parse(op, args)?)
             }
+            "fab_read" => crate::fab_read::run(&self.engine.design().dir, self.state.folder.as_deref(), permissions, parse(op, args)?),
             "query" => self.query(parse(op, args)?),
             "apply" => self.apply(parse(op, args)?),
             "try_copper" => self.try_candidates(try_copper::Trial::Copper, parse(op, args)?),
@@ -703,15 +705,15 @@ impl Host<'_> {
             };
             if matches!(def.name, "board.import_graphics" | "graphics.import") {
                 crate::files::drawing(self.engine, &target, &mut call.args)?;
-            } else if let Some(reason) = policy::refusal(def.effects, def.args) {
+            } else if let Some(reason) = policy::runs_outside(def.effects) {
                 return Err(Failure::new("not allowed in a script", target, reason, &plan_hint(def.name)));
             }
         }
         let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
         crate::anchors::named_pads(self.engine, &mut apply.calls)?;
         crate::sugar::expand_routes(&mut apply.calls, &mut asked_nets)?;
-        let calls = self.engine.ax().resolve(&apply.calls).map_err(|error| script_failure(error, "kelvin.apply"))?;
-        for (index, call) in calls.iter().enumerate() {
+        let mut calls = self.engine.ax().resolve(&apply.calls).map_err(|error| script_failure(error, "kelvin.apply"))?;
+        for (index, call) in calls.iter_mut().enumerate() {
             if let Some(op) = policy::operation(&call.command) {
                 let target = format!("calls[{index}] {}", call.command);
                 let needed = policy::level_for(&op, &call.args);
@@ -720,16 +722,29 @@ impl Host<'_> {
                 {
                     level.require(needed, &target)?;
                 }
-                no_file_read(&op, &call.args, &target)?;
                 if self.state.for_agent() {
                     outside::worksheet_inside(&op, &call.args, &target)?;
                 }
+                self.admit_files(&op, call, &target)?;
             }
         }
         if let Some(failure) = invalid_calls(&calls, &apply.calls) {
             return Err(failure);
         }
         Ok(Prepared { given: apply.calls, calls, nets: asked_nets })
+    }
+
+    fn admit_files(&self, op: &policy::Operation, call: &mut Call, target: &str) -> Result<(), Failure> {
+        let named = policy::file_arguments(op.name, &call.args);
+        let writes = kelvin_engine::ax::stages_files(op.name, op.effects) || op.args.iter().any(|def| def.file == Some(kelvin_engine::core::FileArg::Path) && named.iter().any(|(name, _)| *name == def.name));
+        if writes {
+            self.state.permissions.require(Permission::FilesWrite, target)?;
+        } else if policy::read_argument(op, &call.args).is_some() {
+            self.state.permissions.require(Permission::FilesRead, target)?;
+        } else {
+            return Ok(());
+        }
+        outside::admit(self.engine, std::slice::from_mut(call)).map_err(|failure| Failure { target: target.to_owned(), ..failure })
     }
 
     fn extend(&mut self, given: &[Call], calls: &[Call], preview: bool) -> Result<Applied, Failure> {
@@ -956,11 +971,11 @@ fn help(name: &str, state: &HostState) -> Result<Value, Failure> {
         "args": schema(op.args),
     });
     if let Some(reason) = op.refusal() {
-        help["refused"] = json!(format!("scripts cannot call it: {reason}"));
-    } else if let Some(file) = op.args.iter().find(|arg| arg.required && arg.file == Some(kelvin_engine::core::FileArg::Reads)) {
+        help["refused"] = json!(format!("scripts cannot call it: {reason}. {}", plan_hint(op.name)));
+    } else if !op.command && let Some(file) = op.args.iter().find(|arg| arg.required && arg.file == Some(kelvin_engine::core::FileArg::Reads)) {
         help["refused"] = json!(format!("{} reads a file. {}", file.name, plan_hint(name)));
-    } else if kelvin_engine::ax::stages_files(name, op.effects) {
-        help["refused"] = json!(format!("Scripts cannot commit file writes. {}", plan_hint(name)));
+    } else if op.command && kelvin_engine::ax::stages_files(name, op.effects) {
+        help["files"] = json!("written when the script ends, inside the project folder; a preview or a failed script writes none, undo does not remove them");
     }
     if let Some(text) = crate::sugar::text_for(op.name) {
         help["description"] = json!(format!("{} {text}", op.description));

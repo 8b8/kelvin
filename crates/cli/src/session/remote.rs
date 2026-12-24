@@ -80,7 +80,8 @@ impl Remote {
     pub(crate) fn join(stream: TcpStream, port: u16, hello: Value) -> std::io::Result<Remote> {
         let mut writer = stream.try_clone()?;
         let line = Arc::new(Mutex::new(Line { socket: stream.try_clone()?, cancelled: false, client_gone: false }));
-        writeln!(writer, "{hello}")?;
+        stream.set_nodelay(true)?;
+        writer.write_all(format!("{hello}\n").as_bytes())?;
         Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), news: Vec::new(), source: String::new() })
     }
 
@@ -108,7 +109,8 @@ impl Remote {
         let writer = stream.try_clone().map_err(|_| lost())?;
         let cancel = stream.try_clone().map_err(|_| lost())?;
         let mut socket = &writer;
-        writeln!(socket, "{hello}").map_err(|_| lost())?;
+        stream.set_nodelay(true).map_err(|_| lost())?;
+        socket.write_all(format!("{hello}\n").as_bytes()).map_err(|_| lost())?;
         self.reader = BufReader::new(stream);
         self.writer = writer;
         let mut line = locked(&self.line);
@@ -147,7 +149,7 @@ impl mcp::Recover for Remote {
         Some(Arc::new(move || {
             let mut line = locked(&line);
             line.cancelled = true;
-            let _ = writeln!(line.socket, "{}", json!({ "cancel": true }));
+            let _ = line.socket.write_all(format!("{}\n", json!({ "cancel": true })).as_bytes());
         }))
     }
 
@@ -275,7 +277,7 @@ fn attempt(remote: &mut Remote, request: &str) -> Attempt {
     if whole_line.withheld() {
         return Attempt::Cancelled;
     }
-    if writeln!(remote.writer, "{request}").is_err() {
+    if remote.writer.write_all(format!("{request}\n").as_bytes()).is_err() {
         return Attempt::WriteFailed;
     }
     drop(whole_line);

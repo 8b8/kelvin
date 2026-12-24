@@ -34,6 +34,10 @@ fn import_specctra_session_moves_the_footprint_and_replaces_the_tracks() {
     assert!(tracks.iter().any(|track| matches!(track, BoardTrack::Track(track) if track.end.x == 10_000_000 && track.width == 250_000)));
     assert!(tracks.iter().any(|track| matches!(track, BoardTrack::Via(via) if via.pos.x == 10_000_000 && via.padstack.drill.size.x == 400_000)));
 
+    engine.apply_batch(&[call("net_classes.merge", json!({ "classes": [{ "name": "Default", "via_drill_mm": 0.4 }] }))]).unwrap();
+    engine.apply_batch(&[call("board.import_specctra_session", json!({ "text": session }))]).unwrap();
+    assert!(engine.design().pcb().tracks.iter().any(|track| matches!(track, BoardTrack::Via(via) if via.padstack.drill.size.x == 400_000)), "a via with the drill of its class keeps that drill");
+
     assert!(engine.apply_batch(&[call("board.import_specctra_session", json!({ "text": "(session)" }))]).is_err());
 }
 

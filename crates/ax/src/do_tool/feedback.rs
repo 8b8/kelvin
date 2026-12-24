@@ -59,6 +59,14 @@ fn worse_rows<'a>(verified: &'a Map<String, Value>, name: &str) -> impl Iterator
     verified.get(name).and_then(|block| block["worse"].as_array()).into_iter().flatten()
 }
 
+pub(super) fn unstarted_board(report: &Value) -> Option<Value> {
+    let rules = report["rules"].as_array()?;
+    let count = |name: &str| rules.iter().filter(|row| row["rule"] == name).filter_map(|row| row["count"].as_u64()).sum::<u64>();
+    let missing = count("missing_footprint");
+    let only = rules.iter().all(|row| row["rule"] == "missing_footprint" || row["rule"] == "invalid_outline");
+    (only && missing > 0 && count("invalid_outline") > 0).then(|| json!(format!("the board has no outline yet, {missing} symbols are not on it")))
+}
+
 pub(super) fn compact(verified: &mut Map<String, Value>) {
     for field in ["revision", "library_checks", "rules_changed"] {
         if let Some(shared) = verified.get("drc").and_then(|drc| drc.get(field))

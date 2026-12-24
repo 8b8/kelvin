@@ -31,7 +31,7 @@ fn fixture() -> Result<(State, bool, person::Person), String> {
         return Err(format!("expected an isolated project copy at {}", project.display()));
     }
     let mut state = State::blank();
-    state.doc.agent.mode = match job["mode"].as_str() {
+    let mode = match job["mode"].as_str() {
         None | Some("review") => AgentMode::Review,
         Some("auto") => AgentMode::ApplyThenReview,
         Some("trusted") => AgentMode::TrustedLive,
@@ -42,6 +42,8 @@ fn fixture() -> Result<(State, bool, person::Person), String> {
         return Err("benchmark design is outside work".into());
     }
     state.install(opened);
+    crate::shell::agentbar::follow_project(&mut state);
+    crate::shell::agentbar::set_mode(&mut state, mode);
     let mut person = person::Person::new(&job)?;
     person.act(&mut state, 0)?;
     Ok((state, accept, person))

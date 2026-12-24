@@ -169,6 +169,8 @@ interface LabelLayout {
   candidates:(SilkText & {at:[number,number]})[][];
   preview?:boolean;
 }
+interface BoardKeepout { name: string; circle_mm?: [number, number, number]; box_mm?: [number, number, number, number]; points_mm?: [number, number][]; layers?: string[]; forbids?: ("tracks" | "vias" | "pads" | "copperpour" | "footprints")[] }
+
 interface BoardText { text: string; near?: string | [number, number]; at_mm?: [number, number]; layer?: string; size_mm?: number; angle?: number }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
@@ -243,10 +245,11 @@ interface KelvinExport {
   model(options: { format: "glb" | "pcb3d"; file?: string; components?: boolean; picture?: boolean }): { file: string; bytes: number; would_write?: string; [fact: string]: any };
   /**
    * A PNG of board layers seen from the top, not mirrored: render copper, silkscreen or mask layers to png. layers are KiCad names such as ["F.Cu","Edge.Cuts"]; width 200 to 6000 px (default 2000); margin in mm around the outline (default 3 %), or box [x1,y1,x2,y2] in mm; file defaults to layers/<board>-<layers>.png.
+   * A file named .gbr, .svg, .pdf or .dxf is a plot at 1:1 instead: {layers: "F.Paste", file: "paste_top.gbr"} writes one Gerber layer. The board in memory is plotted, saved or not.
    * picture true also shows the image (default false). In a preview the reply is only would_write.
    * Example: return kelvin.export.layers({layers: ["F.Cu", "Edge.Cuts"]})
    */
-  layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number]; would_write?: string };
+  layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size?: [number, number]; bytes?: number; would_write?: string };
   /**
    * The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png.
    * Defaults: side "top", width 1600, angled false, picture false. In a preview the reply is only would_write.
@@ -583,11 +586,11 @@ declare namespace kelvin {
   function setup(patch?: KelvinSetupName | readonly KelvinSetupName[] | { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; title_block?: object; board_stackup?: {preset?: string; copper_layers?: number; impedance_controlled?: boolean; copper_mm?: number[]; dielectric_mm?: number[]; items?: object[]}; impedance_targets?: {netclass: string; ohms: number; type?: "single" | "differential"; gap?: number}[]; net_classes?: { replace?: boolean; classes?: object[]; patterns?: "keep" | { pattern: string; netclass: string }[] }; text_variables?: Record<string, string | null> | { replace: true; variables: Record<string, string> } }): KelvinSetupReads & { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; impedance_report?: {planes: string[]; targets: {netclass: string; profile: string; widths_mm: Record<string, number>; gap_mm?: number; kept_own_width_mm?: number}[]; warnings: string[]}; title_block?: Record<string, string>; board_stackup?: { copper_layers: number; impedance_controlled: boolean; items: object[] }; net_classes?: { classes: object[]; patterns: { pattern: string; netclass: string }[] }; text_variables?: Record<string, string> };
 
   /**
-   * Keeps two groups of nets apart: adds a design rule for each spacing to the project's rules file, so that every later check and the router hold it, then measures the smallest gap that the board has now.
-   * between takes two nets, or two lists of nets; * matches any text. creepage: true measures along the board surface, around slots. Calling it again with the same name replaces that rule. With a gap too small the reply lists the parts to move and the nets to reroute. smallest_mm compares copper on one layer.
-   * Example: return kelvin.spacing([{name: "HV+ to HV-", between: ["HV+", "HV-"], mm: 3.2}, {name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}])
+   * Rules that a class of nets must hold from now on: writes each as a design rule in the project's rules file, so that every later check and the router hold it, measures the smallest gap that the board has now, and tries the rule with a trial track that it takes away again (tested).
+   * between takes two nets, or two lists of nets; * matches any text and covers nets that come later; !name leaves nets out, so ["MAINS_*", "!MAINS_*"] is mains against everything else, and the same group twice is its nets against each other. nets with width_mm sets the least track width. creepage: true measures along the board surface, around slots. Calling it again with the same name replaces that rule. With a gap too small the reply lists the parts to move and the nets to reroute. smallest_mm compares copper on one layer.
+   * Example: return kelvin.spacing([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains to each other", between: ["MAINS_*", "MAINS_*"], mm: 2.5}, {name: "mains width", nets: "MAINS_*", width_mm: 1.5}])
    */
-  function spacing(rules: { name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean }[]): { rules: { name: string; mm: number; ok: boolean; violations: number; smallest_mm?: number; between?: string; at?: [number, number] }[]; parts_too_close?: string[]; next?: string };
+  function spacing(rules: ({ name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean } | { name?: string; nets: string | string[]; width_mm: number })[]): { rules: { name: string; mm?: number; width_mm?: number; ok: boolean; violations: number; nets: string | string[]; new_nets?: string; smallest_mm?: number; between?: string; at?: [number, number]; tested?: string; untested?: string }[]; parts_too_close?: string[]; next?: string };
 
   /**
    * The design review: a rubric of what was checked, what was not and what does not apply, then findings with stable ids, evidence and a fix sentence.
@@ -711,7 +714,16 @@ declare namespace kelvin {
    * Example: return kelvin.bom({variant: "Lite", columns: ["Reference", "Value", "MPN", "Quantity"], path: "bom-lite.csv"})
    */
   function variants(): string[];
-  function variants(changes: Record<string, Record<string, { value?: string; footprint?: string; fields?: Record<string, string>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; in_pos?: boolean }>>): Record<string, Record<string, "not fitted" | Record<string, string | boolean>>>;
+  function variants(changes: Record<string, Record<string, { value?: string; footprint?: string; fields?: Record<string, string>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; in_pos?: boolean; in_sim?: boolean }>>): Record<string, Record<string, "not fitted" | Record<string, string | boolean>>>;
+
+  /**
+   * Repeats a circuit as more sheets in one call. source is a sheet by name, or a list of loose references on the root sheet, which first move to a new sheet (options.sheet names it, rails names supply nets besides GND and the usual +V names). copies is {Name: spec}, a list of names or a count.
+   * Each copy is a sheet beside the original with the same pins, sharing its file unless a part differs: {D401: {value: "SS54"}} (value, footprint, fields, dnp) gives that copy a file of its own. refs is a number that starts a block of hundreds or a prefix; without it the next free block or numbers. pins connects each sheet pin to "REF:PIN" or a net name; unlisted pins are reported.
+   * When every part of the original is on the board, each copy gets its placement and its own copper, at offset_mm per copy or [dx, dy] steps from options.offset_mm, else at a free spot. unrouted counts what still joins the copies to the rest. board: false leaves the board alone. Sheets that hold sheets are refused.
+   * Example: return kelvin.repeat("Valve", {Seedlings: {refs: 200, pins: {DRIVE: "J1:5"}}, Misters: {pins: {DRIVE: "J1:6"}, D101: {value: "SS54"}}})
+   * Example: return kelvin.repeat(["J2", "R1", "C1"], 7, {sheet: "Input1"})
+   */
+  function repeat(source: string | string[], copies: number | string[] | Record<string, { refs?: number | string; pins?: Record<string, string>; offset_mm?: [number, number]; [ref: string]: unknown }>, options?: { sheet?: string; rails?: string[]; offset_mm?: [number, number]; board?: boolean }): { source: string; copies: { sheet: string; file?: string; refs: string; pins?: Record<string, string>; unconnected_pins?: string[] }[]; made_sheet?: { pins: string[] }; board?: string; offsets_mm?: Record<string, [number, number]>; not_copied?: string[]; swapped_in_place?: string[]; outside_outline?: string[]; unrouted?: number; finish?: string; erc: { errors: number; warnings: number; first?: string[] } };
 
   /**
    * Rename nets, parts or both, on every sheet and the board in one call; all names change at once, so two can swap. A part keeps its place and tracks, every unit and board footprint follows, and a net keeps its tracks, zones and net class. An automatic net such as Net-(U1-CAP) gets a label with its new name. The reply lists every net whose name changed, also those named after a renamed part.
@@ -743,17 +755,30 @@ declare namespace kelvin {
   function read(path: string): string;
 
   /**
+   * The rows of a CSV or TSV file of the project folder as objects by column name; every cell is text. The separator (comma, semicolon or tab) and quotes are read from the file.
+   * Example: return kelvin.csv("stock.csv").filter(row => Number(row.stock) >= 210)
+   */
+  function csv(path: string): Record<string, string>[];
+
+  /**
+   * The number that a component value means: "4k7" 4700, "6,8uF" 0.0000068, "2R2" 2.2, "1Meg" 1000000. null when the text starts with no number.
+   * Example: return kelvin.parts("R*").filter(part => kelvin.value(part.value) > 1e5).map(part => part.ref)
+   */
+  function value(text: string | number): number | null;
+
+  /**
    * The files of the project folder, or of one folder in it, up to 200. Hidden files are left out.
    * Example: return kelvin.files()
    */
   function files(path?: string): string[];
 
   /**
-   * What changed between two versions, as short lines: parts, pads, nets, copper per net, zones, outline, drills, texts, stackup, rules. A shift or turn of the whole drawing is said once and removed. A version is a file or folder of the project, or a commit, branch or tag; without to, from is compared with the saved files. A .kicad_sch against a .kicad_pcb checks board against schematic. {detail: true} lists every item instead, in changes[].
+   * What changed between two versions, as short lines: parts, pads, nets, copper per net, zones, outline, drills, texts, stackup, rules. A shift or turn of the whole drawing is said once and removed. A version is a file or folder of the project, or a commit, branch or tag; without to, from is compared with the open design, unsaved edits included; without any version the saved files are, which shows what this session changed. A .kicad_sch against a .kicad_pcb checks board against schematic. {detail: true} lists every item instead, in changes[].
    * Example: return kelvin.diff("rev-a/board.kicad_pcb", "rev-b/board.kicad_pcb")
+   * Example: return kelvin.diff()
    * Example: return kelvin.diff("HEAD~1", {detail: true}).board.changes
    */
-  function diff(from: string, to?: string | { detail?: boolean }, options?: { detail?: boolean }): Record<string, any>;
+  function diff(from?: string | { detail?: boolean }, to?: string | { detail?: boolean }, options?: { detail?: boolean }): Record<string, any>;
 
   /**
    * Voltage lost in the copper, crowded copper and warm spots, solved on the board's real copper. power names where power comes in, with volts. The text says what was assumed; fields such as pins, vias, paths, worst and hottest hold the numbers.
@@ -816,7 +841,7 @@ declare namespace kelvin {
    */
   function commands(): { commands: number; queries: number; groups: string; hint: string };
   /**
-   * Imports another tool's design (Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, legacy KiCad) into a new KiCad project and opens it. No design needs to be open. file is the schematic or the board; the other one is found beside it. to is the new .kicad_pro, default the file's name. sch_id picks one schematic of an EasyEDA Pro project. Source layers with no KiCad layer go to user layers, and notes says which and what could not be carried over. Existing files are kept unless overwrite is true. The new design is open from the next call.
+   * Imports another tool's design (Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, legacy KiCad) into a new KiCad project and opens it; file can also be a folder or zip of Gerbers and drills, which gives a board only. No design needs to be open. file is the schematic or the board; the other one is found beside it. to is the new .kicad_pro, default the file's name. sch_id picks one schematic of an EasyEDA Pro project. Source layers with no KiCad layer go to user layers, and notes says which and what could not be carried over. Existing files are kept unless overwrite is true. The new design is open from the next call.
    * At level project the files must be inside the project folder; gEDA, LTspice and Altium schematics need level all.
    * Example: return kelvin.import({file: "sensor.brd", to: "sensor-rev-e.kicad_pro"})
    */
@@ -905,6 +930,14 @@ declare namespace kelvin {
     function holes(spec: { at_mm: [number, number][]; size?: string | number; drill_mm?: number } | [number, number][]): { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] };
 
     /**
+     * Measures and sets the solder paste of pads (the stencil openings). pads maps a pad ("U2.33"), a part, a pattern ("TP*") or "*" (every other pad that has paste now) to the share of its copper in percent; the closest name wins. 0 means no paste. {coverage, windows, max_mm2} splits a large pad into at least `windows` separate openings of at most max_mm2 each. Copper and solder mask do not change.
+     * The reply is measured on the paste layers after the change, for the foil thickness foil_mm: per group of pads the coverage of the copper in percent, the openings, the largest opening and the lowest area ratio (opening area over opening wall area). too_small names pads with an area ratio under 0.66. Without pads it only measures.
+     * Defaults: foil_mm 0.12.
+     * Example: return kelvin.board.paste({"U2.33": {coverage: 60, windows: 4, max_mm2: 6}, "TP*": 0, "*": 90}, {foil_mm: 0.1})
+     */
+    function paste(pads?: Record<string, number | { coverage: number; windows?: number; max_mm2?: number }>, options?: { foil_mm?: number }): { foil_mm: number; pads: { pads: string; copper_mm: string; coverage: number; openings: number; largest_mm2: number; area_ratio: number | null; side?: "front" | "back" }[]; too_small: string[]; off_pad?: number };
+
+    /**
      * Matches track lengths: folds are added to the shorter nets until every net is as long as the longest, measured along the track from pad centre to pad centre. target_mm sets the length instead. Nets named as a pair (+/-, P/N) that are both in the list are folded together. A net with more than two pads is measured between its two pads furthest apart along the track; between names the two parts or pins to use. The folds keep the clearance rules and gap_mm between themselves (default two track widths).
      * lengths_mm gives the length, or [before, after] where it changed. fold_gap_mm is the bare board between folds. not_matched names nets without room for enough folds. dry_run only measures.
      * Defaults: within_mm 0.1, dry_run false.
@@ -919,12 +952,19 @@ declare namespace kelvin {
      * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. parts_outside names the
      * footprints that the new outline cuts or leaves outside; kelvin.layout.arrange({parts: parts_outside}) brings them in.
      * Defaults: keep_cutouts false, radius 0.
-     * With dxf the edge comes from that layer of a DXF file, arcs and cutouts included, and holes names the layer whose circles become mounting holes. The outline keeps the present top left corner unless at_mm gives one; dxf_origin_mm is where the file's 0,0 landed (its y axis points up). Parts left outside are listed.
+     * With dxf the edge comes from that layer of a DXF file, arcs and cutouts included, and holes names the layer whose circles become mounting holes. The outline keeps the present top left corner unless at_mm gives one; dxf_origin_mm is where the file's 0,0 landed (its y axis points up). marks_mm lists the circles, points and texts on the other layers of the file in board mm. Parts left outside are listed.
+     * A ground or power pour that covered the old board gets the new outline and keeps its settings (pours_follow).
      * Example: return kelvin.board.setOutline({rect: [100, 100, 130, 145]})
      * Example: return kelvin.board.setOutline({dxf: "case.dxf", layer: "OUTLINE", holes: "HOLES"})
      */
-    function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
-    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number; parts_outside?: string[] };
+    function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; marks_mm?: Record<string, ({ circle: [number, number, number] } | { point: [number, number] } | { text: string; at: [number, number] })[]>; pours_follow?: string[]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
+    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number; parts_outside?: string[]; pours_follow?: string[] };
+
+    /**
+     * Rule areas that keep things out: a circle [x, y, radius], a box or a polygon in mm, on the copper layers named (default all). forbids defaults to everything: tracks, vias, pads, copperpour, footprints. An area of the same name is replaced. Takes one area or a list.
+     * Example: return kelvin.board.keepout([{name: "POST", circle_mm: [147, 139, 4]}, {name: "ANT", box_mm: [100, 100, 118, 106], forbids: ["tracks", "vias", "copperpour"]}])
+     */
+    function keepout(area: BoardKeepout | BoardKeepout[]): { keepouts: string[]; replaced?: number };
 
     /**
      * Prints text on the board where it causes no design-rule finding: near a pad, a part or a point, or anywhere free when near is left out. at_mm sets the centre exactly. Takes one text or a list.
@@ -1065,6 +1105,14 @@ declare namespace kelvin {
      * Example: return kelvin.fab.check({folder: "fab"})
      */
     function check(options?: { folder?: string; picture?: boolean; files?: string[]; compact?: boolean; all_files?: boolean; bare_board?: boolean }): { folder: string; bare_board?: true; picture_folder?: string; ok: boolean; board_preflight: string; export_drc_run?: boolean; folder_check: string; zip_check: string; drawn_layers: string[]; other_files?: Record<string, number>; assembly_files?: {file:string; rows?:number; missing_smd?:string[]; more?:number; unchecked?:string}[]; not_checked_files?: string[]; not_checked_more?: number; unverified?: {what: string; why: string; fix: string}[]; problems: { check: string; detail: string; fix: string; files?: string[]; files_more?: number }[]; files: ({ file: string; kind?: string; checks: string[]; problems?: string[] } | { file: string; kind: string; bytes: number; skipped?: boolean; function: string | null; units: string | null; bbox_mm: [number, number, number, number] | null; flashes: number; draws: number; regions: number; apertures: number; problems: string[]; holes?: { diameter_mm: number; count: number; plated: boolean | null }[]; total?: number; job_files?: number })[]; pictures?: string[]; pictures_shown?: number; would_write?: string[] };
+
+    /**
+     * Reads a folder or zip of Gerbers and drill files as a circuit; no design needs to be open. Lengths are in mm, y down as on the board.
+     * Copper clusters come from the drawn copper joined through plated holes. net numbers a cluster; name, ref and pin come from X2 attributes when the files have them.
+     * detail:"summary" leaves out holes, nets and pads. kelvin.import({file: folder}) makes an editable board of the same files.
+     * Example: const b = kelvin.fab.read("gerbers"); return b.nets.filter(n => n.pads.length > 1).length
+     */
+    function read(options: string | { folder: string; detail?: "full" | "summary" }): { size_mm?: [number, number]; outline?: { x1: number; y1: number; x2: number; y2: number }; copper: string[]; layers: Record<string, string>; drill_files: string[]; unknown: string[]; counts: { holes: number; pads: number; vias: number; nets: number; copper_islands_without_pad: number }; drills: { drill: number; slot?: [number, number]; plated: boolean; count: number }[]; holes: { x: number; y: number; drill: number; plated: boolean; slot?: [number, number] }[]; nets: { net: number; name?: string; pads: number[]; pins?: string[] }[]; pads: { x: number; y: number; w: number; h: number; shape: "round" | "rect" | "oval" | "other"; side: "top" | "bottom" | "through" | "inner"; drill?: number; net: number; name?: string; ref?: string; pin?: string; via?: boolean }[] };
   }
 
   /**

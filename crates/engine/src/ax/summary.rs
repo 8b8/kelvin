@@ -3,6 +3,7 @@ use serde::Serialize;
 use crate::core::Engine;
 use crate::geom::box2::Box2I;
 use crate::pcb::board::Board;
+use crate::pcb::board_outline::board_polygon_outlines;
 use crate::pcb::drc::describe::track_length;
 use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::drawing_bbox;
@@ -68,6 +69,8 @@ pub struct BoardFacts {
     pub file: String,
     pub outline_mm: Option<[f64; 4]>,
     pub size_mm: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area_cm2: Option<f64>,
     pub thickness_mm: f64,
     pub copper: Vec<String>,
     pub parts: usize,
@@ -191,6 +194,7 @@ pub fn summary(engine: &Engine, names: &Names) -> Summary {
             file: path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
             outline_mm: outline.map(|o| [mm(o.left().into()), mm(o.top().into()), mm(o.right().into()), mm(o.bottom().into())]),
             size_mm: outline.map(|o| [mm(o.width()), mm(o.height())]),
+            area_cm2: drawn_area_cm2(board),
             thickness_mm: mm(board.design.board_thickness.into()),
             copper: copper.into_iter().map(|layer| layer.standard_name()).collect(),
             parts: board.footprints.len(),
@@ -276,6 +280,11 @@ fn is_power(symbol: &crate::sch::symbol::Symbol) -> bool {
 
 pub fn outline(board: &Board) -> Option<Box2I> {
     outline_box(board, |_| 0)
+}
+
+fn drawn_area_cm2(board: &Board) -> Option<f64> {
+    let (closed, outlines) = board_polygon_outlines(board, false);
+    closed.then(|| (outlines.area() / 1e10).round() / 1e4).filter(|area| *area > 0.0)
 }
 
 fn drawn_outline(board: &Board) -> Option<Box2I> {

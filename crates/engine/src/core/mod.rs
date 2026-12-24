@@ -122,6 +122,7 @@ mod pcb_autoplace_tests;
 #[cfg(test)]
 mod pcb_autoroute_tests;
 mod pcb_courtyard_conflicts;
+mod pcb_paste;
 mod board_facts;
 pub use board_facts::CourtyardFacts;
 #[cfg(test)]

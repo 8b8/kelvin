@@ -113,7 +113,7 @@
       const document = k.documents().find((one) => one.kind === "schematic")?.document;
       const directives = [...models, ...texts].map(follow);
       let down = 0;
-      k.apply(directives.map((line) => {
+      if (directives.length) k.apply(directives.map((line) => {
         const call = { command: "text.add", args: { document, text: line, at: [k.mm(at[0]), k.mm(at[1] + down)], h_justify: "left", v_justify: "top" } };
         down += 2.54 * (line.split("\n").length + 0.5);
         return call;

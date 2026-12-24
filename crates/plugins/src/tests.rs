@@ -167,7 +167,7 @@ fn the_sandbox_has_no_way_out() {
     assert_eq!(found, json!(vec!["undefined"; 7]));
     assert!(error(go(&mut engine, "await import('os')", Mode::Apply)).contains("os"));
     let refused = error(go(&mut engine, "kelvin.apply('board.add_embedded_file', {file: '/etc/hosts'})", Mode::Apply));
-    assert!(refused.contains("no file system"), "{refused}");
+    assert!(refused.contains("outside the project folder"), "{refused}");
     for (name, args) in [("sch.bom_generator", "{path: '/bin/sh'}"), ("sim.run", "{}")] {
         let refused = error(go(&mut engine, &format!("kelvin.query('{name}', {args})"), Mode::Apply));
         assert!(refused.contains("not allowed in a script"), "{name}: {refused}");
@@ -744,7 +744,8 @@ fn a_script_names_no_file_for_a_command_or_query_to_read() {
     ];
     for call in &calls {
         let text = error(go(&mut engine, call, Mode::Park));
-        assert!(text.contains("scripts have no file system") && !text.contains("SECRET"), "{call}: {text}");
+        let why = if call.starts_with("kelvin.query") { "scripts have no file system" } else { "outside the project folder" };
+        assert!(text.contains(why) && !text.contains("SECRET"), "{call}: {text}");
     }
     value(go(&mut engine, "return kelvin.query('board.migrate_3d_models_missing', {})", Mode::Park));
     let embedded = error(go(&mut engine, "kelvin.apply('board.set_embedded_files', {files: [{name: 'a', type: 'other', data: '', data_hash: ''}]})", Mode::Park));

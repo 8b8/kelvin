@@ -406,39 +406,76 @@
     }), target);
   };
 
-  const SPACING_HINT = 'kelvin.spacing([{name: "HV+ to HV-", between: ["HV+", "HV-"], mm: 3.2}, {name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}])';
-  const SPACING_RULE = /^\(rule "[^"]*"\n  \(constraint (?:clearance|creepage) \(min [\d.]+mm\)\)\n  \(condition "[^"\n]*"\)\)/;
+  const SPACING_HINT = 'kelvin.spacing([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains to each other", between: ["MAINS_*", "MAINS_*"], mm: 2.5}, {name: "mains width", nets: "MAINS_*", width_mm: 1.5}])';
+  const SPACING_RULE = /^\(rule "[^"]*"\n  \(constraint (?:clearance|creepage|track_width) \(min [\d.]+mm\)\)\n  \(condition "[^"\n]*"\)\)/;
+  const netGroup = (target, key, value) => {
+    const list = names(target, key, [].concat(value), SPACING_HINT);
+    const [not, yes] = [list.filter((one) => one.startsWith("!")).map((one) => one.slice(1)), list.filter((one) => !one.startsWith("!"))];
+    const out = not.map(glob);
+    const nets = (yes.length ? expand(target, yes, SPACING_HINT) : [...k.find({ kind: "net", fields: ["net"], limit: 1000000 })].map((row) => row.net)).filter((net) => !out.some((has) => has(net)));
+    const forms = (patterns) => [...new Set(patterns.flatMap((one) => (!one.includes("*") ? expand(target, [one], SPACING_HINT) : one.includes("/") || one.startsWith("*") ? [one] : [one, `*/${one}`])))].map((one) => one.replace(/'/g, "\\'"));
+    const test = (item) => [
+      ...(yes.length ? [`(${forms(yes).map((one) => `${item}.NetName == '${one}'`).join(" || ")})`] : []),
+      ...forms(not).map((one) => `${item}.NetName != '${one}'`),
+    ].join(" && ");
+    return { list: [...list].sort().join(), nets, test };
+  };
+  const few = (nets) => (nets.length > 6 ? `${nets.slice(0, 5).join(", ")} and ${nets.length - 5} more` : nets.join(", "));
+  const tried = ({ name, size, width, creepage, sides: [a, b] }) => {
+    const from = a.nets[0], to = b?.nets.find((net) => net !== from);
+    if (creepage || !from || (b && !to)) return {};
+    const caught = (step) => {
+      let hits = [];
+      k.attempt(() => {
+        const lay = (net, y, wide) => {
+          const { added } = k.apply("board.add_track", { layer: "F.Cu", start: [k.mm(1000), k.mm(y)], end: [k.mm(1002), k.mm(y)], width: k.mm(wide) }).diff;
+          k.apply("board_item.set_track_via_properties", { selection: added.map(({ id }) => id), net });
+        };
+        lay(from, 1000, width ? size + step : 4);
+        if (b) lay(to, 1000 + 4 + size + step, 4);
+        hits = k.drc.local({ box: [995, 990, 1010, 1015 + size] }).rules.flatMap((row) => row.violations).filter((one) => one.detail.includes(`'${name}'`));
+        return false;
+      });
+      return hits.length > 0;
+    };
+    const [under, over] = [Math.round(size * 1000 - 10) / 1000, Math.round(size * 1000 + 10) / 1000];
+    return caught(-0.01) && !caught(0.01) ? { tested: `a trial track ${width ? "" : "at "}${under} mm is reported, one ${width ? "of" : "at"} ${over} mm is not` } : { untested: "a trial track did not trip this rule; another rule of the project may be stricter" };
+  };
   const spacing = (given) => {
     const target = "kelvin.spacing";
     let text = k.query("drc_rules", {}).text || "(version 1)\n";
     const wanted = [].concat(given ?? []).map((one, at) => {
-      const { between, mm, creepage = false, name = `spacing ${at + 1}` } = options(target, one, ["name", "between", "mm", "creepage"], SPACING_HINT);
-      if (!Array.isArray(between) || between.length !== 2) throw refuse(target, `between is ${shown(between)}; expected two nets or two lists of nets`, SPACING_HINT);
-      if (!(number(target, "mm", mm, SPACING_HINT) > 0)) throw refuse(target, "mm must be above 0", SPACING_HINT);
+      const { between, mm, nets, width_mm, creepage = false, name = `spacing ${at + 1}` } = options(target, one, ["name", "between", "mm", "creepage", "nets", "width_mm"], SPACING_HINT);
+      const width = width_mm !== undefined;
+      if (width ? nets === undefined || between !== undefined : !Array.isArray(between) || between.length !== 2) throw refuse(target, width ? "a width rule takes nets and width_mm" : `between is ${shown(between)}; expected two nets or two lists of nets`, SPACING_HINT);
+      const size = width ? number(target, "width_mm", width_mm, SPACING_HINT) : number(target, "mm", mm, SPACING_HINT);
+      if (!(size > 0)) throw refuse(target, "a distance must be above 0", SPACING_HINT);
       if (/["\\\n]/.test(name)) throw refuse(target, "name takes no quotes, backslashes or line breaks", SPACING_HINT);
       const from = text.indexOf(`(rule "${name}"`);
       const own = from < 0 ? null : SPACING_RULE.exec(text.slice(from));
       if (own) text = `${text.slice(0, from).trimEnd()}\n${text.slice(from + own[0].length)}`;
       if (text.includes(`(rule "${name}"`)) throw refuse(target, `the rules file already has another rule named ${name}`, "give another name, or change the text with drc_rules.set");
-      return { name, mm, creepage, sides: between.map((side) => expand(target, names(target, "between", [].concat(side), SPACING_HINT), SPACING_HINT)) };
+      return { name, size, width, creepage, sides: (width ? [nets] : between).map((side) => netGroup(target, width ? "nets" : "between", side)) };
     });
     if (!wanted.length) throw refuse(target, "give one or more spacings", SPACING_HINT);
     for (const { name, sides: [a, b] } of wanted) {
-      const both = a.find((net) => b.includes(net));
+      const both = b && a.list !== b.list && a.nets.find((net) => b.nets.includes(net));
       if (both) throw refuse(target, `${both} is on both sides of ${name}`, SPACING_HINT);
     }
-    const nets = (item, list) => `(${list.map((net) => `${item}.NetName == '${net.replace(/'/g, "\\'")}'`).join(" || ")})`;
-    const rules = wanted.map(({ name, mm, creepage, sides: [a, b] }) => `(rule "${name}"\n  (constraint ${creepage ? "creepage" : "clearance"} (min ${mm}mm))\n  (condition "${nets("A", a)} && ${nets("B", b)}"))\n`);
+    const rules = wanted.map(({ name, size, width, creepage, sides }) => `(rule "${name}"\n  (constraint ${width ? "track_width" : creepage ? "creepage" : "clearance"} (min ${size}mm))\n  (condition "${sides.map((side, at) => side.test("AB"[at])).join(" && ")}"))\n`);
     k.apply("drc_rules.set", { text: `${text.trimEnd()}\n\n${rules.join("\n")}` });
     const broken = k.drc.local({}).rules.flatMap((row) => row.violations).filter((one) => wanted.some(({ name }) => one.detail.includes(`'${name}'`)));
-    const now = wanted.map(({ name, mm, sides: [a, b] }) => {
+    const now = wanted.map((rule) => {
+      const { name, size, width, sides: [a, b] } = rule;
       let least;
-      for (const from of a) for (const to of a.length * b.length > 400 ? [] : b) {
+      for (const from of width ? [] : a.nets) for (const to of a.nets.length * b.nets.length > 400 ? [] : b.nets) {
+        if (from === to) continue;
         const found = k.attempt(() => k.measure(from, to));
         if (found.ok && (!least || found.value.gap_mm < least.gap_mm)) least = found.value;
       }
       const violations = broken.filter((one) => one.detail.includes(`'${name}'`)).length;
-      return { name, mm, ok: !violations, violations, ...(least ? { smallest_mm: least.gap_mm, between: `${least.a.text} | ${least.b.text}`, at: least.from } : {}) };
+      const patterns = `${a.list}${b?.list ?? ""}`.includes("*");
+      return { name, [width ? "width_mm" : "mm"]: size, ok: !violations, violations, nets: b ? [a.nets, b.nets].map((nets) => few(nets)) : few(a.nets), ...(patterns ? { new_nets: "covered by name" } : {}), ...(least ? { smallest_mm: least.gap_mm, between: `${least.a.text} | ${least.b.text}`, at: least.from } : {}), ...tried(rule) };
     });
     if (!broken.length) return { rules: now };
     const reroute = new Set();

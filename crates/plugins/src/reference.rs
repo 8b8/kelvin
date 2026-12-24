@@ -152,6 +152,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "xray" => "kelvin.xray",
         "export_fab" => "kelvin.export.fab",
         "fab_check" => "kelvin.fab.check",
+        "fab_read" => "kelvin.fab.read",
         "export_ibom" => "kelvin.export.ibom",
         "export_model" => "kelvin.export.model",
         "export_layers" => "kelvin.export.layers",

@@ -140,7 +140,7 @@ impl State {
             }
             let Some(mut part) = self.part_line(&reference) else { continue };
             if !twins.is_empty() {
-                part.push_str(&format!(" (same on {})", listed(&twins, 8)));
+                part.push_str(&format!(" (shared sheet, also {})", listed(&twins, 8)));
             }
             selected.push(part);
         }

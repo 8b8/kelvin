@@ -1,7 +1,7 @@
 "use strict";
 ((layouts) => {
   const k = globalThis.kelvin;
-  const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false] };
+  const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
   const KEYS = ["ref", "id", "value", "footprint", "symbol", "fields", "pins", ...Object.keys(FLAGS), "pos", "angle", "x", "y", "rot", "side", "layer", "net", "width", "locked", "text", "size", "label"];
   const TAKES = {
     symbol: ["symbol", "fields", "flags", "pos", "angle", "pins"],
@@ -65,6 +65,32 @@
     }
     k.apply(calls);
     return [...new Set([...moved.values()].map(([pin]) => pin.ref))];
+  };
+
+  const AUTOMATIC = /(^|\/)(Net|unconnected)-\(/;
+  const rewired = (wires) => {
+    const pins = [...k.find({ kind: "pin", fields: ["ref", "number", "net", "sheet", "x", "y"], limit: 1000000 }).pins].filter((pin) => !pin.ref.startsWith("#"));
+    const nameOf = (pin) => `${pin.ref}.${pin.number}`;
+    const turns = [];
+    for (const ref of new Set(Object.keys(wires).map((pin) => pin.slice(0, pin.indexOf("."))))) {
+      const own_pins = pins.filter((pin) => pin.ref === ref);
+      const [a, b] = own_pins;
+      if (own_pins.length !== 2 || a.net === b.net || wires[nameOf(a)] !== b.net || wires[nameOf(b)] !== a.net) continue;
+      const rows = [...k.find({ kind: "symbol", ref, fields: ["id", "ref", "x", "y"] })].filter((row) => row.ref === ref);
+      const near = (u, v) => Math.abs(u - v) < 0.001;
+      const flip = near(a.y, b.y) ? "left_right" : near(a.x, b.x) ? "top_bottom" : undefined;
+      if (rows.length !== 1 || !flip || !near(a.x + b.x, 2 * rows[0].x) || !near(a.y + b.y, 2 * rows[0].y)) continue;
+      turns.push({ command: "item.mirror", args: { ids: [rows[0].id], flip } });
+      own_pins.forEach((pin) => delete wires[nameOf(pin)]);
+    }
+    const names = new Map();
+    for (const [pin, net] of Object.entries(wires)) {
+      if (typeof net !== "string" || !AUTOMATIC.test(net)) continue;
+      const mate = names.has(net) ? undefined : pins.find((one) => one.net === net && !own(wires, nameOf(one)));
+      if (!names.has(net)) names.set(net, (mate ? nameOf(mate) : pin).replace(".", "_"));
+      wires[pin] = mate ? nameOf(mate) : names.get(net);
+    }
+    return turns;
   };
 
   const seatOf = ({ sheet, x, y }) => `${sheet} ${x.toFixed(3)} ${y.toFixed(3)}`;
@@ -292,18 +318,14 @@
       if (drop.size) k.apply("item.delete", { ids: [...drop] });
     }
     let copper = 0;
-    const sweep = () => {
-      for (let round = 0; board && round < 100; round++) {
-        const fresh = [...dangling()].filter((id) => !before.has(id));
-        if (!fresh.length) break;
-        copper += fresh.length;
-        k.apply("item.delete", { ids: fresh });
-      }
-    };
-    sweep();
+    for (let round = 0; board && round < 100; round++) {
+      const fresh = [...dangling()].filter((id) => !before.has(id));
+      if (!fresh.length) break;
+      copper += fresh.length;
+      k.apply("item.delete", { ids: fresh });
+    }
     const cut = Object.entries(opens()).filter(([net, count]) => count > (linked[net] ?? 0)).map(([net]) => net);
     const joined = cut.length ? k.board.autoroute({ nets: cut }) : undefined;
-    if (joined) sweep();
     return { removed: [...gone], ...(joined ? { joined_again: cut } : {}), ...(copper ? { tracks_removed: copper } : {}) };
   };
 
@@ -365,7 +387,7 @@
       }
     });
 
-    const singles = [];
+    const singles = [], renewed = [];
     const swaps = new Map();
     const symbols = [...plan.values()].filter((row) => row.kind === "symbol" && Object.keys(row.set).length);
     const drawn = new Set(symbols.map((row) => row.name));
@@ -439,11 +461,11 @@
             for (const [name, t] of Object.entries(fields)) {
               const field = table.find((one) => one.name === name);
               if (name === "Footprint") {
-                if (!drawn.has(row.name)) problems.push({ at: row.at, why: `${row.name} is on the board only; change its footprint with board.change_footprints` });
-                else {
+                {
                   try {
                     k.lib.footprint(t);
-                    [swap] = [true, follow.add(row.name)];
+                    if (!drawn.has(row.name)) renewed.push({ command: "board.exchange_footprints", args: { mode: "change", match: "selected", selection: [row.id], footprint: t, reset_text_effects: false, reset_fabrication_attributes: false } });
+                    else [swap] = [true, follow.add(row.name)];
                   } catch (error) {
                     if (!(error instanceof KelvinError)) throw error;
                     problems.push({ at: row.at, why: `${row.name} footprint ${t}: ${error.cause}${error.hint ? `; ${error.hint}` : ""}` });
@@ -465,7 +487,7 @@
           }
         }
         const args = {};
-        for (const [attribute, value] of Object.entries(flags ?? {})) if (attribute !== "exclude_from_board") args[attribute] = value;
+        for (const [attribute, value] of Object.entries(flags ?? {})) if (attribute !== "exclude_from_board" && attribute !== "exclude_from_sim") args[attribute] = value;
         if (pos) [args.x, args.y] = pos;
         if (angle !== undefined) args.orientation = angle;
         if (layer !== undefined) {
@@ -535,9 +557,10 @@
       }
       refs.filter((ref) => [...plan.values()].some((row) => row.kind === "part" && row.name === ref)).forEach((ref) => follow.add(ref));
     }
-    const calls = [...singles];
+    const calls = [...renewed, ...singles];
     const listed = { "symbol.set_fields": "edits", "item.set_attribute": "ids" };
     for (const { command, args, ids } of groups.values()) calls.push({ command, args: { [listed[command] ?? "selection"]: ids, ...args } });
+    if (Object.keys(wires).length) calls.push(...rewired(wires));
     const apart = Object.keys(wires).length && !how.preview ? separate(wires) : [];
     if (Object.keys(wires).length) calls.push({ command: "pin.connect", args: { pins: wires } });
     const twins = [];

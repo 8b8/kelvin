@@ -448,6 +448,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::pcb_zone_edit::EDIT_ZONE,
     super::pcb_global_teardrops::EDIT_TEARDROPS,
     super::pcb_pad_properties::SET_PAD_PROPERTIES,
+    super::pcb_paste::SET_PASTE,
     super::pcb_footprint_fields::EDIT_FOOTPRINT_FIELDS,
     super::pcb_footprint_fields::PATCH_FIELDS,
     super::pcb_footprint_properties::SET_FOOTPRINT_PROPERTIES,
