@@ -177,8 +177,20 @@ pub(super) fn table(records: &[Value]) -> String {
     out
 }
 
+fn on_common_nets(old: &Value, new: &Value) -> [String; 3] {
+    let nets = |record: &Value| -> BTreeMap<String, (u64, f64)> { serde_json::from_value(record["matched"]["per_net"].clone()).unwrap_or_default() };
+    let (old, new) = (nets(old), nets(new));
+    let common = || old.iter().filter_map(|(net, before)| Some((before, new.get(net)?)));
+    if common().next().is_none() {
+        return ["0", "-", "-"].map(str::to_string);
+    }
+    let vias = common().fold((0, 0), |sum, (a, b)| (sum.0 + a.0, sum.1 + b.0));
+    let mm = common().fold((0.0, 0.0), |sum, (a, b)| (sum.0 + a.1, sum.1 + b.1));
+    [common().count().to_string(), format!("{} → {}", vias.0, vias.1), format!("{:.0} → {:.0}", mm.0, mm.1)]
+}
+
 pub(super) fn compare(before: &[Value], after: &[Value]) -> String {
-    let mut out = String::from("| Board | Done | Open | New errors | Vias, same nets | Length, same nets | Wall s |\n| --- | --- | --- | --- | --- | --- | --- |\n");
+    let mut out = String::from("| Board | Done | Open | New errors | Nets both closed | Vias on those nets | Length on those nets, mm | Wall s |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n");
     let (mut a, mut b) = (Vec::new(), Vec::new());
     let mut remarks = Vec::new();
     for old in before {
@@ -198,13 +210,12 @@ pub(super) fn compare(before: &[Value], after: &[Value]) -> String {
             }
         }
         let pair = |of: &dyn Fn(&Value) -> String| format!("{} → {}", of(old), of(new));
+        let [nets, vias, length] = on_common_nets(old, new);
         out.push_str(&format!(
-            "| {key} | {} | {} | {} | {} | {} | {} |\n",
+            "| {key} | {} | {} | {} | {nets} | {vias} | {length} | {} |\n",
             pair(&|record| format!("{:.1} %", (record["completion"].as_f64().unwrap_or(0.0) * 1000.0).floor() / 10.0)),
             pair(&|record| record["result"]["open"].to_string()),
             pair(&|record| sum(&record["new_errors"]).to_string()),
-            pair(&|record| times(ratio(record, "vias", "original_vias"))),
-            pair(&|record| times(ratio(record, "mm", "original_mm"))),
             pair(&|record| format!("{:.0}", record["cost"]["wall_s"].as_f64().unwrap_or(0.0))),
         ));
         a.push(old);

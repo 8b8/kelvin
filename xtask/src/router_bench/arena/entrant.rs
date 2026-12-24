@@ -130,7 +130,12 @@ fn saved(router: Router, run: &Path) -> Result<Routed, String> {
         Router::Freerouting => freerouting::said(&run.join("router")),
     };
     let board = run.join("router/routed.kicad_pcb");
-    Ok(Routed { board: if board.is_file() { Ok(board) } else { Err(record["router_error"].as_str().unwrap_or("no routed board was saved").to_string()) }, cost, said })
+    let board = match record["router_error"].as_str() {
+        _ if board.is_file() => Ok(board),
+        Some(why) => Err(why.to_string()),
+        None => return Err(format!("{} holds no routed board: judge the run that routed it", run.display())),
+    };
+    Ok(Routed { board, cost, said })
 }
 
 pub(super) fn route(router: Router, program: &Program, prepared: &Prepared, dir: &Path, cores: usize, from: Option<&Path>) -> Result<Routed, String> {

@@ -77,6 +77,7 @@ struct Matched {
 
 fn matched(original: &Amounts, result: &Amounts, unfinished: &BTreeSet<String>) -> Matched {
     let (mut theirs, mut ours, mut nets) = (Amount::default(), Amount::default(), BTreeSet::new());
+    let mut per_net = BTreeMap::new();
     let mut detours: Vec<(f64, &str)> = Vec::new();
     for (net, drawn) in &original.nets {
         let name = net.trim_matches('"');
@@ -84,6 +85,7 @@ fn matched(original: &Amounts, result: &Amounts, unfinished: &BTreeSet<String>) 
             theirs += *drawn;
             ours += *routed;
             nets.insert(name.to_string());
+            per_net.insert(name, (routed.vias, routed.mm));
             if drawn.mm > 0.0 {
                 detours.push((routed.mm / drawn.mm, name));
             }
@@ -93,7 +95,7 @@ fn matched(original: &Amounts, result: &Amounts, unfinished: &BTreeSet<String>) 
     let share = |of: usize| detours.get((detours.len() * of / 100).min(detours.len().saturating_sub(1))).map(|detour| detour.0);
     let amounts = json!({
         "nets": nets.len(), "original_vias": theirs.vias, "vias": ours.vias, "original_mm": theirs.mm, "mm": ours.mm,
-        "detour_median": share(50), "detour_p95": share(95), "detour_worst": detours.last(),
+        "detour_median": share(50), "detour_p95": share(95), "detour_worst": detours.last(), "per_net": per_net,
     });
     Matched { nets, amounts }
 }
