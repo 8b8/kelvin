@@ -64,7 +64,7 @@ fn spawn_mcp(kelvin: Option<&Path>, surface: Surface, root: &Path) -> Result<Ser
         None => {
             let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
             let mut command = Command::new(cargo);
-            command.args(["run", "-q", "-p", "kelvin-cli", "--bin", "kelvin", "--", "mcp"]);
+            command.args(["run", "-q", "--bin", "kelvin", "--", "mcp"]);
             command
         }
     };
