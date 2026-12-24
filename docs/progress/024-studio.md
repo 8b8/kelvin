@@ -202,3 +202,16 @@ Windows StickHub top at 2880 × 1800, three interleaved 240-frame runs per build
 ## Round seven
 
 Merged 024-tokens at 40bb0704fc. The agent export conflict keeps the optional side, shared camera options and dry run handling. Linux cargo check --locked --workspace --all-targets passed in 107 seconds. Additional viewer, render, AX and source checks started on the merged snapshot. Preserve the 024-studio branch and keep evidence in ~/kelvin-build/studio/{shots,blind}/round7. No project build on this laptop. Keep full renders on the PC. The owner supplied three references and Dante Metaphor’s PCB Visualization Study on Behance, gallery 152450105. Use three images from the study and the three attachments as the six flagship references. The warm light in the study will come from reflections, without adding emissive chips or symbols to the design.
+
+Locked inputs and both lists in blind/round7/schedule.tsv before rendering any of the six boards. Preflight measured footprint model availability by path, ignoring bare contacts, test points, DNP and mechanical artwork. Counts are fitted physical footprints, so two model entries on one WSON still count once. All boards were already on disk. Full-size PNGs stay on the PC. Private references and comparisons stay outside the repository.
+
+| Board | Available | Tier A | Tier S | Licence |
+| --- | ---: | --- | --- | --- |
+| [pinpath](https://github.com/rwrife/pinpath/tree/85ddb47ed8d4c8455f24173c86d9e2cf936c2610) | 142/144 | EEVblog 4 | owner 2 | MIT |
+| [DonConIOmini](https://github.com/ravinrabbid/DonCon2040/tree/f6edcc2edcf1ff30bb5ebe515b26a70f7afb1d83) | 87/89 | No1089 hero front | Dante 4 | MIT |
+| [fire-24-e](https://github.com/piersfinlayson/one-rom/tree/35dd9cfb996e5d5d5edfd9bf903999ad7545c631) | 40/41 | SparkFun RP2350 | Dante 3 | CERN-OHL-W-2.0 |
+| [RP2040 breakout](https://github.com/EPSILON0-dev/RP2040-Breakout-Board/tree/41f79c094de0aa41f793149ba0a23ab9ead1d70a) | 31/32 | Adafruit 5300 07 | owner 1 | MIT |
+| [RP2040 Base](https://github.com/Valerian-arch/RP2040-Base/tree/19bd829db637f57d2949c446c982ed598eafe58e) | 58/61 | EEVblog 1 | owner 3 | MIT |
+| [USB-C FUSB302](https://github.com/bentwire/USB-C-FUSB302-PI/tree/7d95292262b42767bbeefebadb6bafe055923d50) | 61/64 | SparkFun Thing Plus | Dante 2 | MIT |
+
+The interface and ROM are unseen variants in previously seen families. No substitutions, no stand-ins. The first comparison uses Auto. The second uses the specified angle under Black glass or Stone. Each judge sees one pair with the publication question first, then a separate realism question. Tier A needs four wins or ties, Tier S three.
