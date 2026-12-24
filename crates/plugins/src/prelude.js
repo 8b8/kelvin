@@ -35,7 +35,11 @@
   const inspection = lazy(globalThis.__loadInspect);
   const layouts = lazy(globalThis.__loadLayout);
   const loadPatch = globalThis.__loadPatch;
-  const patcher = lazy(() => loadPatch()(layouts));
+  const patcher = lazy(() => loadPatch()(layouts, fields(), libraries));
+  const loadAssign = globalThis.__loadAssign;
+  const fields = lazy(() => loadAssign()({ bad, addedId }));
+  const loadLibrary = globalThis.__loadLibrary;
+  const libraries = lazy(() => loadLibrary()({ bad, query, apply, fields: fields() }));
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
   const tuner = lazy(() => loadTune()({ bad }));
@@ -52,6 +56,8 @@
   delete globalThis.__loadInspect;
   delete globalThis.__loadLayout;
   delete globalThis.__loadPatch;
+  delete globalThis.__loadAssign;
+  delete globalThis.__loadLibrary;
   delete globalThis.__loadDesign;
   delete globalThis.__loadTune;
   delete globalThis.__loadOutline;
@@ -418,8 +424,8 @@
     return target;
   };
 
-  const kinds = { part: "part", symbol: "symbol", power: "power", powers: "power", pad: "pad", net: "net", track: "track", via: "via", zone: "zone", shape: "shape", graphic: "shape", graphics: "shape", text: "text", texts: "text", footprint: "part", footprints: "part", parts: "part", component: "part", components: "part", symbols: "symbol", pads: "pad", pin: "pin", pins: "pin", label: "label", labels: "label", sheet: "sheet", sheets: "sheet", field: "field", fields: "field", nets: "net", tracks: "track", segment: "track", segments: "track", vias: "via", hole: "hole", holes: "hole", zones: "zone", keepout: "zone", keepouts: "zone", shapes: "shape", wire: "wire", wires: "wire" };
-  const plural = { part: "parts", symbol: "symbols", power: "powers", pad: "pads", net: "nets", track: "tracks", via: "vias", hole: "holes", zone: "zones", shape: "shapes", text: "texts", pin: "pins", label: "labels", sheet: "sheets", field: "fields", wire: "wires" };
+  const kinds = { part: "part", symbol: "symbol", power: "power", powers: "power", pad: "pad", net: "net", track: "track", via: "via", zone: "zone", shape: "shape", graphic: "shape", graphics: "shape", text: "text", texts: "text", footprint: "part", footprints: "part", parts: "part", component: "part", components: "part", symbols: "symbol", pads: "pad", pin: "pin", pins: "pin", label: "label", labels: "label", sheet: "sheet", sheets: "sheet", field: "field", fields: "field", nets: "net", tracks: "track", segment: "track", segments: "track", vias: "via", hole: "hole", holes: "hole", zones: "zone", keepout: "zone", keepouts: "zone", shapes: "shape", wire: "wire", wires: "wire", junction: "junction", junctions: "junction", sheet_pin: "sheet_pin", sheet_pins: "sheet_pin", sheetpin: "sheet_pin", group: "group", groups: "group" };
+  const plural = { part: "parts", symbol: "symbols", power: "powers", pad: "pads", net: "nets", track: "tracks", via: "vias", hole: "holes", zone: "zones", shape: "shapes", text: "texts", pin: "pins", label: "labels", sheet: "sheets", field: "fields", wire: "wires", junction: "junctions", sheet_pin: "sheet_pins", group: "groups" };
   const columns = { rotation: "rot", orientation: "rot", reference: "ref", position: "at", pos: "at", width_mm: "width", diameter: "size", netname: "net" };
   const refAliases = ["reference", "refs", "part", "component", "parts"];
   const padPattern = /^[A-Za-z]+[0-9]+[.:][A-Za-z0-9]+$/;
@@ -440,7 +446,8 @@
     if (["net", "zone", "label", "wire"].includes(kind)) return "net";
     if (kind === "power") return "value";
     if (kind === "shape") return "layer";
-    if (kind === "text") return "text";
+    if (kind === "text" || kind === "sheet_pin") return "text";
+    if (kind === "group") return "name";
     return "ref";
   };
 
@@ -515,7 +522,7 @@
     return filter;
   };
 
-  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "in_sim", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
+  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "in_pos", "in_sim", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "members", "thickness", "bold", "italic", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
   const middle = (row) => (typeof row.x === "number" ? [row.x, row.y] : typeof row.x1 === "number" ? [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2] : undefined);
   const spelled = {
     name: (row, kind) => ({ net: row.net, zone: row.net, track: row.net, via: row.net, label: row.text, text: row.text, sheet: row.sheet, pad: row.pad, hole: row.pad })[kind] ?? row.ref,
@@ -528,7 +535,29 @@
     message: (row) => row.text, description: (row) => row.text, detail: (row) => row.text, type: (row) => row.rule, code: (row) => row.rule, pos: (row) => row.at, position: (row) => row.at, at_mm: (row) => row.at, x: (row) => row.at?.[0], y: (row) => row.at?.[1],
     refs: (row) => [...new Set((row.items ?? []).map((one) => one.reference).filter(Boolean))], nets: (row) => [...new Set((row.items ?? []).map((one) => one.net).filter(Boolean))],
   };
-  const textWrites = { x: ["Position X", (value) => units.mm(value)], y: ["Position Y", (value) => units.mm(value)], text: ["Text", String], layer: ["Layer", String] };
+  const BOARD_ROWS = {
+    part: ["ref", "value", "footprint", "x", "y", "rot", "angle", "side", "layer", "locked", "dnp", "pads", "x1", "y1", "x2", "y2", "id", "sheet_path", "models", "courtyard"],
+    symbol: ["ref", "value", "footprint", "x", "y", "rot", "angle", "dnp", "unit", "lib", "id", "sheet"],
+    pad: ["net", "x", "y", "w", "h", "drill", "shape", "type", "number", "pad", "ref", "side", "layers", "id"],
+    pin: ["net", "name", "type", "x", "y", "unit", "ref", "pin", "number", "id", "sheet"],
+    hole: ["x", "y", "drill", "shape", "net", "type", "pad", "ref", "plated", "layers", "id"],
+  };
+  const settable = (kind, value) => {
+    const names = BOARD_ROWS[kind] ?? fields().writable(kind, value);
+    for (const name of names) {
+      const slot = Object.getOwnPropertyDescriptor(value, name);
+      if (!slot || !("value" in slot)) continue;
+      let held = slot.value;
+      Object.defineProperty(value, name, {
+        enumerable: slot.enumerable, configurable: true, get: () => held,
+        set: (next) => {
+          if (next === held) return;
+          patcher().patch(value, { [name]: next });
+          held = next;
+        },
+      });
+    }
+  };
   const told = new Set();
   const shapes = new Map();
   const forgiving = (kind, names) => {
@@ -564,20 +593,8 @@
     }
     if ((kind === "part" || kind === "symbol" || kind === "power") && value.ref !== undefined) hide(value, { reference: value.ref });
     if (kind === "net" && value.net !== undefined) hide(value, { name: value.net });
-    if ((kind === "text" || kind === "field" && value.on === "board") && value.id) {
-      for (const [key, [property, sent]] of Object.entries(textWrites)) {
-        if (!own(value, key)) continue;
-        let held = value[key];
-        Object.defineProperty(value, key, {
-          enumerable: true, configurable: true, get: () => held,
-          set: (next) => {
-            const id = kind === "text" ? value.id : query("board.footprint_field_table", { footprint: value.id }).fields.find((one) => one.name === value.field)?.id;
-            if (next !== held) apply("item.set", { id, property, value: sent(next) });
-            held = next;
-          },
-        });
-      }
-    }
+    hide(value, { __kind: kind });
+    settable(kind, value);
     return Object.setPrototypeOf(value, forgiving(kind, spelled));
   };
 
@@ -602,13 +619,13 @@
   const shownColumns = {
     ...defaults, net: ["net", "pads", "unrouted"], track: ["net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], via: ["net", "x", "y", "size", "drill"],
     hole: ["type", "pad", "net", "x", "y", "drill", "shape"], zone: ["net", "layers", "priority"], shape: ["layer", "shape", "width", "x1", "y1", "x2", "y2", "loose", "gap"], text: ["text", "layer", "x", "y", "size"],
-    wire: ["sheet", "x1", "y1", "x2", "y2"], power: ["ref", "value", "sheet", "x", "y"], field: ["on", "ref", "field", "text", "sheet", "shown", "x", "y"],
+    wire: ["sheet", "x1", "y1", "x2", "y2"], junction: ["sheet", "x", "y"], sheet_pin: ["sheet", "text", "shape", "x", "y"], group: ["name", "members", "on"], power: ["ref", "value", "sheet", "x", "y"], field: ["on", "ref", "field", "text", "sheet", "shown", "x", "y"],
   };
 
   const identityFields = kind => {
     if (kind === "net") return ["net"];
     if (kind === "field") return ["id", "sheet", "field"];
-    if (kind === "symbol" || kind === "power" || kind === "label" || kind === "wire") return ["id", "sheet"];
+    if (["symbol", "power", "label", "wire", "junction", "sheet_pin", "group"].includes(kind)) return ["id", "sheet"];
     if (kind === "pin") return ["id", "ref"];
     return ["id"];
   };
@@ -651,7 +668,7 @@
   const find = (first, second) => {
     if (typeof first === "string" && idPattern.test(first)) return item(first);
     const filter = filterOf(first, second);
-    const schematic = ["symbol", "pin", "wire", "label", "sheet", "power"];
+    const schematic = ["symbol", "pin", "wire", "label", "sheet", "power", "junction", "sheet_pin"];
     const board = ["part", "via", "hole", "track", "pad", "net", "zone", "shape"];
     if ((filter.document === "schematic" && schematic.includes(filter.kind)) ||
         (filter.document === "board" && board.includes(filter.kind))) delete filter.document;
