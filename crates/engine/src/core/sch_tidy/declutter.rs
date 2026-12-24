@@ -23,8 +23,9 @@ use crate::core::sch_edit::autoplace_placed_label;
 
 const TOUCH: i32 = 2000;
 const GAP: i32 = 5000;
-const KISS: i32 = 500;
+const KISS: i32 = 1000;
 const NUMBER: i32 = 14_000;
+const CROSS: i32 = 6_350;
 const EDGE: i32 = 100_000;
 
 #[derive(Clone, Copy)]
@@ -77,6 +78,10 @@ impl Scene {
                 SchItem::Label(label) => scene.texts.push((Owner::Label(label.uuid), format!("label {}", label.text.text), label_area(design, label))),
                 SchItem::Text(text) => scene.texts.push((Owner::Note(text.uuid), "a note".to_owned(), Area::boxed(text_bbox(&text.text, &text.text.text)))),
                 SchItem::Line(line) if line.layer == LineLayer::Wire => scene.wires.push((line.start, line.end)),
+                SchItem::NoConnect(flag) => {
+                    let half = V2::new(CROSS, CROSS);
+                    scene.shapes.push(("a no-connect cross".to_owned(), Area::of(flag.position - half, flag.position + half)));
+                }
                 _ => {}
             }
         }
@@ -151,7 +156,8 @@ pub fn crowded_texts(design: &Design, doc: DocId) -> Vec<String> {
         for other in scene.hits(*owner, *area) {
             let text = scene.texts.iter().any(|(_, held, _)| held == other);
             if !text || later.contains(other) {
-                found.push(format!("{name} over {other}"));
+                let o = scene.texts.iter().map(|(_, n, a)| (n, a)).chain(scene.shapes.iter().map(|(n, a)| (n, a))).find(|(n, a)| n.as_str() == other && area.spaced().meets(a.spaced())).map(|(_, a)| (a.0, a.1, a.2, a.3));
+                found.push(format!("{name} over {other} @ {:?} {o:?}", (area.0, area.1, area.2, area.3)));
             }
         }
     }

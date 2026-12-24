@@ -190,7 +190,7 @@
 
   const symbolPins = (symbol) => k.query("library.item", {kind:"symbol", lib_id:symbol}).item.pin_list
     .filter(pin => pin.body_style <= 1)
-    .map(pin => ({n:pin.number, name:pin.name === "~" ? "" : pin.name, kind:pin.type, unit:pin.unit}));
+    .map(pin => ({n:pin.number, name:pin.name === "~" ? "" : pin.name, kind:pin.type, unit:pin.unit, side:pin.side}));
   const copperPads = (id) => new Set(k.query("library.item", {kind:"footprint", lib_id:id}).item.pads
     .filter(p => p.number && p.type !== "np_thru_hole" && p.layers.some(layer => layer.endsWith(".Cu"))).map(p => p.number));
 
@@ -449,7 +449,6 @@
         card = { failed: causeOf(error), choices: Array.isArray(error?.candidates) ? error.candidates.slice(0, 5) : [] };
       }
       if (!card.failed) {
-        card.sides = card.pins;
         card.pins = symbolPins(symbol);
       }
       cards.set(symbol, card);
@@ -1108,7 +1107,7 @@
     const boxOf = ({ part, unit }, pins) => {
       const width = part.card.w_mm || 5;
       const height = part.card.h_mm || 5;
-      const sides = pins.map(({ number, x, y }) => part.card.sides?.find((pin) => pin.n === number && (!pin.unit || pin.unit === unit))?.side
+      const sides = pins.map(({ number, x, y }) => part.card.pins?.find((pin) => pin.n === number && (!pin.unit || pin.unit === unit))?.side
         || (Math.abs(x) * height > Math.abs(y) * width ? (x < 0 ? "left" : "right") : (y < 0 ? "top" : "bottom")));
       let l = Math.min(0, ...pins.map((pin) => pin.x)), r = Math.max(0, ...pins.map((pin) => pin.x));
       let t = Math.min(0, ...pins.map((pin) => pin.y)), b = Math.max(0, ...pins.map((pin) => pin.y));
@@ -1233,7 +1232,7 @@
           const point = [mm100(row.x), mm100(row.y)];
           if (powered.has(`${document}:${point}`)) continue;
           const card = partsByRef.get(pin.ref).card;
-          const side = card.sides?.find((one) => one.n === pin.number && (!one.unit || one.unit === pin.unit))?.side;
+          const side = card.pins?.find((one) => one.n === pin.number && (!one.unit || one.unit === pin.unit))?.side;
           if (powerId) {
             connect.push({ command: "symbol.place", args: { document, lib_id: powerId, at: point, angle: powerAngle(net.name, side) ?? 0 } });
             powerSymbols += 1;

@@ -128,7 +128,8 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     let added: BTreeSet<Kiid> = args.opt_ids("added").into_iter().flatten().copied().collect();
     let alone = BTreeSet::new();
-    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, if grow { &added } else { &alone }, grow))?;
+    let alone_refs = BTreeSet::new();
+    let report = guard::keep_what_holds(commit, doc, refs, |commit, refs, grow| draw(commit, doc, refs, if grow { &added } else { &alone }, grow), |commit| draw(commit, doc, Some(&alone_refs), &added, false).map(drop))?;
     commit.output(report);
     Ok(())
 }
@@ -157,10 +158,10 @@ fn draw(commit: &mut Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added:
             Ok(())
         })?;
     }
-    apply(commit, doc, &sheet, &drawings)
+    apply(commit, doc, &sheet, &drawings, added)
 }
 
-fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing]) -> Result<Value, CommandError> {
+fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing], added: &BTreeSet<Kiid>) -> Result<Value, CommandError> {
     let had: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).collect();
     for id in &sheet.removed {
         commit.remove(doc, *id)?;
@@ -239,7 +240,7 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
     let bottom = drawings.iter().filter_map(|drawing| drawing.bounds).map(|rect| rect.y1.div_euclid(2)).max().unwrap_or(0);
     sheet.move_texts(commit, doc, (bottom + 4) * GRID)?;
     let mut mine: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).filter(|id| !had.contains(id)).collect();
-    mine.extend(sheet.moved().chain(reused));
+    mine.extend(sheet.moved().chain(reused).chain(added.iter().copied()));
     declutter(commit, doc, &mine)?;
     clean_up(commit, doc)?;
     Ok(json!({

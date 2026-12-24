@@ -62,6 +62,7 @@ pub struct PinInfo {
     pub shape: &'static str,
     pub visible: bool,
     pub alternates: Vec<String>,
+    pub side: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -259,6 +260,7 @@ fn pin_info(pin: &Pin) -> PinInfo {
         shape: pin_shape_token(pin.shape),
         visible: pin.visible,
         alternates: pin.alternates.keys().cloned().collect(),
+        side: crate::ax::pin_side(pin),
     }
 }
 
