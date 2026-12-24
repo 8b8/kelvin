@@ -1,6 +1,5 @@
 mod datasheet;
 mod opencode;
-mod local_tmp;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

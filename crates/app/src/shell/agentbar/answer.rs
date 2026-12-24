@@ -13,7 +13,7 @@ use crate::theme::{Colors, radius, size, space, text as ty};
 const SHOWN_TURNS: usize = 3;
 const REPLY_LINES: usize = 8;
 const SHOWN_STEPS: usize = 6;
-const SPEAKER: f32 = 52.0;
+const SPEAKER: f32 = 64.0;
 const INDENT: f32 = SPEAKER + 8.0;
 const TURN_GAP: f32 = 14.0;
 pub(super) const HISTORY_W: f32 = 560.0;

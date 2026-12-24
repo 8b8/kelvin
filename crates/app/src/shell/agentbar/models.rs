@@ -138,6 +138,7 @@ impl Choice {
         }
         match self.model.as_str() {
             "" => "Default".into(),
+            id if id.contains('/') => id.rsplit('/').next().unwrap_or(id).to_owned(),
             id => CLAUDE.iter().find(|(key, _)| *key == id).map_or_else(|| id.replacen("gpt-", "GPT-", 1), |(_, name)| name.to_string()),
         }
     }
