@@ -115,6 +115,7 @@ pub struct Cx<'a> {
     pub parent_multi_body_style: bool,
     pub parent: &'a str,
     pub net_classes: &'a [String],
+    pub net_settings: Option<&'a crate::project::project_file::NetSettings>,
     pub copper_layer_count: i32,
     pub enabled_layers: Lset,
     pub in_locked_group: bool,

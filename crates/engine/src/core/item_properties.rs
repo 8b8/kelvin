@@ -316,9 +316,16 @@ fn component_class(design: &Design, project: Option<&ProjectFile>, doc: DocId, i
 }
 
 pub fn describe(design: &Design, project: Option<&ProjectFile>, doc: DocId, item: &Item, target: Target) -> Option<(&'static str, Vec<Json>)> {
-    let around = surroundings(design, doc, item).with_component_class(component_class(design, project, doc, item));
+    let (around, net_settings) = match doc {
+        DocId::Board => (Surroundings::of_board(design.pcb(), Vec::new(), item.uuid()), design.net_settings.as_ref()),
+        _ => (surroundings(design, doc, item), None),
+    };
+    let around = around.with_component_class(component_class(design, project, doc, item));
     let mut item = item.clone();
-    with_target(&mut item, target, &around, &Sink::default(), |item, cx| (item.as_ref().variant_name(), describe_view(doc, item, cx)))
+    with_target(&mut item, target, &around, &Sink::default(), |item, cx| {
+        let cx = Cx { net_settings, ..*cx };
+        (item.as_ref().variant_name(), describe_view(doc, item, &cx))
+    })
 }
 
 pub struct Positions<'a> {

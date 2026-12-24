@@ -205,6 +205,16 @@ pub fn set_named(cx: &Cx, item: &mut ItemMut, name: &str, named: &[Listed], valu
     set(cx, item, value)
 }
 
+fn net_class_name(net: &str, settings: &crate::project::project_file::NetSettings) -> String {
+    let assignments = settings
+        .netclass_assignments
+        .get_key_value(net)
+        .into_iter()
+        .map(|(net, names)| (net.clone(), names.iter().cloned().collect()))
+        .collect();
+    crate::sch::connectivity::netclass::NetClasses::new(settings, assignments).effective_name(net)
+}
+
 pub fn net_class_names(nets: &[String], settings: &crate::project::project_file::NetSettings) -> Vec<String> {
     let assignments = settings
         .netclass_assignments

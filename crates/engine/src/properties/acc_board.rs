@@ -346,9 +346,12 @@ fn board_connected_item(name: &str) -> Option<Accessor> {
             },
         ),
         "Net Class" | "NetClass" => read_only(|cx, i| {
-            let code = net_of(i).unwrap_or(-1);
-            let name = usize::try_from(code).ok().and_then(|c| cx.net_classes.get(c)).map_or("Default", String::as_str);
-            Ok(Value::Str(name.to_string()))
+            let code = net_of(i).and_then(|code| usize::try_from(code).ok());
+            let name = code.and_then(|code| match cx.net_settings {
+                Some(settings) => cx.nets.get(code).map(|net| super::net_class_name(net, settings)),
+                None => cx.net_classes.get(code).cloned(),
+            });
+            Ok(Value::Str(name.unwrap_or_else(|| "Default".to_string())))
         }),
         "NetName" => read_only(|cx, i| {
             let code = net_of(i).unwrap_or(0);
