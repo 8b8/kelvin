@@ -122,6 +122,7 @@ Ranks 1 to 10 of the table (`2cc4bee8a6`), and:
 - The scene gate of `xtask`, a `run` of 459 lines, is `scenes/gate.rs` with one function for each check (`ce9f4b7cd6`).
 - `copy_rule_area_contents` copies routing, other items and placement in three steps; the parent of a group comes from a map (`81da4ae19e`).
 - The DRC finds the net tie group of a pad without a map of all pads of the footprint for each pair, and reads net class names without a copy (`f6b8bd84ff`).
+- `ShapeLineChain::clear_arcs` drops all arcs in one pass (`27ec95b5c2`). It scanned every point once for each arc.
 
 ### Measurements
 
@@ -140,9 +141,13 @@ Only the Gerber gain is far above the noise. The changes behind PDF, ODB++ and S
 
 ### Proof
 
-- Exports: `compare.py` with the same two builds, 5,362 runs, 109 differ. In 104 of them only fresh UUIDs of old files differ, in 3 IPC-2581 files only the `NOREF_` names made from such UUIDs, in 2 (`ZoneFill-4.0.7`, `tools/newstroke/font`) only the known random order of the DRC findings (`classify.py`).
+- Exports: `compare.py` with builds of `6fd399a2c6` and `27ec95b5c2`, 5,362 runs, 109 differ. In 104 of them only fresh UUIDs of old files differ, in 3 IPC-2581 files only the `NOREF_` names made from such UUIDs, in 2 (`ZoneFill-4.0.7`, `tools/newstroke/font`) only the known random order of the DRC findings (`classify.py`).
 - Checksum warning: the copper file of `GERBER-RoyalBlue54L-NFC-Antenna.zip` with one changed digit and the old checksum. `kelvin.fab.read` gives `warnings: ["The checksum of the zip entry RoyalBlue54L-NFC-Antenna-CuTop.gbr is wrong, so the layer may be damaged"]`, and `kelvin.import` has the same line in its notes and writes the board. The undamaged zip gives no warning. The Gerber viewer, EasyEDA zips and `kelvin.export.fab_check` were not run on a damaged zip.
 - The file of the first report (`c-6-89-any-GERBER-RoyalBlue54L-NFC-Antenna.zip`) is refused now, because its damaged copper reaches further than a board can.
+
+- Fuzz on the merged head (`f6b8bd84ff`), once, 12 minutes, 4 GB and 20 s for each run: 623,134 runs, no abort and no panic, 4 hangs. Three were one fault, an Altium stackup whose links form a loop (`45173784c9`). The fourth was an Allegro board with a circular chain of segments, which gave 50,000 arcs to the quadratic `clear_arcs`. It took 45 s before and takes 11 s now, one run of each beside a test run. Reading the other link loops showed one more, the holes of an Allegro shape (`6b31fafc1f`); no file shows it. `replay.py` at `27ec95b5c2`: all 34 saved files end. The long run was not repeated after the fixes.
+- Undamaged foreign files (`same.py`): the 463 files give the same result before and after.
+- Scene gate: the old and the new `xtask` with the same app on three simulator scenes, once with the contract and once with three wrong lines added. The same report and failures. The picture of `simulator-ac` changes from run to run with the old gate too, so its determinism probe can fail at random. The full gate over 1,388 scenes was not run.
 
 ### Left alone, already good
 
