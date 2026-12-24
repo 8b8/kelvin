@@ -1,26 +1,35 @@
 # Kelvin site: progress
 
-Kelvin runs at [trykelvin.app](https://trykelvin.app/). Vercel builds the site from the `site` directory on `main`.
+Kelvin runs at [trykelvin.app](https://trykelvin.app/). Cloudflare Pages project `trykelvin` uses direct uploads. A push to `main` runs the site checks. To publish an approved build, run `pnpm build` in `site`, then `pnpm dlx wrangler@4 pages deploy dist --project-name trykelvin --branch main` from the same directory so Wrangler includes `functions/`.
 
 ## Run
 
 - `pnpm install`, `pnpm dev` (or `pnpm build` and `pnpm preview`). `?nointro` skips the intro.
-- `pnpm bake` rebuilds the slab data in `public/slabs/` from `bake/scenes.py` (needs python3 with numpy, scipy, Pillow). `python3 bake/scenes.py NAME ...` bakes single slabs. Run it after changing a number in `src/content/copy.json` or `src/content/every.json`: the speed bars, memory squares, the 140 wells and the CLI race are baked from those files.
+- `pnpm bake` rebuilds the slab data in `public/slabs/` from `bake/scenes.py` (needs python3 with numpy, scipy, Pillow). `python3 bake/scenes.py NAME ...` bakes single slabs. The current home page uses the intro, intro-m, everything and download slabs. The interactive benchmark charts read their data directly.
 - `dev-slab.html?name=NAME&t=30&hold=1:0.4&done=1:9&pulse=1:1.5` shows one slab without the page (dev server only).
 
-## Page order
+## Search and documentation, 24 December 2026
 
-intro, top (hero), speed, every (all 140 jobs), memory, views, palette, agents, loop, cli, files, everything (features), import, open (source), faq, download, install block, footer.
+Cloudflare sends the default Pages hostname and www to trykelvin.app. Keep the preview hosts available. The short paths `/agents`, `/docs`, `/download` and `/faq` lead to the MCP guide, manual, installers and questions. The redirects keep query strings. Files under `/docs/` still serve the diagrams.
 
-## How it is built
+The 0.2.3 MCP bundle returned four tools by default. In full mode the 22 responses to `tools/list` contained 691 distinct commands. The README and MCP guide describe how to follow `nextCursor` so the instructions work when a release changes the count.
 
-- `src/content/copy.json`: every string and number (written by Gemini Neon; `alts` holds alternatives for headings). `every.json`: the 140 scoreboard rows from `docs/speed/scoreboard.json`, closest first. `palette.json`: real commands and shortcuts from `crates/engine/src/action/table.rs` and `crates/app/src/shell/keymap.rs`, parts from the royalblue54L_feather demo.
-- `src/ui/`, `src/styles/`: DOM and CSS. Each section is a 16:9 stage (hero 1600x1280) laid out in design units of a 1600-wide board; under 900 px wide it becomes a single column. `faq` and the install block are normal flow without a canvas.
-- `bake/slab.py`: draws tracks, wells, pads and the wordmark and writes six maps per slab: copper mask, lit relief of the ceramic (height field, cast shadows, ambient occlusion, lip highlight), distance field, arrival time with group id, and the copper surface normal (x and y).
-- `src/slab/shader.ts`, `engine.ts`: one WebGL2 fragment shader. Ceramic comes from the baked relief; copper is lit live from its normal map against a procedural studio environment that shifts with scroll position and the pointer; molten copper adds emission, ripples and glow. Uniform arrays per group: `uDone` (cooling start), `uHold` (held heat), `uPulse` (a heat pulse that travels along arrival time).
-- `src/slab/index.ts`: GSAP timelines and ScrollTrigger per slab. A slab further than about three viewports away gives up its WebGL context (`park`) and restores it when it comes near, so at most a few contexts are live.
-- DOM to slab events: `kelvin:fire {slab:'palette', group}` sends a pulse down one palette track; `kelvin:hold {slab:'everything', group, on}` heats the lead of the selected feature. The slab code toggles `.step.is-on` in `loop` and writes `.cli-time` in `cli`.
-- The six gallery images and routing preview in `public/shots/` come from Kelvin 0.2.0 on macOS. Capture the PIC programmer demo with `kelvin-app --snap` at 1280 × 800 and scale 2. The Board image also appears in the hero.
+The five guides now include [pricing and licensing](https://trykelvin.app/pricing/). The search titles and descriptions for all ten manual chapters live in `scripts/manual.mjs`. The site builds its sitemap from the route list in `docs-chrome.ts`. The last change to each page supplies its date. `benchmarks.ts` uses the same measured data as the homepage to publish two HTML tables and [the CSV](https://trykelvin.app/speed/benchmarks.csv). Check the source measurements with `node scripts/measured.mjs --check`. Run `pnpm indexnow` after confirming the production sitemap.
+
+The [CI example](https://trykelvin.app/ci/#libraries) pins Kelvin 0.2.3. On fresh Linux settings, the PIC programmer demo produced 41 DRC and 44 ERC warnings. The example installs the stock library tables in an isolated configuration directory. With that change the commands copied from the built page passed both checks and produced the 12-file Gerber archive. Five fabrication warnings remain on the demo. The published GitHub Actions timings still describe the 0.2.0 run.
+
+## Homepage and guides, 24 December 2026
+
+The local revision runs through the copper intro, animated PCB layout, speed and memory, agent tasks, six views of a board, command palette, file compatibility, open source, FAQ and downloads. The manual and the four guides share search and navigation.
+
+- `src/main.ts` assembles the sections. Most layout and motion live in `src/styles/home.css`, `stage.css`, `performance.css`, `views.css` and `copper.css`. The six views use a sticky stage with scroll progress from `src/ui/pin.ts`. With reduced motion, tabs switch views without pinning or a wipe.
+- `src/board/programmer.svg` uses the traces, pads, zones and footprints of Jean-Pierre Charras’s KiCad PIC programmer demo. The opening motion follows DATA-RB7. Open `/bake/board.html` in the dev server to regenerate the three matching board images for the gallery. Save the WebP files in `public/board/`.
+- The intro runs the WebGL2 shader in a worker when the browser can transfer frames from an offscreen canvas. The page requests one frame at a time and stops the worker on skip or completion. The main thread uses the same animation if the worker cannot start. The final frame supplies the copper for the logo handoff. The two lower canvases share a renderer, start on approach and stop requesting frames when the surface settles. Without WebGL, the file diagram uses the copper mask. Names, extensions and links are ordinary HTML.
+- `src/content/every.json` holds all 140 rows of `docs/speed/scoreboard.json`. Two lack a complete comparison. The homepage and `/speed/` share formatting and measurements from `src/ui/jobs.ts`. Both views sort by descending gain. They calculate peak memory savings from the original byte counts. Use `node scripts/measured.mjs --check` to check the data.
+- `src/docs/guide.ts` and `src/docs/figures.ts` enhance the manual and guides. `docs-chrome.ts` supplies the page list, search index and shared navigation.
+- The hero keeps “PCB design, reimagined.” The tagline in `src/content/copy.json` reads “Route by hand or by prompt. Check the whole board in seconds.”
+- `src/ui/everything.ts` displays 14 import sources and a separate row for the five native KiCad extensions. The desktop and phone versions of the copper traces share one texture set. Each view has seven pins per side. If the list changes, update `everything()` in `bake/scenes.py` and the row count in `src/styles/copper.css` together. Run `python3 bake/scenes.py everything` to rebuild the artwork. The import table comes from `docs/manual/from-kicad-and-altium.md`.
+- Chrome and WebKit checks covered the homepage and import guide at widths from 320 to 1440 pixels, including rotation, reduced motion and the WebGL fallback. The notes below describe earlier versions.
 
 ## Seen in headless Chrome (1440x900 and 390x844) on 2026-12-07
 
@@ -290,3 +299,11 @@ Matched before → after at 1536×864 @ 1.25 DPR:
 - **4× CPU throttle**: intro 48.8 → 54.8 fps (max 283.4 → 66.7 ms); scroll 55.3 → 58.4 fps, p95 33.3 → 16.8 ms, jank >18/34/50 ms 24/5/1 → 8/2/0; pointer re-uploads 3 → 0.
 - **SwiftShader (software GL proxy for weak GPU)**: scroll 3.4 → 17.1 fps (5.0×), p50 283.4 → 16.8 ms (16.9×), total MPix 1,035 → 129 (8.0× less); post-scroll 6.6 → 42.9 fps (6.5×); pointer 5.6 → 35.3 fps (6.3×), p50 183.3 → 16.7 ms.
 - Visual parity checked across 13 desktop/mobile captures (`d-hero` mean diff 0.83/255, `d-speed` 0.86/255, `d-palette` 0.73/255); E2E verified intro handoff, all 6 pinned views tabs, palette demo, reduced motion, and `?nointro` with 0 console errors; `pnpm build` and 5/5 tests pass.
+
+## 24 December 2026 · Finding an editor by file extension
+
+The comparison index links to the existing KiCad page and guides for all 14 entries in the import list. Each guide starts in `site/compare/*.md`. The comparison script uses the manual renderer to write the HTML at build time. The same Markdown is available at each guide's `index.md`. Run `pnpm compare` after editing a guide in a running development server. Dev startup and the production build run it automatically.
+
+The source names on the homepage and in the manual link to their respective guides. A filename typed into the index stays in the browser. Ambiguous extensions keep all matching editors in view. The finder and guide pages work as ordinary links without JavaScript. The KiCad guide explains the Rust port. The MCP guide uses a converted HiFive1 board for a read-only example.
+
+Local release checks passed on 24 December. The six site tests and measured data check passed. The static crawl found 31 pages with 5,653 link and asset references and no errors. I inspected the new guide, search, table, homepage and cross-link views in Chrome on the Mac mini. The initial mobile table headings overlapped. After the fix the final run passed 154 checks at 320, 390, 768 and 1440 pixels, including keyboard navigation and the no-script paths. The four shell commands on the comparison pages ran on the public inputs in a temporary folder. The MCP open call matched the published part, net and layer counts. The imported board's checksum stayed unchanged.

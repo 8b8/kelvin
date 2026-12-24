@@ -6,7 +6,7 @@ import { release } from './release';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function wordmark(): SVGSVGElement {
+export function wordmark(): SVGSVGElement {
   const path = wordmarkRaw.match(/<path\b[^>]*>/)?.[0] ?? '';
   const d = path.match(/\sd="([^"]+)"/)?.[1] ?? '';
   const transform = path.match(/transform="([^"]+)"/)?.[1] ?? '';
@@ -44,6 +44,7 @@ export function fillStars(a: HTMLAnchorElement): void {
 
 function star(): HTMLAnchorElement {
   const a = link('nav-pill nav-star', REPO, '');
+  a.setAttribute('aria-label', copy.nav.github);
   const stars = el('span', 'nav-count');
   stars.append(el('span', '', ''));
   a.append(svg(line(ICONS.star)), el('span', 'nav-pill-name', copy.nav.github), stars);
@@ -53,6 +54,7 @@ function star(): HTMLAnchorElement {
 
 function sponsor(): HTMLAnchorElement {
   const a = link('nav-pill nav-heart', SPONSOR, '');
+  a.setAttribute('aria-label', copy.nav.sponsor);
   a.append(svg(line(ICONS.heart)), el('span', 'nav-pill-name', copy.nav.sponsor));
   return a;
 }
@@ -77,13 +79,43 @@ export function buildNav(): HTMLElement {
 
   const cta = link('btn btn--primary btn--sm', '#download', copy.nav.cta);
   const actions = el('div', 'nav-actions');
-  actions.append(star(), sponsor(), cta);
+  const menu = el('button', 'menu', 'Menu');
+  nav.id = 'site-sections';
+  menu.setAttribute('aria-controls', nav.id);
+  const expand = (open: boolean) => {
+    header.classList.toggle('expanded', open);
+    menu.setAttribute('aria-expanded', String(open));
+    menu.textContent = open ? 'Close' : 'Menu';
+  };
+  expand(false);
+  menu.onclick = () => {
+    expand(!header.classList.contains('expanded'));
+    if (header.classList.contains('expanded')) nav.querySelector('a')?.focus();
+  };
+  header.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && header.classList.contains('expanded')) {
+      expand(false);
+      menu.focus();
+    }
+  });
+  header.addEventListener('focusout', (e) => {
+    if (!header.contains(e.relatedTarget as Node | null)) expand(false);
+  });
+  header.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('a')) expand(false);
+  });
+  actions.append(star(), sponsor(), cta, menu);
   header.append(link('sr-only', '#top', 'Skip to content'), mark, nav, actions);
   wireNav(header);
   return header;
 }
 
 export function wireNav(header: HTMLElement): void {
+  if (location.hash) {
+    const root = document.documentElement;
+    root.style.scrollBehavior = 'auto';
+    addEventListener('pageshow', () => requestAnimationFrame(() => root.style.removeProperty('scroll-behavior')), { once: true });
+  }
   let jumping = 0;
   header.addEventListener('click', (e) => {
     if (!(e.target as Element).closest('a[href^="#"]')) return;
