@@ -35,7 +35,8 @@ Severities: a copper fault that the project ignores is raised to KiCad's default
 - **KiCad names one clash for each track** unless it is asked for all, so an old clash of a locked track could look new when the track was cut elsewhere. The judge now runs with `--all-track-errors`; inputs were prepared again (`arena-2`).
 - **A build during a run changed the judge under it.** Judge and router are now copied to `<out>/programs` for the run.
 - **Blind pages told which was the original** (lock shadows and teardrops). Removed.
-- **Freerouting did not get the zone rules of boards with named copper layers** (26 of the 54 prepared inputs; vme: "applied to 0 of 134 planes"): the DSN carries the user's layer names, as KiCad's does, and Freerouting looks for `F.Cu`. The arena exports with the standard names. The first Freerouting run on `core` was started before this fix; the boards it touches are run again.
+- **Freerouting did not get the zone rules of boards with named copper layers** (26 of the 54 prepared inputs; vme: "applied to 0 of 134 planes"): the DSN carries the user's layer names, as KiCad's does, and Freerouting looks for `F.Cu`. The arena exports with the standard names. Runs before this fix are thrown away.
+- **Freerouting saw clashes between pads that KiCad accepts** (thor 339, cm5 40, tinytapeout 17), refused to escape those parts and lost time. Two causes. A DSN from KiCad has no drill sizes, so Freerouting takes 45 % of a pad's width as its hole, also for surface pads, and keeps the board's hole clearance round it; the arena now marks surface pads as undrilled with Freerouting's own `freerouting_drill_diameter`. And a DSN cannot carry a footprint's own clearance; the arena hands it over as a `.kicad_dru` rule (`memberOfFootprint`). After both: thor 0, cm5 0, tinytapeout 4, which are the 4 that KiCad reports too.
 - **Our SES import lost the class drill.** A via with the class's own drill is saved with 0.3 mm. That gave Freerouting 5 false drill errors on sonde; the arena writes the class's drill. The product has the same fault: `kelvin do` with `board.import_specctra_session` on the demo pic saves `(size 1.6) (drill 0.3)` where class and session say 0.6. Reported in `requests.md`, not fixed here.
 - Design rules that Freerouting cannot read are listed in the record (`rules_unread`) and counted in the notes. It applies a clearance rule wherever it may match, so such a rule can only make it stricter.
 
@@ -55,7 +56,7 @@ Severities: a copper fault that the project ignores is raised to KiCad's default
 | both | 2 | 0 |
 | planes first, no limit on passes without gain | 1 | 1 |
 
-"Both" is the arena's setting for Freerouting; `-- ARGS` replaces it.
+These runs are older than the fixes of the export above. "Both" is the arena's setting for Freerouting; `-- ARGS` replaces it. The patient optimizer uses up the time limit, so Freerouting's wall time is not its time to route: the notes say after how many seconds it had the fewest open.
 
 ## State
 

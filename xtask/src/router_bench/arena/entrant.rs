@@ -122,17 +122,20 @@ fn kelvin(program: &Program, prepared: &Prepared, dir: &Path) -> Result<Routed, 
     Ok(Routed { board, cost: ended.cost, said })
 }
 
-fn saved(run: &Path) -> Result<Routed, String> {
+fn saved(router: Router, run: &Path) -> Result<Routed, String> {
     let record: Value = serde_json::from_str(&read(&run.join("record.json"))?).map_err(|e| format!("the saved record: {e}"))?;
     let cost = serde_json::from_value(record["cost"].clone()).map_err(|e| format!("the saved cost: {e}"))?;
-    let said = read(&run.join("router/said.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
+    let said = match router {
+        Router::Kelvin => read(&run.join("router/said.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null),
+        Router::Freerouting => freerouting::said(&run.join("router")),
+    };
     let board = run.join("router/routed.kicad_pcb");
     Ok(Routed { board: if board.is_file() { Ok(board) } else { Err(record["router_error"].as_str().unwrap_or("no routed board was saved").to_string()) }, cost, said })
 }
 
 pub(super) fn route(router: Router, program: &Program, prepared: &Prepared, dir: &Path, cores: usize, from: Option<&Path>) -> Result<Routed, String> {
     if let Some(run) = from {
-        return saved(run);
+        return saved(router, run);
     }
     match router {
         Router::Kelvin => kelvin(program, prepared, dir),

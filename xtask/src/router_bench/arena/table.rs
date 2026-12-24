@@ -57,6 +57,9 @@ fn notes(record: &Value) -> String {
     if let Some(open) = record["original"]["open"].as_u64().filter(|open| *open > 0) {
         notes.push(format!("the original leaves {open} open"));
     }
+    if let Some(at) = record["last_gain_s"].as_f64() {
+        notes.push(format!("fewest open after {at:.0} s"));
+    }
     if let Some(unread) = record["rules_unread"].as_array().filter(|unread| !unread.is_empty()) {
         notes.push(format!("{} design rules the router could not read", unread.len()));
     }

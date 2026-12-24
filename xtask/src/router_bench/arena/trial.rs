@@ -220,6 +220,7 @@ impl Trial {
             "cost": { "wall_s": wall_s, "cpu_s": cpu_s, "peak_mb": peak_mb, "hit_limit": hit_limit },
             "causes": causes(&routed.said),
             "rules_unread": routed.said["rules_unread"],
+            "last_gain_s": routed.said["last_gain_s"],
             "router_error": handed.err(),
             "open": report.open,
             "new_findings": new,

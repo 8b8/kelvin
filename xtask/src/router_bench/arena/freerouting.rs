@@ -7,6 +7,7 @@ use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::track::{BoardTrack, UNDEFINED_DRILL_DIAMETER};
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::units::IU_PER_MM;
 use kelvin_engine::pcb::write_board;
 use kelvin_engine::pcb::net_settings::NetSettings;
 use kelvin_engine::project::project_file::ProjectFile;
@@ -56,8 +57,58 @@ fn with_standard_layer_names(board: &Board) -> Board {
     board
 }
 
+fn with_flat_pads_undrilled(design: &str) -> String {
+    let mut out = String::with_capacity(design.len());
+    for line in design.lines() {
+        out.push_str(line);
+        if line.trim_start().strip_prefix("(padstack ").is_some_and(|name| name.contains("Pad_") && !name.contains("[A]")) {
+            out.push_str(" (freerouting_drill_diameter 0)");
+        }
+        out.push('\n');
+    }
+    out
+}
+
+fn footprint_clearances(board: &Board, project: &Value) -> String {
+    let floor = project["board"]["design_settings"]["rules"]["min_clearance"].as_f64().unwrap_or(0.0);
+    let plain = |name: &str| !name.is_empty() && !name.contains(['*', '?', '\'', '"', '\\']);
+    let own = board.footprints.iter().filter(|part| plain(part.reference())).filter_map(|part| Some((part.reference(), part.clearance?)));
+    own.map(|(name, clearance)| {
+        let clearance = (f64::from(clearance) / IU_PER_MM).max(floor);
+        format!("(rule \"own clearance of {name}\" (condition \"A.memberOfFootprint('{name}')\") (constraint clearance (min {clearance}mm)))\n")
+    })
+    .collect()
+}
+
 fn rules_unread(log: &str) -> Vec<&str> {
     log.lines().filter(|line| line.contains("not translated") || line.contains("cannot be evaluated")).filter_map(|line| line.split_once("KiCad design rules: ")).map(|(_, told)| told).collect()
+}
+
+fn seconds_of_day(line: &str) -> Option<f64> {
+    let clock = line.split(' ').nth(1)?;
+    clock.split(':').try_fold(0.0, |sum, part| Some(sum * 60.0 + part.parse::<f64>().ok()?))
+}
+
+fn last_gain_s(log: &str) -> Option<f64> {
+    let begun = log.lines().find_map(seconds_of_day)?;
+    let mut best: Option<(u64, f64)> = None;
+    for line in log.lines().filter(|line| line.contains("Auto-routing pass #")) {
+        let open = line.split_once(" unrouted").and_then(|(before, _)| before.rsplit_once('(')).and_then(|(_, open)| open.parse().ok());
+        if let (Some(open), Some(at)) = (open, seconds_of_day(line))
+            && best.is_none_or(|(fewest, _)| open < fewest)
+        {
+            best = Some((open, (at - begun).rem_euclid(86400.0)));
+        }
+    }
+    best.map(|(_, at)| at)
+}
+
+pub(super) fn said(dir: &Path) -> Value {
+    let mut said: Value = read(&dir.join("said.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
+    let log = read(&dir.join("log.txt")).unwrap_or_default();
+    said["rules_unread"] = json!(rules_unread(&log));
+    said["last_gain_s"] = json!(last_gain_s(&log));
+    said
 }
 
 fn import(board: &Path, session: &Path, result: &Path) -> Result<PathBuf, String> {
@@ -88,13 +139,18 @@ pub(super) fn route(program: &Program, prepared: &Prepared, dir: &Path, cores: u
     let project = ProjectFile::parse(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?;
     let engine = Engine::open(&board).map_err(|e| format!("open {}: {e}", board.display()))?;
     let (design, session, told, log) = (dir.join("board.dsn"), dir.join("board.ses"), dir.join("said.json"), dir.join("log.txt"));
-    write(&design, &export_board_to_specctra_file(&with_standard_layer_names(engine.design().pcb()), Some(&project), "board.dsn").text)?;
+    write(&design, &with_flat_pads_undrilled(&export_board_to_specctra_file(&with_standard_layer_names(engine.design().pcb()), Some(&project), "board.dsn").text))?;
+    let custom_rules = board.with_extension("kicad_dru");
+    let own = footprint_clearances(engine.design().pcb(), &serde_json::from_str(&read(&project_file)?).map_err(|e| format!("the project file: {e}"))?);
+    if !own.is_empty() {
+        let given = if custom_rules.is_file() { read(&custom_rules)? } else { "(version 1)\n".to_string() };
+        write(&custom_rules, &format!("{given}\n{own}"))?;
+    }
     drop(engine);
     let mut command = Command::new(java());
     command.args(["-Xmx6g", "-Djava.awt.headless=true"]);
     command.args(["-Dhttp.proxyHost=127.0.0.1", "-Dhttp.proxyPort=9", "-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=9"]);
     command.arg("-jar").arg(&program.file).arg("-de").arg(&design).arg(&project_file).arg(&board);
-    let custom_rules = board.with_extension("kicad_dru");
     if custom_rules.is_file() {
         command.arg(&custom_rules);
     }
@@ -107,13 +163,11 @@ pub(super) fn route(program: &Program, prepared: &Prepared, dir: &Path, cores: u
     }
     command.args(if program.args.is_empty() { MOST_COMPLETE.map(str::to_string).to_vec() } else { program.args.clone() }).stdin(Stdio::null()).stdout(create(&log)?).stderr(create(&dir.join("errors.txt"))?);
     let mut ended = run_measured(&mut command, program.limit_s.map(|limit| Duration::from_secs(limit + limit / 2) + GRACE))?;
-    let mut said: Value = read(&told).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
-    said["rules_unread"] = json!(rules_unread(&read(&log)?));
     ended.cost.hit_limit |= program.limit_s.is_some_and(|limit| ended.cost.wall_s >= limit as f64);
     let routed = if session.is_file() {
         import(&board, &session, &dir.join("routed.kicad_pcb"))
     } else {
         Err(format!("Freerouting gave no session (exit code {:?}): {}", ended.code, last_line(&log)))
     };
-    Ok(Routed { board: routed, cost: ended.cost, said })
+    Ok(Routed { board: routed, cost: ended.cost, said: said(dir) })
 }
