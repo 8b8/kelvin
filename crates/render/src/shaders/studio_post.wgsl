@@ -95,24 +95,14 @@ fn fs_ssao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(1.0 - occlusion / f32(count));
 }
 
-fn rrt_and_odt_fit(v: vec3<f32>) -> vec3<f32> {
-    let a = v * (v + 0.0245786) - 0.000090537;
-    let b = v * (0.983729 * v + 0.4329510) + 0.238081;
-    return a / b;
-}
-
-fn aces_fitted(color: vec3<f32>) -> vec3<f32> {
-    let input = mat3x3<f32>(
-        vec3<f32>(0.59719, 0.07600, 0.02840),
-        vec3<f32>(0.35458, 0.90834, 0.13383),
-        vec3<f32>(0.04823, 0.01566, 0.83777),
-    );
-    let output = mat3x3<f32>(
-        vec3<f32>(1.60475, -0.10208, -0.00327),
-        vec3<f32>(-0.53108, 1.10813, -0.07276),
-        vec3<f32>(-0.07367, -0.00605, 1.07602),
-    );
-    return clamp(output * rrt_and_odt_fit(input * color), vec3<f32>(0.0), vec3<f32>(1.0));
+fn film(color: vec3<f32>) -> vec3<f32> {
+    let black = min(color.r, min(color.g, color.b));
+    let base = color - 0.028 * black / (black + 0.035);
+    let peak = max(base.r, max(base.g, base.b));
+    let excess = max(peak - 0.64, 0.0);
+    let white = 0.64 + 0.34 * excess / (0.34 + excess);
+    let exposed = base * min(1.0, white / max(peak, 1e-5));
+    return mix(exposed, vec3<f32>(white), excess / (6.0 + excess));
 }
 
 fn to_srgb(c: vec3<f32>) -> vec3<f32> {
@@ -166,8 +156,10 @@ fn ground_shadow(pos: vec2<f32>) -> f32 {
     if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
         return 0.0;
     }
+    let border = min(uv, 1.0 - uv);
+    let fade = smoothstep(0.0, 0.11, min(border.x, border.y));
     let s = textureSampleLevel(ground_texture, linear_sampler, uv, 0.0).rg;
-    return clamp(s.r * post.ground.y + s.g * post.ground.z, 0.0, 0.92) * upright;
+    return (1.0 - (1.0 - s.r * post.ground.y) * (1.0 - s.g * post.ground.z)) * upright * fade;
 }
 
 fn uncompressed(c: vec3<f32>) -> vec3<f32> {
@@ -183,13 +175,13 @@ fn fs_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let d = depth_at(px);
     if a > 0.0 {
         let ao = blurred_ao(px, d);
-        rgb *= mix(1.0, ao, post.params.z);
+        rgb *= mix(1.0, ao * ao, post.params.z);
     }
-    let mapped = aces_fitted(rgb);
+    let mapped = film(rgb);
     let uv = pos.xy * post.size.zw;
-    let centred = uv - vec2<f32>(0.5, 0.45);
+    let centred = uv - vec2<f32>(0.36, 0.4);
     let vignette = 1.0 - post.ground.w * dot(centred, centred);
-    let backdrop = mix(post.backdrop_top.rgb, post.backdrop_bottom.rgb, smoothstep(0.0, 1.0, uv.y)) * vignette;
+    let backdrop = mix(post.backdrop_top.rgb, post.backdrop_bottom.rgb, smoothstep(0.0, 1.0, dot(uv, vec2<f32>(0.52, 0.56)))) * vignette;
     let shadow = ground_shadow(pos.xy);
     let dither = (ign(pos.xy) - 0.5) / 255.0;
     if post.params.w > 0.5 {

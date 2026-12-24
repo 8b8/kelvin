@@ -394,10 +394,10 @@ fn ortho_zero_to_one(half: f32, near: f32, far: f32) -> Mat4 {
 
 fn finish_params(finish: Finish) -> [f32; 4] {
     match finish {
-        Finish::Gold => [0.9, 0.58, 0.19, 0.3],
-        Finish::Tin => [0.80, 0.80, 0.81, 0.34],
-        Finish::Silver => [0.95, 0.93, 0.88, 0.2],
-        Finish::Copper => [0.955, 0.638, 0.538, 0.26],
+        Finish::Gold => [1.0, 0.766, 0.306, 0.255],
+        Finish::Tin => [0.71, 0.71, 0.72, 0.36],
+        Finish::Silver => [0.99, 0.985, 0.974, 0.22],
+        Finish::Copper => [0.932, 0.623, 0.522, 0.35],
     }
 }
 
@@ -611,8 +611,8 @@ impl Studio {
         }
         let texels_per_unit = ground_size.0 as f32 / ground_rect[2];
         let gap = (min[2] - scene.bounds_min[2]).abs();
-        let tight = (scene.units_per_mm * 1.2 + gap * 0.5) * texels_per_unit;
-        let wide = (scene.units_per_mm * 9.0 + gap) * texels_per_unit;
+        let tight = (radius * 0.014 + gap * 0.32) * texels_per_unit;
+        let wide = (radius * 0.105 + gap * 0.6) * texels_per_unit;
         let sigma = [tight.clamp(1.0, 24.0), wide.clamp(3.0, 48.0)];
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let blur = |direction| BlurUniform { direction, sigma, ..BlurUniform::default() };
@@ -702,7 +702,7 @@ impl Studio {
             backdrop_bottom: [lighting.backdrop_bottom[0], lighting.backdrop_bottom[1], lighting.backdrop_bottom[2], 1.0],
             ground_rect: placed.ground_rect,
             ground: [placed.ground_z, lighting.contact_shadow, lighting.soft_shadow, lighting.vignette],
-            params: [0.0, scene.units_per_mm * 1.6, 0.75, mode],
+            params: [0.0, scene.units_per_mm * 2.6, 0.96, mode],
             size: [size.0 as f32, size.1 as f32, 1.0 / size.0 as f32, 1.0 / size.1 as f32],
         };
         queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&post));

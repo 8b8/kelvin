@@ -36,9 +36,9 @@ impl Preset {
 
     pub fn backdrop(self) -> [[f32; 3]; 2] {
         match self {
-            Preset::Porcelain => [[0.945, 0.943, 0.937], [0.865, 0.862, 0.855]],
-            Preset::DarkLab => [[0.105, 0.11, 0.122], [0.045, 0.047, 0.054]],
-            Preset::WarmDesk => [[0.78, 0.71, 0.62], [0.56, 0.47, 0.38]],
+            Preset::Porcelain => [[0.947, 0.951, 0.962], [0.685, 0.715, 0.756]],
+            Preset::DarkLab => [[0.29, 0.323, 0.382], [0.045, 0.057, 0.083]],
+            Preset::WarmDesk => [[0.957, 0.876, 0.76], [0.61, 0.473, 0.392]],
         }
     }
 
@@ -128,33 +128,34 @@ impl Preset {
     pub fn lighting(self) -> Lighting {
         match self {
             Preset::Porcelain => {
-                let key_dir = normalize([-0.55, -0.45, 0.70]);
+                let key_dir = normalize([-0.77, -0.28, 0.81]);
                 Lighting {
                     env: env(
                         &[
-                            Light { toward: [0.55, -0.1, 0.83], half_width: 0.75, half_height: 0.5, softness: 0.35, radiance: [2.6, 2.6, 2.56], falloff: 0.45 },
-                            Light { toward: key_dir, half_width: 0.45, half_height: 0.6, softness: 0.3, radiance: [3.8, 3.75, 3.7], falloff: 0.4 },
-                            Light { toward: [0.85, 0.45, 0.3], half_width: 0.08, half_height: 0.7, softness: 0.4, radiance: [5.0, 5.0, 5.0], falloff: 0.2 },
-                            Light { toward: [0.6, -0.75, 0.35], half_width: 0.5, half_height: 0.4, softness: 0.5, radiance: [1.4, 1.4, 1.45], falloff: 0.3 },
+                            Light { toward: [0.87, -0.25, 0.58], half_width: 0.62, half_height: 0.32, softness: 0.46, radiance: [2.1, 2.32, 2.7], falloff: 0.8 },
+                            Light { toward: key_dir, half_width: 0.54, half_height: 0.72, softness: 0.36, radiance: [5.6, 5.4, 5.1], falloff: 0.7 },
+                            Light { toward: [0.91, 0.67, 0.23], half_width: 0.09, half_height: 0.83, softness: 0.3, radiance: [6.8, 7.4, 8.5], falloff: 0.45 },
+                            Light { toward: [-0.28, 0.9, 0.16], half_width: 0.83, half_height: 0.08, softness: 0.45, radiance: [5.8, 5.2, 4.6], falloff: 0.48 },
+                            Light { toward: [0.32, 0.70, 0.72], half_width: 0.91, half_height: 0.44, softness: 0.67, radiance: [1.48, 1.46, 1.41], falloff: 0.95 },
                         ],
-                        [0.30, 0.31, 0.33, 0.7],
-                        [0.42, 0.42, 0.42],
-                        [0.16, 0.16, 0.16, 0.25],
+                        [0.24, 0.26, 0.3, 0.8],
+                        [0.12, 0.135, 0.16],
+                        [0.24, 0.25, 0.27, 0.45],
                     ),
                     key_dir,
-                    key_color: [1.6, 1.58, 1.55],
-                    key_softness: 6.0,
-                    key_shadow: 0.85,
-                    diffuse_scale: 1.0,
-                    specular_scale: 1.0,
-                    exposure: 1.2,
+                    key_color: [2.95, 2.85, 2.72],
+                    key_softness: 4.0,
+                    key_shadow: 0.95,
+                    diffuse_scale: 0.64,
+                    specular_scale: 0.92,
+                    exposure: 1.04,
                     backdrop_top: linear(self.backdrop()[0]),
                     backdrop_bottom: linear(self.backdrop()[1]),
-                    vignette: 0.35,
-                    contact_shadow: 0.55,
-                    soft_shadow: 0.35,
-                    mask_gain: 1.9,
-                    mask_gloss: 0.16,
+                    vignette: 0.48,
+                    contact_shadow: 0.78,
+                    soft_shadow: 0.46,
+                    mask_gain: 1.48,
+                    mask_gloss: 0.34,
                 }
             }
             Preset::DarkLab => {
@@ -165,14 +166,15 @@ impl Preset {
                             Light { toward: key_dir, half_width: 0.4, half_height: 0.55, softness: 0.25, radiance: [6.0, 6.1, 6.4], falloff: 0.5 },
                             Light { toward: [0.75, 0.7, 0.25], half_width: 0.07, half_height: 0.8, softness: 0.4, radiance: [4.6, 5.0, 5.9], falloff: 0.2 },
                             Light { toward: [-0.45, 0.85, 0.3], half_width: 0.07, half_height: 0.8, softness: 0.4, radiance: [3.6, 3.9, 4.6], falloff: 0.2 },
-                            Light { toward: [0.3, 0.45, 0.85], half_width: 0.35, half_height: 0.35, softness: 0.5, radiance: [1.2, 1.2, 1.3], falloff: 0.5 },
+                            Light { toward: [0.25, 0.64, 0.73], half_width: 0.86, half_height: 0.46, softness: 0.72, radiance: [2.6, 2.35, 2.05], falloff: 0.85 },
+                            Light { toward: [0.05, 0.96, 0.21], half_width: 0.95, half_height: 0.09, softness: 0.35, radiance: [5.1, 7.8, 11.5], falloff: 0.5 },
                         ],
-                        [0.018, 0.02, 0.026, 0.6],
+                        [0.14, 0.17, 0.22, 0.6],
                         [0.03, 0.032, 0.038],
                         [0.012, 0.012, 0.014, 0.3],
                     ),
                     key_dir,
-                    key_color: [2.2, 2.25, 2.4],
+                    key_color: [3.05, 3.15, 3.4],
                     key_softness: 5.0,
                     key_shadow: 0.9,
                     diffuse_scale: 1.0,
@@ -183,8 +185,8 @@ impl Preset {
                     vignette: 0.6,
                     contact_shadow: 0.6,
                     soft_shadow: 0.45,
-                    mask_gain: 2.1,
-                    mask_gloss: 0.14,
+                    mask_gain: 1.65,
+                    mask_gloss: 0.3,
                 }
             }
             Preset::WarmDesk => {
@@ -212,8 +214,8 @@ impl Preset {
                     vignette: 0.55,
                     contact_shadow: 0.6,
                     soft_shadow: 0.4,
-                    mask_gain: 1.9,
-                    mask_gloss: 0.16,
+                    mask_gain: 1.45,
+                    mask_gloss: 0.38,
                 }
             }
         }

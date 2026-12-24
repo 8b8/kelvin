@@ -6,6 +6,7 @@ use kelvin_engine::pcb::export::jobs::{full_output_path, get_board};
 use kelvin_engine::pcb::export::{Reporter, Severity};
 use kelvin_engine::pcb::model3d::viewer::board_adapter::FOLLOW_PCB;
 use kelvin_render::model3d::pbr::scene::model_arrays;
+use kelvin_render::export::Composition;
 use kelvin_render::model3d::pbr::{instances, place_key, Backdrop, ModelArrays, Preset, StudioHeadless, StudioScene, View};
 use kelvin_render::model3d::encode_png;
 use kelvin_render::model3d::turntable::turntable_camera;
@@ -51,13 +52,21 @@ pub fn run(argv: &[String]) -> Outcome {
         Ok(preset) => preset,
         Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
-    let missing = match argv.iter().position(|word| word == "--no-synth") {
-        Some(at) => {
-            argv.remove(at);
-            MissingModels::Installed
-        }
-        None => MissingModels::Synthesized,
+    let manual = argv.iter().any(|arg| matches!(arg.split('=').next(), Some("--side" | "--rotate" | "--pivot" | "--pan" | "--zoom" | "--perspective")));
+    let composition = match take_value(&mut argv, "--shot") {
+        Ok(None) if manual => None,
+        Ok(Some(_)) if manual => return Outcome::failed(ERR_ARGS, "Choose either --shot or manual camera options"),
+        Ok(None) => Some(Composition::Hero),
+        Ok(Some(name)) => match name.as_str() {
+            "hero" => Some(Composition::Hero),
+            "macro" => Some(Composition::Macro),
+            "editorial" => Some(Composition::Editorial),
+            _ => return Outcome::failed(ERR_ARGS, "Choose --shot hero, macro or editorial"),
+        },
+        Err(message) => return Outcome::failed(ERR_ARGS, message),
     };
+    let missing = if argv.iter().any(|word| word == "--synth") { MissingModels::Synthesized } else { MissingModels::Installed };
+    argv.retain(|arg| arg != "--no-synth" && arg != "--synth");
     let ignored: Vec<&str> = CLASSIC_ONLY.into_iter().filter(|flag| argv.iter().any(|word| word == flag)).collect();
     let turntable = match take_value(&mut argv, "--turntable") {
         Ok(None) => None,
@@ -77,11 +86,14 @@ pub fn run(argv: &[String]) -> Outcome {
     };
     if !argv.iter().any(|word| word == "--preset") {
         argv.extend(["--preset".to_owned(), FOLLOW_PCB.to_owned()]);
+        if !argv.iter().any(|word| word == "--use-board-stackup-colors") {
+            argv.push("--use-board-stackup-colors".to_owned());
+        }
     }
     let (outcome, job) = execute_to_job(&argv);
     let Some(Job::PcbRender(job)) = job else { return outcome };
     let mut reporter = Reporter::default();
-    let code = render(&job, preset, missing, turntable, bench, &mut reporter);
+    let code = render(&job, preset, missing, composition, turntable, bench, &mut reporter);
     let mut out = Outcome { code, ..Outcome::default() };
     if !ignored.is_empty() {
         out.stderr.push_str(&format!("Ignored with --studio, which has its own lighting and quality: {}\n", ignored.join(", ")));
@@ -99,7 +111,7 @@ fn frame_path(path: &Path, frame: u32) -> PathBuf {
     path.with_file_name(format!("{stem}-{frame:04}.png"))
 }
 
-fn render(job: &PcbRender, preset: Preset, missing: MissingModels, turntable: Option<u32>, bench: Option<u32>, reporter: &mut Reporter) -> i32 {
+fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: Option<Composition>, turntable: Option<u32>, bench: Option<u32>, reporter: &mut Reporter) -> i32 {
     if job.width <= 0 || job.height <= 0 || job.width > 7680 || job.height > 4320 {
         reporter.report("Image size must be from 1x1 to 7680x4320", Severity::Error);
         return ERR_ARGS;
@@ -111,6 +123,10 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, turntable: Op
     let written = with_scene(job, &board, &board_file, missing, reporter, |adapter, scene, camera| {
         let started = Instant::now();
         let studio_scene = StudioScene::new(adapter, scene, None);
+        let placed = instances(adapter, &studio_scene, &[]);
+        if let Some(shot) = composition {
+            shot.compose(camera, &studio_scene, &placed);
+        }
         let scene_seconds = started.elapsed().as_secs_f64();
         let (vertices, indices) = model_arrays(scene);
         let mut headless = StudioHeadless::new(&studio_scene, ModelArrays { vertices: &vertices, indices: &indices }, size);
@@ -130,7 +146,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, turntable: Op
         }
         let frames = turntable.unwrap_or(1);
         if turntable.is_some() {
-            *camera = turntable_camera(camera.clone(), studio_scene.bounds_min, studio_scene.bounds_max, frames);
+            *camera = turntable_camera(camera.clone(), placed.bounds_min, placed.bounds_max, frames);
         }
         let mut paths = Vec::new();
         let mut times = Vec::new();
@@ -140,7 +156,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, turntable: Op
             }
             let view = View { camera, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
             let drawn = Instant::now();
-            headless.draw(&studio_scene, &view, &|| instances(adapter, &studio_scene, &[]));
+            headless.draw(&studio_scene, &view, &|| placed.clone());
             let spent = drawn.elapsed().as_secs_f64() * 1000.0;
             let rgba = headless.rgba();
             if frame == 0 {

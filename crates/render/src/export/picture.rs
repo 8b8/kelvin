@@ -14,6 +14,90 @@ use super::{board3d, model_cache, sanitize, ExportError, Input};
 const MARGIN: f32 = 0.03;
 const HEIGHT_PASSES: usize = 3;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Composition {
+    #[default]
+    Hero,
+    Macro,
+    Editorial,
+}
+
+impl Composition {
+    pub fn compose(self, camera: &mut TrackBall, studio: &StudioScene, placed: &Instances) {
+        let [width, height] = camera.window_size.map(|v| v.max(1) as f32);
+        let [x, y] = studio.extent;
+        let short = x.min(y).max(studio.units_per_mm);
+        let tall = (placed.bounds_max[2] - studio.surface_z[0]).max(0.0);
+        let aspect = width / height;
+        let crosswise = (x < y) == (aspect >= 1.0);
+        let quarter = if crosswise { 90.0 } else { 0.0 };
+        let centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
+        let mut subject = centre;
+        let mut best = 0.0;
+        for draw in &placed.draws {
+            let mesh = &studio.meshes[draw.mesh];
+            if mesh.bbox_min[0] > mesh.bbox_max[0] {
+                continue;
+            }
+            for inst in &placed.data[draw.instances.start as usize..draw.instances.end as usize] {
+                let mut low = [f32::INFINITY; 3];
+                let mut high = [f32::NEG_INFINITY; 3];
+                for point in corners(mesh.bbox_min, mesh.bbox_max) {
+                    let p = glm::mul_vec4(&inst.world, point);
+                    for i in 0..3 {
+                        low[i] = low[i].min(p[i]);
+                        high[i] = high[i].max(p[i]);
+                    }
+                }
+                let rise = (high[2] - studio.surface_z[0]).max(0.0);
+                let area = (high[0] - low[0]) * (high[1] - low[1]);
+                let score = rise * area.sqrt();
+                if score > best {
+                    best = score;
+                    subject = [(low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, high[2]];
+                }
+            }
+        }
+        let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
+        let sign = if edge > 0.0 { -1.0 } else { 1.0 };
+        let azimuth = (18.0 + 18.0 * short / x.max(y)).min(36.0);
+        let elevation = if placed.data.is_empty() { 55.0 } else { 36.0 + (tall / short * 52.0).min(17.0) };
+        let (turn, tilt) = match self {
+            Self::Hero => (quarter + sign * azimuth, elevation - 90.0),
+            Self::Macro => (quarter + sign * 32.0, -66.0),
+            Self::Editorial => (quarter, 0.0),
+        };
+        camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
+        let tangent = 18.0 / (90.0 * aspect.max(1.0));
+        camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
+        camera.max_zoom = camera.max_zoom.max(2.0 / tangent);
+        camera.set_t0_and_t1_current_t();
+        camera.view_command_t1(View3dType::Top);
+        camera.rotate_x_t1(tilt.to_radians());
+        camera.rotate_z_t1(turn.to_radians());
+        camera.interpolate(1.0);
+        let points = drawn_points(studio, placed);
+        if self == Self::Editorial {
+            let extent = glm::sub(placed.bounds_max, placed.bounds_min);
+            let (w, h) = if crosswise { (extent[1], extent[0]) } else { (extent[0], extent[1]) };
+            let pivot = glm::scale(glm::add(placed.bounds_min, placed.bounds_max), 0.5);
+            camera.set_look_at_pos_t1(pivot);
+            camera.interpolate(1.0);
+            camera.zoom(-camera.camera_pos_init[2] * 1.72 * camera.frustum.tang / (w / aspect).max(h));
+        } else {
+            frame(camera, &points, 0.085);
+            if self == Self::Macro {
+                let depth = (short * 0.62).min(22.0 * studio.units_per_mm).max(4.0 * studio.units_per_mm) / (2.0 * tangent);
+                camera.set_look_at_pos_t1(subject);
+                camera.camera_pos_t1 = [0.0, 0.0, -depth];
+                camera.zoom_t1 = depth / -camera.camera_pos_init[2];
+                camera.interpolate(1.0);
+            }
+        }
+        camera.set_t0_and_t1_current_t();
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
     pub width: u32,
@@ -49,11 +133,11 @@ pub fn studio_picture(input: &Input, shot: Shot, reporter: &mut Reporter) -> Res
     let studio = StudioScene::new(&adapter, &scene, None);
     let placed = instances(&adapter, &studio, &[]);
     let points = drawn_points(&studio, &placed);
-    frame(&mut camera, &points);
+    frame(&mut camera, &points, MARGIN);
     if shot.height.is_none() {
         for _ in 0..HEIGHT_PASSES {
             camera.set_cur_window_size([shot.width as i32, followed_height(&camera, &points) as i32]);
-            frame(&mut camera, &points);
+            frame(&mut camera, &points, MARGIN);
         }
     }
     let size = (shot.width, camera.window_size[1] as u32);
@@ -100,9 +184,9 @@ fn followed_height(camera: &TrackBall, points: &[[f32; 4]]) -> u32 {
     (followed.round() as u32).clamp(camera.window_size[0] as u32 / 5, camera.window_size[0] as u32 * 4)
 }
 
-fn frame(camera: &mut TrackBall, points: &[[f32; 4]]) {
+fn frame(camera: &mut TrackBall, points: &[[f32; 4]], margin: f32) {
     let [width, height] = camera.window_size.map(|v| v as f32);
-    let margin = MARGIN * width.min(height);
+    let margin = margin * width.min(height);
     let slopes = [camera.frustum.tang * camera.frustum.ratio * (1.0 - 2.0 * margin / width), camera.frustum.tang * (1.0 - 2.0 * margin / height)];
     let mut reach = [[f32::NEG_INFINITY; 2]; 2];
     for &point in points {
@@ -116,4 +200,5 @@ fn frame(camera: &mut TrackBall, points: &[[f32; 4]]) {
     let distance = ((reach[0][0] + reach[0][1]) / (2.0 * slopes[0])).max((reach[1][0] + reach[1][1]) / (2.0 * slopes[1]));
     let wanted = [(reach[0][1] - reach[0][0]) / 2.0, (reach[1][1] - reach[1][0]) / 2.0, -distance];
     camera.pan(std::array::from_fn(|i| wanted[i] - camera.camera_pos[i]));
+    camera.zoom = distance / -camera.camera_pos_init[2];
 }
