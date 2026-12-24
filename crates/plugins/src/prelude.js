@@ -47,6 +47,8 @@
   const fields = lazy(() => loadAssign()({ bad, addedId }));
   const loadLibrary = globalThis.__loadLibrary;
   const libraries = lazy(() => loadLibrary()({ bad, query, apply, attempt: (body) => attempt(body) }));
+  const loadAdd = globalThis.__loadAdd;
+  const adder = lazy(() => loadAdd()({ bad, query, apply, attempt: (body) => attempt(body), holes: (list) => kelvin.board.holes(list), find: (filter) => find(filter) }));
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
   const tuner = lazy(() => loadTune()({ bad }));
@@ -65,6 +67,7 @@
   delete globalThis.__loadPatch;
   delete globalThis.__loadAssign;
   delete globalThis.__loadLibrary;
+  delete globalThis.__loadAdd;
   delete globalThis.__loadDesign;
   delete globalThis.__loadTune;
   delete globalThis.__loadOutline;
@@ -1199,6 +1202,7 @@
     query,
     apply,
     attempt,
+    add: (...given) => adder().add(...given),
     patch: (...given) => patcher().patch(...given),
     repeat: (...given) => repeater()(...given),
     write: (path, data) => designs().write(path, data),
