@@ -257,7 +257,8 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     } else {
         row("drc", "pass", "0 errors, 0 unconnected")
     };
-    let schematic_named = engine.project.as_ref().is_some_and(|project| project.root_schematics.iter().any(|sheet| sheet.exists())) || engine.design().file(DocId::Board).with_extension("kicad_sch").exists();
+    let board_file = engine.design().file(DocId::Board);
+    let schematic_named = engine.project.as_ref().is_some_and(|project| project.root_schematics.iter().any(|sheet| sheet.exists() || sheet.file_stem() != board_file.file_stem())) || board_file.with_extension("kicad_sch").exists();
     let parity_row = if !beside && engine.design().schematic.is_none() && !schematic_named {
         row("parity", "n/a", "not applicable: the design has no schematic")
     } else if !footprint_tests {

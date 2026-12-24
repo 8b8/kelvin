@@ -13,6 +13,7 @@ pub(super) struct SavedFiles {
     open: Option<(PathBuf, PathBuf)>,
     files: Vec<PathBuf>,
     project: Option<PathBuf>,
+    default_project: bool,
 }
 
 struct Live {
@@ -66,7 +67,7 @@ impl SavedFiles {
     pub(super) fn of(engine: &Engine, erc: bool) -> SavedFiles {
         let project = engine.project.as_ref().map(|project| project.path.clone());
         let open = checked_file(engine, erc).filter(|file| file.is_file()).map(|file| (project.clone().filter(|project| project.is_file()).unwrap_or_else(|| file.clone()), file));
-        SavedFiles { open, project, files: engine.stamped_files() }
+        SavedFiles { open, project, default_project: engine.holds_unwritten_project(), files: engine.stamped_files() }
     }
 
     fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>) {
@@ -81,7 +82,9 @@ impl SavedFiles {
         };
         let before = stamp(&self.files);
         let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|mut engine| {
-            engine.start_board_project();
+            if self.default_project {
+                engine.start_board_project();
+            }
             if checked_file(&engine, erc).as_ref() != Some(expected) {
                 return Err(format!("{} does not open {}", path.display(), expected.display()));
             }
