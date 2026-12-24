@@ -137,7 +137,7 @@ impl Photographer {
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
         } else {
-            (f.plane[2] * 3.1).min(focus * 0.0048)
+            (f.plane[2] * 2.0).min(focus * 0.0026)
         };
         f.lens = [1.0 / p[0][0], 1.0 / p[1][1], focus, if ortho { -1.0 } else { aperture }];
         let up = [0.0, 0.0, if f.eye[2][2] < 0.0 { -1.0 } else { 1.0 }];
@@ -152,7 +152,7 @@ impl Photographer {
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
         (f.floor, f.sky) = match view.preset {
             Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.048, 0.056, 0.078, 0.0]),
-            Preset::Porcelain => ([0.84, 0.87, 0.91, 0.77], [0.34, 0.36, 0.41, 0.0]),
+            Preset::Porcelain => ([0.36, 0.37, 0.395, 0.74], [0.22, 0.235, 0.26, 0.0]),
             Preset::Diagonal => ([0.043, 0.058, 0.077, 0.69], [0.24, 0.27, 0.32, 0.0]),
             Preset::WarmDesk => ([0.21, 0.19, 0.17, 0.59], [0.36, 0.34, 0.32, 0.0]),
         };
@@ -180,9 +180,9 @@ impl Photographer {
                 panel(0.79, -0.28, strip_z, 0.075, 0.48, [11.8, 9.1, 7.3]),
             ],
             Preset::Porcelain => [
-                panel(-0.48, -0.40, 0.96 + rise, 0.66, 0.55, [6.1, 5.98, 5.86]),
-                panel(-0.29, depth * 0.94, elevation * 0.94 + 0.09, 0.44, 0.104, [8.8, 9.4, 10.3]),
-                panel(0.80, 0.08, strip_z, 0.16, 0.58, [6.2, 6.6, 7.4]),
+                panel(-0.64, -0.32, 0.86 + rise, 0.52, 0.43, [9.4, 9.0, 8.7]),
+                panel(-0.42, depth * 0.94, elevation * 0.94 + 0.13, 0.46, 0.083, [7.2, 7.7, 8.4]),
+                panel(0.77, 0.25, strip_z, 0.125, 0.54, [7.2, 7.9, 9.1]),
             ],
             Preset::Diagonal => [
                 panel(-0.70, -0.24, 0.82 + rise, 0.62, 0.40, [5.9, 6.35, 7.2]),

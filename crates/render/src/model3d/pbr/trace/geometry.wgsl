@@ -147,7 +147,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let x = dot(offset, f.eye[0].xy);
         let y = dot(offset, vec2f(-f.eye[0].y, f.eye[0].x)) * f.plane.y;
         let sweep = smoothstep(-0.8, 0.6, 0.52 * x + y);
-        let paper = f.floor.rgb * mix(vec3f(1.05, 1.02, 0.98), vec3f(0.22, 0.26, 0.34), sweep);
+        let paper = f.floor.rgb * mix(vec3f(1.05, 1.02, 0.98), vec3f(0.14, 0.16, 0.20), sweep);
         return Material(up, up, paper, vec3f(min(0.025, f.floor.g * 0.35)), f.floor.w, vec3f(0.0));
     }
     let tri = triangles[hit.index];
@@ -206,7 +206,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.89, 0.46, copper)));
         let fabric = weave.x * weave.y * 0.035 + fleck * 0.018;
         let laminate = dye * 0.40 + transmittance * core * 0.26;
-        let plated = dye * 0.52 + transmittance * vec3f(0.30, 0.37, 0.31);
+        let plated = dye * 0.54 + transmittance * vec3f(0.23, 0.315, 0.255);
         let mask = mix(laminate, plated, copper) * (1.0 + fabric);
         let base = mix(mix(mask, core, opening), srgb(f.silk[side].rgb) * 0.86, ink);
         let metal = copper * opening;

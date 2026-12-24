@@ -82,7 +82,7 @@ impl Composition {
                     let top = [(low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, high[2]];
                     let [u, v] = [0, 1].map(|i| (6.0 + 12.0 * (top[i] - centre[i]) / span).round().clamp(0.0, 12.0) as usize);
                     density[v][u] += 1.0;
-                    let angle = (fp.reference().starts_with('U') || fp.reference().starts_with("IC"))
+                    let angle = ((fp.reference().starts_with('U') || fp.reference().starts_with("IC")) && mesh.parts.iter().any(|part| part.material.metallic < 0.5))
                         .then(|| inst.world[0][1].atan2(inst.world[0][0]).to_degrees());
                     candidates.push((top, u, v, area.sqrt().min(short * 0.15), angle));
                 }
@@ -96,7 +96,7 @@ impl Composition {
                     neighbours += density[j][i] / (1 + i.abs_diff(u).pow(2) + j.abs_diff(v).pow(2)) as f32;
                 }
             }
-            let score = neighbours * size.sqrt() * if self.close() && angle.is_some() { 1.65 } else { 1.0 };
+            let score = neighbours * size.sqrt() * if self.close() && angle.is_some() { 2.25 } else { 1.0 };
             if score > best {
                 best = score;
                 subject = top;
@@ -105,8 +105,8 @@ impl Composition {
         }
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
         let sign = if edge > 0.0 { -1.0 } else { 1.0 };
-        let azimuth = (16.0 + 16.0 * short / x.max(y)).min(36.0);
-        let elevation = if placed.data.is_empty() { 55.0 } else { 21.0 + (tall / short * 38.0).min(13.0) };
+        let azimuth = (21.0 + 12.0 * short / span + 12.0 * (1.65 - aspect).max(0.0)).min(39.0);
+        let elevation = if placed.data.is_empty() { 55.0 } else { 22.0 + (tall / short * 38.0).min(13.0) };
         let labels: f64 = studio.design.drawings.iter().filter_map(|drawing| {
             let Drawing::Text(text) = drawing else { return None };
             (text.layer == F_SILKS && !text.base.text.trim().is_empty()).then(|| {
@@ -150,7 +150,7 @@ impl Composition {
             camera.interpolate(1.0);
             frame(camera, &points, if self == Self::Rim { 0.025 } else { 0.055 });
             if self.close() {
-                let field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.92).min(41.0 * studio.units_per_mm) };
+                let field = if self == Self::Macro { (short * 0.62).min(22.0 * studio.units_per_mm) } else { (short * 0.85).min(33.0 * studio.units_per_mm) };
                 let depth = field.max(4.0 * studio.units_per_mm) / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);
                 camera.camera_pos_t1 = [0.0, 0.0, -depth];
