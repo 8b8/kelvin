@@ -12,6 +12,8 @@ kelvin.diff	compare two revisions of a board or schematic and say what changed|d
 kelvin.xray	voltage drop and current density of a power net from the copper|resistance of a supply path under load
 kelvin.files	names of the files in the project folder
 kelvin.read	text of a file in the project folder such as a CSV or a mail
+kelvin.csv	rows of a CSV or TSV file as objects by column name|stock list or pin table from a file
+kelvin.value	the number a component value means such as 4k7 or 6,8uF|compare resistor or capacitor values
 kelvin.write	save a JSON CSV or text report into the project folder
 kelvin.board.text	print a revision mark or note on the silkscreen where it is clear of pads|label a connector on the board
 kelvin.footprints	all PCB component placement coordinates and angles|positions side and value of many footprints for a script loop
@@ -58,6 +60,7 @@ kelvin.board.opens	ratsnest gaps between unconnected pads with distances|remaini
 kelvin.board.pour	flood copper across a whole board on multiple layers|add and refill a ground plane or power pour along the board outline
 kelvin.board.outline	board edge polygons and cutouts and whether the outline is closed
 kelvin.board.holes	put mounting holes at given positions|move the mounting holes|screw holes|cut a round hole or slot of an exact size|non-plated hole for a shaft or button
+kelvin.board.keepout	keep parts tracks vias and copper out of a circle box or polygon|round keepout for a post or screw head|antenna keepout area
 kelvin.board.setOutline	replace the board outline with a rectangle or polygon|import the board outline from a DXF file|board shape from the enclosure drawing|change the size or shape of the board edge
 kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates
 kelvin.board.pours	copper zones belonging to one net

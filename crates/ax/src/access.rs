@@ -45,7 +45,8 @@ impl Access {
             self.level.require(Level::All, &design.display().to_string())?;
         }
         let level = pinned(&folder)?.map_or(self.level, |pin| pin.min(self.level));
-        Ok(Access { level, root: Some(self.root.clone().unwrap_or(folder)) })
+        let root = self.root.clone().or_else(|| start_folder().filter(|start| folder.starts_with(start)));
+        Ok(Access { level, root: Some(root.unwrap_or(folder)) })
     }
 
     pub fn operation(&self, name: &str, args: &Value) -> Result<(), Failure> {
@@ -139,6 +140,12 @@ impl Access {
             _ => Ok(()),
         }
     }
+}
+
+fn start_folder() -> Option<PathBuf> {
+    let start = std::fs::canonicalize(std::env::current_dir().ok()?).ok()?;
+    let home = std::fs::canonicalize(std::env::home_dir()?).ok()?;
+    (!home.starts_with(&start)).then_some(start)
 }
 
 pub fn pinned_level(design: &Path) -> Option<Level> {

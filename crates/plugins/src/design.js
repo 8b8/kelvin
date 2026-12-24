@@ -75,7 +75,13 @@
         const extra = Object.keys(fields).length > 0;
         fixed("fields", fieldsOf(fields, (change) => edit({ ref, fields: change })), extra);
         for (const [name, on] of Object.entries(flags)) live(name, on, name === "dnp" ? on : !on);
-        if (rest.symbol || seat) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(first, () => ref) });
+        if (rest.symbol || seat) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(first, () => ref), set: (wanted) => {
+          if (!isObject(wanted)) throw bad("kelvin.parts", `pins of ${ref} is ${shown(wanted)}`, 'p.pins = {1: "GND", 2: p.pins[1]}, or one pin: p.pins[1] = "GND"');
+          const pins = Object.fromEntries(Object.entries(wanted).map(([pin, net]) => [pin, net ?? null]));
+          netsOf(first, () => ref);
+          edit({ ref, pins });
+          wired.set(first, { ...wired.get(first), ...pins });
+        } });
         if (rest.symbol) live("symbol", rest.symbol, false);
         else fixed("symbol", undefined, false);
         fixed("sheet", rest.sheet, false);
@@ -88,6 +94,7 @@
           }
           let angle = seat.rot ?? 0;
           Object.defineProperty(row, "rot", { enumerable: true, get: () => angle, set: (next) => { angle = next; seated({ angle: next }); } });
+          for (const name of ["angle", "rotation"]) Object.defineProperty(row, name, { enumerable: false, get: () => angle, set: (next) => { row.rot = next; } });
           let side = seat.side;
           Object.defineProperty(row, "side", { enumerable: true, get: () => side, set: (next) => { side = next; seated({ layer: next }); } });
           let locked = seat.locked ?? false;
@@ -361,6 +368,33 @@
       return call("file_write", { path, text });
     };
 
-    return { parts, bom, variants, rename, wiring, write, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
+    const text = (path) => call("file_read", { path });
+    const csv = (path) => {
+      const source = text(path).replace(/^\uFEFF/, "");
+      const [first] = source.split("\n", 1);
+      const comma = ["\t", ";", ","].reduce((best, one) => (first.split(one).length > first.split(best).length ? one : best), ",");
+      const rows = [[""]];
+      let quoted = false;
+      for (let at = 0; at < source.length; at += 1) {
+        const row = rows.at(-1);
+        const one = source[at];
+        if (one === '"') {
+          if (quoted && source[at + 1] === '"') row[row.length - 1] += source[at += 1];
+          else quoted = !quoted;
+        } else if (quoted || !(one === comma || one === "\n" || one === "\r")) row[row.length - 1] += one;
+        else if (one === comma) row.push("");
+        else if (one === "\n") rows.push([""]);
+      }
+      const [names, ...lines] = rows.filter((row) => row.some((one) => one.trim())).map((row) => row.map((one) => one.trim()));
+      return lines.map((row) => Object.fromEntries(names.map((name, at) => [name, row[at] ?? ""])));
+    };
+    const SCALE = { p: 1e-12, n: 1e-9, u: 1e-6, "µ": 1e-6, "μ": 1e-6, m: 1e-3, "": 1, r: 1, R: 1, "Ω": 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
+    const value = (given) => {
+      const said = String(given ?? "").trim().replace(/meg/i, "M").match(/^([+-]?\d+)(?:[.,](\d+))?\s*([pnuµμmrRΩkKMG]?)(\d*)/);
+      if (!said || (said[2] && said[4])) return null;
+      return Number((Number(`${said[1]}.${said[2] ?? (said[4] || "0")}`) * SCALE[said[3]]).toPrecision(12));
+    };
+
+    return { parts, bom, variants, rename, wiring, write, csv, value, read: (path) => (/\.pdf$/i.test(path) ? call("datasheet_read", { file: path }) : call("file_read", { path })), files: (path) => call("file_list", { path }) };
   };
 })();

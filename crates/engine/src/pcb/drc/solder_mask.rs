@@ -119,7 +119,7 @@ fn aperture_expansion(run: &DrcRun, item: ItemId, layer: PcbLayerId) -> i32 {
     }
 }
 
-fn is_npth_with_no_copper(pad: &Pad) -> bool {
+pub fn is_npth_with_no_copper(pad: &Pad) -> bool {
     if pad.attribute != PadAttrib::Npth {
         return false;
     }

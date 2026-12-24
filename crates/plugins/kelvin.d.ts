@@ -169,6 +169,8 @@ interface LabelLayout {
   candidates:(SilkText & {at:[number,number]})[][];
   preview?:boolean;
 }
+interface BoardKeepout { name: string; circle_mm?: [number, number, number]; box_mm?: [number, number, number, number]; points_mm?: [number, number][]; layers?: string[]; forbids?: ("tracks" | "vias" | "pads" | "copperpour" | "footprints")[] }
+
 interface BoardText { text: string; near?: string | [number, number]; at_mm?: [number, number]; layer?: string; size_mm?: number; angle?: number }
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
@@ -744,6 +746,18 @@ declare namespace kelvin {
   function read(path: string): string;
 
   /**
+   * The rows of a CSV or TSV file of the project folder as objects by column name; every cell is text. The separator (comma, semicolon or tab) and quotes are read from the file.
+   * Example: return kelvin.csv("stock.csv").filter(row => Number(row.stock) >= 210)
+   */
+  function csv(path: string): Record<string, string>[];
+
+  /**
+   * The number that a component value means: "4k7" 4700, "6,8uF" 0.0000068, "2R2" 2.2, "1Meg" 1000000. null when the text starts with no number.
+   * Example: return kelvin.parts("R*").filter(part => kelvin.value(part.value) > 1e5).map(part => part.ref)
+   */
+  function value(text: string | number): number | null;
+
+  /**
    * The files of the project folder, or of one folder in it, up to 200. Hidden files are left out.
    * Example: return kelvin.files()
    */
@@ -929,12 +943,19 @@ declare namespace kelvin {
      * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. parts_outside names the
      * footprints that the new outline cuts or leaves outside; kelvin.layout.arrange({parts: parts_outside}) brings them in.
      * Defaults: keep_cutouts false, radius 0.
-     * With dxf the edge comes from that layer of a DXF file, arcs and cutouts included, and holes names the layer whose circles become mounting holes. The outline keeps the present top left corner unless at_mm gives one; dxf_origin_mm is where the file's 0,0 landed (its y axis points up). Parts left outside are listed.
+     * With dxf the edge comes from that layer of a DXF file, arcs and cutouts included, and holes names the layer whose circles become mounting holes. The outline keeps the present top left corner unless at_mm gives one; dxf_origin_mm is where the file's 0,0 landed (its y axis points up). marks_mm lists the circles, points and texts on the other layers of the file in board mm. Parts left outside are listed.
+     * A ground or power pour that covered the old board gets the new outline and keeps its settings (pours_follow).
      * Example: return kelvin.board.setOutline({rect: [100, 100, 130, 145]})
      * Example: return kelvin.board.setOutline({dxf: "case.dxf", layer: "OUTLINE", holes: "HOLES"})
      */
-    function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
-    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number; parts_outside?: string[] };
+    function setOutline(spec: { dxf: string; layer?: string; holes?: string; at_mm?: [number, number]; units?: "Millimeters" | "Inches" | "Mils"; width?: number }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; dxf_origin_mm: [number, number]; marks_mm?: Record<string, ({ circle: [number, number, number] } | { point: [number, number] } | { text: string; at: [number, number] })[]>; pours_follow?: string[]; holes?: { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] }; parts_outside?: string[]; next?: string };
+    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string | string[]; radius_mm?: number; parts_outside?: string[]; pours_follow?: string[] };
+
+    /**
+     * Rule areas that keep things out: a circle [x, y, radius], a box or a polygon in mm, on the copper layers named (default all). forbids defaults to everything: tracks, vias, pads, copperpour, footprints. An area of the same name is replaced. Takes one area or a list.
+     * Example: return kelvin.board.keepout([{name: "POST", circle_mm: [147, 139, 4]}, {name: "ANT", box_mm: [100, 100, 118, 106], forbids: ["tracks", "vias", "copperpour"]}])
+     */
+    function keepout(area: BoardKeepout | BoardKeepout[]): { keepouts: string[]; replaced?: number };
 
     /**
      * Prints text on the board where it causes no design-rule finding: near a pad, a part or a point, or anywhere free when near is left out. at_mm sets the centre exactly. Takes one text or a list.
