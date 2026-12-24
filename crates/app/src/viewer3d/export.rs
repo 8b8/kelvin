@@ -73,7 +73,7 @@ impl State {
             let Some(gpu) = &viewer.studio_gpu else { return Ok(None) };
             camera.set_cur_window_size(size.map(|v| v as i32));
             let (key, instances) = viewer.studio_instances(built, &highlighted);
-            let view = kelvin_render::model3d::pbr::View { camera: &camera, preset: viewer.look.preset, key, backdrop: kelvin_render::model3d::pbr::Backdrop::Studio, selection: viewer.selection_color() };
+            let view = kelvin_render::model3d::pbr::View { effects: viewer.effects, camera: &camera, preset: viewer.look.preset, key, backdrop: kelvin_render::model3d::pbr::Backdrop::Studio, selection: viewer.selection_color() };
             let mut headless = gpu.offscreen((size[0], size[1]));
             headless.draw(&built.studio, &view, &|| instances.clone());
             return Ok(Some((headless.rgba(), size)));
@@ -155,10 +155,11 @@ impl State {
             return;
         };
         let path = if path.extension().is_none() { path.with_extension("png") } else { path };
+        let effects = self.viewer3d.studio_shown().then_some(self.viewer3d.effects);
         let (rgba, target) = (rgba.to_vec(), path.clone());
         let encode = move || {
             let bytes = match format {
-                Format::Png => encode_png(&rgba, (width, height)),
+                Format::Png => effects.map_or_else(|| encode_png(&rgba, (width, height)), |e| e.png(&rgba, (width, height))),
                 Format::Jpeg => encode_jpeg(&rgba, (width, height), JPEG_QUALITY),
             };
             atomic_file::write(&target, &bytes)

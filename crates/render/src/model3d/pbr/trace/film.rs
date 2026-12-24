@@ -58,7 +58,7 @@ fn filter(image: &[Pixel], width: usize, step: usize, dst: &mut [[f32; 4]]) {
     });
 }
 
-pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8) -> Vec<u8> {
+pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: u8, hero: bool) -> Vec<u8> {
     image.par_iter_mut().for_each(|p| {
         let alpha = p.light[3] / samples as f32;
         let coverage = p.light[3].max(1.0);
@@ -88,15 +88,19 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
     });
     drop(scratch);
     let height = image.len() / width;
+    let mut lid = Vec::new();
     let mut highlights = Vec::new();
     let mut shadows = Vec::new();
     let mut energy = [0.0_f64; 2];
     let mut count = [0_u32; 2];
-    for p in image.iter().step_by((image.len() / 300_000).max(1)) {
+    for (i, p) in image.iter().enumerate().step_by((image.len() / 300_000).max(1)) {
         if p.light[3] < 0.5 { continue; }
         let ground = usize::from(p.normal[3] < 0.0);
         let y = luminance(p.light);
         if ground == 0 {
+            let x = (i % width).abs_diff(width / 2);
+            let row = (i / width).abs_diff(height / 2);
+            if hero && x < height / 9 && row < height / 10 { lid.push(y); }
             shadows.push(y);
             highlights.push(p.light[0].max(p.light[1]).max(p.light[2]));
         }
@@ -113,6 +117,9 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
     let mean = |i: usize| (energy[i] / f64::from(count[i].max(1))).exp() as f32;
     let floor = if stage == 3 { 1.95 / (white - black).max(0.12) } else { 1.1 / white };
     let gain = (0.145 / mean(0).max(0.001)).clamp(0.42, 3.8).max(floor).min(4.6 / white);
+    let gain = if lid.is_empty() { gain } else {
+        (0.102 / quantile(&mut lid, 0.50).max(0.012)).clamp(0.32, 5.0)
+    };
     let ground_gain = match stage {
         1 => (0.017 / mean(1)).clamp(0.35, 1.3),
         2 => (0.032 / mean(1)).clamp(0.38, 1.4),
@@ -124,7 +131,7 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
     let mut glow = vec![[0.0; 3]; glow_width * height.div_ceil(8)];
     for (i, p) in image.iter().enumerate() {
         if p.normal[3] <= 0.0 || p.light[3] < 0.95 { continue; }
-        let bright = (luminance(p.light) * gain - 0.88).clamp(0.0, 1.0);
+        let bright = (luminance(p.light) * gain - 1.0).clamp(0.0, 1.0);
         let tile = &mut glow[i / width / 8 * glow_width + i % width / 8];
         for (k, v) in tile.iter_mut().enumerate() { *v += bright * p.light[k].min(white) * gain / 64.0; }
     }
@@ -141,7 +148,7 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         for v in (y / 8).saturating_sub(2)..=(y / 8 + 2).min(height.div_ceil(8) - 1) {
             for u in (x / 8).saturating_sub(2)..=(x / 8 + 2).min(glow_width - 1) {
                 let r2 = (x as f32 / 8.0 - u as f32 - 0.5).powi(2) + (y as f32 / 8.0 - v as f32 - 0.5).powi(2);
-                let w = (1.0 - 0.16 * r2).max(0.0).powi(3) * 0.004;
+                let w = (1.0 - 0.16 * r2).max(0.0).powi(3) * if hero { 0.016 } else { 0.004 };
                 for k in 0..3 { rgb[k] += w * glow[v * glow_width + u][k]; }
             }
         }

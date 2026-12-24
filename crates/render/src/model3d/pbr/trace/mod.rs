@@ -10,6 +10,7 @@ use super::renderer::finish_params;
 use super::util::{bind_group, data_buffer, linear_sampler, shader, uniform_buffer};
 use super::{Backdrop, Instances, ModelArrays, Preset, StudioHeadless, StudioScene, View};
 use film::Pixel;
+use crate::export::Composition;
 
 pub const PHOTO_SAMPLES: u32 = 96;
 const TILE: u32 = 128;
@@ -44,9 +45,43 @@ struct Frame {
     stage: Vec4,
     floor: Vec4,
     sky: Vec4,
-    lights: [Panel; 3],
+    lights: [Panel; 5],
+    edge: Vec4,
+    base: Vec4,
     tree: [u32; 4],
     tile: [u32; 4],
+}
+
+struct Package {
+    top: Vec3,
+    edge: Vec4,
+    bottom: bool,
+}
+
+fn packages(scene: &StudioScene, placed: &Instances) -> Vec<Package> {
+    let mut result = Vec::new();
+    for draw in &placed.draws {
+        let mesh = &scene.meshes[draw.mesh];
+        let mid = scale(add(mesh.bbox_min, mesh.bbox_max), 0.5);
+        let half = scale(sub(mesh.bbox_max, mesh.bbox_min), 0.5);
+        if half.iter().any(|&h| h <= 0.0) { continue; }
+        for id in draw.instances.clone() {
+            let inst = &placed.data[id as usize];
+            let bottom = scene.design.footprints[inst.params[2] as usize].is_flipped();
+            let [x, y, z, _] = glm::mul_vec4(&inst.world, vec4(mid, 1.0));
+            let [ux, uy, _, _] = inst.world[0];
+            let length = ux.hypot(uy);
+            if length < 1e-8 { continue; }
+            let (u, v) = (ux / length, uy / length);
+            let span = |a: Vec3| (0..3).map(|i| {
+                let [x, y, z, _] = inst.world[i];
+                glm::dot([x, y, z], a).abs() * half[i]
+            }).sum::<f32>();
+            let top = [x, y, z + span([0.0, 0.0, 1.0]) * if bottom { -1.0 } else { 1.0 }];
+            result.push(Package { top, edge: [u, v, span([u, v, 0.0]), span([-v, u, 0.0])], bottom });
+        }
+    }
+    result
 }
 
 pub struct Photographer {
@@ -61,6 +96,8 @@ pub struct Photographer {
     read: wgpu::Buffer,
     frame: Frame,
     bounds: [Vec3; 2],
+    packages: Vec<Package>,
+    mask: [Vec4; 2],
 }
 
 impl StudioHeadless {
@@ -117,6 +154,7 @@ impl StudioHeadless {
             queries: acceleration.is_some(),
             device: device.clone(), queue: queue.clone(), size: self.size, pipeline, group, uniform, pixels, read, frame,
             bounds: [placed.bounds_min, placed.bounds_max],
+            packages: packages(scene, placed), mask: scene.mask_color,
         })
     }
 }
@@ -126,7 +164,8 @@ impl Photographer {
         self.queries
     }
 
-    fn compose(&mut self, view: &View, close: bool) {
+    fn compose(&mut self, view: &View, shot: Option<Composition>) {
+        let close = shot.is_some_and(Composition::close);
         let f = &mut self.frame;
         let camera = view.camera;
         f.eye = glm::inverse(&camera.view_matrix);
@@ -151,7 +190,8 @@ impl Photographer {
         f.plane[0] = if up[2] > 0.0 { lo[2] } else { hi[2] };
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
-        let mask = f.mask[usize::from(up[2] < 0.0)];
+        let mask = self.mask[usize::from(up[2] < 0.0)];
+        f.mask = self.mask.map(|color| view.effects.mask(color));
         let [r, g, b, _] = mask;
         let preset = view.preset.resolve(mask);
         f.stage = [match preset {
@@ -195,6 +235,20 @@ impl Photographer {
         let center = if f.stage[3] > 0.0 {
             std::array::from_fn(|i| f.eye[3][i] - focus * f.eye[2][i])
         } else { center };
+        f.edge = [0.0; 4];
+        f.base = [0.0; 4];
+        let bottom = up[2] < 0.0;
+        if shot == Some(Composition::Hero) && !ortho {
+            let distance = |part: &Package| glm::length(sub(part.top, center));
+            if let Some(part) = self.packages.iter().filter(|p| p.bottom == bottom)
+                .min_by(|a, b| distance(a).total_cmp(&distance(b))).filter(|p| distance(p) < f.plane[2] * 0.2) {
+                f.edge = part.edge;
+                let board = f.boardz[usize::from(bottom)];
+                let height = ((part.top[2] - board) * up[2]).max(f.plane[2] * 0.15);
+                let glow = view.effects.glow.unwrap_or_else(|| preset.hero_glow(mask));
+                f.base = [part.top[0], part.top[1], board, if glow { height } else { -height }];
+            }
+        }
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));
@@ -211,7 +265,7 @@ impl Photographer {
         let elevation = f.eye[2][2].abs().clamp(0.32, 0.96);
         let depth = (1.0 - elevation * elevation).sqrt();
         let strip_z = (0.32 + rise).max(0.48 - 0.5 * rise);
-        f.lights = match preset {
+        let lights = match preset {
             Preset::Auto => unreachable!(),
             Preset::BlackGlass => [
                 panel(0.74, depth * 0.85, elevation * 0.85 + rise, 0.26, 0.065, [39.0, 51.0, 68.0]),
@@ -254,6 +308,7 @@ impl Photographer {
                 panel(0.75, -0.48, strip_z, 0.25, 0.48, [3.4, 3.6, 3.8]),
             ],
         };
+        f.lights[..3].copy_from_slice(&lights);
         if close && matches!(preset, Preset::BlackGlass | Preset::Stone | Preset::Colour | Preset::Sun) {
             for channel in &mut f.sky[..3] { *channel *= 0.38; }
             if preset == Preset::BlackGlass {
@@ -264,13 +319,31 @@ impl Photographer {
             }
             f.lights[2] = panel(-0.68, 0.28, 0.26, 0.16, 0.080, [285.0, 104.0, 23.0]);
         }
-        for channel in &mut f.lights[2].emission[..3] {
-            *channel *= 1.0 + 0.54 * overlap;
+        if f.base[3] != 0.0 {
+            let [x, y, _, _] = f.edge;
+            let side = [x, y, 0.0];
+            let along = cross(up, side);
+            let eye = [f.eye[2][0], f.eye[2][1], f.eye[2][2]];
+            let strip = |normal: Vec3| {
+                let direction = normalize(add(scale(up, 0.93), scale(normal, 0.36)));
+                let light = sub(scale(direction, 2.0 * glm::dot(direction, eye)), eye);
+                panel(glm::dot(light, right), glm::dot(light, back), glm::dot(light, up).max(0.10), 0.39, 0.029, [91.0, 99.0, 112.0])
+            };
+            f.lights[1] = strip(scale(side, -1.0));
+            f.lights[2] = strip(side);
+            f.lights[3] = strip(along);
+            f.lights[4] = strip(scale(along, -1.0));
+            if preset != Preset::Sun && preset != Preset::Colour {
+                f.lights[0] = panel(0.32, depth, elevation + 0.08, 0.22, 0.048, [36.0, 42.0, 54.0]);
+            }
+        }
+        if f.base[3] == 0.0 {
+            for channel in &mut f.lights[2].emission[..3] { *channel *= 1.0 + 0.54 * overlap; }
         }
     }
 
-    pub fn picture(&mut self, view: &View, close: bool, samples: u32, mut progress: impl FnMut(f32) -> bool) -> Option<Vec<u8>> {
-        self.compose(view, close);
+    pub fn picture(&mut self, view: &View, shot: Option<Composition>, samples: u32, mut progress: impl FnMut(f32) -> bool) -> Option<Vec<u8>> {
+        self.compose(view, shot);
         let (width, height) = self.size;
         let mut image = vec![Pixel::zeroed(); (width * height) as usize];
         let count = width.div_ceil(TILE) * height.div_ceil(TILE);
@@ -317,6 +390,6 @@ impl Photographer {
                 done += 1;
             }
         }
-        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8))
+        progress(1.0).then(|| film::develop(image, width as usize, samples, self.frame.stage[0] as u8, self.frame.base[3] != 0.0))
     }
 }

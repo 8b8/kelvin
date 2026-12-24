@@ -13,7 +13,6 @@ use kelvin_render::model3d::camera::TrackBall;
 use kelvin_render::export::Composition;
 use kelvin_render::model3d::model_3d::ModelVertex;
 use kelvin_render::model3d::pbr::{ModelArrays, PHOTO_SAMPLES};
-use kelvin_render::model3d::encode_png;
 use kelvin_render::model3d::spheres_gizmo::navigator_size;
 use kelvin_render::model3d::turntable::turntable_camera;
 use kelvin_render::model3d::pbr::{Backdrop, Instances, PlaceKey, Preset, Studio, StudioHeadless, StudioScene, View, instances, place_key};
@@ -177,7 +176,8 @@ struct Job {
     scene: Arc<StudioScene>,
     vertices: Vec<ModelVertex>,
     indices: Vec<u32>,
-    macro_lens: bool,
+    composition: Option<Composition>,
+    effects: kelvin_render::model3d::pbr::Effects,
     companion_fill: Option<u8>,
     dress_parts: bool,
     instances: Instances,
@@ -217,20 +217,20 @@ fn shoot(job: Job, size: (u32, u32), shot: Shot, dir: &Path, stem: &str, watch: 
             return Ok(None);
         }
         let render = |photo: &mut kelvin_render::model3d::pbr::Photographer, camera: &TrackBall, close, start, span| {
-            let view = View { camera, preset: job.preset, key: job.key.clone(), backdrop: Backdrop::Studio, selection: job.selection };
+            let view = View { camera, preset: job.preset, effects: job.effects, key: job.key.clone(), backdrop: Backdrop::Studio, selection: job.selection };
             photo.picture(&view, close, PHOTO_SAMPLES, |fraction| {
                 if (start + fraction * span) as u32 > watch.done() {
                     watch.advance();
                 }
                 !watch.cancelled()
-            }).map(|rgba| encode_png(&rgba, size))
+            }).map(|rgba| job.effects.png(&rgba, size))
         };
         let portion = if job.companion_fill.is_some() { 50.0 } else { 100.0 };
-        let Some(png) = render(&mut photo, &camera, job.macro_lens, 0.0, portion) else { return Ok(None) };
+        let Some(png) = render(&mut photo, &camera, job.composition, 0.0, portion) else { return Ok(None) };
         let hero = if let Some(fill) = job.companion_fill {
             Composition::Hero.compose(&mut camera, &job.scene, &job.instances, fill, None)
                 .map_err(|reason| explain(ErrorKind::CannotWrite, &reason, Some(dir)))?;
-            let Some(close) = render(&mut photo, &camera, true, 50.0, 50.0) else { return Ok(None) };
+            let Some(close) = render(&mut photo, &camera, Some(Composition::Hero), 50.0, 50.0) else { return Ok(None) };
             Some(close)
         } else { None };
         if watch.cancelled() {
@@ -259,8 +259,8 @@ fn shoot(job: Job, size: (u32, u32), shot: Shot, dir: &Path, stem: &str, watch: 
         if frame > 0 {
             camera.rotate_z(std::f32::consts::TAU / TURNTABLE_FRAMES as f32);
         }
-        let view = View { camera: &camera, preset: job.preset, key: job.key.clone(), backdrop: Backdrop::Studio, selection: job.selection };
-        photo.picture(&view, false, PHOTO_SAMPLES, |_| !watch.cancelled()).map_or_else(Vec::new, |rgba| encode_png(&rgba, size))
+        let view = View { camera: &camera, preset: job.preset, effects: job.effects, key: job.key.clone(), backdrop: Backdrop::Studio, selection: job.selection };
+        photo.picture(&view, None, PHOTO_SAMPLES, |_| !watch.cancelled()).map_or_else(Vec::new, |rgba| job.effects.png(&rgba, size))
     })
 }
 
@@ -442,7 +442,7 @@ impl State {
         let size = fitted(viewer.camera.window_size, if shot == Shot::Still { STILL_SIZE } else { TURNTABLE_SIZE });
         let job = Job {
             scene: built.studio.clone(), instances, key, camera: viewer.camera.clone(), preset: viewer.look.preset, selection: viewer.selection_color(),
-            vertices: built.lists.model_vertices.clone(), indices: built.lists.model_indices.clone(), macro_lens: viewer.macro_lens,
+            vertices: built.lists.model_vertices.clone(), indices: built.lists.model_indices.clone(), composition: viewer.macro_lens.then_some(viewer.studio_shot), effects: viewer.effects,
             companion_fill: (viewer.studio_shot == Composition::Product).then_some(viewer.studio_fill), dress_parts: viewer.dress_parts,
         };
         let (send, result) = channel();

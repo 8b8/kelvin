@@ -149,6 +149,10 @@ fn linear(c: [f32; 3]) -> [f32; 3] {
 }
 
 impl Preset {
+    pub fn hero_glow(self, mask: [f32; 4]) -> bool {
+        matches!(self.resolve(mask), Self::BlackGlass | Self::Stone | Self::DarkLab)
+    }
+
     pub(super) fn resolve(self, [r, g, b, _]: [f32; 4]) -> Preset {
         if self != Self::Auto { return self; }
         if r.max(g).max(b) < 0.20 { Self::Sun }

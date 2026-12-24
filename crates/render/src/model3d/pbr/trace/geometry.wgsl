@@ -19,7 +19,9 @@ struct Frame {
     stage: vec4f,
     floor: vec4f,
     sky: vec4f,
-    lights: array<Panel, 3>,
+    lights: array<Panel, 5>,
+    edge: vec4f,
+    base: vec4f,
     tree: vec4u,
     tile: vec4u,
 };
@@ -158,7 +160,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let sweep = smoothstep(-0.68, 0.71, 0.56 * x + y);
         if f.stage.x == 1.0 {
             let glow = vec2f(x - 0.26, (y - 0.21) * 0.72);
-            let reflected = 0.074 + 1.3 * exp(-3.6 * dot(glow, glow));
+            let reflected = (0.050 + 1.3 * exp(-4.4 * dot(glow, glow))) * (0.93 + 0.14 * stone(pos.xy / f.plane.z * 4.0));
             return Material(up, up, f.floor.rgb * reflected, vec3f(0.03), 0.09, vec3f(0.0));
         }
         if f.stage.x == 2.0 {
@@ -197,7 +199,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let detail = 1.0 / sqrt(1.0 + 480.0 * pixel * pixel);
     let fleck = grain(mm) * detail;
     if tri.material == 4u {
-        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.205 + fleck * 0.055, vec3f(0.0));
+        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.155 + fleck * 0.025, vec3f(0.0));
     }
     if tri.material == 6u {
         return Material(n, geo, vec3f(0.75), vec3f(0.035), 0.51, vec3f(0.0));
@@ -232,15 +234,14 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let copper = layer.r * f.layers[side].x;
         let opening = max(layer.g, 1.0 - f.layers[side].y);
         let ink = smoothstep(0.0, 1.0, layer.b + 0.11 * fleck) * f.layers[side].z * (1.0 - opening);
-        let weave = sin(mm.xy * vec2f(10.83, 7.66)) * (1.0 - copper);
         let bare = opening * (1.0 - copper);
         let ripple = vec2f(grain(mm * 0.31), grain(mm * 0.31 + 0.44)) * detail;
         let relief = bump * (1.76 / (1.0 + 2.7 * length(bump)));
-        n = normalize(n + vec3f((-relief + weave * 0.009 + ripple * 0.016 + fleck * 0.012) * (1.0 - 0.72 * bare), 0.0));
+        n = normalize(n + vec3f((-relief + ripple * 0.010 + fleck * 0.012) * (1.0 - 0.72 * bare), 0.0));
         let dye = srgb(f.mask[side].rgb);
         let path = 0.5 + 0.5 / sqrt(1.0 - 0.42 * (1.0 - pow(max(dot(n, view), 0.0), 2.0)));
         let transmittance = pow(max(dye, vec3f(0.0001)), vec3f(path * mix(0.97, 0.59, copper)));
-        let fabric = weave.x * weave.y * 0.035 + fleck * 0.018;
+        let fabric = fleck * 0.012;
         let laminate = dye * 0.42 + transmittance * core * 0.19;
         let plated = dye * 0.61 + transmittance * vec3f(0.15, 0.23, 0.17);
         let mask = mix(laminate, plated, copper) * (1.0 + fabric);
@@ -351,9 +352,10 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             let crown = vec3f((uvw.xy - 0.5) * 0.093, 0.0);
             if local.z > 0.95 && uvw.z > 0.99 && min(size.x, size.y) > 2.0 {
                 let inset = max(vec2f(0.0), min(point.xy - obj.lo.xy, obj.hi.xy - point.xy));
-                let width = min(0.098, min(size.x, size.y) * 0.022);
+                let width = min(select(0.098, pixel * f32(f.tree.z) * 0.0034, f.base.w != 0.0), min(size.x, size.y) * 0.022);
                 let edge = sign(uvw.xy - 0.5) * (1.0 - smoothstep(vec2f(0.0), vec2f(width), inset));
-                let bevel = vec3f(edge * 0.61, 0.0);
+                let bevel = vec3f(select(edge * 0.67, edge * (0.90 - 0.48 * abs(edge)), f.base.w != 0.0), 0.0);
+                rough = mix(rough, 0.18, smoothstep(0.08, 0.48, length(edge)));
                 let powder = grain(grit + batch) * detail;
                 reflectance *= 1.0 + 0.50 * powder;
                 base *= 1.0 + 0.50 * powder;

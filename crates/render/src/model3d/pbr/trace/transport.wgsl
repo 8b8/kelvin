@@ -47,9 +47,13 @@ fn scatter(m: Material, v: vec3f, chance: f32) -> vec3f {
     return select(dir, reflect(-v, dir), spec);
 }
 
+fn light_count() -> u32 {
+    return select(3u, 5u, f.base.w != 0.0);
+}
+
 fn panel_pdf(light: Panel, d: vec3f, distance: f32) -> f32 {
     let n = normalize(cross(light.u.xyz, light.v.xyz));
-    return distance * distance / 3.0 / (light.emission.w * max(1e-6, abs(dot(n, d))));
+    return distance * distance / f32(light_count()) / (light.emission.w * max(1e-6, abs(dot(n, d))));
 }
 
 fn panel_uv(light: Panel, p: vec3f) -> vec2f {
@@ -67,13 +71,54 @@ fn radiance(light: Panel, uv: vec2f, point: vec3f, index: u32) -> vec3f {
         if f.stage.x == 2.0 {
             beam = 0.032 + 0.968 * exp(-3.8 * radial);
         }
-        if index == 2u && f.stage.x > 0.0 {
+        if f.base.w != 0.0 {
+            let h = (point.z - f.base.z) * f.plane.y / abs(f.base.w);
+            let lid = smoothstep(0.11, 0.83, h);
+            let mask = select(0.29, 0.075, f.stage.x == 2.0);
+            let key = mix(mask, 1.0, lid);
+            beam = key * (0.024 + 0.976 * exp(-4.4 * radial));
+            if index != 0u { beam = mix(0.09, 0.95, lid) * (0.24 + 0.76 * exp(-2.4 * radial)); }
+        } else if index == 2u && f.stage.x > 0.0 {
             let warm = q + vec2f(0.42, 0.07);
             beam = 0.013 + 0.987 * exp(-dot(warm, warm * vec2f(14.0, 4.5)));
         }
     }
     let edge = max(abs(uv.x), abs(uv.y));
     return beam * light.emission.rgb * (1.0 - 0.44 * uv.y) * (1.0 - smoothstep(0.63, 1.0, edge));
+}
+
+fn local_xy(point: vec3f) -> vec2f {
+    let d = point.xy - f.base.xy;
+    return vec2f(dot(d, f.edge.xy), dot(d, vec2f(-f.edge.y, f.edge.x)));
+}
+
+fn footlight(o: vec3f, view: vec3f, m: Material, chance: f32, sample: vec2f) -> vec3f {
+    let height = f.base.w;
+    let h = (o.z - f.base.z) * f.plane.y;
+    if h < -0.001 * f.plane.z || h > height { return vec3f(0.0); }
+    let xy = local_xy(o);
+    let gap = abs(xy) - f.edge.zw;
+    let dist = max(gap.x, gap.y);
+    if abs(dist) > height { return vec3f(0.0); }
+    let x = gap.x > gap.y;
+    let normal = select(vec2f(-f.edge.y, f.edge.x), f.edge.xy, x);
+    let tangent = select(f.edge.xy, vec2f(-f.edge.y, f.edge.x), x);
+    let a = select(xy.y, xy.x, x);
+    let b = select(xy.x, xy.y, x);
+    let extent = select(f.edge.z, f.edge.w, x);
+    let radius = min(0.073 * f.plane.z, height * 0.12);
+    let across = -sign(a) * (dist - radius * 0.80);
+    let z = radius * (0.36 + 1.45 * sample.y) - h;
+    let r = max(length(vec2f(across, z)), radius * 0.33);
+    let angles = atan(vec2f(-extent - b, extent - b) / r);
+    let along = r * tan(mix(angles.x, angles.y, sample.x));
+    let delta = vec3f(normal * across + tangent * along, z * f.plane.y);
+    let distance = max(length(delta), 1e-7);
+    let l = delta / distance;
+    if dot(l, m.n) <= 0.0 || dot(l, m.geometric) <= 0.0 || intersect(o, l, distance, true).index != MISS { return vec3f(0.0); }
+    let angle = (angles.y - angles.x) * radius * 1.45 * abs(across) / (distance * r);
+    let falloff = 1.0 - smoothstep(0.08, 1.0, distance / height);
+    return vec3f(78.0, 16.5, 2.4) * ggx(m, view, l, chance).rgb * angle * falloff;
 }
 
 fn path(pixel: vec2u) -> Pixel {
@@ -86,7 +131,7 @@ fn path(pixel: vec2u) -> Pixel {
     let ray = select(offset - lens / f.lens.z, vec2f(0.0), f.lens.w < 0.0);
     var d = normalize((f.eye * vec4f(ray, -1.0, 0.0)).xyz);
     let first_light = sequence(vec2f(0.236067978, 0.645751311));
-    let choice = fract(rand() + f32(sample_id % 3u) / 3.0);
+    let choice = fract(rand() + f32(sample_id % light_count()) / f32(light_count()));
     seed = hash(seed ^ hash(sample_id));
     var throughput = vec3f(1.0);
     var sum = vec3f(0.0);
@@ -101,7 +146,7 @@ fn path(pixel: vec2u) -> Pixel {
             throughput *= 1.0 - smoothstep(0.0, reflection_range, height);
             reflection_range = 0.0;
         } else if depth > 0u {
-            for (var i = 0u; i < 3u; i++) {
+            for (var i = 0u; i < light_count(); i++) {
                 let panel = f.lights[i];
                 let n = cross(panel.u.xyz, panel.v.xyz);
                 let t = dot(panel.center.xyz - o, n) / dot(n, d);
@@ -182,8 +227,8 @@ fn path(pixel: vec2u) -> Pixel {
                 if f.stage.x != 1.0 { break; }
                 reflection_range = max(f.stage.z * 1.65, f.plane.z * 2.0);
                 o = pos + m.n * 0.000006;
-                d = normalize(reflect(d, m.n) + probe * 0.021);
-                throughput = vec3f(0.054 + 0.12 * pow(1.0 - abs(d.z), 3.0));
+                d = normalize(reflect(d, m.n) + probe * 0.055);
+                throughput = vec3f(0.123 + 0.12 * pow(1.0 - abs(d.z), 3.0));
                 continue;
             }
             if f.floor.w == 1.0 {
@@ -204,7 +249,10 @@ fn path(pixel: vec2u) -> Pixel {
         }
         let chance = select(select(0.27, 0.68, any(m.buried > vec3f(0.0))), 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
-        let panel_index = min(2u, u32(select(rand(), choice, depth == 0u) * 3.0));
+        if f.base.w > 0.0 && depth <= 1u {
+            sum += throughput * footlight(o, -d, m, chance, sequence(vec2f(0.569840291, 0.754877666)));
+        }
+        let panel_index = min(light_count() - 1u, u32(select(rand(), choice, depth == 0u) * f32(light_count())));
         let panel = f.lights[panel_index];
         let st = select(vec2f(rand(), rand()), first_light, depth == 0u) * 2.0 - 1.0;
         let delta = panel.center.xyz - o + st.x * panel.u.xyz + st.y * panel.v.xyz;
@@ -214,6 +262,10 @@ fn path(pixel: vec2u) -> Pixel {
             let brdf = ggx(m, -d, l, chance);
             let pdf = panel_pdf(panel, l, distance);
             var transmission = 1.0;
+            if f.stage.x == 1.0 && f.stage.w == 0.0 && panel_index != 2u {
+                let offset = (o.xy - f.board.xy - 0.5 * f.board.zw) / f.stage.y;
+                transmission = 0.20 + 0.80 * smoothstep(-0.52, 0.30, dot(offset, f.eye[0].xy) + 0.42 * dot(offset, f.eye[1].xy));
+            }
             if f.stage.x == 2.0 && panel_index == 0u && f.stage.w == 0.0 {
                 let offset = (o.xy - f.board.xy - 0.5 * f.board.zw) / f.stage.y;
                 transmission = 1.0 - 0.93 * smoothstep(0.29, 0.65, abs(dot(offset, f.eye[0].xy) + 0.13));

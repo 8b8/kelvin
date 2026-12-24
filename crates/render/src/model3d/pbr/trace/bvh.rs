@@ -224,6 +224,16 @@ impl Bvh {
                         body = body.union(item.bounds);
                     }
                 }
+                let mut lid = Bounds::EMPTY;
+                for item in &tris {
+                    if item.value.material.to_le_bytes()[1] < 128 && item.bounds.lo[2] > body.hi[2] - 0.002 {
+                        lid = lid.union(item.bounds);
+                    }
+                }
+                if (0..2).all(|i| lid.hi[i] - lid.lo[i] > 0.85 * (body.hi[i] - body.lo[i])) {
+                    body.lo[..2].copy_from_slice(&lid.lo[..2]);
+                    body.hi[..2].copy_from_slice(&lid.hi[..2]);
+                }
                 if let Some(id) = draws().flat_map(|d| d.instances.clone()).next() {
                     details::pins(scene, index, placed.data[id as usize].params[2] as usize, body, &mut tris);
                 }

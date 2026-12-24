@@ -16,6 +16,22 @@ pub use renderer::{place_key, Backdrop, ModelArrays, PlaceKey, Studio, View, OUT
 pub use scene::StudioScene;
 pub use trace::{Photographer, PHOTO_SAMPLES};
 
+#[derive(Clone, Copy, Default)]
+pub struct Effects {
+    pub black_mask: bool,
+    pub glow: Option<bool>,
+}
+
+impl Effects {
+    fn mask(self, color: [f32; 4]) -> [f32; 4] {
+        if self.black_mask { [0.062, 0.066, 0.075, color[3]] } else { color }
+    }
+
+    pub fn png(self, rgba: &[u8], size: (u32, u32)) -> Vec<u8> {
+        super::png_with_mask(rgba, size, Some(if self.black_mask { "Black" } else { "As built" }))
+    }
+}
+
 pub struct StudioHeadless {
     device: wgpu::Device,
     queue: wgpu::Queue,

@@ -38,6 +38,8 @@ pub(crate) struct Render3dArgs {
     fill: Option<u8>,
     #[serde(alias = "chip_names")]
     dress_parts: Option<bool>,
+    finish: Option<String>,
+    glow: Option<bool>,
     #[serde(default)]
     file: String,
     #[serde(default = "wide")]
@@ -70,6 +72,15 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo<'_>), Failure> {
     if args.reference.is_some() && composition != Some(Composition::Hero) {
         return Err(invalid("reference needs a hero shot"));
     }
+    let black_mask = match args.finish.as_deref() {
+        None | Some("as-built") => false,
+        Some("black") => true,
+        _ => return Err(invalid("finish must be as-built or black")),
+    };
+    if args.glow.is_some() && (manual || args.shot.as_deref().is_some_and(|shot| shot != "hero")) {
+        return Err(invalid("glow needs a hero still"));
+    }
+    let effects = kelvin_render::model3d::pbr::Effects { black_mask, glow: args.glow };
     let fill = args.fill.unwrap_or(Composition::DEFAULT_FILL);
     if !(50..=95).contains(&fill) || (manual && args.fill.is_some()) {
         return Err(invalid("use fill from 50 to 95 with an automatic camera"));
@@ -82,7 +93,7 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo<'_>), Failure> {
     let height = args.height.or_else(|| composition.map(|_| (width * 9 + 8) / 16));
     let flat = Shot { width, height, tilt_degrees: 0.0, turn_degrees: 0.0, bottom: args.side == Some(Side::Bottom) };
     let shot = if args.angled.unwrap_or(false) { Shot { tilt_degrees: Shot::default().tilt_degrees, turn_degrees: Shot::default().turn_degrees, ..flat } } else { flat };
-    Ok((shot, Photo { reference: args.reference.as_deref(), composition, fill, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
+    Ok((shot, Photo { effects, reference: args.reference.as_deref(), composition, fill, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
 }
 
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {
@@ -105,7 +116,7 @@ pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, ar
     }
     let draw = |photo| {
         let (image, bottom) = super::picture3d(engine, &board, shot, Some(photo)).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
-        let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try a smaller width, or export the board with kelvin.export.model"))?;
+        let png = photo.effects.png(&image.rgba, image.size);
         Ok::<_, Failure>((png, bottom, image.size))
     };
     let (png, bottom, size) = draw(photo)?;
