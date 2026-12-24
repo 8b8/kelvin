@@ -12,6 +12,7 @@ use self::entrant::{Program, Router};
 use self::input::{make_dir, read, write};
 use self::trial::Trial;
 
+mod blind;
 mod boards;
 mod copper;
 mod entrant;
@@ -33,6 +34,7 @@ const USAGE: &str = "usage: router-arena --set loop|core|open|sealed [--board NA
                     [--limit SECONDS] [--jobs N] [--cores N] [--repeat-cores 1,4,16] [--no-pictures] [--kelvin PROGRAM] [--out DIR] [--from DIR] [-- ROUTER ARGUMENTS]
        router-arena table DIR
        router-arena compare DIR DIR
+       router-arena blind OUT DIR [DIR DIR]
        router-arena check-judge
 
 Strips each board, lets the router route it, puts only the router's tracks and vias on the judge's own copy, and has KiCad fill the zones and check it.
@@ -143,7 +145,7 @@ fn no_score(trial: &Trial, error: String) -> Value {
     json!({ "identity": { "board": trial.board, "variant": trial.variant.name(), "router": trial.router.name() }, "judge_error": error })
 }
 
-fn run_one(trial: &Trial, cores: &[(usize, fs::File)]) -> Value {
+fn run_one(trial: &Trial, judge: &Path, cores: &[(usize, fs::File)]) -> Value {
     let started = || -> Result<Value, String> {
         make_dir(&trial.dir)?;
         let scratch = trial.dir.join("scratch");
@@ -151,8 +153,8 @@ fn run_one(trial: &Trial, cores: &[(usize, fs::File)]) -> Value {
         let config = own_kicad_config(&scratch)?;
         let list = cores.iter().map(|(core, _)| core.to_string()).collect::<Vec<_>>().join(",");
         let log = fs::File::create(trial.dir.join("judge.log")).map_err(|e| format!("create the log: {e}"))?;
-        let mut command = Command::new("taskset");
-        command.args(["-c", &list]).arg(env::current_exe().map_err(|e| e.to_string())?).args(["router-arena", "one"]).arg(serde_json::to_string(trial).map_err(|e| e.to_string())?);
+        let mut command = Command::new(if cores.is_empty() { "nice" } else { "taskset" });
+        command.args(if cores.is_empty() { ["-n", "19"] } else { ["-c", &list] }).arg(judge).args(["router-arena", "one"]).arg(serde_json::to_string(trial).map_err(|e| e.to_string())?);
         command.env("KICAD_CONFIG_HOME", config).env("TMPDIR", &scratch).stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
         let limit = Duration::from_secs(trial.program.limit_s.unwrap_or(86_400) * 2 + 14_400);
         let code = crate::oracle_run::run_child(&mut command, limit)?;
@@ -192,6 +194,14 @@ fn run_all(options: &Options) -> Result<bool, String> {
     make_dir(&options.out)?;
     let cache = boards::home("prepared")?;
     make_dir(&cache)?;
+    let programs = options.out.join("programs");
+    make_dir(&programs)?;
+    let frozen = |program: &Path, name: &str| {
+        let copy = programs.join(name);
+        fs::copy(program, &copy).map(|_| copy).map_err(|e| format!("copy {}: {e}", program.display()))
+    };
+    let judge = frozen(&env::current_exe().map_err(|e| e.to_string())?, "judge")?;
+    let router = if options.from.is_some() { options.program.clone() } else { frozen(&options.program, options.router.name())? };
     let version = crate::kicad_cli::command().arg("version").output().map_err(|e| format!("ask KiCad for its version: {e}"))?;
     let kicad = String::from_utf8_lossy(&version.stdout).trim().to_string();
     let (commit, dirty) = super::commit_of_tree()?;
@@ -202,7 +212,7 @@ fn run_all(options: &Options) -> Result<bool, String> {
             let dir = options.out.join(&entry.name);
             trials.push_back((cores, Trial {
                 board: entry.name.clone(), source: entry.source.clone(), set: options.set.clone(), variant: options.variant, router: options.router,
-                program: Program { file: options.program.clone(), args: options.args.clone(), limit_s: options.limit },
+                program: Program { file: router.clone(), args: options.args.clone(), limit_s: options.limit },
                 dir: if options.cores.len() == 1 { dir } else { dir.join(format!("{cores}-cores-{at}")) },
                 cache: cache.clone(), kicad: kicad.clone(), pictures: options.pictures && at == 0,
                 from: options.from.as_ref().map(|from| from.join(&entry.name)),
@@ -217,7 +227,8 @@ fn run_all(options: &Options) -> Result<bool, String> {
             scope.spawn(|| loop {
                 let next = trials.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
                 let Some((count, trial)) = next else { break };
-                let mut record = pool.take(count).map_or_else(|error| no_score(&trial, error), |cores| run_one(&trial, &cores));
+                let reserved = if trial.from.is_some() { Ok(Vec::new()) } else { pool.take(count) };
+                let mut record = reserved.map_or_else(|error| no_score(&trial, error), |cores| run_one(&trial, &judge, &cores));
                 record["identity"]["commit"] = json!(commit);
                 record["identity"]["dirty"] = json!(dirty);
                 eprintln!("{}: {}", table::name(&record), table::line(&record));
@@ -225,6 +236,7 @@ fn run_all(options: &Options) -> Result<bool, String> {
             });
         }
     });
+    fs::remove_dir_all(&programs).map_err(|e| format!("remove {}: {e}", programs.display()))?;
     let mut records = records.into_inner().unwrap_or_else(PoisonError::into_inner);
     let mut kept = Vec::new();
     for board in &order {
@@ -249,6 +261,7 @@ pub(crate) fn run(args: &[&str]) -> ExitCode {
         ["one", trial] => serde_json::from_str::<Trial>(trial).map_err(|e| e.to_string()).and_then(|trial| trial.run()).map(|()| true),
         ["table", dir] => records(dir).map(|records| print!("{}", table::table(&records))).map(|()| true),
         ["compare", a, b] => records(a).and_then(|a| Ok((a, records(b)?))).map(|(a, b)| print!("{}", table::compare(&a, &b))).map(|()| true),
+        ["blind", out, runs @ ..] => boards::home("prepared").and_then(|cache| blind::run(out, runs, &cache)),
         ["check-judge"] => self_check::run(),
         ["--set", ..] => parse(args).and_then(|options| run_all(&options)),
         _ => Err("nothing to do".to_string()),

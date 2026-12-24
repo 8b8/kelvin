@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -36,6 +36,23 @@ impl Frame {
         let (width, height) = (f64::from(half.x), f64::from(half.y));
         let scale = LONG_SIDE / width.max(height);
         Some(Frame { min: hull.centre() - half, max: hull.centre() + half, size: ((width * scale) as u32, (height * scale) as u32) })
+    }
+
+    pub(super) fn close_ups(&self, board: &Board) -> Vec<Frame> {
+        let half = (self.max.x - self.min.x).max(self.max.y - self.min.y) / 10;
+        let cell = |at: V2| ((at.x - self.min.x) / half, (at.y - self.min.y) / half);
+        let mut pads: BTreeMap<(i32, i32), usize> = BTreeMap::new();
+        for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
+            *pads.entry(cell(pad.pos)).or_default() += 1;
+        }
+        let mut crowded: Vec<((i32, i32), usize)> = pads.into_iter().collect();
+        crowded.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let first = crowded.first().map(|(cell, _)| *cell);
+        let second = crowded.iter().map(|(cell, _)| *cell).find(|cell| first.is_some_and(|first| (cell.0 - first.0).abs() > 2 || (cell.1 - first.1).abs() > 2));
+        [first, second].into_iter().flatten().map(|(x, y)| {
+            let centre = V2::new(self.min.x + x * half + half / 2, self.min.y + y * half + half / 2);
+            Frame { min: centre - V2::new(half, half), max: centre + V2::new(half, half), size: (LONG_SIDE as u32, LONG_SIDE as u32) }
+        }).collect()
     }
 }
 
@@ -79,6 +96,20 @@ impl Painter {
             }
         }
         self.headless.png(&mut scene.scene, &camera, frame.size)
+    }
+
+    pub(super) fn copper(&mut self, file: &Path, frames: &[(&str, Frame)], dir: &Path) -> Result<(), String> {
+        let engine = Engine::open(file).map_err(|e| format!("open {}: {e}", file.display()))?;
+        let mut board = engine.design().pcb().clone();
+        let connectivity = ConnectivityData::build(&mut board);
+        let inputs = Inputs::from_connectivity(&board, &connectivity);
+        for (at, &layer) in board.enabled_layers.cu_stack().iter().enumerate() {
+            for (name, frame) in frames {
+                let png = self.paint(&board, &inputs, &[layer, PcbLayerId(EDGE_CUTS)], frame, None);
+                fs::write(dir.join(format!("layer{}-{name}.png", at + 1)), png).map_err(|e| format!("write a picture: {e}"))?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn layers(&mut self, file: &Path, frame: &Frame, dir: &Path, name: &str, marks: Option<(&[Finding], &[&Finding])>) -> Result<Vec<String>, String> {

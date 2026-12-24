@@ -81,7 +81,7 @@ enum Pours {
 fn kicad_check(board: &Path, pours: Pours) -> Result<Report, String> {
     let file = board.with_extension("drc.json");
     let mut command = crate::kicad_cli::command();
-    command.args(["pcb", "drc", "--format", "json", "--severity-all"]);
+    command.args(["pcb", "drc", "--format", "json", "--severity-all", "--all-track-errors"]);
     if pours == Pours::FillAndSave {
         command.args(["--refill-zones", "--save-board"]);
     }

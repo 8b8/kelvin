@@ -135,6 +135,15 @@ pub(super) fn stripped(board: &str, variant: Variant) -> String {
     })
 }
 
+pub(super) fn without_signs_of_origin(board: &str) -> String {
+    rewrite(board, |block| {
+        if is_copper(block) && field(block, "locked").is_some() {
+            return Some(Cow::Owned(block.replace("(locked yes)", "")));
+        }
+        (!is_teardrop(block)).then_some(Cow::Borrowed(block))
+    })
+}
+
 fn copper(board: &str) -> impl Iterator<Item = &str> {
     blocks(board).map(|range| &board[range]).filter(|block| is_copper(block))
 }

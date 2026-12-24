@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::copper::{self, Variant};
 use super::referee::{self, Report};
 
-const JUDGE: &str = "arena-1";
+const JUDGE: &str = "arena-2";
 
 pub(super) struct Prepared {
     pub(super) dir: PathBuf,

@@ -187,9 +187,31 @@ fn a_bridge_is_counted_once_per_opening(dir: &Path) -> Result<(), String> {
     expect(found == [3; 4], format!("{found:?} bridges at three openings"))
 }
 
+fn an_old_error_stays_old_beside_new_copper(dir: &Path) -> Result<(), String> {
+    let drawn = |routed: bool| {
+        let mut drawing = Drawing::new();
+        for (net, y) in [("A", 10.0), ("B", 10.6), ("C", 11.2), ("D", 20.0)] {
+            drawing.pad(net, 10.0, y);
+            drawing.pad(net, 40.0, y);
+        }
+        drawing.track("A", (10.0, 10.0), (40.0, 10.9));
+        if routed {
+            drawing.track("D", (10.0, 20.0), (40.0, 20.0));
+        }
+        drawing
+    };
+    let mut reports = Vec::new();
+    for (name, routed) in [("before", false), ("after", true)] {
+        reports.push(referee::fill_and_check(&drawn(routed).save(dir, name, "")?)?);
+    }
+    let old = count(&reports[0].violations, "error").values().sum::<usize>();
+    let found = new_errors(&reports[0], &reports[1]);
+    expect(old > 1 && found == "{}", format!("{old} before, new {found}"))
+}
+
 pub(super) fn run() -> Result<bool, String> {
     type Check = (&'static str, fn(&Path) -> Result<(), String>);
-    let checks: [Check; 9] = [
+    let checks: [Check; 10] = [
         ("an error that moved to other items is new, also when the count stays equal", a_moved_error_is_new),
         ("a board that had nothing open and now has one open is not complete", a_new_open_is_not_complete),
         ("an empty, cut or foreign report is refused", an_empty_report_is_refused),
@@ -198,6 +220,7 @@ pub(super) fn run() -> Result<bool, String> {
         ("joining pad C by cutting pad A off counts as a broken join", regrouped_pads_are_a_broken_join),
         ("a router that drops a pad gains nothing", only_copper_leaves_the_router),
         ("a solder mask bridge counts once for each opening, in every one of four checks", a_bridge_is_counted_once_per_opening),
+        ("errors of fixed copper stay old when the router adds copper elsewhere", an_old_error_stays_old_beside_new_copper),
         ("a straight track cut into ten pieces scores like one piece", cutting_a_track_changes_no_looks),
     ];
     let root = std::env::temp_dir().join(format!("arena-check-{}", std::process::id()));
