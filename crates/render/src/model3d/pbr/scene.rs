@@ -259,11 +259,20 @@ impl StudioScene {
     fn add_model(&mut self, name: &str, model: &Model3d, first_index: u32) {
         let file = name.rsplit(['/', '\\']).next().unwrap_or(name).to_ascii_uppercase();
         let lamp = file.starts_with("LED") || file.contains("_LED");
+        let axial = file.starts_with("R_AXIAL_");
         let parts = model
             .materials
             .iter()
             .filter(|material| material.render_idx_count > 0)
-            .map(|material| MeshPart { first_index: material.render_idx_buffer_offset, index_count: material.render_idx_count, material: classify(&material.material, lamp) })
+            .map(|part| {
+                let mut material = classify(&part.material, lamp);
+                let [r, g, b] = part.material.diffuse;
+                if axial && r > g && g > b && r - b > 0.08 {
+                    material.metallic = 0.0;
+                    material.roughness = 0.42;
+                }
+                MeshPart { first_index: part.render_idx_buffer_offset, index_count: part.render_idx_count, material }
+            })
             .collect();
         self.mesh_of.insert(name.to_owned(), self.meshes.len());
         self.meshes.push(StudioMesh { first_index, parts, bbox_min: model.model_bbox.min, bbox_max: model.model_bbox.max });
