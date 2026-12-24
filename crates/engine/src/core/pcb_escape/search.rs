@@ -13,16 +13,11 @@ const COST_BITS: u32 = 44;
 const NODE_BITS: u32 = 32;
 const NOWHERE: u32 = u32::MAX;
 const UNIT: i64 = 100;
-/// The most layers that one search looks at. The next search of a board with more layers looks at others.
 const BREADTH: usize = 8;
-/// Trades of crossing pins to try in one go, for each pin of a layer.
 const TRADES: usize = 1;
-/// Nodes that the changes of one solution may read. A count and no clock, so that each run gives the same copper.
 const EFFORT: usize = 30_000_000;
-/// The crossings that a pair may cause before its two pins leave apart.
 const PARTED: i64 = 6;
 
-/// Prices in `UNIT` nanometres of track.
 #[derive(Clone, Copy)]
 struct Prices {
     dive: i64,
@@ -39,7 +34,6 @@ struct Seen {
     from: u32,
 }
 
-/// One entry of the queue as a number: the least total first, then the greatest cost so far, then the lowest node.
 fn entry(total: i64, cost: i64, node: usize, stage: Stage) -> Reverse<u128> {
     let kept = (1_u128 << COST_BITS) - 1;
     Reverse((total as u128) << (COST_BITS + NODE_BITS + 2) | (kept - cost as u128) << (NODE_BITS + 2) | (node as u128) << 2 | stage as u128)
@@ -52,7 +46,6 @@ fn read(entry: u128) -> (i64, i64, usize, Stage) {
     ((entry >> (COST_BITS + NODE_BITS + 2)) as i64, cost as i64, (entry >> 2 & nodes) as usize, stage)
 }
 
-/// An exit is priced in two steps: the way beyond the edge, and only for the best ones the order among the others.
 #[derive(Clone, Copy)]
 enum Stage {
     Out,
@@ -60,7 +53,6 @@ enum Stage {
     Path,
 }
 
-/// Paths that share no node. Each change keeps that true.
 pub(crate) struct Search<'a> {
     problem: &'a Problem,
     field: &'a Field,
@@ -74,11 +66,8 @@ pub(crate) struct Search<'a> {
     effort: usize,
     exits: Vec<Option<usize>>,
     legs: Vec<Vec<(usize, Leg)>>,
-    /// The pins whose place among the others changed since they were last tried.
     stirred: Vec<bool>,
-    /// How often each pin was laid.
     laid: Vec<u32>,
-    /// The laid counts of two crossing pins when a trade between them last failed.
     settled: HashMap<(usize, usize), (u32, u32)>,
     pub(crate) paths: Vec<Option<Path>>,
 }
@@ -151,7 +140,6 @@ impl<'a> Search<'a> {
         true
     }
 
-    /// The price of the place among the other exits: the ways it crosses, and the distance to the mate of a pair.
     fn order_price(&self, pin: usize, node: usize) -> i64 {
         let layer = self.field.layer_of(node);
         let exit = self.field.at(node);
@@ -186,7 +174,6 @@ impl<'a> Search<'a> {
         if (before.x == here.x) == (here.x == there.x) { 0 } else { self.prices.bend }
     }
 
-    /// The best path that shares no node and costs less than `ceiling`, on one layer when `only` names it.
     fn find(&mut self, pin: usize, ceiling: i64, only: Option<usize>) -> Option<Path> {
         let toward = self.toward(pin);
         let net = self.problem.pins[pin].net;
@@ -266,7 +253,6 @@ impl<'a> Search<'a> {
         routed
     }
 
-    /// Gives each pin without a path the best one that is left, the outer pins first.
     pub(crate) fn greedy(&mut self) {
         let middle = self.problem.middle();
         let mut waiting: Vec<usize> = (0..self.paths.len()).filter(|&pin| self.paths[pin].is_none() && !self.starts[pin].is_empty()).collect();
@@ -284,7 +270,6 @@ impl<'a> Search<'a> {
         self.dive_price(path[0] as usize) + length / UNIT + bends + self.beyond(pin, exit) + self.order_price(pin, exit)
     }
 
-    /// Lifts the pins and lays them again in this order. Keeps the result only when the sum of their prices falls.
     fn trade(&mut self, pins: &[usize], only: Option<usize>) -> bool {
         if self.effort == 0 {
             return false;
@@ -313,24 +298,6 @@ impl<'a> Search<'a> {
         false
     }
 
-    /// The best path of a pin on each layer that it does not use now, the cheapest first. All paths stay as they are.
-    pub(crate) fn elsewhere(&mut self, pin: usize) -> Vec<Path> {
-        let Some(held) = self.paths[pin].clone() else { return Vec::new() };
-        let now = self.field.layer_of(held[0] as usize);
-        self.lift(pin);
-        let mut found: Vec<(i64, Path)> = Vec::new();
-        for layer in (0..self.legs.len()).filter(|&layer| layer != now) {
-            if self.route(pin, i64::MAX, Some(layer)) {
-                let price = self.price_of(pin);
-                found.push((price, self.paths[pin].clone().expect("the pin was routed")));
-                self.lift(pin);
-            }
-        }
-        self.lay(pin, held);
-        found.sort_by_key(|&(price, _)| price);
-        found.into_iter().map(|(_, path)| path).collect()
-    }
-
     fn place_of(&self, pin: usize) -> Option<(usize, Leg)> {
         let exit = self.exits[pin]?;
         Some((self.field.layer_of(exit), self.ring.leg(self.field.at(exit), self.toward(pin))))
@@ -342,7 +309,6 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// Gives each pin in turn the best path that the others leave free. No pin loses its path.
     pub(crate) fn improve(&mut self) {
         for _ in 0..PASSES {
             let mut better = false;
@@ -356,7 +322,6 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// Lays the two pins of each pair again, together on one layer, where they leave apart.
     pub(crate) fn couple(&mut self) {
         for a in 0..self.paths.len() {
             let Some(b) = self.problem.pins[a].mate.filter(|&b| b > a) else { continue };
@@ -375,14 +340,12 @@ impl<'a> Search<'a> {
         self.parted_price(a, b) > 0
     }
 
-    /// The pairs that leave side by side, and all pairs that leave.
     pub(crate) fn pairs(&self) -> (usize, usize) {
         let mates = (0..self.paths.len()).filter_map(|a| self.problem.pins[a].mate.filter(|&b| b > a).map(|b| (a, b)));
         let out: Vec<(usize, usize)> = mates.filter(|&(a, b)| self.exits[a].is_some() && self.exits[b].is_some()).collect();
         (out.iter().filter(|&&(a, b)| !self.is_apart(a, b)).count(), out.len())
     }
 
-    /// Lays each two pins again whose ways cross outside.
     pub(crate) fn uncross(&mut self) -> bool {
         let mut better = false;
         for layer in 0..self.legs.len() {

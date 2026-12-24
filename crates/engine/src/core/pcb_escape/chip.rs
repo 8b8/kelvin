@@ -20,14 +20,12 @@ fn side(footprint: &Footprint) -> PcbLayerId {
     if footprint.is_flipped() { B_CU } else { F_CU }
 }
 
-/// The surface pads of a footprint by their index.
 pub(super) fn surface_pads(board: &Board, footprint: &Footprint) -> Vec<u32> {
     let surface = Lset::of(&[side(footprint)]);
     let on_surface = |pad: &Pad| matches!(pad.attribute, PadAttrib::Smd | PadAttrib::Conn) && copper(board, pad) == surface;
     footprint.pads.iter().enumerate().filter(|(_, pad)| on_surface(pad)).map(|(index, _)| index as u32).collect()
 }
 
-/// The distance that most pads have to their nearest neighbour.
 pub(super) fn pitch(places: &[V2]) -> Option<i32> {
     let mut order: Vec<V2> = places.to_vec();
     order.sort_by_key(|at| (at.x, at.y));
@@ -47,7 +45,6 @@ pub(super) fn pitch(places: &[V2]) -> Option<i32> {
     found.get(found.len() / 4).and_then(|&gap| i32::try_from(gap).ok())
 }
 
-/// The footprints whose pins need a plan to leave, by their index.
 pub(in crate::core) fn dense(board: &Board) -> Vec<usize> {
     let is_dense = |footprint: &Footprint| {
         let pads = surface_pads(board, footprint);
@@ -57,7 +54,6 @@ pub(in crate::core) fn dense(board: &Board) -> Vec<usize> {
     (0..board.footprints.len()).filter(|&index| is_dense(&board.footprints[index])).collect()
 }
 
-/// The layers that take tracks, from the side of the chip to the other side.
 pub(super) fn signal_layers(board: &Board, footprint: &Footprint) -> Vec<PcbLayerId> {
     let mut stack = signal_stack(board);
     if footprint.is_flipped() {
@@ -74,7 +70,6 @@ pub(in crate::core) fn signal_stack(board: &Board) -> Vec<PcbLayerId> {
     stack
 }
 
-/// The nets that have a zone over a place on a layer below the chip.
 pub(super) struct Planes<'a> {
     board: &'a Board,
     side: PcbLayerId,
@@ -99,7 +94,6 @@ fn holds(points: &[V2], at: V2) -> bool {
     points.iter().zip(points.iter().cycle().skip(1)).filter(|&(&a, &b)| crossed(a, b)).count() % 2 == 1
 }
 
-/// Every pad of each net, with the group of joined copper that it is in.
 pub(super) struct Joins {
     pads: BTreeMap<i32, Vec<Joined>>,
 }
@@ -123,7 +117,6 @@ impl Joins {
         Joins { pads }
     }
 
-    /// The nearest pad on another footprint that a pin has still to reach. None when copper already leads out of the chip.
     pub(super) fn target(&self, footprint: u32, net: i32, at: V2) -> Option<V2> {
         let pads = self.pads.get(&net)?;
         let own = pads.iter().find(|pad| pad.footprint == footprint && pad.at == at)?.group;

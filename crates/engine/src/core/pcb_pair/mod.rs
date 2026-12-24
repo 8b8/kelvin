@@ -1,4 +1,6 @@
+mod both;
 mod chips;
+mod classes;
 mod command;
 mod ends;
 mod even;
@@ -6,7 +8,9 @@ mod far;
 mod gate;
 mod grid;
 mod lengths;
+mod pace;
 mod plan;
+mod returns;
 mod seek;
 mod seen;
 mod stretch;

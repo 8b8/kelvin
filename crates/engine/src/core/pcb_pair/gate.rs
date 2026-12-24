@@ -11,15 +11,12 @@ const THIN: i32 = 3;
 const LOOSE_EACH_WAY: usize = 3;
 const LOOSE: f64 = 12_000_000.0;
 const REACH: i32 = 1_500_000;
-/// What a nanometre of uncoupled track costs, in hundredths of a coupled one.
 const ALONE: f64 = 1.6;
 const UNEVEN: f64 = 2.0;
 
-/// The two points where a pair starts or ends, and the layers it can use there.
 #[derive(Clone, Debug)]
 pub(super) struct End {
     pub(super) at: [V2; 2],
-    /// The length of the copper that leads from each pad to its point.
     pub(super) lead: [f64; 2],
     pub(super) layers: u32,
 }
@@ -30,7 +27,6 @@ pub(super) struct Link {
     pub(super) length: f64,
 }
 
-/// Where the middle of the pair is, on which layer, which way it goes, and whether its first net is on the left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Spot {
     pub(super) cell: u32,
@@ -40,7 +36,12 @@ pub(super) struct Spot {
 }
 
 impl Spot {
-    /// The points of the two nets beside the middle.
+    pub(super) fn turned(self) -> Spot {
+        Spot { way: (self.way + 4) % 8, left: !self.left, ..self }
+    }
+}
+
+impl Spot {
     pub(super) fn sides(&self, world: &World, pitch: i32) -> [V2; 2] {
         let middle = world.grid.at(self.cell as usize);
         let far = f64::from(pitch) / 2.0;
@@ -49,7 +50,6 @@ impl Spot {
     }
 }
 
-/// A way for both nets from an end to a spot. The legs run away from the end.
 #[derive(Clone, Debug)]
 pub(super) struct Gate {
     pub(super) spot: Spot,
@@ -61,7 +61,6 @@ fn length(line: &[V2]) -> f64 {
     line.windows(2).map(|pair| apart(pair[0], pair[1])).sum()
 }
 
-/// Whether a leg runs into the pair without a turn sharper than 45 degrees.
 fn joins(leg: &[V2], way: usize) -> bool {
     let [.., a, b] = leg else { return true };
     let (dx, dy) = (f64::from(b.x - a.x), f64::from(b.y - a.y));
@@ -81,7 +80,7 @@ struct Maker<'a> {
 
 impl Maker<'_> {
     fn piece(&self, layer: usize, side: usize, a: V2, b: V2) -> Piece {
-        Piece { layer: Some(layer), net: self.nets[side], a, b, radius: self.world.style.widths[layer] / 2, gap: self.world.style.clearance }
+        Piece { layer: Some(layer), net: self.nets[side], a, b, radius: self.world.style.widths[layer] / 2, gap: 0 }
     }
 
     fn lead(&self, spot: Spot) -> Option<Spot> {
@@ -127,7 +126,6 @@ pub(super) fn direct(world: &World, nets: [i32; 2], ends: &[End; 2]) -> Option<(
     })
 }
 
-/// The cheapest ways to gather the two nets of an end into a coupled pair. With `leaving` false the pair runs towards the end.
 pub(super) fn gates(world: &World, nets: [i32; 2], end: &End) -> Vec<Gate> {
     let [p, n] = end.at;
     let middle = V2::new(p.x + (n.x - p.x) / 2, p.y + (n.y - p.y) / 2);
@@ -171,7 +169,6 @@ fn thinned(world: &World, cells: &[usize], most: usize, make: impl Fn(usize) -> 
     found
 }
 
-/// A gate without legs stops the pair near the end and leaves the last bit to the single tracks.
 impl Gate {
     pub(super) fn is_loose(&self) -> bool {
         self.legs[0].len() == 1
@@ -182,8 +179,6 @@ impl Gate {
     }
 }
 
-/// The same gates as places where a pair arrives.
 pub(super) fn arrivals(gates: Vec<Gate>) -> Vec<Gate> {
-    let turned = |spot: Spot| Spot { way: (spot.way + 4) % 8, left: !spot.left, ..spot };
-    gates.into_iter().map(|gate| Gate { spot: turned(gate.spot), ..gate }).collect()
+    gates.into_iter().map(|gate| Gate { spot: gate.spot.turned(), ..gate }).collect()
 }

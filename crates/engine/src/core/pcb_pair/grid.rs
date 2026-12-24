@@ -1,11 +1,9 @@
 use crate::geom::V2;
 
-use super::super::pcb_escape::outline::Bounds;
+use super::super::pcb_escape::outline::{Bounds, Outline};
 
-/// The eight ways to go, each 45 degrees from the one before.
 pub(super) const WAYS: [(i32, i32); 8] = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
-/// Where the middle of a pair can be: the points of a square grid on each layer.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Grid {
     pub(super) low: V2,
@@ -46,7 +44,6 @@ impl Grid {
         self.cell(x + steps * WAYS[way].0, y + steps * WAYS[way].1)
     }
 
-    /// The points inside an area.
     pub(super) fn inside(&self, area: Bounds) -> impl Iterator<Item = usize> + use<> {
         let grid = *self;
         let first = |value: i32, low: i32| ((value - low).div_euclid(grid.step)).max(0);
@@ -54,9 +51,32 @@ impl Grid {
         let (x1, y1) = ((area.high.x - grid.low.x).div_euclid(grid.step).min(grid.nx - 1), (area.high.y - grid.low.y).div_euclid(grid.step).min(grid.ny - 1));
         (y0..=y1).flat_map(move |y| (x0..=x1).map(move |x| y as usize * grid.nx as usize + x as usize))
     }
+
+    pub(super) fn near(&self, outline: &Outline, far: f64, mut mark: impl FnMut(usize)) {
+        let mut around = |outline: &Outline| {
+            let area = outline.bounds().grown(far.max(0.0) as i32 + self.step);
+            self.inside(area).filter(|&cell| outline.distance(self.at(cell), self.at(cell)) < far).for_each(&mut mark);
+        };
+        let Outline::Polygon { points, radius } = outline else { return around(outline) };
+        let edges = || points.iter().copied().zip(points.iter().copied().cycle().skip(1));
+        edges().for_each(|(a, b)| around(&Outline::Capsule { a, b, radius: *radius }));
+        if f64::from(-radius) >= far {
+            return;
+        }
+        let Bounds { low, high } = Bounds::of(points.iter().copied()).expect("a polygon has a point");
+        let column = low.x.max(self.low.x);
+        for start in self.inside(Bounds { low: V2::new(column, low.y), high: V2::new(column, high.y) }) {
+            let y = self.at(start).y;
+            let mut crossings: Vec<f64> = edges().filter(|(a, b)| (a.y > y) != (b.y > y)).map(|(a, b)| f64::from(a.x) + f64::from(b.x - a.x) * f64::from(y - a.y) / f64::from(b.y - a.y)).collect();
+            crossings.sort_by(f64::total_cmp);
+            for run in crossings.chunks_exact(2) {
+                let row = Bounds { low: V2::new(run[0].ceil() as i32, y), high: V2::new(run[1].floor() as i32, y) };
+                self.inside(row).filter(|&cell| self.at(cell).x >= row.low.x).for_each(&mut mark);
+            }
+        }
+    }
 }
 
-/// The point `far` to the left of a way, seen along it.
 pub(super) fn aside(at: V2, way: usize, far: f64) -> V2 {
     let (dx, dy) = WAYS[way];
     let length = f64::from(dx * dx + dy * dy).sqrt();
@@ -77,10 +97,6 @@ impl Window {
         let low = (line(area.low.x, grid.low.x, grid.nx) / whole * whole, line(area.low.y, grid.low.y, grid.ny) / whole * whole);
         let high = (line(area.high.x, grid.low.x, grid.nx), line(area.high.y, grid.low.y, grid.ny));
         Window { low, nx: high.0 - low.0 + 1, ny: high.1 - low.1 + 1 }
-    }
-
-    pub(super) fn cells(&self) -> usize {
-        self.nx as usize * self.ny as usize
     }
 
     pub(super) fn cell(&self, grid: &Grid, cell: usize) -> Option<(i32, i32)> {

@@ -3,7 +3,6 @@ use crate::geom::V2;
 use super::lattice::Block;
 use super::outline::{Bounds, Outline};
 
-/// The signal layer that the pads of the chip are on.
 pub(crate) const SURFACE: usize = 0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,10 +18,8 @@ pub(crate) struct Pin {
     pub(crate) net: i32,
     pub(crate) outline: Outline,
     pub(crate) want: Want,
-    /// The clearance that the net of the pin asks for.
     pub(crate) gap: i32,
     pub(crate) mate: Option<usize>,
-    /// The via of the pin may lie in its pad.
     pub(crate) open: bool,
 }
 
@@ -42,16 +39,18 @@ impl Rules {
     }
 
     pub(crate) fn via_step(&self) -> i32 {
-        (self.via + self.clearance).max(self.drill + self.hole_gap)
+        (self.via + self.via_gap()).max(self.drill + self.hole_gap)
     }
 
-    /// The gap from the ring of a via to a track of another net.
     pub(crate) fn via_gap(&self) -> i32 {
-        self.clearance.max(self.hole_clearance - (self.via - self.drill) / 2)
+        self.clearance.max(self.ring_gap())
+    }
+
+    pub(crate) fn ring_gap(&self) -> i32 {
+        self.hole_clearance - (self.via - self.drill) / 2
     }
 }
 
-/// Copper, a hole or a keepout that is already there, on the signal layers whose bit is set.
 #[derive(Clone, Debug)]
 pub(crate) struct Wall {
     pub(crate) layers: u64,
@@ -59,11 +58,9 @@ pub(crate) struct Wall {
     pub(crate) block: Block,
 }
 
-/// One chip in its own frame: the rows of pads run along the axes.
 #[derive(Clone, Debug)]
 pub(crate) struct Problem {
     pub(crate) rules: Rules,
-    /// The track width that each signal layer is laid out for.
     pub(crate) widths: Vec<i32>,
     pub(crate) pitch: i32,
     pub(crate) margin: i32,
@@ -80,7 +77,6 @@ impl Problem {
         self.widths.len()
     }
 
-    /// The area that the copper of the pads takes.
     pub(crate) fn outlines(&self) -> Bounds {
         Bounds::of(self.pins.iter().flat_map(|pin| {
             let Bounds { low, high } = pin.outline.bounds();
@@ -89,7 +85,6 @@ impl Problem {
         .expect("a chip has pins")
     }
 
-    /// The places where a via has room for a track around it before the edge of the area.
     pub(crate) fn via_area(&self) -> Bounds {
         self.pads().grown(self.margin - self.rules.via / 2 - self.rules.via_gap() - 2 * self.widths[SURFACE])
     }
@@ -112,7 +107,6 @@ impl Problem {
         Block { outline: pin.outline.clone(), net: pin.net, gap: self.gap(pin) }
     }
 
-    /// The track from a pad to its via.
     pub(crate) fn stub_block(&self, pin: &Pin, via: V2) -> Block {
         Block { outline: Outline::Capsule { a: pin.at, b: via, radius: self.widths[SURFACE] / 2 }, net: pin.net, gap: self.gap(pin) }
     }
@@ -121,7 +115,6 @@ impl Problem {
         Block { outline: Outline::Disc { at, radius: self.rules.via / 2 }, net: pin.net, gap: self.gap(pin).max(self.rules.via_gap()) }
     }
 
-    /// The block as the lattice sees it. A gap a little over the common clearance is left to a shift of the track afterwards.
     pub(crate) fn soft(&self, block: Block) -> Block {
         let least = self.rules.clearance.max(block.gap - self.slack());
         Block { gap: block.gap.min(least), ..block }

@@ -224,7 +224,6 @@ fn measure(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: &Ru
     Ok(sheet.lengths(board, net, std::slice::from_ref(window))?[0].length)
 }
 
-/// The length of a net as KiCad's net inspector counts it: tracks, the height of vias and the way inside the chip.
 pub(super) fn whole_length(board: &Board, inputs: &RouterInputs, net: i32) -> i64 {
     Sheet::of(inputs).whole(board, net)
 }

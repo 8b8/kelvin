@@ -3,7 +3,6 @@ use crate::geom::V2;
 use super::outline::{Bounds, segment_to_segment};
 use super::problem::apart;
 
-/// The edge of the escape area as one closed line, to compare the order in which nets leave with the order of their targets.
 #[derive(Clone, Copy)]
 pub(crate) struct Ring {
     bounds: Bounds,
@@ -30,7 +29,6 @@ impl Ring {
         2 * (wide + high)
     }
 
-    /// The place of a point on the ring, clockwise from the lower corner; a point elsewhere is moved along the ray from the middle.
     pub(crate) fn place(&self, at: V2) -> i64 {
         let low = self.bounds.low;
         let (wide, tall) = self.sides();
@@ -54,14 +52,12 @@ impl Ring {
         Leg { from, turn }
     }
 
-    /// Whether two legs outside the ring cross when each takes the shorter way round.
     pub(crate) fn crosses(&self, a: Leg, b: Leg) -> bool {
         let length = self.length();
         let before = a.from - b.from;
         before.div_euclid(length) != (before + a.turn - b.turn).div_euclid(length)
     }
 
-    /// The length outside the ring from an exit to a target, with the way round the chip when the chip is between them.
     pub(crate) fn outside(&self, exit: V2, toward: V2) -> i64 {
         let Bounds { low, high } = self.bounds;
         let inner = Bounds { low: V2::new(low.x + 1, low.y + 1), high: V2::new(high.x - 1, high.y - 1) };

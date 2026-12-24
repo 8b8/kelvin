@@ -14,8 +14,8 @@ use super::room::{Piece, Room};
 const PARALLEL: f64 = 1e-3;
 const FARTHEST_MATE: f64 = 4.0;
 const APART: i32 = 2;
+const MARGIN: f64 = 0.5;
 
-/// One track of a host, seen along it.
 pub(super) struct Lane {
     pub(super) track: Track,
     from: V2,
@@ -23,7 +23,6 @@ pub(super) struct Lane {
     offset: f64,
 }
 
-/// A straight track, or the two tracks of a pair side by side, that can take bumps.
 pub(super) struct Host {
     layer: usize,
     a: V2,
@@ -62,11 +61,10 @@ fn mate<'a>(tracks: &[&'a Track], track: &Track) -> Option<&'a Track> {
         let (from, to) = (along(other.start).min(along(other.end)), along(other.start).max(along(other.end)));
         (to.min(apart(track.start, track.end)) - from.max(0.0)) as i64
     };
-    tracks.iter().filter(near).max_by_key(|other| (shared(other), other.uuid)).copied().filter(|other| shared(&other) > 0)
+    tracks.iter().filter(near).max_by_key(|other| (shared(other), other.uuid)).copied().filter(|other| shared(other) > 0)
 }
 
 impl Host {
-    /// The hosts of a net on the board, the longest first. With a partner, only where both run side by side.
     pub(super) fn of(board: &Board, room: &Room, spec: &mut Spec, layers: &[PcbLayerId], (net, partner): (i32, Option<i32>)) -> Vec<Host> {
         let straight = |net: i32| board.tracks.iter().filter_map(move |item| match item {
             BoardTrack::Track(track) if track.net == net && track.mid.is_none() && !track.locked => Some(track),
@@ -117,12 +115,10 @@ impl Host {
         offsets.clone().fold(0.0, f64::max) - offsets.fold(0.0, f64::min)
     }
 
-    /// How far the corners of a bump are cut.
     pub(super) fn cut(&self) -> f64 {
         self.width() + 0.3 * self.span()
     }
 
-    /// The way across a bump, from the middle of one leg to the middle of the other.
     fn across(&self) -> f64 {
         self.span() + self.width() + f64::from(self.own_gap().max(APART * self.width() as i32))
     }
@@ -132,10 +128,9 @@ impl Host {
     }
 
     fn margin(&self) -> f64 {
-        1.5 * self.across()
+        MARGIN * self.across()
     }
 
-    /// The middle of the bundle along a bump, along the host and out from it.
     fn spine(&self, bump: Bump) -> [(f64, f64); 8] {
         let cut = self.cut().min(bump.high / 2.0);
         let (one, other) = (bump.at + cut, bump.at + self.foot() - cut);
@@ -148,7 +143,6 @@ impl Host {
         V2::new(self.a.x + (dx * x - dy * y).round() as i32, self.a.y + (dy * x + dx * y).round() as i32)
     }
 
-    /// The points of one lane along a bump.
     pub(super) fn beside(&self, lane: &Lane, bump: Bump) -> Vec<V2> {
         let spine = self.spine(bump);
         let way = |a: (f64, f64), b: (f64, f64)| {
@@ -164,6 +158,9 @@ impl Host {
                 None => Some((1.0, 0.0)),
             };
             let Some(after) = after else { continue };
+            if dot(before, after) > 1.0 - PARALLEL {
+                continue;
+            }
             let scale = lane.offset / (1.0 + dot(before, after));
             points.push(self.place((at.0 - (before.1 + after.1) * scale, at.1 + (before.0 + after.0) * scale)));
             before = after;
@@ -181,10 +178,9 @@ impl Host {
 
     fn fits(&self, room: &Room, bump: Bump) -> bool {
         let own = self.own_gap();
-        self.pieces(bump).all(|piece| room.clear(&piece, |net| self.gaps.get(&net).map_or(own, |&gap| gap.max(own)), &self.replaced))
+        self.pieces(bump).all(|piece| room.clear(&piece, |net| Some(self.gaps.get(&net).map_or(own, |&gap| gap.max(own))), &self.replaced))
     }
 
-    /// Every bump of one height that has room on this host.
     pub(super) fn bumps(&self, room: &Room, high: f64) -> Vec<Bump> {
         let mut found = Vec::new();
         let mut at = self.margin();
@@ -201,7 +197,6 @@ impl Host {
         found
     }
 
-    /// The lines of all lanes with bumps in them.
     pub(super) fn drawn(&self, bumps: &[Bump]) -> Vec<(&Track, Vec<V2>)> {
         let line = |lane: &Lane| [lane.from].into_iter().chain(bumps.iter().flat_map(|&bump| self.beside(lane, bump))).chain([lane.to]).collect();
         self.lanes.iter().map(|lane| (&lane.track, line(lane))).collect()
@@ -218,5 +213,4 @@ impl Host {
     }
 }
 
-/// The highest bump.
 pub(super) const TALLEST: f64 = 3_000_000.0;

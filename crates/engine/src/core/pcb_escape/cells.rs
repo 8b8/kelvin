@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use super::outline::Bounds;
 
-/// Items by the square cells that they lie over.
 pub(crate) struct Cells {
     size: i32,
     held: HashMap<(i32, i32), Vec<u32>>,
@@ -36,7 +35,6 @@ impl Cells {
         }
     }
 
-    /// The items over the cells of an area. An item over many cells comes more than once.
     pub(crate) fn near(&self, bounds: Bounds) -> impl Iterator<Item = u32> + '_ {
         self.over(bounds).filter_map(|cell| self.held.get(&cell)).flatten().copied()
     }

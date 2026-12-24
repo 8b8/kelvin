@@ -7,7 +7,6 @@ use super::grid::WAYS;
 use super::seek::Route;
 use super::world::{Piece, World};
 
-/// The copper of one net of a pair: lines on layers, with a via between each two.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Strand {
     pub(super) lines: Vec<(usize, Vec<V2>)>,
@@ -24,22 +23,19 @@ impl Strand {
 
     pub(super) fn pieces(&self, world: &World, net: i32) -> Vec<Piece> {
         let style = &world.style;
-        let track = |layer: usize, pair: &[V2]| Piece { layer: Some(layer), net, a: pair[0], b: pair[1], radius: style.widths[layer] / 2, gap: style.clearance };
+        let track = |layer: usize, pair: &[V2]| Piece { layer: Some(layer), net, a: pair[0], b: pair[1], radius: style.widths[layer] / 2, gap: 0 };
         let tracks = self.lines.iter().flat_map(|(layer, line)| line.windows(2).map(move |pair| track(*layer, pair)));
-        let vias = self.vias().map(|at| Piece { layer: None, net, a: at, b: at, radius: style.rules.via / 2, gap: style.rules.via_gap() });
+        let vias = self.vias().map(|at| Piece { layer: None, net, a: at, b: at, radius: style.rules.via / 2, gap: style.rules.ring_gap() });
         tracks.chain(vias).collect()
     }
 }
 
-/// Both nets of one joined pair.
 #[derive(Clone, Debug)]
 pub(super) struct Duo {
     pub(super) strands: [Strand; 2],
-    /// The length on which the two run side by side.
     pub(super) coupled: f64,
     pub(super) loose: [bool; 2],
     pub(super) route: Option<Route>,
-    /// How much the legs at each end differ in length.
     pub(super) uneven: [f64; 2],
 }
 
@@ -49,21 +45,19 @@ fn unit(way: u8) -> (f64, f64) {
     (f64::from(dx) / length, f64::from(dy) / length)
 }
 
-/// The point beside a bend, as far from both stretches of the middle.
 fn mitre(at: V2, before: u8, after: u8, far: f64) -> V2 {
     let ((ax, ay), (bx, by)) = (unit(before), unit(after));
     let scale = far / (1.0 + ax * bx + ay * by);
     V2::new(at.x + (-(ay + by) * scale).round() as i32, at.y + ((ax + bx) * scale).round() as i32)
 }
 
-fn beside(world: &World, spots: &[Spot], side: usize) -> Vec<V2> {
+fn beside(world: &World, spots: &[Spot], side: usize, onward: u8) -> Vec<V2> {
     let layer = usize::from(spots[0].layer);
     let far = f64::from(world.style.pitch(layer)) / 2.0 * if spots[0].left == (side == 0) { 1.0 } else { -1.0 };
-    let ways = |index: usize| (spots[index].way, spots[(index + 1).min(spots.len() - 1)].way);
+    let ways = |index: usize| (spots[index].way, spots.get(index + 1).map_or(onward, |next| next.way));
     spots.iter().enumerate().map(|(index, spot)| mitre(world.grid.at(spot.cell as usize), ways(index).0, ways(index).1, far)).collect()
 }
 
-/// Spreads the end of a line from the pitch of the pair to the pitch of its vias.
 fn widen(world: &World, line: &mut Vec<V2>, layer: usize, via: V2) {
     let by = f64::from(world.style.via_pitch() - world.style.pitch(layer)) / 2.0;
     let clean = straight(line);
@@ -91,7 +85,8 @@ pub(super) fn trace(world: &World, route: Route, from: &Gate, to: &Gate) -> Duo 
         let mut entered: Option<V2> = None;
         for (index, spots) in parts.iter().enumerate() {
             let layer = usize::from(spots[0].layer);
-            let mut line = beside(world, spots, side);
+            let onward = if index + 1 < parts.len() { spots[spots.len() - 1].way } else { to.spot.way };
+            let mut line = beside(world, spots, side, onward);
             if let Some(via) = entered.take() {
                 line.reverse();
                 widen(world, &mut line, layer, via);

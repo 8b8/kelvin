@@ -8,7 +8,6 @@ struct Arc {
     room: u32,
 }
 
-/// Maximum flow over whole units (Dinic). An arc and its reverse are neighbours in `arcs`.
 pub(crate) struct Flow {
     first: Vec<u32>,
     arcs: Vec<Arc>,
@@ -37,7 +36,6 @@ impl Flow {
         self.arcs[arc ^ 1].room += 1;
     }
 
-    /// The arc with room or flow that was joined from `from` to `to`.
     pub(crate) fn arc(&self, from: usize, to: usize) -> usize {
         self.around(from).find(|&arc| arc % 2 == 0 && self.arcs[arc].to as usize == to).expect("the arc was joined")
     }
@@ -98,7 +96,6 @@ impl Flow {
         true
     }
 
-    /// Adds as many units as fit and returns how many that were.
     pub(crate) fn fill(&mut self, source: usize, sink: usize) -> usize {
         let mut units = 0;
         loop {
@@ -113,7 +110,6 @@ impl Flow {
         }
     }
 
-    /// The nodes that a further unit could still reach: the side of a minimum cut that holds the source.
     pub(crate) fn reached(&self, source: usize) -> Vec<bool> {
         self.levels(source).into_iter().map(|level| level != NONE).collect()
     }

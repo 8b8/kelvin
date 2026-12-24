@@ -53,7 +53,6 @@ fn bump(from: V2, way: (f64, f64), out: (f64, f64), high: f64, flat: f64) -> [V2
     [from, top(high), top(high + flat), moved(from, way, 2.0 * high + flat)]
 }
 
-/// Lengthens the shorter track of a pair with small bumps away from its mate, as near as it can to the end where the two came apart.
 pub(super) fn even(world: &World, duo: &mut Duo, (nets, leads): ([i32; 2], [f64; 2]), fits: impl Fn(&Piece) -> bool) {
     let lengths = [0, 1].map(|side| duo.strands[side].length() + leads[side]);
     let short = usize::from(lengths[1] < lengths[0]);
@@ -80,7 +79,7 @@ pub(super) fn even(world: &World, duo: &mut Duo, (nets, leads): ([i32; 2], [f64;
                 let high = (missing / gain / count).max(SMALLEST * width).min(missing / gain);
                 let shape = bump(moved(a, way, from), way, run.out, high, FLAT * width);
                 let ends = from + 2.0 * high + 2.0 * FLAT * width;
-                let piece = |pair: &[V2]| Piece { layer: Some(*layer), net: nets[short], a: pair[0], b: pair[1], radius: world.style.widths[*layer] / 2, gap: world.style.clearance };
+                let piece = |pair: &[V2]| Piece { layer: Some(*layer), net: nets[short], a: pair[0], b: pair[1], radius: world.style.widths[*layer] / 2, gap: 0 };
                 (ends <= length && shape.windows(2).all(|pair| fits(&piece(pair)))).then_some((shape, ends))
             };
             let Some((shape, ends)) = HEIGHTS.into_iter().find_map(shape_of) else {

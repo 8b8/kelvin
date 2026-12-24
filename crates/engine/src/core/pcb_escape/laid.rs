@@ -32,9 +32,15 @@ pub(in crate::core) fn through_via(at: V2, net: i32, rules: &Rules) -> Via {
     via
 }
 
-pub(in crate::core) fn refused(board: &Board, inputs: &RouterInputs, planned: &[(usize, &BoardTrack)], job: &Job) -> Result<Vec<(usize, BoardTrack)>, CommandError> {
+pub(in crate::core) struct Refused {
+    pub(in crate::core) owner: usize,
+    pub(in crate::core) item: BoardTrack,
+    pub(in crate::core) at: V2,
+}
+
+pub(in crate::core) fn refused(board: &Board, inputs: &RouterInputs, planned: &[(usize, &BoardTrack)], job: &Job) -> Result<Vec<Refused>, CommandError> {
     let mut trial = board.clone();
-    trial.zones.retain(|zone| zone.is_rule_area);
+    trial.zones.retain(|zone| zone.is_rule_area || zone.is_teardrop_area());
     trial.tracks.extend(planned.iter().map(|(_, item)| (*item).clone()));
     let owner: BTreeMap<Kiid, (usize, &BoardTrack)> = planned.iter().map(|&(owner, item)| (item.uuid(), (owner, item))).collect();
     let points = planned.iter().flat_map(|(_, item)| match item {
@@ -50,6 +56,6 @@ pub(in crate::core) fn refused(board: &Board, inputs: &RouterInputs, planned: &[
     let codes: Vec<DrcCode> = PLACEMENT.into_iter().chain(SIZES).filter(|&code| code != DrcCode::SoldermaskBridge).collect();
     let found = Window::new(&trial, inputs).check_edit(rect.inflated_by(AROUND), &codes, job).map_err(CommandError::Refused)?;
     let mut seen = HashSet::new();
-    let blamed = found.iter().filter_map(|violation| violation.items.iter().find_map(|id| owner.get(id).map(|found| (*id, *found))));
-    Ok(blamed.filter(|(id, _)| seen.insert(*id)).map(|(_, (owner, item))| (owner, item.clone())).collect())
+    let blamed = found.iter().filter_map(|violation| violation.items.iter().find_map(|id| owner.get(id).map(|found| (*id, *found, violation.position))));
+    Ok(blamed.filter(|(id, _, _)| seen.insert(*id)).map(|(_, (owner, item), at)| Refused { owner, item: item.clone(), at }).collect())
 }

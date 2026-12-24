@@ -5,7 +5,6 @@ use super::outline::{Bounds, Outline};
 pub(crate) const FREE: i32 = 0;
 pub(crate) const SHUT: i32 = -1;
 
-/// Copper, a hole or a keepout that tracks of other nets keep `gap` away from. No net owns `SHUT`.
 #[derive(Clone, Debug)]
 pub(crate) struct Block {
     pub(crate) outline: Outline,
@@ -19,7 +18,6 @@ pub(crate) struct Column {
     pub(crate) half: i32,
 }
 
-/// One copper layer as crossing lines. Two neighbouring lines are far enough apart for two tracks side by side.
 #[derive(Clone)]
 pub(crate) struct Lattice {
     pub(crate) xs: Vec<i32>,
@@ -60,7 +58,6 @@ fn open_side(lines: &mut Vec<i32>, from: i32, to: i32, step: i32) {
     lines.extend((1..=count).map(|index| from + (to - from).signum() * index * step));
 }
 
-/// The lines of one axis: the centre of each column, and in each channel as many tracks as fit with equal gaps.
 pub(crate) fn lines(columns: &[Column], low: i32, high: i32, width: i32, clearance: i32) -> Vec<i32> {
     let step = width + clearance;
     let mut lines: Vec<i32> = columns.iter().map(|column| column.at).collect();

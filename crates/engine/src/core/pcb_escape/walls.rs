@@ -1,15 +1,19 @@
+use std::collections::BTreeSet;
+
 use crate::geom::V2;
 use crate::geom::shape::ErrorLoc;
 use crate::pcb::board::Board;
 use crate::pcb::board_outline::board_polygon_outlines;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::item_polygons::pad_effective_polygon;
-use crate::pcb::layer::{Lset, PcbLayerId};
+use crate::pcb::layer::{B_CU, B_MASK, F_CU, F_MASK, Lset, PcbLayerId};
 use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::padstack::PadShape;
 use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::pcb::trigo::rotate_point;
 
+use super::super::pcb_route_mesh::openings::bare_openings;
+use super::super::pcb_route_spec::Beside;
 use super::frame::Frame;
 use super::lattice::{Block, SHUT};
 use super::outline::{Bounds, Outline};
@@ -46,7 +50,13 @@ fn rounded(half_x: i32, half_y: i32, radius: i32, at: impl Fn(i32, i32) -> V2) -
     }
 }
 
-/// Collects what is in the way around one chip.
+pub(in crate::core) struct Near {
+    pub(in crate::core) net: i32,
+    pub(in crate::core) at: V2,
+    pub(in crate::core) beside: Beside,
+    pub(in crate::core) layers: u64,
+}
+
 pub(in crate::core) struct Walls<'a> {
     board: &'a Board,
     design: &'a BoardDesignSettings,
@@ -62,12 +72,11 @@ impl<'a> Walls<'a> {
         Walls { board, design, frame, area, layers, rules, found: Vec::new() }
     }
 
-    /// `own` tells the pads that are pins of the chip. `gap` gives the clearance of a net.
-    pub(in crate::core) fn collect(mut self, own: impl Fn(usize, usize) -> bool, mut gap: impl FnMut(i32) -> i32) -> Vec<Wall> {
+    pub(in crate::core) fn collect(mut self, own: impl Fn(usize, usize) -> bool, mut gap: impl FnMut(Near) -> i32) -> Vec<Wall> {
         for (footprint, owner) in self.board.footprints.iter().enumerate() {
             for (index, pad) in owner.pads.iter().enumerate() {
                 if !own(footprint, index) {
-                    self.pad(pad, &mut gap);
+                    self.pad(pad, Beside::Pad { footprint: footprint as u32, pad: index as u32 }, &mut gap);
                 }
             }
         }
@@ -77,6 +86,8 @@ impl<'a> Walls<'a> {
                 BoardTrack::Via(via) => self.via(via, &mut gap),
             }
         }
+        self.teardrops(&mut gap);
+        self.openings();
         self.keepouts();
         self.edges();
         self.found
@@ -107,13 +118,13 @@ impl<'a> Walls<'a> {
         self.add(NO_LAYER, true, outline, SHUT, self.rules.hole_gap - ring);
     }
 
-    fn pad(&mut self, pad: &Pad, gap: &mut impl FnMut(i32) -> i32) {
+    fn pad(&mut self, pad: &Pad, beside: Beside, gap: &mut impl FnMut(Near) -> i32) {
         let copper = pad.padstack.layer_set.and(self.board.enabled_layers).copper_only();
         let size = copper.cu_stack().iter().map(|&layer| pad.size(layer)).fold(pad.padstack.drill.size, |most, size| V2::new(most.x.max(size.x), most.y.max(size.y)));
         if self.is_far(pad.pos, size.x.saturating_add(size.y).saturating_mul(2)) {
             return;
         }
-        let gap = gap(pad.net);
+        let gap = gap(Near { net: pad.net, at: pad.pos, beside, layers: self.mask(copper) });
         let holds = pad.attribute != PadAttrib::Npth;
         let mut shapes: Vec<(Outline, u64)> = Vec::new();
         for layer in copper.cu_stack().into_iter().filter(|_| holds) {
@@ -133,27 +144,54 @@ impl<'a> Walls<'a> {
         }
     }
 
-    fn track(&mut self, track: &Track, gap: &mut impl FnMut(i32) -> i32) {
+    fn track(&mut self, track: &Track, gap: &mut impl FnMut(Near) -> i32) {
         let points: Vec<V2> = [Some(track.start), track.mid, Some(track.end)].into_iter().flatten().collect();
         for pair in points.windows(2) {
             let outline = Outline::Capsule { a: self.frame.local(pair[0]), b: self.frame.local(pair[1]), radius: track.width / 2 };
             if outline.bounds().grown(self.rules.clearance).meets(self.area) {
-                self.add(self.mask(Lset::of(&[track.layer])), true, outline, track.net, gap(track.net));
+                let layers = self.mask(Lset::of(&[track.layer]));
+                self.add(layers, true, outline, track.net, gap(Near { net: track.net, at: track.start, beside: Beside::Track, layers }));
             }
         }
     }
 
-    fn via(&mut self, via: &Via, gap: &mut impl FnMut(i32) -> i32) {
+    fn via(&mut self, via: &Via, gap: &mut impl FnMut(Near) -> i32) {
         if self.is_far(via.pos, 2_000_000) {
             return;
         }
-        let gap = gap(via.net);
         let layers = via.layer_set(self.board.copper_layer_count, false, false).copper_only();
+        let gap = gap(Near { net: via.net, at: via.pos, beside: Beside::Via, layers: self.mask(layers) });
         for layer in layers.cu_stack() {
             let outline = Outline::Disc { at: self.frame.local(via.pos), radius: via.width(layer) / 2 };
             self.add(self.mask(Lset::of(&[layer])), true, outline, via.net, gap);
         }
         self.hole(via.pos, via.pos, via.padstack.drill.size.x / 2, via.net);
+    }
+
+    fn teardrops(&mut self, gap: &mut impl FnMut(Near) -> i32) {
+        for zone in self.board.zones.iter().filter(|zone| zone.is_teardrop_area()) {
+            if let Some(outline) = zone.outline.first() {
+                let points = outline.points.iter().map(|&at| self.frame.local(at)).collect();
+                let layers = self.mask(zone.layers);
+                self.add(layers, true, Outline::Polygon { points, radius: 0 }, zone.net, gap(Near { net: zone.net, at: outline.points[0], beside: Beside::Track, layers }));
+            }
+        }
+    }
+
+    fn openings(&mut self) {
+        for (mask, copper) in [(F_MASK, F_CU), (B_MASK, B_CU)] {
+            let open = bare_openings(self.board, &BTreeSet::new(), mask, copper, 0);
+            let pads: Vec<&Pad> = self.board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.is_on_layer(copper)).collect();
+            for index in 0..open.outline_count() {
+                let nets: BTreeSet<i32> = pads.iter().filter(|pad| open.contains(pad.pos, index, 0, false)).map(|pad| pad.net).collect();
+                if nets.len() > 1 {
+                    continue;
+                }
+                let net = nets.first().copied().unwrap_or(SHUT);
+                let points = open.coutline(index).cpoints().iter().map(|&at| self.frame.local(at)).collect();
+                self.add(self.mask(Lset::of(&[copper])), true, Outline::Polygon { points, radius: 0 }, net, self.design.solder_mask_min_width);
+            }
+        }
     }
 
     fn keepouts(&mut self) {

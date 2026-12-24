@@ -40,7 +40,7 @@ impl Points {
                 continue;
             }
             let copper = pad.padstack.layer_set.and(board.enabled_layers).copper_only();
-            let exit = exits.at.get(&(footprint, index)).map(|&(at, lead)| (at, lead, mask(layers, |_| true)));
+            let exit = exits.at.get(&(footprint, index)).map(|leave| (leave.at, leave.lead, mask(layers, |layer| leave.layer.is_none_or(|on| on == layer))));
             let tail = exit.or_else(|| tail(board, pad.net, pad.pos, layers));
             let (at, lead, layers) = tail.unwrap_or((pad.pos, 0.0, mask(layers, |layer| copper.contains(layer))));
             by_net.entry(pad.net).or_default().push(Point { at, lead, layers, group });
@@ -99,7 +99,7 @@ fn tail(board: &Board, net: i32, from: V2, layers: &[PcbLayerId]) -> Option<(V2,
 
 fn matched(p: &[Point], n: &[Point]) -> Vec<(Point, Point)> {
     let mut pairs: Vec<(f64, usize, usize)> = (0..p.len()).flat_map(|a| (0..n.len()).map(move |b| (a, b))).map(|(a, b)| (apart(p[a].at, n[b].at), a, b)).collect();
-    pairs.retain(|&(far, a, b)| far <= FARTHEST_APART && far >= EVEN && p[a].layers & n[b].layers != 0);
+    pairs.retain(|&(far, a, b)| (EVEN..=FARTHEST_APART).contains(&far) && p[a].layers & n[b].layers != 0);
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
     let (mut used_p, mut used_n) = (vec![false; p.len()], vec![false; n.len()]);
     let mut found = Vec::new();

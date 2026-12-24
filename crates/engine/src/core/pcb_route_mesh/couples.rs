@@ -14,6 +14,8 @@ use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::{Connection, Entry};
 use super::super::pcb_route_limits::CopperIds;
 
+const SHARE: u32 = 4;
+
 pub(super) struct Couple {
     nets: [i32; 2],
     copper: Vec<BoardTrack>,
@@ -21,7 +23,7 @@ pub(super) struct Couple {
 
 pub(super) fn couples(base: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, job: &Job) -> Result<Vec<Couple>, CommandError> {
     let mut ids = CopperIds::new(base, []);
-    let joined = match pcb_pair::plan(base, inputs, Some(nets), job) {
+    let joined = match pcb_pair::plan(base, inputs, Some(nets), (job, SHARE)) {
         Err(_) if job.cancelled() => return Ok(Vec::new()),
         joined => joined?,
     };

@@ -85,6 +85,13 @@ struct Key {
     exactly_at: Option<(i32, i32)>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Beside {
+    Track,
+    Via,
+    Pad { footprint: u32, pad: u32 },
+}
+
 struct Area {
     bbox: Box2I,
     bans: bool,
@@ -154,6 +161,7 @@ pub(super) struct Spec {
     sizes: BTreeMap<Key, Sizes>,
     tracks: BTreeMap<Key, bool>,
     vias: BTreeMap<Key, bool>,
+    between: BTreeMap<(Key, i32, Option<(u32, Option<i32>)>, bool), i32>,
     evaluations: u64,
 }
 
@@ -424,7 +432,7 @@ impl Spec {
         let names = board.nets.clone();
         let classes = net_settings.synchronize(&names);
         let rules = Rules { board, design, net_settings, connectivity, state: Some(state), engine, first_dummy };
-        Spec { rules, names, nets: specs, ways, areas, anti_track, exact_positions, classes, fallbacks: BTreeMap::new(), sizes: BTreeMap::new(), tracks: BTreeMap::new(), vias: BTreeMap::new(), evaluations: 0 }
+        Spec { rules, names, nets: specs, ways, areas, anti_track, exact_positions, classes, fallbacks: BTreeMap::new(), sizes: BTreeMap::new(), tracks: BTreeMap::new(), vias: BTreeMap::new(), between: BTreeMap::new(), evaluations: 0 }
     }
 
     pub(super) fn net(&self, net: i32) -> Option<&NetSpec> {
@@ -518,7 +526,33 @@ impl Spec {
         sizes
     }
 
-    /// The least track width that a written rule asks for.
+    pub(super) fn clearance_to(&mut self, net: i32, layer: PcbLayerId, at: V2, (other, beside): (i32, Beside)) -> i32 {
+        let owner = match beside {
+            Beside::Pad { footprint, pad } => Some((footprint, self.rules.board.footprints[footprint as usize].pads[pad as usize].padstack.copper_layer(layer).clearance)),
+            _ => None,
+        };
+        let key = (self.key(net, layer, at, DUMMY_WIDTH / 2), other, owner, beside == Beside::Via);
+        if let Some(&clearance) = self.between.get(&key) {
+            return clearance;
+        }
+        self.rules.set_track(TRACK_A, net, layer, at, DUMMY_WIDTH);
+        self.rules.set_track(TRACK_B, other, layer, at, DUMMY_WIDTH);
+        self.rules.set_via(other, at, None);
+        let a = self.rules.dummy(TRACK_A);
+        let b = match beside {
+            Beside::Track => self.rules.dummy(TRACK_B),
+            Beside::Via => self.rules.dummy(VIA),
+            Beside::Pad { footprint, pad } => ItemId::Pad { footprint, pad },
+        };
+        let least = self.rules.design.min_clearance;
+        let clearance = self.rules.with(|engine, expr| {
+            let clearance = engine.eval_rules(expr, DrcConstraintType::Clearance, Some(a), Some(b), layer);
+            if found(engine, &clearance) && clearance.value.has_min() { clearance.value.min() } else { least }
+        });
+        self.between.insert(key, clearance);
+        clearance
+    }
+
     pub(super) fn least_width(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Option<i32> {
         let partner = self.partner_of(net);
         self.rules.set_track(TRACK_A, net, layer, at, DUMMY_WIDTH);

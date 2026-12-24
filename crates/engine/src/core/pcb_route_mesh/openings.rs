@@ -14,7 +14,7 @@ use super::lattice::Lattice;
 use super::style::Style;
 use super::walls::{Walls, block};
 
-fn bare_openings(board: &Board, bridged: &BTreeSet<Kiid>, mask: PcbLayerId, copper: PcbLayerId, room: i32) -> ShapePolySet {
+pub(in crate::core) fn bare_openings(board: &Board, bridged: &BTreeSet<Kiid>, mask: PcbLayerId, copper: PcbLayerId, room: i32) -> ShapePolySet {
     let error = board.design.max_error;
     let mut open = ShapePolySet::new();
     let drawings = board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| &footprint.drawings));

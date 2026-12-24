@@ -1,5 +1,10 @@
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 use super::gate::Spot;
 use super::grid::{Grid, Window};
+
+pub(super) type Waiting = BinaryHeap<Reverse<u64>>;
 
 const WIDE: i32 = 4;
 const SPOTS: usize = 256;
@@ -9,8 +14,10 @@ pub(super) const UNSEEN: u32 = u32::MAX;
 pub(super) struct Seen {
     pub(super) cost: u32,
     pub(super) from: u32,
+    pub(super) corner: u32,
     pub(super) dive: bool,
     pub(super) dived: bool,
+    pub(super) waits: bool,
 }
 
 struct Tile {
@@ -19,9 +26,9 @@ struct Tile {
     y: i32,
 }
 
-/// What one search has seen, in tiles of the board that it has touched. It is kept from search to search for its memory.
 #[derive(Default)]
 pub(super) struct Scratch {
+    pub(super) heap: Waiting,
     pages: Vec<u32>,
     tiles: Vec<Tile>,
     seen: Vec<Seen>,
@@ -56,7 +63,7 @@ impl<'a> Record<'a> {
         if self.held.pages[page] == UNSEEN {
             self.held.pages[page] = self.held.tiles.len() as u32;
             self.held.tiles.push(tile);
-            self.held.seen.extend([Seen { cost: u32::MAX, from: UNSEEN, dive: false, dived: false }; SPOTS]);
+            self.held.seen.extend([Seen { cost: u32::MAX, from: UNSEEN, corner: UNSEEN, dive: false, dived: false, waits: false }; SPOTS]);
         }
         Some(self.held.pages[page] as usize * SPOTS + within)
     }
@@ -71,6 +78,14 @@ impl<'a> Record<'a> {
         self.held.seen[slot]
     }
 
+    pub(super) fn heap(&mut self) -> &mut Waiting {
+        &mut self.held.heap
+    }
+
+    pub(super) fn take(&mut self, slot: usize) -> bool {
+        std::mem::replace(&mut self.held.seen[slot].waits, false)
+    }
+
     pub(super) fn set(&mut self, slot: usize, seen: Seen) {
         self.held.seen[slot] = seen;
     }
@@ -83,7 +98,6 @@ impl<'a> Record<'a> {
         Spot { cell: (y * self.grid.nx + x) as u32, layer, way: (within % 16 / 2) as u8, left: within % 2 == 1 }
     }
 
-    /// The slots from one back to where its way began.
     pub(super) fn back(&self, slot: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::successors(Some(slot), |&slot| Some(self.held.seen[slot].from).filter(|&from| from != UNSEEN).map(|from| from as usize))
     }
