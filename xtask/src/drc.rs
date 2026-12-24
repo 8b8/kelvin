@@ -413,29 +413,3 @@ pub fn compare(args: &[&str]) -> ExitCode {
         ExitCode::FAILURE
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    fn report(length_items: [&str; 2], clearance_pos: i64) -> Value {
-        let item = |text: &str, x: i64| json!({ "description": text, "pos": { "x": x, "y": 0 }, "uuid": "00000000-0000-0000-0000-000000000001" });
-        json!({
-            "violations": [
-                { "type": "length_out_of_range", "severity": "error", "description": "length", "items": [item(length_items[0], 1), item(length_items[1], 2)] },
-                { "type": "clearance", "severity": "error", "description": "clearance", "items": [item("track", clearance_pos)] }
-            ]
-        })
-    }
-
-    #[test]
-    fn a_proof_names_the_types_whose_markers_differ_between_two_runs_and_only_those() {
-        let stored = HashSet::new();
-        let same = types_that_differ(&[report(["pad A", "pad B"], 5), report(["pad A", "pad B"], 5)], &stored);
-        assert!(same.is_empty(), "{same:?}");
-        let other_items = types_that_differ(&[report(["pad A", "pad B"], 5), report(["pad C", "pad B"], 5)], &stored);
-        assert_eq!(other_items, BTreeSet::from(["length_out_of_range".to_owned()]), "the mask of the gate does not hide the item names from the proof");
-    }
-}

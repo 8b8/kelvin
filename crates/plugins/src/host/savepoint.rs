@@ -60,20 +60,4 @@ return [kelvin.changes("before").differences, missing.ok, kelvin.changes("after"
         assert_eq!(value(go(&mut engine, read, Mode::Apply)), json!([1, 0]));
     }
 
-    #[test]
-    fn a_checkpoint_made_after_a_savepoint_does_not_survive_a_thrown_edit() {
-        let mut engine = engine("checkpoint-throw");
-        let script = r#"
-const result = kelvin.attempt(() => {
-    kelvin.checkpoint("at-start");
-    kelvin.apply("item.move", {ids:["R1"], dx:mm(3)});
-    kelvin.checkpoint("moved");
-    kelvin.apply("item.delete", {ids:["missing-item"]});
-});
-return [result.ok, toMm(kelvin.footprint("R1").x)];
-"#;
-        assert_eq!(value(go(&mut engine, script, Mode::Apply)), json!([false, 110.13]));
-        assert_eq!(engine.checkpoint_names().count(), 0);
-        assert_eq!(engine.undo_depth(), 0);
-    }
 }

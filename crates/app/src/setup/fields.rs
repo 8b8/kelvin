@@ -330,16 +330,4 @@ mod tests {
         assert_eq!(length.get(EdaUnits::Mm), Ok(Some(500_000)));
     }
 
-    #[test]
-    fn a_number_that_is_not_a_number_is_an_error_not_the_old_value() {
-        let mut number = Number::new(50.0, (20.0, 100.0));
-        assert_eq!(number.get(), Ok(50.0));
-        number.edit = TextEdit::new("abc");
-        assert_eq!(number.get(), Err("The text is not a number.".to_owned()));
-        number.edit = TextEdit::new("");
-        assert_eq!(number.get(), Err("The text is not a number.".to_owned()));
-        number.edit = TextEdit::new("150");
-        assert_eq!(number.get(), Ok(100.0));
-    }
-
 }

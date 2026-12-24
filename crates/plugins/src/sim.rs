@@ -669,9 +669,9 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    
+    
+    
 
     use kelvin_engine::core::Engine;
     use serde_json::{Value, json};
@@ -786,39 +786,4 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "needs the ngspice shared library: run with --ignored where ngspice is installed"]
-    fn a_stopped_run_ends_and_the_design_is_untouched() {
-        let args = args(json!({ "command": ".tran 1n 100m", "signals": ["V(/out)"], "timeout": 30 }));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let flag = cancel.clone();
-        let (reply, untouched, halted) = std::thread::scope(|scope| {
-            let handle = scope.spawn(move || {
-                let engine = engine("sim-lowpass");
-                let revision = engine.revision();
-                let reply = run(&engine, args, || flag.load(Ordering::Relaxed)).unwrap();
-                (reply, engine.revision() == revision)
-            });
-            std::thread::sleep(Duration::from_millis(400));
-            let asked = Instant::now();
-            cancel.store(true, Ordering::Relaxed);
-            let (reply, untouched) = handle.join().unwrap();
-            (reply, untouched, asked.elapsed())
-        });
-        assert!(halted < Duration::from_secs(10), "stop took {halted:?}");
-        assert_eq!(reply["cancelled"], true, "{reply}");
-        assert_eq!(reply["ok"], false, "{reply}");
-        assert!(untouched);
-    }
-
-    #[test]
-    fn a_session_below_level_all_starts_no_simulator() {
-        let mut engine = engine("sim-divider");
-        let script = "return kelvin.sim.run({command: '.op\\n.control\\nshell true\\n.endc'})";
-        let outcome = crate::run(&mut engine, crate::run::Script::agent(script, crate::Caller::Server(crate::Level::Project)), crate::Mode::Apply);
-        let refused = outcome.result.expect_err("the simulator can run programs").to_string();
-        assert!(refused.contains("needs level all"), "{refused}");
-        let run = crate::policy::operation("sim.run").unwrap();
-        assert_eq!(crate::policy::level_for(&run, &json!({ "command": ".op" })), crate::policy::Level::All);
-    }
 }

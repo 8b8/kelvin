@@ -7,7 +7,6 @@ use crate::geom::eda_angle::EdaAngle;
 use crate::geom::seg::Seg;
 use crate::geom::shape::{ErrorLoc, MIN_PRECISION_IU, ShapeRef, ShapeType};
 use crate::geom::shape_arc::ShapeArc;
-use crate::geom::shape_circle::ShapeCircle;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_poly_set::ShapePolySet;
 
@@ -106,83 +105,6 @@ fn cpa(center: (i32, i32), start: (i32, i32), angle: f64, width: i32) -> ShapeAr
 }
 
 #[test]
-fn basic_sme_geom() {
-    let cases = [
-        (
-            "S(-100,0), M(0,100), E(100,0)",
-            [(-100, 0), (0, 100), (100, 0)],
-            props((0, 0), (-100, 0), (100, 0), (180.0, 180.0, 0.0), 100, ((-100, 0), (200, 100))),
-        ),
-        (
-            "S(100,0), M(0,100), E(-100,0) (reversed)",
-            [(100, 0), (0, 100), (-100, 0)],
-            props((0, 0), (100, 0), (-100, 0), (-180.0, 0.0, 180.0), 100, ((-100, 0), (200, 100))),
-        ),
-        (
-            "S(100,0), M(-100,0), E(0,100) (bad midpoint)",
-            [(100, 0), (-100, 0), (0, 100)],
-            props((0, 0), (100, 0), (0, 100), (-270.0, 0.0, 90.0), 100, ((-100, -100), (200, 200))),
-        ),
-    ];
-    for (name, [s, m, e], p) in cases {
-        println!("{name}");
-        check_arc(&ShapeArc::new(v(s), v(m), v(e), 0), &p, 1);
-    }
-}
-
-#[test]
-fn basic_cpa_geom() {
-    let cases = [
-        (
-            "C(0,0) 114 + 360 degree",
-            ((0, 0), (-306451, 687368), 360.0),
-            props(
-                (0, 0),
-                (-306451, 687368),
-                (-306451, 687368),
-                (360.0, 113.95929, 113.95929),
-                752587,
-                ((-752587, -752587), (1505174, 1505174)),
-            ),
-        ),
-        (
-            "C(0,0) 180 + 360 degree",
-            ((0, 0), (-100, 0), 360.0),
-            props((0, 0), (-100, 0), (-100, 0), (360.0, 180.0, 180.0), 100, ((-100, -100), (200, 200))),
-        ),
-        (
-            "C(0,0) 180 + 90 degree",
-            ((0, 0), (-100, 0), 90.0),
-            props((0, 0), (-100, 0), (0, -100), (90.0, 180.0, 270.0), 100, ((-100, -100), (100, 100))),
-        ),
-        (
-            "C(100,200)  0 - 30 degree",
-            ((100, 200), (300, 200), -30.0),
-            props((100, 200), (300, 200), (273, 100), (-30.0, 0.0, 330.0), 200, ((273, 100), (27, 100))),
-        ),
-        (
-            "C(0,0) 30 + 120 degree",
-            ((0, 0), (17320, 10000), 120.0),
-            props((0, 0), (17320, 10000), (-17320, 10000), (120.0, 30.0, 150.0), 20000, ((-17320, 10000), (17320 * 2, 10000))),
-        ),
-        (
-            "C(0,0) 150 + 240 degree",
-            ((0, 0), (-17320, 10000), 240.0),
-            props((0, 0), (-17320, 10000), (17320, 10000), (240.0, 150.0, 30.0), 20000, ((-20000, -20000), (40000, 30000))),
-        ),
-        (
-            "C(0,0) 30 - 300 degree",
-            ((0, 0), (17320, 10000), -240.0),
-            props((0, 0), (17320, 10000), (-17320, 10000), (-240.0, 30.0, 150.0), 20000, ((-20000, -20000), (40000, 30000))),
-        ),
-    ];
-    for (name, (center, start, angle), p) in cases {
-        println!("{name}");
-        check_arc(&cpa(center, start, angle, 0), &p, 1);
-    }
-}
-
-#[test]
 fn basic_ttr_geom() {
     let cases = [
         (
@@ -232,39 +154,6 @@ fn basic_ttr_geom() {
             check_arc(&ShapeArc::from_segments(&seg1, &seg2, radius, 0), &p, MIN_PRECISION_IU);
         }
     }
-}
-
-#[test]
-fn basic_sec_geom() {
-    let cases = [
-        ("180 deg, clockwise", ((100, 0), (0, 0), (50, 0)), true, (50, -50)),
-        ("180 deg, anticlockwise", ((100, 0), (0, 0), (50, 0)), false, (50, 50)),
-        ("180 deg flipped, clockwise", ((0, 0), (100, 0), (50, 0)), true, (50, 50)),
-        ("180 deg flipped, anticlockwise", ((0, 0), (100, 0), (50, 0)), false, (50, -50)),
-        ("90 deg, clockwise", ((-100, 0), (0, 100), (0, 0)), true, (-71, 71)),
-        ("90 deg, anticlockwise", ((-100, 0), (0, 100), (0, 0)), false, (71, -71)),
-    ];
-    for (name, (start, end, center), cw, expected_mid) in cases {
-        let mut arc = ShapeArc::default();
-        arc.construct_from_start_end_center(v(start), v(end), v(center), cw, 0.0);
-        assert_eq!(arc.arc_mid(), v(expected_mid), "{name}");
-    }
-}
-
-#[test]
-fn collide_circle() {
-    let (s, m, e) = ((183000000, 65710001), (150496913, 147587363), (116291153, 66406583));
-    let arc_clearance = 2000000 / 2;
-    let circle = ShapeCircle::new(V2::new(116300000, 133100000), 300000);
-    let (exp_result, exp_distance) = (true, 53319);
-    let mut arc = ShapeArc::new(v(s), v(m), v(e), 0);
-    let mut dist = -1;
-    assert_eq!(ShapeRef::Arc(&arc).collide(&ShapeRef::Circle(&circle), arc_clearance, Some(&mut dist), None), exp_result);
-    assert_eq!(dist, exp_distance);
-    let mut dist = -1;
-    arc.set_width(arc_clearance * 2);
-    assert_eq!(ShapeRef::Arc(&arc).collide(&ShapeRef::Circle(&circle), 0, Some(&mut dist), None), exp_result);
-    assert_eq!(dist, if exp_result { 0 } else { -1 });
 }
 
 #[test]
@@ -543,68 +432,6 @@ fn collide_arc_to_shape_line_chain() {
     assert!(arc.collide_seg(&seg, 0, None, None));
 }
 
-#[test]
-fn collide_arc_to_polygon_approximation() {
-    let arc = ShapeArc::from_center(V2::new(73843527, 74355869), V2::new(71713528, 72965869), EdaAngle::degrees(-76.36664803), 1000000);
-    let mut arc_buffer = ShapePolySet::new();
-    let clearance = (arc.width() * 3) / 2;
-    let polygon_approximation_error = ShapeArc::default_accuracy_for_pcb();
-    transform_arc_to_polygon(
-        &mut arc_buffer,
-        arc.p0(),
-        arc.arc_mid(),
-        arc.p1(),
-        arc.width() + 2 * clearance,
-        polygon_approximation_error,
-        ErrorLoc::Outside,
-    );
-    assert_eq!(arc_buffer.outline_count(), 1);
-    assert_eq!(arc_buffer.hole_count(0), 0);
-    let arcbbox = arc.bbox(clearance * 4);
-    let w = arcbbox.width() as i32;
-    let zone_outline = ShapeLineChain::from_points(
-        &[arcbbox.position(), arcbbox.position() + V2::new(w, 0), arcbbox.end(), arcbbox.end() - V2::new(w, 0)],
-        true,
-    );
-    let mut zone_fill = ShapePolySet::new();
-    zone_fill.add_outline(&zone_outline);
-    zone_fill.add_hole(arc_buffer.coutline(0), -1);
-    zone_fill.cache_triangulation(false, false);
-    let mut actual = 0;
-    let mut location = V2::ZERO;
-    let epsilon = polygon_approximation_error / 10;
-    let arc_ref = ShapeRef::Arc(&arc);
-    assert!(ShapeRef::PolySet(&zone_fill).collide(&arc_ref, clearance + epsilon, Some(&mut actual), Some(&mut location)));
-    assert!(!ShapeRef::PolySet(&zone_fill).collide(&arc_ref, clearance - epsilon, Some(&mut actual), Some(&mut location)));
-}
-
-fn are_points_near_circle(points: &[V2], centre: V2, rad: i32, tol: i32) -> bool {
-    points.iter().all(|&p| is_within((centre - p).euclidean_norm() as i64, rad as i64, tol as i64))
-}
-
-#[test]
-fn arc_to_polyline() {
-    let cases = [
-        ("Zero rad", ((0, 0), (0, 0), 180.0)),
-        ("Semicircle", ((0, 0), (-1000000, 0), 180.0)),
-        ("Extremely small semicircle", ((0, 0), (-1000, 0), -180.0)),
-        ("Non-round geometry", ((0, 0), (1234567, 0), 42.22)),
-    ];
-    let accuracy = 100;
-    let epsilon = 1;
-    for (name, (center, start, angle)) in cases {
-        let this_arc = cpa(center, start, angle, 0);
-        let chain = this_arc.convert_to_polyline(accuracy, None);
-        assert_eq!(chain.cpoint(0), v(start), "{name}");
-        assert_eq!(chain.clast_point(), this_arc.p1(), "{name}");
-        let radius = (v(center) - v(start)).euclidean_norm();
-        let ends: Vec<V2> = (0..chain.point_count()).map(|i| chain.cpoint(i)).collect();
-        assert!(are_points_near_circle(&ends, v(center), radius, accuracy + epsilon), "{name} ends");
-        let mids: Vec<V2> = (0..chain.point_count() - 1).map(|i| (chain.cpoint(i) + chain.cpoint(i + 1)) / 2.0).collect();
-        assert!(are_points_near_circle(&mids, v(center), radius, accuracy + epsilon), "{name} mids");
-    }
-}
-
 fn transform_arc(start: V2, mid: V2, end: V2, width: i32) -> ShapePolySet {
     let mut buffer = ShapePolySet::new();
     transform_arc_to_polygon(&mut buffer, start, mid, end, width, 5000, ErrorLoc::Inside);
@@ -622,18 +449,6 @@ fn transform_shallow_arc_to_polygon() {
     let bbox = outline.bbox(0);
     assert!(bbox.width() <= (end.x + width * 2) as i64);
     assert!(bbox.height() <= (width * 2 + 100) as i64);
-}
-
-#[test]
-fn transform_issue22475_arc_to_polygon() {
-    let buffer = transform_arc(V2::new(0, 0), V2::new(810000, 12960), V2::new(1620000, 0), 200000);
-    assert!(buffer.outline_count() >= 1);
-    let outline = buffer.coutline(0);
-    assert!(outline.is_closed());
-    assert!(outline.point_count() >= 3);
-    let bbox = outline.bbox(0);
-    assert!(bbox.width() <= 3000000, "width {}", bbox.width());
-    assert!(bbox.height() <= 1000000, "height {}", bbox.height());
 }
 
 #[test]

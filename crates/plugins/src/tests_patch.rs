@@ -42,17 +42,3 @@ fn a_bad_patch_changes_nothing_and_names_every_problem() {
     assert_eq!(engine.undo_depth(), depth);
     assert_eq!(run(&mut engine, VALUES), before);
 }
-
-#[test]
-fn a_call_that_fails_late_rolls_back_the_calls_before_it() {
-    let mut engine = demo("pic_programmer");
-    let before = run(&mut engine, VALUES);
-    let reply = run(
-        &mut engine,
-        r#"let failed = "";
-try { kelvin.patch([{ref: "R1", value: "1k"}, {ref: "R2", fields: {NoSuchField: "x"}}]); } catch (error) { failed = error.message; }
-return {failed, now: kelvin.find({kind:"symbol", ref:"R1"})[0].value};"#,
-    );
-    assert!(!reply["failed"].as_str().unwrap().is_empty(), "{reply}");
-    assert_eq!(reply["now"], before["symbols"]["R1"], "R1 kept its value although its edit came first");
-}

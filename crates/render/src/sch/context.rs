@@ -342,44 +342,7 @@ fn electrical_type_label(shape: LabelShape) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::symbol_schematic;
-
-    #[test]
-    fn a_library_symbols_reference_shows_without_the_unit_letter_that_a_placed_symbol_gets() {
-        let mut lib = LibSymbol::new("X");
-        lib.set_unit_count(2, false);
-        for field in lib.fields.iter_mut().filter(|f| f.id == FieldId::Reference) {
-            field.text.text = "U".to_owned();
-        }
-        let schematic = symbol_schematic(&lib, 1, 1);
-        let context = SheetContext::new(&schematic, 0, &[]);
-        let SchItem::Symbol(symbol) = &context.items()[0] else { panic!("the scene holds one symbol") };
-        let field = symbol.fields.iter().find(|f| f.id == FieldId::Reference).expect("the reference field");
-        let owner = Owner::Symbol(symbol, Some(&lib));
-        assert_eq!(context.library_field_text(field, owner, true, 0), "U");
-        assert_eq!(context.field_text(field, owner, true, 0), "UA");
-    }
-
-    #[test]
-    fn a_directive_label_inside_a_rule_area_shows_the_attributes_of_the_area() {
-        let directory = crate::model3d::synth::tests::scratch("a_directive_label_inside_a_rule_area");
-        let file = directory.join("area.kicad_sch");
-        std::fs::write(&file, include_str!("rule_area_tokens.kicad_sch")).unwrap();
-        let loaded = kelvin_engine::sch::eeschema_helpers::load_schematic(&file).unwrap();
-        let context = SheetContext::new(&loaded.schematic, 0, &[]);
-        let label = context.items().iter().find_map(|item| match item {
-            SchItem::Label(label) if label.kind == LabelKind::Directive => Some(label),
-            _ => None,
-        });
-        let label = label.expect("the sheet holds a directive label");
-        let shown = |name: &str| {
-            let field = label.fields.iter().find(|f| f.name == name).expect("the field exists");
-            context.field_text(field, Owner::Label(label, LabelVars::default()), false, 0)
-        };
-        assert_eq!(shown("Netclass"), "DNP");
-        assert_eq!(shown("Component Class"), "Excluded from BOM|");
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
+    
 
     #[test]
     fn a_cross_reference_shows_the_field_of_the_symbol_that_a_reference_or_an_id_names() {

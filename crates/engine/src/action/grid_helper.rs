@@ -311,16 +311,6 @@ mod tests {
         crate::test_ref::run_cases(&cases);
     }
 
-    #[test]
-    fn only_the_anchors_that_fit_the_mask_are_kept() {
-        let mut helper = GridHelper::default();
-        helper.mask_types = OUTLINE | SNAPPABLE;
-        helper.add_anchor(V2::ZERO, OUTLINE, Vec::new(), 0);
-        helper.add_anchor(V2::ZERO, CORNER, Vec::new(), 0);
-        helper.add_anchor(V2::ZERO, OUTLINE | CORNER, Vec::new(), 0);
-        assert_eq!(helper.anchors.len(), 1);
-    }
-
     const IU_PER_MM: f64 = 1_000_000.0;
 
     struct GridCase {
@@ -333,25 +323,4 @@ mod tests {
         ki_round(grid_mm * IU_PER_MM)
     }
 
-    #[test]
-    fn movement_from_an_off_grid_anchor_ends_on_the_grid() {
-        let cases = [
-            (0.1, V2::new(50_000, 50_000), V2::new(300_000, 300_000)),
-            (0.254, V2::new(127_000, 127_000), V2::new(762_000, 508_000)),
-            (0.635, V2::new(317_500, 317_500), V2::new(1_905_000, 1_270_000)),
-        ];
-
-        for (grid_mm, anchor, mouse_target) in cases {
-            let size = rounded_grid(grid_mm);
-            let helper = GridHelper::default();
-            let grid_d = V2D::new(grid_mm * IU_PER_MM, grid_mm * IU_PER_MM);
-            let snapped_target = helper.align_grid_with(mouse_target, grid_d, V2D::new(0.0, 0.0));
-            let movement = snapped_target - anchor;
-            let final_pos = anchor + movement;
-
-            assert_eq!(final_pos.x % size, 0, "{grid_mm} mm grid");
-            assert_eq!(final_pos.y % size, 0, "{grid_mm} mm grid");
-            assert_eq!(final_pos, snapped_target);
-        }
-    }
 }

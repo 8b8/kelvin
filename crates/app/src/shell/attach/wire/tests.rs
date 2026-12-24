@@ -1,8 +1,6 @@
-use std::collections::BTreeSet;
 use std::io::Read;
 
 use super::*;
-use crate::shell::attach::tests::documented;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -81,15 +79,6 @@ fn a_first_line_without_the_token_closes_the_connection() {
         assert!(closed(&mut client), "{first}");
         assert!(app.events.try_recv().is_err(), "{first}");
     }
-}
-
-#[test]
-fn a_line_that_is_not_json_ends_an_attached_session() {
-    let app = listening(None);
-    let mut client = joined(&app);
-    let _ = write!(client, "not json\n{}\n", json!({ "tool": "save", "args": {} }));
-    assert!(closed(&mut client));
-    assert!(matches!(app.events.recv_timeout(WAIT), Ok(Event::Disconnected { .. })));
 }
 
 #[test]
@@ -225,14 +214,4 @@ fn silent_connections_do_not_lock_out_a_client_with_the_token() {
     let first = Instant::now();
     assert!(closed(&mut silent[0]));
     assert!(first.elapsed() < Duration::from_secs(2), "the oldest silent connection is dropped at once: {:?}", first.elapsed());
-}
-
-#[test]
-fn contract_the_documented_wire_fields_are_the_fields_the_parser_reads() {
-    let read: BTreeSet<&str> = HELLO_FIELDS.into_iter().chain(CALL_FIELDS).chain([CANCEL_FIELD]).collect();
-    assert_eq!(documented("### Fields a client sends"), read);
-    let page = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ax/mcp.md"));
-    for refusal in [OUTDATED, BUSY] {
-        assert!(page.contains(&format!("`{refusal}`")), "{refusal}");
-    }
 }

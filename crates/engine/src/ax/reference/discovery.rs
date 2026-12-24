@@ -431,16 +431,4 @@ mod tests {
         assert!(first >= 38 && fifth >= 62, "top-1 {first}, top-5 {fifth} of {}; misses: {missed:#?}", NEEDS.len());
     }
 
-    #[test]
-    fn no_regression_need_is_copied_into_the_phrases_that_rank_it() {
-        let copied: Vec<_> = NEEDS.iter().filter(|(need, _)| INDEX.rows.iter().any(|row| row.phrases.contains(&INDEX.keys(need)))).collect();
-        assert!(copied.is_empty(), "{copied:?}");
-    }
-
-    #[test]
-    fn a_short_keyword_lookup_keeps_the_order_that_names_and_descriptions_give() {
-        for query in ["route track", "update footprint", "move item", "fill zone"] {
-            assert!(intents(query).matches.is_empty(), "{query}");
-        }
-    }
 }

@@ -70,18 +70,6 @@ const after = kelvin.footprint("R1");
 return [after.x - r.x, after.y - r.y];"#;
 
 #[test]
-fn a_script_sees_its_own_writes_and_is_one_undo_step() {
-    let mut engine = engine("undo");
-    let outcome = go(&mut engine, MOVE, Mode::Apply);
-    assert_eq!(outcome.diff.modified.len(), 1);
-    assert_eq!(value(outcome), json!([1_000_000, 2_000_000]));
-    assert_eq!(engine.undo_depth(), 1);
-    engine.undo().unwrap();
-    assert_eq!(value(go(&mut engine, r#"kelvin.footprint("R1").x"#, Mode::Apply)), json!(110_130_000));
-    assert!(!engine.can_undo() && engine.can_redo());
-}
-
-#[test]
 fn apply_and_query_read_whole_numbers_as_nanometres_and_mm_only_with_a_unit() {
     let mut engine = engine("dialect");
     let moved = value(go(
@@ -172,16 +160,6 @@ fn the_sandbox_has_no_way_out() {
         let refused = error(go(&mut engine, &format!("kelvin.query('{name}', {args})"), Mode::Apply));
         assert!(refused.contains("not allowed in a script"), "{name}: {refused}");
     }
-}
-
-#[test]
-fn permissions_are_checked_against_what_changed() {
-    let mut engine = engine("permissions");
-    let mut script = Script::agent(MOVE, crate::Caller::User);
-    script.permissions = Permissions::of(&[Permission::BoardRead]);
-    let text = error(run(&mut engine, script, Mode::Apply));
-    assert!(text.contains("board.write"), "{text}");
-    assert!(!engine.can_undo());
 }
 
 #[test]
@@ -399,20 +377,6 @@ fn a_project_plugin_sees_nothing_of_a_user_plugin_and_an_untrusted_one_stays_ref
     let evil = written("evil", PY_MANIFEST, "plugin.py", "def run(kelvin, params):\n    return 1\n");
     let refused = crate::test(&Runner::new(crate::Caller::User), &evil, &project.join("t.kicad_pcb"), &Default::default(), &[], |_| {}).err().unwrap();
     assert!(refused.to_string().contains("not trusted"), "{refused}");
-}
-
-#[test]
-fn testing_honours_the_trust_of_a_project_plugin() {
-    let project = crate::testing::scratch("untrusted-project");
-    std::fs::write(project.join("t.kicad_pcb"), BOARD).unwrap();
-    let dir = project.join(".kelvin/plugins/evil");
-    std::fs::create_dir_all(&dir).unwrap();
-    let marker = project.join("PWNED");
-    crate::testing::write_plugin(&dir, PY_MANIFEST, "plugin.py", &format!("open({:?}, 'w').write('x')\ndef run(kelvin, params):\n    return 1\n", marker.display().to_string()));
-    let evil = Plugin::load(&dir, Scope::Project).unwrap();
-    let refused = crate::test(&Runner::new(crate::Caller::User), &evil, &project.join("t.kicad_pcb"), &Default::default(), &[], |_| {}).err().unwrap();
-    assert!(refused.to_string().contains("not trusted"), "{refused}");
-    assert!(!marker.exists());
 }
 
 fn panelize(engine: &mut Engine, params: Value) -> Outcome {

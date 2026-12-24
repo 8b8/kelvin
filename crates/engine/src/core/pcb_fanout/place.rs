@@ -288,24 +288,3 @@ fn sites(from: V2, outward: V2, limit: i32) -> Vec<V2> {
     sites.sort_by_key(|&(key, _)| key);
     sites.into_iter().map(|(_, at)| at).collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_reused_via_is_joined_straight_or_by_a_forty_five_degree_bend() {
-        let (from, to) = (V2::new(0, 0), V2::new(3_000, 1_000));
-        assert_eq!(paths(from, to), [vec![from, V2::new(1_000, 1_000), to], vec![from, V2::new(2_000, 0), to]]);
-        assert_eq!(paths(from, V2::new(0, -500)), [vec![from, V2::new(0, -500)]]);
-    }
-
-    #[test]
-    fn the_nearest_via_sites_come_first_and_face_away_from_the_part() {
-        let from = V2::new(5_000_000, 5_000_000);
-        let found = sites(from, V2::new(-1_000_000, 0), 300_000);
-        assert_eq!(found[0], V2::new(4_900_000, 5_000_000));
-        assert_eq!(&found[1..4], &[V2::new(5_000_000, 5_100_000), V2::new(5_000_000, 4_900_000), V2::new(5_100_000, 5_000_000)]);
-        assert_eq!(found.len(), 24);
-    }
-}

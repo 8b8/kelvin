@@ -478,18 +478,6 @@ impl Pcb {
         scene.build_hit_index();
     }
 
-    #[cfg(test)]
-    pub fn ratsnest_drawn(&self, scene: &Scene) -> Vec<String> {
-        let mut v: Vec<String> = self.ratsnest_shapes.iter().map(|&(h, l)| format!("{:?} {:?}", scene.layer_style(l), scene.bounds(h))).collect();
-        v.sort();
-        v
-    }
-
-    #[cfg(test)]
-    pub fn ratsnest_lines(&self) -> usize {
-        self.ratsnest_shapes.len()
-    }
-
     pub fn set_ratsnest_rules(&mut self, scene: &mut Scene, rules: Rules) {
         if rules == self.rules {
             return;
@@ -547,12 +535,6 @@ impl Pcb {
             self.builder.set_emphasis(item, Emphasis::Hidden);
         }
         std::mem::swap(scene, &mut self.builder.scene);
-    }
-
-    #[cfg(test)]
-    #[cfg(test)]
-    pub fn catch_ups(&self) -> u32 {
-        self.builder.catch_ups()
     }
 
     pub fn set_zoom(&mut self, scene: &mut Scene, points_per_nm: f64) -> bool {

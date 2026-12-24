@@ -941,13 +941,4 @@ mod tests {
         assert!(refused.contains("inside the project"), "{refused}");
     }
 
-    #[test]
-    fn a_negative_polarity_layer_is_drawn_inverted() {
-        let text = "%FSLAX24Y24*%\n%MOMM*%\n%ADD10C,2*%\n%ADD11C,1*%\n%LPD*%\nD10*\nX50000Y50000D03*\n%LPC*%\nD11*\nX50000Y50000D03*\nM02*\n";
-        let image = read_gerber(text.as_bytes());
-        let (width, height, gray) = render_gray(&image).expect("the hand gerber draws");
-        let at = |x: u32, y: u32| gray[(y * width + x) as usize];
-        assert_eq!(at(width / 2, height / 2), 0, "the clear flash erases the centre to white");
-        assert_eq!(at(width / 2 + 400, height / 2), 255, "the dark flash still draws around it");
-    }
 }

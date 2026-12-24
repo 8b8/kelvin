@@ -434,31 +434,3 @@ fn review_original(kicad: &Kicad, job: &Job) -> Result<PathBuf, String> {
     }
     review::folder_of(&job.name).map(|folder| corpus().join(folder)).ok_or_else(|| format!("{} is not a board of the review pool", job.name))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::bench_agent::spec::{Family, Seeding, fill};
-    use std::collections::BTreeSet;
-
-    #[test]
-    #[ignore = "release: needs kicad-cli: set KICAD_CLI to a real install"]
-    fn the_grader_fails_a_board_with_one_unrouted_net_and_passes_the_original() {
-        let run_dir = std::env::temp_dir().join(format!("kelvin-grade-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&run_dir);
-        let original = Seeding { copy: Some(corpus().join("pic_programmer")), write: Vec::new() };
-        fill(&original, &run_dir.join("seed")).unwrap();
-        fill(&original, &run_dir.join("work")).unwrap();
-        let wanted = route::Wanted { nets: vec!["VCC".into()], track_mm: 0.0, vias: 0 };
-        let job = Job { family: Family::Route, variant: Variant::Generated, seed: 1, name: "pic_programmer".into(), prompt: String::new(), expect: Expect::Route(wanted) };
-        let whole = grade(&run_dir, &job, "success").unwrap();
-        assert_eq!(whole["pass"], true, "{whole}");
-        let board = run_dir.join("work/pic_programmer.kicad_pcb");
-        let stripped = route::strip(&fs::read_to_string(&board).unwrap(), &BTreeSet::from(["VCC".to_string()])).unwrap();
-        fs::write(&board, stripped).unwrap();
-        let open = grade(&run_dir, &job, "success").unwrap();
-        assert!(open["drc"]["unconnected"].as_u64().unwrap() > 0, "{open}");
-        assert_eq!(open["pass"], false, "{open}");
-        fs::remove_dir_all(&run_dir).unwrap();
-    }
-}

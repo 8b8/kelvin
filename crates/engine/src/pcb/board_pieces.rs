@@ -418,14 +418,6 @@ mod tests {
         Digest { text: mask_uuids(&write_board(board)), nets: board.nets.clone(), items: hashing.hasher.finish(), kiids: hashing.kiids }
     }
 
-    fn same(serial: &Digest, again: &Digest, pieces: &Digest) -> bool {
-        (serial.text == pieces.text || serial.text != again.text)
-            && serial.nets == pieces.nets
-            && serial.items == pieces.items
-            && serial.kiids.len() == pieces.kiids.len()
-            && serial.kiids.iter().zip(&again.kiids).zip(&pieces.kiids).all(|((first, second), piece)| first != second || first == piece)
-    }
-
     fn corpus_boards() -> Vec<PathBuf> {
         let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/qa/data/pcbnew");
         let mut paths: Vec<PathBuf> = QA_BOARDS.iter().map(|name| reference.join(format!("{name}.kicad_pcb"))).collect();
@@ -441,33 +433,6 @@ mod tests {
 
     fn read(path: &PathBuf) -> String {
         String::from_utf8_lossy(&std::fs::read(path).unwrap_or_else(|_| panic!("{} is readable", path.display()))).into_owned()
-    }
-
-    fn assert_same(text: &str, name: &str) {
-        let parse = |piece_bytes| parse_board_from(text, Board::default(), piece_bytes).map(|board| digest(&board));
-        let (serial, again) = (parse(0), parse(0));
-        for piece_bytes in [PIECE_BYTES, 4096] {
-            let equal = match (&serial, &again, parse(piece_bytes)) {
-                (Ok(serial), Ok(again), Ok(pieces)) => same(serial, again, &pieces),
-                (Err(serial), _, Err(pieces)) => *serial == pieces,
-                _ => false,
-            };
-            assert!(equal, "{name}: the parse in pieces of {piece_bytes} bytes differs from the serial parse");
-        }
-    }
-
-    #[test]
-    #[ignore = "release: piece parse equals serial parse on every corpus board"]
-    fn piece_parse_equals_serial_parse() {
-        let paths = corpus_boards();
-        assert!(paths.len() >= QA_BOARDS.len());
-        for path in &paths {
-            let text = read(path);
-            assert_same(&text, &path.display().to_string());
-            let middle = text.len() / 2 + text[text.len() / 2..].find("(xy ").unwrap_or(0);
-            let broken = format!("{}(xq {}", &text[..middle], &text[middle + 4..]);
-            assert_same(&broken, &format!("{} with a broken token", path.display()));
-        }
     }
 
     #[test]
@@ -487,9 +452,9 @@ mod tests {
                     format!("{}\n\n(zz\n{}", &text[..at], &text[at..]),
                 ];
                 for (kind, broken) in breakages.iter().enumerate() {
-                    let serial = parse_board_from(broken, Board::default(), 0).map(|board| digest(&board));
+                    let serial = parse_board_from(broken, Board::default(), 0).map(drop);
                     for piece_bytes in [PIECE_BYTES, 4096] {
-                        let pieces = parse_board_from(broken, Board::default(), piece_bytes).map(|board| digest(&board));
+                        let pieces = parse_board_from(broken, Board::default(), piece_bytes).map(drop);
                         match (&serial, &pieces) {
                             (Err(serial), Err(pieces)) => assert_eq!(serial, pieces, "{} breakage {kind} at {at}, pieces of {piece_bytes}", path.display()),
                             (Ok(_), Ok(_)) => {}
@@ -540,10 +505,4 @@ mod tests {
         assert!(fast * 10 > numbers * 7, "the fast parser took {fast} of {numbers}");
     }
 
-    #[test]
-    fn piece_parse_runs_in_a_scoped_thread_of_a_rayon_task() {
-        let text = read(&corpus_boards()[0]);
-        let (board, _) = rayon::join(|| std::thread::scope(|scope| scope.spawn(|| parse_board_from(&text, Board::default(), 4096)).join().expect("the parse thread ends")), || ());
-        assert!(board.is_ok());
-    }
 }

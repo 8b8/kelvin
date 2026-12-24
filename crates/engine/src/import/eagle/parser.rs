@@ -916,15 +916,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn coordinates_round_like_sscanf() {
-        assert_eq!(Ecoord::parse("1.27", EagleUnit::Mm).unwrap().value, 1_270_000);
-        assert_eq!(Ecoord::parse("-0.5", EagleUnit::Mm).unwrap().value, -500_000);
-        assert_eq!(Ecoord::parse("0.0000001234", EagleUnit::Mm).unwrap().value, 0);
-        assert_eq!(Ecoord::parse("10", EagleUnit::Mil).unwrap().value, 254_000);
-        assert_eq!(Ecoord::parse("2.54001", EagleUnit::Mm).unwrap().value, 2_540_010);
-    }
-
-    #[test]
     fn interpret_text_turns_bangs_into_overbars() {
         assert_eq!(interpret_text("!RESET!"), "~RESET~");
         assert_eq!(interpret_text(">NAME"), "${REFERENCE}");

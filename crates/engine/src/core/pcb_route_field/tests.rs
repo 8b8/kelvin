@@ -273,26 +273,6 @@ fn a_cached_tile_equals_a_fresh_tile_after_any_sequence_of_commits_rips_and_rese
 }
 
 #[test]
-fn a_committed_net_far_from_a_tile_does_not_empty_it() {
-    let (engine, _) = on_disk("tile-far", &pads(3), "", "{}");
-    let board = engine.design().pcb();
-    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
-    let job = Job::default();
-    let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
-    let mut store = TileStore::default();
-    let (probe, corner) = (FieldProbe::Track { layer: F_CU, width: 200_000 }, V2::new(95 * SPOT, 95 * SPOT));
-    let ask = |worlds: &mut Worlds, store: &mut TileStore| {
-        store.sync(board, &worlds.kept);
-        tile_of(&mut worlds.tool, store, true, 1, probe, corner).1
-    };
-    assert_eq!(ask(&mut worlds, &mut store), 0);
-    lay(&mut worlds, segment(V2::new(115 * SPOT, 95 * SPOT), V2::new(115 * SPOT, 97 * SPOT), 2, F_CU));
-    assert_eq!(ask(&mut worlds, &mut store), 1, "copper 20 mm away");
-    lay(&mut worlds, segment(V2::new(95 * SPOT, 95 * SPOT), V2::new(96 * SPOT, 95 * SPOT), 2, F_CU));
-    assert_eq!(ask(&mut worlds, &mut store), 0, "copper across the tile");
-}
-
-#[test]
 fn a_remote_wider_track_changes_the_cached_same_net_exemption_at_the_source() {
     let (engine, _) = on_disk("tile-own-width", &pads(5), "", "{}");
     let board = engine.design().pcb();

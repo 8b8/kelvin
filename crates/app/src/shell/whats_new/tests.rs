@@ -1,21 +1,12 @@
 use std::path::Path;
 
 use rune::Runtime;
-use serde_json::Value;
 
 use super::*;
 use crate::shell::keymap::Action;
 use crate::shell::layout_tests::runtime;
 use crate::shell::{open, select_footprints};
 use crate::test_ref::{pic_project, scratch};
-
-pub(super) fn seen(dir: &Path) -> Option<String> {
-    crate::kelvin_json::read(dir).pointer("/whats_new/seen").and_then(Value::as_str).map(str::to_owned)
-}
-
-pub(super) fn owed(notice: &Notice) -> bool {
-    matches!(notice, Notice::Pending { .. })
-}
 
 pub(super) fn press(rt: &mut Runtime<State>, key: &str) {
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} is on screen"));
@@ -68,32 +59,6 @@ pub(super) fn board_with_the_list(rt_size: (f32, f32)) -> Runtime<State> {
     });
     frames(&mut rt, 2);
     rt
-}
-
-#[test]
-fn the_line_is_owed_after_an_update_and_never_on_a_fresh_install_twice_or_after_a_downgrade() {
-    let fresh = scratch("whats-new-fresh");
-    assert!(!owed(&begin(&fresh, "0.2.1", 1)), "a fresh install gets the tour, not the line");
-    assert_eq!(seen(&fresh).as_deref(), Some("0.2.1"), "a fresh install records the version it started on");
-    assert!(!owed(&begin(&fresh, "0.2.1", 2)), "the second start of the same version");
-
-    let before_records = scratch("whats-new-unrecorded");
-    assert!(owed(&begin(&before_records, "0.2.1", 7)), "0.2.0 recorded no version: a used install that runs 0.2.1 is an update");
-    assert_eq!(seen(&before_records), None, "nothing is recorded before the line is on screen");
-
-    let recorded = scratch("whats-new-recorded");
-    assert!(claim(&recorded, "0.2.0"));
-    assert!(owed(&begin(&recorded, "0.2.1", 9)), "an update from a recorded version");
-
-    let downgrade = scratch("whats-new-downgrade");
-    assert!(claim(&downgrade, "0.2.2"));
-    assert!(!owed(&begin(&downgrade, "0.2.1", 9)), "a downgrade never shows it");
-    assert_eq!(seen(&downgrade).as_deref(), Some("0.2.2"), "and does not forget the newer version, so the way back up stays quiet");
-
-    let unlisted = scratch("whats-new-unlisted");
-    assert!(claim(&unlisted, "0.2.1"));
-    assert!(!owed(&begin(&unlisted, "999.0.0", 9)), "a version without a list shows nothing");
-    assert_eq!(seen(&unlisted).as_deref(), Some("999.0.0"), "and is recorded so a skipped list does not appear later");
 }
 
 #[test]

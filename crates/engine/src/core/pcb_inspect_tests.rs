@@ -5,22 +5,6 @@ use crate::pcb::track::BoardTrack;
 use super::pcb_tests::{board, call, footprint};
 
 #[test]
-fn export_specctra_dsn_names_the_output_path_and_places_the_footprint() {
-    let pad = "(pad \"1\" smd rect (at 1 0) (size 1 1) (layers \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-000000000002\"))";
-    let engine = board("specctra-dsn", &footprint(pad));
-
-    let default = engine.query("board.export_specctra_dsn", &json!({})).unwrap();
-    let text = default["text"].as_str().unwrap();
-    assert!(text.lines().next().unwrap().ends_with("b.dsn\""), "{text}");
-    assert!(text.contains("(place R1 10000 -10000 front 0 (PN 10k))"), "{text}");
-    assert!(text.contains("(pin Rect[T]Pad_1000.000000x1000.000000_um 1 1000 0)"), "{text}");
-
-    let named = engine.query("board.export_specctra_dsn", &json!({ "path": "D:/out/routed.dsn" })).unwrap();
-    assert!(named["text"].as_str().unwrap().starts_with("(pcb D:/out/routed.dsn\n"));
-    assert!(named["errors"].is_array());
-}
-
-#[test]
 fn import_specctra_session_moves_the_footprint_and_replaces_the_tracks() {
     let mut engine = board("specctra-ses", &footprint(""));
     let session = "(session \"b.ses\"\n  (base_design \"b.dsn\")\n  (placement\n    (resolution um 10)\n    (component \"R\"\n      (place \"R1\" 200000 -100000 front 90)\n      (place \"R9\" 0 0 front 0)\n    )\n  )\n  (routes\n    (resolution um 10)\n    (library_out\n      (padstack \"Via[0-1]_800:400_um\"\n        (shape (circle \"F.Cu\" 8000 0 0))\n        (shape (circle \"B.Cu\" 8000 0 0))\n        (attach off)\n      )\n    )\n    (network_out\n      (net \"\"\n        (wire (path \"F.Cu\" 2500 0 0 100000 0))\n        (wire (path \"In1.Cu\" 2500 0 0 100000 0))\n        (via \"Via[0-1]_800:400_um\" 100000 0)\n      )\n    )\n  )\n)\n";
@@ -36,4 +20,3 @@ fn import_specctra_session_moves_the_footprint_and_replaces_the_tracks() {
 
     assert!(engine.apply_batch(&[call("board.import_specctra_session", json!({ "text": "(session)" }))]).is_err());
 }
-

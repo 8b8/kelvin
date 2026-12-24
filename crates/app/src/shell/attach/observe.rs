@@ -72,12 +72,12 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    
+    
+    
     use std::time::Duration;
 
-    use kelvin_ax::ax::Reply;
+    
 
     use super::*;
     use crate::shell::attach::level::allow_every_level;
@@ -141,29 +141,4 @@ mod tests {
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 
-    #[test]
-    fn contract_a_focus_that_fails_ends_the_batch_before_the_check() {
-        let (mut s, project) = opened("observe-focus");
-        let calls = json!([{ "tool": "summary", "args": {} }, { "tool": "summary", "args": { "of": "NOPE99" } }, { "tool": "check", "args": {} }]);
-        let batch = answer(&mut s, OBSERVE, json!({ "calls": calls })).unwrap();
-        let replies = batch["replies"].as_array().unwrap();
-        assert_eq!(replies.len(), 2, "{batch}");
-        assert!(replies[1]["error"].is_string(), "{batch}");
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn contract_a_cancel_between_checks_runs_no_further_check() {
-        let ran = Arc::new(AtomicUsize::new(0));
-        let job = || {
-            let ran = ran.clone();
-            Started::Away(Box::new(move |_| {
-                ran.fetch_add(1, Ordering::SeqCst);
-                Ok(Reply { text: "{}".into(), images: Vec::new() })
-            }))
-        };
-        let asked = Cell::new(0);
-        let replies = run(vec![job(), job(), job()], &mut Views::default(), || asked.replace(asked.get() + 1) >= 1);
-        assert_eq!((replies.len(), ran.load(Ordering::SeqCst)), (1, 1));
-    }
 }

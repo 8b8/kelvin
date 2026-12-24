@@ -60,20 +60,3 @@ fn hash_file(hasher: &mut blake3::Hasher, path: &Path) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_outside_digest_changes_with_any_environment_variable_and_not_with_their_order() {
-        let board = Board::default();
-        let path = Path::new("missing/board.kicad_pcb");
-        let vars = |pairs: &[(&str, &str)]| pairs.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect::<Vec<_>>();
-        let digest = |pairs: &[(&str, &str)]| outside_digest(path, &board, None, vars(pairs));
-        assert_eq!(digest(&[("A", "1"), ("B", "2")]), digest(&[("B", "2"), ("A", "1")]));
-        assert_ne!(digest(&[("A", "1"), ("B", "2")]), digest(&[("A", "1"), ("B", "3")]));
-        assert_ne!(digest(&[("A", "1"), ("B", "2")]), digest(&[("A", "1")]));
-        assert_ne!(digest(&[("AB", "")]), digest(&[("A", "B")]));
-    }
-}

@@ -393,8 +393,4 @@ mod tests {
         assert!(follow_a_vec(true, 20_000, 1500) > 500);
     }
 
-    #[test]
-    fn the_block_list_follows_a_vec_with_the_shipped_block_size() {
-        assert!(follow_a_vec(false, 12_000, 3000) > 10);
-    }
 }

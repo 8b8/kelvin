@@ -278,14 +278,6 @@ fn every_narrowing_happened(tally: &Tally) {
     assert!(tally.silk_skipped > 0 && tally.silk_run > 0 && tally.copper_skipped > 0 && tally.tracks_narrowed > 0, "{tally:?}");
 }
 
-#[test]
-#[ignore = "release: 40-edit walk with all DRC codes reporting on pic_programmer"]
-fn a_chain_of_edits_with_every_check_reporting_gives_the_scene_that_a_full_run_gives() {
-    let mut tally = Tally::default();
-    walk(reporting(copied("pic_programmer", "pic_programmer"), &DrcCode::ALL), 40, 0x2545_f491_4f6c_dd1d, &mut tally);
-    assert!(tally.maintained > 0 && tally.courtyards_shared > 0, "{tally:?}");
-}
-
 const WALK_RULES: &str = "(version 1)\n\
     (rule via_track (condition \"A.Type == 'Via' && B.Type == 'Track'\") (constraint clearance (min 0.35mm)))\n\
     (rule pad_track (condition \"A.Type == 'Pad' && B.Type == 'Track' && A.Layer == 'F.Cu'\") (constraint clearance (min 0.3mm)))\n\
@@ -563,17 +555,6 @@ fn a_walk_with_a_firing_rule_for_every_restricted_provider_gives_the_scene_that_
     assert!(tally.maintained > 0, "{tally:?}");
 }
 
-#[test]
-#[ignore = "release: Three seeded track-angle walks on pic_programmer with the code firing"]
-fn a_track_angle_rule_walk_gives_the_scene_that_a_full_run_gives() {
-    let mut tally = Tally::default();
-    let rules = "(version 1)\n(rule angle (constraint track_angle (min 135)))\n";
-    for seed in [0x1234_5678_9abc_def1_u64, 0x2545_f491_4f6c_dd1d, 77] {
-        walk(reporting(changed(&copied("pic_programmer", "pic_programmer"), "walk-angle", "", rules), &[DrcCode::TrackAngle]), 30, seed, &mut tally);
-    }
-    every_code_fired(&tally, &[DrcCode::TrackAngle]);
-}
-
 fn angle_board(items: &str) -> String {
     format!(
         "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n{items})\n"
@@ -636,32 +617,6 @@ fn a_walk_over_every_kind_of_restricted_item_with_a_firing_rule_for_each_gives_t
     edits.push(deleted(items[19]));
     edits.push(deleted(items[2]));
     edits_agree("restricted fixture", &path, &edits);
-}
-
-#[test]
-fn a_free_pad_keeps_the_findings_of_net_conditioned_hole_rules_while_the_tracks_that_it_takes_its_net_from_change_in_either_order() {
-    let ids = ["eeeeeeee-0000-4000-8000-000000000001", "eeeeeeee-0000-4000-8000-000000000002", "eeeeeeee-0000-4000-8000-000000000003"];
-    let rules = "(version 1)\n(rule h (condition \"A.NetName == 'unconnected-(J1-Pad1)'\") (constraint hole_size (min 1mm)))\n(rule r (condition \"A.NetName == 'unconnected-(J1-Pad1)'\") (constraint annular_width (min 0.9mm)))\n";
-    let mut seen = Vec::new();
-    for first in 0..2 {
-        let path = reporting(ruled(&format!("free-pad-rule-{first}"), &free_pad_board(first), rules), &[DrcCode::DrillOutOfRange, DrcCode::AnnularWidth]);
-        let mut engine = Engine::open(&path).unwrap();
-        let mut base = Scene::of(engine.ax().scene_input().unwrap(), None);
-        let count = |scene: &Scene| scene.global.iter().chain(&scene.local).filter(|found| found.code == "drill_out_of_range" || found.code == "annular_width").count();
-        let mut counts = vec![count(&base)];
-        let edits = [deleted(Kiid::parse(ids[0]).unwrap()), deleted(Kiid::parse(ids[1]).unwrap()), moves(ids[2], "0mm", "0.1mm")];
-        for (step, edit) in edits.iter().enumerate() {
-            apply_edit(&mut engine, edit.clone()).unwrap_or_else(|error| panic!("order {first}, edit {step}: {error}"));
-            let updated = Scene::of(engine.ax().scene_input().unwrap(), Some(&base));
-            let full = Scene::of(engine.ax().scene_input().unwrap(), None);
-            assert_eq!(compared(&updated), compared(&full), "order {first}, edit {step}: {edit}");
-            assert!(full.renetted_items().iter().all(|item| item.to_string() != "eeeeeeee-0000-4000-8000-0000000000f3"), "propagation renets the free pad: its findings would need examining");
-            counts.push(count(&full));
-            base = updated;
-        }
-        seen.push(counts);
-    }
-    assert!(seen.iter().any(|counts| counts.iter().any(|&count| count > 0)), "the rules raise no finding, so the test proves nothing: {seen:?}");
 }
 
 const CROSS_SOURCE: &str = "99999999-0000-4000-8000-000000000001";

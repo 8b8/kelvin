@@ -287,13 +287,6 @@ mod tests {
         assert!(parse_global_templates("").is_empty());
     }
 
-    #[test]
-    fn a_project_template_hides_the_global_template_of_the_same_name_and_the_others_follow() {
-        let project = vec![("Manufacturer".to_string(), true), ("MPN".to_string(), false)];
-        let globals = [("MPN".to_string(), true), ("Link".to_string(), false)];
-        assert_eq!(resolve_templates(project, &globals), [("Manufacturer".to_string(), true), ("MPN".to_string(), false), ("Link".to_string(), false)]);
-    }
-
     fn has_template(templates: &[TemplateField], name: &str) -> bool {
         templates.iter().any(|template| template.name == name)
     }

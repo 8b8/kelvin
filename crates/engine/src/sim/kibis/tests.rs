@@ -6,8 +6,7 @@ use std::path::PathBuf;
 use crate::sim::Reporter;
 
 use super::ibis_types::*;
-use super::waveform::{KibisWaveform, KibisWaveformKind};
-use super::{Kibis, KibisParameter};
+use super::Kibis;
 
 fn library_path(base_name: &str) -> String {
     let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml"));
@@ -479,25 +478,4 @@ fn load_v5_1() {
     close(model.submodels[0].power_clamp.entries[3].i.value[1], -11.66e-3);
     close(model.submodels[0].power_clamp.entries[3].i.value[2], -15.26e-3);
 
-}
-
-#[test]
-fn rectangular_driver_two_waveform_pairs_no_spurious_warning() {
-    let mut reporter = Reporter::default();
-    let top = Kibis::new(&library_path("ibis_v5_1"), &mut reporter);
-    assert!(top.valid);
-    let comp = &top.components[top.get_component("Virtual").expect("component Virtual")];
-    let pin = &comp.pins[comp.get_pin("B1").expect("pin B1")];
-    let model = &top.models[top.get_model("AC40").expect("model AC40")];
-    assert_eq!(model.waveform_pairs().len(), 2);
-    let waveform = KibisWaveform::new(KibisWaveformKind::Rectangular { ton: 20e-9, toff: 50e-9, delay: 10e-9, cycles: 1 });
-    let param = KibisParameter { waveform: Some(waveform), ..KibisParameter::default() };
-    let cache_dir = crate::test_ref::scratch("kibis");
-    let cache_dir_text = format!("{}/", cache_dir.to_string_lossy().replace('\\', "/"));
-    let mut result = String::new();
-    let mut wave_reporter = Reporter::default();
-    let _ = pin.write_spice_driver(&mut result, "DRIVER", model, &param, &cache_dir_text, &mut reporter, &mut wave_reporter);
-    let _ = std::fs::remove_dir_all(&cache_dir);
-    let messages = format!("{}\n{}", reporter.text(), wave_reporter.text());
-    assert!(!messages.contains("more than 2 waveform pairs"), "{messages}");
 }

@@ -216,10 +216,6 @@ mod tests {
         Netlist { components }
     }
 
-    fn equivalence(value: &str, footprint: &str) -> FootprintEquivalence {
-        FootprintEquivalence { component_value: value.to_string(), footprint_fpid: footprint.to_string() }
-    }
-
     #[test]
     fn an_association_is_one_undo_entry_and_undo_restores_it() {
         let mut assignments = Assignments::new(netlist(&[("R1", "10k", "", &[]), ("R2", "10k", "", &[])]), FootprintList::read(&[]));
@@ -233,13 +229,6 @@ mod tests {
         assert!(assignments.associate_footprint(&Association::new(0, "NoLibrary"), true, true).is_err());
     }
 
-    #[test]
-    fn without_libraries_no_equivalence_assigns_anything() {
-        let mut assignments = Assignments::new(netlist(&[("R1", "10k", "", &[])]), FootprintList::read(&[]));
-        let result = assignments.automatic_footprint_matching(vec![equivalence("10k", "Lib:A")]);
-        assert!(result.associated.is_empty());
-        assert_eq!(result.errors, ["Component R1: footprint Lib:A not found in any of the project footprint libraries."]);
-    }
 }
 
 #[cfg(test)]

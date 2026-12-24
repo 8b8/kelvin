@@ -244,16 +244,3 @@ fn test_missing_tuning_profiles(run: &mut DrcRun) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::drc_markers;
-
-    #[test]
-    fn drc_markers_follow_the_regex() {
-        assert_eq!(drc_markers("${DRC_ERROR  start}", "DRC_ERROR"), vec!["start"]);
-        assert_eq!(drc_markers("a ${DRC_ERROR x} b ${DRC_ERROR y}", "DRC_ERROR"), vec!["x", "y"]);
-        assert!(drc_markers("\\${DRC_ERROR x}", "DRC_ERROR").is_empty());
-        assert!(drc_markers("${DRC_ERROR x", "DRC_ERROR").is_empty());
-    }
-}

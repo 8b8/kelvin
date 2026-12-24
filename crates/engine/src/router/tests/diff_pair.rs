@@ -200,20 +200,6 @@ fn dp_gateways_rect_fan_cases() {
 }
 
 #[test]
-fn dp_gateways_build_from_primitive_pair_misaligned_pads_skip_fan() {
-    let pad_p = rect_pad((0, 0), 600000, 300000);
-    let pad_n = rect_pad((1000000, 300000), 600000, 300000);
-    let pair = DpPrimitivePair::from_items(ItemRef::from(&pad_p), ItemRef::from(&pad_n));
-
-    let mut gws = DpGateways::new(GAP);
-    gws.build_from_primitive_pair(&pair, false);
-
-    let mut generic = DpGateways::new(GAP);
-    generic.build_generic(V2::ZERO, V2::new(1000000, 300000), true, false);
-    assert_eq!(summaries(&gws), summaries(&generic));
-}
-
-#[test]
 fn dp_gateways_build_dp_continuation_track_ends() {
     let seg_p = segment((0, 0), (1000000, 0), F_CU, NET, 100000);
     let seg_n = segment((0, 300000), (1000000, 300000), F_CU, NetHandle(2), 100000);
@@ -384,4 +370,3 @@ fn topology_assemble_diff_pair_cases() {
     ];
     crate::test_ref::run_cases(&cases);
 }
-

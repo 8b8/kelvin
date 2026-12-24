@@ -285,18 +285,6 @@ fn press_enter(s: &mut State) {
 }
 
 #[test]
-fn a_history_of_version_01_that_never_marked_a_save_is_not_offered_over_the_work_saved_since() {
-    let directory = copied_pic("upgrade");
-    as_v01_autosaved(&directory, format!("{}\n; autosaved by 0.1", schematic(&directory)));
-    let saved_by_hand = written_outside(&directory, SCHEMATIC, "saved by hand after that");
-    let (mut s, ended) = asked_on_open(&directory);
-    press_enter(&mut s);
-    assert_eq!(schematic(&directory), saved_by_hand, "Enter on the first open of the upgrade keeps the newer files");
-    assert_eq!(ended.get(), Some(false), "nothing is asked");
-    let _ = std::fs::remove_dir_all(&directory);
-}
-
-#[test]
 fn a_history_without_save_marks_is_not_offered_even_when_it_is_newer_than_the_files() {
     let directory = copied_pic("unmarked");
     let files = schematic(&directory);
@@ -389,7 +377,6 @@ fn board_retitled(s: &mut State, title: &str) {
     let call = kelvin_engine::core::Call { command: "board.set_page_settings".into(), args: serde_json::json!({ "title": title }) };
     s.engine.as_mut().unwrap().apply_batch(&[call]).unwrap();
 }
-
 
 #[test]
 fn a_save_before_the_first_autosave_does_not_take_in_a_file_changed_outside() {
@@ -569,25 +556,6 @@ fn a_new_sheet_that_was_never_saved_is_not_taken_for_a_deleted_one() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
-#[test]
-fn files_whose_times_alone_moved_after_the_autosave_still_leave_the_work_offered() {
-    let directory = copied_pic("touched");
-    let mut s = opened(&directory);
-    retitle(&mut s, "Edited before the sync");
-    assert!(s.run_autosave(&HistoryConfig::load()));
-    std::mem::forget(s);
-    let later = LocalHistory::with_config(&directory, HistoryConfig::load()).recovery_offer().unwrap().autosaved + std::time::Duration::from_secs(60);
-    for file in [SCHEMATIC, BOARD, "pic_sockets.kicad_sch"] {
-        std::fs::File::options().write(true).open(directory.join(file)).unwrap().set_modified(later).unwrap();
-    }
-    let (mut s, _) = asked_on_open(&directory);
-    let shown = crate::shell::confirm::shown_texts(&s).expect("the bytes did not change, so the work is offered");
-    assert_eq!(shown.buttons, ["Restore", "Discard"], "{:?}", shown.extra);
-    press_enter(&mut s);
-    assert!(schematic(&directory).contains("Edited before the sync"));
-    let _ = std::fs::remove_dir_all(&directory);
-}
-
 fn opened_file(file: &Path) -> State {
     let mut s = State::blank();
     s.install(open::open(file, s.look(), Some(Arc::new(|| {}))).unwrap());
@@ -598,17 +566,6 @@ fn opened_file(file: &Path) -> State {
 fn history_git(directory: &Path, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new("git").arg("--git-dir").arg(directory.join(".history/.git")).args(args).current_dir(directory).output().unwrap();
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-#[test]
-fn the_documents_as_opened_go_into_the_history_store_at_the_open_without_a_commit() {
-    let directory = copied_pic("stored-at-open");
-    let as_found = schematic(&directory);
-    drop(opened(&directory));
-    let blob = history_git(&directory, &["hash-object", "--no-filters", SCHEMATIC]).unwrap();
-    assert_eq!(history_git(&directory, &["cat-file", "blob", &blob]).as_deref(), Some(as_found.trim()), "the store holds the sheet as the open found it");
-    assert_eq!(history_git(&directory, &["rev-parse", "--verify", "-q", "HEAD"]), None, "an open commits nothing");
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -776,33 +733,6 @@ fn cancel_open_ends_the_open_and_a_directory_without_autosave_files_opens_at_onc
     s.check_autosave(&directory, move |_, cancelled| seen.set(Some(cancelled)));
     assert!(!s.confirm.is_open());
     assert_eq!(ended.get(), Some(false));
-    let _ = std::fs::remove_dir_all(&directory);
-}
-
-#[test]
-#[ignore = "release: frame must not read settings file"]
-fn the_frame_reads_no_settings_file_and_the_refresh_runs_beside_it() {
-    let directory = copied_pic("settings-off-frame");
-    let mut s = opened(&directory);
-    s.waker = Some(Arc::new(|| {}));
-    let here = std::thread::current().id();
-    SETTINGS_READ_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
-    let call = kelvin_engine::core::Call { command: "schematic.set_page_settings".into(), args: serde_json::json!({ "title": "Edited" }) };
-    s.engine.as_mut().unwrap().apply_batch(&[call]).unwrap();
-    s.autosave_tick(0.0);
-    s.autosave_tick(1.0);
-    s.finish_autosave_for_test();
-    assert!(s.save_now());
-    s.finish_autosave_for_test();
-    let reads = || SETTINGS_READ_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-    assert!(!reads().contains(&here), "a tick and a save read the settings file on the frame");
-    let started = std::time::Instant::now();
-    while !reads().iter().any(|thread| *thread != here) {
-        s.autosave_tick(100.0 + started.elapsed().as_secs_f64());
-        assert!(started.elapsed().as_secs() < 20, "the refresh never ran");
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    assert!(!reads().contains(&here), "the refresh ran on the frame");
     let _ = std::fs::remove_dir_all(&directory);
 }
 

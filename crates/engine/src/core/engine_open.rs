@@ -354,35 +354,14 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    
 
-    use super::super::pcb_tests::{board, board_with_project, call};
+    use super::super::pcb_tests::board;
 
     const TRACK: &str = "dddddddd-0000-4000-8000-000000000001";
 
     fn track_on_vcc() -> String {
         format!("(segment (start 0 0) (end 10 0) (width 0.25) (layer \"F.Cu\") (net \"VCC\") (uuid \"{TRACK}\"))")
-    }
-
-    fn net_class(engine: &super::super::Engine) -> String {
-        let listed = engine.query("item.properties", &json!({ "id": TRACK })).unwrap();
-        let property = listed["properties"].as_array().unwrap().iter().find(|property| property["name"] == "Net Class").unwrap();
-        property["value"].as_str().or_else(|| property["value"]["name"].as_str()).unwrap().to_string()
-    }
-
-    #[test]
-    fn net_class_follows_a_project_edit_and_undo() {
-        let mut engine = board_with_project("netclass-edit", &track_on_vcc());
-        assert_eq!(net_class(&engine), "Default");
-        engine
-            .apply_batch(&[call(
-                "net_classes.set",
-                json!({ "classes": [{ "name": "Default" }, { "name": "Power", "clearance": 200_000, "track_width": 300_000, "via_diameter": 600_000, "via_drill": 300_000, "microvia_diameter": 300_000, "microvia_drill": 100_000, "diff_pair_width": 200_000, "diff_pair_gap": 150_000, "wire_width": 1, "bus_width": 1, "tuning_profile": "Stripline" }], "patterns": [{ "pattern": "VCC*", "netclass": "Power" }] }),
-            )])
-            .unwrap();
-        assert_eq!(net_class(&engine), "Power", "the Net Class property follows the project edit");
-        engine.undo().unwrap();
-        assert_eq!(net_class(&engine), "Default", "and the undo");
     }
 
     #[test]

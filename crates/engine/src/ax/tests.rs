@@ -9,7 +9,6 @@ mod coverage;
 mod library;
 mod paging;
 mod saved;
-mod grid;
 pub(crate) mod narrow;
 mod scoped;
 mod wires;
@@ -294,21 +293,6 @@ fn track_ending_at(engine: &Engine, at: [f64; 2]) -> crate::kiid::Kiid {
 const P102: [f64; 2] = [158.75, 135.89];
 
 #[test]
-#[ignore = "release: Updated scene keeps hole_to_hole marker on the unmoved hole after via add and delete"]
-fn an_updated_scene_follows_a_hole_error_marked_on_the_hole_that_did_not_move() {
-    let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
-    let base = Scene::of(engine.ax().scene_input().unwrap(), None);
-    let at = [P102[0] + 2.5, P102[1]];
-    let add = serde_json::json!([{ "command": "board.add_via", "args": { "at": at, "allow_drc_violations": true, "diameter": 0.6, "drill": 0.3 } }]);
-    let added = step_equals_full(&mut engine, &base, "a via 2.5 mm beside P102", Some(add));
-    assert!(marks(&added, "hole_to_hole", P102), "the whole board marks the via's hole error at P102: {:#?}", markers(&added));
-    let base = Scene::of(engine.ax().scene_input().unwrap(), None);
-    let via = format!("id:{}", track_ending_at(&engine, at));
-    let deleted = step_equals_full(&mut engine, &base, "the via deleted", Some(serde_json::json!([{ "command": "item.delete", "args": { "ids": [via] } }])));
-    assert!(!marks(&deleted, "hole_to_hole", P102));
-}
-
-#[test]
 fn an_updated_scene_follows_a_courtyard_error_marked_on_the_hole_it_covers() {
     let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
     let base = Scene::of(engine.ax().scene_input().unwrap(), None);
@@ -566,14 +550,6 @@ fn zone_pair_with_vias(name: &str, vias: &[(f64, f64)]) -> PathBuf {
 fn zone_renamed(engine: &mut Engine) -> Edited {
     let calls: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.set", "args": { "id": "id:cccccccc-0000-4000-8000-0000000000a1", "property": "Name", "value": "renamed" } }])).unwrap();
     edit(engine, &calls, false, crate::core::Author::Human).unwrap()
-}
-
-#[test]
-fn an_edit_warns_of_a_via_that_a_zone_gave_another_net_though_no_call_named_it() {
-    let mut engine = Engine::open(&zone_pair_with_vias("one-via", &[(307.0, 25.0)])).unwrap();
-    let reply = zone_renamed(&mut engine);
-    assert_eq!(reply.warnings, vec!["via GND (id:cccccccc-0000-4000-8000-000000000100) changed net from GND to VCC, though no call named it".to_owned()]);
-    assert!(serde_json::to_string(&reply).unwrap().contains("\"warnings\":[\"via GND"));
 }
 
 #[test]

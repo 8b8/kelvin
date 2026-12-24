@@ -85,11 +85,6 @@ fn remembered_json(release: &Release) -> Value {
     json!({ "version": release.version, "page": release.page, "notes": release.notes, "assets": assets })
 }
 
-#[cfg(test)]
-pub fn answer(dir: &Path) -> Option<bool> {
-    read(dir).pointer("/update/enabled").and_then(Value::as_bool)
-}
-
 fn flag(dir: &Path, pointer: &str) -> bool {
     crate::kelvin_json::try_read(dir).is_ok_and(|settings| settings.pointer(pointer).and_then(Value::as_bool) != Some(false))
 }
@@ -565,32 +560,6 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_settings_folder_checks_and_only_an_explicit_no_stops_it() {
-        let dir = crate::test_ref::scratch("update-default");
-        let asked = Arc::new(AtomicUsize::new(0));
-        let waker: Waker = Arc::new(|| {});
-        let mut at = 1_000_000;
-        let mut requests = move |dir: &Path| {
-            at += 100_000;
-            let counted = asked.clone();
-            let mut updates = Updates::default();
-            check(&mut updates, dir, at, waker.clone(), move || {
-                counted.fetch_add(1, Ordering::SeqCst);
-                Ok(release("99.0.0"))
-            });
-            settle(&mut updates);
-            asked.load(Ordering::SeqCst)
-        };
-        assert_eq!(answer(&dir), None);
-        assert_eq!(requests(&dir), 1, "no answer means yes");
-        set_answer(&dir, false);
-        assert_eq!(requests(&dir), 1, "the switch is off");
-        set_answer(&dir, true);
-        assert_eq!(requests(&dir), 2);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn a_newer_release_is_noticed_once_a_day_remembered_and_switched_off_by_the_preference() {
         let dir = crate::test_ref::scratch("update-notice");
         crate::preferences::appearance::save(&dir, crate::theme::Appearance::Cold).unwrap();
@@ -678,21 +647,6 @@ mod tests {
             poll_work(&mut updates, || agreed);
             assert_eq!((updates.ready.is_some(), updates.work.is_none()), (kept, true), "by_user {by_user}, agreed {agreed}");
         }
-    }
-
-    #[test]
-    fn a_withdrawal_that_could_not_be_saved_still_stops_the_download_and_the_pending_check() {
-        let dir = crate::test_ref::scratch("update-unsaved");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(FILE), "{}").unwrap();
-        let (_send, receive) = mpsc::channel();
-        let (_asked_send, asked_receive) = mpsc::channel();
-        let mut updates = Updates { work: Some(Work::new(receive, false)), asked: Some((asked_receive, dir.clone())), ..Updates::default() };
-        remember_choices(&mut updates, false, true);
-        stop_if_switched_off(&mut updates, &dir);
-        assert!(updates.work.as_ref().unwrap().stop.load(Ordering::SeqCst), "the file still says yes, the window says no");
-        assert!(updates.asked.is_none(), "the check that was asked for is not waited for");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

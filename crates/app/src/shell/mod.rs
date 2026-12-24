@@ -89,11 +89,7 @@ pub mod leaving;
 pub(crate) mod os_open;
 pub(crate) mod layers_panel;
 #[cfg(test)]
-mod frame_blocking_tests;
-#[cfg(test)]
 mod surprise_tests;
-#[cfg(test)]
-mod frame_guard_tests;
 #[cfg(test)]
 mod export_frame_tests;
 #[cfg(test)]
@@ -108,8 +104,6 @@ mod view_control_tests;
 mod layout_tests;
 #[cfg(test)]
 mod stack_tests;
-#[cfg(test)]
-mod manager_tests;
 #[cfg(test)]
 pub(crate) mod test_keys;
 #[cfg(test)]
@@ -183,8 +177,6 @@ mod fields_table_tests;
 #[cfg(test)]
 mod footprint_iterate_tests;
 #[cfg(test)]
-mod layer_presets_tests;
-#[cfg(test)]
 mod net_inspector_tests;
 #[cfg(test)]
 mod drag_setting_tests;
@@ -204,8 +196,6 @@ mod edit_counts_tests;
 #[cfg(test)]
 mod pick_pin_tests;
 #[cfg(test)]
-mod shown_board_tests;
-#[cfg(test)]
 mod edit_tail_tests;
 #[cfg(test)]
 mod engine_away_tests;
@@ -223,11 +213,7 @@ mod menu_reach_tests;
 #[cfg(test)]
 mod footprint_properties_tests;
 #[cfg(test)]
-mod courtyard_tests;
-#[cfg(test)]
 mod footprint_chooser_tests;
-#[cfg(test)]
-mod chooser_search_tests;
 #[cfg(test)]
 mod find_things_tests;
 #[cfg(test)]

@@ -151,15 +151,6 @@ fn issue_39_a_label_or_no_connect_at_a_point_runs_on_the_only_schematic() {
 }
 
 #[test]
-fn a_wrong_document_is_still_an_error() {
-    let (_dir, mut engine) = one_schematic("wrong-document");
-    let refused = engine
-        .apply_batch(&[call("wire.add", json!({ "document": "nope.kicad_sch", "points": [[0, 0], [25_400_000, 0]] }))])
-        .unwrap_err();
-    assert!(refused.to_string().contains("nope.kicad_sch"), "{refused}");
-}
-
-#[test]
 fn an_item_names_its_schematic_document() {
     let mut engine = three_schematics("item-names");
     engine

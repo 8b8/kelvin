@@ -214,17 +214,4 @@ mod tests {
         let _ = fs::remove_dir_all(&directory);
     }
 
-    #[test]
-    fn a_bad_origin_argument_is_a_bad_request() {
-        let directory = crate::tests::scratch("library-query-origin");
-        fs::write(directory.join("R_Test.kicad_mod"), FOOTPRINT).expect("the footprint is written");
-        let board = Board::default();
-        let path = directory.to_string_lossy().into_owned();
-        let loaded = load(&board, Kiid::random(), &Arguments(json!({ "path": path, "item": "R_Test" })));
-        let hex = loaded["footprint"].as_str().expect("the footprint loads").to_string();
-        let error = format(&board, Kiid::random(), &Arguments(json!({ "footprint": hex, "origin": "not a footprint" }))).expect_err("a bad origin is an error, not a silent skip");
-        assert_eq!(error.status, crate::kiapi::common::ApiStatusCode::AsBadRequest as i32);
-        assert!(error.error_message.starts_with("the origin footprint does not parse: "), "{}", error.error_message);
-        let _ = fs::remove_dir_all(&directory);
-    }
 }

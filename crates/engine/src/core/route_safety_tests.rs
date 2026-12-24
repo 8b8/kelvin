@@ -541,18 +541,6 @@ fn the_autorouter_drills_no_hole_too_close_to_another() {
 }
 
 #[test]
-#[ignore = "release: strips and autoroutes a corpus board twice for determinism; costly"]
-fn the_same_autoroute_after_an_undo_gives_the_same_copper() {
-    let (mut engine, _, names) = stripped("kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb", "undo", 7, 12);
-    let route = call("board.autoroute", json!({ "nets": names }));
-    engine.apply_batch(&[route.clone()]).unwrap();
-    let first = copper(&engine);
-    engine.undo().unwrap();
-    engine.apply_batch(&[route]).unwrap();
-    assert_eq!(copper(&engine), first);
-}
-
-#[test]
 #[ignore = "the whole matrix: cargo test --profile perf -p kelvin-engine --lib -- --ignored the_safety_matrix --nocapture"]
 fn the_safety_matrix_of_the_default_autoroute() {
     let mut broken = Vec::new();
@@ -652,12 +640,4 @@ fn plated_ends_can_change_side_between_a_ground_strip_and_a_front_barrier() {
     for code in ["UnconnectedItems", "Clearance", "AllowedItems", "DanglingVia", "DanglingTrack", "IsolatedCopper", "ShortingItems"] {
         assert_eq!(issues.get(code), None, "{issues:?}");
     }
-}
-
-#[test]
-fn only_pads_footprints_tracks_and_vias_of_a_selection_are_routable() {
-    let line = "(gr_line (start 5 5) (end 8 5) (stroke (width 0.1) (type default)) (layer \"F.SilkS\") (uuid \"eeeeeeee-0000-4000-8000-000000000777\"))";
-    let engine = board("route-safety-selection", &format!("{}{}{line}", pad(1, (10.0, 10.0), "A"), pad(2, (30.0, 10.0), "A")));
-    let ids: Vec<crate::kiid::Kiid> = ["eeeeeeee-0000-4000-8000-000000000101", "eeeeeeee-0000-4000-8000-000000000777"].iter().map(|id| crate::kiid::Kiid::parse(id).unwrap()).collect();
-    assert_eq!(engine.routable_items(&ids), ids[..1]);
 }

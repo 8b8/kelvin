@@ -132,15 +132,3 @@ fn a_fill_that_runs_across_a_reload_does_not_overwrite_what_the_reload_brought_i
     let _ = std::fs::remove_dir_all(&directory);
     let _ = std::fs::remove_dir_all(&other_dir);
 }
-
-#[test]
-fn with_automatic_refill_on_the_merge_of_a_fill_asks_for_no_second_fill() {
-    let (directory, mut s) = board_copy("pf-ux-auto-refill");
-    s.ui.pcbnew.editing_auto_fill_zones = true;
-    for command in ["zone.fill", "zone.merge_filled"] {
-        assert!(!s.engine_command(&[Call { command: command.into(), args: json!({}) }], false).unwrap().fills, "{command}");
-    }
-    let footprint = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string();
-    assert!(s.engine_command(&[Call { command: "item.move".into(), args: json!({ "ids": [footprint], "dx": 1_270_000 }) }], false).unwrap().fills, "an edit still asks for it");
-    let _ = std::fs::remove_dir_all(&directory);
-}

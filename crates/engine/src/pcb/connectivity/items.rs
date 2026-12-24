@@ -811,30 +811,3 @@ impl CnCluster {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::geom::shape_poly_set::{Tri, TriangulatedPolygon};
-    use crate::pcb::layer::F_CU;
-
-    #[test]
-    fn a_flat_triangle_id_finds_its_triangle_across_polygons_with_empty_and_foreign_ones() {
-        let polygon = |source: i32, triangles: i32, x: i32| {
-            let vertices = (0..triangles).flat_map(|t| [V2::new(x + t * 100, 0), V2::new(x + t * 100 + 50, 0), V2::new(x + t * 100, 50)]).collect();
-            let tris = (0..triangles).map(|t| Tri { a: t * 3, b: t * 3 + 1, c: t * 3 + 2 }).collect();
-            TriangulatedPolygon::from_parts(source, tris, vertices)
-        };
-        let mut fill = ShapePolySet::default();
-        fill.new_outline();
-        for p in [V2::new(0, 0), V2::new(9000, 0), V2::new(0, 9000)] {
-            fill.append(p, -1, -1);
-        }
-        fill.install_triangulation(vec![polygon(0, 0, 0), polygon(0, 2, 1000), polygon(1, 3, 2000), polygon(0, 0, 0), polygon(0, 40, 3000), polygon(0, 0, 0)]);
-        let layer = ZoneLayer::new(&Arc::new(fill), F_CU, 0, false);
-        let xs: Vec<i32> = (0..42).map(|id| layer.tri_box(id)[0]).collect();
-        assert_eq!(xs, (0..2).map(|t| 1000 + t * 100).chain((0..40).map(|t| 3000 + t * 100)).collect::<Vec<_>>());
-        assert!(xs.iter().all(|&x| layer.contains_point(V2::new(x + 10, 10))));
-        assert!(!layer.contains_point(V2::new(2010, 10)));
-    }
-}

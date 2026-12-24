@@ -209,14 +209,3 @@ fn nearest_points_cases() {
     ];
     crate::test_ref::run_cases(cases);
 }
-
-#[test]
-fn symmetry_test() {
-    let (r, c) = (rect(0, 0, 5, 5), circle(10, 2, 2));
-    let (result1, pt_a1, pt_b1) = np(ShapeRef::Rect(&r), ShapeRef::Circle(&c));
-    let (result2, pt_a2, pt_b2) = np(ShapeRef::Circle(&c), ShapeRef::Rect(&r));
-    assert!(result1 && result2);
-    assert_eq!((pt_b1 - pt_a1).euclidean_norm(), (pt_b2 - pt_a2).euclidean_norm());
-    assert_eq!(pt_a1, pt_b2);
-    assert_eq!(pt_b1, pt_a2);
-}

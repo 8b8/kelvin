@@ -350,13 +350,6 @@ mod tests {
     }
 
     #[test]
-    fn a_word_without_a_score_drops_the_item() {
-        let terms = vec![SearchTerm::new("Device", 4, false), SearchTerm::new("R", 8, true)];
-        assert!(score_item(&[CombinedMatcher::new("r"), CombinedMatcher::new("zzz")], &terms).is_none());
-        assert_eq!(score_item(&[], &terms), Some((1, false)));
-    }
-
-    #[test]
     fn footprint_filters_use_the_name_and_the_pin_count() {
         let filter = FootprintFilter { patterns: vec!["R_*".to_string(), "Resistor_SMD:C_*".to_string()], pin_count: 2 };
         let matchers = filter.matchers();

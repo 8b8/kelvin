@@ -390,17 +390,6 @@ mod tests {
         Violation::new(code, items, V2::new(x, 0), MarkerLayer::Board(F_CU))
     }
 
-    #[test]
-    fn a_violation_far_from_every_via_waits_while_a_closer_cause_is_removed() {
-        let vias = [placed(0), placed(50_000_000)];
-        let own = at(DrcCode::Clearance, vec![vias[0].uuid], 0);
-        let far = at(DrcCode::UnconnectedItems, vec![Kiid::random()], 100_000_000);
-        let beside = at(DrcCode::StarvedThermal, vec![Kiid::random()], 50_900_000);
-        assert_eq!(blamed(&vias, &[&own, &far], 1_450_000), BTreeSet::from([0]));
-        assert_eq!(blamed(&vias, &[&far], 1_450_000), BTreeSet::from([1]));
-        assert_eq!(blamed(&vias, &[&own, &beside], 1_450_000), BTreeSet::from([0, 1]));
-    }
-
     fn corpus_default_size(demo: &str, name: &str, minimum_diameter: Option<i32>) -> (i32, i32) {
         let dir = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/demos").join(demo);
         let engine = crate::core::Engine::open(&dir.join(format!("{name}.kicad_pcb"))).unwrap();

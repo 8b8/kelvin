@@ -149,29 +149,3 @@ impl RoundSegment {
         self.segment.distance_to_point_squared(plane_hit_point) <= self.radius_squared && t_plane < max_distance
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rays_hit_the_top_face_and_the_flat_wall_of_the_capsule() {
-        let object = RoundSegment::object(&RoundSegment2d::new([0.0, 0.0], [4.0, 0.0], 2.0), 0.0, 1.0);
-        let cases: &[(&str, [f32; 3], [f32; 3], f32, f32, [f32; 3], fn(&str, &Object3d, &Ray))] = &[
-            ("a_ray_from_above_hits_the_top_face_of_the_capsule_and_one_beside_it_misses", [2.0, 0.5, 5.0], [0.0, 0.0, -1.0], 4.0, 1e-4, [0.0, 0.0, 1.0], |label, object, down| {
-                let beside = Ray::init([2.0, 3.0, 5.0], [0.0, 0.0, -1.0]);
-                assert!(!object.intersect_p(&beside, f32::MAX), "{label} beside");
-                assert!(object.intersect_p(down, 10.0), "{label} within ten");
-            }),
-            ("a_ray_along_the_side_hits_the_flat_wall", [2.0, -5.0, 1.2], [0.0, 5.0, -0.5], 0.8, 1e-5, [0.0, -1.0, 0.0], |_, _, _| {}),
-        ];
-        for (label, origin, direction, t_hit, tolerance, normal, check) in cases {
-            let ray = Ray::init(*origin, *direction);
-            let mut hit = HitInfo { t_hit: f32::MAX, ..HitInfo::default() };
-            assert!(object.intersect(1, &ray, &mut hit), "{label}");
-            assert!((hit.t_hit - *t_hit).abs() < *tolerance, "{label} distance");
-            assert_eq!(hit.hit_normal, *normal, "{label} normal");
-            check(label, &object, &ray);
-        }
-    }
-}

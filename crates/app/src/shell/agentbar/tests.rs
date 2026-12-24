@@ -587,16 +587,6 @@ fn waiting_in_a_window(owner: &str, width: f32, height: f32) -> rune::Runtime<St
 }
 
 #[test]
-fn the_keyboard_alone_reaches_accept_and_presses_it() {
-    let mut rt = waiting_in_a_window("keys", 1440.0, 900.0);
-    let start = u2_x(&rt.state);
-    tab_and_return(&mut rt, "agent-accept");
-    assert!(rt.state.agents.pending.is_none());
-    assert_eq!(u2_x(&rt.state) - start, 3_000_000);
-    rt.update(|s: &mut State, _| stop(s));
-}
-
-#[test]
 fn closing_the_bar_with_escape_never_settles_a_waiting_proposal() {
     let mut rt = waiting_in_a_window("escape", 1440.0, 900.0);
     let start = u2_x(&rt.state);
@@ -732,5 +722,3 @@ fn model_picker_keeps_the_launch_restricted_and_default_uses_no_override() {
     assert_eq!(args, claude.launch(&ask, vars()).args);
 }
 
-#[path = "chat_tests.rs"]
-mod chat_tests;

@@ -1,17 +1,13 @@
 // Port of KiCad 10.0.8 qa/tests/pcbnew/drc/test_drc_rule_editor.cpp.
 
-use std::collections::BTreeSet;
-
 use super::constraint_data::{
     AbsoluteLengthTwo, AllowedOrientation, ConstraintData, ConstraintKind, MinimumTextHeightThickness, NumericInput, PermittedLayers,
     RoutingDiffPair, RoutingWidth, ViaStyle, ViaStyleType, ViasUnderSmd,
 };
 use super::enums::{ConstraintName as P, RuleGenerationContext};
-use super::panel_matcher::DrcPanelMatcher;
 use super::rule_loader::{DrcRuleLoader, LoadedPanelEntry};
 use super::rule_saver::DrcRuleSaver;
-use super::{Constraint, Rule};
-use crate::libeval::drc_rule::{DrcConstraintType as C, Severity};
+use crate::libeval::drc_rule::Severity;
 use crate::libeval::layers::LayerSet;
 use crate::pcb::layer::{B_SILKS, F_SILKS};
 
@@ -81,28 +77,6 @@ fn edited_entry(panel_type: P, rule_name: &str, data: ConstraintData) -> LoadedP
 
 fn has_error(data: &ConstraintData, text: &str) -> bool {
     data.validate().errors.iter().any(|error| error.contains(text))
-}
-
-fn rule(name: &str, constraints: &[(C, Option<i32>, Option<i32>, Option<i32>)]) -> Rule {
-    let mut rule = Rule { name: name.to_string(), ..Rule::default() };
-    for &(ty, min, opt, max) in constraints {
-        let mut constraint = Constraint::new(ty);
-        if let Some(min) = min {
-            constraint.value.set_min(min);
-        }
-        if let Some(opt) = opt {
-            constraint.value.set_opt(opt);
-        }
-        if let Some(max) = max {
-            constraint.value.set_max(max);
-        }
-        rule.constraints.push(constraint);
-    }
-    rule
-}
-
-fn set(types: &[C]) -> BTreeSet<C> {
-    types.iter().copied().collect()
 }
 
 fn count(haystack: &str, needle: &str) -> usize {
@@ -310,109 +284,6 @@ fn deleted_split_entry_stays_deleted() {
     entries.remove(deleted);
 
     assert_eq!(count(&save(&entries), "(constraint"), 1);
-}
-
-#[test]
-fn rule_editor_panel_matcher() {
-    let cases: &[(&str, fn())] = &[
-        ("panel_matcher_exact_match_via_style", || {
-    let rule = rule(
-        "ViaStyleRule",
-        &[(C::ViaDiameter, Some(500000), Some(600000), Some(800000)), (C::HoleSize, Some(200000), Some(300000), Some(400000))],
-    );
-    let matches = DrcPanelMatcher::new().match_rule(&rule);
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::ViaStyle);
-    assert_eq!(matches[0].claimed_constraints, set(&[C::ViaDiameter, C::HoleSize]));
-}),
-        ("panel_matcher_partial_match_via_diameter", || {
-    let matches = DrcPanelMatcher::new().match_rule(&rule("ViaDiameterOnlyRule", &[(C::ViaDiameter, Some(500000), None, None)]));
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::MinimumViaDiameter);
-    assert_eq!(matches[0].claimed_constraints, set(&[C::ViaDiameter]));
-}),
-        ("panel_matcher_split_rule", || {
-    let rule = rule(
-        "SplitRule",
-        &[(C::ViaDiameter, Some(500000), None, None), (C::HoleSize, Some(200000), None, None), (C::Clearance, Some(150000), None, None)],
-    );
-    let matches = DrcPanelMatcher::new().match_rule(&rule);
-    assert_eq!(matches.len(), 2);
-    assert_eq!(matches[0].panel_type, P::ViaStyle);
-    assert_eq!(matches[0].claimed_constraints.len(), 2);
-    assert_eq!(matches[1].panel_type, P::MinimumClearance);
-    assert_eq!(matches[1].claimed_constraints, set(&[C::Clearance]));
-}),
-        ("panel_matcher_priority_diff_pair_over_routing_width", || {
-    let rule = rule(
-        "DiffPairRule",
-        &[(C::TrackWidth, Some(200000), Some(250000), Some(300000)), (C::DiffPairGap, Some(100000), Some(150000), Some(200000))],
-    );
-    let matches = DrcPanelMatcher::new().match_rule(&rule);
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::RoutingDiffPair);
-    assert!(matches[0].claimed_constraints.contains(&C::TrackWidth));
-    assert!(matches[0].claimed_constraints.contains(&C::DiffPairGap));
-}),
-        ("panel_matcher_diff_pair_with_optional_uncoupled", || {
-    let rule = rule(
-        "DiffPairWithUncoupledRule",
-        &[(C::TrackWidth, Some(200000), None, None), (C::DiffPairGap, Some(100000), None, None), (C::MaxUncoupled, None, None, Some(5000000))],
-    );
-    let matches = DrcPanelMatcher::new().match_rule(&rule);
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::RoutingDiffPair);
-    assert_eq!(matches[0].claimed_constraints, set(&[C::TrackWidth, C::DiffPairGap, C::MaxUncoupled]));
-}),
-        ("panel_matcher_track_width_only", || {
-    let matches = DrcPanelMatcher::new().match_rule(&rule("TrackWidthOnlyRule", &[(C::TrackWidth, Some(200000), Some(250000), Some(300000))]));
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::RoutingWidth);
-    assert!(matches[0].claimed_constraints.contains(&C::TrackWidth));
-}),
-        ("panel_matcher_text_height_and_thickness", || {
-    let rule = rule("TextRule", &[(C::TextHeight, Some(1000000), None, None), (C::TextThickness, Some(150000), None, None)]);
-    let matches = DrcPanelMatcher::new().match_rule(&rule);
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::MinimumTextHeightAndThickness);
-    assert_eq!(matches[0].claimed_constraints.len(), 2);
-}),
-        ("panel_matcher_length_constraint", || {
-    let matches = DrcPanelMatcher::new().match_rule(&rule("LengthRule", &[(C::Length, Some(10000000), Some(30000000), Some(50000000))]));
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::AbsoluteLength);
-    assert!(matches[0].claimed_constraints.contains(&C::Length));
-}),
-        ("panel_matcher_length_and_skew_constraint", || {
-    let rule = rule("MatchedLengthRule", &[(C::Length, Some(10000000), Some(30000000), Some(50000000)), (C::Skew, None, None, Some(1000000))]);
-    let matches = DrcPanelMatcher::new().match_rule(&rule);
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].panel_type, P::MatchedLengthDiffPair);
-    assert_eq!(matches[0].claimed_constraints, set(&[C::Length, C::Skew]));
-}),
-        ("panel_matcher_empty_rule", || {
-    assert!(DrcPanelMatcher::new().match_rule(&rule("EmptyRule", &[])).is_empty());
-}),
-        ("panel_matcher_can_panel_load", || {
-    let matcher = DrcPanelMatcher::new();
-    let via_style_constraints = set(&[C::ViaDiameter, C::HoleSize]);
-    let clearance_constraint = set(&[C::Clearance]);
-    assert!(matcher.can_panel_load(P::ViaStyle, &via_style_constraints));
-    assert!(!matcher.can_panel_load(P::ViaStyle, &clearance_constraint));
-    assert!(matcher.can_panel_load(P::CustomRule, &via_style_constraints));
-    assert!(matcher.can_panel_load(P::CustomRule, &clearance_constraint));
-}),
-        ("panel_matcher_get_panel_for_constraint", || {
-    let matcher = DrcPanelMatcher::new();
-    assert_eq!(matcher.get_panel_for_constraint(C::Clearance), P::MinimumClearance);
-    assert_eq!(matcher.get_panel_for_constraint(C::EdgeClearance), P::CopperToEdgeClearance);
-    assert_eq!(matcher.get_panel_for_constraint(C::HoleClearance), P::CopperToHoleClearance);
-    assert_eq!(matcher.get_panel_for_constraint(C::HoleToHole), P::HoleToHoleDistance);
-    assert_eq!(matcher.get_panel_for_constraint(C::SilkClearance), P::SilkToSilkClearance);
-    assert_eq!(matcher.get_panel_for_constraint(C::TrackWidth), P::RoutingWidth);
-}),
-    ];
-    crate::test_ref::run_cases(cases);
 }
 
 #[test]

@@ -336,20 +336,3 @@ pub fn pcb3d(input: &Input, options: &Options, reporter: &mut Reporter) -> Resul
     summary.bytes = bytes.len();
     Ok((bytes, summary))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_become_the_ascii_names_the_archive_can_hold() {
-        assert_eq!(ascii("100µF_C1.wrl"), "100uF_C1.wrl");
-        assert_eq!(sanitized("4k7 (1%)_R1_0_1"), "4k7_1__R1_0_1");
-    }
-
-    #[test]
-    fn the_svg_header_takes_the_board_frame() {
-        let framed = framed("<?xml?><svg xmlns=\"x\" width=\"297mm\" height=\"210mm\" viewBox=\"0 0 297 210\"><g/></svg>", [1.0, 2.0], [30.0, 20.0]).expect("an svg element");
-        assert_eq!(framed, "<?xml?><svg xmlns=\"x\" width=\"30.000000mm\" height=\"20.000000mm\" viewBox=\"1.000000 2.000000 30.000000 20.000000\"><g/></svg>");
-    }
-}

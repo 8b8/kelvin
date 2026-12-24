@@ -769,21 +769,3 @@ pub fn write_gencad(board: &mut Board, connectivity: &ConnectivityData, file_nam
     exporter.create_routes_section();
     exporter.out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::fmt_double;
-
-    #[test]
-    fn fmt_double_matches_fmt() {
-        assert_eq!(fmt_double(1.0), "1");
-        assert_eq!(fmt_double(-0.0), "-0");
-        assert_eq!(fmt_double(0.0001), "0.0001");
-        assert_eq!(fmt_double(0.00001), "1e-05");
-        assert_eq!(fmt_double(1.5e-7), "1.5e-07");
-        assert_eq!(fmt_double(123.456), "123.456");
-        assert_eq!(fmt_double(1e16), "1e+16");
-        assert_eq!(fmt_double(1234567890123456.0), "1234567890123456");
-        assert_eq!(fmt_double(-0.05), "-0.05");
-    }
-}

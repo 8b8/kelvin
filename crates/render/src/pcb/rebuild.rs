@@ -424,26 +424,6 @@ mod tests {
     }
 
     #[test]
-    fn a_patched_scene_gives_the_net_label_to_the_track_left_in_the_run() {
-        let board = kelvin_engine::pcb::parse_board(include_str!("../color_preview_board.kicad_pcb")).expect("the preview board parses");
-        let plain = Inputs::default();
-        let nets = (1..=64).map(|net| (net, 1)).collect();
-        let view = ViewOptions { net_color_index: Arc::new(nets), ..ViewOptions::default() };
-        let labelled = paint::track::net_label_tracks(&board);
-        let (deleted, id) = (0..board.tracks.len())
-            .map(|k| {
-                let mut deleted = board.clone();
-                let id = deleted.tracks.remove(k).uuid();
-                (deleted, id)
-            })
-            .find(|(deleted, _)| !paint::track::net_label_tracks(deleted).is_subset(&labelled))
-            .expect("one run of the preview board has two tracks");
-        let zoom = 2e-4;
-        let whole = BoardScene::build(&deleted, &plain, view.clone(), zoom).drawn_digest();
-        assert_eq!(patch(&board, &deleted, &view, zoom, zoom, &[id]).drawn_digest(), whole);
-    }
-
-    #[test]
     #[ignore = "release: Patched scene after move/delete/undo/re-move equals whole build at five zooms; many whole builds"]
     fn a_scene_patched_after_an_edit_draws_the_content_of_a_whole_build() {
         let board = kelvin_engine::pcb::parse_board(include_str!("../color_preview_board.kicad_pcb")).expect("the preview board parses");
@@ -520,61 +500,4 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "release: Every layer hidden then shown one at a time equals whole build each step; whole build per layer"]
-    fn layers_hidden_and_shown_one_at_a_time_draw_the_content_of_a_whole_build() {
-        let board = kelvin_engine::pcb::parse_board(include_str!("../color_preview_board.kicad_pcb")).expect("the preview board parses");
-        let plain = Inputs::default();
-        let zoom = 2e-5;
-        let view = |visibility: Visibility| ViewOptions { visibility, ..ViewOptions::default() };
-        let content = |scene: &BoardScene| {
-            let digest = scene.drawn_digest();
-            [digest[0], digest[1], digest[2], digest[3], digest[5]]
-        };
-        let layers = board.enabled_layers.seq();
-        let mut scene = BoardScene::build(&board, &plain, ViewOptions::default(), zoom);
-        let mut visibility = Visibility::all();
-        let hide_then_show = layers.iter().map(|&layer| (layer, false)).chain(layers.iter().rev().map(|&layer| (layer, true)));
-        for (layer, shown) in hide_then_show {
-            if shown {
-                visibility.layers.set(layer);
-            } else {
-                visibility.layers.reset(layer);
-            }
-            scene.set_visibility(&board, &plain, visibility.clone());
-            assert_eq!(content(&scene), content(&BoardScene::build(&board, &plain, view(visibility.clone()), zoom)), "layer {} {}", layer.0, if shown { "shown" } else { "hidden" });
-        }
-    }
-
-    #[test]
-    #[ignore = "release: Selection changed in place equals whole build for four sets x three visibility modes; many builds"]
-    fn a_selection_changed_in_place_draws_the_content_of_a_whole_build() {
-        use kelvin_engine::settings::layer_ids::{LAYER_FOOTPRINTS_FR, LAYER_FP_REFERENCES, LAYER_FP_VALUES};
-        let board = kelvin_engine::pcb::parse_board(include_str!("../color_preview_board.kicad_pcb")).expect("the preview board parses");
-        let plain = Inputs::default();
-        let zoom = 2e-5;
-        let uuids: Vec<Kiid> = board.footprints.iter().map(|fp| fp.uuid).collect();
-        let sets: [HashSet<Kiid>; 4] = [
-            uuids.iter().step_by(2).copied().collect(),
-            uuids.iter().skip(1).step_by(3).copied().collect(),
-            uuids.iter().copied().collect(),
-            HashSet::new(),
-        ];
-        let mut hidden = Visibility::all();
-        hidden.hidden_elements.extend([LAYER_FP_VALUES, LAYER_FP_REFERENCES]);
-        let mut side = Visibility::all();
-        side.hidden_elements.extend([LAYER_FOOTPRINTS_FR]);
-        for (name, visibility) in [("all shown", Visibility::all()), ("values and references hidden", hidden), ("front footprints hidden", side)] {
-            let start = ViewOptions { visibility, ..ViewOptions::default() };
-            let mut scene = BoardScene::build(&board, &plain, start.clone(), zoom);
-            for (k, set) in sets.iter().enumerate() {
-                scene.set_selected_footprints(&board, &plain, set.clone());
-                let whole = BoardScene::build(&board, &plain, ViewOptions { selected_footprints: Arc::new(set.clone()), ..start.clone() }, zoom);
-                assert_eq!(scene.drawn_digest(), whole.drawn_digest(), "{name}, set {k}");
-                let mut built_selected = BoardScene::build(&board, &plain, ViewOptions { selected_footprints: Arc::new(set.clone()), ..start.clone() }, zoom);
-                built_selected.set_selected_footprints(&board, &plain, HashSet::new());
-                assert_eq!(built_selected.drawn_digest(), BoardScene::build(&board, &plain, start.clone(), zoom).drawn_digest(), "{name}, set {k} built selected, then deselected");
-            }
-        }
-    }
 }

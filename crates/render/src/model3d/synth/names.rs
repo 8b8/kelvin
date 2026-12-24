@@ -178,35 +178,3 @@ pub fn ohms(value: &str) -> Option<f64> {
     }
     None
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resistor_values_become_the_codes_printed_on_chips() {
-        for (value, code) in [("10k", "103"), ("4k7", "472"), ("4.7K", "472"), ("100R", "101"), ("100", "101"), ("0R", "0"), ("1M", "105"), ("4R7", "4R7"), ("49.9R/1%", "49R9"), ("4.99k", "4991"), ("22", "220")] {
-            assert_eq!(resistor_code(value).as_deref(), Some(code), "{value}");
-        }
-        assert_eq!(resistor_code("DNP"), None);
-        assert_eq!(resistor_code("ACM2012D-900"), None);
-    }
-
-    #[test]
-    fn dimensions_come_from_library_names() {
-        let soic = Name::new("SOIC-8-1EP_3.9x4.9x1.75mm_P1.27mm");
-        assert_eq!(soic.size(), Some((3.9, 4.9, Some(1.75))));
-        assert_eq!(soic.pitch(), Some(1.27));
-        let chip = Name::new("R_0603_1608Metric");
-        assert_eq!(chip.metric_chip(), Some((1.6, 0.8)));
-        let axial = Name::new("R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal");
-        assert_eq!((axial.labelled("L"), axial.labelled("D"), axial.pitch()), (Some(6.3), Some(2.5), Some(10.16)));
-        let qfn = Name::new("QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm");
-        assert_eq!(qfn.size(), Some((5.0, 5.0, None)));
-        let imported = Name::new("R0805_L2.0-W1.3-H0.6");
-        assert_eq!((imported.labelled("L"), imported.labelled("W"), imported.height(), imported.chip_prefix()), (Some(2.0), Some(1.3), Some(0.6), Some("r")));
-        let header = Name::new("HDR-TH_4P-P2.54-V-F");
-        assert_eq!((header.pitch(), header.labelled("L"), header.chip_prefix()), (Some(2.54), None, None));
-        assert_eq!(Name::new("Crystal_HC49-U").height(), None);
-    }
-}

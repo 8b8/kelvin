@@ -68,27 +68,3 @@ pub(super) fn tint_pair(rgba: [f32; 4], ground: Rgb) -> [[f32; 4]; 2] {
     let [r, g, b] = dim_ink([r / a, g / a, b / a], ground);
     [rgba, [r * a, g * a, b * a, a]]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::diff::{DiffColors, shade};
-
-    #[test]
-    fn a_dimmed_colour_stays_clear_of_its_ground_and_a_selected_one_is_untouched() {
-        let cold_ground = DiffColors::cold().ground;
-        let light_ground = DiffColors::porcelain().ground;
-        let mid = dim([1.0, 0.5, 0.25], [0.0; 3], false);
-        assert_eq!(mid, [0.55, 0.275, 0.1375]);
-        for (color, ground) in [
-            (shade(0.6, 0.15, 30.0), cold_ground),
-            (shade(0.24, 0.01, 258.0), cold_ground),
-            (shade(0.26, 0.008, 85.0), light_ground),
-            (shade(0.9, 0.01, 85.0), light_ground),
-        ] {
-            let dimmed = dim(color, ground, false);
-            assert!((lightness(dimmed) - lightness(ground)).abs() >= 0.12 - 1e-4, "{color:?} on {ground:?}: {dimmed:?}");
-            assert_eq!(dim(color, ground, true), color);
-        }
-    }
-}

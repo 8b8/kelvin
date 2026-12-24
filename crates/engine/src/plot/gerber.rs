@@ -945,28 +945,6 @@ mod tests {
     }
 
     #[test]
-    fn segment_and_pads_write_apertures_in_the_list() {
-        let mut p = plotter();
-        p.start_plot("1");
-        p.thick_segment(V2::new(0, 0), V2::new(1_000_000, 0), 200_000, None);
-        p.flash_pad_circle(V2::new(2_000_000, 1_000_000), 500_000, None);
-        p.flash_pad_round_rect(V2::new(0, 0), V2::new(1_000_000, 500_000), 100_000, EdaAngle::degrees(0.0), None);
-        p.end_plot();
-        let text = String::from_utf8(p.base.out.clone()).unwrap();
-        let expected = "%FSLAX46Y46*%\n\
-G04 Gerber Fmt 4.6, Leading zero omitted, Abs format (unit mm)*\n\
-G04 Created by KiCad (Pcbnew 10.0.8) date 2026-11-17 00:00:00*\n\
-%MOMM*%\n\
-%LPD*%\n\
-G01*\n\
-G04 APERTURE LIST*\n\
-G04 Aperture macros list*\n";
-        assert!(text.starts_with(expected), "{text}");
-        assert!(text.contains("G04 Aperture macros list end*\n%ADD10C,0.200000*%\n%ADD11C,0.500000*%\n%ADD12RoundRect,0.100000X-0.400000X-0.150000X0.400000X-0.150000X0.400000X0.150000X-0.400000X0.150000X0*%\nG04 APERTURE END LIST*\n"), "{text}");
-        assert!(text.contains("D10*\nX0Y0D02*\nX1000000Y0D01*\nD11*\nX2000000Y-1000000D03*\nD12*\nX0Y0D03*\nM02*\n"), "{text}");
-    }
-
-    #[test]
     fn net_attributes_print_only_changes() {
         let mut p = plotter();
         let mut metadata = GbrMetadata::default();

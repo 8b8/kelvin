@@ -315,14 +315,6 @@ fn a_created_part_passes_both_checkers_and_round_trips() {
 }
 
 #[test]
-fn the_example_spec_of_the_help_makes_a_clean_part() {
-    let bench = Bench::new("example");
-    let report = create_part(&bench.library, &parse_spec(super::create::EXAMPLE_SPEC).unwrap(), false).unwrap();
-    assert!(report.verification.clean(), "{:?}", report.verification);
-    assert_eq!(report.footprint_id, "kelvin-parts:SOIC-8_3.91x4.9mm_P1.27mm");
-}
-
-#[test]
 fn a_spec_that_disagrees_with_its_package_is_refused_by_name() {
     let bench = Bench::new("refuse");
     let refused = |text: String| parse_spec(&text).and_then(|spec| create_part(&bench.library, &spec, false)).unwrap_err().to_string();

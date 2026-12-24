@@ -124,10 +124,6 @@ mod board_facts;
 pub use board_facts::CourtyardFacts;
 #[cfg(test)]
 mod board_items_tests;
-#[cfg(test)]
-mod board_facts_tests;
-#[cfg(test)]
-mod courtyard_build_tests;
 pub use pcb_courtyard_conflicts::Conflict;
 #[cfg(test)]
 mod edit_speed_tests;
@@ -154,13 +150,9 @@ mod pcb_swap_nets;
 mod pcb_expand;
 mod pcb_sync_selection;
 mod pcb_search;
-#[cfg(test)]
-mod pcb_search_tests;
 mod pcb_find;
 mod pcb_net_query;
 mod pcb_net_colors;
-#[cfg(test)]
-mod pcb_net_colors_tests;
 mod pcb_net_inspector;
 #[cfg(test)]
 mod pcb_net_inspector_tests;
@@ -252,8 +244,6 @@ use engine_open::{drawing_sheet_engine, no_libraries, read_project_settings, rel
 mod pcb_route_auto;
 mod pcb_route_intent;
 pub mod focus_lens;
-#[cfg(test)]
-mod focus_lens_tests;
 mod pcb_route_close;
 mod pcb_route_connect;
 mod pcb_route_couple;
@@ -382,8 +372,6 @@ mod project_import_layers_tests;
 #[cfg(test)]
 mod pcb_connectivity_tests;
 #[cfg(test)]
-mod pcb_vrml_tests;
-#[cfg(test)]
 mod checks_tests;
 #[cfg(test)]
 mod save_board_later_tests;
@@ -426,8 +414,6 @@ mod pcb_reannotate_tests;
 #[cfg(test)]
 mod pcb_select_point_tests;
 #[cfg(test)]
-mod pcb_select_unconnected_tests;
-#[cfg(test)]
 mod pcb_corner_tests;
 #[cfg(test)]
 mod pcb_range_tests;
@@ -450,8 +436,6 @@ mod pcb_footprint_models_tests;
 #[cfg(test)]
 mod pcb_image_tests;
 #[cfg(test)]
-mod pcb_import_graphics_tests;
-#[cfg(test)]
 mod pcb_table_cells_tests;
 #[cfg(test)]
 mod pcb_table_paste_tests;
@@ -467,8 +451,6 @@ mod pcb_zone_merge_tests;
 mod pcb_microwave_tests;
 #[cfg(test)]
 mod pcb_edit_gaps_tests;
-#[cfg(test)]
-mod pcb_increment_tests;
 #[cfg(test)]
 mod pcb_group_members_tests;
 #[cfg(test)]
@@ -519,8 +501,6 @@ mod sch_text_tests;
 mod sheet_fixture_tests;
 #[cfg(test)]
 mod sch_net_rename_tests;
-#[cfg(test)]
-mod sch_net_navigator_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

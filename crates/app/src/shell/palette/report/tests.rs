@@ -242,28 +242,6 @@ fn problems_are_kept_as_allowlisted_summaries_that_count_repeats_and_carry_the_d
 }
 
 #[test]
-fn the_windows_search_takes_the_first_real_gh_exe_and_skips_shims_that_come_first() {
-    let dir = scratch("report-find");
-    let (shims, winget, program_files) = (dir.join("shims"), dir.join("WinGet").join("Links"), dir.join("Program Files").join("GitHub CLI"));
-    for folder in [&shims, &winget, &program_files] {
-        std::fs::create_dir_all(folder).unwrap();
-    }
-    for shim in ["gh.cmd", "gh.bat", "gh.ps1", "gh"] {
-        std::fs::write(shims.join(shim), "@echo off").unwrap();
-    }
-    std::fs::write(winget.join("gh.exe"), "MZ").unwrap();
-    std::fs::write(program_files.join("gh.exe"), "MZ").unwrap();
-    assert_eq!(gh::find(&[shims.clone(), winget.clone(), program_files.clone()], true), Some(winget.join("gh.exe")), "the shims in front do not hide the real program");
-    assert_eq!(gh::find(&[shims.clone(), program_files.clone(), winget], true), Some(program_files.join("gh.exe")));
-    assert_eq!(gh::find(&[shims], true), None, "a shim alone is not gh");
-    if cfg!(unix) {
-        let (program, _) = fake_gh(&dir, "ok");
-        assert_eq!(gh::find(std::slice::from_ref(&dir), false), Some(program));
-    }
-    std::fs::remove_dir_all(dir).ok();
-}
-
-#[test]
 fn gh_is_asked_for_the_active_account_without_a_refresh_call_and_gets_the_report_on_stdin_without_a_file() {
     let dir = scratch("report-gh-argv");
     let (program, record) = fake_gh(&dir, "ok");

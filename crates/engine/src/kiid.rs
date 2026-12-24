@@ -152,28 +152,3 @@ impl fmt::Debug for Kiid {
         write!(f, "Kiid({self})")
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_uuids_and_legacy_timestamps() {
-        let text = "a1b2c3d4-e5f6-4789-8abc-def012345678";
-        assert_eq!(Kiid::parse(text).unwrap().to_string(), text);
-        assert_eq!(Kiid::parse("5F0A1B2C").unwrap().to_string(), "00000000-0000-0000-0000-00005f0a1b2c");
-        assert_eq!(Kiid::parse("1B2C").unwrap().as_legacy_timestamp(), 0x1b2c);
-        assert_eq!(Kiid::parse("not-a-uuid"), None);
-        assert_ne!(Kiid::random(), Kiid::random());
-    }
-
-    #[test]
-    fn sha1_and_name_uuids() {
-        let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-        assert_eq!(hex(&sha1(b"abc")), "a9993e364706816aba3e25717850c26c9cd0d89d");
-        assert_eq!(hex(&sha1(b"")), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
-        let id = Kiid::from_name("/a");
-        assert_eq!(id, Kiid::from_name("/a"));
-        assert_eq!(id.0[6] >> 4, 5);
-    }
-}

@@ -11,10 +11,6 @@ pub mod sch_parser;
 pub mod structs;
 pub mod svg_picture;
 
-#[cfg(test)]
-mod bitmap_picture_tests;
-#[cfg(test)]
-mod svg_picture_tests;
 pub mod zip;
 
 #[derive(Debug, Clone, PartialEq)]

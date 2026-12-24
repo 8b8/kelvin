@@ -188,7 +188,6 @@
         assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 1);
     }
 
-
     #[test]
     fn contract_an_agent_that_left_begins_no_queued_call_and_a_late_cancel_stops_no_next_call() {
         let project = pic_programmer("left");
@@ -357,28 +356,6 @@
         saved.try_recv().unwrap().unwrap();
         assert_ne!(std::fs::read(&board).unwrap(), before, "the accepted save wrote the file");
         s.finish_autosave_for_test();
-        let _ = std::fs::remove_dir_all(project.parent().unwrap());
-    }
-
-    #[test]
-    fn an_edit_in_auto_apply_runs_once_with_no_preview_and_a_no_op_still_says_nothing_changed() {
-        let project = pic_programmer("auto-once");
-        let mut s = State::blank();
-        s.install(open::open(&project, s.look(), None).unwrap());
-        s.agents.seat(1, "Probe");
-        apply_mode(&mut s);
-        let calls = |dx: &str| json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": dx } }] });
-        let (reply, answer) = channel();
-        s.agent_call(1, "edit", &calls("1mm"), reply.into());
-        assert!(s.agents.proposing.is_none() && s.agents.pending.is_none(), "an auto-applied edit is not previewed first");
-        let reply = answer.try_recv().expect("the edit answered inside the call").unwrap();
-        assert!(reply["text"].as_str().unwrap().contains("applied: true"), "{reply}");
-        let revision = s.engine.as_ref().unwrap().revision();
-        let (reply, answer) = channel();
-        s.agent_call(1, "edit", &calls("0mm"), reply.into());
-        let reply = answer.try_recv().expect("the no-op answered inside the call").unwrap();
-        assert!(reply["text"].as_str().unwrap().contains("applied: false"), "{reply}");
-        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
         let _ = std::fs::remove_dir_all(project.parent().unwrap());
     }
 

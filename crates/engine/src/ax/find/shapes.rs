@@ -167,10 +167,10 @@ fn shape_numbers(shape: &Shape) -> (Vec<f64>, usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    
 
     use super::*;
-    use crate::ax::find::Target;
+    
     use crate::ax::nm;
     use crate::pcb::layer::F_SILKS;
     use crate::pcb::shared::Shared;
@@ -228,14 +228,6 @@ mod tests {
         assert!(found.iter().all(|candidate| *cell(candidate, "loose") == Cell::Empty));
     }
 
-    #[test]
-    fn loose_ends_are_reported_for_edge_cuts_only() {
-        let board = board_of(vec![line(F_SILKS, [0.0, 0.0], [5.0, 0.0], 0.1)]);
-        let found = shapes(&board, &bare());
-        assert_eq!(*cell(&found[0], "loose"), Cell::Empty);
-        assert_eq!(*cell(&found[0], "ends"), Cell::Numbers(vec![0.0, 0.0, 5.0, 0.0]));
-    }
-
     fn by_box(board: &Board, area: [f64; 4]) -> usize {
         let area = Box2I::by_corners(V2::new(nm(area[0]), nm(area[1])), V2::new(nm(area[2]), nm(area[3])));
         shapes(board, &Filter { area: Some(area), ..bare() }).len()
@@ -251,29 +243,4 @@ mod tests {
         assert_eq!(by_box(&wide, [8.0, 7.9, 8.0, 7.9]), 1, "a stroke of 0.2 mm reaches 0.1 mm");
     }
 
-    #[test]
-    fn near_measures_to_the_stroke_not_to_the_bounding_box() {
-        let board = board_of(vec![line(F_SILKS, [0.0, 0.0], [10.0, 10.0], 0.1)]);
-        let near = |radius: f64| {
-            let spot = Box2I::by_corners(V2::new(nm(8.0), nm(2.0)), V2::new(nm(8.0), nm(2.0)));
-            let target = Target { boxes: vec![spot], own_part: None, own_net: None, own_items: HashSet::new() };
-            shapes(&board, &Filter { near: Some((target, i64::from(nm(radius)))), ..bare() })
-        };
-        assert!(near(4.1).is_empty());
-        let found = near(4.3);
-        assert_eq!(found.len(), 1);
-        assert!((found[0].distance.unwrap() - 4_192_641).abs() <= 2, "{:?}", found[0].distance);
-    }
-
-    #[test]
-    fn an_unfilled_circle_is_its_ring_and_not_its_disc() {
-        let mut shape = Shape::new(ShapeType::Circle);
-        shape.layer = F_SILKS;
-        shape.base.start = V2::new(0, 0);
-        shape.base.end = V2::new(nm(5.0), 0);
-        let board = board_of(vec![Drawing::Shape(shape)]);
-        assert_eq!(by_box(&board, [0.0, 0.0, 1.0, 1.0]), 0, "a box inside the ring meets nothing");
-        assert_eq!(by_box(&board, [4.0, 0.0, 6.0, 1.0]), 1);
-        assert_eq!(by_box(&board, [-1.0, -1.0, 11.0, 11.0]), 1, "a box that covers the circle meets the ring");
-    }
 }

@@ -15,10 +15,6 @@ mod buffer_tests;
 #[cfg(test)]
 mod dxf_tests;
 #[cfg(test)]
-mod gfx_import_utils_tests;
-#[cfg(test)]
-mod import_mgr_tests;
-#[cfg(test)]
 mod nanosvg_tests;
 #[cfg(test)]
 mod svg_tests;

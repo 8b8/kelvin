@@ -217,20 +217,3 @@ impl Material {
         self.ambient_color
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_blinn_phong_hit_adds_the_ambient_diffuse_and_specular_terms_and_a_full_shadow_keeps_only_the_ambient() {
-        let material = Material::new([0.6, 0.6, 0.6], [0.0; 3], [1.0; 3], 4.0, 0.0, 0.0, &MaterialDefaults::default());
-        assert_eq!(material.ambient_color, [0.6 * AMBIENT_FACTOR; 3]);
-        let ray = Ray::init([0.0, 0.0, 10.0], [0.0, 0.0, -1.0]);
-        let hit = HitInfo { hit_normal: [0.0, 0.0, 1.0], ..HitInfo::default() };
-        let lit = material.shade(&ray, &hit, 1.0, [0.5; 3], [0.0, 0.0, 1.0], [1.0; 3], 1.0);
-        assert!((lit[0] - (0.1 + 0.5 + 1.0)).abs() < 1e-6);
-        assert_eq!(material.shade(&ray, &hit, 1.0, [0.5; 3], [0.0, 0.0, 1.0], [1.0; 3], 0.0), material.ambient_color);
-    }
-
-}

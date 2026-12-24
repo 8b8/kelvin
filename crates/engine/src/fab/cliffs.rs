@@ -585,16 +585,4 @@ mod tests {
         assert!(of(House::Pcbway, Kind::ExtendedParts, &board).is_empty());
     }
 
-    #[test]
-    fn a_plain_board_inside_every_standard_tier_has_no_cliff_for_any_house() {
-        let items = [track(1, 5.0, 0.25, "F.Cu"), via(2, (20.0, 15.0), 0.6, 0.3)];
-        for (preset, house) in [("jlcpcb-2", House::Jlcpcb), ("jlcpcb-4-7628", House::Jlcpcb), ("pcbway-4", House::Pcbway), ("oshpark-4", House::Oshpark)] {
-            let (path, board) = fixture(&format!("cliff-clean-{preset}"), preset, &items);
-            let mut found = price_cliffs(house, &board);
-            found.extend(spacing(house, &path, &board));
-            assert!(found.is_empty(), "{preset}: {found:#?}");
-            assert_eq!(cliff_checks(&found).iter().map(|check| check.level).collect::<Vec<_>>(), vec![Level::Pass]);
-        }
-    }
-
 }

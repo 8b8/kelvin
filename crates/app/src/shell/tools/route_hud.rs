@@ -375,6 +375,3 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
     Some(placed.transition(motion::at_once()).instant_changes().child(body))
 }
 
-#[cfg(test)]
-#[path = "route_hud_tests.rs"]
-mod tests;

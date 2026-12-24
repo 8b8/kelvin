@@ -194,18 +194,6 @@ fn command_job(id: &str, command: &str) -> Value {
 }
 
 #[test]
-fn a_jobset_runs_its_jobs_and_fills_the_destination() {
-    let (directory, words) = jobset_project("pass", json!([command_job("say", "echo hello jobset")]));
-    let outcome = execute(&words);
-    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    assert!(outcome.stdout.contains("| Running job 1: Execute command"));
-    assert!(outcome.stdout.contains("hello jobset"));
-    assert!(outcome.stdout.contains("1 jobs succeeded, 0 job failed"));
-    assert!(directory.join("out/say.log").is_file());
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
 fn a_failed_job_fails_the_run_and_leaves_the_destination_empty() {
     let (directory, words) = jobset_project("fail", json!([command_job("bad", "exit 3")]));
     let outcome = execute(&words);

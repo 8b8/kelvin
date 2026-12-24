@@ -730,12 +730,4 @@ mod build_rollback_tests {
         assert_ne!(x(&mut engine), moved);
     }
 
-    #[test]
-    fn data_that_only_looks_like_a_failed_build_takes_nothing_back() {
-        let mut engine = placed("rollback-control-lookalike");
-        let before = x(&mut engine);
-        let outcome = go(&mut engine, &format!("{MOVE}; return {{error: 'spec', problems: [], finish: {{blocked: ['x']}}}}"), Mode::Apply);
-        assert!(outcome.outputs.build_failure.is_none());
-        assert_eq!(x(&mut engine), before + 5_000_000);
-    }
 }

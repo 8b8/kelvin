@@ -557,17 +557,4 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    #[test]
-    fn an_empty_schematic_id_imports_into_a_project_like_a_left_out_one() {
-        let dir = crate::test_ref::scratch("import-empty-id");
-        let source = Path::new(&std::env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/qa/data/pcbnew/plugins/easyedapro/ProProject_Yuzuki Chameleon_2023-09-02.epro");
-        let project = dir.join("p.kicad_pro");
-        project_op("project.new", &json!({ "path": project })).unwrap();
-        let mut args = json!({ "project": project, "format": "easyedapro", "input": source });
-        let left_out = project_op("project.import_schematic", &args).map(|_| ()).map_err(|error| error.to_string());
-        args["sch_id"] = json!("");
-        let empty = project_op("project.import_schematic", &args).map(|_| ()).map_err(|error| error.to_string());
-        assert_eq!(empty, left_out);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 }

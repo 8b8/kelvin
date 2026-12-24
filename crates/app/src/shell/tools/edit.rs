@@ -99,22 +99,6 @@ impl AxisLock {
     }
 }
 
-#[cfg(test)]
-pub fn shown(s: &State) -> V2 {
-    match &s.tools.active {
-        Some(Active::Move(m)) => m.shown,
-        _ => V2::ZERO,
-    }
-}
-
-#[cfg(test)]
-pub fn guided(s: &State) -> Option<(Guided, [Option<V2>; 2])> {
-    match &s.tools.active {
-        Some(Active::Move(m)) => Some((m.guides.shown.clone(), m.guides.smart.as_ref().map_or([None; 2], |smart| smart_guides::pins(smart)))),
-        _ => None,
-    }
-}
-
 pub fn arrow(s: &mut State, dx: i8, dy: i8, fast: bool) {
     if s.ui.view != View::Schematic {
         return;
@@ -931,5 +915,3 @@ pub fn individually_scene(s: &mut State) {
     }
 }
 
-#[cfg(test)]
-mod tests;

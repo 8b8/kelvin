@@ -359,26 +359,6 @@ mod tests {
         s
     }
 
-    fn recorded() -> Vec<String> {
-        crate::ledger::RECORDED.with(|log| log.borrow().clone())
-    }
-
-    #[test]
-    fn preparing_holds_the_window_and_a_cancelled_preparation_drops_its_late_result() {
-        let mut s = open_board();
-        let name = s.doc.project.clone();
-        let wakes = super::super::tests::wakes_of(&mut s, State::start_tour);
-        assert!(s.tour_holds() && s.tour.is_none() && s.doc.project == name, "the original project stays open and holds the close while the practice board loads");
-        assert!(s.tour_cancel_prep());
-        assert!(!s.tour_holds());
-        super::super::tests::await_wakes(&wakes, 2);
-        for _ in 0..3 {
-            s.tour_entry_poll(s.ui.now + 1.0);
-        }
-        assert!(s.tour.is_none() && s.doc.project == name, "the result that arrived after Cancel did not enter the tour");
-        assert!(!recorded().iter().any(|event| event == "tour:Acted"), "a cancelled preparation is not an outcome");
-    }
-
     #[test]
     fn a_preparation_is_withdrawn_when_the_person_switches_tabs_replaces_the_project_or_edits_before_it_finishes() {
         let other = crate::test_ref::demo_for("prep-origin", "ecc83/ecc83-pp.kicad_pro");

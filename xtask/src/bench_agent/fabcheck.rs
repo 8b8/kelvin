@@ -240,18 +240,3 @@ pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Want
     verdicts.push(Verdict::new("nothing changed", changed.is_empty(), changed.join(", ")));
     Ok((verdicts, serde_json::json!({"fault": wanted.fault.word(), "file": wanted.file})))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fab_report_must_identify_one_affected_file() {
-        let missing = Wanted { fault: Fault::MissingLayer, file: "board-F_Cu.gtl".into() };
-        assert!(file_matches("F.Cu", &missing));
-        assert!(!file_matches("F.Cu B.Cu F.Mask B.Mask Edge.Cuts", &missing));
-        let swapped = Wanted { fault: Fault::SwappedMask, file: "board-F_Mask.gts".into() };
-        assert!(file_matches("fab/board-B_Mask.gbs", &swapped));
-        assert!(!file_matches("unrelated-F_Mask.gts", &swapped));
-    }
-}

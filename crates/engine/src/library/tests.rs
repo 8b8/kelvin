@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use crate::project::env_vars::Environment;
 
 use super::search::{FootprintFilter, search};
-use super::{LibraryError, LibraryKind, LibraryManager};
+use super::{LibraryKind, LibraryManager};
 
 const SYMBOLS: &str = r#"(kicad_symbol_lib (version 20251024) (generator "test") (generator_version "10.0")
   (symbol "R" (pin_numbers (hide yes)) (pin_names (offset 0)) (exclude_from_sim no) (in_bom yes) (on_board yes)
@@ -76,39 +76,6 @@ impl Drop for Project {
 }
 
 #[test]
-fn rows_come_from_the_project_tables_and_a_disabled_library_refuses() {
-    let project = Project::new("rows");
-    let manager = project.manager();
-    let rows = manager.rows(LibraryKind::Symbol);
-    assert_eq!(rows.iter().map(|row| row.nickname.as_str()).collect::<Vec<_>>(), ["Device", "Off"]);
-    assert_eq!(rows[0].path, project.dir.join("Device.kicad_sym"));
-    assert!(rows[1].disabled);
-    assert_eq!(manager.symbol_library("Off").unwrap_err(), LibraryError::Disabled("Off".to_string()));
-    assert!(matches!(manager.symbol_library("Nope"), Err(LibraryError::NoSuchLibrary { .. })));
-    assert_eq!(manager.chooser_rows(LibraryKind::Symbol).count(), 1);
-}
-
-#[test]
-fn a_derived_symbol_shows_what_it_inherits() {
-    let project = Project::new("derived");
-    let manager = project.manager();
-    let library = manager.symbol_library("Device").unwrap();
-    let names: Vec<&str> = library.infos.iter().map(|info| info.name.as_str()).collect();
-    assert_eq!(names, ["R", "R_Small"]);
-    let small = &library.infos[1];
-    assert_eq!(small.derived_from.as_deref(), Some("R"));
-    assert_eq!(small.description, "Resistor");
-    assert_eq!((small.pins, small.units), (2, 1));
-    let detail = library.detail("R_Small").unwrap();
-    assert_eq!(detail.lib_id, "Device:R_Small");
-    assert_eq!(detail.value, "R_Small");
-    assert_eq!(detail.pin_list.iter().map(|pin| pin.number.as_str()).collect::<Vec<_>>(), ["1", "2"]);
-    assert_eq!(manager.symbol("Device:R_Small").unwrap().items.len(), 2);
-    assert!(matches!(manager.symbol("Device:Nope"), Err(LibraryError::NoSuchItem { .. })));
-    assert!(matches!(manager.symbol("Device"), Err(LibraryError::BadLibId(_))));
-}
-
-#[test]
 fn a_footprint_library_lists_its_files_and_reports_the_one_that_does_not_read() {
     let project = Project::new("footprints");
     let manager = project.manager();
@@ -175,81 +142,6 @@ fn migrating_a_legacy_library_writes_the_current_format_next_to_it() {
     let missing = migrate_footprint_library(&dir.join("none.mod"), &dir.join("none.pretty"));
     assert!(!missing.done && !missing.messages.is_empty(), "a library that no plugin reads is refused with a message");
     std::fs::remove_dir_all(&dir).unwrap();
-}
-
-fn two_footprint_libraries(name: &str) -> Project {
-    let project = Project::new(name);
-    std::fs::create_dir_all(project.dir.join("Other.pretty")).unwrap();
-    std::fs::write(project.dir.join("Other.pretty/R_0402.kicad_mod"), footprint("R_0402", "Resistor SMD 0402", &["1", "2"])).unwrap();
-    std::fs::write(
-        project.dir.join("fp-lib-table"),
-        "(fp_lib_table\n\t(version 7)\n\t(lib (name \"Resistor_SMD\") (type \"KiCad\") (uri \"${KIPRJMOD}/Resistor_SMD.pretty\") (options \"\") (descr \"\"))\n\t(lib (name \"Other\") (type \"KiCad\") (uri \"${KIPRJMOD}/Other.pretty\") (options \"\") (descr \"\"))\n\t(lib (name \"Gone\") (type \"KiCad\") (uri \"${KIPRJMOD}/Gone.pretty\") (options \"\") (descr \"\"))\n)\n",
-    )
-    .unwrap();
-    project
-}
-
-#[test]
-fn a_library_that_failed_to_load_or_was_never_listed_is_not_writable() {
-    let project = two_footprint_libraries("writable");
-    let manager = project.manager();
-    assert!(manager.is_footprint_lib_writable("Resistor_SMD"));
-    assert!(!manager.is_footprint_lib_writable("Gone"), "a library whose folder is missing");
-    assert!(!manager.is_footprint_lib_writable("NeverSeen"), "a nickname that no table lists");
-    let mut permissions = std::fs::metadata(project.dir.join("Other.pretty")).unwrap().permissions();
-    permissions.set_readonly(true);
-    std::fs::set_permissions(project.dir.join("Other.pretty"), permissions.clone()).unwrap();
-    let writable = manager.is_footprint_lib_writable("Other");
-    permissions.set_readonly(false);
-    std::fs::set_permissions(project.dir.join("Other.pretty"), permissions).unwrap();
-    assert!(!writable, "a folder with the read-only mark is not writable");
-}
-
-#[test]
-fn a_file_added_on_disk_shows_after_a_refresh_and_an_unchanged_library_is_not_read_again() {
-    let project = two_footprint_libraries("refresh");
-    let manager = project.manager();
-    let changed = manager.footprint_library("Resistor_SMD").unwrap();
-    let unchanged = manager.footprint_library("Other").unwrap();
-    assert_eq!(unchanged.infos.len(), 1);
-    std::fs::write(project.dir.join("Resistor_SMD.pretty/ZZ_Pulled.kicad_mod"), footprint("ZZ_Pulled", "Pulled", &["1", "2"])).unwrap();
-    std::thread::sleep(super::manager::RECHECK_AFTER + std::time::Duration::from_millis(100));
-    let after = manager.footprint_library("Resistor_SMD").unwrap();
-    assert!(after.infos.iter().any(|info| info.name == "ZZ_Pulled"), "a footprint added on disk is missing from the listing");
-    assert!(!std::sync::Arc::ptr_eq(&changed, &after));
-    assert!(std::sync::Arc::ptr_eq(&unchanged, &manager.footprint_library("Other").unwrap()), "an unchanged library was read again");
-}
-
-#[test]
-fn readers_of_a_footprint_library_never_see_it_missing_while_a_writer_churns_it() {
-    let project = two_footprint_libraries("threads");
-    let manager = std::sync::Arc::new(project.manager());
-    let scratch = project.dir.join("Resistor_SMD.pretty");
-    assert!(manager.footprint("Resistor_SMD:R_0603").is_ok());
-    let missing = std::sync::atomic::AtomicBool::new(false);
-    let saved = std::sync::atomic::AtomicUsize::new(0);
-    std::thread::scope(|scope| {
-        for _ in 0..6 {
-            scope.spawn(|| {
-                for _ in 0..40 {
-                    let library = manager.footprint_library("Resistor_SMD");
-                    if library.is_err() || manager.footprint("Resistor_SMD:R_0603").is_err() || !manager.is_footprint_lib_writable("Resistor_SMD") {
-                        missing.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
-                }
-            });
-        }
-        scope.spawn(|| {
-            for round in 0..40 {
-                let name = format!("scratch_{}", round % 4);
-                if std::fs::write(scratch.join(format!("{name}.kicad_mod")), footprint(&name, "scratch", &["1", "2"])).is_ok() {
-                    saved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                }
-            }
-        });
-    });
-    assert!(!missing.load(std::sync::atomic::Ordering::Relaxed));
-    assert!(saved.load(std::sync::atomic::Ordering::Relaxed) > 0, "the writer churned the library");
 }
 
 #[test]

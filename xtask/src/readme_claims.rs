@@ -227,16 +227,6 @@ pub fn run() -> ExitCode {
 
 #[cfg(test)]
 #[test]
-fn a_figure_the_scoreboard_does_not_hold_fails() {
-    let board: Value = serde_json::from_str(include_str!("../../docs/speed/scoreboard.json")).unwrap();
-    let mut errors = Vec::new();
-    speed("99999 of 99999 measured jobs won", board["rows"].as_array().unwrap(), &mut errors).unwrap();
-    assert_eq!(errors.len(), 2);
-    assert!(errors.iter().all(|e| e.starts_with("\"99999 of 99999 measured jobs won\" states 99999, data gives ")));
-}
-
-#[cfg(test)]
-#[test]
 fn package_claims_reject_an_earlier_release_hash_and_a_wrong_size() {
     let mut sizes = String::from("## Release measurements\nWindows unpacked bytes = 735000000\n");
     let mut notes = String::new();

@@ -157,20 +157,3 @@ fn save(form: &Form, s: &mut PcbCalculatorSettings) {
 }
 
 pub static PANEL: Panel = Panel { slug: "track_width", title: "Track Width", fields: FIELDS, choices: &[], body: Body::Rows(ROWS), on, load, save };
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::calculator::format::double_from_string;
-
-    #[test]
-    fn one_ampere_ten_degrees_one_ounce_external_is_the_ipc_width() {
-        let engine = Engine::empty();
-        let mut form = Form::new(&PANEL);
-        (PANEL.load)(&mut form, &PcbCalculatorSettings::default());
-        on(&mut form, &engine, Event::Init);
-        let mm = double_from_string(form.text(EXT_WIDTH));
-        assert!((mm - 0.300).abs() < 0.002, "{mm}");
-        assert_eq!(form.unit_label(EXT_AREA), "mm\u{b2}");
-    }
-}

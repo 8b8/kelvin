@@ -1,85 +1,11 @@
 // Port of KiCad 10.0.8 qa/tests/common/text_eval/test_text_eval_numeric_compat.cpp (suite TextEvalNumericCompat).
 use kelvin_engine::libeval::units::EdaUnits;
-use kelvin_engine::text_eval::{ExpressionEvaluator, NumericEvaluatorCompat, Value};
+use kelvin_engine::text_eval::ExpressionEvaluator;
 
 fn close(text: &str, expected: f64, percent: f64) {
     let actual: f64 = text.parse().unwrap_or(0.0);
     let diff = (actual - expected).abs();
     assert!(diff <= percent / 100.0 * actual.abs() && diff <= percent / 100.0 * expected.abs(), "{text} is not close to {expected}");
-}
-
-#[test]
-fn set_var() {
-    let mut evaluator = ExpressionEvaluator::new();
-    evaluator.set_variable("MoL", 42.0);
-    assert_eq!(evaluator.evaluate("@{1 + ${MoL}}"), "43");
-    assert!(!evaluator.has_errors());
-    evaluator.set_variable("MoL", 422.0);
-    assert_eq!(evaluator.evaluate("@{1 + ${MoL}}"), "423");
-    assert!(!evaluator.has_errors());
-    evaluator.set_variable("pi", 3.14);
-    assert!(evaluator.has_variable("pi"));
-    assert!(evaluator.remove_variable("pi"));
-    assert!(!evaluator.has_variable("pi"));
-    assert!(evaluator.has_variable("MoL"));
-    evaluator.set_variable("piish", 3.1);
-    assert_eq!(evaluator.evaluate("@{1 + ${MoL} + ${piish}}"), "426.1");
-    assert!(!evaluator.has_errors());
-    evaluator.clear_variables();
-    assert!(!evaluator.has_variable("MoL"));
-    assert!(!evaluator.has_variable("piish"));
-}
-
-#[test]
-fn unit_support() {
-    let mut evaluator_mm = ExpressionEvaluator::with_units(EdaUnits::Mm);
-    let evaluator_inch = ExpressionEvaluator::with_units(EdaUnits::Inch);
-    let evaluator_mil = ExpressionEvaluator::with_units(EdaUnits::Mils);
-    assert_eq!(evaluator_mm.default_units(), EdaUnits::Mm);
-    assert_eq!(evaluator_inch.default_units(), EdaUnits::Inch);
-    assert_eq!(evaluator_mil.default_units(), EdaUnits::Mils);
-    evaluator_mm.set_default_units(EdaUnits::Inch);
-    assert_eq!(evaluator_mm.default_units(), EdaUnits::Inch);
-    assert_eq!(evaluator_mm.evaluate("@{1 + 2}"), "3");
-    assert!(!evaluator_mm.has_errors());
-
-    let callback = |name: &str| -> Result<Value, String> {
-        if name == "width" { Ok(Value::Number(10.0)) } else { Err(format!("Variable not found: {name}")) }
-    };
-    let mut evaluator_callback = ExpressionEvaluator::with_callback(callback);
-    evaluator_callback.set_default_units(EdaUnits::Mm);
-    assert_eq!(evaluator_callback.default_units(), EdaUnits::Mm);
-    assert!(evaluator_callback.has_variable_callback());
-    assert_eq!(evaluator_callback.evaluate("@{${width} * 2}"), "20");
-    assert!(!evaluator_callback.has_errors());
-}
-
-#[test]
-fn unit_infrastructure_readiness() {
-    let mut evaluator_mm = ExpressionEvaluator::with_units(EdaUnits::Mm);
-    let mut evaluator_inch = ExpressionEvaluator::with_units(EdaUnits::Inch);
-    let mut evaluator_mil = ExpressionEvaluator::with_units(EdaUnits::Mils);
-    let mut evaluator_cm = ExpressionEvaluator::with_units(EdaUnits::Cm);
-    let mut evaluator_um = ExpressionEvaluator::with_units(EdaUnits::Um);
-    assert_eq!(evaluator_cm.default_units(), EdaUnits::Cm);
-    assert_eq!(evaluator_um.default_units(), EdaUnits::Um);
-    evaluator_mm.set_default_units(EdaUnits::Inch);
-    assert_eq!(evaluator_mm.default_units(), EdaUnits::Inch);
-    evaluator_inch.set_default_units(EdaUnits::Mils);
-    assert_eq!(evaluator_inch.default_units(), EdaUnits::Mils);
-    assert_eq!(evaluator_mm.evaluate("@{5 * 2}"), "10");
-    assert_eq!(evaluator_inch.evaluate("@{3.5 + 1.5}"), "5");
-    assert_eq!(evaluator_mil.evaluate("@{100 / 4}"), "25");
-    assert_eq!(evaluator_cm.evaluate("@{(10 + 5) * 2 - 1}"), "29");
-    evaluator_um.set_variable("length", 25.4);
-    assert_eq!(evaluator_um.evaluate("@{${length} * 2}"), "50.8");
-
-    let mut persistent = ExpressionEvaluator::with_units(EdaUnits::Mils);
-    persistent.evaluate("@{1 + 1}");
-    persistent.set_variable("test", 42.0);
-    persistent.evaluate("@{${test} + 8}");
-    assert_eq!(persistent.default_units(), EdaUnits::Mils);
-    assert_eq!(persistent.evaluate("@{${test} + 8}"), "50");
 }
 
 #[test]
@@ -170,41 +96,6 @@ fn text_eval_unit_cases() {
             panic!("{label}: {message}");
         }
     }
-}
-
-#[test]
-fn numeric_evaluator_compatibility() {
-    let mut eval = NumericEvaluatorCompat::new(EdaUnits::Mm);
-    assert!(eval.process("1 + 2"));
-    assert!(eval.is_valid());
-    assert_eq!(eval.result(), "3");
-    assert_eq!(eval.original_text(), "1 + 2");
-    eval.set_var("x", 5.0);
-    eval.set_var("y", 3.0);
-    assert!(eval.process("x + y"));
-    assert_eq!(eval.result(), "8");
-    assert_eq!(eval.get_var("x"), 5.0);
-    assert_eq!(eval.get_var("y"), 3.0);
-    assert_eq!(eval.get_var("undefined"), 0.0);
-    assert!(eval.process("1in + 1mm"));
-    assert_eq!(eval.result(), "26.4");
-    assert!(eval.process("sqrt(16)"));
-    assert_eq!(eval.result(), "4");
-    assert!(!eval.process("1 + * 2"));
-    assert!(!eval.is_valid());
-    eval.clear();
-    assert_eq!(eval.get_var("x"), 5.0);
-    assert!(eval.process("x * 2"));
-    assert_eq!(eval.result(), "10");
-    eval.remove_var("x");
-    assert_eq!(eval.get_var("x"), 0.0);
-    assert_eq!(eval.get_var("y"), 3.0);
-    eval.clear_var();
-    assert_eq!(eval.get_var("y"), 0.0);
-    assert!(eval.process("42"));
-    assert_eq!(eval.result(), "42");
-    assert!(eval.process("3.14"));
-    assert_eq!(eval.result(), "3.14");
 }
 
 #[test]

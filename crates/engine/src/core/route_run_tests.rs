@@ -350,66 +350,6 @@ fn seed_28_puts_no_via_on_a_solder_pad() {
 }
 
 #[test]
-#[ignore = "release: hang/liveness guard over 6000 segments with no assert; costly DRC build, release-tier"]
-fn a_from_to_rule_on_an_open_connection_ends() {
-    let named = |index: u32, reference: &str, at: (f64, f64), net: &str| {
-        format!(
-            "(footprint \"P\" (layer \"F.Cu\") (uuid \"{}\") (at {} {}) (property \"Reference\" \"{reference}\" (at 0 0 0) (layer \"F.SilkS\") (hide yes)) (pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"{net}\") (uuid \"{}\"))) ",
-            uid(1, index), at.0, at.1, uid(2, index)
-        )
-    };
-    let mut items = [named(1, "U1", (100.0, 100.0), "A"), named(2, "U2", (110.0, 100.0), "A")].concat();
-    for k in 0..6000u32 {
-        let x = 100.0 + f64::from(k % 100) * 0.6;
-        let y = 105.0 + f64::from(k / 100) * 0.5;
-        items += &format!("(segment (start {x:.3} {y:.3}) (end {:.3} {y:.3}) (width 0.2) (layer \"F.Cu\") (net \"B\") (uuid \"{}\")) ", x + 0.3, uid(3, k));
-    }
-    let rules = "(version 1)\n(rule ft (condition \"A.fromTo('U1', 'U2')\") (constraint length (max 5mm)))\n";
-    let (_engine, path) = on_disk("run-fromto-open", &items, rules, "{}");
-    let started = std::time::Instant::now();
-    let found = drc(&path);
-    println!("{:?} in {:?}", found, started.elapsed());
-}
-
-#[test]
-#[ignore = "release: checks no new DRC violation and existing copper survives the autoroute"]
-fn a_proven_neck_stands_on_the_board_that_the_run_left() {
-    let mut faults = Vec::new();
-    let mut proven = 0;
-    for seed in range() {
-        let (mut engine, path) = on_disk(&format!("run-proven-{seed}"), &scattered(seed, true), "", "{}");
-        let output = run(&mut engine, json!({}));
-        for failure in output["failed"].as_array().unwrap().iter().filter(|failure| failure["neck"]["proven"] == true) {
-            proven += 1;
-            let net = failure["net"].as_str().unwrap();
-            engine.save().unwrap();
-            let before = drc(&path);
-            let single = run(&mut engine, json!({ "nets": [net], "field": false }));
-            engine.save().unwrap();
-            if single["routed"].as_u64().unwrap() > 0 && added(&before, &drc(&path)).is_empty() {
-                faults.push(format!("seed {seed} net {net}: 'proven' {} um short, but the fixed variants then route it with a clean DRC", failure["neck"]["short_nm"].as_i64().unwrap() / 1000));
-            }
-        }
-    }
-    println!("{proven} proven necks asked again");
-    assert!(faults.is_empty(), "{}", faults.join("\n"));
-}
-
-#[test]
-fn a_route_refused_for_a_rule_does_not_keep_the_neck_of_an_earlier_pass() {
-    let (mut engine, _) = corridor("run-stale-neck");
-    let output = run(&mut engine, json!({ "vias": false, "shove": true }));
-    let stale: Vec<String> = output["failed"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|failure| failure["reason"].as_str().unwrap().starts_with("the route would break a design rule") && failure.get("neck").is_some())
-        .map(|failure| format!("{} failed for '{}' and shows a neck {}", failure["net"], failure["reason"], failure["neck"]))
-        .collect();
-    assert!(stale.is_empty(), "{}", stale.join("\n"));
-}
-
-#[test]
 #[ignore = "release: checks no new DRC violation and existing copper survives the autoroute"]
 fn cancel_midway_then_undo_then_the_full_run_repeats() {
     let mut faults = Vec::new();

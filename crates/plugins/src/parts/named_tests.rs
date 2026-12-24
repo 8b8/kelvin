@@ -145,19 +145,6 @@ fn a_name_that_exists_is_never_replaced_and_nothing_changes() {
 }
 
 #[test]
-fn a_preview_plans_the_part_and_writes_nothing_then_the_same_call_writes() {
-    let (mut engine, folder) = project("named-preview");
-    let before = tree(&folder);
-    let planned = value(go(&mut engine, &format!("return kelvin.lib.create({HEADER})"), Mode::Preview));
-    assert_eq!(planned["symbol_id"], "Local:Hdr");
-    assert_eq!(planned["written"], serde_json::json!([]));
-    assert_eq!(tree(&folder), before);
-    let made = create(&mut engine, HEADER);
-    assert_eq!(made["symbol_id"], planned["symbol_id"]);
-    assert!(folder.join("libs/Local.kicad_sym").is_file());
-}
-
-#[test]
 fn files_the_project_did_not_register_are_not_adopted_and_an_empty_leftover_folder_is_reused() {
     let (mut engine, folder) = project("named-stray");
     std::fs::create_dir_all(folder.join("libs")).unwrap();

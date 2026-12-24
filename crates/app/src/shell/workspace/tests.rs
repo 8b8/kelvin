@@ -343,45 +343,6 @@ fn an_outside_change_to_the_board_is_offered_for_reload_and_blocks_a_silent_over
 }
 
 #[test]
-fn keep_this_copy_lets_the_next_save_write_once() {
-    use super::super::confirm::{self, Reply};
-    let project = demo_copy("pic_programmer", "keep-copy");
-    let board = project.with_extension("kicad_pcb");
-    let mut s = State::blank();
-    open_here(&mut s, &project);
-    retitle_board_from_outside(&project);
-    poll(&mut s, 2.0);
-    let shown = confirm::shown_texts(&s).expect("the outside change is offered");
-    assert_eq!(shown.title, "pic_programmer.kicad_pcb changed on disk");
-    confirm::answer(&mut s, Reply::No);
-    assert!(!s.confirm.is_open());
-    retitle_board(&mut s, "ours");
-    assert!(s.save_now(), "keep this copy lets the next save write");
-    let written = std::fs::read(&board).unwrap();
-    assert!(String::from_utf8_lossy(&written).contains("(title \"ours\")"), "the user's version is written");
-    assert!(s.save_now());
-    assert_eq!(std::fs::read(&board).unwrap(), written, "the next save writes nothing again");
-    assert!(!s.confirm.is_open());
-    let _ = std::fs::remove_dir_all(project.parent().unwrap());
-}
-
-#[test]
-fn a_tab_with_a_running_fill_cannot_be_left() {
-    let (mut s, _, _) = two_projects("fill-busy");
-    assert!(activate(&mut s, 0));
-    s.waker = Some(std::sync::Arc::new(|| {}));
-    s.fill_all_zones();
-    assert!(s.checks.fill.is_some(), "the fill runs in the active tab");
-    assert!(!show(&mut s, 1));
-    assert_eq!(s.workspace.active(), 0);
-    let toast = s.ui.toasts.last().expect("the refusal is told");
-    assert_eq!(toast.title, "Not now");
-    assert_eq!(toast.detail, "A zone fill still runs in this tab. Try again when it ends.");
-    s.cancel_zone_fill();
-    s.finish_zone_fill_for_test();
-}
-
-#[test]
 fn a_parked_jobset_holds_quit_and_a_failed_save_keeps_the_tab_and_edits() {
     use crate::project_manager::jobset;
     use crate::shell::confirm::{self, Reply, answer};

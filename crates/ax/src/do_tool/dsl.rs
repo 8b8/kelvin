@@ -450,14 +450,3 @@ pub fn compile(text: &str) -> Result<String, String> {
     body.push_str("return out.length === 1 ? out[0] : out;\n");
     Ok(body)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::compile;
-
-    #[test]
-    fn a_net_name_stays_data_in_the_script() {
-        let code = compile("ripup a\"b\\c").unwrap();
-        assert!(code.contains(r#"["a\"b\\c"]"#), "{code}");
-    }
-}

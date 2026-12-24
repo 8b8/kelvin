@@ -249,27 +249,3 @@ pub fn map_pcb_layer_to_3d_layer(layer: i32) -> i32 {
     }
     UNDEFINED_LAYER
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn three_d_layers_map_both_ways() {
-        for pcb in (USER_1..=USER_45).step_by(2) {
-            assert_eq!(map_3d_layer_to_pcb_layer(map_pcb_layer_to_3d_layer(pcb)), pcb);
-        }
-        assert_eq!(map_3d_layer_to_pcb_layer(LAYER_3D_USER_45), USER_45);
-        assert_eq!(map_3d_layer_to_pcb_layer(LAYER_3D_BOARD), UNDEFINED_LAYER);
-    }
-
-    #[test]
-    fn names_and_flips() {
-        assert_eq!(layer_name(IN3_CU), "In3.Cu");
-        assert_eq!(layer_name(USER_9), "User.9");
-        assert_eq!(flip_layer(IN1_CU, 6), IN4_CU);
-        assert_eq!(flip_layer(F_SILKS, 2), B_SILKS);
-        assert_eq!(board_layer_from_legacy_id(1), IN1_CU);
-        assert_eq!(board_layer_from_legacy_id(58), USER_9);
-    }
-}

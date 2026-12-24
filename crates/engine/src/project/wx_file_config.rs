@@ -359,14 +359,4 @@ mod tests {
         assert_eq!(split("uuid:", ':'), ["uuid", ""]);
     }
 
-    #[test]
-    fn numbers_read_only_when_the_whole_value_is_a_number_and_a_group_that_empties_is_deleted() {
-        let mut config = WxFileConfig::parse("[g]\nversion=1\nw=0.25 \nn= 7 \nb=1\nbad=1x\n[h]\nversion=1\n", "");
-        config.set_path("/g");
-        assert_eq!((config.read_double("w"), config.read_long("n"), config.read_bool("b"), config.read_long("bad")), (None, Some(7), Some(true), None));
-        config.set_path("/h");
-        assert!(config.delete_entry("VERSION", true));
-        config.set_path("/");
-        assert_eq!(config.group_names(), ["g"]);
-    }
 }

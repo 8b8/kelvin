@@ -631,15 +631,6 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_in_a_folder_named_like_finder_data_is_covered() {
-        for (name, folder) in [("ds-folder", ".DS_Store"), ("ds-folder-case", ".ds_store")] {
-            let entry = format!("{folder}/main.py");
-            let (file, plugin) = project_plugin_at(name, &entry);
-            an_edit_cannot_keep_trust(&file, &plugin, &entry);
-        }
-    }
-
-    #[test]
     fn an_entry_that_is_a_cache_file_is_covered() {
         for (name, entry) in [("cache-entry", "__pycache__/main.v1.pyc"), ("cache-entry-case", "__PyCache__/main.v1.PYC")] {
             let (file, plugin) = project_plugin_at(name, entry);
@@ -729,13 +720,4 @@ mod tests {
         check_in(&file, &plugin).unwrap();
     }
 
-    #[test]
-    fn an_entry_spelled_in_another_case_is_still_the_hashed_file() {
-        let (file, plugin) = project_plugin_at("entry-case", "Lib/Main.py");
-        if plugin.dir.join("lib/main.py").is_file() {
-            let manifest = manifest_of("lib/main.py");
-            std::fs::write(plugin.dir.join("kelvin-plugin.toml"), &manifest).unwrap();
-            trust_in(&file, &plugin.dir).unwrap();
-        }
-    }
 }

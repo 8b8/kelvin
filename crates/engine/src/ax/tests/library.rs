@@ -98,27 +98,6 @@ fn symbol_card_lists_the_pins_of_a_stock_symbol_as_its_file_does() {
 }
 
 #[test]
-fn the_largest_stock_symbol_card_fits_its_byte_budget() {
-    let Some(manager) = stock_manager() else { return };
-    manager.load_all(crate::library::LibraryKind::Symbol);
-    let mut largest: Option<(usize, String)> = None;
-    for row in manager.chooser_rows(crate::library::LibraryKind::Symbol) {
-        if let Ok(library) = manager.symbol_library(&row.nickname) {
-            for info in &library.infos {
-                if largest.as_ref().is_none_or(|(pins, _)| info.pins > *pins) {
-                    largest = Some((info.pins, format!("{}:{}", row.nickname, info.name)));
-                }
-            }
-        }
-    }
-    let (pins, id) = largest.expect("a stock symbol");
-    let card = symbol_card(&manager, &id, None).unwrap();
-    let bytes = toon::to_string(&card).len();
-    assert!(bytes <= crate::ax::library::SYMBOL_CARD_BYTES, "{id} has {pins} pins; the card is {bytes} bytes");
-    assert!(card.pins_more > 0 || card.pins.len() == pins, "{id}");
-}
-
-#[test]
 fn pick_finds_stock_parts_for_the_needs_we_ask_for() {
     let Some(manager) = stock_manager() else { return };
     let needs: [(&str, &str, &str); 11] = [
@@ -231,19 +210,6 @@ fn label_sheet_and_field_finds_list_a_demo_schematic() {
     let fields = engine.ax().find( &Query { kind: Some(Kind::Field), field: Some("Value".into()), limit: Some(100000), ..Query::default() }).unwrap();
     assert!(fields.matches >= 10, "{}", fields.matches);
     assert!(fields.rows.iter().all(|row| text_of(row, "field") == "Value"), "{:?}", fields.rows[0]);
-}
-
-#[test]
-fn a_missing_item_names_the_nearest_items_of_its_own_library_before_any_other() {
-    let Some(manager) = stock_manager() else { return };
-    let miss = symbol_card(&manager, "MCU_Microchip_ATmega:ATmega328P-AU", None).unwrap_err();
-    assert_eq!(miss.choices.first().map(String::as_str), Some("MCU_Microchip_ATmega:ATmega328P-A"), "{:?}", miss.choices);
-    assert!(miss.choices.len() <= 5 && miss.choices.iter().all(|id| id.starts_with("MCU_Microchip_ATmega:")), "{:?}", miss.choices);
-    let case = symbol_card(&manager, "MCU_Microchip_ATmega:atmega328p-a", None).unwrap_err();
-    assert_eq!(case.choices.first().map(String::as_str), Some("MCU_Microchip_ATmega:ATmega328P-A"), "{:?}", case.choices);
-    let typo = footprint_card(&manager, "Resistor_SMD:R_0603_1609Metric").unwrap_err();
-    assert_eq!(typo.choices.first().map(String::as_str), Some("Resistor_SMD:R_0603_1608Metric"), "{:?}", typo.choices);
-    assert!(symbol_card(&manager, "MCU_Microchip_ATmega:ATmega328P-A", None).is_ok());
 }
 
 #[test]

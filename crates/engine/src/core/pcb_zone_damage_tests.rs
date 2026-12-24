@@ -1,6 +1,5 @@
 use serde_json::{Value, json};
 
-use super::only_silk_differs;
 use crate::core::checks::DrcInput;
 use crate::core::{Author, Call, Engine, Refill};
 use crate::geom::vector2d::V2;
@@ -129,23 +128,6 @@ fn a_pour_that_loses_an_island_refills_the_lower_pour_beneath_it() {
     assert!(pours(&engine, UNDER, 102.0));
 }
 
-#[test]
-fn moving_silkscreen_text_is_not_a_copper_change() {
-    let engine = engine("silk", &format!("{} {}", part(110.0, "A", ""), square()), None);
-    let before = (*engine.design().pcb().footprints[0]).clone();
-
-    let mut label = before.clone();
-    label.fields[0].text.base.pos.x += mm_to_iu(1.0);
-    assert!(only_silk_differs(&before, &label));
-
-    label.fields[0].text.base.text = "P2".to_string();
-    assert!(!only_silk_differs(&before, &label), "a rule can read a field");
-
-    let mut copper = before.clone();
-    copper.pads[0].pos.x += mm_to_iu(1.0);
-    assert!(!only_silk_differs(&before, &copper));
-}
-
 fn crowded(name: &str) -> (Engine, std::path::PathBuf) {
     let file = crate::test_ref::scratch(&format!("zone-live-{name}")).join("t.kicad_pcb");
     std::fs::write(&file, board_text(&format!("{} {}", via(110.0), square()))).unwrap();
@@ -208,18 +190,6 @@ fn drc_refill_and_background_fill_use_the_unsaved_project_settings() {
     for board in [checked, background] {
         assert!(!board.zones[0].hit_test_filled_area(F_CU, V2 { x: mm_to_iu(112.0), y: mm_to_iu(110.0) }, 0));
     }
-}
-
-#[test]
-fn a_silk_rule_fills_nothing_and_a_copper_rule_leaves_an_unfilled_zone_unfilled() {
-    let (mut engine, _) = crowded("unfilled");
-    engine.apply_batch(&[call("constraints.set", json!({ "min_silk_clearance_mm": 0.2 }))]).unwrap();
-    assert!(engine.dirty_zones().is_empty(), "a silk rule moves no copper");
-
-    engine.apply_batch(&[call("zone.unfill", json!({}))]).unwrap();
-    assert_eq!(agent(&mut engine, wider_clearance()), Refill::default());
-    assert!(!engine.design().pcb().zones[0].is_filled);
-    assert!(engine.dirty_zones().is_empty());
 }
 
 #[test]

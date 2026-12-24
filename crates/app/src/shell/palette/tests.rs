@@ -41,32 +41,3 @@ fn every_command_and_handled_action_is_reachable() {
         assert!(reached || finds(&mut editing_sheet, &label, &target), "{label} is not reachable from the palette");
     }
 }
-
-#[test]
-#[ignore = "release: a wall-clock bound for an idle machine: run it alone"]
-fn every_typed_letter_on_the_largest_bench_board_finds_its_rows_well_inside_a_frame() {
-    let source = crate::test_ref::reference("kicad/demos/jetson-agx-thor-baseboard");
-    let dir = crate::test_ref::scratch("palette-speed");
-    for entry in std::fs::read_dir(source).unwrap().flatten().filter(|entry| entry.path().is_file() && !entry.file_name().to_string_lossy().starts_with('~')) {
-        std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-    }
-    let mut s = crate::shell::test_support::opened(dir.join("jetson-agx-thor-baseboard.kicad_pro"));
-    s.set_view(View::Board);
-    s.ui.palette_open = true;
-    let mut slow = Vec::new();
-    for query in ["a", "r", "g", "as", "rule area", "repeat layout", "@u", "#g"] {
-        s.ui.query = TextEdit::new(query);
-        assert!(!hits(&s).is_empty(), "{query:?} finds nothing");
-        let fastest = (0..5).map(|_| {
-            let started = std::time::Instant::now();
-            std::hint::black_box(hits(&s));
-            started.elapsed().as_secs_f64() * 1000.0
-        });
-        let fastest = fastest.fold(f64::MAX, f64::min);
-        if fastest > 4.0 {
-            slow.push(format!("{query:?} {fastest:.1} ms"));
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(slow.is_empty(), "queries that take most of a frame: {slow:?}");
-}

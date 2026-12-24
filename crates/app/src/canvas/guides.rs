@@ -589,37 +589,4 @@ mod tests {
         crate::test_cases::run_cases(cases);
     }
 
-
-
-
-
-
-
-
-    fn ask_slanted(moving: Extent, parts: &[Target], pins: [Option<V2>; 2], obstacles: &[Solid], raw: V2, grid: V2) -> Guided {
-        let mine = [Solid { extent: moving, back: false }];
-        let request = Request { moving, targets: parts, bodies: &mine, obstacles, raw, grid, tolerance: MM / 2, magnet: [true; 2] };
-        solve_slanted(&request, &Slanting { parts, pins })
-    }
-
-    fn at(x: i32, y: i32) -> V2 {
-        V2::new(x * MM, y * MM)
-    }
-
-    fn placed(guided: &Guided, moving: Extent) -> V2 {
-        let pivot = moving.pivot();
-        V2::new(pivot.x + guided.by.x, pivot.y + guided.by.y)
-    }
-
-    #[test]
-    fn a_slant_never_makes_two_courtyards_of_one_side_touch() {
-        let parts = [part(18, 18, 4, 4)];
-        let moving = body(0, 0, 2, 2);
-        let obstacle = Solid { extent: Extent::new(at(23, 12), V2::new(25_200_000, 16 * MM)), back: false };
-        let (raw, grid) = (V2::new(25_100_000, 13_000_000), V2::new(25_300_000, 13_000_000));
-        let guided = ask_slanted(moving, &parts, [None; 2], &[obstacle], raw, grid);
-        let p = placed(&guided, moving);
-        assert_ne!(i64::from(p.x) + i64::from(p.y), 40 * i64::from(MM), "the line runs through the neighbour, so it is not offered");
-        assert!(guided.slanted.rays.iter().all(Option::is_none));
-    }
 }

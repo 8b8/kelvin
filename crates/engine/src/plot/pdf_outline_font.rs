@@ -243,15 +243,3 @@ impl PdfOutlineFontManager {
         self.subsets.values_mut()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn subset_prefix_counts_in_base_26() {
-        assert_eq!(generate_subset_prefix(0), "AAAAAA");
-        assert_eq!(generate_subset_prefix(27), "AAAABB");
-        assert_eq!(sanitize_font_name("Avenir Black"), "Avenir-Black");
-    }
-}

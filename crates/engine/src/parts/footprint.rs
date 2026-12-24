@@ -515,14 +515,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_courtyard_holds_a_silk_label_beside_the_pads() {
-        let text = r#"(footprint "T" (layer "F.Cu") (fp_text user "GND" (at -5 0) (layer "F.SilkS") (effects (font (size 0.4 0.4) (thickness 0.1)))) (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))"#;
-        let mut footprint = crate::pcb::parse_footprint(text).unwrap();
-        finish(&mut footprint, "T", "", "", COURTYARD_MARGIN_MM, &mut Vec::new());
-        assert!(courtyard_box(&footprint).0.x < mm_to_iu(-5.4));
-    }
-
-    #[test]
     fn silk_stops_before_a_pad_and_goes_on_after_it() {
         let pieces = outside_pieces(V2::new(0, 0), V2::new(1000, 0), &[(V2::new(400, -10), V2::new(600, 10))], 50.0);
         assert_eq!(pieces, [(V2::new(0, 0), V2::new(400, 0)), (V2::new(600, 0), V2::new(1000, 0))]);

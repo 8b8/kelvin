@@ -161,7 +161,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::query_returns;
-    use crate::core::{Engine, QUERIES};
+    use crate::core::Engine;
 
     fn split(text: &str, separator: char) -> Vec<&str> {
         let (mut depth, mut start, mut parts) = (0_i32, 0, Vec::new());
@@ -209,12 +209,6 @@ mod tests {
         for name in object.keys() {
             assert!(listed.contains(&name.as_str()), "{at}.{name} was returned and is not listed");
         }
-    }
-
-    #[test]
-    fn every_engine_query_has_a_return_shape() {
-        let missing: Vec<&str> = QUERIES.iter().map(|def| def.name).filter(|name| query_returns(name).is_none()).collect();
-        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]

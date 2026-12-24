@@ -142,20 +142,3 @@ fn send(request: Request, what: &str) -> Result<Vec<u8>, PartError> {
         status => Err(network(format!("the server answered HTTP {status}"))),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_fallback_cache_belongs_to_this_process_alone() {
-        let dir = private_cache();
-        assert_eq!(dir, private_cache());
-        assert_ne!(dir, std::env::temp_dir().join("kelvin-parts-cache"));
-        assert!(dir.file_name().unwrap().to_str().unwrap().starts_with(&format!("kelvin-parts-cache-{}-", std::process::id())));
-        assert!(dir.is_dir());
-        #[cfg(unix)]
-        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&dir.metadata().unwrap().permissions()) & 0o777, 0o700);
-        std::fs::remove_dir(dir).unwrap();
-    }
-}

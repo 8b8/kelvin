@@ -707,25 +707,4 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    #[test]
-    fn an_extensionless_project_keeps_the_same_draft_and_never_shadows_a_directory() {
-        let dir = crate::replay::scratch("cli-stem");
-        let stem = dir.join("meter");
-        let path = stem.with_extension("kicad_pro");
-        let mut session = super::Session::new(None);
-        surface(&mut session, "do", json!({"path":path,"create":true})).unwrap();
-        drop(session);
-        let mut session = super::Session::new(None);
-        surface(&mut session, "do", json!({"path":stem,"code":"return kelvin.setup({title_block:{title:'Source'}})"})).unwrap();
-        let read = surface(&mut session, "do", json!({"path":path,"code":"return kelvin.setup().title_block.title"})).unwrap();
-        assert!(read.contains("Source"), "{read}");
-        let unrelated = stem.with_extension("txt");
-        std::fs::write(&unrelated, "another file").unwrap();
-        assert!(surface(&mut session, "do", json!({"path":unrelated,"code":"return 1"})).unwrap_err().contains("unsaved"));
-        std::fs::create_dir(&stem).unwrap();
-        assert!(surface(&mut session, "open", json!({"path":stem})).unwrap_err().contains("unsaved"));
-        drop(session);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
 }

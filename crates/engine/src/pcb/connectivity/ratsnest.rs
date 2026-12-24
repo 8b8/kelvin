@@ -80,17 +80,6 @@ pub struct RnNet {
     rn_edges: Vec<CnEdge>,
     made: Vec<CnAnchor>,
     dirty: bool,
-    #[cfg(test)]
-    sorts: Vec<ZoneSort>,
-}
-
-#[cfg(test)]
-#[derive(Debug, Clone)]
-struct ZoneSort {
-    pairs: usize,
-    nanos: u128,
-    tied: bool,
-    shared: bool,
 }
 
 impl Default for RnNet {
@@ -101,8 +90,6 @@ impl Default for RnNet {
             rn_edges: Vec::new(),
             made: Vec::new(),
             dirty: true,
-            #[cfg(test)]
-            sorts: Vec::new(),
         }
     }
 }
@@ -155,8 +142,6 @@ impl RnNet {
         self.board_edges.clear();
         self.nodes.clear();
         self.made.clear();
-        #[cfg(test)]
-        self.sorts.clear();
         self.dirty = true;
     }
 
@@ -300,17 +285,8 @@ impl RnNet {
                 }
             }
         }
-        #[cfg(test)]
-        let start = std::time::Instant::now();
         stl_sort::sort_by(&mut pairs, |x, y| x.0 < y.0);
         const C_POLY_PAIRS_LIMIT: usize = 3;
-        #[cfg(test)]
-        self.sorts.push(ZoneSort {
-            pairs: pairs.len(),
-            nanos: start.elapsed().as_nanos(),
-            tied: pairs.windows(2).take(C_POLY_PAIRS_LIMIT).any(|p| p[0].0 == p[1].0),
-            shared: pairs.iter().take(C_POLY_PAIRS_LIMIT).any(|&(_, ia, ib)| connected_a[ia] == connected_b[ib]),
-        });
         let mut result = None;
         for &(_, ia, ib) in pairs.iter().take(C_POLY_PAIRS_LIMIT) {
             let (zone_a, zone_b) = (connected_a[ia], connected_b[ib]);
@@ -505,43 +481,5 @@ fn triangulate(all_nodes: &[AnchorId], list: &CnList, board: &Board, mst_edges: 
             let weight = if list.anchors[pair[0]].cluster != list.anchors[pair[1]].cluster { 1 } else { 0 };
             mst_edges.push(CnEdge::new(pair[0], pair[1], weight));
         }
-    }
-}
-
-#[test]
-#[ignore = "requires a disposable KELVIN_GUIDE_BOARD with filled copper islands"]
-fn ratsnest_zone_sort_baseline() {
-    use std::io::Write;
-    let mut report = std::fs::File::create_new(std::env::var_os("KELVIN_GUIDE_REPORT").unwrap()).unwrap();
-    let source = std::fs::read_to_string(std::env::var_os("KELVIN_GUIDE_BOARD").unwrap()).unwrap();
-    let mut baseline = None;
-    for run in 0..=30 {
-        let mut board = crate::pcb::parse_board(&source).unwrap();
-        let start = std::time::Instant::now();
-        let data = super::build_connectivity(&mut board);
-        let build_ns = start.elapsed().as_nanos();
-        let edges = data.unconnected_edges();
-        if let Some(expected) = &baseline {
-            assert_eq!(&edges, expected, "ordered guides changed on run {run}");
-        } else {
-            for edge in &edges {
-                writeln!(report, "guide {edge:?}").unwrap();
-            }
-            baseline = Some(edges);
-        }
-        let mut calls = 0;
-        let mut pairs = 0;
-        let mut sort_ns = 0;
-        for (net, rn) in data.nets.iter().enumerate() {
-            for sample in &rn.sorts {
-                calls += 1;
-                pairs += sample.pairs;
-                sort_ns += sample.nanos;
-                if run == 0 {
-                    writeln!(report, "net {net} pairs {} tied {} shared {}", sample.pairs, sample.tied, sample.shared).unwrap();
-                }
-            }
-        }
-        writeln!(report, "run {run} build_ns {build_ns} calls {calls} pairs {pairs} sort_ns {sort_ns}").unwrap();
     }
 }

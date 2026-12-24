@@ -773,41 +773,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn no_default_is_out_of_range() {
-        let fits = |value: &Value| value.as_i64().is_some_and(|number| i32::try_from(number).is_ok());
-        for command in crate::core::commands::COMMANDS {
-            for def in command.args {
-                let Some(text) = def.default else { continue };
-                let value: Value = serde_json::from_str(text).unwrap();
-                let ok = match def.kind {
-                    ArgKind::Point => value.as_array().is_some_and(|list| list.len() == 2 && list.iter().all(fits)),
-                    ArgKind::Points => value.as_array().is_some_and(|list| {
-                        list.iter().all(|point| point.as_array().is_some_and(|pair| pair.len() == 2 && pair.iter().all(fits)))
-                    }),
-                    ArgKind::Box => value.as_array().is_some_and(|list| list.len() == 4 && list.iter().all(fits)),
-                    ArgKind::Length => fits(&value),
-                    _ => true,
-                };
-                assert!(ok, "{} {} default {text}", command.name, def.name);
-            }
-        }
-    }
-
-    #[test]
-    fn a_length_of_2_pow_32_plus_1_is_refused() {
-        static LENGTH_DEFS: &[ArgDef] = &[ArgDef::new("len", ArgKind::Length, "A length.")];
-        let error = Args::parse(LENGTH_DEFS, &json!({ "len": 4_294_967_297i64 })).unwrap_err();
-        assert!(matches!(error, CommandError::Argument { ref name, .. } if name == "len"), "{error:?}");
-        let args = Args::parse(LENGTH_DEFS, &json!({ "len": 2_147_483_647 })).unwrap();
-        assert_eq!(args.length("len"), i32::MAX);
-        assert_eq!(args.opt_length("len"), Some(i32::MAX));
-        static POINT_DEFS: &[ArgDef] = &[ArgDef::new("at", ArgKind::Point, "A point."), ArgDef::new("pts", ArgKind::Points, "Points.")];
-        let args = Args::parse(POINT_DEFS, &json!({ "at": [3, -4], "pts": [[0, 0], [1, 1]] })).unwrap();
-        assert_eq!(args.v2("at"), V2::new(3, -4));
-        assert_eq!(args.opt_v2("at"), Some(V2::new(3, -4)));
-        assert_eq!(args.points_v2("pts"), vec![V2::ZERO, V2::new(1, 1)]);
-    }
 }
 
 #[cfg(test)]

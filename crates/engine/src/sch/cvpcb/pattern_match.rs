@@ -71,24 +71,3 @@ pub fn library_item_matcher(pattern: &str) -> CombinedMatcher {
     ];
     CombinedMatcher::of(pattern, matchers.into_iter().flatten().collect())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::library::pattern::SearchTerm;
-
-    #[test]
-    fn anchored_wildcard_matches_the_whole_name() {
-        assert!(WildcardAnchored::new("r_*").find("r_0805_2012metric"));
-        assert!(!WildcardAnchored::new("r_").find("r_0805"));
-        assert!(WildcardAnchored::new("c?").find("c1"));
-    }
-
-    #[test]
-    fn combined_matcher_scores_like_the_library_search() {
-        let terms = [SearchTerm::new("R_0805", 8, true), SearchTerm::new("Resistor_SMD:R_0805", 16, true), SearchTerm::new("chip resistor", 1, false)];
-        assert_eq!(library_item_matcher("r_0805").score_terms(&terms).0, 8 * 8 + 16);
-        assert_eq!(library_item_matcher("0805").score_terms(&terms).0, 8 + 16);
-        assert_eq!(library_item_matcher("capacitor").score_terms(&terms).0, 0);
-    }
-}

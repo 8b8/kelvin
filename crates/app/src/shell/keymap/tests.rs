@@ -1,5 +1,6 @@
 #[path = "manual.rs"]
 mod manual;
+
 #[path = "layout_tests.rs"]
 mod layouts;
 use super::import::kicad_hotkeys_of;

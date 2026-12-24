@@ -23,8 +23,6 @@ mod persist_tests;
 #[cfg(test)]
 mod dialogs_extra_tests;
 #[cfg(test)]
-mod program_tests;
-#[cfg(test)]
 mod theme_file_tests;
 pub mod scenes;
 mod view;

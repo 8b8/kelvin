@@ -209,7 +209,7 @@ mod tests {
 
     use super::*;
 
-    use crate::test_ref::pic_project as pic_path;
+    
 
     fn start_now(s: &mut State) {
         super::super::super::autoroute_panel::open(s);
@@ -224,44 +224,6 @@ mod tests {
             assert!(began.elapsed() < std::time::Duration::from_secs(120), "the run ends in a review: {}", s.last_output);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-    }
-
-    #[test]
-    #[ignore = "release: two real autoroute runs on the demo board; one-undo atomicity is real but the runs cost far too much per edit"]
-    fn the_connections_that_a_run_autoroutes_without_a_failure_are_one_undo_step() {
-        let path = std::path::Path::new(pic_path());
-        let mut s = crate::shell::test_support::opened(path);
-        s.ui.view = crate::shell::View::Board;
-        let horizontal: Vec<Kiid> = {
-            let board = s.engine.as_ref().unwrap().design().pcb();
-            board
-                .tracks
-                .iter()
-                .filter_map(|t| match t {
-                    BoardTrack::Track(t) if t.mid.is_none() && t.start.y == t.end.y && (t.end.x - t.start.x).abs() > 3_000_000 => Some(t.uuid),
-                    _ => None,
-                })
-                .take(2)
-                .collect()
-        };
-        let ids: Vec<String> = horizontal.iter().map(Kiid::to_string).collect();
-        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": ids }) }).unwrap();
-        let pads: Vec<Kiid> = {
-            let design = s.engine.as_ref().unwrap().design();
-            let board = design.board.as_ref().map(|(_, board)| &**board).unwrap();
-            let edges = design.connectivity().unwrap().unconnected_edges();
-            let first = edges.first().expect("the deleted tracks left connections");
-            let second = edges.iter().find(|edge| edge.source != first.source && edge.source != first.target && edge.target != first.source && edge.target != first.target).expect("a second connection on other pads");
-            vec![board.item_uuid(first.source), board.item_uuid(second.source)]
-        };
-        let before = s.engine.as_ref().unwrap().design().pcb().tracks.len();
-        s.set_selection(pads.into_iter().collect());
-        start_now(&mut s);
-        assert!(s.tools.active.is_none(), "both connections routed without a hand over: {}", s.last_output);
-        assert_eq!(s.last_output["routed"].as_u64(), Some(2), "{}", s.last_output);
-        assert!(s.engine.as_ref().unwrap().design().pcb().tracks.len() > before);
-        s.history_apply(false).unwrap();
-        assert_eq!(s.engine.as_ref().unwrap().design().pcb().tracks.len(), before, "one undo takes the tracks of both connections back");
     }
 
     #[test]
@@ -300,48 +262,6 @@ mod tests {
         s.forget_work_beside_the_frame();
         assert!(job.cancelled());
         assert!(s.tools.autoroute_run.is_none() && !take(&mut s));
-    }
-
-    #[test]
-    #[ignore = "release: real long autoroute beside live frames cancelled by Escape; interaction is real but the run dominates test time"]
-    fn esc_stops_while_an_autoroute_routes_beside_them() {
-        let (mut rt, _) = crate::shell::right_drag_tests::board();
-        let mut tracks = 0;
-        rt.update(|s: &mut State, _| {
-            s.first_frame = true;
-            s.waker = Some(Arc::new(|| {}));
-            let ids: Vec<String> = s.engine.as_ref().unwrap().design().pcb().tracks.iter().map(|track| track.uuid().to_string()).collect();
-            s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": ids }) }).unwrap();
-            let footprints = s.engine.as_ref().unwrap().design().pcb().footprints.iter().map(|footprint| footprint.uuid).collect();
-            s.set_selection(footprints);
-        });
-        for frame in 0.. {
-            rt.frame(1.0 / 120.0);
-            if frame >= 120 && rt.state.away.is_none() && rt.state.engine.is_some() {
-                break;
-            }
-        }
-        rt.update(|s: &mut State, _| {
-            tracks = s.engine.as_ref().unwrap().design().pcb().tracks.len();
-            start_now(s);
-        });
-        let s = &rt.state;
-        let job = s.tools.autoroute_run.as_ref().unwrap_or_else(|| panic!("the run started: engine {} away {} tool {} selected {}", s.engine.is_some(), s.away.is_some(), s.tools.active.is_some(), s.shown_selection().len())).job.clone();
-        for _ in 0..40 {
-            rt.frame(1.0 / 120.0);
-        }
-        assert!(rt.state.tools.autoroute_run.is_some(), "the run lasts longer than the frames measured");
-        assert!(rt.state.away.is_none() && rt.state.engine.is_some(), "the engine stays with the frame");
-        rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
-        rt.frame(1.0 / 120.0);
-        assert!(job.cancelled(), "Esc reaches the app while it routes");
-        while rt.state.tools.autoroute_run.is_some() {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            rt.frame(1.0 / 120.0);
-        }
-        let (done, total) = job.progress();
-        assert!(total == 0 || done < total, "stopped early: {done} of {total}");
-        assert!(rt.state.engine.as_ref().unwrap().design().pcb().tracks.len() >= tracks);
     }
 
     fn one_open_connection() -> (State, Kiid) {

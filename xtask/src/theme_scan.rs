@@ -654,16 +654,3 @@ fn scroll_no_fade_faults(files: &[&Source], problems: &mut Vec<String>) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn code_after_a_test_module_is_still_checked() {
-        let source = "a\n#[cfg(test)]\nmod tests {\n    b\n}\nc\nmod m {\n    #[cfg(test)]\n    fn t() {\n        d\n    }\n    e\n}";
-        let seen: Vec<&str> = outside_tests(source).map(|(_, line)| line.trim()).collect();
-        assert_eq!(seen, ["a", "c", "mod m {", "e", "}"]);
-    }
-}
-

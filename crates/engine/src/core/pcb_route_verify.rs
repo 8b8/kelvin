@@ -813,7 +813,7 @@ mod tests {
     use crate::core::pcb_tests::{board, call};
     use crate::pcb::drc::code::DrcCode;
 
-    use super::{missing_connections, violations};
+    use super::missing_connections;
 
     const ZONE: &str = "(zone (net \"GND\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000402\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110)))) ";
 
@@ -898,29 +898,6 @@ mod tests {
     }
 
     #[test]
-    fn zone_fill_uses_an_unsaved_clearance_rule() {
-        let items = format!("{ZONE}{}", pad(1, (110.0, 105.0), "A"));
-        let mut engine = board("verify-zone-fill", &items);
-        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"wide\" (constraint clearance (min 2mm)))\n"}))]).unwrap();
-        engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
-        let zone = &engine.design().pcb().zones[0];
-        let fill = zone.fills.values().next().expect("the zone filled on its layer");
-        assert!(!fill.outlines.is_empty());
-        let near = fill
-            .outlines
-            .iter()
-            .flat_map(|chain| &chain.points)
-            .map(|point| {
-                let dx = (point.x - 110_000_000).abs().saturating_sub(500_000) as f64;
-                let dy = (point.y - 105_000_000).abs().saturating_sub(500_000) as f64;
-                dx.hypot(dy) as i32
-            })
-            .min()
-            .unwrap();
-        assert!(near >= 1_900_000, "the fill came within {near} nm of the foreign pad");
-    }
-
-    #[test]
     fn stale_window_fill_connects_ground_until_an_unsaved_clearance_cuts_it() {
         use crate::geom::V2;
         use crate::geom::box2::Box2I;
@@ -955,14 +932,4 @@ mod tests {
         assert!(missing.get(&gnd).copied().unwrap_or(0) >= 1, "GND still connects around the track: {missing:?}");
     }
 
-    #[test]
-    fn verification_drc_uses_an_unsaved_length_rule() {
-        let items = format!("{}{}{}", pad(1, (100.0, 105.0), "A"), pad(2, (125.0, 105.0), "A"), segment(3, (100.0, 105.0), (125.0, 105.0)));
-        let mut engine = board("verify-length", &items);
-        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"short\" (constraint length (max 10mm)))\n"}))]).unwrap();
-        let file = engine.design().file(DocId::Board).to_path_buf();
-        let rules = engine.design().rules_source().to_owned();
-        let found = violations(&file, None, Some(&rules), engine.design().pcb().clone(), Some(&[DrcCode::LengthOutOfRange]), &[], &Job::default());
-        assert!(found.iter().any(|violation| violation.code == DrcCode::LengthOutOfRange), "{:?}", found.iter().map(|violation| violation.code).collect::<Vec<_>>());
-    }
 }

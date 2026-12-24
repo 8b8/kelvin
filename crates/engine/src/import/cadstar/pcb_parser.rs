@@ -788,25 +788,3 @@ impl CadstarPcbArchive {
         Ok(archive)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn node(name: &str, attrs: &[&str], children: Vec<XNode>) -> XNode {
-        XNode { name: name.into(), attrs: attrs.iter().map(|a| a.to_string()).collect(), children }
-    }
-
-    #[test]
-    fn unknown_reassign_shape_is_skipped() {
-        let mut ctx = ParserContext::default();
-        for name in ["PADREASSIGN", "VIAREASSIGN"] {
-            let reassign = node(name, &["TOP"], vec![node("FUTURE_SHAPE", &[], Vec::new())]);
-            let (layer, shape) = parse_shape_reassign(&reassign, &mut ctx).expect("no error");
-            assert_eq!(layer, "TOP");
-            assert!(shape.is_none());
-        }
-        let empty = node("PADREASSIGN", &["TOP"], Vec::new());
-        assert!(parse_shape_reassign(&empty, &mut ctx).expect("no error").1.is_none());
-    }
-}

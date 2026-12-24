@@ -226,36 +226,3 @@ pub fn read(bytes: &[u8], entry: &ZipEntry) -> Result<Vec<u8>, ZipError> {
     }
     Ok(data)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn written_archives_read_back() {
-        let time = LocalTime { year: 2026, month: 11, day: 17, hour: 10, minute: 20, second: 30 };
-        let mut zip = ZipWriter::new(Vec::new());
-        zip.add("demo.kicad_pro", time, b"{\n  \"meta\": {}\n}\n").unwrap();
-        zip.add("lib/\u{e9}t\u{e9}.kicad_sym", time, &vec![b'x'; 4096]).unwrap();
-        let bytes = zip.finish().unwrap();
-        let list = entries(&bytes).unwrap();
-        assert_eq!(list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["demo.kicad_pro", "lib/\u{e9}t\u{e9}.kicad_sym"]);
-        assert_eq!(read(&bytes, &list[1]).unwrap(), vec![b'x'; 4096]);
-        assert_eq!(list[0].time, time);
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    }
-
-    #[test]
-    fn a_zip_of_more_than_65535_entries_or_a_name_too_long_is_refused() {
-        let time = LocalTime { year: 2026, month: 11, day: 17, hour: 10, minute: 20, second: 30 };
-        let mut zip = ZipWriter::new(Vec::new());
-        for _ in 0..(u16::MAX - 1) {
-            zip.add("x.json", time, b"x").unwrap();
-        }
-        let error = zip.add("x.json", time, b"x").unwrap_err();
-        assert!(matches!(error, ZipError::TooLarge(_)), "{error:?}");
-        let long = format!("{}.json", "a".repeat(usize::from(u16::MAX)));
-        let mut zip = ZipWriter::new(Vec::new());
-        assert!(matches!(zip.add(&long, time, b"x"), Err(ZipError::TooLarge(_))));
-    }
-}

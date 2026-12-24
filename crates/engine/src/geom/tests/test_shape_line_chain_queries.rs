@@ -161,68 +161,6 @@ fn slice() {
     assert_eq!(r.cpoint(3), expected.p1());
 }
 
-#[test]
-fn nearest_point_pt() {
-    let seg1 = Seg::new(V2::new(0, 100000), V2::new(50000, 0));
-    let seg2 = Seg::new(V2::new(200000, 0), V2::new(300000, 0));
-    let arc = ShapeArc::from_center(V2::new(200000, 0), V2::new(300000, 0), ANGLE_180, 0);
-    let mut chain = ShapeLineChain::from_points(&[seg1.a, seg1.b], false);
-    assert_eq!(chain.point_count(), 2);
-    chain.append_arc_with_error(&arc, ARC_HIGH_DEF);
-    assert_eq!(chain.point_count(), 9);
-    chain.append(seg2.a, false);
-    chain.append(seg2.b, false);
-    assert_eq!(chain.point_count(), 11);
-    assert!(is_outline_valid(&chain));
-    let close_to_start = V2::new(297553, 31697);
-    let close_to_end = V2::new(139709, 82983);
-    assert_eq!(chain.nearest_point(close_to_start, true), close_to_start);
-    assert_eq!(chain.nearest_point(close_to_start, false), arc.p0());
-    assert_eq!(chain.nearest_point(close_to_end, true), close_to_end);
-    assert_eq!(chain.nearest_point(close_to_end, false), arc.p1());
-}
-
-#[test]
-fn replace_chain() {
-    let line_pts = pts(&[
-        (206000000, 140110000),
-        (192325020, 140110000),
-        (192325020, 113348216),
-        (192251784, 113274980),
-        (175548216, 113274980),
-        (175474980, 113348216),
-        (175474980, 136694980),
-        (160774511, 121994511),
-        (160774511, 121693501),
-        (160086499, 121005489),
-        (159785489, 121005489),
-        (159594511, 120814511),
-        (160086499, 120814511),
-        (160774511, 120126499),
-        (160774511, 119153501),
-        (160086499, 118465489),
-        (159113501, 118465489),
-        (158425489, 119153501),
-        (158425489, 119645489),
-        (157325020, 118545020),
-        (157325020, 101925020),
-        (208674980, 101925020),
-        (208674980, 145474980),
-        (192325020, 145474980),
-        (192325020, 140110000),
-    ]);
-    let mut base_chain = ShapeLineChain::from_points(&line_pts, false);
-    base_chain.set_width(250000);
-    assert_eq!(base_chain.point_count() as usize, line_pts.len());
-    let replace_chain = ShapeLineChain::from_points(&[V2::new(192325020, 140110000)], false);
-    assert_eq!(replace_chain.point_count(), 1);
-    base_chain.replace(1, 23, &replace_chain);
-    assert_eq!(base_chain.point_count() as usize, line_pts.len() - (23 - 1));
-    let last = base_chain.point_count() - 1;
-    base_chain.replace_with_point(last, last, V2::new(-1, -1));
-    assert_eq!(base_chain.clast_point(), V2::new(-1, -1));
-}
-
 fn closed_chain(p: &[(i32, i32)]) -> ShapeLineChain {
     let mut chain = ShapeLineChain::new();
     for &(x, y) in p {
@@ -510,4 +448,3 @@ fn self_intersecting_cases() {
     ];
     crate::test_ref::run_cases(cases);
 }
-

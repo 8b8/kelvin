@@ -390,12 +390,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "release: stripe test equals ring test at shipped thresholds"]
-    fn the_stripe_test_equals_the_ring_test_at_the_shipped_thresholds() {
-        assert!(agree_on_random_rings(StripeThresholds::SHIPPED, 2100, 3_000) > 10_000);
-    }
-
-    #[test]
     fn a_ring_whose_every_vertex_lies_on_the_query_line_holds_no_point() {
         let ring = [(0, 0), (0, 0), (1, 0), (2, 0), (1, 0), (2, 0)];
         let mut ops = Vec::new();

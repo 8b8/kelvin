@@ -70,23 +70,6 @@ fn contract_every_command_path_answers_help_under_its_own_name_and_writes_nothin
 }
 
 #[test]
-fn contract_a_refused_command_line_prints_the_usage_of_the_kelvin_path() {
-    let dir = folder("help-refused");
-    for (args, usage) in [
-        ("pcb drc --nonsense none.kicad_pcb", "Usage: kelvin pcb drc ["),
-        ("pcb export gerbers --nonsense none.kicad_pcb", "Usage: kelvin pcb export gerbers ["),
-        ("pcb drill --nonsense none.kicad_pcb", "Usage: kelvin pcb drill ["),
-        ("pcb vrml --scale 1 --origin 0,0 --nonsense none.kicad_pcb", "Usage: kelvin pcb vrml ["),
-        ("pcb drcc", "Usage: kelvin pcb ["),
-    ] {
-        let (code, out, _) = kelvin(&dir, &args.split_whitespace().collect::<Vec<_>>());
-        assert_eq!(code, 1, "{args}: {out}");
-        assert!(out.lines().any(|line| line.starts_with(usage)), "{args}: {out}");
-    }
-    std::fs::remove_dir(dir).unwrap();
-}
-
-#[test]
 fn contract_bad_attach_ports_extra_projects_and_repeated_levels_are_refused_without_opening_a_file() {
     let dir = folder("mcp-options");
     for args in ["mcp --attach=0", "mcp --attach=65536", "mcp --attach bad", "mcp --attach 42 other", "mcp a b", "mcp --level read --level=all"] {

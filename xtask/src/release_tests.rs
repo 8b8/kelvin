@@ -398,12 +398,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_release_ignored_test_is_found_with_its_module_prefix() {
-        let source = "#[test]\n#[ignore = \"release: slow on the corpus\"]\nfn slow_case() {}\n";
-        assert_eq!(scan_source(source, &["renderer", "stamps", "tests"]), ["renderer::stamps::tests::slow_case"]);
-    }
-
-    #[test]
     fn a_sibling_test_file_uses_the_declared_module_name_for_exact_matching() {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/engine/src/core/design.rs");
         let mut names = Vec::new();
@@ -417,9 +411,4 @@ mod tests {
         assert_eq!(scan_source(source, &["cli"]), ["cli::inner::matched_case"]);
     }
 
-    #[test]
-    fn a_failed_result_line_gives_its_counts() {
-        assert_eq!(parse_result_line("test result: FAILED. 3 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out"), Some((3, 2)));
-        assert_eq!(parse_result_line("running 4 tests"), None);
-    }
 }

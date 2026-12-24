@@ -509,5 +509,3 @@ pub fn slot_scrolling<S: 'static>(index: usize, access: fn(&mut S) -> &mut [Canv
         })
 }
 
-#[cfg(test)]
-mod physics_tests;

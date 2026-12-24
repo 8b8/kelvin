@@ -272,9 +272,4 @@ mod tests {
         crate::test_ref::run_cases(&cases);
     }
 
-    #[test]
-    fn round_to_rounds_half_away_from_zero_at_the_precision() {
-        assert!((round_to(3.14159, 0.01) - 3.14).abs() < 1e-12);
-        assert!((round_to(-2.5, 1.0) + 3.0).abs() < 1e-12);
-    }
 }

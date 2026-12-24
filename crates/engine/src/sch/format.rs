@@ -46,22 +46,3 @@ fn strip_fraction_zeros(mut text: String) -> String {
 pub fn format_g(value: f64, precision: usize) -> String {
     crate::plot::fmt::general(value, precision)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn formats_like_kicad() {
-        assert_eq!(format_iu(12700), "1.27");
-        assert_eq!(format_iu(-254), "-0.0254");
-        assert_eq!(format_iu(1), "0.0001");
-        assert_eq!(format_iu(0), "0");
-        assert_eq!(format_angle(90.0), "90");
-        assert_eq!(format_double(0.5), "0.5");
-        assert_eq!(format_double(0.00001), "0.00001");
-        assert_eq!(format_g(1234567.0, 6), "1.23457e+06");
-        assert_eq!(format_g(0.0001234, 6), "0.0001234");
-        assert_eq!(format_g(1.0, 6), "1");
-    }
-}

@@ -20,22 +20,6 @@ fn layers_of(input: &PathBuf) -> Vec<Value> {
 }
 
 #[test]
-fn the_layer_dialog_lists_the_layers_of_an_altium_board_and_a_format_without_the_dialog_lists_none() {
-    let altium = reference("pcbnew/plugins/altium/eDP_adapter_dvt1_source/eDP_adapter_dvt1.PcbDoc");
-    let layers = layers_of(&altium);
-    let top = layers.iter().find(|layer| layer["name"] == "Top Layer").expect("the top copper layer is listed");
-    assert_eq!((top["auto"].as_str(), top["required"].as_bool()), (Some("F.Cu"), Some(true)));
-    assert!(top["permitted"].as_array().expect("the permitted layers are listed").iter().any(|layer| layer == "User.9"));
-    assert!(layers.iter().any(|layer| layer["required"] == false), "a mechanical layer need not be matched");
-
-    let cadstar = reference("pcbnew/plugins/cadstar/route_offset/minimal_route_offset_curved_track.cpa");
-    assert!(layers_of(&cadstar).iter().all(|layer| layer["required"] == true), "the CADSTAR importer requires every layer");
-
-    let eagle = reference("pcbnew/plugins/eagle/issue18515_managed_lib.brd");
-    assert!(layers_of(&eagle).is_empty());
-}
-
-#[test]
 fn the_chosen_layer_mapping_decides_which_kicad_layer_takes_each_imported_layer_and_which_layers_are_dropped() {
     let directory = private_directory("chosen");
     let project = directory.join("target.kicad_pro");

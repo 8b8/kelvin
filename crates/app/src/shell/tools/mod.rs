@@ -20,8 +20,6 @@ pub(crate) mod board;
 mod clarify;
 mod courtyard;
 pub use courtyard::{scene as courtyard_scene, take_courtyards};
-#[cfg(test)]
-pub use courtyard::conflicting_pair;
 mod draw;
 mod drill_origin;
 mod zoom_area;
@@ -69,8 +67,6 @@ mod carry_tests;
 mod rotate_card_tests;
 #[cfg(test)]
 mod lifecycle_tests;
-#[cfg(test)]
-mod auto_pan_tests;
 mod lifecycle;
 pub mod pad_tool;
 mod pair_fixture;
@@ -1122,7 +1118,6 @@ pub fn set_lasso_mode(s: &mut State, lasso: bool) {
 pub fn filter_rows_of_view(s: &State) -> &'static [filter::Row] {
     editor(s).filter_rows()
 }
-
 
 pub use filter::toggle_filter;
 

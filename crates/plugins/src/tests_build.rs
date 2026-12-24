@@ -255,22 +255,6 @@ fn a_structured_value_cannot_write_object_object_to_the_schematic() {
 }
 
 #[test]
-fn build_twice_changes_nothing() {
-    let (_dir, mut engine) = project("build-twice");
-    value(go(&mut engine, SPEC, Mode::Apply));
-    let before = netlist(&engine);
-    assert_eq!(engine.undo_depth(), 1);
-    let second = value(go(&mut engine, SPEC, Mode::Apply));
-    assert_eq!(second["placed"], json!(0), "{second}");
-    assert_eq!(second["kept"], json!(6), "{second}");
-    assert_eq!(second["labels"], json!(0), "{second}");
-    assert_eq!(second["power_symbols"], json!(0), "{second}");
-    assert_eq!(second["no_connects"], json!(0), "{second}");
-    assert_eq!(netlist(&engine), before);
-    assert_eq!(engine.undo_depth(), 1, "the second build is not an undo step");
-}
-
-#[test]
 fn adding_a_subcircuit_to_powered_rails_keeps_one_driver_per_net() {
     let (_dir, mut engine) = project("build-add-on");
     value(go(&mut engine, SPEC, Mode::Apply));

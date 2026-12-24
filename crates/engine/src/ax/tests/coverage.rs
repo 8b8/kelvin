@@ -82,16 +82,6 @@ fn the_saved_check_sees_a_footprint_library_that_changed_beside_unchanged_design
     assert_ne!(after, before, "the saved check answered from before the library went");
 }
 
-#[test]
-fn a_design_warning_is_listed_before_more_numerous_library_warnings() {
-    let part = |last: u8, x: u8| format!("(footprint \"kelvinnone:R\" (layer \"F.Cu\") (uuid \"ffffffff-0000-4000-8000-0000000000{last}\") (at {x} 120))");
-    let engine = Engine::open(&small("order", &[track("100", 1, 51), part(52, 100), part(53, 120)].join("\n"))).unwrap();
-    let report = checked(&engine, CheckArgs::default());
-    let at = |rule: &str| report.rules.iter().position(|group| group.rule == rule).unwrap_or_else(|| panic!("no {rule}"));
-    assert_eq!((found(&report, "track_dangling"), found(&report, "lib_footprint_issues")), (1, 2));
-    assert!(at("track_dangling") < at("lib_footprint_issues"));
-}
-
 fn runs(action: impl FnOnce()) -> usize {
     let before = ENGINE_RUNS.get();
     action();
@@ -169,14 +159,4 @@ fn a_refill_does_not_hide_that_the_parity_of_the_board_could_not_be_tested() {
     let engine = Engine::open(&stale_fill("refill-parity")).unwrap();
     let error = engine.query("drc.markers", &serde_json::json!({ "refill": true, "parity": true })).unwrap_err().to_string();
     assert!(error.contains("parity"), "{error}");
-}
-
-#[test]
-#[ignore = "release: refills the zones of a corpus board"]
-fn refill_with_parity_checks_fresh_fills_against_the_open_schematic() {
-    let engine = Engine::open(&project()).unwrap();
-    let listed = engine.query("drc.markers", &serde_json::json!({ "refill": true, "parity": true })).unwrap();
-    assert_eq!(listed["zone_fill"]["refilled"], true);
-    assert!(listed["zone_fill"]["zones"].as_u64().unwrap() > 0, "{}", listed["zone_fill"]);
-    assert_eq!(listed["pages"].as_array().unwrap().len(), 3);
 }

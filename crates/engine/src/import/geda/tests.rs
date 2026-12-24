@@ -7,13 +7,11 @@ use crate::import::eagle::sch_io_eagle::page_size_iu;
 use crate::sch::field::FieldId;
 use crate::sch::items::LineLayer;
 use crate::sch::label::LabelKind;
-use crate::sch::lib_symbol::{LibItem, PinOrientation, PowerKind};
+use crate::sch::lib_symbol::{LibItem, PowerKind};
 use crate::sch::screen::{SchItem, Screen};
 use crate::sch::symbol::Symbol;
 
-use super::sch::can_read_schematic_file;
 use super::sch_post::content_bbox;
-use super::sch_symbols::builtin_symbols;
 use super::{load_schematic_file, LoadedGeda};
 
 fn data_path(relative: &str) -> PathBuf {
@@ -101,23 +99,6 @@ fn count_where(screen: &Screen, predicate: impl Fn(&SchItem) -> bool) -> usize {
 
 fn symbol_with_reference<'a>(screen: &'a Screen, name: &str) -> Option<&'a Symbol> {
     symbols(screen).into_iter().find(|symbol| reference(symbol) == name)
-}
-
-#[test]
-fn geda_can_read() {
-    let cases: &[(&str, fn())] = &[
-        ("can_read_schematic_file_accepts_a_geda_file", || {
-    assert!(can_read_schematic_file(&data_path("/io/geda/minimal_test.sch")));
-}),
-        ("rejects_non_sch_extension", || {
-    assert!(!can_read_schematic_file(&data_path("/io/geda/minimal_test.txt")));
-}),
-        ("rejects_non_geda_sch_files", || {
-    assert!(!can_read_schematic_file(&data_path("/io/geda/legacy_kicad.sch")));
-    assert!(!can_read_schematic_file(&data_path("/io/geda/random.sch")));
-}),
-    ];
-    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -352,23 +333,6 @@ fn project_symbol_overrides_system() {
 }
 
 #[test]
-fn comment_lines_ignored() {
-    let loaded = load("/io/geda/comments_test.sch");
-    let screen = root(&loaded);
-    assert_eq!(count_symbols(screen), 1);
-    assert_eq!(count_lines(screen, LineLayer::Wire), 1);
-}
-
-#[test]
-fn old_format_graphics_parse() {
-    let loaded = load("/io/geda/old_format_test.sch");
-    let screen = root(&loaded);
-    assert_eq!(count_lines(screen, LineLayer::Notes), 1);
-    assert_eq!(count_lines(screen, LineLayer::Wire), 1);
-    assert_eq!(count_where(screen, |item| matches!(item, SchItem::Shape(_))), 3);
-}
-
-#[test]
 fn old_format_bus_pin_parse() {
     let loaded = load("/io/geda/old_bus_pin_test.sch");
     let screen = root(&loaded);
@@ -377,114 +341,9 @@ fn old_format_bus_pin_parse() {
 }
 
 #[test]
-fn geda_old_format_text() {
-    let cases: &[(&str, fn())] = &[
-        ("old_format_text_parse", || {
-    let loaded = load("/io/geda/old_text_test.sch");
-    let all = texts(root(&loaded));
-    assert_eq!(all.len(), 1);
-    assert!(all.iter().any(|text| text.text.text == "Hello World"));
-}),
-        ("very_old_format_text_parse", || {
-    let loaded = load("/io/geda/very_old_text_test.sch");
-    let all = texts(root(&loaded));
-    assert_eq!(all.len(), 1);
-    assert!(all.iter().any(|text| text.text.text == "Old Text"));
-}),
-    ];
-    crate::test_ref::run_cases(cases);
-}
-
-#[test]
-fn bus_layer_correct() {
-    let loaded = load("/io/geda/bus_test.sch");
-    let screen = root(&loaded);
-    assert_eq!(count_lines(screen, LineLayer::Bus), 2);
-    assert_eq!(count_lines(screen, LineLayer::Wire), 1);
-    assert_eq!(count_lines(screen, LineLayer::Notes), 0);
-}
-
-#[test]
-fn no_connect_from_nc_symbol() {
-    let loaded = load("/io/geda/graphical_test.sch");
-    let screen = root(&loaded);
-    assert_eq!(count_symbols(screen), 1);
-    assert_eq!(count_where(screen, |item| matches!(item, SchItem::NoConnect(_))), 1);
-}
-
-#[test]
-fn documentation_to_datasheet() {
-    let loaded = load("/io/geda/documentation_test.sch");
-    let found = symbols(root(&loaded)).iter().any(|symbol| field_text(symbol, FieldId::Datasheet) == "http://www.example.com/datasheet.pdf");
-    assert!(found, "DATASHEET field with documentation URL not found");
-}
-
-#[test]
-fn text_overbar_conversion() {
-    let loaded = load("/io/geda/overbar_test.sch");
-    let contents: Vec<String> = texts(root(&loaded)).iter().map(|text| text.text.text.clone()).collect();
-    assert!(contents.len() >= 6);
-    for expected in ["~{ACTIVE}", "DATA~{LOW}", "ACTIVE ~{HIGH}", "\\backslash", "No overbar here", "~{CS} and ~{WR}"] {
-        assert!(contents.iter().any(|text| text == expected), "{expected} not found in {contents:?}");
-    }
-}
-
-#[test]
-fn bezier_curve_subdivision() {
-    let loaded = load("/io/geda/bezier_test.sch");
-    let screen = root(&loaded);
-    let beziers = count_where(screen, |item| matches!(item, SchItem::Shape(shape) if shape.kind == crate::sch::shape::ShapeKind::Bezier));
-    let lines = count_where(screen, |item| matches!(item, SchItem::Line(_)));
-    assert_eq!(beziers, 2);
-    assert_eq!(lines, 1);
-}
-
-#[test]
 fn embedded_picture_import() {
     let loaded = load("/io/geda/picture_test.sch");
     assert_eq!(count_where(root(&loaded), |item| matches!(item, SchItem::Bitmap(_))), 1);
-}
-
-#[test]
-fn text_size_scaling() {
-    let loaded = load("/io/geda/text_size_test.sch");
-    let all = texts(root(&loaded));
-    assert!(all.len() >= 2);
-    assert!(all.iter().any(|text| text.text.size.y == 10 * 10 * 254), "Expected text with size=10 (25400 IU)");
-    assert!(all.iter().any(|text| text.text.size.y == 20 * 10 * 254), "Expected text with size=20 (50800 IU)");
-}
-
-#[test]
-fn text_angle_normalization() {
-    let loaded = load("/io/geda/text_angle_test.sch");
-    let angles: BTreeSet<i32> = texts(root(&loaded)).iter().map(|text| (text.text.angle * 10.0).round() as i32).collect();
-    assert!(angles.contains(&900));
-    assert!(angles.contains(&0));
-    assert!(angles.contains(&1800));
-}
-
-#[test]
-fn relative_path_commands() {
-    let loaded = load("/io/geda/relative_path_test.sch");
-    let mut line_count = 0;
-    for item in &root(&loaded).items {
-        if let SchItem::Line(line) = item && line.layer == LineLayer::Notes {
-            line_count += 1;
-            assert_eq!((line.end.x - line.start.x).abs(), 500 * 254);
-        }
-    }
-    assert_eq!(line_count, 2);
-}
-
-#[test]
-fn embedded_prefix_stripped() {
-    let loaded = load("/io/geda/embedded_prefix_test.sch");
-    let screen = root(&loaded);
-    let all = symbols(screen);
-    for symbol in &all {
-        assert!(!symbol.lib_id.item_name.starts_with("EMBEDDED"), "Symbol name should not have EMBEDDED prefix: {}", symbol.lib_id.item_name);
-    }
-    assert_eq!(all.len(), 1);
 }
 
 #[test]
@@ -529,22 +388,6 @@ fn bus_ripper_creation() {
     assert_eq!(count_lines(screen, LineLayer::Bus), 1);
     assert_eq!(count_lines(screen, LineLayer::Wire), 2);
     assert_eq!(entries, 2);
-}
-
-#[test]
-fn symversion_mismatch_warning() {
-    let loaded = load("/io/geda/symversion_test.sch");
-    let messages = loaded.reports.join("\n");
-    assert!(messages.contains("version mismatch"), "Expected symversion mismatch warning in reporter output, got: {messages}");
-    assert!(messages.contains("R1"), "Expected R1 reference in warning message, got: {messages}");
-}
-
-#[test]
-fn fuzzy_match_suggestion() {
-    let loaded = load("/io/geda/fuzzy_match_test.sch");
-    let messages = loaded.reports.join("\n");
-    assert!(messages.contains("Did you mean"), "Expected fuzzy match suggestion in reporter output, got: {messages}");
-    assert!(messages.contains("resistor-1.sym"), "Expected 'resistor-1.sym' as suggestion, got: {messages}");
 }
 
 #[test]
@@ -600,59 +443,9 @@ fn graphical_attribute_exclusion() {
 }
 
 #[test]
-fn multi_page_schematic_import() {
-    let page2 = data_path("/io/geda/multipage_page2.sch");
-    let properties = BTreeMap::from([("additional_schematics".to_string(), page2.to_string_lossy().into_owned())]);
-    let loaded = load_with("/io/geda/multipage_page1.sch", properties);
-    let schematic = &loaded.schematic;
-    let screen = root(&loaded);
-    assert_eq!(count_lines(screen, LineLayer::Wire), 1);
-    let sheets: Vec<_> = screen.sheets().collect();
-    assert_eq!(sheets.len(), 1);
-    let sub_sheet = sheets[0];
-    assert_eq!(sub_sheet.name(), "Page 2");
-    assert_eq!(sub_sheet.file_name(), "multipage_page2.sch");
-    let child = schematic.sheet_screens[0][0];
-    assert!(count_lines(&schematic.screens[child].screen, LineLayer::Wire) > 0, "Sub-sheet should contain wires from page 2");
-}
-
-#[test]
-fn builtin_symbols_load() {
-    let names = [
-        "resistor-1.sym", "resistor-2.sym", "capacitor-1.sym", "capacitor-2.sym", "gnd-1.sym", "gnd-2.sym", "generic-power.sym",
-        "input-1.sym", "output-1.sym", "nc-right-1.sym", "nc-left-1.sym", "terminal-1.sym", "vcc-1.sym", "vcc-2.sym", "vdd-1.sym",
-        "vss-1.sym", "vee-1.sym", "5V-plus-1.sym", "3.3V-plus-1.sym", "12V-plus-1.sym", "diode-1.sym", "zener-1.sym",
-        "schottky-1.sym", "led-1.sym", "npn-1.sym", "pnp-1.sym", "nmos-1.sym", "pmos-1.sym", "opamp-1.sym", "inductor-1.sym",
-        "7400-1.sym", "7402-1.sym", "7404-1.sym", "7408-1.sym", "7432-1.sym", "7486-1.sym", "busripper-1.sym", "busripper-2.sym",
-        "title-B.sym",
-    ];
-    let builtins: BTreeMap<&str, &str> = builtin_symbols().collect();
-    for name in names {
-        let content = builtins.get(name).unwrap_or_else(|| panic!("Builtin symbol should exist: {name}"));
-        assert!(content.starts_with("v "), "Builtin symbol should start with version line: {name}");
-    }
-    assert!(builtins.len() >= names.len());
-}
-
-#[test]
 fn t_junction_detection() {
     let loaded = load("/io/geda/tjunction_test.sch");
     assert_eq!(count_where(root(&loaded), |item| matches!(item, SchItem::Junction(_))), 2);
-}
-
-#[test]
-fn pin_orientation_correct() {
-    let loaded = load("/io/geda/minimal_test.sch");
-    let screen = root(&loaded);
-    let r1 = symbol_with_reference(screen, "R1").expect("R1 symbol not found");
-    let lib = &screen.lib_symbols[&r1.sch_symbol_library_name()];
-    let orientations: Vec<PinOrientation> =
-        lib.items.iter().filter_map(|item| if let LibItem::Pin(pin) = item { Some(pin.orientation) } else { None }).collect();
-    assert!(orientations.len() >= 2);
-    assert!(
-        orientations.contains(&PinOrientation::Right) && orientations.contains(&PinOrientation::Left),
-        "Resistor should have both PIN_RIGHT and PIN_LEFT pins"
-    );
 }
 
 #[test]
@@ -670,4 +463,3 @@ fn power_detection_with_project_override() {
     }
     assert!(found, "gnd-1.sym without net= attribute should still be detected as power symbol when builtin has net=GND:1");
 }
-

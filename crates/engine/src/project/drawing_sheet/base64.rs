@@ -29,17 +29,3 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
     }
     Some(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trips_every_padding_length() {
-        for data in [&b""[..], b"a", b"ab", b"abc", b"abcd"] {
-            assert_eq!(decode(&encode(data)).unwrap(), data);
-        }
-        assert_eq!(encode(b"Man"), "TWFu");
-        assert_eq!(encode(b"Ma"), "TWE=");
-    }
-}

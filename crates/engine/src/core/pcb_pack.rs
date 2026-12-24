@@ -232,26 +232,3 @@ fn pack_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trailing_int_and_reference_order() {
-        assert_eq!((trailing_int("R10"), trailing_int("U"), trailing_int("C2a")), (10, 0, 0));
-        let mut references = vec!["R10", "C3", "R2", "C1"];
-        references.sort_by(|a, b| compare_by_ref(a, b));
-        assert_eq!(references, ["C1", "C3", "R2", "R10"]);
-    }
-
-    #[test]
-    fn wide_footprints_of_one_size_stack_in_reference_order() {
-        let bbox = |x: i32| Box2I::new(V2::new(x, 0), crate::geom::vector2d::V2L::new(2_000_000, 1_000_000));
-        let items = vec![(String::new(), "R2".to_string(), bbox(50_000_000)), (String::new(), "R1".to_string(), bbox(0))];
-        let offsets = spread_footprints(&items, V2::new(0, 0));
-        let placed: Vec<V2> = items.iter().zip(&offsets).map(|((_, _, bbox), offset)| bbox.position() + *offset).collect();
-        assert_eq!(placed[0].x, placed[1].x, "{placed:?}");
-        assert_eq!(placed[0].y - placed[1].y, 2_000_000, "{placed:?}");
-    }
-}

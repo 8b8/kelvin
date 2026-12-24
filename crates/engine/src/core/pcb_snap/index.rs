@@ -331,13 +331,6 @@ impl SnapIndex {
     }
 
     #[cfg(test)]
-    pub(in crate::core) fn held_bytes(&self) -> (usize, usize, usize) {
-        let boxes = self.boxed.levels.iter().map(|level| level.capacity() * size_of::<[i32; 4]>()).sum::<usize>();
-        let rest = self.keys.capacity() * size_of::<Key>() + self.by_id.capacity() * 4 + self.boxed.ids.capacity() * 4 + self.unboxed.capacity() * 8;
-        (boxes, rest, self.board_boxes.len())
-    }
-
-    #[cfg(test)]
     pub(in crate::core) fn shares_keys(&self, other: &SnapIndex) -> bool {
         Arc::ptr_eq(&self.keys, &other.keys)
     }
