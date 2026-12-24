@@ -192,7 +192,7 @@
   };
 
   const PLANE_FIRST_MOST = 150;
-  const REROUTE_HINT = 'kelvin.board.reroute({nets: ["VM", "OUT*"]}) or {classes: ["Power"]}, {box: [x1, y1, x2, y2]}, {all: true}';
+  const REROUTE_HINT = 'kelvin.board.reroute({nets: ["VM", "OUT*"]}) or {parts: ["R5"]}, {classes: ["Power"]}, {box: [x1, y1, x2, y2]}, {all: true}';
   const autoroute = (args, widths) => {
     const given = (args.intent_overrides ?? []).map((row) => [row.net, row]);
     const laid = widths ?? (args.continue_id ? {} : widthsOf());
@@ -309,9 +309,17 @@
   };
 
   const resolve = (target, o) => {
-    const given = ["nets", "classes", "box", "all"].filter((key) => o[key] !== undefined && o[key] !== false);
-    if (given.length !== 1 && !(o.class && !given.length)) throw refuse(target, `give exactly one of nets, classes, box and all; got ${given.join(", ") || "none"}`, REROUTE_HINT);
+    const given = ["nets", "parts", "classes", "box", "all"].filter((key) => o[key] !== undefined && o[key] !== false);
+    if (given.length !== 1 && !(o.class && !given.length)) throw refuse(target, `give exactly one of nets, parts, classes, box and all; got ${given.join(", ") || "none"}`, REROUTE_HINT);
     if (o.nets !== undefined) return { names: expand(target, names(target, "nets", o.nets, REROUTE_HINT), REROUTE_HINT), what: "nets" };
+    if (o.parts !== undefined) {
+      const poured = new Set(pourNets().map((row) => row.net));
+      const pads = padRows(names(target, "parts", o.parts, REROUTE_HINT));
+      const copper = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: kind === "via" ? ["net", "x", "y", "size"] : ["net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })]);
+      const under = copper.filter((row) => pads.some((pad) => row.net !== pad.net && (!row.layer || pad.layers.split(" ").includes(row.layer)) && passes(pad, row, 0.2 + (row.width ?? row.size) / 2))).map((row) => row.net);
+      const all = [...new Set([...pads.map((pad) => pad.net), ...under].filter(Boolean))];
+      return { names: all.filter((net) => !poured.has(net)), joined: all, what: "parts" };
+    }
     if (o.classes !== undefined) {
       const wanted = names(target, "classes", o.classes, REROUTE_HINT);
       const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })];
@@ -329,7 +337,7 @@
 
   const reroute = (given, deps) => {
     const target = "kelvin.board.reroute";
-    const o = options(target, given, ["nets", "classes", "box", "all", "class", "width_mm", "suspend_zones", "refill", "fix_thermals", "max_seconds"], REROUTE_HINT);
+    const o = options(target, given, ["nets", "parts", "classes", "box", "all", "class", "width_mm", "suspend_zones", "refill", "fix_thermals", "max_seconds"], REROUTE_HINT);
     for (const key of ["suspend_zones", "refill", "fix_thermals", "all"]) if (o[key] !== undefined && typeof o[key] !== "boolean") throw refuse(target, `${key} is ${shown(o[key])}; expected true or false`, REROUTE_HINT);
     if (o.class !== undefined && (!isObject(o.class) || typeof o.class.name !== "string")) throw refuse(target, `class is ${shown(o.class)}; expected {name, track_mm, clearance_mm, via_mm, via_drill_mm, nets: [patterns]}`, REROUTE_HINT);
     const seconds = o.max_seconds === undefined ? 60 : number(target, "max_seconds", o.max_seconds, REROUTE_HINT);
@@ -365,6 +373,13 @@
       });
       const { routed, again } = kept ?? whole([]);
       if (o.refill !== false && !quiet) k.apply("zone.fill", {});
+      const cut = picked.joined ? Object.keys(k.board.opens({ limit: 0 }).nets).filter((net) => picked.joined.includes(net)) : [];
+      if (cut.length) {
+        const more = reroute_nets(cut, 20, undefined, widths);
+        routed.vias += more.vias;
+        routed.failed = [...routed.failed, ...more.failed];
+        k.apply("zone.fill", {});
+      }
       const reply = { ripped: ids.length, routed: routed.routed, vias: routed.vias };
       if (again.length) reply.refilled = again;
       if (Object.keys(widths).length) reply.widths_mm = widths;
@@ -474,13 +489,14 @@
     }
     const nets = [...new Set([...cut, ...before.map((pad) => pad.net), ...padRows(refs).map((pad) => pad.net), ...[...gone].map((row) => row.net)].filter(Boolean))];
     const widths = widthsOf(nets);
+    const stood = k.board.opens({ limit: 0 }).nets;
     if (gone.size) k.apply("item.delete", { ids: [...gone].map((row) => row.id) });
     const poured = new Set(pourNets().map((row) => row.net));
     const signals = nets.filter((net) => !poured.has(net));
     let routed = { failed: [] };
     if (signals.length) routed = poured.size ? suspended(() => reroute_nets(signals, 30, undefined, widths)).value : reroute_nets(signals, 30, undefined, widths);
     else if (poured.size) k.apply("zone.fill", {});
-    const apart = nets.length ? [...new Set(k.board.opens({ nets, limit: 100 }).edges.map((row) => row.net))].filter((net) => !routed.failed.some((row) => row.net === net)) : [];
+    const apart = Object.entries(k.board.opens({ limit: 0 }).nets).filter(([net, count]) => count > (nets.includes(net) ? 0 : stood[net] ?? 0) && !routed.failed.some((row) => row.net === net)).map(([net]) => net);
     if (apart.length && poured.size) {
       const again = reroute_nets(apart, 20, undefined, widths);
       routed = { failed: [...routed.failed, ...again.failed] };

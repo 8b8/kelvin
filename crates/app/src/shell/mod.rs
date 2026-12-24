@@ -1031,6 +1031,7 @@ impl State {
         workspace::split_memory::restore(self);
         self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
+        self.remember_what_was_opened();
     }
 
     fn take_opened(&mut self, now: f64) -> bool {

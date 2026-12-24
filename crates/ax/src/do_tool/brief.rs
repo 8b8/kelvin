@@ -4,6 +4,7 @@ pub(super) fn shorten(reply: &mut Value) {
     let Some(fields) = reply.as_object_mut() else { return };
     fields.remove("ms");
     let routed = shorten_routes(fields);
+    let routed_said = fields.contains_key("autoroute");
     if routed {
         if let Some(finish) = fields.get_mut("result").and_then(|result| result.get_mut("finish")).and_then(Value::as_object_mut) {
             finish.remove("route");
@@ -13,7 +14,11 @@ pub(super) fn shorten(reply: &mut Value) {
         }
     }
     if let Some(rows) = fields.get_mut("reports").and_then(Value::as_array_mut) {
-        rows.retain(|row| row["command"] != "zone.fill" || row["refused"] != 0 && !empty(&row["refused"]));
+        rows.retain(|row| match row["command"].as_str() {
+            Some("zone.fill") => row["refused"] != 0 && !empty(&row["refused"]),
+            Some("board.autoroute") => !routed_said || row["cancelled"] == true || !empty(&row["left"]),
+            _ => true,
+        });
         if rows.is_empty() {
             fields.remove("reports");
         }
