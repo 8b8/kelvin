@@ -95,30 +95,32 @@ fn local_xy(point: vec3f) -> vec2f {
 fn footlight(o: vec3f, view: vec3f, m: Material, chance: f32, sample: vec2f) -> vec3f {
     let height = f.base.w;
     let h = (o.z - f.base.z) * f.plane.y;
-    if h < -0.001 * f.plane.z || h > height { return vec3f(0.0); }
     let xy = local_xy(o);
     let gap = abs(xy) - f.edge.zw;
     let dist = max(gap.x, gap.y);
-    if abs(dist) > height { return vec3f(0.0); }
+    let width = 2.0 * min(f.edge.z, f.edge.w);
+    let size = min(0.20 * f.plane.z, height * 0.24);
+    if h < -0.001 * f.plane.z || dist < -size || max(dist, h) > width { return vec3f(0.0); }
     let x = gap.x > gap.y;
-    let normal = select(vec2f(-f.edge.y, f.edge.x), f.edge.xy, x);
+    let side = select(vec2f(-f.edge.y, f.edge.x), f.edge.xy, x);
     let tangent = select(f.edge.xy, vec2f(-f.edge.y, f.edge.x), x);
-    let a = select(xy.y, xy.x, x);
+    let normal = sign(select(xy.y, xy.x, x)) * side;
     let b = select(xy.x, xy.y, x);
-    let extent = select(f.edge.z, f.edge.w, x);
-    let radius = min(0.073 * f.plane.z, height * 0.12);
-    let across = -sign(a) * (dist - radius * 0.80);
-    let z = radius * (0.36 + 1.45 * sample.y) - h;
-    let r = max(length(vec2f(across, z)), radius * 0.33);
+    let extent = select(f.edge.z, f.edge.w, x) * 0.88;
+    let across = dist - 0.20 * size;
+    let z = size * (0.05 + sample.y) - h;
+    let r = max(length(vec2f(across, z)), size * 0.05);
     let angles = atan(vec2f(-extent - b, extent - b) / r);
     let along = r * tan(mix(angles.x, angles.y, sample.x));
-    let delta = vec3f(normal * across + tangent * along, z * f.plane.y);
+    let delta = vec3f(tangent * along - normal * across, z * f.plane.y);
     let distance = max(length(delta), 1e-7);
     let l = delta / distance;
     if dot(l, m.n) <= 0.0 || dot(l, m.geometric) <= 0.0 || intersect(o, l, distance, true).index != MISS { return vec3f(0.0); }
-    let angle = (angles.y - angles.x) * radius * 1.45 * abs(across) / (distance * r);
-    let falloff = 1.0 - smoothstep(0.08, 1.0, distance / height);
-    return vec3f(78.0, 16.5, 2.4) * ggx(m, view, l, chance).rgb * angle * falloff;
+    let area = size * (angles.y - angles.x) * (r * r + along * along) / r;
+    let solid = area * abs(dot(l.xy, normal)) / (distance * distance);
+    let falloff = (1.0 - smoothstep(0.6, 1.0, distance / width)) * (1.0 - smoothstep(0.86, 1.0, abs(b + along) / extent));
+    let power = 0.10 + 0.90 * smoothstep(-0.24, 0.40, dot(normal, f.eye[2].xy));
+    return power * vec3f(470.0, 110.0, 14.0) * ggx(m, view, l, chance).rgb * solid * falloff;
 }
 
 fn path(pixel: vec2u) -> Pixel {
