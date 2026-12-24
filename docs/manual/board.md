@@ -105,7 +105,7 @@ The dashed path also appears for a single track, and `F` takes it there too. Scr
 - **A part:** Select a footprint and press `D`. Its tracks follow, and tracks and vias in the way move aside. Hold `Alt` to push other parts aside as well. Locked items stay where they are.
 - **A differential pair:** Press `D` on one of its tracks. Both tracks move together and keep their gap. To drag only one of them, press `G`.
 
-If there is no room, the drag stops at the last position that keeps your rules.
+If there is no room, the drag stops at the last position that keeps your rules. Kelvin also checks the copper when you hold still and before you drop it. If the drag would have broken a clearance or opened a connection, it goes back to the last clean position.
 
 ### Tune length
 
@@ -122,6 +122,8 @@ Run **Optimize tracks** from the command palette to shorten and straighten route
 Differential pair lines, lines with arcs and locked tracks stay as they are. One undo step reverts the whole run. When nothing improves, Kelvin says that nothing changed. An agent runs the same command through the edit tools and its change goes through review like any other edit. The command line version is `kelvin pcb optimize-tracks` in [Command line](command-line.md#edit-a-board-from-the-shell).
 
 ### Autoroute
+
+<!-- TODO router -->
 
 Run **Attempt Finish Selected (Autoroute)** (`Shift+F`) to open the **Autoroute** tab in the bottom panel. It routes the whole board, the selected items, or a list of nets in the background. You can stop a run while it is working, inspect routed and failed connections, choose which nets to keep, and press **Keep** (`Ctrl+Enter`) or **Discard** (`Ctrl+Backspace`). One undo removes everything the run added. Existing tracks and vias stay in place unless you allow Kelvin to move them.
 

@@ -19,7 +19,7 @@ AI is optional. Designing, checking, and exporting a board need no AI, no accoun
 
 The first-run screen asks **Use AI in Kelvin?** with two choices: **Use AI agents** and **No AI**. You can change this setting at any time from the command palette:
 
-- **Turn AI off** closes the agent bar, stops listening for agents, and ends running sessions.
+- **Turn AI off** closes the agent bar, stops listening for agents, and ends running sessions. If Kelvin is set up in agents outside it, it then asks **Remove Kelvin from your agents too?** and lists their configuration files. Choose **Remove** or **Keep them**.
 - **Turn AI on** restores them.
 
 Kelvin saves your choice. While AI is off, the agent bar, agent commands, and MCP connections to the app are unavailable.
@@ -116,8 +116,8 @@ The access level limits what an agent can do regardless of the review mode. In t
 | --- | --- |
 | `read` | Inspect the design. The bar shows **Read-only** |
 | `design` | Read and edit the board and the schematic |
-| `project` | Edit the design and write project files (default) |
-| `all` | Edit files, use the network, and open programs |
+| `project` | Edit the design, write project files, simulate the circuit, and import a design whose files are inside the project folder (default) |
+| `all` | Edit files, use the network, and open programs. Also needed to import gEDA, LTspice and Altium schematics, which can name other files |
 
 Set your default level in `agents.json` (for example, `"level": "design"`). A project can lower the cap further by including a `.kelvin/agent-level` file in the project folder containing one word: `read`, `design`, `project`, or `all`. The lower of the two levels applies, so a project can never raise access.
 
@@ -168,6 +168,26 @@ When an agent is refused for its access level, the message names where the cap c
 The app listens only while AI is on and the first-run steps are complete. Each time it starts listening, it writes a token to the settings folder, which `kelvin mcp --attach` reads. On macOS and Linux, only your account can read that file.
 
 To use attach mode in your agent's MCP configuration, replace `"args": ["mcp"]` with `"args": ["mcp", "--attach"]`. Pass `kelvin mcp --level LEVEL` or set `KELVIN_LEVEL=LEVEL` to lower the access level for the session; the stricter setting wins.
+
+## What an agent can do
+
+An agent works with the design by name, in one script per job. It can, for example:
+
+- **Parts and nets:** change values, footprints and symbols, swap a symbol and keep each net on the pin with the same job, remove parts, rename parts and nets everywhere, compare every pin with a wiring list, keep build variants, and write a bill of materials.
+- **New work:** add parts wired, placed and routed, repeat a sheet or a group of parts several times, draw a schematic from a board that has none, and make a library part from its package sizes.
+- **Board:** set the outline (also from a DXF file), mounting holes, keep-outs, milled slots, copper pours, printed text and solder paste, match track lengths, and route several traces at once.
+- **Rules:** write spacing rules for nets by name, plus rules for track width, vias, layers and distance to the board edge.
+- **Checks and output:** run DRC and ERC, simulate with SPICE, list what changed since it opened the project, and export Gerbers, pictures and single layers.
+- **Files:** read and write text and CSV files in the project folder, resolve Git merge conflicts in KiCad files, and read a folder or zip of Gerbers back into nets and pads.
+
+The script reference is the `do` tool's own description, and `kelvin ax search NAME` explains one call. A save still runs Kelvin's checks first.
+
+## Work on the same design as your agent
+
+With `kelvin mcp --attach` or the agent bar, the replies that the agent gets also tell it what you are looking at and what you did:
+
+- A `here:` line names your view and the parts you selected, with their pins and nets. You can say "this resistor" and the agent knows which one.
+- A `person:` line names what you moved, changed, added or removed since the agent's last call. If you moved parts and left connections open, the line gives the call that routes them again.
 
 ## The headless command line
 

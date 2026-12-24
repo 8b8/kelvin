@@ -27,7 +27,7 @@
 <h2 id="turn-ai-on-or-off">Turn AI on or off</h2>
 <p>The first-run screen asks <strong>Use AI in Kelvin?</strong> with two choices: <strong>Use AI agents</strong> and <strong>No AI</strong>. You can change this setting at any time from the command palette:</p>
 <ul class="dots">
-<li><strong>Turn AI off</strong> closes the agent bar, stops listening for agents, and ends running sessions.</li>
+<li><strong>Turn AI off</strong> closes the agent bar, stops listening for agents, and ends running sessions. If Kelvin is set up in agents outside it, it then asks <strong>Remove Kelvin from your agents too?</strong> and lists their configuration files. Choose <strong>Remove</strong> or <strong>Keep them</strong>.</li>
 <li><strong>Turn AI on</strong> restores them.</li>
 </ul>
 <p>Kelvin saves your choice. While AI is off, the agent bar, agent commands, and MCP connections to the app are unavailable.</p>
@@ -91,8 +91,8 @@
 <div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">Level</th><th scope="col">What the agent can do</th></tr></thead><tbody>
 <tr><th scope="row"><code>read</code></th><td>Inspect the design. The bar shows <strong>Read-only</strong></td></tr>
 <tr><th scope="row"><code>design</code></th><td>Read and edit the board and the schematic</td></tr>
-<tr><th scope="row"><code>project</code></th><td>Edit the design and write project files (default)</td></tr>
-<tr><th scope="row"><code>all</code></th><td>Edit files, use the network, and open programs</td></tr>
+<tr><th scope="row"><code>project</code></th><td>Edit the design, write project files, simulate the circuit, and import a design whose files are inside the project folder (default)</td></tr>
+<tr><th scope="row"><code>all</code></th><td>Edit files, use the network, and open programs. Also needed to import gEDA, LTspice and Altium schematics, which can name other files</td></tr>
 </tbody></table></div>
 <p>Set your default level in <code>agents.json</code> (for example, <code>&quot;level&quot;: &quot;design&quot;</code>). A project can lower the cap further by including a <code>.kelvin/agent-level</code> file in the project folder containing one word: <code>read</code>, <code>design</code>, <code>project</code>, or <code>all</code>. The lower of the two levels applies, so a project can never raise access.</p>
 <h3 id="conversations">Conversations</h3>
@@ -117,6 +117,23 @@
 <p>When an agent is refused for its access level, the message names where the cap comes from: Session access in the app, the <code>--level</code> or <code>KELVIN_LEVEL</code> that the MCP server was started with, or the project&#39;s <code>.kelvin/agent-level</code> file, each with its value.</p>
 <p>The app listens only while AI is on and the first-run steps are complete. Each time it starts listening, it writes a token to the settings folder, which <code>kelvin mcp --attach</code> reads. On macOS and Linux, only your account can read that file.</p>
 <p>To use attach mode in your agent&#39;s MCP configuration, replace <code>&quot;args&quot;: [&quot;mcp&quot;]</code> with <code>&quot;args&quot;: [&quot;mcp&quot;, &quot;--attach&quot;]</code>. Pass <code>kelvin mcp --level LEVEL</code> or set <code>KELVIN_LEVEL=LEVEL</code> to lower the access level for the session; the stricter setting wins.</p>
+<h2 id="what-an-agent-can-do">What an agent can do</h2>
+<p>An agent works with the design by name, in one script per job. It can, for example:</p>
+<ul class="dots">
+<li><strong>Parts and nets:</strong> change values, footprints and symbols, swap a symbol and keep each net on the pin with the same job, remove parts, rename parts and nets everywhere, compare every pin with a wiring list, keep build variants, and write a bill of materials.</li>
+<li><strong>New work:</strong> add parts wired, placed and routed, repeat a sheet or a group of parts several times, draw a schematic from a board that has none, and make a library part from its package sizes.</li>
+<li><strong>Board:</strong> set the outline (also from a DXF file), mounting holes, keep-outs, milled slots, copper pours, printed text and solder paste, match track lengths, and route several traces at once.</li>
+<li><strong>Rules:</strong> write spacing rules for nets by name, plus rules for track width, vias, layers and distance to the board edge.</li>
+<li><strong>Checks and output:</strong> run DRC and ERC, simulate with SPICE, list what changed since it opened the project, and export Gerbers, pictures and single layers.</li>
+<li><strong>Files:</strong> read and write text and CSV files in the project folder, resolve Git merge conflicts in KiCad files, and read a folder or zip of Gerbers back into nets and pads.</li>
+</ul>
+<p>The script reference is the <code>do</code> tool&#39;s own description, and <code>kelvin ax search NAME</code> explains one call. A save still runs Kelvin&#39;s checks first.</p>
+<h2 id="work-on-the-same-design-as-your-agent">Work on the same design as your agent</h2>
+<p>With <code>kelvin mcp --attach</code> or the agent bar, the replies that the agent gets also tell it what you are looking at and what you did:</p>
+<ul class="dots">
+<li>A <code>here:</code> line names your view and the parts you selected, with their pins and nets. You can say &quot;this resistor&quot; and the agent knows which one.</li>
+<li>A <code>person:</code> line names what you moved, changed, added or removed since the agent&#39;s last call. If you moved parts and left connections open, the line gives the call that routes them again.</li>
+</ul>
 <h2 id="the-headless-command-line">The headless command line</h2>
 <p>Without MCP, an agent or script can call Kelvin directly from a shell:</p>
 <div class="term" data-name="Shell" data-copy><div class="term-head"><span>Shell</span></div><pre><code>kelvin do board.kicad_pcb 'return kelvin.footprints()'
