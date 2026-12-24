@@ -1,16 +1,19 @@
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::HashMap;
+
+use rustc_hash::FxHashMap;
 
 use crate::geom::V2;
 
+use super::super::pcb_escape::outline::point_to_segment;
 use super::super::pcb_escape::problem::apart;
 use super::far::Far;
 use super::gate::{Gate, Spot};
 use super::grid::{WAYS, Window, aside};
-use super::seen::{Record, Scratch, Seen, UNSEEN};
+use super::seen::{Record, Scratch, Seen, UNSEEN, Waiting};
 use super::world::World;
 
-const TRAIL: usize = 300;
+const TRAIL: usize = 100;
 /// Prices in thousandths of a grid step.
 pub(super) const STRAIGHT: u64 = 1_000;
 pub(super) const SLANT: u64 = 1_414;
@@ -27,6 +30,18 @@ pub(super) struct Route {
     pub(super) from: usize,
     pub(super) to: usize,
     pub(super) spots: Vec<Spot>,
+}
+
+impl Route {
+    pub(super) fn turned(self) -> Route {
+        let mut spots: Vec<Spot> = self.spots.into_iter().rev().map(Spot::turned).collect();
+        for index in (1..spots.len()).rev() {
+            if spots[index].layer == spots[index - 1].layer {
+                spots[index].way = spots[index - 1].way;
+            }
+        }
+        Route { from: self.to, to: self.from, spots }
+    }
 }
 
 /// How dear a place is that other pairs want too.
@@ -66,8 +81,8 @@ fn units(world: &World, length: f64) -> u64 {
     (length * STRAIGHT as f64 / f64::from(world.grid.step)) as u64
 }
 
-fn entry(total: u64, cost: u32, slot: usize, arrived: bool) -> Reverse<(u64, u64)> {
-    Reverse((total, u64::from(!cost) << 32 | (slot as u64) << 1 | u64::from(arrived)))
+fn entry(total: u64, slot: usize, arrived: bool) -> Reverse<u64> {
+    Reverse(u64::from(capped(total)) << 32 | u64::from(!((slot as u32) << 1 | u32::from(arrived))))
 }
 
 fn capped(cost: u64) -> u32 {
@@ -102,13 +117,13 @@ pub(super) struct Seeker<'a> {
     world: &'a World,
     nets: [i32; 2],
     seen: Record<'a>,
-    vias: HashMap<(u32, u8), bool>,
+    vias: FxHashMap<(u32, u8), bool>,
     avoid: &'a [Shunned],
 }
 
 impl<'a> Seeker<'a> {
     pub(super) fn new(field: Field<'a>, nets: [i32; 2], (window, avoid): (Window, &'a [Shunned]), scratch: &'a mut Scratch) -> Seeker<'a> {
-        Seeker { field, world: field.world, nets, seen: Record::new(field.world.grid, window, field.world.layers(), scratch), vias: HashMap::new(), avoid }
+        Seeker { field, world: field.world, nets, seen: Record::new(field.world.grid, window, field.world.layers(), scratch), vias: FxHashMap::default(), avoid }
     }
 
     fn units(&self, length: f64) -> u64 {
@@ -153,17 +168,26 @@ impl<'a> Seeker<'a> {
         if beside((way + 2) % 8) || beside((way + 6) % 8) { 0 } else { LONE }
     }
 
-    /// Where the way to a slot has been, without its last straight stretch.
-    fn trail(&self, slot: usize) -> Vec<(usize, V2)> {
-        let last = self.seen.at(slot);
-        let spots = self.seen.back(slot).take(TRAIL).map(|slot| self.seen.at(slot)).skip_while(|at| (at.layer, at.way) == (last.layer, last.way));
-        spots.map(|at| (at.layer.into(), self.world.grid.at(at.cell as usize))).collect()
+    /// The straight pieces of the way to a slot, without the last one.
+    fn trail(&self, slot: usize) -> Vec<(usize, V2, V2)> {
+        let grid = &self.world.grid;
+        let mut found = Vec::new();
+        let (mut later, mut last) = (slot, true);
+        while self.seen.get(later).corner != UNSEEN && found.len() < TRAIL {
+            let corner = self.seen.get(later).corner as usize;
+            let (a, b) = (self.seen.at(corner), self.seen.at(later));
+            let (from, to) = (grid.at(a.cell as usize), grid.at(b.cell as usize));
+            let turned = if a.layer == b.layer { Some(from) } else { grid.ahead(a.cell as usize, a.way.into(), self.run(a.layer.into())).map(|via| grid.at(via)) };
+            found.extend(turned.filter(|_| !last).map(|turned| (b.layer.into(), turned, to)));
+            found.extend(turned.filter(|_| a.layer != b.layer).map(|via| (a.layer.into(), from, via)));
+            (later, last) = (corner, false);
+        }
+        found
     }
 
-    fn meets(&self, trail: &[(usize, V2)], layer: Option<usize>, cell: usize, far: i32) -> bool {
+    fn meets(&self, trail: &[(usize, V2, V2)], layer: Option<usize>, cell: usize, far: i32) -> bool {
         let at = self.world.grid.at(cell);
-        let square = |value: i32| i64::from(value) * i64::from(value);
-        trail.iter().any(|&(on, before)| layer.is_none_or(|layer| layer == on) && square(before.x - at.x) + square(before.y - at.y) < square(far))
+        trail.iter().any(|&(on, a, b)| layer.is_none_or(|layer| layer == on) && point_to_segment(at, a, b) < f64::from(far))
     }
 
     /// The spots after a pair of vias straight ahead: on each other layer, onward or back.
@@ -200,6 +224,14 @@ impl<'a> Seeker<'a> {
     }
 
     pub(super) fn find(&mut self, from: &[Gate], to: &[Gate], tolls: &[Vec<u64>; 2], far: &Far, effort: &mut usize) -> Option<Route> {
+        let mut open = std::mem::take(self.seen.heap());
+        open.clear();
+        let found = self.search((from, to), tolls, far, effort, &mut open);
+        *self.seen.heap() = open;
+        found
+    }
+
+    fn search(&mut self, (from, to): (&[Gate], &[Gate]), tolls: &[Vec<u64>; 2], far: &Far, effort: &mut usize, open: &mut Waiting) -> Option<Route> {
         let mut targets: HashMap<Spot, usize> = HashMap::new();
         for (index, gate) in to.iter().enumerate().filter(|&(index, _)| tolls[1][index] < BARRED) {
             let held = targets.entry(gate.spot).or_insert(index);
@@ -209,33 +241,33 @@ impl<'a> Seeker<'a> {
         }
         let field = self.field;
         let goal = |spot: Spot| far.least(&field, spot);
-        let mut open = BinaryHeap::new();
         let mut starts: HashMap<usize, usize> = HashMap::new();
         for (index, gate) in from.iter().enumerate() {
             let (Some(ahead), Some(slot)) = (goal(gate.spot).filter(|_| tolls[0][index] < BARRED), self.seen.slot(gate.spot)) else { continue };
             let cost = capped(self.units(gate.cost) + tolls[0][index]);
             if cost < self.seen.get(slot).cost {
-                self.seen.set(slot, Seen { cost, from: UNSEEN, dive: false, dived: false });
+                self.seen.set(slot, Seen { cost, from: UNSEEN, corner: UNSEEN, dive: false, dived: false, waits: true });
                 starts.insert(slot, index);
-                open.push(entry(u64::from(cost) + ahead, cost, slot, false));
+                open.push(entry(u64::from(cost) + ahead, slot, false));
             }
         }
         let mut dives = Vec::new();
         let bend = self.units(f64::from(BEND));
-        while let Some(Reverse((_, rest))) = open.pop() {
-            let (cost, slot, arrived) = (!((rest >> 32) as u32), (rest as u32 >> 1) as usize, rest & 1 == 1);
+        while let Some(Reverse(first)) = open.pop() {
+            let packed = !(first as u32);
+            let (slot, arrived) = ((packed >> 1) as usize, packed & 1 == 1);
             let spot = self.seen.at(slot);
             if arrived {
                 return Some(self.walk(slot, &starts, targets[&spot]));
             }
-            if cost > self.seen.get(slot).cost {
+            if !self.seen.take(slot) {
                 continue;
             }
-            let cost = u64::from(cost);
+            let cost = u64::from(self.seen.get(slot).cost);
             *effort = effort.checked_sub(1)?;
             if let Some(&gate) = targets.get(&spot) {
                 let total = cost + self.units(to[gate].cost) + tolls[1][gate];
-                open.push(entry(total, capped(total), slot, true));
+                open.push(entry(total, slot, true));
             }
             let layer = usize::from(spot.layer);
             for turn in [0, 1, WAYS.len() - 1] {
@@ -243,25 +275,27 @@ impl<'a> Seeker<'a> {
                 let steps = if turn == 0 { 1 } else { self.steps(self.world.style.pitch(layer)) };
                 let Some((cell, toll)) = self.straight(layer, spot.cell as usize, way, steps) else { continue };
                 let price = steps as u64 * Seeker::step_price(way) + if turn == 0 { self.alone(layer, cell, way) } else { bend } + toll;
-                self.reach(Spot { cell: cell as u32, way: way as u8, ..spot }, slot, cost + price, false, &mut open, &goal);
+                self.reach(Spot { cell: cell as u32, way: way as u8, ..spot }, slot, cost + price, false, open, &goal);
             }
             dives.clear();
             self.dives(slot, cost, &mut dives);
             for &(next, price) in &dives {
-                self.reach(next, slot, cost + price, true, &mut open, &goal);
+                self.reach(next, slot, cost + price, true, open, &goal);
             }
         }
         None
     }
 
-    fn reach(&mut self, spot: Spot, from: usize, cost: u64, dive: bool, open: &mut BinaryHeap<Reverse<(u64, u64)>>, goal: &impl Fn(Spot) -> Option<u64>) {
+    fn reach(&mut self, spot: Spot, from: usize, cost: u64, dive: bool, open: &mut Waiting, goal: &impl Fn(Spot) -> Option<u64>) {
         let Some(ahead) = goal(spot) else { return };
         let Some(slot) = self.seen.slot(spot) else { return };
-        let capped = capped(cost);
-        if capped < self.seen.get(slot).cost {
-            let dived = dive || self.seen.get(from).dived;
-            self.seen.set(slot, Seen { cost: capped, from: from as u32, dive, dived });
-            open.push(entry(cost + ahead, capped, slot, false));
+        let cost = capped(cost);
+        if cost < self.seen.get(slot).cost {
+            let before = self.seen.get(from);
+            let onward = !dive && before.corner != UNSEEN && self.seen.at(from).way == spot.way;
+            let corner = if onward { before.corner } else { from as u32 };
+            self.seen.set(slot, Seen { cost, from: from as u32, corner, dive, dived: dive || before.dived, waits: true });
+            open.push(entry(u64::from(cost) + ahead, slot, false));
         }
     }
 

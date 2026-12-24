@@ -8,11 +8,12 @@ use super::super::job::Job;
 use super::super::pcb_escape::cells::Cells;
 use super::super::pcb_escape::outline::Bounds;
 use super::super::pcb_escape::problem::apart;
+use super::both::{Both, Ways, ways};
 use super::even::even;
-use super::far::{FINE, Far};
-use super::gate::{Gate, Link, arrivals, direct, gates};
+use super::far::FINE;
+use super::gate::{Gate, Link, direct, gates};
 use super::grid::Window;
-use super::seek::{BARRED, Field, Price, Route, Seeker, Shunned};
+use super::seek::{BARRED, Field, Price, Route, Shunned};
 use super::seen::Scratch;
 use super::stretch::stretch;
 use super::trace::{Duo, Strand, trace};
@@ -27,8 +28,7 @@ const SHORT: f64 = 2_500_000.0;
 const CELL: i32 = 1_000_000;
 const PATIENCE: usize = 6;
 const REPAIRS: usize = 12;
-/// Nodes to read before all searches for one link give up.
-const EFFORT: usize = 1_500_000;
+const HASTY: usize = 12;
 const PUSHES: [u64; 3] = [30_000, 10_000, 3_000];
 const SHORTCUTS: [u64; 3] = [100, 400, 1_500];
 const MOST_MOVED: usize = 6;
@@ -41,8 +41,7 @@ const BATCH: usize = 16;
 const MARGIN: f64 = 8_000_000.0;
 
 struct Gates {
-    from: Vec<Gate>,
-    to: Vec<Gate>,
+    ways: Ways,
     window: Window,
 }
 
@@ -66,9 +65,9 @@ pub(super) struct Weaver<'a> {
 }
 
 fn read_gates(world: &World, link: &Link) -> Gates {
-    let to = arrivals(gates(world, link.nets, &link.ends[1]));
     let area = Bounds::of(link.ends.iter().flat_map(|end| end.at)).expect("four points").grown((MARGIN + link.length / 4.0) as i32);
-    Gates { from: gates(world, link.nets, &link.ends[0]), window: Window::over(&world.grid, area, FINE), to }
+    let [from, to] = [0, 1].map(|end| gates(world, link.nets, &link.ends[end]));
+    Gates { ways: ways(from, to), window: Window::over(&world.grid, area, FINE) }
 }
 
 impl<'a> Weaver<'a> {
@@ -121,7 +120,8 @@ impl<'a> Weaver<'a> {
         }
         let style = self.style_of[link];
         let (world, nets) = (&self.worlds[style], self.links[link].nets);
-        let Gates { from, to, window } = &self.gates[link];
+        let Gates { ways, window } = &self.gates[link];
+        let [from, to] = &ways[0];
         let mut tolls = [self.tolls(link, from, price), self.tolls(link, to, price)];
         if !loose {
             for (tolls, gates) in tolls.iter_mut().zip([from, to]) {
@@ -129,12 +129,10 @@ impl<'a> Weaver<'a> {
             }
         }
         let field = Field { world, past: &self.past[style], price };
-        let far = Far::to(&field, *window, from, to, &tolls);
+        let mut both = Both::new(field, nets, *window, ways, if loose { 1 } else { HASTY });
         let mut avoid: Vec<Shunned> = around.into_iter().collect();
-        let mut effort = if loose { EFFORT } else { EFFORT / 6 };
         for repair in 0..REPAIRS {
-            let mut seeker = Seeker::new(field, nets, (*window, &avoid), scratch);
-            let route = seeker.find(from, to, &tolls, &far, &mut effort)?;
+            let route = both.find(&tolls, &avoid, scratch)?;
             let ends = (&from[route.from], &to[route.to]);
             let duo = trace(world, route.clone(), ends.0, ends.1);
             let Some((layer, at)) = fault(world, &duo, nets) else { return Some(duo) };
@@ -351,7 +349,7 @@ impl<'a> Weaver<'a> {
         let style = self.style_of[link];
         let world = &self.worlds[style];
         let field = Field { world, past: &self.past[style], price };
-        let Gates { from, to, .. } = &self.gates[link];
+        let [from, to] = &self.gates[link].ways[0];
         let route = duo.route.as_ref()?;
         let leads = self.leads(link);
         let skew = (duo.strands[0].length() + leads[0] - duo.strands[1].length() - leads[1]).abs();

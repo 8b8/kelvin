@@ -40,6 +40,12 @@ pub(super) struct Spot {
 }
 
 impl Spot {
+    pub(super) fn turned(self) -> Spot {
+        Spot { way: (self.way + 4) % 8, left: !self.left, ..self }
+    }
+}
+
+impl Spot {
     /// The points of the two nets beside the middle.
     pub(super) fn sides(&self, world: &World, pitch: i32) -> [V2; 2] {
         let middle = world.grid.at(self.cell as usize);
@@ -184,6 +190,5 @@ impl Gate {
 
 /// The same gates as places where a pair arrives.
 pub(super) fn arrivals(gates: Vec<Gate>) -> Vec<Gate> {
-    let turned = |spot: Spot| Spot { way: (spot.way + 4) % 8, left: !spot.left, ..spot };
-    gates.into_iter().map(|gate| Gate { spot: turned(gate.spot), ..gate }).collect()
+    gates.into_iter().map(|gate| Gate { spot: gate.spot.turned(), ..gate }).collect()
 }

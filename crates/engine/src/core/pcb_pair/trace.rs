@@ -56,10 +56,10 @@ fn mitre(at: V2, before: u8, after: u8, far: f64) -> V2 {
     V2::new(at.x + (-(ay + by) * scale).round() as i32, at.y + ((ax + bx) * scale).round() as i32)
 }
 
-fn beside(world: &World, spots: &[Spot], side: usize) -> Vec<V2> {
+fn beside(world: &World, spots: &[Spot], side: usize, onward: u8) -> Vec<V2> {
     let layer = usize::from(spots[0].layer);
     let far = f64::from(world.style.pitch(layer)) / 2.0 * if spots[0].left == (side == 0) { 1.0 } else { -1.0 };
-    let ways = |index: usize| (spots[index].way, spots[(index + 1).min(spots.len() - 1)].way);
+    let ways = |index: usize| (spots[index].way, spots.get(index + 1).map_or(onward, |next| next.way));
     spots.iter().enumerate().map(|(index, spot)| mitre(world.grid.at(spot.cell as usize), ways(index).0, ways(index).1, far)).collect()
 }
 
@@ -91,7 +91,8 @@ pub(super) fn trace(world: &World, route: Route, from: &Gate, to: &Gate) -> Duo 
         let mut entered: Option<V2> = None;
         for (index, spots) in parts.iter().enumerate() {
             let layer = usize::from(spots[0].layer);
-            let mut line = beside(world, spots, side);
+            let onward = if index + 1 < parts.len() { spots[spots.len() - 1].way } else { to.spot.way };
+            let mut line = beside(world, spots, side, onward);
             if let Some(via) = entered.take() {
                 line.reverse();
                 widen(world, &mut line, layer, via);

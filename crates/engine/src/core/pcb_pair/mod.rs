@@ -1,3 +1,4 @@
+mod both;
 mod chips;
 mod command;
 mod ends;
