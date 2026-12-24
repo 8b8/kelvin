@@ -132,6 +132,8 @@ impl Diff {
                 board
             } else if path.starts_with("board_settings.drc_severities.") {
                 severity(before.as_ref()).zip(severity(after.as_ref())).is_some_and(|(old, new)| new > old)
+            } else if name == "solder_paste_margin" || name == "solder_paste_margin_ratio" {
+                path.starts_with("board_settings.")
             } else if path.starts_with("board_settings.") && MINIMUMS.contains(&name) {
                 before.as_ref().and_then(Value::as_f64).zip(after.as_ref().and_then(Value::as_f64)).is_some_and(|(old, new)| new > old || fits_a_new_part(name, old, new))
             } else {
@@ -317,6 +319,7 @@ impl RuleState {
             let old = before.parts.get(uuid);
             match old.filter(|old| old.fpid == part.fpid) {
                 Some(old) if old.rules.same(&part.rules) => continue,
+                None if old.is_some_and(|old| old.rules.same(&part.rules)) => continue,
                 Some(_) => changed.push(format!("the check settings of {}", part.reference)),
                 None if part.rules.is_plain() || part.unwired && part.rules.text == BOARD_ONLY && part.rules.reach.is_empty() => continue,
                 None if libraries.footprint(&part.fpid).is_ok_and(|original| part_rules(&original).same(&part.rules)) => continue,

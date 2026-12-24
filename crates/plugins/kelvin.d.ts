@@ -243,10 +243,11 @@ interface KelvinExport {
   model(options: { format: "glb" | "pcb3d"; file?: string; components?: boolean; picture?: boolean }): { file: string; bytes: number; would_write?: string; [fact: string]: any };
   /**
    * A PNG of board layers seen from the top, not mirrored: render copper, silkscreen or mask layers to png. layers are KiCad names such as ["F.Cu","Edge.Cuts"]; width 200 to 6000 px (default 2000); margin in mm around the outline (default 3 %), or box [x1,y1,x2,y2] in mm; file defaults to layers/<board>-<layers>.png.
+   * A file named .gbr, .svg, .pdf or .dxf is a plot at 1:1 instead: {layers: "F.Paste", file: "paste_top.gbr"} writes one Gerber layer. The board in memory is plotted, saved or not.
    * picture true also shows the image (default false). In a preview the reply is only would_write.
    * Example: return kelvin.export.layers({layers: ["F.Cu", "Edge.Cuts"]})
    */
-  layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number]; would_write?: string };
+  layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size?: [number, number]; bytes?: number; would_write?: string };
   /**
    * The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png.
    * Defaults: side "top", width 1600, angled false, picture false. In a preview the reply is only would_write.
@@ -903,6 +904,14 @@ declare namespace kelvin {
      */
     function holes(spec: { at_mm: [number, number]; drill_mm?: number; slot_mm?: [number, number]; size?: string | number; angle?: number }[]): { holes: number; replaced?: number };
     function holes(spec: { at_mm: [number, number][]; size?: string | number; drill_mm?: number } | [number, number][]): { holes: number; footprint: string; refs: string[]; not_in_the_list?: string[] };
+
+    /**
+     * Measures and sets the solder paste of pads (the stencil openings). pads maps a pad ("U2.33"), a part, a pattern ("TP*") or "*" (every other pad that has paste now) to the share of its copper in percent; the closest name wins. 0 means no paste. {coverage, windows, max_mm2} splits a large pad into at least `windows` separate openings of at most max_mm2 each. Copper and solder mask do not change.
+     * The reply is measured on the paste layers after the change, for the foil thickness foil_mm: per group of pads the coverage of the copper in percent, the openings, the largest opening and the lowest area ratio (opening area over opening wall area). too_small names pads with an area ratio under 0.66. Without pads it only measures.
+     * Defaults: foil_mm 0.12.
+     * Example: return kelvin.board.paste({"U2.33": {coverage: 60, windows: 4, max_mm2: 6}, "TP*": 0, "*": 90}, {foil_mm: 0.1})
+     */
+    function paste(pads?: Record<string, number | { coverage: number; windows?: number; max_mm2?: number }>, options?: { foil_mm?: number }): { foil_mm: number; pads: { pads: string; copper_mm: string; coverage: number; openings: number; largest_mm2: number; area_ratio: number | null; side?: "front" | "back" }[]; too_small: string[]; off_pad?: number };
 
     /**
      * Matches track lengths: folds are added to the shorter nets until every net is as long as the longest, measured along the track from pad centre to pad centre. target_mm sets the length instead. Nets named as a pair (+/-, P/N) that are both in the list are folded together. A net with more than two pads is measured between its two pads furthest apart along the track; between names the two parts or pins to use. The folds keep the clearance rules and gap_mm between themselves (default two track widths).

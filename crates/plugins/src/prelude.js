@@ -1384,6 +1384,11 @@
       setOutline,
       holes: setHoles,
       tune: options => tuner()(options),
+      paste: (pads, options) => {
+        const { foil_mm = 0.12, ...wanted } = { ...pads, ...options };
+        if (Object.keys(wanted).length) apply("board.set_paste", { pads: wanted });
+        return call("query", { name: "board.paste", args: { foil: units.mm(foil_mm) } });
+      },
       text: given => layouts().text(given),
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),
