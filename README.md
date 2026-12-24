@@ -38,7 +38,7 @@
 
 ## Download
 
-Kelvin opens and saves KiCad 10 files directly. Bring your shortcuts, colors and libraries with you, or start with one of the two included boards.
+Kelvin [opens and saves KiCad 10 files directly](https://trykelvin.app/kicad/#compatibility). You can also [import boards and schematics from 14 other tools](https://trykelvin.app/manual/from-kicad-and-altium/#import-a-board-or-schematic). Bring your shortcuts, colors and libraries with you, or start with one of the two included boards.
 
 | Kelvin 0.2.3 beta | Size |
 | --- | ---: |
@@ -146,9 +146,11 @@ For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `dro
 
 The server speaks MCP 2025-06-18 over stdio, one JSON-RPC message per line. Start it in the project folder: `do {path:"."}` opens that project.
 
-Use `kelvin mcp` for project files. Use `kelvin mcp --attach` for the design open in the app on local port 47913. The default tools are `open`, `search`, `do`, and `render`. Use `kelvin mcp --full-tools` to list all 690 tools individually.
+Use `kelvin mcp` for project files. Use `kelvin mcp --attach` for the design open in the app on local port 47913. The default tools are `open`, `search`, `do`, and `render`.
 
-[Agent commands](docs/ax/mcp.md) · [Routing example](docs/ax/autoroute.md) · [Long jobs](docs/ax/long-jobs.md)
+For individual commands in file mode, run `kelvin mcp --full-tools`. The server returns up to 32 tools per page by default. Pass each `nextCursor` as `cursor` to the next `tools/list` request until the server omits it.
+
+[MCP setup by client](https://trykelvin.app/mcp/) · [Agent commands](docs/ax/mcp.md) · [Routing example](docs/ax/autoroute.md) · [Long jobs](docs/ax/long-jobs.md)
 
 </details>
 
@@ -176,7 +178,7 @@ We compared a Kelvin performance build with KiCad 10.0.8 on Windows using an Int
 
 </details>
 
-[All timings](docs/speed/scoreboard.md) · [Raw data](docs/speed/scoreboard.json) · [Method and limits](docs/speed/README.md#how-to-interpret-this-run)
+[Compare speed and memory](https://trykelvin.app/speed/) · [All timings](docs/speed/scoreboard.md) · [Raw data](docs/speed/scoreboard.json) · [Method and limits](docs/speed/README.md#how-to-interpret-this-run)
 
 [Report a slowdown](https://github.com/hridaya423/kelvin/issues/new?template=performance.yml). Include the operation, hardware and timings. A public demo or a stripped-down example is enough.
 
@@ -190,6 +192,6 @@ Kelvin ports KiCad 10.0.8 to Rust and uses wgpu for the canvas. The CLI accepts 
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). The screenshots show [KiCad’s PIC programmer demo](https://gitlab.com/kicad/code/kicad/-/tree/10.0.8/demos/pic_programmer) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Kelvin is [free for personal and commercial use](https://trykelvin.app/pricing/) under the [GPL-3.0-or-later](LICENSE). The screenshots show [KiCad’s PIC programmer demo](https://gitlab.com/kicad/code/kicad/-/tree/10.0.8/demos/pic_programmer) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 Kelvin is a working name for an independent project. KiCad® is a registered trademark of LF Projects, LLC. Neither KiCad nor LF Projects endorses Kelvin.
