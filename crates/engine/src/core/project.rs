@@ -517,14 +517,11 @@ mod tests {
         let (project, board) = (dir.join("t.kicad_pro"), dir.join("t.kicad_pcb"));
         std::fs::write(&project, "{}").unwrap();
         std::fs::write(&board, "the board").unwrap();
-        let mut outputs = vec![project.clone(), board.clone(), dir.join("t.kicad_sch"), dir.join("fp-lib-table")];
+        let link = dir.join("link.zip");
         #[cfg(unix)]
-        {
-            let link = dir.join("link.zip");
-            std::os::unix::fs::symlink(&board, &link).unwrap();
-            outputs.push(link);
-        }
-        for output in outputs {
+        std::os::unix::fs::symlink(&board, &link).unwrap();
+        let outputs = [project.clone(), board.clone(), dir.join("t.kicad_sch"), dir.join("fp-lib-table")];
+        for output in outputs.into_iter().chain(cfg!(unix).then_some(link)) {
             let result = project_op("project.archive", &json!({ "project": project, "output": output }));
             assert_eq!(std::fs::read_to_string(&board).unwrap(), "the board", "{}", output.display());
             assert_eq!(std::fs::read_to_string(&project).unwrap(), "{}", "{}", output.display());

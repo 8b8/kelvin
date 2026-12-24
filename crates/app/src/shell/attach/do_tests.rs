@@ -33,7 +33,9 @@ fn driven(test: &str, accept: bool) -> Driven {
 }
 
 fn through(driven: &mut Driven, tool: &str, args: Value) -> Result<Answer, String> {
-    driven.tools.push(tool.to_owned());
+    if args.get("ahead").is_none() {
+        driven.tools.push(tool.to_owned());
+    }
     let (reply, answer) = channel();
     driven.s.agent_call(1, tool, &args, reply.into());
     let started = Instant::now();
