@@ -49,7 +49,6 @@ pub(in crate::core) fn refused(board: &Board, inputs: &RouterInputs, planned: &[
     };
     let codes: Vec<DrcCode> = PLACEMENT.into_iter().chain(SIZES).filter(|&code| code != DrcCode::SoldermaskBridge).collect();
     let found = Window::new(&trial, inputs).check_edit(rect.inflated_by(AROUND), &codes, job).map_err(CommandError::Refused)?;
-    for violation in &found { if let Some((who, _)) = violation.items.iter().find_map(|id| owner.get(id)) { eprintln!("DBG why {who} {:?} {} {:?}", violation.code, violation.message, violation.position); } }
     let mut seen = HashSet::new();
     let blamed = found.iter().filter_map(|violation| violation.items.iter().find_map(|id| owner.get(id).map(|found| (*id, *found))));
     Ok(blamed.filter(|(id, _)| seen.insert(*id)).map(|(_, (owner, item))| (owner, item.clone())).collect())

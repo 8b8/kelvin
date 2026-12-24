@@ -15,9 +15,11 @@ use super::super::pcb_escape::laid::{push_track, refused, through_via};
 use super::super::pcb_escape::outline::Bounds;
 use super::super::pcb_escape::walls::Walls;
 use super::super::pcb_route::RouterInputs;
-use super::super::pcb_route_spec::Spec;
+use super::super::pcb_escape::problem::Rules;
+use super::super::pcb_route_spec::{NOWHERE, Sizes, Spec};
 use super::chips::Exits;
-use super::ends::{Link, Points};
+use super::ends::Points;
+use super::gate::Link;
 use super::grid::Grid;
 use super::style::Style;
 use super::trace::Duo;
@@ -39,6 +41,7 @@ pub(super) struct Laid {
     pub(super) copper: Vec<BoardTrack>,
     pub(super) lengths: [f64; 2],
     pub(super) coupled: f64,
+    pub(super) loose: Vec<[V2; 2]>,
     pub(super) vias: usize,
 }
 
@@ -58,6 +61,16 @@ fn copper(duo: &Duo, style: &Style, layers: &[PcbLayerId], nets: [i32; 2]) -> Ve
     found
 }
 
+fn sizes_of(spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], net: i32, places: [V2; 2]) -> Style {
+    let mut widest = |layer: PcbLayerId, size: fn(&Sizes) -> i32| [places[0], places[1], NOWHERE].into_iter().map(|at| size(&spec.sizes(net, layer, at))).max().unwrap_or_default();
+    let clearance = layers.iter().map(|&layer| widest(layer, |sizes| sizes.clearance)).max().unwrap_or_default();
+    let widths: Vec<i32> = layers.iter().map(|&layer| widest(layer, |sizes| sizes.width)).collect();
+    let gaps = layers.iter().map(|&layer| widest(layer, |sizes| sizes.pair_gap.unwrap_or(sizes.clearance))).collect();
+    let drill = widest(layers[0], |sizes| sizes.via_drill);
+    let rules = Rules { width: widths[0], clearance, via: widest(layers[0], |sizes| sizes.via_diameter), drill, hole_gap: design.hole_to_hole_min, hole_clearance: design.hole_clearance };
+    Style { widths, gaps, clearance, rules }
+}
+
 struct Planned {
     links: Vec<Link>,
     style_of: Vec<usize>,
@@ -69,7 +82,7 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
     let mut styles: Vec<Style> = Vec::new();
     let (mut links, mut style_of) = (Vec::new(), Vec::new());
     for link in couples.iter().flat_map(|&nets| points.links(nets)) {
-        let style = Style::of(spec, design, layers, link.nets[0], link.ends[0].at[0]);
+        let style = sizes_of(spec, design, layers, link.nets[0], [link.ends[0].at[0], link.ends[1].at[0]]);
         if (0..layers.len()).any(|layer| style.half(layer) > WIDEST_HALF) {
             continue;
         }
@@ -93,21 +106,16 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
 }
 
 pub(super) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSet<i32>>, job: &Job) -> Result<Vec<Joined>, CommandError> {
-    let clock = std::time::Instant::now();
     let every: BTreeSet<i32> = (1..board.nets.len() as i32).collect();
     let mut spec = Spec::read(board, inputs.board_file(), inputs.project_file(), inputs.rules(), &every, Some(job));
-    eprintln!("DBG spec {:?}", clock.elapsed());
     let design = BoardDesignSettings::load(inputs.project_file(), board);
     let layers = signal_stack(board);
     let mut couples = couples(board, &spec);
-    eprintln!("DBG couples {:?}", clock.elapsed());
     couples.retain(|nets| wanted.is_none_or(|wanted| nets.iter().any(|net| wanted.contains(net))));
     let exits = Exits::plan(board, inputs, &couples, job)?;
-    eprintln!("DBG exits {} at {:?}", exits.at.len(), clock.elapsed());
     let mut board = board.clone();
     board.tracks.extend(exits.copper.values().flatten().cloned());
     let Planned { links, style_of, mut worlds } = read(&board, &mut spec, &design, &layers, &couples, &exits);
-    eprintln!("DBG worlds {} links {} step {} setup {:?}", worlds.len(), links.len(), worlds[0].grid.step, clock.elapsed());
     let shapes: Vec<Style> = worlds.iter().map(|world| world.style.clone()).collect();
     let mut weaver = Weaver::new(&mut worlds, &links, style_of.clone());
     weaver.weave(job);
@@ -118,13 +126,13 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option<&BTreeSe
         let duo = weaver.duo(link)?;
         let copper = copper(duo, &shapes[style_of[link]], &layers, links[link].nets);
         let lengths = [duo.strands[0].length(), duo.strands[1].length()];
-        Some(Laid { copper, lengths, coupled: duo.coupled, vias: duo.strands[0].vias().count() })
+        let loose = (0..2).filter(|&end| duo.loose[end]).map(|end| links[link].ends[end].at).collect();
+        Some(Laid { loose, copper, lengths, coupled: duo.coupled, vias: duo.strands[0].vias().count() })
     };
     let mut found: Vec<Option<Laid>> = (0..links.len()).map(laid).collect();
     let owned: Vec<(usize, &BoardTrack)> = found.iter().enumerate().flat_map(|(link, laid)| laid.iter().flat_map(move |laid| laid.copper.iter().map(move |item| (link, item)))).collect();
     let bad: BTreeSet<usize> = refused(&board, inputs, &owned, job)?.into_iter().map(|(link, _)| link).collect();
     for link in bad {
-        eprintln!("DBG refused {} ", board.net_name(links[link].nets[0]));
         found[link] = None;
     }
     let mut copper = exits.copper;

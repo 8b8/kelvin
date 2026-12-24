@@ -22,7 +22,8 @@ pub(in crate::core) const ROUTE_PAIRS: CommandDef = CommandDef {
                   by their names as KiCad does. All pairs are planned together and give way to each other. Tracks of one pair that \
                   already join its pads stay. Without nets, every pair of the board is routed. preview is true when not given and \
                   writes nothing; preview false adds the copper as one undo step. The output gives for each connection its lengths, \
-                  the share that runs side by side, the skew and the vias, or that no way was found. \
+                  the share that runs side by side, the skew and the vias, or that no way was found. Where two pads cannot be reached \
+                  as a pair, the pair stops short of them and left_for_single_tracks_at_mm names them: join them with single tracks. \
                   Example: {\"nets\":[\"/USB_D+\"]}, then {\"nets\":[\"/USB_D+\"],\"preview\":false}.",
     args: &[
         ArgDef::new("nets", ArgKind::Texts, "One net of each pair to route, such as [\"/USB_D+\"]. Omit for every pair."),
@@ -72,6 +73,9 @@ fn row(board: &Board, joined: &Joined) -> Value {
         row["length_mm"] = json!([millimetres(p), millimetres(n)]);
         row["skew_mm"] = json!(millimetres((p - n).abs()));
         row["side_by_side"] = json!((laid.coupled / p.max(n) * 100.0).round() / 100.0);
+        if !laid.loose.is_empty() {
+            row["left_for_single_tracks_at_mm"] = json!(laid.loose.iter().map(|pads| pads.map(|at| [millimetres(at.x.into()), millimetres(at.y.into())])).collect::<Vec<_>>());
+        }
         row["vias_each"] = json!(laid.vias);
     }
     row

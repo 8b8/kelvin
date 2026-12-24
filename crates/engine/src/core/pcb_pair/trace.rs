@@ -37,6 +37,9 @@ pub(super) struct Duo {
     pub(super) strands: [Strand; 2],
     /// The length on which the two run side by side.
     pub(super) coupled: f64,
+    pub(super) loose: [bool; 2],
+    /// How much the legs at each end differ in length.
+    pub(super) uneven: [f64; 2],
 }
 
 fn unit(way: u8) -> (f64, f64) {
@@ -93,19 +96,19 @@ pub(super) fn trace(world: &World, route: &Route, from: &Gate, to: &Gate) -> Duo
                 widen(world, &mut line, layer, via);
                 line.reverse();
             } else {
-                line.splice(0..0, from.legs[side].iter().copied());
+                line.splice(0..0, from.legs[side].split_last().into_iter().flat_map(|(_, leg)| leg.iter().copied()));
             }
             if index + 1 < parts.len() {
                 let via = spots[spots.len() - 1].sides(world, world.style.via_pitch())[side];
                 widen(world, &mut line, layer, via);
                 entered = Some(via);
             } else {
-                line.extend(to.legs[side].iter().rev().copied());
+                line.extend(to.legs[side].iter().rev().skip(1).copied());
             }
             lines.push((layer, straight(&line)));
         }
         Strand { lines }
     };
     let steps = parts.iter().flat_map(|spots| spots.windows(2)).map(|pair| apart(world.grid.at(pair[0].cell as usize), world.grid.at(pair[1].cell as usize)));
-    Duo { coupled: steps.sum(), strands: [strand(0), strand(1)] }
+    Duo { loose: [from.is_loose(), to.is_loose()], uneven: [from.uneven(), to.uneven()], coupled: steps.sum(), strands: [strand(0), strand(1)] }
 }

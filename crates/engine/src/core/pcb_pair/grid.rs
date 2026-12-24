@@ -63,3 +63,29 @@ pub(super) fn aside(at: V2, way: usize, far: f64) -> V2 {
     let shift = |part: i32| (far * f64::from(part) / length).round() as i32;
     V2::new(at.x + shift(-dy), at.y + shift(dx))
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Window {
+    pub(super) low: (i32, i32),
+    pub(super) nx: i32,
+    pub(super) ny: i32,
+}
+
+impl Window {
+    pub(super) fn over(grid: &Grid, area: Bounds, whole: i32) -> Window {
+        let line = |value: i32, low: i32, count: i32| ((value - low).div_euclid(grid.step)).clamp(0, count - 1);
+        let low = (line(area.low.x, grid.low.x, grid.nx) / whole * whole, line(area.low.y, grid.low.y, grid.ny) / whole * whole);
+        let high = (line(area.high.x, grid.low.x, grid.nx), line(area.high.y, grid.low.y, grid.ny));
+        Window { low, nx: high.0 - low.0 + 1, ny: high.1 - low.1 + 1 }
+    }
+
+    pub(super) fn cells(&self) -> usize {
+        self.nx as usize * self.ny as usize
+    }
+
+    pub(super) fn cell(&self, grid: &Grid, cell: usize) -> Option<(i32, i32)> {
+        let (x, y) = grid.split(cell);
+        let (x, y) = (x - self.low.0, y - self.low.1);
+        (x >= 0 && y >= 0 && x < self.nx && y < self.ny).then_some((x, y))
+    }
+}

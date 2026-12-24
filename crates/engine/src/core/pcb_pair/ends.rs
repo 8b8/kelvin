@@ -8,7 +8,7 @@ use crate::pcb::track::BoardTrack;
 
 use super::super::pcb_escape::problem::apart;
 use super::chips::Exits;
-use super::gate::End;
+use super::gate::{End, Link};
 
 const FARTHEST_APART: f64 = 4_000_000.0;
 const EVEN: f64 = 1.0;
@@ -18,12 +18,6 @@ struct Point {
     at: V2,
     layers: u32,
     group: usize,
-}
-
-pub(super) struct Link {
-    pub(super) nets: [i32; 2],
-    pub(super) ends: [End; 2],
-    pub(super) length: f64,
 }
 
 pub(super) struct Points {

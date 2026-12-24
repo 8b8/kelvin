@@ -68,7 +68,7 @@ pub(super) struct Sizes {
     pub(super) pair_gap: Option<i32>,
 }
 
-const NOWHERE: V2 = V2 { x: i32::MIN / 2, y: i32::MIN / 2 };
+pub(super) const NOWHERE: V2 = V2 { x: i32::MIN / 2, y: i32::MIN / 2 };
 
 #[derive(Clone, Copy)]
 pub(super) struct Reference {

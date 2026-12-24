@@ -4,7 +4,7 @@ use super::super::pcb_escape::cells::Cells;
 use super::super::pcb_escape::lattice::Block;
 use super::super::pcb_escape::outline::{Bounds, Outline};
 use super::super::pcb_escape::problem::Wall;
-use super::grid::Grid;
+use super::grid::{Grid, aside};
 use super::style::Style;
 
 const CELL: i32 = 1_000_000;
@@ -74,10 +74,6 @@ impl World {
         self.shut[cell] >> layer & 1 == 0
     }
 
-    pub(super) fn any_open(&self, layer: usize, x: i32, y: i32, wide: i32) -> bool {
-        (y..y + wide).any(|y| (x..x + wide).any(|x| self.grid.cell(x, y).is_some_and(|cell| self.is_open(layer, cell))))
-    }
-
     pub(super) fn shut(&mut self, layer: usize, cell: usize) {
         self.shut[cell] |= 1 << layer;
     }
@@ -103,6 +99,13 @@ impl World {
     pub(super) fn holds_via(&self, at: V2, net: i32) -> bool {
         let free = self.grid.nearest(at).is_some_and(|cell| !self.no_via[cell]);
         free && self.clear(&Piece { layer: None, net, a: at, b: at, radius: self.style.rules.via / 2, gap: self.style.rules.via_gap() })
+    }
+
+    pub(super) fn may_dive(&self, low: (i32, i32), wide: i32) -> bool {
+        let far = f64::from(self.style.via_pitch()) / 2.0;
+        let free = |cell: usize, way: usize, far: f64| self.grid.nearest(aside(self.grid.at(cell), way, far)).is_some_and(|cell| !self.no_via[cell]);
+        let mut cells = (low.1..low.1 + wide).flat_map(|y| (low.0..low.0 + wide).filter_map(move |x| self.grid.cell(x, y)));
+        cells.any(|cell| (0..4).any(|way| free(cell, way, far) && free(cell, way, -far)))
     }
 
     /// Adds planned copper to the crowd, or takes it out.

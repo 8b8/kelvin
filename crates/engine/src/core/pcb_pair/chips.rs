@@ -27,12 +27,9 @@ impl Exits {
         let mut chips = dense(board);
         chips.retain(|&chip| board.footprints[chip].pads.iter().any(|pad| nets.contains(&pad.net)));
         let mut exits = Exits::default();
-        let c = std::time::Instant::now();
         let mut planner = Planner::new(board, inputs, &chips, job);
-        eprintln!("DBG planner {:?}", c.elapsed());
         for chip in chips {
-            let c = std::time::Instant::now(); let plan = planner.plan_array(chip)?; eprintln!("DBG chip {} {:?} {:?}", board.footprints[chip].reference(), c.elapsed(), plan.as_ref().map(|p| (p.pins.len(), p.rules)));
-            let Some(plan) = plan else { continue };
+            let Some(plan) = planner.plan_array(chip)? else { continue };
             let out: BTreeMap<i32, (ItemRef, &Exit)> = plan.pins.iter().filter(|pin| nets.contains(&pin.net)).filter_map(|pin| Some((pin.net, (pin.pad, pin.end.as_ref().ok()?)))).collect();
             for [p, n] in couples {
                 let (Some(p), Some(n)) = (out.get(p), out.get(n)) else { continue };
