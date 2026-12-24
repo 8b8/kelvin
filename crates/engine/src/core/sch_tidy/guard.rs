@@ -16,7 +16,7 @@ use crate::core::CommandError;
 use crate::core::commit::Commit;
 use crate::core::design::DocId;
 
-const ATTEMPTS: usize = 24;
+const ATTEMPTS: usize = 16;
 const GROUP_MOST: usize = 24;
 
 struct Health {
@@ -67,14 +67,14 @@ impl Health {
         Ok(Health { nets: nets::connectivity(commit), faults: faults(commit)?, stacked: stacked(commit, doc) })
     }
 
-    fn worse(&self, now: &Health) -> Option<String> {
-        if let Some(difference) = nets::difference(&self.nets, &now.nets) {
-            return Some(format!("a pin would leave its net: {difference}"));
+    fn worse(&self, commit: &Commit, doc: DocId) -> Result<Option<String>, CommandError> {
+        if let Some(difference) = nets::difference(&self.nets, &nets::connectivity(commit)) {
+            return Ok(Some(format!("a pin would leave its net: {difference}")));
         }
-        if let Some(((_, kind), count)) = now.faults.iter().find(|(key, count)| **count > self.faults.get(key).copied().unwrap_or(0)) {
-            return Some(format!("the electrical rules check would gain a finding ({kind}, {count} on a sheet)"));
+        if stacked(commit, doc) > self.stacked {
+            return Ok(Some("symbols would lie on each other".to_owned()));
         }
-        (now.stacked > self.stacked).then(|| "symbols would lie on each other".to_owned())
+        Ok(faults(commit)?.into_iter().find(|(key, count)| *count > self.faults.get(key).copied().unwrap_or(0)).map(|((_, kind), count)| format!("the electrical rules check would gain a finding ({kind}, {count} on a sheet)")))
     }
 }
 
@@ -95,7 +95,7 @@ impl<F: Fn(&mut Commit, Option<&BTreeSet<String>>, bool) -> Result<Value, Comman
         self.attempts += 1;
         let outcome = commit.trial(|trial| {
             let report = (self.draw)(trial, refs, grow)?;
-            match self.before.worse(&Health::read(trial, self.doc)?) {
+            match self.before.worse(trial, self.doc)? {
                 Some(why) => Err(CommandError::Refused(why)),
                 None => Ok(report),
             }

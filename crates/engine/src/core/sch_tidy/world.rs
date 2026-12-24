@@ -103,9 +103,15 @@ pub(super) struct Extra {
     pub wires: Vec<(usize, Vec<Pt>)>,
 }
 
+fn buckets(rect: Rect) -> impl Iterator<Item = Pt> {
+    let span = |from: i32, to: i32| from.div_euclid(32)..=to.div_euclid(32);
+    span(rect.y0, rect.y1).flat_map(move |y| span(rect.x0, rect.x1).map(move |x| (x, y)))
+}
+
 #[derive(Debug, Clone, Default)]
 pub(super) struct World {
     pub solids: Vec<Rect>,
+    near: CellMap<Vec<Rect>>,
     blocked: HashSet<Pt, BuildHasherDefault<Cells>>,
     pub pins: CellMap<usize>,
     wires: CellMap<Vec<(usize, u8)>>,
@@ -126,6 +132,9 @@ impl World {
             }
         }
         self.solids.push(rect);
+        for bucket in buckets(rect) {
+            self.near.entry(bucket).or_default().push(rect);
+        }
     }
 
     pub(super) fn reserve(&mut self, at: Pt, net: usize) {
@@ -176,7 +185,7 @@ impl World {
         let crowds = self.frame.is_some() && touched.cells().any(|cell| self.wires.get(&cell).is_some_and(|list| list.iter().any(|(held, _)| Some(*held) != net)));
         !crowds
             && self.frame.is_none_or(|frame| frame.holds_all(rect))
-            && !self.solids.iter().any(|held| held.overlaps(rect))
+            && !buckets(rect).any(|bucket| self.near.get(&bucket).is_some_and(|held| held.iter().any(|held| held.overlaps(rect))))
             && rect.cells().all(|cell| !self.has_wire(cell) && !self.pins.contains_key(&cell) && self.reserved.get(&cell).is_none_or(|held| Some(*held) == net))
     }
 
