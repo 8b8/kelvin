@@ -11,14 +11,17 @@ use crate::hit::{self, HitIndex, join};
 
 mod digest;
 mod dim;
-mod moving; mod overlay;
+mod moving;
+mod overlay;
 mod pool;
 mod query;
+mod slot;
 
 pub(crate) use dim::{DIM_STRENGTH, dim, dim_ink};
 use dim::emphasis_code;
 pub(crate) use pool::Pool;
 use pool::merge_dirty;
+use slot::{EmphasisByte, Slot};
 
 const CHUNK: usize = 32;
 const PARALLEL_ENCODE_POINTS: usize = 20_000;
@@ -283,57 +286,6 @@ pub(crate) struct Layer {
     pub(crate) palette: Vec<[f32; 4]>,
     pub(crate) palette_dirty: bool,
     pub(crate) highlighted: BTreeSet<u32>, pub(crate) overlay: bool,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Slot {
-    code: u32,
-    start: u32,
-}
-
-impl Slot {
-    const EMPTY: Slot = Slot { code: 0, start: 0 };
-
-    fn of(LayerId(layer): LayerId, prims: &Range<u32>, tris: &Range<u32>) -> Slot {
-        match (prims.len(), tris.len()) {
-            (0, 0) => Slot { code: layer, start: 0 },
-            (1, 0) => Slot { code: layer | ONE_PRIM, start: prims.start },
-            (0, 1) => Slot { code: layer | ONE_TRI, start: tris.start },
-            _ => Slot { code: layer | LISTED, start: 0 },
-        }
-    }
-
-    fn layer(self) -> LayerId {
-        LayerId(self.code & !FORM)
-    }
-
-    fn listed(self) -> bool {
-        self.code & FORM == LISTED
-    }
-}
-
-#[derive(Clone, Copy)]
-struct EmphasisByte {
-    word: u32,
-    shift: u32,
-}
-
-impl EmphasisByte {
-    fn of(id: u32) -> EmphasisByte {
-        EmphasisByte { word: id / 4, shift: (id % 4) * 8 }
-    }
-
-    fn read(self, words: &[u32]) -> u32 {
-        words.get(self.word as usize).map_or(0, |word| self.extract(*word))
-    }
-
-    fn extract(self, word: u32) -> u32 {
-        (word >> self.shift) & 0xFF
-    }
-
-    fn replaced(self, word: u32, code: u32) -> u32 {
-        (word & !(0xFF << self.shift)) | (code << self.shift)
-    }
 }
 
 struct Placed {
