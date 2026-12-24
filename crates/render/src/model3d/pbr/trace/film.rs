@@ -96,8 +96,10 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
         if p.light[3] < 0.5 { continue; }
         let ground = usize::from(p.normal[3] < 0.0);
         let y = luminance(p.light);
-        shadows.push(y);
-        if ground == 0 { highlights.push(p.light[0].max(p.light[1]).max(p.light[2])); }
+        if ground == 0 {
+            shadows.push(y);
+            highlights.push(p.light[0].max(p.light[1]).max(p.light[2]));
+        }
         energy[ground] += f64::from(y.max(0.0001).ln());
         count[ground] += 1;
     }
@@ -112,7 +114,7 @@ pub(super) fn develop(mut image: Vec<Pixel>, width: usize, samples: u32, stage: 
     let floor = if stage == 3 { 1.95 / (white - black).max(0.12) } else { 1.1 / white };
     let gain = (0.145 / mean(0).max(0.001)).clamp(0.42, 3.8).max(floor).min(4.6 / white);
     let ground_gain = match stage {
-        1 => (0.009 / mean(1)).clamp(0.35, 1.3),
+        1 => (0.017 / mean(1)).clamp(0.35, 1.3),
         2 => (0.032 / mean(1)).clamp(0.38, 1.4),
         3 => (0.95 / mean(1)).clamp(0.7, 2.8),
         4 => (0.057 / mean(1)).clamp(0.30, 1.7),

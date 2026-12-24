@@ -134,7 +134,7 @@ impl Photographer {
         let focus = camera.camera_pos[2].abs().max(0.01);
         let ortho = camera.projection_type == ProjectionType::Ortho;
         let aperture = if close {
-            (f.plane[2] * 1.95).min(focus * 0.014)
+            (f.plane[2] * 3.2).min(focus * 0.016)
         } else if view.preset == Preset::Porcelain {
             (f.plane[2] * 1.0).min(focus * 0.0016)
         } else {
@@ -160,13 +160,13 @@ impl Photographer {
             Preset::Sun => 3.0,
             Preset::Colour => 4.0,
             _ => 0.0,
-        }, span, extent[2], 0.0];
+        }, span, extent[2], if close && !ortho { focus * f.lens[1] } else { 0.0 }];
         (f.floor, f.sky) = match preset {
             Preset::Auto => unreachable!(),
-            Preset::BlackGlass => ([0.012, 0.023, 0.029, 1.0], [0.036, 0.046, 0.066, 0.0]),
+            Preset::BlackGlass => ([0.016, 0.029, 0.047, 1.0], [0.041, 0.057, 0.088, 0.0]),
             Preset::Stone => ([0.059, 0.054, 0.051, 1.0], [0.076, 0.090, 0.12, 0.0]),
             Preset::Sun => ([0.91, 0.80, 0.62, 1.0], [0.24, 0.29, 0.39, 0.0]),
-            Preset::Colour => (vec4(preset.ground(mask), 1.0), [0.20, 0.19, 0.24, 0.0]),
+            Preset::Colour => (vec4(preset.ground(mask), 1.0), [0.11, 0.12, 0.16, 0.0]),
             Preset::DarkLab => ([0.0035, 0.004, 0.005, 0.86], [0.065, 0.075, 0.096, 0.0]),
             Preset::Porcelain => ([0.27, 0.28, 0.30, 1.0], [0.11, 0.12, 0.135, 0.0]),
             Preset::Diagonal => ([0.043, 0.058, 0.077, 0.69], [0.24, 0.27, 0.32, 0.0]),
@@ -186,11 +186,15 @@ impl Photographer {
         }
         f.sky[3] = match preset {
             Preset::DarkLab => 0.225,
-            Preset::BlackGlass => 0.30,
-            Preset::Stone => 0.33,
-            Preset::Sun => 0.36,
+            Preset::BlackGlass => 0.22,
+            Preset::Stone => 0.27,
+            Preset::Sun => 0.31,
+            Preset::Colour => 0.26,
             _ => preset.lighting().mask_gloss * 0.8,
         };
+        let center = if f.stage[3] > 0.0 {
+            std::array::from_fn(|i| f.eye[3][i] - focus * f.eye[2][i])
+        } else { center };
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));
@@ -210,9 +214,9 @@ impl Photographer {
         f.lights = match preset {
             Preset::Auto => unreachable!(),
             Preset::BlackGlass => [
-                panel(0.59, depth * 0.86, elevation * 0.86 + rise, 0.39, 0.14, [21.0, 24.0, 26.0]),
-                panel(-0.76, -0.28, 0.54 + rise, 0.13, 0.54, [9.6, 10.0, 11.9]),
-                panel(-0.70, 0.57, strip_z, 0.31, 0.055, [22.0, 9.8, 3.2]),
+                panel(0.74, depth * 0.85, elevation * 0.85 + rise, 0.26, 0.065, [39.0, 51.0, 68.0]),
+                panel(-0.63, -0.32, 0.78 + rise, 0.165, 0.32, [8.3, 9.6, 12.0]),
+                panel(-0.82, 0.57, strip_z, 0.23, 0.045, [32.0, 17.4, 6.8]),
             ],
             Preset::Stone => [
                 panel(-0.93, 0.20, 0.59 + rise, 0.17, 0.14, [87.0, 75.0, 62.0]),
@@ -225,9 +229,9 @@ impl Photographer {
                 panel(0.48, 0.71, strip_z, 0.22, 0.26, [3.4, 3.0, 2.7]),
             ],
             Preset::Colour => [
-                panel(-0.58, -0.22, 0.85 + rise, 0.55, 0.52, [8.4, 8.35, 8.6]),
-                panel(0.73, 0.61, 0.59, 0.21, 0.44, [7.3, 8.5, 11.0]),
-                panel(-0.39, 0.83, strip_z, 0.38, 0.12, [9.6, 6.8, 5.6]),
+                panel(-0.61, -0.34, 0.81 + rise, 0.32, 0.43, [10.5, 10.4, 10.8]),
+                panel(0.93, 0.48, 0.67, 0.17, 0.32, [10.0, 13.0, 16.0]),
+                panel(-0.88, 0.44, strip_z, 0.20, 0.082, [20.8, 14.2, 9.3]),
             ],
             Preset::DarkLab => [
                 panel(-0.46, 0.64, 0.49 + rise, 0.30, 0.45, [10.4, 13.4, 18.9]),
@@ -250,6 +254,16 @@ impl Photographer {
                 panel(0.75, -0.48, strip_z, 0.25, 0.48, [3.4, 3.6, 3.8]),
             ],
         };
+        if close && matches!(preset, Preset::BlackGlass | Preset::Stone | Preset::Colour | Preset::Sun) {
+            for channel in &mut f.sky[..3] { *channel *= 0.38; }
+            if preset == Preset::BlackGlass {
+                f.lights[0] = panel(0.50, depth, elevation + 0.10, 0.205, 0.05, [72.0, 89.0, 105.0]);
+                f.lights[1] = panel(0.7, -0.24, 0.5, 0.095, 0.55, [5.0, 6.8, 10.0]);
+            } else if preset == Preset::Stone {
+                f.lights[1] = panel(0.37, depth, elevation + 0.12, 0.18, 0.044, [61.0, 74.0, 90.0]);
+            }
+            f.lights[2] = panel(-0.68, 0.28, 0.26, 0.16, 0.080, [285.0, 104.0, 23.0]);
+        }
         for channel in &mut f.lights[2].emission[..3] {
             *channel *= 1.0 + 0.54 * overlap;
         }

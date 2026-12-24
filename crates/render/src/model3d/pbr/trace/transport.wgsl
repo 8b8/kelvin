@@ -56,9 +56,24 @@ fn panel_uv(light: Panel, p: vec3f) -> vec2f {
     return vec2f(dot(p, light.u.xyz) / dot(light.u.xyz, light.u.xyz), dot(p, light.v.xyz) / dot(light.v.xyz, light.v.xyz));
 }
 
-fn radiance(light: Panel, uv: vec2f) -> vec3f {
+fn radiance(light: Panel, uv: vec2f, point: vec3f, index: u32) -> vec3f {
+    var beam = 1.0;
+    if f.stage.w > 0.0 {
+        let centre = f.eye[3].xyz - f.eye[2].xyz * f.lens.z;
+        let v = (point - centre) / f.stage.w;
+        let q = vec2f(dot(v, f.eye[0].xyz), dot(v, f.eye[1].xyz));
+        let radial = dot(q, q * vec2f(0.83, 1.0));
+        beam = 0.09 + 0.91 * exp(-2.72 * radial);
+        if f.stage.x == 2.0 {
+            beam = 0.032 + 0.968 * exp(-3.8 * radial);
+        }
+        if index == 2u && f.stage.x > 0.0 {
+            let warm = q + vec2f(0.42, 0.07);
+            beam = 0.013 + 0.987 * exp(-dot(warm, warm * vec2f(14.0, 4.5)));
+        }
+    }
     let edge = max(abs(uv.x), abs(uv.y));
-    return light.emission.rgb * (1.0 - 0.44 * uv.y) * (1.0 - smoothstep(0.63, 1.0, edge));
+    return beam * light.emission.rgb * (1.0 - 0.44 * uv.y) * (1.0 - smoothstep(0.63, 1.0, edge));
 }
 
 fn path(pixel: vec2u) -> Pixel {
@@ -93,7 +108,7 @@ fn path(pixel: vec2u) -> Pixel {
                 if t > 0.0 && t < hit.t {
                     let st = panel_uv(panel, (o - panel.center.xyz) + d * t);
                     if all(abs(st) < vec2f(1.0)) {
-                        sum += throughput * radiance(panel, st) * weight(previous_pdf, panel_pdf(panel, d, t));
+                        sum += throughput * radiance(panel, st, o, i) * weight(previous_pdf, panel_pdf(panel, d, t));
                         result.light = vec4f(sum, 1.0);
                         return result;
                     }
@@ -168,7 +183,7 @@ fn path(pixel: vec2u) -> Pixel {
                 reflection_range = max(f.stage.z * 1.65, f.plane.z * 2.0);
                 o = pos + m.n * 0.000006;
                 d = normalize(reflect(d, m.n) + probe * 0.021);
-                throughput = vec3f(0.19 + 0.27 * pow(1.0 - abs(d.z), 3.0));
+                throughput = vec3f(0.054 + 0.12 * pow(1.0 - abs(d.z), 3.0));
                 continue;
             }
             if f.floor.w == 1.0 {
@@ -199,11 +214,11 @@ fn path(pixel: vec2u) -> Pixel {
             let brdf = ggx(m, -d, l, chance);
             let pdf = panel_pdf(panel, l, distance);
             var transmission = 1.0;
-            if f.stage.x == 2.0 && panel_index == 0u {
+            if f.stage.x == 2.0 && panel_index == 0u && f.stage.w == 0.0 {
                 let offset = (o.xy - f.board.xy - 0.5 * f.board.zw) / f.stage.y;
                 transmission = 1.0 - 0.93 * smoothstep(0.29, 0.65, abs(dot(offset, f.eye[0].xy) + 0.13));
             }
-            sum += throughput * transmission * radiance(panel, st) * brdf.rgb * (weight(pdf, brdf.w) / pdf);
+            sum += throughput * transmission * radiance(panel, st, o, panel_index) * brdf.rgb * (weight(pdf, brdf.w) / pdf);
         }
         let next = scatter(m, -d, chance);
         if dot(next, m.geometric) <= 0.0 || dot(next, m.n) <= 0.0 { break; }
