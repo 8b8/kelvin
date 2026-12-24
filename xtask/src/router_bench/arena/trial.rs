@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::Engine;
+use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::design_settings::BoardDesignSettings;
 use kelvin_engine::project::backup::sha256_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -10,8 +12,12 @@ use super::copper::{self, Amount, Amounts, Variant};
 use super::entrant::{self, Cost, Program, Router};
 use super::input::{self, Prepared, read, write};
 use super::joins::Joins;
+use super::liberties;
+use super::looks;
+use super::pairs;
 use super::picture::{Frame, Painter};
 use super::referee::{self, Finding, Report, count};
+use super::return_path::References;
 use crate::router_bench::{child, score};
 
 #[derive(Serialize, Deserialize)]
@@ -26,6 +32,7 @@ pub(super) struct Trial {
     pub(super) cache: PathBuf,
     pub(super) kicad: String,
     pub(super) pictures: bool,
+    pub(super) from: Option<PathBuf>,
 }
 
 #[derive(Serialize)]
@@ -63,16 +70,43 @@ pub(super) fn completion(before: usize, after: usize) -> f64 {
     }
 }
 
-fn matched(original: &Amounts, result: &Amounts, unfinished: &BTreeSet<String>) -> Value {
-    let (mut theirs, mut ours, mut nets) = (Amount::default(), Amount::default(), 0);
+struct Matched {
+    nets: BTreeSet<String>,
+    amounts: Value,
+}
+
+fn matched(original: &Amounts, result: &Amounts, unfinished: &BTreeSet<String>) -> Matched {
+    let (mut theirs, mut ours, mut nets) = (Amount::default(), Amount::default(), BTreeSet::new());
+    let mut detours: Vec<(f64, &str)> = Vec::new();
     for (net, drawn) in &original.nets {
-        if let Some(routed) = result.nets.get(net).filter(|_| !unfinished.contains(net.trim_matches('"'))) {
+        let name = net.trim_matches('"');
+        if let Some(routed) = result.nets.get(net).filter(|_| !unfinished.contains(name)) {
             theirs += *drawn;
             ours += *routed;
-            nets += 1;
+            nets.insert(name.to_string());
+            if drawn.mm > 0.0 {
+                detours.push((routed.mm / drawn.mm, name));
+            }
         }
     }
-    json!({ "nets": nets, "original_vias": theirs.vias, "vias": ours.vias, "original_mm": theirs.mm, "mm": ours.mm })
+    detours.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let share = |of: usize| detours.get((detours.len() * of / 100).min(detours.len().saturating_sub(1))).map(|detour| detour.0);
+    let amounts = json!({
+        "nets": nets.len(), "original_vias": theirs.vias, "vias": ours.vias, "original_mm": theirs.mm, "mm": ours.mm,
+        "detour_median": share(50), "detour_p95": share(95), "detour_worst": detours.last(),
+    });
+    Matched { nets, amounts }
+}
+
+fn quality(prepared: &Prepared, original: &Board, result: &Board, nets: &BTreeSet<String>, unfinished: &BTreeSet<String>) -> Result<Value, String> {
+    let input = open_board(&prepared.input())?;
+    let settings = BoardDesignSettings::load(input.project.as_ref().map(|project| &project.file), input.design().pcb());
+    let references = References::of(input.design().pcb());
+    let of = |board: &Board| {
+        let nets = score::codes(board, nets);
+        json!({ "looks": looks::of(board, &nets), "return_path": references.under(board, &nets) })
+    };
+    Ok(json!({ "original": of(original), "result": of(result), "liberties": liberties::of(original, result), "pairs": pairs::compared(&pairs::wanted(original), &settings, original, result, unfinished) }))
 }
 
 fn cause(kind: &str, reason: &str) -> &'static str {
@@ -122,19 +156,27 @@ fn pictures(prepared: &Prepared, judged: &Path, report: &Report, new: &[&Finding
     Ok(written)
 }
 
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
+}
+
 impl Trial {
     fn identity(&self) -> Result<Value, String> {
+        if let Some(from) = &self.from {
+            let record: Value = serde_json::from_str(&read(&from.join("record.json"))?).map_err(|e| format!("the saved record: {e}"))?;
+            return Ok(record["identity"].clone());
+        }
         Ok(json!({
             "board": self.board, "set": self.set, "variant": self.variant.name(), "router": self.router.name(),
             "router_sha256": self.program.sha256()?, "router_args": self.program.args, "limit_s": self.program.limit_s,
-            "cores": std::thread::available_parallelism().map_or(0, usize::from), "kicad": self.kicad,
+            "cores": cores(), "kicad": self.kicad,
         }))
     }
 
     fn judge(&self) -> Result<Value, String> {
         let prepared = input::prepare(&self.source, self.variant, &self.kicad, &self.cache)?;
         let about = &prepared.about;
-        let routed = entrant::route(self.router, &self.program, &prepared, &self.dir.join("router"))?;
+        let routed = entrant::route(self.router, &self.program, &prepared, &self.dir.join("router"), cores(), self.from.as_deref())?;
         let input_text = read(&prepared.input())?;
         let handed = match &routed.board {
             Ok(board) => read(board).and_then(|text| copper::transplanted(&input_text, &text)),
@@ -150,12 +192,15 @@ impl Trial {
         let mut unfinished = open_nets(&result, &report.open);
         unfinished.extend(open_nets(&original, &about.original.open));
         let (drawn, laid) = (copper::amounts(&read(&prepared.original())?), copper::amounts(&text));
-        let quality = score::score(&original, &result, &prepared.original().with_extension("kicad_pro"), None, &unfinished);
+        let matched = matched(&drawn, &laid, &unfinished);
+        let quality = quality(&prepared, original.design().pcb(), result.design().pcb(), &matched.nets, &unfinished)?;
+        let kept = copper::amounts(&input_text).total;
         let Cost { wall_s, cpu_s, peak_mb, hit_limit } = routed.cost;
         let mut record = json!({
             "input": {
                 "source_sha256": about.source_sha256, "input_sha256": about.input_sha256, "layers": about.layers, "pads": about.pads, "nets": about.nets,
                 "open": about.input.open.len(), "open_is_a_floor": about.input.open_is_a_floor,
+                "kept_vias": kept.vias, "kept_mm": kept.mm,
             },
             "original": Side::of(&about.original, &drawn),
             "result": Side::of(&report, &laid),
@@ -164,7 +209,7 @@ impl Trial {
             "open_is_a_floor": report.open_is_a_floor,
             "open_by_second_count": { "input": before.open, "result": after.open },
             "joins_broken": before.broken_in(&after),
-            "matched": matched(&drawn, &laid, &unfinished),
+            "matched": matched.amounts,
             "quality": quality,
             "new_errors": count(new.iter().copied(), "error"),
             "new_warnings": count(new.iter().copied(), "warning"),

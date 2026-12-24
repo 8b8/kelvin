@@ -109,6 +109,8 @@ pub(super) fn prepare(source: &Path, variant: Variant, kicad: &str, cache: &Path
             return Err(format!("keep the prepared board {}: {e}", dir.display()));
         }
     }
-    let about = serde_json::from_str(&read(&dir.join("about.json"))?).map_err(|e| format!("the prepared board: {e}"))?;
+    let mut about: About = serde_json::from_str(&read(&dir.join("about.json"))?).map_err(|e| format!("the prepared board: {e}"))?;
+    about.original.one_bridge_per_opening();
+    about.input.one_bridge_per_opening();
     Ok(Prepared { dir, about })
 }

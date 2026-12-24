@@ -36,7 +36,7 @@ impl Drawing {
     fn save(&self, dir: &Path, name: &str, custom_rules: &str) -> Result<PathBuf, String> {
         make_dir(dir)?;
         let file = dir.join(name).with_extension("kicad_pcb");
-        write(&file, &format!("(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A0\")\n(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n(gr_rect (start 5 5) (end 500 500) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"00000000-0000-4000-9000-000000000000\"))\n{})\n", self.items))?;
+        write(&file, &format!("(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A0\")\n(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (1 \"F.Mask\" user) (25 \"Edge.Cuts\" user))\n(gr_rect (start 5 5) (end 500 500) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"00000000-0000-4000-9000-000000000000\"))\n{})\n", self.items))?;
         write(&file.with_extension("kicad_pro"), &referee::judged_rules(RULES)?)?;
         if !custom_rules.is_empty() {
             write(&file.with_extension("kicad_dru"), custom_rules)?;
@@ -143,9 +143,53 @@ fn only_copper_leaves_the_router(dir: &Path) -> Result<(), String> {
     expect(open == 1, format!("{open} open after the router dropped a pad"))
 }
 
+fn cutting_a_track_changes_no_looks(dir: &Path) -> Result<(), String> {
+    let drawn = |parts: u32| {
+        let mut drawing = Drawing::new();
+        drawing.pad("A", 10.0, 10.0);
+        drawing.pad("A", 40.0, 20.0);
+        for part in 0..parts {
+            let at = |part: u32| 10.0 + 20.0 * f64::from(part) / f64::from(parts);
+            drawing.track("A", (at(part), 10.0), (at(part + 1), 10.0));
+        }
+        drawing.track("A", (30.0, 10.0), (40.0, 20.0));
+        drawing
+    };
+    let mut found = Vec::new();
+    for (name, parts) in [("whole", 1), ("cut", 10)] {
+        let file = drawn(parts).save(dir, name, "")?;
+        let engine = kelvin_engine::core::Engine::open(&file).map_err(|e| e.to_string())?;
+        let board = engine.design().pcb();
+        let net = board.find_net_by_name("A").ok_or("no net A")?;
+        found.push(serde_json::to_value(super::looks::of(board, &std::collections::BTreeSet::from([net]))).map_err(|e| e.to_string())?);
+    }
+    let same = ["corners", "jogs", "acute_joints", "straight_runs"].iter().all(|key| found[0][*key] == found[1][*key]);
+    expect(same && found[0]["corners"] == 1 && found[0]["straight_runs"] == 2, format!("{} and {}", found[0], found[1]))
+}
+
+fn a_bridge_is_counted_once_per_opening(dir: &Path) -> Result<(), String> {
+    let mut drawing = Drawing::new();
+    for (net, y) in [("A", 10.0), ("B", 11.0), ("C", 12.0), ("D", 13.0)] {
+        drawing.pad(net, 10.0, y);
+        drawing.pad(net, 40.0, y);
+        drawing.track(net, (10.0, y), (25.0, y));
+        drawing.track(net, (25.0, y), (40.0, y));
+    }
+    for x in [15.0, 25.0, 35.0] {
+        let id = drawing.id();
+        drawing.items += &format!("(gr_circle (center {x} 11.5) (end {x} 14) (stroke (width 0.1) (type solid)) (fill yes) (layer \"F.Mask\") {id})\n");
+    }
+    let mut found = Vec::new();
+    for at in 0..4 {
+        let report = referee::fill_and_check(&drawing.save(dir, &format!("again{at}"), "")?)?;
+        found.push(count(&report.violations, "error").get("solder_mask_bridge").copied().unwrap_or(0));
+    }
+    expect(found == [3; 4], format!("{found:?} bridges at three openings"))
+}
+
 pub(super) fn run() -> Result<bool, String> {
     type Check = (&'static str, fn(&Path) -> Result<(), String>);
-    let checks: [Check; 7] = [
+    let checks: [Check; 9] = [
         ("an error that moved to other items is new, also when the count stays equal", a_moved_error_is_new),
         ("a board that had nothing open and now has one open is not complete", a_new_open_is_not_complete),
         ("an empty, cut or foreign report is refused", an_empty_report_is_refused),
@@ -153,6 +197,8 @@ pub(super) fn run() -> Result<bool, String> {
         ("a custom rule of the board reaches KiCad's check", a_custom_rule_reaches_the_check),
         ("joining pad C by cutting pad A off counts as a broken join", regrouped_pads_are_a_broken_join),
         ("a router that drops a pad gains nothing", only_copper_leaves_the_router),
+        ("a solder mask bridge counts once for each opening, in every one of four checks", a_bridge_is_counted_once_per_opening),
+        ("a straight track cut into ten pieces scores like one piece", cutting_a_track_changes_no_looks),
     ];
     let root = std::env::temp_dir().join(format!("arena-check-{}", std::process::id()));
     let mut held = true;

@@ -95,6 +95,44 @@ fn mean_done(records: &[&Value]) -> f64 {
     100.0 * mean(records.iter().map(|record| record["completion"].as_f64().unwrap_or(0.0)))
 }
 
+fn quality(records: &[Value]) -> String {
+    let mut out = String::from(
+        "\nQuality, original → result. Corners, jogs, plane and layer changes count only the nets that both closed.\n\n| Board | Nets compared | Corners | Jogs | Acute joints | Length without a plane beside it | Longest gap mm | Layer changes without a return via | Pairs closed | Pairs side by side | Narrower than the original mm | Vias the original does not use |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",
+    );
+    for record in records.iter().filter(|record| !record["quality"].is_null()) {
+        let quality = &record["quality"];
+        let both = |part: &str, of: &dyn Fn(&Value) -> Option<String>| {
+            let sides = ["original", "result"].map(|side| of(&quality[side][part]).unwrap_or("-".to_string()));
+            sides.join(" → ")
+        };
+        let count = |key: &'static str| move |value: &Value| value[key].as_u64().map(|count| count.to_string());
+        let percent = |share: f64| format!("{:.0} %", share * 100.0);
+        let bare = |value: &Value| Some(percent(value["without_plane_mm"].as_f64()? / value["length_mm"].as_f64().filter(|length| *length > 0.0)?));
+        let gap = |value: &Value| Some(format!("{:.1}", value["longest_gap_mm"].as_f64()?));
+        let pairs = &quality["pairs"];
+        let wanted = pairs["wanted"].as_u64().unwrap_or(0) > 0;
+        let coupled = ["coupled_share_original", "coupled_share"].map(|key| pairs[key].as_f64().map_or("-".to_string(), percent)).join(" → ");
+        let liberties = &quality["liberties"];
+        let odd_vias = ["vias_drilled_smaller_than_any_original", "blind_or_buried_vias_where_original_has_none"].iter().filter_map(|key| liberties[*key].as_u64()).sum::<u64>();
+        let cells = [
+            name(record),
+            record["matched"]["nets"].to_string(),
+            both("looks", &count("corners")),
+            both("looks", &count("jogs")),
+            both("looks", &count("acute_joints")),
+            both("return_path", &bare),
+            both("return_path", &gap),
+            both("return_path", &count("layer_changes_without_return")),
+            if wanted { format!("{} of {}", pairs["closed"], pairs["wanted"]) } else { "-".to_string() },
+            if wanted { coupled } else { "-".to_string() },
+            liberties["narrower_than_original_mm"].as_f64().map_or("-".to_string(), |narrow| format!("{narrow:.0}")),
+            odd_vias.to_string(),
+        ];
+        out.push_str(&format!("| {} |\n", cells.join(" | ")));
+    }
+    out
+}
+
 pub(super) fn table(records: &[Value]) -> String {
     let mut out = String::from(HEAD);
     for record in records {
@@ -129,6 +167,7 @@ pub(super) fn table(records: &[Value]) -> String {
         total(&|record| u64::from(record["result"].is_null() || !record["router_error"].is_null())),
     ));
     out.push_str(&causes(records));
+    out.push_str(&quality(records));
     out
 }
 

@@ -7,6 +7,7 @@ use kelvin_engine::project::backup::sha256_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::freerouting;
 use super::input::{Prepared, read};
 
 const GRACE: Duration = Duration::from_secs(300);
@@ -14,21 +15,23 @@ const GRACE: Duration = Duration::from_secs(300);
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Router {
     Kelvin,
+    Freerouting,
 }
 
 impl Router {
     pub(super) fn named(name: &str) -> Option<Router> {
-        (name == "kelvin").then_some(Router::Kelvin)
+        [Router::Kelvin, Router::Freerouting].into_iter().find(|router| router.name() == name)
     }
 
     pub(super) fn name(self) -> &'static str {
         match self {
             Router::Kelvin => "kelvin",
+            Router::Freerouting => "freerouting",
         }
     }
 }
 
-#[derive(Serialize, Default, Clone)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 pub(super) struct Cost {
     pub(super) wall_s: f64,
     pub(super) cpu_s: f64,
@@ -55,13 +58,22 @@ impl Program {
     }
 }
 
-struct Ended {
-    code: Option<i32>,
-    cost: Cost,
+pub(super) struct Ended {
+    pub(super) code: Option<i32>,
+    pub(super) cost: Cost,
+}
+
+pub(super) fn create(file: &Path) -> Result<File, String> {
+    File::create(file).map_err(|e| format!("create {}: {e}", file.display()))
+}
+
+pub(super) fn last_line(log: &Path) -> String {
+    let log = read(log).unwrap_or_default();
+    log.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("no message").to_string()
 }
 
 #[cfg(unix)]
-fn run_measured(command: &mut Command, kill_after: Option<Duration>) -> Result<Ended, String> {
+pub(super) fn run_measured(command: &mut Command, kill_after: Option<Duration>) -> Result<Ended, String> {
     let started = Instant::now();
     #[expect(clippy::zombie_processes, reason = "wait4 below reaps the child and reads its usage")]
     let child = command.spawn().map_err(|e| format!("start {command:?}: {e}"))?;
@@ -86,14 +98,13 @@ fn run_measured(command: &mut Command, kill_after: Option<Duration>) -> Result<E
 }
 
 #[cfg(not(unix))]
-fn run_measured(_: &mut Command, _: Option<Duration>) -> Result<Ended, String> {
+pub(super) fn run_measured(_: &mut Command, _: Option<Duration>) -> Result<Ended, String> {
     Err("the arena runs on Linux".to_string())
 }
 
 fn kelvin(program: &Program, prepared: &Prepared, dir: &Path) -> Result<Routed, String> {
     let board = prepared.copy_input(dir, "board")?;
     let (result, said, log) = (dir.join("routed.kicad_pcb"), dir.join("said.json"), dir.join("log.txt"));
-    let create = |file: &Path| File::create(file).map_err(|e| format!("create {}: {e}", file.display()));
     let mut command = Command::new(&program.file);
     command.args(["pcb", "autoroute"]).arg(&board).arg("-o").arg(&result).args(["--json", "--force"]);
     if let Some(limit) = program.limit_s {
@@ -106,15 +117,25 @@ fn kelvin(program: &Program, prepared: &Prepared, dir: &Path) -> Result<Routed, 
     let board = if result.is_file() && !said.is_null() {
         Ok(result)
     } else {
-        let log = read(&log).unwrap_or_default();
-        let last = log.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("no message");
-        Err(format!("the router gave no board (exit code {:?}): {last}", ended.code))
+        Err(format!("the router gave no board (exit code {:?}): {}", ended.code, last_line(&log)))
     };
     Ok(Routed { board, cost: ended.cost, said })
 }
 
-pub(super) fn route(router: Router, program: &Program, prepared: &Prepared, dir: &Path) -> Result<Routed, String> {
+fn saved(run: &Path) -> Result<Routed, String> {
+    let record: Value = serde_json::from_str(&read(&run.join("record.json"))?).map_err(|e| format!("the saved record: {e}"))?;
+    let cost = serde_json::from_value(record["cost"].clone()).map_err(|e| format!("the saved cost: {e}"))?;
+    let said = read(&run.join("router/said.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
+    let board = run.join("router/routed.kicad_pcb");
+    Ok(Routed { board: if board.is_file() { Ok(board) } else { Err(record["router_error"].as_str().unwrap_or("no routed board was saved").to_string()) }, cost, said })
+}
+
+pub(super) fn route(router: Router, program: &Program, prepared: &Prepared, dir: &Path, cores: usize, from: Option<&Path>) -> Result<Routed, String> {
+    if let Some(run) = from {
+        return saved(run);
+    }
     match router {
         Router::Kelvin => kelvin(program, prepared, dir),
+        Router::Freerouting => freerouting::route(program, prepared, dir, cores),
     }
 }

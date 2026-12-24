@@ -140,6 +140,7 @@ pub(super) fn fill_and_check(board: &Path) -> Result<Report, String> {
     let rules = fs::read(&project).map_err(|e| format!("read {}: {e}", project.display()))?;
     let mut report = kicad_check(board, Pours::FillAndSave)?;
     fs::write(&project, rules).map_err(|e| format!("write {}: {e}", project.display()))?;
+    report.one_bridge_per_opening();
     if report.open.len() >= KICAD_STOPS_EARLY_AT {
         (report.open, report.open_is_a_floor) = open_by_parts(board)?;
     }
@@ -154,7 +155,32 @@ fn key(finding: &Finding) -> Key<'_> {
     (&finding.kind, &finding.severity, ids)
 }
 
+fn is_routing(item: &Item) -> bool {
+    ["Track", "Arc", "Via", "Zone"].iter().any(|word| item.what.starts_with(word))
+}
+
+fn is_pad(item: &Item) -> bool {
+    item.what.contains("Pad ") || item.what.contains("pad ")
+}
+
 impl Report {
+    pub(super) fn one_bridge_per_opening(&mut self) {
+        let mut seen = BTreeSet::new();
+        self.violations.retain_mut(|finding| {
+            if finding.kind != "solder_mask_bridge" {
+                return true;
+            }
+            for passes_by in [is_routing, is_pad] {
+                if !finding.items.iter().all(passes_by) {
+                    finding.items.retain(|item| !passes_by(item));
+                }
+            }
+            let mut ids: Vec<String> = finding.items.iter().map(|item| item.id.clone()).collect();
+            ids.sort_unstable();
+            seen.insert((finding.severity.clone(), ids))
+        });
+    }
+
     pub(super) fn new_since<'a>(&'a self, before: &'a Report) -> Vec<&'a Finding> {
         let mut known: BTreeMap<Key, usize> = BTreeMap::new();
         for finding in &before.violations {
