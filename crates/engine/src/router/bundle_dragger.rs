@@ -17,6 +17,7 @@ use super::room::{drop_branch, shoved_aside, Room};
 
 const TURN: f64 = std::f64::consts::SQRT_2 - 1.0;
 const HALVINGS: usize = 8;
+const OFF_ANGLE: i64 = 1_000;
 
 #[derive(Clone)]
 struct Track {
@@ -52,6 +53,12 @@ fn dot(a: V2, (x, y): (i64, i64)) -> i64 {
     i64::from(a.x) * x + i64::from(a.y) * y
 }
 
+fn way_of(from: V2, to: V2) -> Option<Heading> {
+    let heading = Heading::nearest(from, to);
+    let (along, off) = (dot(to - from, heading.step()), dot(to - from, heading.turned(2).step()).abs());
+    (off <= OFF_ANGLE && off * 100 <= along).then_some(heading)
+}
+
 fn step(heading: Heading) -> V2 {
     let (x, y) = heading.step();
     V2::new(x as i32, y as i32)
@@ -76,7 +83,7 @@ fn leading_to(tracks: &[Track], heading: Heading, offset: V2) -> Option<Vec<Vec<
         for before in (0..*side).rev() {
             let (from, to) = (points[before], points[before + 1]);
             let along = to - from;
-            let lies_along = Heading::of(from, to).is_some_and(|way| way == heading || way == heading.turned(4));
+            let lies_along = way_of(from, to).is_some_and(|way| way == heading || way == heading.turned(4));
             let corner = (!lies_along).then(|| crossing(from, to, moved, heading)).flatten();
             if lies_along {
                 lead = Some(Err(before + 1));
@@ -135,7 +142,7 @@ impl BundleDragger {
             let mut points = chain.cpoints().to_vec();
             let middle = seg.a + (seg.b - seg.a) / 2.0;
             let mut side = points.windows(2).enumerate().min_by_key(|(_, ends)| Seg::new(ends[0], ends[1]).squared_distance(middle)).map(|(side, _)| side)?;
-            let mut way = Heading::of(points[side], points[side + 1])?;
+            let mut way = way_of(points[side], points[side + 1])?;
             if heading.is_some_and(|heading| heading == way.turned(4)) {
                 points.reverse();
                 side = points.len() - 2 - side;
