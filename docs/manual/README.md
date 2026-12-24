@@ -17,7 +17,7 @@ A new board follows the same path as in KiCad, inside one window:
 
 AI is optional. You can design, check, and export a board without an agent, an account, or an internet connection. Kelvin has no built-in model and no built-in terminal. If you want an agent to help, pick one of three workflows:
 
-- **Inside Kelvin (the agent bar):** Press `Ctrl+J` to open the agent bar at the bottom of the canvas. Kelvin runs an agent already installed on your computer (`claude`, `codex`, or `droid`) against the open design and shows each proposed edit on the canvas for you to accept or reject. See [The agent bar inside Kelvin](ai.md#the-agent-bar-inside-kelvin).
+- **Inside Kelvin (the agent bar):** Press `Ctrl+J` to open the agent bar at the bottom of the canvas. Kelvin runs an agent already installed on your computer (`claude`, `codex`, `droid`, or `opencode`) against the open design and shows each proposed edit on the canvas for you to accept or reject. See [The agent bar inside Kelvin](ai.md#the-agent-bar-inside-kelvin).
 - **From your own terminal or editor (MCP):** Run Claude Code, Codex, Cursor, or another MCP client where you already work. Connect it to project files on disk with `kelvin mcp`, or connect it to the open window with `kelvin mcp --attach` so edits appear in Kelvin for review. See [An outside agent over MCP](ai.md#an-outside-agent-over-mcp).
 - **From a shell or CI (headless command line):** Run scripts, checks, diffs, and exports with `kelvin do`, `kelvin ax`, and KiCad-compatible commands without opening the app. See [The headless command line](ai.md#the-headless-command-line) and [Command line](command-line.md).
 

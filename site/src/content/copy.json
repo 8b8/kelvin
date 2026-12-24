@@ -373,7 +373,7 @@
       },
       {
         "q": "Which AI agents work with Kelvin?",
-        "a": "Claude Code, Codex, Cursor, or any client that speaks MCP. Add kelvin mcp to your client config so the agent works on project files, or kelvin mcp --attach so it works in a running Kelvin window."
+        "a": "Claude Code, Codex, Cursor, OpenCode, or any client that speaks MCP. Add kelvin mcp to your client config so the agent works on project files, or kelvin mcp --attach so it works in a running Kelvin window."
       },
       {
         "q": "What does Kelvin cost, and what is the licence?",
