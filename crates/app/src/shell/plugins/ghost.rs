@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use kelvin_ax::ax::Out;
 use kelvin_engine::ax::{AxError, Fault};
-use kelvin_engine::core::{Applied, Author, Diff, DocId, Engine, Parked, Stale};
+use kelvin_engine::core::{Applied, Author, Diff, DocId, Engine, Parked};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
@@ -85,7 +85,7 @@ pub(in crate::shell) fn inspect(engine: &mut Engine, parked: &mut Parked) -> Opt
 }
 
 pub struct Settled {
-    applied: Result<Applied, Stale>,
+    applied: Result<Applied, String>,
     label: String,
     report: Value,
     reply: Option<Answer>,
@@ -173,6 +173,7 @@ pub(super) fn result_lines(report: &Value) -> Vec<String> {
         Value::Object(map) => map.iter().map(|(key, value)| format!("{}: {}", key.replace('_', " "), short(value))).collect(),
         other => vec![short(other)],
     };
+    lines.extend(report["writes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|path| format!("writes {path}")));
     let more = lines.len().saturating_sub(RESULT_LINES);
     lines.truncate(RESULT_LINES);
     for line in &mut lines {
@@ -208,7 +209,7 @@ impl State {
             Author::Agent { name } => name.clone(),
             Author::Human => "a plugin".to_string(),
         };
-        self.doc.agent.proposal = Some(Proposal { title: label.clone(), author: name.clone(), summary, commands: lines, files: 0 });
+        self.doc.agent.proposal = Some(Proposal { title: label.clone(), author: name.clone(), summary, commands: lines, files: parked.file_writes() });
         let shows_board = board.is_some();
         let change = Change::Parked(Box::new(ParkedChange { parked, board, on_board: on_board.clone(), label, author, report }));
         let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
@@ -315,9 +316,9 @@ impl State {
                 }
                 self.refresh_after(&applied.diff);
             }
-            Err(stale) => {
-                answer(Err(stale.to_string()));
-                self.say(Kind::Refusal { near: None }, "Not applied", "The design changed after the run. Run it again.");
+            Err(cause) => {
+                answer(Err(cause.clone()));
+                self.say(Kind::Refusal { near: None }, "Not applied", cause);
                 self.refresh(BoardChange::Whole);
             }
         }

@@ -97,7 +97,7 @@ fn own_files(engine: &Engine, calls: &mut [Call]) -> Result<(), Failure> {
                 let named = named.strip_prefix("${KIPRJMOD}/").unwrap_or(named);
                 let inside = (!named.contains(['$', '%'])).then(|| in_project(engine, op.name, named).and_then(|relative| outputs::inside(engine, op.name, &relative)).ok()).flatten();
                 let Some(full) = inside else {
-                    return Err(Failure::new("not allowed for an attached agent", op.name, format!("`{}` names a file outside the project folder", def.name), "name a file inside the project folder"));
+                    return Err(Failure::new("outside the project folder", op.name, format!("`{}` names a file outside the project folder", def.name), "name a file inside the project folder"));
                 };
                 if READ_FROM_THE_WORKING_DIRECTORY.contains(&op.name) {
                     *value = Value::String(full.display().to_string());

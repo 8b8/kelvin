@@ -109,30 +109,9 @@ impl Engine {
             let command = tx.calls.last().map_or(String::new(), |call| call.command.clone());
             BatchError { index: tx.calls.len().saturating_sub(1), command, error: CommandError::Refused(error) }
         };
-        let parts = files.iter().any(|op| matches!(op, crate::design_block::FileOp::Parts(_)));
-        if parts && self.parts_library_has_unsaved_edits() {
+        if let Err(error) = self.write_files(&files) {
             self.put_back(pickers);
-            return Err(refuse(format!("the library {} has unsaved edits; save or revert it first", crate::parts::LIBRARY_NICKNAME)));
-        }
-        if let Err(error) = crate::design_block::apply(&files) {
-            self.put_back(pickers);
-            return Err(refuse(error.0));
-        }
-        self.disk.renote(files.iter().filter_map(|op| match op {
-            crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } => Some(path.as_path()),
-            _ => None,
-        }));
-        if let Some(project_file) = self.created_project(&files) {
-            self.adopt_created_project_warn(&project_file);
-        }
-        let table_written = |op: &crate::design_block::FileOp| {
-            matches!(op, crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } if path.file_name().is_some_and(|name| name == "sym-lib-table" || name == "fp-lib-table"))
-        };
-        if files.iter().any(table_written) {
-            self.design.library_manager.reload_tables();
-        }
-        if parts {
-            self.reread_parts_library();
+            return Err(refuse(error));
         }
         let dirty_before = self.dirty_zones.clone();
         settle_filled(&tx.calls, &output, &mut self.dirty_zones);
@@ -168,6 +147,32 @@ impl Engine {
         }
         self.redo.clear();
         Ok(Applied { revision: self.revision, description: tx.label, diff, output })
+    }
+
+    pub(super) fn write_files(&mut self, files: &[crate::design_block::FileOp]) -> Result<(), String> {
+        use crate::design_block::FileOp;
+        let parts = files.iter().any(|op| matches!(op, FileOp::Parts(_)));
+        if parts && self.parts_library_has_unsaved_edits() {
+            return Err(format!("the library {} has unsaved edits; save or revert it first", crate::parts::LIBRARY_NICKNAME));
+        }
+        crate::design_block::apply(files).map_err(|error| error.0)?;
+        self.disk.renote(files.iter().filter_map(|op| match op {
+            FileOp::Write { path, .. } | FileOp::WriteText { path, .. } => Some(path.as_path()),
+            _ => None,
+        }));
+        if let Some(project_file) = self.created_project(files) {
+            self.adopt_created_project_warn(&project_file);
+        }
+        let table_written = |op: &FileOp| {
+            matches!(op, FileOp::Write { path, .. } | FileOp::WriteText { path, .. } if path.file_name().is_some_and(|name| name == "sym-lib-table" || name == "fp-lib-table"))
+        };
+        if files.iter().any(table_written) {
+            self.design.library_manager.reload_tables();
+        }
+        if parts {
+            self.reread_parts_library();
+        }
+        Ok(())
     }
 
     pub fn preview_batch(&mut self, calls: &[Call]) -> Result<Diff, BatchError> {

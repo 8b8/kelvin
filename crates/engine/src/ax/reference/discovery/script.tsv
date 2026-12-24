@@ -99,6 +99,7 @@ kelvin.export.render3d	studio 3d picture of the board seen from the top or botto
 kelvin.build	make a connected schematic and first board from parts and nets in one call|generate a circuit with labels power symbols and placement
 kelvin.log	print a debug line in the script run log
 kelvin.variants	build variants with different values or parts not fitted for each customer|assembly variants from one schematic
+kelvin.repeat	repeat a circuit or sheet as more channels, numbered wired placed and routed|make four copies of this stage|hierarchical sheet used several times|multichannel copy layout and routing
 kelvin.wiring	compare the board against a wanted netlist or pin list|check every pin is on the right net|move a pad to another net and reroute it
 kelvin.conflicts	resolve Git merge conflicts in a schematic or board file|file with conflict markers does not open|take ours or theirs
 kelvin.rename	rename nets and parts everywhere at once|change reference designators|renumber parts and keep tracks|swap the names of two parts

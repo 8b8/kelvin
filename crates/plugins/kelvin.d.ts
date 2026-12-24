@@ -717,6 +717,15 @@ declare namespace kelvin {
   function variants(changes: Record<string, Record<string, { value?: string; footprint?: string; fields?: Record<string, string>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; in_pos?: boolean; in_sim?: boolean }>>): Record<string, Record<string, "not fitted" | Record<string, string | boolean>>>;
 
   /**
+   * Repeats a circuit as more sheets in one call. source is a sheet by name, or a list of loose references on the root sheet, which first move to a new sheet (options.sheet names it, rails names supply nets besides GND and the usual +V names). copies is {Name: spec}, a list of names or a count.
+   * Each copy is a sheet beside the original with the same pins, sharing its file unless a part differs: {D401: {value: "SS54"}} (value, footprint, fields, dnp) gives that copy a file of its own. refs is a number that starts a block of hundreds or a prefix; without it the next free block or numbers. pins connects each sheet pin to "REF:PIN" or a net name; unlisted pins are reported.
+   * When every part of the original is on the board, each copy gets its placement and its own copper, at offset_mm per copy or [dx, dy] steps from options.offset_mm, else at a free spot. unrouted counts what still joins the copies to the rest. board: false leaves the board alone. Sheets that hold sheets are refused.
+   * Example: return kelvin.repeat("Valve", {Seedlings: {refs: 200, pins: {DRIVE: "J1:5"}}, Misters: {pins: {DRIVE: "J1:6"}, D101: {value: "SS54"}}})
+   * Example: return kelvin.repeat(["J2", "R1", "C1"], 7, {sheet: "Input1"})
+   */
+  function repeat(source: string | string[], copies: number | string[] | Record<string, { refs?: number | string; pins?: Record<string, string>; offset_mm?: [number, number]; [ref: string]: unknown }>, options?: { sheet?: string; rails?: string[]; offset_mm?: [number, number]; board?: boolean }): { source: string; copies: { sheet: string; file?: string; refs: string; pins?: Record<string, string>; unconnected_pins?: string[] }[]; made_sheet?: { pins: string[] }; board?: string; offsets_mm?: Record<string, [number, number]>; not_copied?: string[]; swapped_in_place?: string[]; outside_outline?: string[]; unrouted?: number; finish?: string; erc: { errors: number; warnings: number; first?: string[] } };
+
+  /**
    * Rename nets, parts or both, on every sheet and the board in one call; all names change at once, so two can swap. A part keeps its place and tracks, every unit and board footprint follows, and a net keeps its tracks, zones and net class. An automatic net such as Net-(U1-CAP) gets a label with its new name. The reply lists every net whose name changed, also those named after a renamed part.
    * Example: return kelvin.rename({SDA: "I2C_SDA", R14: "R1", R1: "R14"})
    */
