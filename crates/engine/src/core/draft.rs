@@ -161,6 +161,7 @@ impl Engine {
             return Err(Busy);
         }
         self.end_route();
+        self.design.library_manager.refresh_tables();
         self.drafting = Some(BTreeSet::new());
         Ok(Draft {
             pickers: Vec::new(),

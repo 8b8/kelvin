@@ -15,6 +15,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::pcb_delete::modify_footprint;
+use super::pcb_net_query::shown_net;
 use super::pcb_zone_edit::{ZONE_OVERRIDES, zone_connection};
 use super::pcb_pad_primitives;
 use super::pcb_transform::reverse_pad_of_back_footprint;
@@ -137,7 +138,7 @@ impl Edit<'_> {
         if name.is_empty() {
             return Ok(0);
         }
-        self.nets.iter().position(|net| net == name).map(|code| code as i32).ok_or_else(|| bad("net", "the board has no net of that name"))
+        self.nets.iter().position(|net| net == name).map(|code| code as i32).or_else(|| shown_net(self.nets, name)).ok_or_else(|| bad("net", "the board has no net of that name"))
     }
 
     fn copper_mask(&self, attribute: PadAttrib, aperture: bool, choice: Option<&str>, current: Lset) -> Result<Lset, CommandError> {
@@ -523,7 +524,7 @@ fn set_pad_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
     }
     one_pad_values(args, found.len())?;
     let mut nets = board.nets.clone();
-    if let Some(name) = args.opt_text("net").filter(|name| !name.is_empty() && !nets.iter().any(|net| net == name)) {
+    if let Some(name) = args.opt_text("net").filter(|name| !name.is_empty() && super::pcb_net_query::named_net(board, name).is_none()) {
         nets.push(name.to_string());
     }
     let mut changed = Vec::new();

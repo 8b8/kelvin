@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::check::{Verification, verify};
-use super::create::{Outline, PinSpec, explicit_land, linked_symbol, number_pads_by_pins, package_land};
+use super::create::{KeepoutArea, Outline, PinSpec, explicit_land, keepout_zone, linked_symbol, number_pads_by_pins, package_land};
 use super::{FileWrite, LIBRARY_NICKNAME, NAME_BYTES, PartError, PartLibrary, cleaned};
 use crate::core::Design;
 use crate::libeval::drc_rule::Severity;
@@ -38,6 +38,8 @@ pub struct NamedSpec {
     pub pin1_mark_mm: Option<Value>,
     pub body_mm: Option<[f64; 2]>,
     pub courtyard_mm: Option<f64>,
+    #[serde(default)]
+    pub keepouts: Vec<KeepoutArea>,
     pub symbol_file: Option<String>,
     pub footprint_folder: Option<String>,
     pub pins: Vec<PinSpec>,
@@ -222,6 +224,9 @@ pub fn plan_named(design: &Design, spec: &NamedSpec, loose_in: Option<&Path>) ->
     if spec.package.is_some() {
         let pin_numbers: Vec<String> = spec.pins.iter().map(|pin| pin.number.clone()).collect();
         number_pads_by_pins(&mut footprint, &pin_numbers)?;
+    }
+    for area in &spec.keepouts {
+        footprint.zones.push(keepout_zone(area)?);
     }
     footprint.fpid = LibId { library: library.to_string(), item: footprint_name.to_string() };
     let errors = footprint_errors(design, &footprint);

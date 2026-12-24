@@ -5,7 +5,7 @@ use super::footprint::{body_box, courtyard_box, pad_box};
 use super::named::footprint_errors;
 use crate::core::Design;
 use crate::pcb::footprint::{Footprint, LibId};
-use crate::pcb::layer::{F_CRTYD, F_CU};
+use crate::pcb::layer::{F_CRTYD, F_CU, Lset};
 use crate::pcb::footprint_courtyard::courtyard;
 use crate::pcb::{parse_footprint, write_footprint};
 use crate::sch::lib_symbol::LibItem;
@@ -35,6 +35,11 @@ pub(super) fn land_line(footprint: &Footprint) -> String {
     }
     let (low, high) = courtyard_box(footprint);
     line.push_str(&format!(". courtyard {},{} to {},{}", mm(low.x), mm(low.y), mm(high.x), mm(high.y)));
+    for zone in &footprint.zones {
+        let layers: Vec<String> = if zone.layers == Lset::all_cu() { vec!["*.Cu".to_owned()] } else { zone.layers.seq().into_iter().map(|layer| layer.name()).collect() };
+        let bounds = crate::pcb::board_bbox::zone_bbox(zone);
+        line.push_str(&format!(". keepout {} on {}: {},{} to {},{}", zone.name, layers.join(" "), mm(bounds.left()), mm(bounds.top()), mm(bounds.right()), mm(bounds.bottom())));
+    }
     line
 }
 

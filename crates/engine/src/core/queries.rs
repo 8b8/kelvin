@@ -114,7 +114,10 @@ pub static QUERIES: &[QueryDef] = &[
         title: "Show item",
         description: "Returns one item as KiCad file text, exactly as a save writes it, with its document, kind, label and \
                       position in nanometres.",
-        args: &[ArgDef::new("id", ArgKind::Id, "The item.").required()],
+        args: &[
+            ArgDef::new("id", ArgKind::Id, "The item.").required(),
+            ArgDef::new("document", ArgKind::Text, "The document that holds it, as summary names it, or \"board\"; needed only when two documents have an item with this id."),
+        ],
         run: item,
     },
     sch_annotate::ANNOTATION_CHECK,
@@ -801,7 +804,7 @@ fn across_documents(design: &Design, error: CommandError) -> CommandError {
     }
     let homes = names_of(design, &homes).join(", ");
     CommandError::Refused(format!(
-        "More than one item has the id {id}, in {homes}. Read one with the items query, {{document, ids}}; give them their own ids before a change by id."
+        "More than one item has the id {id}, in {homes}. Name the document: {{id, document}}; give them their own ids before a change by id."
     ))
 }
 
@@ -887,7 +890,13 @@ fn items(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 fn item(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let id = args.id("id");
     let design = engine.design();
-    let (doc, slot) = design.find_one(id).map_err(|error| across_documents(design, error))?;
+    let (doc, slot) = match args.opt_text("document") {
+        Some(name) => {
+            let doc = design.document(name)?;
+            (doc, design.locate(doc, id).ok_or_else(|| not_listed(design, id))?)
+        }
+        None => design.find_one(id).map_err(|error| across_documents(design, error))?,
+    };
     let (kind, text, label, position) = match doc {
         DocId::Screen(screen) => {
             let schematic = design.schematic();

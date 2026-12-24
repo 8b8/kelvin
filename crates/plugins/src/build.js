@@ -401,7 +401,7 @@
       else if (outlineMm && !(box[0] < outlineMm[2] && box[2] > outlineMm[0] && box[1] < outlineMm[3] && box[3] > outlineMm[1])) wrong(`box_mm ${shown(box)} is wholly outside the board`, `box_mm is in absolute board mm; the outline spans ${shown(outlineMm)}`);
       else {
         const same = held.filter((zone) => zone.name === name);
-        const found = same.length === 1 ? ruleAreas(k.query("item", { id: same[0].id }).text, copper)[0] : null;
+        const found = same.length === 1 ? ruleAreas(k.query("item", { document: "board", id: same[0].id }).text, copper)[0] : null;
         if (same.length > 1) wrong(`names ${shown(name)}, which ${same.length} rule areas on the board already have`, "rename or delete the extra rule areas first");
         else if (found && !(isRectangle(found, corners) && sameSet(found.layers, layers) && sameSet(found.forbids, forbids))) {
           const xs = found.corners.map(([x]) => x / 1e6), ys = found.corners.map(([, y]) => y / 1e6);
@@ -976,6 +976,7 @@
       return byName.length === 1 ? byName[0] : byUnit[0] || byNumber[0] || null;
     };
     const rewire = [];
+    const splits = [];
     const keptRefs = parts.filter((part) => part.kept).map((part) => part.ref);
     if (keptRefs.length) {
       const existing = pinRowsOf(keptRefs);
@@ -988,6 +989,15 @@
           const joined = row.net?.startsWith("Net-(") ?? false;
           rewire.push({ net, pin: `${pin.ref}.${pin.number}`, from: row.net, keep: joined, sheet: row.sheet });
         }
+      }
+      for (const from of new Set(rewire.filter((one) => one.keep).map((one) => one.from))) {
+        const halves = Map.groupBy(rewire.filter((one) => one.from === from), (one) => one.net);
+        if (halves.size < 2) continue;
+        const [stays] = [...halves].reduce((best, half) => half[1].length > best[1].length ? half : best);
+        const named = new Set(nets.flatMap((net) => net.pins.map((pin) => `${pin.ref}.${pin.number}`)));
+        const rest = (design.get(from) ?? []).map((row) => `${row.ref}.${pinNumber(row)}`).filter((pin) => !named.has(pin));
+        for (const one of rewire) if (one.from === from) one.keep = one.net === stays;
+        if (rest.length) splits.push(`${from} is split into ${[...halves.keys()].map((net) => net.name).join(" and ")}; ${rest.join(", ")} stayed on ${stays.name} because no net of the spec names ${rest.length > 1 ? "them" : "it"}`);
       }
     }
     for (const net of nets) {
@@ -1268,7 +1278,7 @@
         return { changed, references: [...new Set(changed.map((one) => one.ref))] };
       };
       const unresolved = parts.filter((part) => !part.footprint).map((part) => part.ref);
-      const ignored = [];
+      const ignored = [...splits];
       if (unwired.length) ignored.push(`No pins connected on ${unwired.slice(0, 12).join(", ")}${unwired.length > 12 ? " and " + (unwired.length - 12) + " more" : ""}. Check nets before routing.`);
       const refused = [];
       const refuse = (part, why, fix) => refused.push({ part, why, fix });
@@ -1332,7 +1342,7 @@
         const copper = k.summary().board?.copper ?? [];
         const through = new Set();
         const textOf = (row) => {
-          const text = k.query("item", { id: row.id }).text;
+          const text = k.query("item", { document: "board", id: row.id }).text;
           if (/\(pad "(?:[^"\\]|\\.)*" (?:np_)?thru_hole |\(layers "B\.Cu"/.test(text)) through.add(row.ref);
           return text;
         };
@@ -1352,7 +1362,7 @@
         }
 
         if (boardPlace === "auto" && outlineMm) {
-          const areas = ruleAreaRows().flatMap((zone) => barring(ruleAreas(k.query("item", { id: zone.id }).text, copper), `keepout ${zone.name || "(unnamed)"}`));
+          const areas = ruleAreaRows().flatMap((zone) => barring(ruleAreas(k.query("item", { document: "board", id: zone.id }).text, copper), `keepout ${zone.name || "(unnamed)"}`));
           const own = new Map();
           for (const row of boardRows) {
             const list = barring(ruleAreas(texts.get(row.ref), copper), `keepout of ${row.ref}`);
@@ -1558,8 +1568,8 @@
         const seats = moved.length ? layouts().padRows(moved) : [];
         const copper = !noCopper();
         if (added.length || references.length) k.apply("board.update_from_schematic", { references: [...new Set([...added, ...references])] });
-        const placed = added.length ? layouts().arrange({ parts: added }) : undefined;
-        const routes = copper ? layouts().follow([...added, ...moved], seats, placed?.cut) : undefined;
+        if (added.length) layouts().arrange({ parts: added }, false);
+        const routes = copper ? layouts().follow([...added, ...moved], seats) : undefined;
         const at = added.length ? Object.fromEntries([...k.find({ kind: "part", ref: added, fields: ["ref", "x", "y"], limit: 1000000 })].map((row) => [row.ref, [row.x, row.y]])) : {};
         if (twins.length) ignored.push(`${[...new Set(rewire.map((one) => one.pin.split(".")[0]))].join(", ")} is on a sheet that the design uses more than once, so ${twins.join(", ")} joined too. Use other nets, or give each use its own sheet file.`);
         boardReport = { placed: at, ...(routes ?? {}) };

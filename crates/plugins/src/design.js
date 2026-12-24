@@ -256,6 +256,20 @@
           const [, head, ref, tail] = net.match(/^(Net-\(|unconnected-\()([^-]+)(-.*)$/) ?? [];
           if (own(parts, ref) && !own(moved, net) && (!schematic || head[0] === "u")) moved[net] = head + parts[ref] + tail;
         }
+        if (schematic && Object.keys(parts).length) {
+          const drawn = wired();
+          const meant = new Map();
+          for (const { ref, pad, net } of read("pad", ["ref", "pad", "net"])) {
+            const next = drawn.get(`${parts[ref] ?? ref}.${pad.slice(ref.length + 1)}`);
+            if (net && next) meant.set(net, (meant.get(net) ?? new Set()).add(next));
+          }
+          for (const [net, names] of meant) if (/^(Net|unconnected)-\(/.test(net)) {
+            if (names.size === 1 && !names.has(net)) [moved[net]] = names;
+            else delete moved[net];
+          }
+          const kept = [...on].filter((net) => !own(moved, net)).concat(Object.values(moved));
+          for (const [net, to] of Object.entries(moved)) if (kept.indexOf(to) !== kept.lastIndexOf(to)) delete moved[net];
+        }
         const wanted = Object.fromEntries(Object.entries(moved).filter(([net]) => on.has(net)));
         if (Object.keys(wanted).length) k.apply("board.rename_nets", { names: wanted });
       }
@@ -263,7 +277,10 @@
       const plain = (net) => (held.get(net) ?? "").split(",").filter((name) => name && name !== "Default");
       const lost = Object.entries(moved).filter(([net, to]) => plain(net).some((name) => !(now.get(to) ?? "").split(",").includes(name)));
       if (lost.length) k.setup({ net_classes: { patterns: lost.flatMap(([net, to]) => plain(net).map((netclass) => ({ pattern: to, netclass }))) } });
-      return { ...(Object.keys(parts).length ? { parts } : {}), ...(Object.keys(moved).length ? { nets: moved } : {}), ...(lost.length ? { kept_class: Object.fromEntries(lost.map(([net, to]) => [to, plain(net).join(",")])) } : {}) };
+      const count = Object.keys(parts).length;
+      const named = Object.entries(moved).sort(([a], [b]) => /-\(/.test(a) - /-\(/.test(b));
+      const listed = named.length > 12 ? { nets: Object.fromEntries(named.slice(0, 8)), nets_more: named.length - 8 } : named.length ? { nets: moved } : {};
+      return { ...(count ? { parts: count > 12 ? count : parts } : {}), ...listed, ...(lost.length ? { kept_class: Object.fromEntries(lost.map(([net, to]) => [to, plain(net).join(",")])) } : {}) };
     };
 
     const WIRING = 'kelvin.wiring({"U1.3": "SDA", "C4.1": "+5V"}, {fix: true}) or kelvin.wiring("pins.csv")';
@@ -361,11 +378,15 @@
       const lines = names ? [names, ...rows.map((row) => names.map((name) => row[name]))] : rows;
       return lines.map((row) => row.map(cell).join(separator)).join("\n") + "\n";
     };
+    const whole = (key, value) => {
+      if (typeof value !== "object" || value === null || Array.isArray(value) || Object.getOwnPropertyDescriptor(value, "id")?.enumerable !== false) return value;
+      return Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(value)).flatMap(([name, held]) => ("value" in held ? [[name, held.value]] : held.enumerable ? [[name, value[name]]] : [])));
+    };
     const write = (path, data) => {
       if (typeof path !== "string" || !path.trim()) throw bad("kelvin.write", "path is the name of a file in the project folder", 'kelvin.write("bom.csv", rows), kelvin.write("answer.json", {ok: true})');
       if (data === undefined) throw bad("kelvin.write", "nothing to write", 'kelvin.write("answer.json", {ok: true})');
       const rows = Array.isArray(data) && data.length > 0 && data.every((row) => typeof row === "object" && row !== null);
-      const text = typeof data === "string" ? data : /\.(csv|tsv)$/i.test(path) && rows ? table(data, /\.tsv$/i.test(path) ? "\t" : ",") : JSON.stringify(data, null, 2) + "\n";
+      const text = typeof data === "string" ? data : /\.(csv|tsv)$/i.test(path) && rows ? table(data, /\.tsv$/i.test(path) ? "\t" : ",") : JSON.stringify(data, whole, 2) + "\n";
       return call("file_write", { path, text });
     };
 

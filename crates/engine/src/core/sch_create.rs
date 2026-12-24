@@ -7,6 +7,7 @@
 
 use crate::core::FileArg;
 use crate::core::Effect;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::font::text::pen_size_for_bold;
@@ -241,8 +242,18 @@ pub(super) struct PinAt {
 }
 
 pub(super) fn find_pin(design: &Design, doc: Option<DocId>, symbol_name: &str, pin_name: &str) -> Result<PinAt, CommandError> {
+    let mut found = find_pins(design, doc, symbol_name, pin_name)?;
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        n => Err(CommandError::Refused(format!("{symbol_name}:{pin_name} is drawn at {n} places; name one unit by its uuid"))),
+    }
+}
+
+pub(super) fn find_pins(design: &Design, doc: Option<DocId>, symbol_name: &str, pin_name: &str) -> Result<Vec<PinAt>, CommandError> {
     let by_id = Kiid::parse(symbol_name).filter(|_| symbol_name.len() == 36);
     let mut found: Vec<PinAt> = Vec::new();
+    let mut numbers = BTreeSet::new();
+    let mut units = Vec::new();
     let mut symbols_seen = 0;
     for candidate in design.documents().into_iter().filter(|candidate| *candidate != DocId::Board && doc.is_none_or(|d| d == *candidate)) {
         let screen = design.screen(candidate);
@@ -265,16 +276,27 @@ pub(super) fn find_pin(design: &Design, doc: Option<DocId>, symbol_name: &str, p
             } else {
                 by_number
             };
+            if !chosen.is_empty() {
+                units.push(symbol.unit);
+            }
             for pin in chosen {
+                numbers.insert(pin.number.clone());
+                if found.iter().any(|other| other.doc == candidate && other.position == pin.position) {
+                    continue;
+                }
                 found.push(PinAt { doc: candidate, position: pin.position, outward: pin_outward(symbol, lib, pin.uuid) });
             }
         }
     }
+    let drawn = units.len();
+    units.sort_unstable();
+    units.dedup();
     match found.len() {
-        1 => Ok(found.remove(0)),
         0 if symbols_seen == 0 => Err(CommandError::Refused(format!("no symbol has the reference or uuid {symbol_name:?}"))),
         0 => Err(CommandError::Refused(format!("symbol {symbol_name} has no pin {pin_name:?} in its current unit"))),
-        n => Err(CommandError::Refused(format!("{symbol_name}:{pin_name} names {n} pins; use the symbol's uuid"))),
+        _ if units.len() < drawn => Err(CommandError::Refused(format!("{drawn} symbols are called {symbol_name}; use the uuid of one"))),
+        _ if numbers.len() > 1 => Err(CommandError::Refused(format!("{symbol_name}:{pin_name} names pins {}; use a pin number", numbers.into_iter().collect::<Vec<_>>().join(", ")))),
+        _ => Ok(found),
     }
 }
 
@@ -779,7 +801,7 @@ fn no_connect_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
 }
 
 fn next_page_number(design: &Design) -> String {
-    let used: std::collections::BTreeSet<i64> = design
+    let used: BTreeSet<i64> = design
         .schematic()
         .hierarchy
         .iter()

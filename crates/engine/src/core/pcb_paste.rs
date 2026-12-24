@@ -351,7 +351,7 @@ struct Row {
 }
 
 fn paste(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let board = engine.design().pcb();
+    let board = engine.design().open_board()?;
     let error = board.design.max_error;
     let foil = f64::from(args.opt_int("foil").map_or(DEFAULT_FOIL, |foil| foil as i32));
     if foil <= 0.0 {

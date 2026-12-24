@@ -179,7 +179,7 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         let nets = nets.as_object().ok_or_else(|| CommandError::argument("nets", format!("expected {{\"pad number\": \"net name\"}}, found {nets}")))?;
         for (number, net) in nets {
             let net = net.as_str().ok_or_else(|| CommandError::argument("nets", format!("the net of pad {number} is {net}, not a net name")))?;
-            let code = design.pcb().find_net_by_name(net).ok_or_else(|| CommandError::argument("nets", format!("the board has no net {net:?}")))?;
+            let code = super::pcb_net_query::named_net(design.pcb(), net).ok_or_else(|| CommandError::argument("nets", format!("the board has no net {net:?}")))?;
             let mut pads = footprint.pads.iter_mut().filter(|pad| pad.number == *number).peekable();
             if pads.peek().is_none() {
                 return Err(CommandError::argument("nets", format!("{} has no pad {number}", args.text("footprint"))));

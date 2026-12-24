@@ -14,6 +14,7 @@ use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::{drawing_bbox, footprint_bbox, pad_bbox};
 use crate::pcb::layer::{B_CRTYD, B_CU, B_FAB, B_SILKS, F_CRTYD, F_CU, F_FAB, F_SILKS, PcbLayerId};
 use crate::pcb::pad::PadAttrib;
+use crate::pcb::track::BoardTrack;
 use crate::pcb::polyline::LineChain;
 use crate::pcb::trigo::EdaAngle;
 use crate::pcb::units::mm_to_iu;
@@ -28,13 +29,13 @@ use super::pcb_item::{BoardItem, move_footprint};
 
 mod solve;
 
-use solve::{Block, Edge, Near, Problem, Rect};
+use solve::{Block, Copper, Edge, Near, Problem, Rect};
 
 pub(super) const ARRANGE: CommandDef = CommandDef {
     name: "board.arrange",
     effects: &[],
     title: "Arrange footprints",
-    description: "Places and turns footprints inside the board outline: connectors at the board edge with their opening outward, bypass capacitors at the supply pin they serve, short connections with few crossings, room between courtyards for tracks and labels. The other footprints, locked ones and keepouts stay as obstacles. The same board gives the same result every time. Route or reroute afterwards: tracks do not follow.",
+    description: "Places and turns footprints inside the board outline: connectors at the board edge with their opening outward, bypass capacitors at the supply pin they serve, short connections with few crossings, room between courtyards for tracks and labels. The other footprints, locked ones and keepouts stay as obstacles, and footprints are kept off the tracks of other nets where there is room. The same board gives the same result every time. Route or reroute afterwards: tracks do not follow.",
     args: &[
         ArgDef::new("refs", ArgKind::Texts, "The footprints to place. Omit for those outside the board outline or, when all are inside, for every footprint that is not locked."),
         ArgDef::new("poured", ArgKind::Texts, "Nets that get a copper pour: their connections do not pull footprints together. Nets with a zone count by themselves."),
@@ -186,7 +187,38 @@ fn problem(board: &Board, chosen: &[bool], poured: &[String], gap: Option<i32>) 
         let padded = |gap: f64| blocks.iter().map(|block| block.rects.iter().map(|one| (one.x2 - one.x1 + gap) * (one.y2 - one.y1 + gap)).sum::<f64>()).sum::<f64>();
         [1.5, 1.0, 0.5, 0.25].into_iter().find(|&gap| padded(gap) < 0.6 * area).unwrap_or(0.1)
     });
-    Ok(Problem { blocks, weights, near, outline, margin: MARGIN_MM, gap })
+    let copper = laid_copper(board, chosen, &outline);
+    Ok(Problem { blocks, weights, near, outline, margin: MARGIN_MM, gap, copper })
+}
+
+fn laid_copper(board: &Board, chosen: &[bool], outline: &[Vec<[f64; 2]>]) -> Option<Copper> {
+    if chosen.iter().all(|moves| *moves) || board.tracks.is_empty() {
+        return None;
+    }
+    let error = board.design.max_error;
+    let own: Vec<(i32, Box2I)> = board.footprints.iter().zip(chosen).filter(|(_, moves)| **moves).flat_map(|(footprint, _)| footprint.pads.iter().map(|pad| (pad.net, pad_bbox(pad, error)))).collect();
+    let leaves = |track: &BoardTrack| {
+        let ends = match track {
+            BoardTrack::Track(track) => [track.start, track.end],
+            BoardTrack::Via(via) => [via.pos; 2],
+        };
+        own.iter().any(|(net, pad)| *net == track.net() && ends.iter().any(|end| pad.contains(*end)))
+    };
+    let point = |at: V2| [mm(at.x), mm(at.y)];
+    let levels = |layer: PcbLayerId| [layer == F_CU, layer == B_CU, layer != F_CU && layer != B_CU];
+    let strips: Vec<_> = board
+        .tracks
+        .iter()
+        .filter(|track| !leaves(track))
+        .flat_map(|track| match track {
+            BoardTrack::Track(track) => {
+                let middle = track.mid.unwrap_or(track.end);
+                vec![(levels(track.layer), [point(track.start), point(middle)], mm(track.width)), (levels(track.layer), [point(middle), point(track.end)], mm(track.width))]
+            }
+            BoardTrack::Via(via) => vec![([true; 3], [point(via.pos); 2], mm(via.padstack.copper_layer(F_CU).shape.size.x))],
+        })
+        .collect();
+    Some(Copper::new(outline, &strips))
 }
 
 fn arrange(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {

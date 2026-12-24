@@ -4,16 +4,19 @@ use super::super::footprint::{FAB_WIDTH_MM, clip_silk, finish, dot_beside_pin_on
 use super::super::{LIBRARY_NICKNAME, PartError, file_safe_name};
 use super::ipc::{Density, Fillets, LeadKind, Range, Row, bga_pad, fillets, round_to, row};
 use crate::geom::V2;
+use crate::geom::point_shapes::PointShapes;
 use crate::project::backup::sha256_hex;
 use crate::import::easyeda::pcb_parser::smd_mask;
 use crate::pcb::footprint::{Footprint, LibId};
 use crate::pcb::item::Drawing;
-use crate::pcb::layer::{B_CU, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, Lset};
+use crate::pcb::layer::{B_CU, F_CU, F_FAB, F_MASK, F_PASTE, F_SILKS, Lset, PcbLayerId};
 use crate::pcb::pad::{Pad, PadAttrib, PadProp};
 use crate::pcb::text::FieldId;
 use crate::pcb::padstack::PadShape;
 use crate::pcb::shape::{FillType, ShapeType};
+use crate::pcb::polyline::LineChain;
 use crate::pcb::units::mm_to_iu;
+use crate::pcb::zone::Zone;
 
 const SILK_WIDTH_MM: f64 = 0.12;
 const SILK_OFFSET_MM: f64 = 0.11;
@@ -758,6 +761,49 @@ struct LandPad {
     size_mm: Option<[f64; 2]>,
     drill_mm: Option<f64>,
     shape: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepoutArea {
+    name: String,
+    points_mm: Vec<[f64; 2]>,
+    layers: Vec<String>,
+    forbids: Vec<String>,
+}
+
+pub(crate) fn copper_layers(names: &[String]) -> Result<Lset, String> {
+    let mut layers = Lset::EMPTY;
+    for name in names {
+        layers = layers.or(match name.as_str() {
+            "*.Cu" => Lset::all_cu(),
+            "F&B.Cu" => Lset::of(&[F_CU, B_CU]),
+            _ => Lset::of(&[PcbLayerId::name_to_layer(name).filter(|layer| layer.is_copper()).ok_or_else(|| format!("{name:?} is no copper layer; use F.Cu, B.Cu, In1.Cu or *.Cu"))?]),
+        });
+    }
+    if layers.any() { Ok(layers) } else { Err("give one copper layer or more".to_owned()) }
+}
+
+pub(crate) fn keepout_zone(area: &KeepoutArea) -> Result<Zone, PartError> {
+    let fail = |why: String| bad(format!("keepouts, {:?}: {why}", area.name));
+    if area.points_mm.len() < 3 || area.points_mm.iter().flatten().any(|value| value.abs() > MOST_MM) {
+        return Err(fail(format!("an area has 3 corners or more, within ±{MOST_MM} mm of the origin")));
+    }
+    let points: Vec<V2> = area.points_mm.iter().map(|&[x, y]| point(x, y)).collect();
+    let mut outline = LineChain { shapes: PointShapes::plain(points.len()), points, ..LineChain::default() };
+    outline.set_closed(true);
+    let mut zone = Zone::new();
+    let forbids = |what: &str| area.forbids.iter().any(|one| one == what);
+    zone.is_rule_area = true;
+    zone.name.clone_from(&area.name);
+    zone.layers = copper_layers(&area.layers).map_err(fail)?;
+    zone.do_not_allow_tracks = forbids("tracks");
+    zone.do_not_allow_vias = forbids("vias");
+    zone.do_not_allow_pads = forbids("pads");
+    zone.do_not_allow_zone_fills = forbids("copperpour");
+    zone.do_not_allow_footprints = forbids("footprints");
+    zone.outline = vec![outline];
+    Ok(zone)
 }
 
 #[derive(Default)]

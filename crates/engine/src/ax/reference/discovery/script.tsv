@@ -26,7 +26,7 @@ kelvin.layers	enabled board layers and the active one|layer names and visibility
 kelvin.properties	all property panel values of one object by name such as position orientation or diameter
 kelvin.drc	run the whole design rule check of the board and return violations to a script|verify the layout for parity and unconnected items
 kelvin.drc.local	fast design rule check of one area or a few parts after a change|violations near a component only
-kelvin.measure	edge to edge distance and clearance margin between two parts pads nets or the outline|how much gap separates two things
+kelvin.measure	edge to edge distance and clearance margin between two parts pads nets or the outline|how much gap separates two things|routed path length of a signal between two pads, with its vias
 kelvin.measure.neck	narrowest track width along a net|bottleneck of a power path
 kelvin.measure.coverage	fraction of an area covered by filled copper|how much ground pour lies under a region
 kelvin.erc	run the electrical rules check of the schematic and return violations to a script
@@ -34,7 +34,7 @@ kelvin.rules	design rule minimums net classes stackup and custom rules in millim
 kelvin.spacing	keep a mains or high-voltage distance between two groups of nets|set creepage or clearance between nets|isolation barrier spacing|design rule for every net whose name starts with a text|minimum track width rule for some nets|custom design rule condition
 kelvin.setup	change the title block stackup net classes and text variables together|patch project settings in one atomic call|solve class track width for an impedance target|apply a board house stackup preset
 kelvin.review	design review findings with evidence and fixes for power decoupling and signals
-kelvin.lib.create	generate a matching land pattern from the component pinout|make a library symbol and linked footprint together from pins and pads|custom connector QFN SOIC BGA package part from dimensions
+kelvin.lib.create	generate a matching land pattern from the component pinout|make a library symbol and linked footprint together from pins and pads|custom connector QFN SOIC BGA package part from dimensions|antenna keep-out area inside a footprint
 kelvin.lib.find	search library symbols or footprints by text|which stock library entry matches this name
 kelvin.lib.resolve	match several parts to library symbols and compare pin numbers with footprint pads|resolve pin names and extra pads for a parts list
 kelvin.lib.symbol	pin names types and coordinates of one library symbol

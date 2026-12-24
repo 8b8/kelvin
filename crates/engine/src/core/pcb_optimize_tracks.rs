@@ -55,7 +55,7 @@ fn targets(board: &Board, items: Option<&[Kiid]>, nets: Option<&[String]>) -> Re
         }
         (None, nets) => {
             let codes = nets
-                .map(|names| names.iter().map(|name| board.find_net_by_name(name).ok_or_else(|| super::pcb_net_query::missing_net(board, "nets", name))).collect::<Result<BTreeSet<_>, _>>())
+                .map(|names| names.iter().map(|name| super::pcb_net_query::named_net(board, name).ok_or_else(|| super::pcb_net_query::missing_net(board, "nets", name))).collect::<Result<BTreeSet<_>, _>>())
                 .transpose()?;
             Ok(board
                 .tracks

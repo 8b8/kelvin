@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use ipc::{Density, Range};
-pub(crate) use land::{Outline, explicit_land, package_land};
-pub use land::{Package, paste_windows};
+pub(crate) use land::{Outline, copper_layers, explicit_land, keepout_zone, package_land};
+pub use land::{KeepoutArea, Package, paste_windows};
 pub use schematic::Side;
 
 use self::schematic::Draft;

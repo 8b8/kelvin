@@ -12,6 +12,7 @@
   return ({ bad }) => {
     const fail = (why) => bad(TARGET, why, HINT);
 
+    const touches = (pad, layer) => pad.drill > 0 || layer === (pad.side === "back" ? "B.Cu" : "F.Cu");
     const shortest = (ends, tracks, vias) => {
       const nodes = [];
       const corners = new Map();
@@ -36,7 +37,11 @@
           const [px, py] = [x - track.x1, y - track.y1];
           const share = (px * dx + py * dy) / (span * span);
           return layer === track.layer && share > 1e-6 && share < 1 - 1e-6 && Math.abs(px * dy - py * dx) / span < 0.001 ? [share] : [];
-        }).sort((a, b) => a - b);
+        }).concat(ends.flatMap((pad) => {
+          const [px, py] = [pad.x - track.x1, pad.y - track.y1];
+          const share = (px * dx + py * dy) / (span * span);
+          return touches(pad, track.layer) && share > 1e-6 && share < 1 - 1e-6 && Math.abs(px * dy - py * dx) / span <= Math.max(pad.w, pad.h) / 2 ? [share] : [];
+        })).sort((a, b) => a - b);
         let from = at(track.x1, track.y1, track.layer);
         let done = 0;
         for (const share of [...joins, 1]) {
@@ -50,7 +55,7 @@
         const own = nodes.push({ to: [] }) - 1;
         for (let one = 0; one < inner; one++) {
           const away = Math.hypot(nodes[one].x - pad.x, nodes[one].y - pad.y);
-          if (away <= Math.max(pad.w, pad.h) / 2) link(own, one, away);
+          if (away <= Math.max(pad.w, pad.h) / 2 && (nodes[one].layer === "*" || touches(pad, nodes[one].layer))) link(own, one, away);
         }
         return own;
       });
@@ -75,6 +80,15 @@
       return { length: far[goal], tracks: [...used] };
     };
 
+    const viasOf = (net) => [...k.find({ kind: "via", fields: ["net", "x", "y"], limit: EVERY })].filter((via) => net === undefined || via.net === net);
+    const tracksOf = (net) => [...k.find({ kind: "track", net, fields: TRACK, limit: EVERY })].filter((track) => track.net === net);
+    const route = (pads) => {
+      const path = shortest(pads, tracksOf(pads[0].net), viasOf(pads[0].net));
+      if (!path) return "no track joins the two pads";
+      const layers = path.tracks.map((track) => track.layer).reverse();
+      return { length_mm: round(path.length), vias: layers.filter((layer, at) => at && layer !== layers[at - 1]).length, layers: [...new Set(layers)] };
+    };
+
     const partnerOf = (net, among) => {
       const swaps = [[/\+$/, "-"], [/P$/, "N"], [/p$/, "n"], [/\+([^+]*)$/, "-$1"], [/_P_/, "_N_"]];
       for (const [plus, minus] of swaps) {
@@ -84,7 +98,7 @@
       return undefined;
     };
 
-    return (options) => {
+    const tune = (options) => {
       const { nets, within_mm = 0.1, target_mm, between, gap_mm, dry_run = false, ...rest } = options ?? {};
       if (Object.keys(rest).length) throw fail(`${Object.keys(rest)[0]} is not an option; the options are nets, within_mm, target_mm, between, gap_mm, dry_run`);
       if (!Array.isArray(nets) || !nets.length) throw fail("nets is the list of nets to match");
@@ -97,10 +111,9 @@
         return close[0];
       });
       const busy = new Set();
-      const vias = [...k.find({ kind: "via", fields: ["net", "x", "y"], limit: EVERY })];
-      const tracksOf = (net) => [...k.find({ kind: "track", net, fields: TRACK, limit: EVERY })].filter((track) => track.net === net);
+      const vias = viasOf();
       const ends = new Map(names.map((net) => {
-        const on = [...k.find({ kind: "pad", net, fields: ["ref", "pad", "net", "x", "y", "w", "h"], limit: EVERY })].filter((pad) => pad.net === net);
+        const on = [...k.find({ kind: "pad", net, fields: ["ref", "pad", "net", "x", "y", "w", "h", "drill", "side"], limit: EVERY })].filter((pad) => pad.net === net);
         const listed = on.map((pad) => `${pad.ref}.${pad.number}`);
         if (between) {
           const picked = between.map((end) => [].concat(end).map((one) => on[listed.indexOf(one)] ?? on.find((pad) => pad.ref === one)).find(Boolean));
@@ -182,5 +195,6 @@
       const folded = names.filter((net) => now.get(net).length > before.get(net) + 0.001);
       return { target_mm: round(goal), lengths_mm: lengths, ...(folded.length ? { fold_gap_mm: round(gap_mm ?? 2 * Math.min(...folded.flatMap((net) => now.get(net).tracks.map((track) => track.width)))) } : {}), ...(names.some((net) => busy.has(net)) && !between ? { measured: Object.fromEntries([...ends].map(([net, pads]) => [net, pads.map((pad) => `${pad.ref}.${pad.number}`).join(" to ")])) } : {}), ...(off.length && !dry_run ? { not_matched: off, why: "no straight stretch has room for more folds; move parts or tracks apart, or allow a smaller gap_mm" } : {}) };
     };
+    return { tune, route };
   };
 })();

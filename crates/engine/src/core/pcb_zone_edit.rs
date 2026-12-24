@@ -118,7 +118,7 @@ pub(super) fn net_argument(board: &Board, args: &Args) -> Result<Option<i32>, Co
     match args.opt_text("net") {
         None => Ok(None),
         Some("") => Ok(Some(0)),
-        Some(name) => board.find_net_by_name(name).map(Some).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name)),
+        Some(name) => super::pcb_net_query::named_net(board, name).map(Some).ok_or_else(|| super::pcb_net_query::missing_net(board, "net", name)),
     }
 }
 

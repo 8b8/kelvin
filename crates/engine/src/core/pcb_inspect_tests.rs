@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::pcb::track::BoardTrack;
 
-use super::pcb_tests::{board, call, footprint};
+use super::pcb_tests::{board, board_with_project, call, footprint};
 
 #[test]
 fn export_specctra_dsn_names_the_output_path_and_places_the_footprint() {
@@ -22,7 +22,7 @@ fn export_specctra_dsn_names_the_output_path_and_places_the_footprint() {
 
 #[test]
 fn import_specctra_session_moves_the_footprint_and_replaces_the_tracks() {
-    let mut engine = board("specctra-ses", &footprint(""));
+    let mut engine = board_with_project("specctra-ses", &footprint(""));
     let session = "(session \"b.ses\"\n  (base_design \"b.dsn\")\n  (placement\n    (resolution um 10)\n    (component \"R\"\n      (place \"R1\" 200000 -100000 front 90)\n      (place \"R9\" 0 0 front 0)\n    )\n  )\n  (routes\n    (resolution um 10)\n    (library_out\n      (padstack \"Via[0-1]_800:400_um\"\n        (shape (circle \"F.Cu\" 8000 0 0))\n        (shape (circle \"B.Cu\" 8000 0 0))\n        (attach off)\n      )\n    )\n    (network_out\n      (net \"\"\n        (wire (path \"F.Cu\" 2500 0 0 100000 0))\n        (wire (path \"In1.Cu\" 2500 0 0 100000 0))\n        (via \"Via[0-1]_800:400_um\" 100000 0)\n      )\n    )\n  )\n)\n";
     let applied = engine.apply_batch(&[call("board.import_specctra_session", json!({ "text": session }))]).unwrap();
     assert_eq!(applied.output[0]["skipped"], 2, "{:?}", applied.output);

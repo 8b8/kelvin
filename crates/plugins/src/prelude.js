@@ -285,8 +285,8 @@
     const namedManual = 'kelvin.lib.create({library:"Local",register:true,name:"Header",reference:"J",pad:{size_mm:[1.6,1.6],drill_mm:0.8},pins:[{number:1,type:"passive",at_mm:[0,0]}]})';
     const namedPackage = 'kelvin.lib.create({library:"Local",register:true,name:"Probe",reference:"J",package:{type:"connector",rows:1,columns:2,pitch:2.54,body:[5.08,2.54],pad:[1.7,1.7],drill:1},pin_type:"passive",pins:["A","B"]})';
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw bad("kelvin.lib.create", "expected a part object", manual);
-    const { library, name, description = "", reference = "U", footprint_library = library, footprint_name = name, pad = {}, pins, pads, package: dimensions, pin_type, register = false, picture, brief, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, holes = [], ...extra } = spec;
-    const allowed = ["library", "name", "description", "reference", "footprint_library", "footprint_name", "pad", "pins", "pads", "package", "pin_type", "register", "picture", "brief", "pin1_mark_mm", "body_mm", "courtyard_mm", "symbol_file", "footprint_folder", "holes"];
+    const { library, name, description = "", reference = "U", footprint_library = library, footprint_name = name, pad = {}, pins, pads, package: dimensions, pin_type, register = false, picture, brief, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, holes = [], keepouts, ...extra } = spec;
+    const allowed = ["library", "name", "description", "reference", "footprint_library", "footprint_name", "pad", "pins", "pads", "package", "pin_type", "register", "picture", "brief", "pin1_mark_mm", "body_mm", "courtyard_mm", "symbol_file", "footprint_folder", "holes", "keepouts"];
     const problems = [];
     const flag = (at, why, reason = "invalid_value", options) => problems.push({ path: at, reason, why, allowed: options });
     for (const key of Object.keys(extra)) flag(key, `unknown part field ${key}`, "unknown_key", allowed);
@@ -307,6 +307,8 @@
     }
     if (dimensions !== undefined && (body_mm !== undefined || courtyard_mm !== undefined)) flag("body_mm", "body_mm and courtyard_mm go with manual pads; a package has its own body");
     if (!named && (symbol_file !== undefined || footprint_folder !== undefined)) flag("symbol_file", "symbol_file and footprint_folder go with register:true and library");
+    if (!named && keepouts !== undefined) flag("keepouts", "keepouts go with register:true and library");
+    const areas = named && keepouts !== undefined ? edges().areasOf(keepouts, (why) => { throw bad("kelvin.lib.create", `keepouts: ${why}`, 'keepouts: [{name:"ANTENNA", box_mm:[-7.5,-10,7.5,-5.5], layers:["F.Cu","B.Cu"]}], in mm from the footprint origin'); }, "kelvin.lib.create", ["*.Cu"], ["tracks", "vias", "pads", "copperpour"]) : undefined;
     const names = register === true && !named ? { name } : { library, name, ...(spec.footprint_library === undefined ? {} : { footprint_library }), ...(spec.footprint_name === undefined ? {} : { footprint_name }) };
     for (const [key, text] of Object.entries(names)) {
       if (typeof text !== "string" || !text.trim() || text.includes(":")) flag(key, key + " must be a nonempty name without a library prefix");
@@ -358,7 +360,7 @@
       contacts.forEach((pin, i) => { pin.number = String(i + 1); pin.side = i < half ? "left" : "right"; });
       contacts.push(...contacts.splice(half).reverse());
     }
-    if (named) return call("part_create", { checked: true, picture, brief, spec: { library, name, footprint_name: spec.footprint_name, description, reference, package: body, pads: body === undefined ? layout : undefined, pin1_mark_mm, body_mm, courtyard_mm, symbol_file, footprint_folder, pins: contacts } });
+    if (named) return call("part_create", { checked: true, picture, brief, spec: { library, name, footprint_name: spec.footprint_name, description, reference, package: body, pads: body === undefined ? layout : undefined, pin1_mark_mm, body_mm, courtyard_mm, keepouts: areas, symbol_file, footprint_folder, pins: contacts } });
     if (register) return call("part_create", { checked: true, picture, brief, spec: { name, description, reference, package: body, pins: contacts } });
     const footprint = footprint_library + ":" + footprint_name;
     const numbers = contacts.every((pin) => pin.number !== undefined) ? { pin_numbers: contacts.map((pin) => String(pin.number)) } : {};
@@ -776,7 +778,7 @@
   };
 
   const relievePour = (net, ids, given, layers, bridge, note, auto = false) => {
-    const zoneText = query("item", { id: ids[0] }).text;
+    const zoneText = query("item", { document: "board", id: ids[0] }).text;
     const current = tag => Number(zoneText.match(new RegExp(`\\(${tag} ([\\d.]+)\\)`))?.[1]);
     const gap = current("thermal_gap");
     const width = current("thermal_bridge_width");
@@ -828,7 +830,7 @@
       return;
     }
     const zones = ids.map((id, i) => {
-      const text = query("item", { id }).text;
+      const text = query("item", { document: "board", id }).text;
       const pieces = text.split("(filled_polygon").slice(1).map(part => [...part.matchAll(/\(xy (-?[\d.]+) (-?[\d.]+)\)/g)].map(match => [Number(match[1]), Number(match[2])]));
       return { layer: layers[i], text, pieces, main: pieces.reduce((best, piece) => area(piece) > area(best) ? piece : best, []) };
     });
@@ -1137,7 +1139,7 @@
     if (distinct.length > 1 && same(distinct[0], distinct[distinct.length - 1])) distinct.pop();
     if (row.shape === "poly" && distinct.length < 3) throw bad("kelvin.shape.setPoints", "a polygon needs three different corners", "kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]])");
     if (row.shape === "line" && distinct.length < 2) throw bad("kelvin.shape.setPoints", "a line of length 0 is not drawn", "kelvin.shape.setPoints(id, [[100, 100], [130, 145]])");
-    apply("item.replace", { id: row.id, text: withPoints(query("item", { id: row.id }).text, row.shape, distinct) });
+    apply("item.replace", { id: row.id, text: withPoints(query("item", { document: "board", id: row.id }).text, row.shape, distinct) });
     return { id: row.id, old_id: row.id, id_changed: false, layer: row.layer, shape: row.shape, width: row.width, filled: Boolean(row.filled) };
   };
 
@@ -1159,7 +1161,13 @@
     return {...out, edges:out.edges.map(({net,source,target}) => ({net,source:end(source),target:end(target)}))};
   };
   const measure = Object.freeze(Object.assign(
-    (a, b, options) => call("measure", { a, b, ...(options ?? {}) }),
+    (a, b, options) => {
+      const gap = attempt(() => call("measure", { a, b, ...(options ?? {}) }));
+      const pads = [a, b].map((end) => (typeof end === "string" ? /^([^.:]+)[.:](.+)$/.exec(end) : null)).map((end) => end && call("find", { kind: "pad", ref: end[1], fields: ["ref", "pad", "net", "x", "y", "w", "h", "drill", "side"], limit: 1000000 }).pads.find((pad) => pad.pad === `${end[1]}.${end[2]}`));
+      const route = pads[0]?.net && pads[0].net === pads[1]?.net ? tuner().route(pads) : undefined;
+      if (!gap.ok && route === undefined) throw gap.error;
+      return { ...(gap.ok ? gap.value : { gap_mm: null }), ...(route === undefined ? {} : { route }) };
+    },
     {
       neck: (net, options) => call("measure_neck", { net, ...(options ?? {}) }),
       coverage: (options) => call("measure_coverage", options ?? {}),
@@ -1264,7 +1272,7 @@
       setOutline: spec => edges().setOutline(spec),
       keepout: given => edges().keepout(given),
       holes: setHoles,
-      tune: options => tuner()(options),
+      tune: options => tuner().tune(options),
       paste: (pads, options) => {
         const { foil_mm = 0.12, ...wanted } = { ...pads, ...options };
         if (Object.keys(wanted).length) apply("board.set_paste", { pads: wanted });

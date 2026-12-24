@@ -190,32 +190,34 @@
   };
 
   const BLOCKS = { tracks: "keepout_tracks", vias: "keepout_vias", pads: "keepout_pads", copperpour: "keepout_zone_fills", footprints: "keepout_footprints" };
+  const areasOf = (given, fail, target, usual, usualForbids = Object.keys(BLOCKS)) => (Array.isArray(given) ? given : [given]).map((one) => {
+    const { name, circle_mm, box_mm, points_mm, layers = usual, forbids = usualForbids, ...rest } = one ?? {};
+    if (Object.keys(rest).length) fail(`it has no option ${Object.keys(rest)[0]}`);
+    if (typeof name !== "string" || !name.trim()) fail("name says what the area is for");
+    const wrong = [...forbids].find((what) => !(what in BLOCKS));
+    if (wrong !== undefined || !forbids.length) fail(`forbids is ${shown(forbids)}; choose from ${Object.keys(BLOCKS).join(", ")}`);
+    const numbers = (list, count) => (Array.isArray(list) && list.length === count ? list.map((value) => finite(target, value)) : fail(`${shown(list)} needs ${count} numbers in mm`));
+    let points;
+    if (circle_mm !== undefined) {
+      const [x, y, radius] = numbers(circle_mm, 3);
+      if (!(radius > 0)) fail("circle_mm is [x, y, radius]");
+      const reach = radius / Math.cos(Math.PI / 48);
+      points = Array.from({ length: 48 }, (_, at) => [x + reach * Math.cos((at * Math.PI) / 24), y + reach * Math.sin((at * Math.PI) / 24)]);
+    } else if (box_mm !== undefined) {
+      const [x1, y1, x2, y2] = numbers(box_mm, 4);
+      points = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
+    } else if (Array.isArray(points_mm) && points_mm.length > 2) points = points_mm.map((point) => numbers(point, 2));
+    else fail("give circle_mm, box_mm or points_mm");
+    return { name: name.trim(), layers, forbids, points_mm: points };
+  });
+
   const keepout = (given) => {
     const target = "kelvin.board.keepout";
     const hint = 'kelvin.board.keepout({name: "POST", circle_mm: [147, 139, 4]}) or {name, box_mm: [x1, y1, x2, y2]} or {name, points_mm: [[x, y], ...]}';
     const fail = (why) => { throw bad(target, why, hint); };
     const copper = call("summary").board?.copper ?? fail("the project has no board");
     const held = find({ kind: "zone", fields: ["id", "name", "keepout"], limit: EVERY }).filter((zone) => zone.keepout);
-    const areas = (Array.isArray(given) ? given : [given]).map((one) => {
-      const { name, circle_mm, box_mm, points_mm, layers = copper, forbids = Object.keys(BLOCKS), ...rest } = one ?? {};
-      if (Object.keys(rest).length) fail(`it has no option ${Object.keys(rest)[0]}`);
-      if (typeof name !== "string" || !name.trim()) fail("name says what the area is for");
-      const wrong = [...forbids].find((what) => !(what in BLOCKS));
-      if (wrong !== undefined || !forbids.length) fail(`forbids is ${shown(forbids)}; choose from ${Object.keys(BLOCKS).join(", ")}`);
-      const numbers = (list, count) => (Array.isArray(list) && list.length === count ? list.map((value) => finite(target, value)) : fail(`${shown(list)} needs ${count} numbers in mm`));
-      let points;
-      if (circle_mm !== undefined) {
-        const [x, y, radius] = numbers(circle_mm, 3);
-        if (!(radius > 0)) fail("circle_mm is [x, y, radius]");
-        const reach = radius / Math.cos(Math.PI / 48);
-        points = Array.from({ length: 48 }, (_, at) => [x + reach * Math.cos((at * Math.PI) / 24), y + reach * Math.sin((at * Math.PI) / 24)]);
-      } else if (box_mm !== undefined) {
-        const [x1, y1, x2, y2] = numbers(box_mm, 4);
-        points = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
-      } else if (Array.isArray(points_mm) && points_mm.length > 2) points = points_mm.map((point) => numbers(point, 2));
-      else fail("give circle_mm, box_mm or points_mm");
-      return { name: name.trim(), layers, forbids, points: points.map(([x, y]) => [nm(x), nm(y)]) };
-    });
+    const areas = areasOf(given, fail, target, copper).map(({ points_mm, ...area }) => ({ ...area, points: points_mm.map(([x, y]) => [nm(x), nm(y)]) }));
     const old = held.filter((zone) => areas.some((area) => area.name === zone.name));
     if (old.length) apply("item.delete", { ids: old.map((zone) => zone.id) });
     apply(areas.map(({ name, layers, forbids, points }) => ({
@@ -225,5 +227,5 @@
     return { keepouts: areas.map((area) => area.name), ...(old.length ? { replaced: old.length } : {}) };
   };
 
-  return { setOutline, keepout };
+  return { setOutline, keepout, areasOf };
 })();

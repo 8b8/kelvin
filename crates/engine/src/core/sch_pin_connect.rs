@@ -18,7 +18,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{DocId, Item};
-use super::sch_create::{PinAt, find_pin, new_symbol, orientation, pin_outward, set_reference_on_paths, sheet_paths, spin_for};
+use super::sch_create::{PinAt, find_pins, new_symbol, orientation, pin_outward, set_reference_on_paths, sheet_paths, spin_for};
 
 pub(super) const PIN_CONNECT: CommandDef = CommandDef {
     name: "pin.connect",
@@ -30,6 +30,7 @@ pub(super) const PIN_CONNECT: CommandDef = CommandDef {
     run: pin_connect,
 };
 
+#[derive(Clone)]
 enum Goal {
     Net { name: String, keep: bool, global: bool },
     Open,
@@ -216,9 +217,9 @@ fn put_power(commit: &mut Commit, at: &PinAt, name: &str, held: &Symbol, lib: Li
     commit.add(at.doc, Item::Sch(SchItem::Symbol(symbol)))
 }
 
-fn pin_of(commit: &Commit, name: &str) -> Result<PinAt, CommandError> {
+fn places_of(commit: &Commit, name: &str) -> Result<Vec<PinAt>, CommandError> {
     let (symbol, number) = name.split_once('.').filter(|(symbol, number)| !symbol.is_empty() && !number.is_empty()).ok_or_else(|| CommandError::argument("pins", format!("{name:?} is not a pin such as \"J2.1\"")))?;
-    find_pin(commit.design(), None, symbol, number)
+    find_pins(commit.design(), None, symbol, number)
 }
 
 fn pin_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
@@ -234,7 +235,7 @@ fn pin_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             }
             other => return Err(CommandError::argument("pins", format!("{name} is set to {other}; give a net name or null"))),
         };
-        pins.push(Pin { at: pin_of(commit, &name)?, name, goal });
+        pins.extend(places_of(commit, &name)?.into_iter().map(|at| Pin { name: name.clone(), at, goal: goal.clone() }));
     }
     let known = labels(commit);
     let mut removed = 0;
@@ -278,6 +279,7 @@ fn pin_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         put_label(commit, &pin.at, kind, bare)?;
         rows.push(json!({ "pin": pin.name, "net": net, "by": if kind == LabelKind::Global { "global label" } else { "label" } }));
     }
+    rows.dedup();
     commit.output(json!({ "connected": rows, "removed": removed }));
     Ok(())
 }
@@ -285,5 +287,5 @@ fn pin_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 fn pins_named(commit: &Commit, net: &str) -> Option<PinAt> {
     let (symbol, _) = net.split_once('.')?;
     let referenced = symbol.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    (!symbol.is_empty() && referenced.len() < symbol.len() && !referenced.is_empty() && referenced.chars().all(|c| c.is_ascii_digit())).then(|| pin_of(commit, net).ok()).flatten()
+    (!symbol.is_empty() && referenced.len() < symbol.len() && !referenced.is_empty() && referenced.chars().all(|c| c.is_ascii_digit())).then(|| places_of(commit, net).ok()?.into_iter().next()).flatten()
 }
