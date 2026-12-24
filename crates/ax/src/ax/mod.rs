@@ -936,7 +936,7 @@ fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let history = author.and_then(|author| engine.run_title(&author)).map(|title| record_in_history(engine, title));
     let next: Vec<Hint> = warning.iter().map(|_| Hint::new("edit", "create the project file, then save again").arg("calls", json!([{ "command": CREATE_PROJECT_CALL }]))).collect();
     let dir = &engine.design().dir;
-    let written = written.iter().map(|path| path.strip_prefix(&dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
+    let written = written.iter().map(|path| path.strip_prefix(dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
     let not_written = engine.kept_sheets().to_vec();
     Ok(Reply::text(out.text(&Saved { written, revision: engine.revision(), upgraded, warning, not_written, history }, &next)))
 }

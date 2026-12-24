@@ -121,7 +121,7 @@ fn too_much(dir: &Path, cause: String) -> Failure {
 
 fn readable(path: &Path) -> String {
     let shown = path.display().to_string();
-    shown.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(shown)
+    shown.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(shown)
 }
 
 fn portable(relative: &Path) -> String {
@@ -380,9 +380,9 @@ fn verified(file: &Path, plugin: &Plugin) -> Result<Option<Content>, Failure> {
     let cause = match found(file, plugin)? {
         Found::NotNeeded => return Ok(None),
         Found::Trusted(live) => return Ok(Some(live)),
-        Found::Changed if python => "its files differ from what was trusted (this version of Kelvin also checks hidden files and deep folders), and Python runs without a sandbox".to_string(),
+        Found::Changed if python => "its files differ from what was trusted (this version of Kelvin also checks hidden files and deep folders), and Python runs without a sandbox".to_owned(),
         Found::Changed => format!("its files differ from what was trusted, and it asks for {}", asks(plugin)),
-        Found::Untrusted if python => "it is a Python plugin that came with the project, and Python runs without a sandbox".to_string(),
+        Found::Untrusted if python => "it is a Python plugin that came with the project, and Python runs without a sandbox".to_owned(),
         Found::Untrusted => format!("it came with the project and asks for {}", asks(plugin)),
     };
     Err(Failure::new(

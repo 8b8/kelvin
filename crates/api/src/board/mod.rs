@@ -78,7 +78,7 @@ impl<'a> BoardCtx<'a> {
     }
 
     pub fn pack_net(&self, code: i32) -> Option<bt::Net> {
-        Some(bt::Net { code: None, name: self.board.net_name(code).to_string() })
+        Some(bt::Net { code: None, name: self.board.net_name(code).to_owned() })
     }
 }
 
@@ -90,7 +90,7 @@ impl Nets<'_> {
         if let Some(code) = self.0.iter().position(|existing| existing == name) {
             return code as i32;
         }
-        self.0.push(name.to_string());
+        self.0.push(name.to_owned());
         self.0.len() as i32 - 1
     }
 }

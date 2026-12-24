@@ -63,7 +63,7 @@ fn load(board: &Board, board_uuid: Kiid, arguments: &Arguments) -> Value {
         return json!({ "footprint": null });
     };
     footprint.fpid.library = String::new();
-    footprint.fpid.item = arguments.text("item").to_string();
+    footprint.fpid.item = arguments.text("item").to_owned();
     let ctx = BoardCtx::new(board, board_uuid);
     let mut message = pack_footprint(&ctx, &footprint);
     message.parent = None;
@@ -73,7 +73,7 @@ fn load(board: &Board, board_uuid: Kiid, arguments: &Arguments) -> Value {
 fn item_ids(footprint: &Footprint) -> Vec<Kiid> {
     let mut ids: Vec<Kiid> = footprint.fields.iter().map(|field| field.text.uuid).collect();
     ids.extend(footprint.pads.iter().map(|pad| pad.uuid));
-    ids.extend(footprint.drawings.iter().map(|drawing| drawing.uuid()));
+    ids.extend(footprint.drawings.iter().map(kelvin_engine::pcb::item::Drawing::uuid));
     ids.extend(footprint.zones.iter().map(|zone| zone.uuid));
     ids.extend(footprint.points.iter().map(|point| point.uuid));
     ids

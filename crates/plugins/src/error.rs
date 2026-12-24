@@ -56,7 +56,7 @@ fn lookup_of(error: &str) -> Option<&'static str> {
 
 impl Failure {
     pub fn new(error: &str, target: impl Into<String>, cause: impl Into<String>, hint: impl Into<String>) -> Failure {
-        Failure { error: error.to_string(), target: target.into(), cause: cause.into(), hint: hint.into(), detail: None }
+        Failure { error: error.to_owned(), target: target.into(), cause: cause.into(), hint: hint.into(), detail: None }
     }
 
     pub(crate) fn with(mut self, detail: Detail) -> Failure {
@@ -70,7 +70,7 @@ impl Failure {
         }
         let mut detail = Detail::new(reason_of(&self.error), operation, effects);
         if let Some(lookup) = lookup_of(&self.error) {
-            detail.next = Some(lookup.to_string());
+            detail.next = Some(lookup.to_owned());
         }
         self.with(detail)
     }

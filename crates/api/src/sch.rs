@@ -96,7 +96,7 @@ impl SchHandler {
             .map(|any| {
                 let message = match type_name_from_any(any) {
                     None => format!("Could not decode a valid type from {}", any.type_url),
-                    Some(_) if container.is_none() => "Tried to create an item in a null container".to_string(),
+                    Some(_) if container.is_none() => "Tried to create an item in a null container".to_owned(),
                     Some(kind) => format!("Tried to create an item of type {}, which is unhandled", board_type_name(kind)),
                 };
                 (cmd::ItemStatus { code: cmd::ItemStatusCode::IscInvalidType as i32, error_message: message }, any.clone())

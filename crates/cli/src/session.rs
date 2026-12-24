@@ -262,7 +262,7 @@ fn announce(mut instructions: String, level: Level, source: &str, attached: bool
 }
 
 pub fn attach(port: Option<&str>, level: Option<Level>, source: &str) -> i32 {
-    let port = match port.map(str::to_string).or_else(|| std::env::var("KELVIN_ATTACH_PORT").ok()) {
+    let port = match port.map(str::to_owned).or_else(|| std::env::var("KELVIN_ATTACH_PORT").ok()) {
         None => DEFAULT_PORT,
         Some(word) => match word.parse::<u16>() {
             Ok(port @ 1..) => port,
@@ -277,7 +277,7 @@ pub fn attach(port: Option<&str>, level: Option<Level>, source: &str) -> i32 {
 
 fn attach_at(port: u16, level: Option<Level>, source: &str) -> Result<(), String> {
     let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|error| format!("no Kelvin app accepts agents on port {port} ({error}); start kelvin-app with a project first"))?;
-    let name = std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_string());
+    let name = std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_owned());
     let run = std::env::var("KELVIN_AGENT_RUN").ok();
     let hello = json!({ "hello": name, "run": run, "token": attach_token(port)?, "level": level.map(Level::name) });
     let mut remote = Remote::join(stream, port, hello).map_err(|error| error.to_string())?;
@@ -348,9 +348,9 @@ pub fn tools() -> Vec<Tool<Session>> {
         "additionalProperties": false,
     });
     let tool = |name: &str, title: &'static str, description: &str, input_schema: Value, call| Tool {
-        name: name.to_string(),
+        name: name.to_owned(),
         title,
-        description: description.to_string(),
+        description: description.to_owned(),
         input_schema,
         hints: Hints::unspecified(),
         call,
@@ -409,7 +409,7 @@ pub fn tools() -> Vec<Tool<Session>> {
 }
 
 pub(crate) fn engine(session: &mut Session) -> Result<&mut Engine, String> {
-    session.engine.as_mut().ok_or_else(|| "no project is open; call open first".to_string())
+    session.engine.as_mut().ok_or_else(|| "no project is open; call open first".to_owned())
 }
 
 pub(crate) fn output<T: serde::Serialize>(value: T) -> Result<ToolOutput, String> {
@@ -486,7 +486,7 @@ pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutp
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("command tools come from COMMANDS");
-    let mut batch = json!({ "calls": [Call { command: def.name.to_string(), args }] });
+    let mut batch = json!({ "calls": [Call { command: def.name.to_owned(), args }] });
     session.admit("edit", &mut batch)?;
     let calls = calls(batch)?;
     output(engine(session)?.apply_batch(&calls).map_err(|error| error.error.to_string())?)

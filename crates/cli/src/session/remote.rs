@@ -239,11 +239,11 @@ fn resend(remote: &mut Remote, request: &str) -> Result<ToolOutput, String> {
 }
 
 fn withheld() -> String {
-    "the client cancelled this call, so no further request was sent to the app; a request sent before the cancel may have been applied".to_string()
+    "the client cancelled this call, so no further request was sent to the app; a request sent before the cancel may have been applied".to_owned()
 }
 
 fn lost_reply() -> String {
-    "the app closed the connection while the call ran; the change may or may not have been proposed: call `open` or ask for the state before retrying".to_string()
+    "the app closed the connection while the call ran; the change may or may not have been proposed: call `open` or ask for the state before retrying".to_owned()
 }
 
 fn read_only(tool: &str) -> bool {
@@ -280,7 +280,7 @@ fn reply_of(line: String) -> Result<ToolOutput, String> {
 
 fn output_of(error: Option<&Value>, ok: &Value) -> Result<ToolOutput, String> {
     if let Some(message) = error {
-        return Err(message.as_str().unwrap_or("the app refused the call").to_string());
+        return Err(message.as_str().unwrap_or("the app refused the call").to_owned());
     }
     match (ok["text"].as_str(), ok["png_base64"].as_array()) {
         (Some(text), pngs) => Ok(ToolOutput {

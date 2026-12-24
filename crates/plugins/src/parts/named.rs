@@ -12,7 +12,7 @@ pub(super) fn create(engine: &mut Engine, reach: &Reach, written: &mut Outputs, 
     outputs::project_dir(engine, OP)?;
     let spec: NamedSpec = serde_json::from_value(args.spec.clone()).map_err(|error| refused(OP, PartError::Spec(error.to_string())))?;
     if args.replace {
-        return Err(refused(OP, PartError::Spec("replace does not apply to a named library; this call never overwrites a symbol or footprint".to_string())));
+        return Err(refused(OP, PartError::Spec("replace does not apply to a named library; this call never overwrites a symbol or footprint".to_owned())));
     }
     if engine.library_has_unsaved_edits(&spec.library) {
         return Err(Failure::new("the library has unsaved edits", OP, format!("{} is open with changes", spec.library), "save or revert it in the symbol or footprint editor first"));

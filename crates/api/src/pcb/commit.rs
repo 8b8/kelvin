@@ -202,7 +202,7 @@ fn create_item_for_type(kind: KicadT, container: Container) -> Result<(), String
             | KicadT::PcbDimCenter,
             _,
         ) => Ok(()),
-        (KicadT::PcbTablecell, Container::Table) => Err("Kelvin does not create table cells through the API yet".to_string()),
+        (KicadT::PcbTablecell, Container::Table) => Err("Kelvin does not create table cells through the API yet".to_owned()),
         _ => Err(format!("Tried to create an item of type {}, which is unhandled", kicad_t_name(kind))),
     }
 }
@@ -428,7 +428,7 @@ pub(super) fn item_status(code: cmd::ItemStatusCode, message: impl Into<String>)
 }
 
 pub(super) fn call(command: &str, args: serde_json::Value) -> Call {
-    Call { command: command.to_string(), args }
+    Call { command: command.to_owned(), args }
 }
 
 fn board_item(board: &Board, item: NewItem) -> Option<BoardItem> {

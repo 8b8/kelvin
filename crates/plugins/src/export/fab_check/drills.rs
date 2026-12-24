@@ -89,7 +89,7 @@ pub(super) fn check(board: &Board, reads: &[ReadFile], fix: &str, problems: &mut
         let npth = pad.attribute == PadAttrib::Npth;
         groups[usize::from(npth && separate)].0.push(Drill::board(segment.get_start(), segment.get_end(), segment.width(), !npth));
     }
-    for track in board.tracks.iter() {
+    for track in &board.tracks {
         if let BoardTrack::Via(via) = track && via.padstack.drill.size.x > 0 {
             groups[0].0.push(Drill::board(via.pos, via.pos, via.padstack.drill.size.x, true));
         }

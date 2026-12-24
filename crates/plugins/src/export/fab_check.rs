@@ -158,7 +158,7 @@ fn file_entry(read: &ReadFile) -> Value {
             }
             entry["holes"] = json!(grouped
                 .iter()
-                .map(|(&(diameter, plated), count)| json!({ "diameter_mm": round5(diameter as f64 / IU_PER_MM), "count": count, "plated": plated }))
+                .map(|(&(diameter, plated), count)| json!({ "diameter_mm": round5(f64::from(diameter) / IU_PER_MM), "count": count, "plated": plated }))
                 .collect::<Vec<_>>());
             entry["total"] = json!(holes.len());
         }
@@ -202,7 +202,7 @@ fn is_npth(read: &ReadFile) -> bool {
     if read.name.to_ascii_uppercase().contains("NPTH") {
         return true;
     }
-    read.image.as_ref().and_then(|image| image.drill_plating()) == Some(false)
+    read.image.as_ref().and_then(kelvin_engine::gerber::GerberImage::drill_plating) == Some(false)
 }
 
 fn gerber_layer(board: &Board, read: &ReadFile) -> Option<PcbLayerId> {
@@ -244,7 +244,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         return Err(Failure::new("bad arguments", OP, "compact: true and all_files: true ask for opposite replies", "pass only one of them; all_files lists every file with bounds and counts, compact lists only flagged files"));
     }
     let brief = !args.all_files && args.compact != Some(false);
-    let folder_arg = if args.folder.is_empty() { "fab".to_string() } else { args.folder };
+    let folder_arg = if args.folder.is_empty() { "fab".to_owned() } else { args.folder };
     let refuse = |cause: String| Failure::new("the fab package cannot be read", OP, cause, "pass a folder inside the project, such as \"fab\"");
     let (folder_arg, folder) = super::delivery::resolve_package(engine, OP, folder_arg)?;
     let Some((board_path, shared)) = engine.design().board.as_ref() else {
@@ -302,7 +302,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             return Err(refuse(format!("{name} grew beyond the file limit")));
         }
         if let Some(member) = name.strip_prefix("gerbers/") {
-            hashes.insert(member.to_string(), json!(bundle::digest(&bytes)));
+            hashes.insert(member.to_owned(), json!(bundle::digest(&bytes)));
         }
         if let Some(row) = assembly::coverage(name, &bytes, board, brief, &mut problems) {
             assembly.push(row);
@@ -321,8 +321,8 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             }
             "job" => match read_job_entries(&String::from_utf8_lossy(&bytes), anomalies::JobEntry::new) {
                 JobFile::Files(paths) => (None, Vec::new(), Some(paths)),
-                JobFile::Outdated => (None, vec![OUTDATED_JOB_FILE.to_string()], None),
-                JobFile::Unreadable => (None, vec!["the job file cannot be read".to_string()], None),
+                JobFile::Outdated => (None, vec![OUTDATED_JOB_FILE.to_owned()], None),
+                JobFile::Unreadable => (None, vec!["the job file cannot be read".to_owned()], None),
             },
             _ => (None, Vec::new(), None),
         };
@@ -369,7 +369,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         }
         let stem = board_path.file_stem().unwrap_or_default().to_string_lossy();
         let filename = |layer, protel| {
-            let ext = if protel { gerber_protel_extension(layer) } else { "gbr".to_string() };
+            let ext = if protel { gerber_protel_extension(layer) } else { "gbr".to_owned() };
             build_plot_file_name(&stem, Path::new(""), &board.layer_name(layer), &ext)
         };
         let style = [true, false].map(|protel| layers.iter().any(|(&layer, files)| {
@@ -407,7 +407,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             }
         }
         if outlines.iter().all(|read| read.image.as_ref().is_none_or(|image| image.items.is_empty())) {
-            problems.push(problem("outline_missing", "no Gerber draws the board outline".to_string(), format!("check that Edge.Cuts holds the outline, then {fix_fab}")));
+            problems.push(problem("outline_missing", "no Gerber draws the board outline".to_owned(), format!("check that Edge.Cuts holds the outline, then {fix_fab}")));
             flag(&mut flags, "outline_missing", outlines.iter().map(|read| read.name.as_str()));
         }
         let no_paste = !layers.contains_key(&F_PASTE) && !layers.contains_key(&B_PASTE);

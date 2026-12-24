@@ -7,8 +7,8 @@ use crate::session::Session;
 
 pub fn tools() -> Vec<Tool<Session>> {
     vec![
-        Tool { name: "execute".to_string(), title: "Execute", description: EXECUTE.to_string(), input_schema: codemode::execute_schema(), hints: Hints::unspecified(), call: execute },
-        Tool { name: "plugin".to_string(), title: "Plugin", description: PLUGIN.to_string(), input_schema: codemode::plugin_schema(), hints: Hints::unspecified(), call: plugin },
+        Tool { name: "execute".to_owned(), title: "Execute", description: EXECUTE.to_owned(), input_schema: codemode::execute_schema(), hints: Hints::unspecified(), call: execute },
+        Tool { name: "plugin".to_owned(), title: "Plugin", description: PLUGIN.to_owned(), input_schema: codemode::plugin_schema(), hints: Hints::unspecified(), call: plugin },
     ]
 }
 

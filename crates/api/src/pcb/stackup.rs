@@ -53,7 +53,7 @@ fn layer_message(item: &StackupItem) -> BoardStackupLayer {
         layer.color = Some(ct::Color { r: color.r, g: color.g, b: color.b, a: color.a });
     }
     match item.item_type {
-        StackupItemType::Copper => layer.material_name = "copper".to_string(),
+        StackupItemType::Copper => layer.material_name = "copper".to_owned(),
         StackupItemType::Dielectric => {
             let r#type = match item.type_name.as_str() {
                 KEY_CORE => BoardStackupDielectricType::BsdtCore,

@@ -420,7 +420,7 @@ pub fn similar(name: &str, limit: usize, command: Option<bool>) -> Vec<&'static 
         .filter(|op| command.is_none_or(|write| op.command == write) && op.refusal().is_none())
         .filter_map(|op| {
             let own = op.name.to_lowercase();
-            let score = words.iter().filter(|word| own.contains(word.as_str())).map(|word| word.len()).sum::<usize>();
+            let score = words.iter().filter(|word| own.contains(word.as_str())).map(std::string::String::len).sum::<usize>();
             (score > 2).then_some((score, op.name))
         })
         .collect();

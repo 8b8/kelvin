@@ -287,7 +287,7 @@ pub fn changes(diff: &Diff) -> Value {
     let mut out = Map::new();
     for (name, list) in [("added", &diff.added), ("modified", &diff.modified), ("removed", &diff.removed)] {
         if !list.is_empty() {
-            out.insert(name.to_string(), json!(count(list)));
+            out.insert(name.to_owned(), json!(count(list)));
         }
     }
     Value::Object(out)
@@ -304,11 +304,11 @@ pub fn reply(outcome: &Outcome) -> Value {
 
 fn brief_route(digest: &Value) -> Value {
     let (Some(id), Some(rows)) = (digest["run_id"].as_str(), digest["failed"].as_array()) else { return digest.clone() };
-    let mut out: Map<String, Value> = REPLY_ROUTE_FIELDS.iter().filter_map(|&key| Some((key.to_string(), digest.get(key)?.clone()))).collect();
+    let mut out: Map<String, Value> = REPLY_ROUTE_FIELDS.iter().filter_map(|&key| Some((key.to_owned(), digest.get(key)?.clone()))).collect();
     let shown: Vec<Value> = rows
         .iter()
         .take(REPLY_ROUTE_ROWS)
-        .map(|row| Value::Object(REPLY_ROW_FIELDS.iter().filter_map(|&key| Some((key.to_string(), row.get(key)?.clone()))).collect()))
+        .map(|row| Value::Object(REPLY_ROW_FIELDS.iter().filter_map(|&key| Some((key.to_owned(), row.get(key)?.clone()))).collect()))
         .collect();
     let more = digest["failed_total"].as_u64().is_some_and(|total| total > shown.len() as u64);
     let cursor = more.then(|| format!("f_{}", shown.len()));
@@ -325,7 +325,7 @@ fn brief_route(digest: &Value) -> Value {
             .filter_map(|&key| {
                 let value = digest[group].get(key)?;
                 let empty = value.is_null() || value.as_u64() == Some(0) || value.as_array().is_some_and(Vec::is_empty) || value.as_object().is_some_and(Map::is_empty);
-                (!empty).then(|| (key.to_string(), value.clone()))
+                (!empty).then(|| (key.to_owned(), value.clone()))
             })
             .collect();
         if !said.is_empty() {
@@ -453,7 +453,7 @@ fn reported(outcome: &Outcome, shown: impl Fn(&Value, &mut Map<String, Value>), 
             .flat_map(|report| {
                 left_entries(report).into_iter().map(|entry| {
                     let mut entry = entry.as_object().cloned().unwrap_or_default();
-                    entry.insert("command".to_string(), json!(report.command));
+                    entry.insert("command".to_owned(), json!(report.command));
                     Value::Object(entry)
                 })
             })

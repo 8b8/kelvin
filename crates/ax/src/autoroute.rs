@@ -52,30 +52,30 @@ fn options(args: &[String]) -> Result<Options, String> {
                 let net = value()?;
                 match call.get_mut("nets") {
                     Some(Value::Array(nets)) => nets.push(json!(net)),
-                    _ => drop(call.insert("nets".to_string(), json!([net]))),
+                    _ => drop(call.insert("nets".to_owned(), json!([net]))),
                 }
             }
-            "--layers" => drop(call.insert("layers".to_string(), json!(value()?.split(',').map(str::trim).collect::<Vec<_>>()))),
-            "--pairs" => drop(call.insert("pairs".to_string(), json!(true))),
-            "--retry" => drop(call.insert("retry".to_string(), json!(true))),
-            "--shove" => drop(call.insert("shove".to_string(), json!(true))),
-            "--explain" => drop(call.insert("explain".to_string(), json!(true))),
-            "--no-vias" => drop(call.insert("vias".to_string(), json!(false))),
-            "--via-cost" => drop(call.insert("via_cost".to_string(), json!(nanometres(arg, value()?)?))),
+            "--layers" => drop(call.insert("layers".to_owned(), json!(value()?.split(',').map(str::trim).collect::<Vec<_>>()))),
+            "--pairs" => drop(call.insert("pairs".to_owned(), json!(true))),
+            "--retry" => drop(call.insert("retry".to_owned(), json!(true))),
+            "--shove" => drop(call.insert("shove".to_owned(), json!(true))),
+            "--explain" => drop(call.insert("explain".to_owned(), json!(true))),
+            "--no-vias" => drop(call.insert("vias".to_owned(), json!(false))),
+            "--via-cost" => drop(call.insert("via_cost".to_owned(), json!(nanometres(arg, value()?)?))),
             "--max-seconds" => {
                 let text = value()?;
                 let seconds: i64 = text.parse().map_err(|_| format!("--max-seconds takes whole seconds, not {text:?}"))?;
                 if seconds < 0 {
                     return Err(format!("--max-seconds {text} is out of range"));
                 }
-                drop(call.insert("max_seconds".to_string(), json!(seconds)));
+                drop(call.insert("max_seconds".to_owned(), json!(seconds)));
             }
             "--check" => {
                 let text = value()?;
                 if !matches!(text.as_str(), "fast" | "full") {
                     return Err(format!("--check takes fast or full, not {text:?}"));
                 }
-                drop(call.insert("check".to_string(), json!(text)));
+                drop(call.insert("check".to_owned(), json!(text)));
             }
             "-o" | "--output" => output = Some(PathBuf::from(value()?)),
             "--dry-run" => dry_run = true,
@@ -94,7 +94,7 @@ fn unfinished(stopped: Option<&str>, require_complete: bool, open: bool) -> Opti
     match stopped {
         Some("time_limit") if !require_complete => None,
         Some(stopped) => Some(format!("the run stopped early ({stopped})")),
-        None => (require_complete && open).then(|| "--require-complete and connections stay open".to_string()),
+        None => (require_complete && open).then(|| "--require-complete and connections stay open".to_owned()),
     }
 }
 
@@ -158,7 +158,7 @@ fn progress(job: Arc<Job>, done: Arc<AtomicBool>) -> std::thread::JoinHandle<()>
         let mut last = Instant::now();
         while !done.load(Ordering::Relaxed) {
             let (finished, total) = job.progress();
-            let now = (job.label().to_string(), finished, total);
+            let now = (job.label().to_owned(), finished, total);
             if shown.as_ref() != Some(&now) && last.elapsed() >= Duration::from_millis(250) {
                 eprintln!("{}", if total > 0 { format!("{} {finished} of {total}", now.0) } else { now.0.clone() });
                 shown = Some(now);
@@ -202,7 +202,7 @@ fn route(options: Options) -> Outcome {
     if !engine.hand_over_autorouted(routed) {
         return Outcome::failed(1, "the board changed while it routed, so the routes were not kept");
     }
-    let applied = match engine.apply_batch(&[Call { command: "board.merge_autorouted".to_string(), args: json!({}) }]) {
+    let applied = match engine.apply_batch(&[Call { command: "board.merge_autorouted".to_owned(), args: json!({}) }]) {
         Ok(applied) => applied,
         Err(error) => return Outcome::failed(1, error.error.to_string()),
     };
@@ -236,7 +236,7 @@ fn route(options: Options) -> Outcome {
     }
     let stdout = if options.json {
         if let Some(fields) = output.as_object_mut() {
-            fields.insert("written".to_string(), json!(written));
+            fields.insert("written".to_owned(), json!(written));
         }
         stderr.insert_str(0, &said);
         format!("{}\n", serde_json::to_string(&output).unwrap_or_default())

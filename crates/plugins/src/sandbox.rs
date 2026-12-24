@@ -166,7 +166,7 @@ impl Guest for JsGuest {
                 Event::Done(done)
             }
             Err(RecvTimeoutError::Timeout) => Event::Quiet,
-            Err(RecvTimeoutError::Disconnected) => Event::Lost("the script thread stopped without a result".to_string()),
+            Err(RecvTimeoutError::Disconnected) => Event::Lost("the script thread stopped without a result".to_owned()),
         }
     }
 
@@ -300,7 +300,7 @@ fn evaluate(request: &JsRequest, clock: &Arc<Clock>, wires: Wires, ready: Option
 fn install<'js>(ctx: &Ctx<'js>, wires: Arc<OnceLock<Wires>>) -> rquickjs::Result<()> {
     let calls = wires.clone();
     let host = Function::new(ctx.clone(), move |op: String, args: String| -> String {
-        let closed = || r#"{"err":{"error":"time limit","cause":"the run was stopped","target":"","hint":""}}"#.to_string();
+        let closed = || r#"{"err":{"error":"time limit","cause":"the run was stopped","target":"","hint":""}}"#.to_owned();
         let Some(wires) = calls.get() else { return closed() };
         if wires.send.send(Message::Call { op, args, sent: Instant::now() }).is_err() {
             return closed();
@@ -322,18 +322,18 @@ fn install<'js>(ctx: &Ctx<'js>, wires: Arc<OnceLock<Wires>>) -> rquickjs::Result
     for (name, source) in [("__loadBuild", include_str!("build.js")), ("__loadSetup", include_str!("setup.js")), ("__loadInspect", include_str!("inspect.js")), ("__loadLayout", include_str!("layout.js")), ("__loadPatch", include_str!("patch.js"))] {
         globals.set(name, Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
             let mut options = EvalOptions::default();
-            options.filename = Some(PRELUDE_NAME.to_string());
+            options.filename = Some(PRELUDE_NAME.to_owned());
             ctx.eval_with_options::<rquickjs::Value<'js>, _>(source, options)
         })?)?;
     }
     let mut options = EvalOptions::default();
-    options.filename = Some(PRELUDE_NAME.to_string());
+    options.filename = Some(PRELUDE_NAME.to_owned());
     ctx.eval_with_options::<(), _>(PRELUDE, options)
 }
 
 fn eval_function<'js>(ctx: &Ctx<'js>, file: &str, source: String) -> Result<Function<'js>, CaughtError<'js>> {
     let mut options = EvalOptions::default();
-    options.filename = Some(file.to_string());
+    options.filename = Some(file.to_owned());
     options.strict = false;
     ctx.eval_with_options::<Function, _>(source, options).catch(ctx)
 }
@@ -430,13 +430,13 @@ fn module_syntax(source: &str) -> String {
         .zip(code_lines(source))
         .map(|(line, code)| {
             if !code {
-                line.to_string()
+                line.to_owned()
             } else if let Some(rest) = line.strip_prefix("export default ") {
                 format!("__kelvinDefault = {rest}")
             } else if let Some(rest) = line.strip_prefix("export ") {
-                rest.to_string()
+                rest.to_owned()
             } else {
-                line.to_string()
+                line.to_owned()
             }
         })
         .collect();
@@ -477,7 +477,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
     let out_of_memory = || out_of_memory(request);
     let (object, name, message, stack) = match error {
         CaughtError::Exception(exception) => {
-            let name: String = exception.get("name").unwrap_or_else(|_| "Error".to_string());
+            let name: String = exception.get("name").unwrap_or_else(|_| "Error".to_owned());
             let message = exception.message().unwrap_or_default();
             let stack = exception.stack().unwrap_or_default();
             (Some(exception.into_object()), name, message, stack)
@@ -492,7 +492,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
                 failure.cause.push_str(", while the thrown value was turned into text");
                 return failure;
             }
-            return Failure::new("the script threw", &request.file, text.unwrap_or_else(|| "a value that is not plain data".to_string()), "throw new Error(\"what went wrong\") to say why");
+            return Failure::new("the script threw", &request.file, text.unwrap_or_else(|| "a value that is not plain data".to_owned()), "throw new Error(\"what went wrong\") to say why");
         }
         CaughtError::Error(rquickjs::Error::Allocation) => return out_of_memory(),
         CaughtError::Error(error) => return Failure::new("the script failed", &request.file, error.to_string(), "fix the script at the place named, then run it again"),
@@ -512,7 +512,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
     {
         let text = |key: &str| object.get::<_, String>(key).unwrap_or_default();
         let target = match text("target") {
-            target if target.is_empty() => place.clone(),
+            target if target.is_empty() => place,
             target => format!("{target}, {place}"),
         };
         let failure = Failure::new(&text("error"), target, format!("{}{line}", text("cause")), text("hint"));

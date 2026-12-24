@@ -114,7 +114,7 @@ fn pad_answer(board: &Board, name: &str, arguments: &Arguments) -> Result<Value,
             let footprint = footprint.ok_or_else(|| bad_request("the pad has no footprint"))?;
             let index = footprint.pads.iter().position(|candidate| candidate.uuid == pad.uuid).ok_or_else(|| bad_request("the pad is not in its footprint"))?;
             let mut local = footprint.clone();
-            local.pads[index] = pad.clone();
+            local.pads[index] = pad;
             let plan = plan_recombine(&local, index, arguments.integer("error") as i32, arguments.flag("dry_run"));
             let uuids = |positions: &[usize]| -> Vec<String> { positions.iter().filter_map(|&position| if let Drawing::Shape(shape) = &local.drawings[position] { Some(shape.uuid.to_string()) } else { None }).collect() };
             json!({ "merged": uuids(&plan.merged), "added": uuids(&plan.added) })

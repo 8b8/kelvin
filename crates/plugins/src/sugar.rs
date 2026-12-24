@@ -25,7 +25,7 @@ pub(crate) fn rewrite(calls: &mut [Call]) -> Vec<Option<String>> {
         let mut net = None;
         if let Some(args) = call.args.as_object_mut() {
             if call.command == "board.add_track"
-                && let Some(Value::String(want)) = args.get("net").cloned().filter(|value| value.is_string())
+                && let Some(Value::String(want)) = args.get("net").cloned().filter(serde_json::Value::is_string)
             {
                 args.remove("net");
                 net = Some(want);
@@ -83,11 +83,11 @@ pub(crate) fn expand_routes(calls: &mut Vec<Call>, asked: &mut Vec<Option<String
         args.remove("waypoints");
         args.remove("net");
         let chain: Vec<Value> = std::iter::once(from).chain(points).chain(std::iter::once(to)).collect();
-        for pair in chain.windows(2) {
+        for [a, b] in chain.array_windows() {
             let mut segment = serde_json::Map::new();
             segment.insert("layer".to_owned(), layer.clone());
-            segment.insert("start".to_owned(), pair[0].clone());
-            segment.insert("end".to_owned(), pair[1].clone());
+            segment.insert("start".to_owned(), a.clone());
+            segment.insert("end".to_owned(), b.clone());
             if let Some(width) = &width {
                 segment.insert("width".to_owned(), width.clone());
             }

@@ -25,7 +25,7 @@ fn entry(file: &ct::EmbeddedFile) -> Result<serde_json::Value, ApiResponseStatus
 
 fn set(engine: &mut Engine, client: &str, files: Option<&ct::EmbeddedFiles>, replace: bool) -> Result<(), ApiResponseStatus> {
     let entries = files.map(|files| files.files.iter().map(entry).collect::<Result<Vec<_>, _>>()).transpose()?.unwrap_or_default();
-    let call = Call { command: "board.set_embedded_files".to_string(), args: serde_json::json!({ "files": entries, "replace": replace }) };
+    let call = Call { command: "board.set_embedded_files".to_owned(), args: serde_json::json!({ "files": entries, "replace": replace }) };
     apply_as(engine, client, &[call]).map(|_| ()).map_err(|_| bad_request("embedded file validation failed"))
 }
 

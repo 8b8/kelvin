@@ -178,7 +178,7 @@ struct Query {
 
 pub(crate) fn bad_arguments(op: &str, error: &serde_json::Error) -> Failure {
     let name = reference::kelvin_name(op);
-    let target = if name.is_empty() { format!("kelvin.{op}") } else { name.to_string() };
+    let target = if name.is_empty() { format!("kelvin.{op}") } else { name.to_owned() };
     unreadable(&target, reference::signature_of(name), error)
 }
 
@@ -202,7 +202,7 @@ pub(crate) fn unreadable(target: &str, signature: Option<String>, error: &serde_
     };
     let hint = match signature {
         Some(signature) => format!("{signature}; kelvin.help({target:?}) describes each argument"),
-        None => "kelvin.commands(\"words\") lists the calls and kelvin.help(name) describes each argument".to_string(),
+        None => "kelvin.commands(\"words\") lists the calls and kelvin.help(name) describes each argument".to_owned(),
     };
     let detail = Detail::new(Reason::BadArgument, target, Effects::UNTOUCHED).problems(problem.into_iter().collect());
     Failure::new("bad arguments", target, cause, hint).with(detail)
@@ -211,7 +211,7 @@ pub(crate) fn unreadable(target: &str, signature: Option<String>, error: &serde_
 fn without_text(said: &str) -> String {
     match (said.find("string \""), said.rfind("\", expected")) {
         (Some(start), Some(end)) if end > start => format!("{}a string{}", &said[..start], &said[end + 1..]),
-        _ => said.to_string(),
+        _ => said.to_owned(),
     }
 }
 
@@ -401,7 +401,7 @@ fn unknown(name: &str, kind: &str) -> Failure {
     }
     let near = policy::similar(name, 5, command);
     let hint = match near.is_empty() {
-        true => "kelvin.commands(\"words\") searches the names".to_string(),
+        true => "kelvin.commands(\"words\") searches the names".to_owned(),
         false => format!("did you mean {}? kelvin.commands(\"words\") searches the names", near.join(", ")),
     };
     Failure::new(&format!("unknown {kind}"), name, format!("no {kind} has this name"), hint)
@@ -621,7 +621,7 @@ impl Host<'_> {
             self.state.permissions.require(permission, op.name)?;
         }
         if let Some(reason) = op.refusal() {
-            return Err(Failure::new("not allowed in a script", op.name, reason, &plan_hint(op.name)));
+            return Err(Failure::new("not allowed in a script", op.name, reason, plan_hint(op.name)));
         }
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
@@ -643,12 +643,12 @@ impl Host<'_> {
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
                 return Err(match policy::operation(&call.command) {
                     Some(op) if !op.command => Failure::new("not a command", target, "it is a query", format!("use kelvin.query({:?}, {{...}})", op.name)),
-                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), &plan_hint(op.name)),
+                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), plan_hint(op.name)),
                     None => Failure { target, ..unknown(&call.command, "command") },
                 });
             };
             if let Some(reason) = policy::refusal(def.effects, def.args) {
-                return Err(Failure::new("not allowed in a script", target, reason, &plan_hint(def.name)));
+                return Err(Failure::new("not allowed in a script", target, reason, plan_hint(def.name)));
             }
         }
         let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
@@ -686,8 +686,8 @@ impl Host<'_> {
             let cause = error.error.to_string();
             let given = given.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
-                _ if cause.contains("the pair does not fit") => "the pair router starts straight or at 45 degrees from a pad: give waypoints that lie on those lines, or route each net with board.route {from, to, net}".to_string(),
-                CommandError::UnknownItem(_) => "ids come from kelvin.footprints(), kelvin.items() or the diff of an earlier apply".to_string(),
+                _ if cause.contains("the pair does not fit") => "the pair router starts straight or at 45 degrees from a pad: give waypoints that lie on those lines, or route each net with board.route {from, to, net}".to_owned(),
+                CommandError::UnknownItem(_) => "ids come from kelvin.footprints(), kelvin.items() or the diff of an earlier apply".to_owned(),
                 _ => reference::usage_hint(&error.command),
             });
             let mut detail = Detail::command(&error.error, &error.command);
@@ -748,7 +748,7 @@ impl Host<'_> {
                     .find_map(|(index, output)| crate::digest::digest(&call.command, output).map(|(name, value)| (index, name, value, output.clone())));
                 if let Some((index, name, value, output)) = hit {
                     cursor = index + 1;
-                    self.state.reports.push(crate::run::Report { command: name.to_string(), digest: value, output });
+                    self.state.reports.push(crate::run::Report { command: name.to_owned(), digest: value, output });
                 }
             }
         }
@@ -794,7 +794,7 @@ impl Host<'_> {
             .map(|polygon| {
                 let mut chains = polygon.iter();
                 json!({
-                    "outline": chains.next().map(&points).unwrap_or_default(),
+                    "outline": chains.next().map(points).unwrap_or_default(),
                     "holes": chains.map(&points).collect::<Vec<_>>(),
                 })
             })
@@ -832,17 +832,17 @@ fn invalid_calls(calls: &[Call], given: &[Call]) -> Option<Failure> {
 
 fn argument_hint(cause: &str, args: &Value) -> Option<String> {
     if cause.contains("expected an integer, found") && cause.rsplit("found ").next().is_some_and(|found| found.contains('.')) {
-        return Some("kelvin.query and kelvin.apply take lengths and positions in whole nanometres: write mm(117.5) or \"117.5mm\", not 117.5".to_string());
+        return Some("kelvin.query and kelvin.apply take lengths and positions in whole nanometres: write mm(117.5) or \"117.5mm\", not 117.5".to_owned());
     }
     if cause.contains("is already on the board at (") {
-        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("The argument 'reference': ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
+        let reference = args.get("reference").and_then(Value::as_str).map_or_else(|| cause.rsplit("The argument 'reference': ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_owned(), str::to_owned);
         return Some(format!("kelvin.apply([{{command: \"item.move\", args: {{ids: [{reference:?}], dx: mm(1)}}}}]) moves the part that is there; or place this one with another reference"));
     }
     if !(cause.contains("is not an item id") || cause.contains("is no longer in the design")) {
         return None;
     }
     let is_uuid = |text: &str| text.len() == 36 && text.bytes().filter(|&b| b == b'-').count() == 4;
-    let named = args.as_object()?.values().flat_map(|value| value.as_array().cloned().unwrap_or_else(|| vec![value.clone()])).find_map(|value| value.as_str().filter(|text| !is_uuid(text)).map(str::to_string))?;
+    let named = args.as_object()?.values().flat_map(|value| value.as_array().cloned().unwrap_or_else(|| vec![value.clone()])).find_map(|value| value.as_str().filter(|text| !is_uuid(text)).map(str::to_owned))?;
     Some(format!("a name is not read in this place, which takes a UUID: kelvin.footprint({named:?}).id gives a footprint's id, kelvin.items({{kind, box}}) any item's"))
 }
 

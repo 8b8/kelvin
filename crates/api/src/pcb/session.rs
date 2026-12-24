@@ -48,7 +48,7 @@ pub struct Session {
 }
 
 fn local_board_settings(engine: &Engine) -> Option<kelvin_engine::project::local_settings::BoardLocalSettings> {
-    engine.project.as_ref().and_then(|project| project.local_settings.as_ref()).map(|local| local.board())
+    engine.project.as_ref().and_then(|project| project.local_settings.as_ref()).map(kelvin_engine::project::local_settings::LocalSettings::board)
 }
 
 fn kicad_layer_name(layer: PcbLayerId) -> String {
@@ -76,7 +76,7 @@ fn kicad_layer_name(layer: PcbLayerId) -> String {
         (RESCUE, "Rescue"),
     ];
     if let Some((_, name)) = fixed.iter().find(|(id, _)| *id == layer) {
-        return (*name).to_string();
+        return (*name).to_owned();
     }
     if (IN1_CU.0..=IN30_CU.0).contains(&layer.0) && layer.0 % 2 == 0 {
         return format!("In{}_Cu", (layer.0 - IN1_CU.0) / 2 + 1);
@@ -84,7 +84,7 @@ fn kicad_layer_name(layer: PcbLayerId) -> String {
     if layer.0 >= USER_1.0 && (layer.0 - USER_1.0) % 2 == 0 {
         return format!("User_{}", (layer.0 - USER_1.0) / 2 + 1);
     }
-    "UNDEFINED_LAYER".to_string()
+    "UNDEFINED_LAYER".to_owned()
 }
 
 fn selected_id(item: ItemRef, id: Kiid) -> Kiid {
@@ -157,7 +157,7 @@ impl PcbHandler {
         }
         let ids: Vec<String> = self.session.selection.iter().map(Kiid::to_string).collect();
         let copied = engine.query("clipboard.copy", &serde_json::json!({ "ids": ids })).map_err(|error| bad_request(error.to_string()))?;
-        Ok(cmd::SavedSelectionResponse { ids: Vec::new(), contents: copied["text"].as_str().unwrap_or_default().to_string() })
+        Ok(cmd::SavedSelectionResponse { ids: Vec::new(), contents: copied["text"].as_str().unwrap_or_default().to_owned() })
     }
 
     pub(super) fn handle_clear_selection(&mut self, engine: &Engine, request: &cmd::ClearSelection) -> Result<(), ApiResponseStatus> {
@@ -240,7 +240,7 @@ impl PcbHandler {
         let visible = self.visible_layers(engine)?;
         let previous = board(engine)?.1.enabled_layers;
         let names: Vec<String> = unpack_layer_set(&request.layers).seq().into_iter().map(PcbLayerId::name).collect();
-        let call = Call { command: "board.set_enabled_layers".to_string(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
+        let call = Call { command: "board.set_enabled_layers".to_owned(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
         let applied = apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
         let removed = applied.output.iter().any(|output| output["removed_layers"].as_array().is_some_and(|layers| !layers.is_empty()));
         let enabled = board(engine)?.1.enabled_layers;

@@ -51,7 +51,7 @@ impl PcbHandler {
             return Err(bad_request("None of the given items exist on the board"));
         }
         self.commits.current(connection, client);
-        engine.post_app_request(AppRequest::MoveItems { ids, client: client.to_string(), connection });
+        engine.post_app_request(AppRequest::MoveItems { ids, client: client.to_owned(), connection });
         Ok(())
     }
 }

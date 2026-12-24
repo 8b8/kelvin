@@ -21,7 +21,7 @@ pub enum Discards {
 }
 
 pub fn request_bytes<M: prost::Name>(token: &str, client_name: &str, message: &M) -> Vec<u8> {
-    let header = Some(crate::kiapi::common::ApiRequestHeader { kicad_token: token.to_string(), client_name: client_name.to_string() });
+    let header = Some(crate::kiapi::common::ApiRequestHeader { kicad_token: token.to_owned(), client_name: client_name.to_owned() });
     ApiRequest { header, message: Some(pack_any(message)) }.encode_to_vec()
 }
 
@@ -46,7 +46,7 @@ pub fn bad_request(message: impl Into<String>) -> ApiResponseStatus {
 }
 
 pub fn failure_bytes(token: &str, error: ApiResponseStatus) -> Vec<u8> {
-    ApiResponse { header: Some(ApiResponseHeader { kicad_token: token.to_string() }), status: Some(error), message: None }.encode_to_vec()
+    ApiResponse { header: Some(ApiResponseHeader { kicad_token: token.to_owned() }), status: Some(error), message: None }.encode_to_vec()
 }
 
 pub fn busy_response(token: &str) -> Vec<u8> {
@@ -89,7 +89,7 @@ impl ApiServer {
             pcb.keep_reverted = true;
         }
         let sch = engine.design().schematic.is_some().then(SchHandler::new);
-        ApiServer { token: token.to_string(), engine: Engine::empty(), common: CommonHandler::new(), pcb, sch }
+        ApiServer { token: token.to_owned(), engine: Engine::empty(), common: CommonHandler::new(), pcb, sch }
     }
 
     pub fn set_save_gate(&mut self, gate: SaveGate) {
@@ -171,7 +171,7 @@ impl ApiServer {
             Err(payload) => {
                 let text = payload
                     .downcast_ref::<&str>()
-                    .map_or_else(|| payload.downcast_ref::<String>().cloned().unwrap_or_else(|| "unknown".to_string()), |text| text.to_string());
+                    .map_or_else(|| payload.downcast_ref::<String>().cloned().unwrap_or_else(|| "unknown".to_owned()), std::string::ToString::to_string);
                 eprintln!("kelvin: the API handler panicked: {text}");
                 failure_bytes(&self.token, bad_request(format!("internal error in the API server: {text}; the request had no effect")))
             }

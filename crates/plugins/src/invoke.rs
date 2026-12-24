@@ -27,7 +27,7 @@ fn names(engine: &Engine, query: &str, list: &str, keys: &[&str]) -> Option<Vec<
     engine.design().board.as_ref()?;
     let listed = engine.query(query, &json!({})).ok()?;
     let rows = listed[list].as_array()?;
-    Some(rows.iter().flat_map(|row| keys.iter().filter_map(|key| row[*key].as_str())).filter(|name| !name.is_empty()).map(str::to_string).collect())
+    Some(rows.iter().flat_map(|row| keys.iter().filter_map(|key| row[*key].as_str())).filter(|name| !name.is_empty()).map(str::to_owned).collect())
 }
 
 fn known(engine: &Engine, param: &Param, name: &str) -> Result<(), Failure> {
@@ -55,8 +55,8 @@ fn references(engine: &Engine, param: &Param, value: &Value, selection: &[String
     let found = if patterns.is_empty() { Vec::new() } else { reads::parts(engine, kind, Some(&patterns))? };
     if found.is_empty() {
         let (cause, hint) = match selected {
-            true => ("no part is selected".to_string(), format!("select parts, or set {} to references such as R1,C*", param.name)),
-            false => (format!("{value} names no part"), "references such as R1, a list R1,C3, or globs R*".to_string()),
+            true => ("no part is selected".to_owned(), format!("select parts, or set {} to references such as R1,C*", param.name)),
+            false => (format!("{value} names no part"), "references such as R1, a list R1,C3, or globs R*".to_owned()),
         };
         return Err(Failure::new("bad parameter", &param.name, cause, hint));
     }
@@ -108,7 +108,7 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
     if let Some(unknown) = given.keys().find(|name| !manifest.params.iter().any(|param| &param.name == *name)) {
         let known: Vec<&str> = manifest.params.iter().map(|param| param.name.as_str()).collect();
         let hint = match known.is_empty() {
-            true => "the plugin takes no parameters".to_string(),
+            true => "the plugin takes no parameters".to_owned(),
             false => format!("its parameters are {}", known.join(", ")),
         };
         return Err(Failure::new("unknown parameter", unknown, format!("{} has no parameter of this name", manifest.id), hint));
@@ -119,15 +119,15 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
         let value = given.get(&param.name).filter(|value| !value.is_null()).or(param.default.as_ref()).or(selection_default.as_ref());
         let Some(value) = value else {
             let filled = match param.kind {
-                ParamKind::Net => "\"GND\"".to_string(),
-                ParamKind::Layer => "\"F.Cu\"".to_string(),
-                ParamKind::LengthMm => "1.5".to_string(),
-                ParamKind::Int => "1".to_string(),
-                ParamKind::Bool => "true".to_string(),
-                ParamKind::Choice => param.choices.first().map_or_else(|| "\"a\"".to_string(), |choice| format!("{choice:?}")),
-                ParamKind::String => "\"text\"".to_string(),
-                ParamKind::Ref => "\"R1\"".to_string(),
-                ParamKind::File => "\"file.txt\"".to_string(),
+                ParamKind::Net => "\"GND\"".to_owned(),
+                ParamKind::Layer => "\"F.Cu\"".to_owned(),
+                ParamKind::LengthMm => "1.5".to_owned(),
+                ParamKind::Int => "1".to_owned(),
+                ParamKind::Bool => "true".to_owned(),
+                ParamKind::Choice => param.choices.first().map_or_else(|| "\"a\"".to_owned(), |choice| format!("{choice:?}")),
+                ParamKind::String => "\"text\"".to_owned(),
+                ParamKind::Ref => "\"R1\"".to_owned(),
+                ParamKind::File => "\"file.txt\"".to_owned(),
             };
             return Err(match param.choices.is_empty() {
                 true => Failure::example("missing parameter", &param.name, format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), format!("{{{}: {filled}}}", param.name)),

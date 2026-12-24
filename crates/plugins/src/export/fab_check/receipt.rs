@@ -163,9 +163,9 @@ pub(super) fn unsaved_problem(engine: &Engine, board_path: &Path, sources: &[std
     let pending = engine.modified().contains(&kelvin_engine::core::DocId::Board) || engine.settings_modified();
     let changed = !pending || engine.disk_changes().iter().any(|path| sources.contains(path));
     Some(if changed {
-        problem("changed_on_disk", "the board, project or rules file on disk changed and differs from the open design".to_string(), "open the project again, then run the fab export again".to_string())
+        problem("changed_on_disk", "the board, project or rules file on disk changed and differs from the open design".to_owned(), "open the project again, then run the fab export again".to_owned())
     } else {
-        problem("unsaved_design", "the open board or its settings have unsaved changes; the package was compared with the design in memory".to_string(), "save the design, then run the fab export again".to_string())
+        problem("unsaved_design", "the open board or its settings have unsaved changes; the package was compared with the design in memory".to_owned(), "save the design, then run the fab export again".to_owned())
     })
 }
 

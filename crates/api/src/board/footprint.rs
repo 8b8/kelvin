@@ -105,7 +105,7 @@ pub fn pack_pad(ctx: &BoardCtx, pad: &Pad, footprint: &Footprint) -> bt::Pad {
         copper_clearance_override: pad.padstack.copper_layer(F_CU).clearance.and_then(pack_distance),
         pad_to_die_length: pack_distance(pad.pad_to_die_length),
         symbol_pin: Some(symbol_pin),
-        pad_to_die_delay: Some(ct::Time { value_as: pad.pad_to_die_delay as i64 }),
+        pad_to_die_delay: Some(ct::Time { value_as: i64::from(pad.pad_to_die_delay) }),
         parent: pack_kiid(footprint.uuid),
         teardrop: Some(pack_teardrop(&pad.teardrop)),
         zone_layer_overrides: pack_zone_layer_overrides(&pad.zone_layer_overrides),
@@ -143,8 +143,8 @@ pub fn unpack_pad(msg: &bt::Pad, mut pad: Pad, nets: &mut Nets) -> Result<Pad, U
     Ok(pad)
 }
 
-fn pack_vector3(v: [f64; 3]) -> Option<ct::Vector3D> {
-    Some(ct::Vector3D { x_nm: v[0], y_nm: v[1], z_nm: v[2] })
+fn pack_vector3([vx, vy, vz]: [f64; 3]) -> Option<ct::Vector3D> {
+    Some(ct::Vector3D { x_nm: vx, y_nm: vy, z_nm: vz })
 }
 
 fn unpack_vector3(v: Option<&ct::Vector3D>) -> [f64; 3] {
@@ -152,7 +152,7 @@ fn unpack_vector3(v: Option<&ct::Vector3D>) -> [f64; 3] {
 }
 
 fn pack_sheet_path(path: &str) -> ct::SheetPath {
-    ct::SheetPath { path_human_readable: String::new(), path: path.split('/').filter(|entry| !entry.is_empty()).map(|entry| ct::Kiid { value: entry.to_string() }).collect() }
+    ct::SheetPath { path_human_readable: String::new(), path: path.split('/').filter(|entry| !entry.is_empty()).map(|entry| ct::Kiid { value: entry.to_owned() }).collect() }
 }
 
 fn unpack_sheet_path(path: &ct::SheetPath) -> Result<String, UnpackError> {
@@ -222,7 +222,7 @@ pub fn pack_footprint(ctx: &BoardCtx, footprint: &Footprint) -> bt::FootprintIns
             .net_tie_pad_groups
             .iter()
             .map(|group| bt::NetTieDefinition {
-                pad_number: group.split([',', ' ', '\t', '\r', '\n']).filter(|token| !token.is_empty()).map(str::to_string).collect(),
+                pad_number: group.split([',', ' ', '\t', '\r', '\n']).filter(|token| !token.is_empty()).map(str::to_owned).collect(),
             })
             .collect(),
         private_layers: pack_layer_set(footprint.private_layers),

@@ -251,8 +251,8 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Resul
             Some(bt::zone::Settings::CopperSettings(settings)) => settings.clone(),
             _ => bt::CopperZoneSettings::default(),
         };
-        let connection = copper.connection.clone().unwrap_or_default();
-        let thermals = connection.thermal_spokes.clone().unwrap_or_default();
+        let connection = copper.connection.unwrap_or_default();
+        let thermals = connection.thermal_spokes.unwrap_or_default();
         zone.pad_connection = zone_connection_from_proto(connection.zone_connection());
         zone.thermal_spoke_width = unpack_distance(thermals.width.as_ref(), "width")?;
         zone.thermal_gap = unpack_distance(thermals.gap.as_ref(), "gap")?;
@@ -263,7 +263,7 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Resul
         zone.fill_mode = if copper.fill_mode() == bt::ZoneFillMode::ZfmHatched { ZoneFillMode::HatchPattern } else { ZoneFillMode::Polygons };
         zone.corner_smoothing = corner_smoothing_from_proto(copper.corner_smoothing());
         zone.corner_radius = copper.corner_radius.as_ref().map(|radius| unpack_distance(Some(radius), "corner_radius")).transpose()?.unwrap_or_default();
-        let hatch = copper.hatch_settings.clone().unwrap_or_default();
+        let hatch = copper.hatch_settings.unwrap_or_default();
         zone.hatch_thickness = unpack_distance(hatch.thickness.as_ref(), "thickness")?;
         zone.hatch_gap = unpack_distance(hatch.gap.as_ref(), "gap")?;
         zone.hatch_orientation = unpack_angle(hatch.orientation.as_ref()).degrees();

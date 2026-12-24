@@ -66,7 +66,7 @@ pub fn serialize(class: &NetClass) -> cp::NetClass {
     }
     let constituents = class.constituent_names();
     cp::NetClass {
-        name: class.raw_name().to_string(),
+        name: class.raw_name().to_owned(),
         priority: Some(class.priority),
         board: Some(board),
         schematic: Some(schematic),
@@ -76,7 +76,7 @@ pub fn serialize(class: &NetClass) -> cp::NetClass {
 }
 
 pub(crate) fn settings(engine: &Engine) -> NetSettings {
-    let legacy = engine.design().board.as_ref().map(|(_, board)| (*board.legacy).clone()).unwrap_or_else(LegacySettings::default);
+    let legacy = engine.design().board.as_ref().map_or_else(LegacySettings::default, |(_, board)| (*board.legacy).clone());
     NetSettings::load(engine.project.as_ref().map(|project| &project.file), &legacy)
 }
 
@@ -146,7 +146,7 @@ pub fn handle_set_net_classes(engine: &mut Engine, client: &str, request: &cmd::
         .filter(|class| rejected.is_none() || class.name == DEFAULT || existing.contains(&class.name))
         .map(entry)
         .collect();
-    let call = Call { command: "net_classes.merge".to_string(), args: serde_json::json!({ "classes": kept, "replace": replace }) };
+    let call = Call { command: "net_classes.merge".to_owned(), args: serde_json::json!({ "classes": kept, "replace": replace }) };
     apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
     match rejected {
         Some(at) => Err(bad_request(format!("could not unpack netclass '{}'", request.net_classes[at].name))),

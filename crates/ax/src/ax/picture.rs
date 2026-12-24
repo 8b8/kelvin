@@ -677,7 +677,7 @@ fn changed_items(old: &Board, new: &Board) -> Option<Vec<Kiid>> {
     let kept: HashSet<Kiid> = new.footprints.iter().map(|footprint| footprint.uuid).collect();
     changed.extend(old.footprints.iter().map(|footprint| footprint.uuid).filter(|uuid| !kept.contains(uuid)));
     changed.extend(changed_in(&old.tracks, &new.tracks, BoardTrack::uuid));
-    changed.extend(changed_in(&old.drawings, &new.drawings, |drawing| drawing.uuid()));
+    changed.extend(changed_in(&old.drawings, &new.drawings, kelvin_engine::pcb::item::Drawing::uuid));
     changed.extend(changed_in(&old.zones, &new.zones, |zone| zone.uuid));
     changed.extend(changed_in(&old.points, &new.points, |point| point.uuid));
     Some(changed)
@@ -722,7 +722,7 @@ fn net_anchors(board: &Board, frame: Box2I, only: Option<PcbLayerId>) -> Vec<(i3
             }
         }
     };
-    for track in board.tracks.iter() {
+    for track in &board.tracks {
         if let BoardTrack::Track(segment) = track
             && only.is_none_or(|cu| segment.layer == cu)
         {

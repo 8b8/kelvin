@@ -86,10 +86,10 @@ pub(crate) fn layers(engine: &Engine, reach: &Reach, written: &mut Outputs, args
             ([f64::from(a.x) - margin, f64::from(a.y) - margin], [f64::from(b.x) + margin, f64::from(b.y) + margin])
         }
     };
-    let span = [(high[0] - low[0]).max(1.0), (high[1] - low[1]).max(1.0)];
+    let [span_x, span_y] = [(high[0] - low[0]).max(1.0), (high[1] - low[1]).max(1.0)];
     let wanted = f64::from(args.width.unwrap_or(2000).clamp(200, 6000));
-    let pixels_per_nm = (wanted / span[0]).min(6000.0 / span[1]);
-    let size = ((span[0] * pixels_per_nm).round().max(1.0) as u32, (span[1] * pixels_per_nm).round().max(1.0) as u32);
+    let pixels_per_nm = (wanted / span_x).min(6000.0 / span_y);
+    let size = ((span_x * pixels_per_nm).round().max(1.0) as u32, (span_y * pixels_per_nm).round().max(1.0) as u32);
     let centre = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
     let png = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(engine, &shown, centre, pixels_per_nm, size)))
         .map_err(|_| refused("this machine has no graphics adapter that can draw it", ""))?

@@ -71,7 +71,7 @@ pub fn kiid_or_random(id: Option<&ct::Kiid>) -> Kiid {
 }
 
 pub fn pack_vector2(v: V2) -> Option<ct::Vector2> {
-    Some(ct::Vector2 { x_nm: v.x as i64, y_nm: v.y as i64 })
+    Some(ct::Vector2 { x_nm: i64::from(v.x), y_nm: i64::from(v.y) })
 }
 
 pub fn unpack_vector2(v: Option<&ct::Vector2>, field: &'static str) -> Result<V2, OutOfRange> {
@@ -85,7 +85,7 @@ pub fn unpack_vector2(v: Option<&ct::Vector2>, field: &'static str) -> Result<V2
 }
 
 pub fn pack_distance(value: i32) -> Option<ct::Distance> {
-    Some(ct::Distance { value_nm: value as i64 })
+    Some(ct::Distance { value_nm: i64::from(value) })
 }
 
 pub fn unpack_distance(value: Option<&ct::Distance>, field: &'static str) -> Result<i32, OutOfRange> {
@@ -196,7 +196,7 @@ pub fn unpack_poly_set(input: &ct::PolySet) -> Result<PolySet, OutOfRange> {
 }
 
 pub fn pack_stroke_color(color: StrokeColor) -> ct::Color {
-    ct::Color { r: color.r as f64 / 255.0, g: color.g as f64 / 255.0, b: color.b as f64 / 255.0, a: color.a }
+    ct::Color { r: f64::from(color.r) / 255.0, g: f64::from(color.g) / 255.0, b: f64::from(color.b) / 255.0, a: color.a }
 }
 
 pub fn unpack_stroke_color(color: &ct::Color) -> StrokeColor {

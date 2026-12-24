@@ -21,28 +21,28 @@ pub fn answer(args: &[String]) -> Option<String> {
         | ["sch", "sim" | "diff", ..]
         | ["fab", "check", ..]
         | ["pcb", "fab" | "ibom" | "stitch" | "optimize-tracks" | "autoroute" | "models" | "stackup" | "diff" | "xray", ..] => return None,
-        ["do", ..] => crate::once::USAGE.to_string(),
-        ["check", ..] => kelvin_ax::check::USAGE.to_string(),
+        ["do", ..] => crate::once::USAGE.to_owned(),
+        ["check", ..] => kelvin_ax::check::USAGE.to_owned(),
         ["mcp", ..] if words.iter().any(|word| *word == "--attach" || word.starts_with("--attach=")) => attach(),
-        ["mcp", ..] => MCP.to_string(),
-        ["api", ..] => kelvin_ax::cli::api::USAGE.to_string(),
-        ["render", ..] => kelvin_ax::preview::USAGE.to_string(),
+        ["mcp", ..] => MCP.to_owned(),
+        ["api", ..] => kelvin_ax::cli::api::USAGE.to_owned(),
+        ["render", ..] => kelvin_ax::preview::USAGE.to_owned(),
         [name @ ("parts" | "lib"), rest @ ..] => parts_help(name, rest)?,
         ["plugin", rest @ ..] => plugin(rest)?,
         ["fab", ..] => format!("usage: kelvin fab <check>\n{}", extensions("fab")),
-        ["pcb", "export", "pcb3d", ..] => studio::PCB3D_USAGE.to_string(),
-        ["pcb", "export", "glb", ..] if studio_flag => studio::GLB_USAGE.to_string(),
+        ["pcb", "export", "pcb3d", ..] => studio::PCB3D_USAGE.to_owned(),
+        ["pcb", "export", "glb", ..] if studio_flag => studio::GLB_USAGE.to_owned(),
         ["pcb", "render", ..] if studio_flag => studio_render(),
-        ["pcb", "place", ..] => exporters::PLACE_USAGE.to_string(),
-        ["pcb", "jobfile", ..] => exporters::JOBFILE_USAGE.to_string(),
+        ["pcb", "place", ..] => exporters::PLACE_USAGE.to_owned(),
+        ["pcb", "jobfile", ..] => exporters::JOBFILE_USAGE.to_owned(),
         ["pcb", "vrml", ..] => format!("{}\nThe other options are those of kelvin pcb export vrml. Units are millimetres.", exporters::VRML_USAGE),
         ["pcb", "drill", ..] => drill(),
-        ["pcb", "plot", ..] => plot::USAGE.to_string(),
-        ["pcb", "update", ..] => update::USAGE.to_string(),
-        ["update", ..] => kelvin_ax::self_update::USAGE.to_string(),
+        ["pcb", "plot", ..] => plot::USAGE.to_owned(),
+        ["pcb", "update", ..] => update::USAGE.to_owned(),
+        ["update", ..] => kelvin_ax::self_update::USAGE.to_owned(),
         _ => from_tree(&words),
     };
-    Some(text.trim_end().to_string())
+    Some(text.trim_end().to_owned())
 }
 
 pub fn relabel(args: &[String], stdout: &str) -> String {
@@ -58,7 +58,7 @@ pub fn relabel(args: &[String], stdout: &str) -> String {
     };
     let kicad = match chain.as_slice() {
         [.., parent, command] => format!("{} {}", parent.name, command.name),
-        _ => root.name.to_string(),
+        _ => root.name.to_owned(),
     };
     stdout.replacen(&format!("Usage: {kicad} ["), &format!("Usage: {label} ["), 1)
 }
@@ -73,7 +73,7 @@ fn located<'a>(root: &'a Command, words: &[&str]) -> Vec<&'a Command> {
 }
 
 fn kelvin_path(chain: &[&Command]) -> String {
-    chain.iter().skip(1).fold("kelvin".to_string(), |path, command| format!("{path} {}", command.name))
+    chain.iter().skip(1).fold("kelvin".to_owned(), |path, command| format!("{path} {}", command.name))
 }
 
 fn from_tree(words: &[&str]) -> String {

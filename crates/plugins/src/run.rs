@@ -54,10 +54,10 @@ impl Script {
     pub fn agent(source: impl Into<String>, caller: Caller) -> Script {
         Script {
             source: source.into(),
-            file: "script.js".to_string(),
+            file: "script.js".to_owned(),
             params: json!({}),
-            label: "Agent script".to_string(),
-            author: Author::Agent { name: "Agent".to_string() },
+            label: "Agent script".to_owned(),
+            author: Author::Agent { name: "Agent".to_owned() },
             caller,
             permissions: caller.permissions(),
             selection: Vec::new(),
@@ -481,7 +481,7 @@ impl Session {
             stop
         }));
         self.state.interrupt = Some(reporter.clone());
-        engine.set_interrupt(Some(reporter.clone()));
+        engine.set_interrupt(Some(reporter));
         let started = Instant::now();
         let state = &mut self.state;
         let reply = catch_unwind(AssertUnwindSafe(|| {
@@ -515,11 +515,11 @@ impl Session {
             Ok(Ok(Err(child))) => self.frames.push(child),
             Ok(Err(failure)) => frame.guest.reply(json!({ "err": failure.detailed("kelvin.plugin", Effects::UNTOUCHED) }).to_string()),
             Err(panic) => {
-                let cause = panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|text| text.to_string()));
+                let cause = panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(std::string::ToString::to_string));
                 self.abandon(Failure::new(
                     "engine fault",
                     format!("kelvin.{op}"),
-                    cause.unwrap_or_else(|| "the engine panicked".to_string()),
+                    cause.unwrap_or_else(|| "the engine panicked".to_owned()),
                     "the changes of this run were taken back; avoid this call and report it as a Kelvin bug",
                 ));
             }
