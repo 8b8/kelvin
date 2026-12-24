@@ -38,6 +38,7 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::expr::item::ItemId;
+use crate::sch::connectivity::xref::PinNets;
 
 pub use diff::{Compared, DiffPicture, DiffReport, DocumentDiff, diff_fault, diff_targets};
 pub use saved::{CheckedSave, SaveArgs};
@@ -65,6 +66,7 @@ pub struct Cache(Arc<Slots>);
 struct Slots {
     names: RevisionCache<Names>,
     handles: RevisionCache<handles::HandleIndex>,
+    pin_nets: RevisionCache<PinNets>,
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
