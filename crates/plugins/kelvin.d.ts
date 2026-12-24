@@ -832,7 +832,7 @@ declare namespace kelvin {
    */
   function commands(): { commands: number; queries: number; groups: string; hint: string };
   /**
-   * Imports another tool's design (Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, legacy KiCad) into a new KiCad project and opens it. No design needs to be open. file is the schematic or the board; the other one is found beside it. to is the new .kicad_pro, default the file's name. sch_id picks one schematic of an EasyEDA Pro project. Source layers with no KiCad layer go to user layers, and notes says which and what could not be carried over. Existing files are kept unless overwrite is true. The new design is open from the next call.
+   * Imports another tool's design (Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, legacy KiCad) into a new KiCad project and opens it; file can also be a folder or zip of Gerbers and drills, which gives a board only. No design needs to be open. file is the schematic or the board; the other one is found beside it. to is the new .kicad_pro, default the file's name. sch_id picks one schematic of an EasyEDA Pro project. Source layers with no KiCad layer go to user layers, and notes says which and what could not be carried over. Existing files are kept unless overwrite is true. The new design is open from the next call.
    * At level project the files must be inside the project folder; gEDA, LTspice and Altium schematics need level all.
    * Example: return kelvin.import({file: "sensor.brd", to: "sensor-rev-e.kicad_pro"})
    */
@@ -1096,6 +1096,14 @@ declare namespace kelvin {
      * Example: return kelvin.fab.check({folder: "fab"})
      */
     function check(options?: { folder?: string; picture?: boolean; files?: string[]; compact?: boolean; all_files?: boolean; bare_board?: boolean }): { folder: string; bare_board?: true; picture_folder?: string; ok: boolean; board_preflight: string; export_drc_run?: boolean; folder_check: string; zip_check: string; drawn_layers: string[]; other_files?: Record<string, number>; assembly_files?: {file:string; rows?:number; missing_smd?:string[]; more?:number; unchecked?:string}[]; not_checked_files?: string[]; not_checked_more?: number; unverified?: {what: string; why: string; fix: string}[]; problems: { check: string; detail: string; fix: string; files?: string[]; files_more?: number }[]; files: ({ file: string; kind?: string; checks: string[]; problems?: string[] } | { file: string; kind: string; bytes: number; skipped?: boolean; function: string | null; units: string | null; bbox_mm: [number, number, number, number] | null; flashes: number; draws: number; regions: number; apertures: number; problems: string[]; holes?: { diameter_mm: number; count: number; plated: boolean | null }[]; total?: number; job_files?: number })[]; pictures?: string[]; pictures_shown?: number; would_write?: string[] };
+
+    /**
+     * Reads a folder or zip of Gerbers and drill files as a circuit; no design needs to be open. Lengths are in mm, y down as on the board.
+     * Copper clusters come from the drawn copper joined through plated holes. net numbers a cluster; name, ref and pin come from X2 attributes when the files have them.
+     * detail:"summary" leaves out holes, nets and pads. kelvin.import({file: folder}) makes an editable board of the same files.
+     * Example: const b = kelvin.fab.read("gerbers"); return b.nets.filter(n => n.pads.length > 1).length
+     */
+    function read(options: string | { folder: string; detail?: "full" | "summary" }): { size_mm?: [number, number]; outline?: { x1: number; y1: number; x2: number; y2: number }; copper: string[]; layers: Record<string, string>; drill_files: string[]; unknown: string[]; counts: { holes: number; pads: number; vias: number; nets: number; copper_islands_without_pad: number }; drills: { drill: number; slot?: [number, number]; plated: boolean; count: number }[]; holes: { x: number; y: number; drill: number; plated: boolean; slot?: [number, number] }[]; nets: { net: number; name?: string; pads: number[]; pins?: string[] }[]; pads: { x: number; y: number; w: number; h: number; shape: "round" | "rect" | "oval" | "other"; side: "top" | "bottom" | "through" | "inner"; drill?: number; net: number; name?: string; ref?: string; pin?: string; via?: boolean }[] };
   }
 
   /**

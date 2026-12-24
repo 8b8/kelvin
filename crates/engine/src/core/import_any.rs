@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::gerber::{board_text, is_fabrication_set, read_circuit};
 use crate::import::altium::project_files::altium_project_documents;
 use crate::import::common::pcbnew_jobs_handler::PLUGINS;
 use crate::import::{easyeda, easyedapro, eagle, geda, ltspice, pads};
@@ -23,6 +24,7 @@ enum Source {
     Project(SchematicFormat),
     Board,
     Ltspice,
+    Gerbers,
 }
 
 fn extension(path: &Path) -> String {
@@ -65,7 +67,11 @@ fn schematic_source(input: &Path) -> Option<Source> {
 }
 
 fn source_of(input: &Path) -> Option<Source> {
-    board_source(input).or_else(|| schematic_source(input))
+    let gerbers = || is_fabrication_set(input).then_some(Source::Gerbers);
+    if input.is_dir() {
+        return gerbers();
+    }
+    board_source(input).or_else(|| schematic_source(input)).or_else(gerbers)
 }
 
 fn follows_references(source: Source, input: &Path) -> bool {
@@ -106,6 +112,9 @@ pub fn import_stays_inside(input: &Path, project: &Path, boundary: &Path) -> Res
         if !resolves_inside(path, boundary) {
             return Err(format!("{} is outside the project folder {}", path.display(), boundary.display()));
         }
+    }
+    if let Some(left) = fs::read_dir(input).ok().into_iter().flatten().flatten().map(|entry| entry.path()).find(|path| !resolves_inside(path, boundary)) {
+        return Err(format!("{} is a link that leaves the project folder", left.display()));
     }
     if let Some(source) = source_of(input)
         && follows_references(source, input)
@@ -196,6 +205,10 @@ fn into_stage(source: Source, input: &Path, project: &Path, sch_id: Option<&str>
             empty(project)?;
             super::project_import_sch::import_into_project(SchematicFormat::Ltspice, input, project, sch_id)
         }
+        Source::Gerbers => {
+            empty(project)?;
+            gerbers_into_project(input, project)
+        }
         Source::Board if ALTIUM_BOARDS.contains(&extension(input).as_str()) && altium_schematic(input).is_some() => altium_pair(input, project, sch_id, confined),
         Source::Board => {
             empty(project)?;
@@ -203,6 +216,18 @@ fn into_stage(source: Source, input: &Path, project: &Path, sch_id: Option<&str>
         }
         Source::Project(format) => import_project(format, input, project, false, sch_id, UnmappedLayers::Keep),
     }
+}
+
+fn gerbers_into_project(input: &Path, project: &Path) -> Result<Value, CommandError> {
+    let circuit = read_circuit(input).map_err(refused)?;
+    let board = crate::pcb::parse_board(&board_text(&circuit)).map_err(refused)?;
+    let file = project.with_extension("kicad_pcb");
+    super::project_import::write_text(&file, &crate::pcb::write_board(&board))?;
+    let mut log = vec![format!("Read {} copper layers, {} pads, {} holes and {} nets. A board only: Gerbers carry no schematic", circuit.copper.len(), circuit.pads.len(), circuit.holes.len(), circuit.nets.len())];
+    if !circuit.unknown.is_empty() {
+        log.push(format!("Not understood, so left out: {}", circuit.unknown.join(", ")));
+    }
+    Ok(json!({ "project": project, "board": file, "format": "Gerber and drill files", "log": log }))
 }
 
 fn publish(stage: &Path, folder: &Path, overwrite: bool) -> Result<Vec<String>, CommandError> {
@@ -244,10 +269,10 @@ fn merge(from: &Path, destination: &Path) -> Result<(), CommandError> {
 }
 
 pub fn import_any(input: &Path, to: &Path, sch_id: Option<&str>, overwrite: bool, confined: bool) -> Result<Value, CommandError> {
-    if !input.is_file() {
-        return Err(CommandError::Refused(format!("{} is not a file", input.display())));
+    if !input.is_file() && !input.is_dir() {
+        return Err(CommandError::Refused(format!("{} is not a file or folder", input.display())));
     }
-    let source = source_of(input).ok_or_else(|| CommandError::Refused(format!("No importer reads {}. Kelvin imports Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, SolidWorks PCB and legacy KiCad files", input.display())))?;
+    let source = source_of(input).ok_or_else(|| CommandError::Refused(format!("No importer reads {}. Kelvin imports Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, SolidWorks PCB and legacy KiCad files, and a folder or zip of Gerbers and drills", input.display())))?;
     let stem = if ["kicad_pro", "kicad_pcb", "kicad_sch"].contains(&extension(to).as_str()) { to.with_extension("") } else { to.to_path_buf() };
     let project = new_project_file(&stem, false);
     let folder = project.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_path_buf();
