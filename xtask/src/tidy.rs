@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::{ExitCode, Stdio};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -147,21 +147,27 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
     }
 }
 
-fn built_case(name: &str, spec: &Value, dir: &Path, pictures: Option<&Path>) -> Result<Duration, String> {
+fn built_case(kelvin: &Path, name: &str, spec: &Value, dir: &Path, pictures: Option<&Path>) -> Result<Duration, String> {
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let sheet = dir.join(format!("{name}.kicad_sch"));
     let project = sheet.with_extension("kicad_pro");
     fs::write(&project, "{\"meta\":{\"version\":3}}\n").map_err(|error| error.to_string())?;
     let seed = crate::core::hash(name) & 0xffff_ffff;
     fs::write(&sheet, format!("(kicad_sch (version 20250114) (generator \"eeschema\") (generator_version \"9.0\") (uuid \"{seed:08x}-0000-4000-8000-000000000000\") (paper \"A4\") (lib_symbols) (sheet_instances (path \"/\" (page \"1\"))) (embedded_fonts no))\n")).map_err(|error| error.to_string())?;
-    let argv: Vec<String> = ["do", &project.to_string_lossy(), &format!("return kelvin.build({spec})"), "--save", "--level", "all"].iter().map(ToString::to_string).collect();
     let start = Instant::now();
-    let outcome = kelvin_ax::cli::execute(&argv);
+    let outcome = Command::new(kelvin)
+        .arg("do")
+        .arg(&project)
+        .arg(format!("return kelvin.build({spec})"))
+        .args(["--save", "--level", "all"])
+        .output()
+        .map_err(|error| format!("{}: {error}", kelvin.display()))?;
     let took = start.elapsed();
-    if outcome.code != 0 {
-        return Err(format!("build failed: {}{}", outcome.stdout, outcome.stderr));
+    let said = String::from_utf8_lossy(&outcome.stdout);
+    if !outcome.status.success() {
+        return Err(format!("build failed: {said}{}", String::from_utf8_lossy(&outcome.stderr)));
     }
-    if let Some(line) = outcome.stdout.lines().find(|line| line.contains("stay in rows")) {
+    if let Some(line) = said.lines().find(|line| line.contains("stay in rows")) {
         return Err(line.trim().to_owned());
     }
     if let Some(folder) = pictures {
@@ -191,6 +197,17 @@ fn built_case(name: &str, spec: &Value, dir: &Path, pictures: Option<&Path>) -> 
     }
 }
 
+fn kelvin_binary() -> Result<PathBuf, String> {
+    let mut build = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    build.args(["build", "--quiet", "--package", "kelvin-cli", "--bin", "kelvin"]);
+    if !cfg!(debug_assertions) {
+        build.arg("--release");
+    }
+    let status = build.status().map_err(|error| error.to_string())?;
+    let path = env::current_exe().map_err(|error| error.to_string())?.with_file_name(format!("kelvin{}", env::consts::EXE_SUFFIX));
+    if status.success() { Ok(path) } else { Err("it does not build".to_owned()) }
+}
+
 pub(crate) fn gate(args: &[&str]) -> ExitCode {
     let (pictures, filter) = match args {
         ["--pictures", folder, rest @ ..] => (Some(PathBuf::from(folder)), rest.first().copied()),
@@ -203,9 +220,16 @@ pub(crate) fn gate(args: &[&str]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let kelvin = match kelvin_binary() {
+        Ok(path) => path,
+        Err(error) => {
+            println!("FAIL kelvin: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let (mut built, mut broken, mut slow) = (0, 0, Duration::ZERO);
     for (name, spec) in circuits.iter().filter(|(name, _)| filter.is_none_or(|filter| name.contains(filter))) {
-        match built_case(name, spec, &work().join(name), pictures.as_deref()) {
+        match built_case(&kelvin, name, spec, &work().join(name), pictures.as_deref()) {
             Ok(took) => {
                 built += 1;
                 slow = slow.max(took);
