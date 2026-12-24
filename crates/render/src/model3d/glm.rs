@@ -9,6 +9,10 @@ pub type Quat = [f32; 4];
 pub const IDENTITY: Mat4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 pub const QUAT_IDENTITY: Quat = [0.0, 0.0, 0.0, 1.0];
 
+pub fn at_height([x, y]: [f32; 2], z: f32) -> Vec3 {
+    [x, y, z]
+}
+
 pub fn add([ax, ay, az]: Vec3, [bx, by, bz]: Vec3) -> Vec3 {
     [ax + bx, ay + by, az + bz]
 }

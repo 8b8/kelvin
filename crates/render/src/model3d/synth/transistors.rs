@@ -1,7 +1,7 @@
 use super::axial::lead_radius;
 use super::local::{Local, LocalPad, Rect};
 use super::marking::{print, shown};
-use super::mesh::{circle, triangulate, Builder, Frame, V2f};
+use super::mesh::{at_height, circle, triangulate, Builder, Frame, V2f};
 use super::palette;
 
 fn through(local: &Local) -> Vec<&LocalPad> {
@@ -35,7 +35,7 @@ pub fn to92(builder: &mut Builder, local: &Local) -> Option<()> {
     print(builder, palette::MARKING, &face, [0.0, 0.5, 0.0], &shown(&local.value), 0.85, [radius * 1.5, 1.4]);
     for pad in pads {
         let wire = 0.23;
-        builder.tube(palette::TIN, &[[pad.at[0], middle[1], bottom + 0.2], [pad.at[0], middle[1], 1.5], [pad.at[0], pad.at[1], 0.4], [pad.at[0], pad.at[1], local.legs_reach()]], wire, 8);
+        builder.tube(palette::TIN, &[[pad.at[0], middle[1], bottom + 0.2], [pad.at[0], middle[1], 1.5], at_height(pad.at, 0.4), at_height(pad.at, local.legs_reach())], wire, 8);
     }
     Some(())
 }
@@ -67,7 +67,7 @@ pub fn to220(builder: &mut Builder, local: &Local, horizontal: bool) -> Option<(
             let level = 2.2;
             let wire = lead_radius(pad).min(0.42);
             let at = |along: f32, z: f32| frame.point([offset, along, z]);
-            builder.tube(palette::TIN, &[at(low + 0.1, level), at(1.5, level), at(0.4, level - 0.3), at(0.0, level - 1.4), [pad.at[0], pad.at[1], local.legs_reach()]], wire, 8);
+            builder.tube(palette::TIN, &[at(low + 0.1, level), at(1.5, level), at(0.4, level - 0.3), at(0.0, level - 1.4), at_height(pad.at, local.legs_reach())], wire, 8);
         }
         return Some(());
     }
@@ -90,7 +90,7 @@ pub fn to220(builder: &mut Builder, local: &Local, horizontal: bool) -> Option<(
     print(builder, palette::MARKING, &face, [0.0, 0.0, 0.0], &shown(&local.value), 1.6, [width * 0.8, 3.0]);
     for pad in &pads {
         let wire = lead_radius(pad).min(0.42);
-        builder.tube(palette::TIN, &[[pad.at[0], middle[1], bottom + 0.3], [pad.at[0], pad.at[1], bottom - 1.4], [pad.at[0], pad.at[1], local.legs_reach()]], wire, 8);
+        builder.tube(palette::TIN, &[[pad.at[0], middle[1], bottom + 0.3], at_height(pad.at, bottom - 1.4), at_height(pad.at, local.legs_reach())], wire, 8);
     }
     Some(())
 }

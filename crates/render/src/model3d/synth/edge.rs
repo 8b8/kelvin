@@ -1,7 +1,7 @@
 use super::axial::{lead_radius, leg};
 use super::local::{Local, LocalPad, Rect};
 use super::marking::{print, shown};
-use super::mesh::{circle, rounded_rect, shift, triangulate, Builder, Frame, V2f};
+use super::mesh::{at_height, circle, rounded_rect, shift, triangulate, Builder, Frame, V2f};
 use super::names::Name;
 use super::palette;
 
@@ -31,7 +31,7 @@ fn through(local: &Local) -> impl Iterator<Item = &LocalPad> {
 
 fn legs(builder: &mut Builder, local: &Local, from: f32) {
     for pad in through(local) {
-        leg(builder, local, [pad.at[0], pad.at[1], from], pad.at, lead_radius(pad).min(0.45));
+        leg(builder, local, at_height(pad.at, from), pad.at, lead_radius(pad).min(0.45));
     }
 }
 
@@ -100,7 +100,7 @@ pub fn coax(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Option<()>
     if upright {
         let centre = body.center();
         builder.body(finish, &Frame::IDENTITY, centre, [side, side], [0.05, side * 0.35], 0.5, 0.2);
-        let frame = Frame::at([centre[0], centre[1], 0.0]);
+        let frame = Frame::at(at_height(centre, 0.0));
         let radius = side * 0.33;
         builder.revolve_open(finish, &frame, &[[radius, side * 0.35], [radius, side * 1.15], [radius * 0.72, side * 1.15]], 32);
         builder.revolve_open(palette::ALUMINA, &frame, &[[radius * 0.72, side * 1.15], [radius * 0.72, side * 1.1], [radius * 0.2, side * 1.1]], 32);

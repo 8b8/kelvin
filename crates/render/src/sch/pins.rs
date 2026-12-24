@@ -103,12 +103,12 @@ fn stacked_lines(text: &str) -> Vec<&str> {
 
 fn format_stacked_pin_for_display(number: &str, length: i32, size: i32, face: &Font) -> String {
     if !number.starts_with('[') || !number.ends_with(']') || number.len() < 2 {
-        return number.to_string();
+        return number.to_owned();
     }
     let max_width = length.max(mils_to_iu(50.0));
     let extents = face.string_boundary_limits(number, V2::new(size, size), pen_size_for_normal(size), false, false, &Metrics::DEFAULT);
     if extents.x <= max_width {
-        return number.to_string();
+        return number.to_owned();
     }
     let inner = &number[1..number.len() - 1];
     let parts: Vec<&str> = inner.split(',').map(str::trim).collect();

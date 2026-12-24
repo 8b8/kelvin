@@ -231,9 +231,9 @@ pub(super) fn width(size: f32, face: Face, text: &str) -> f32 {
 
 pub(super) fn fitted(text: &str, size: f32, face: Face, room: f32) -> String {
     if width(size, face, text) <= room {
-        return text.to_string();
+        return text.to_owned();
     }
-    let mut short: String = text.to_string();
+    let mut short: String = text.to_owned();
     while !short.is_empty() && width(size, face, &format!("{short}\u{2026}")) > room {
         short.pop();
     }

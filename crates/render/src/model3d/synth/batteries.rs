@@ -1,6 +1,6 @@
 use super::axial::{lead_radius, leg};
 use super::local::{Local, Rect};
-use super::mesh::{circle, rect, shift, triangulate, Builder, Frame, V2f};
+use super::mesh::{at_height, circle, rect, shift, triangulate, Builder, Frame, V2f};
 use super::names::Name;
 use super::palette;
 
@@ -10,11 +10,11 @@ const COINS: [&str; 12] = ["1220", "1225", "1632", "2016", "2032", "2430", "2450
 fn metal_tabs(builder: &mut Builder, local: &Local, body: Rect) -> Option<()> {
     for pad in local.electrical() {
         if pad.through_hole {
-            leg(builder, local, [pad.at[0], pad.at[1], 0.8], pad.at, lead_radius(pad).min(0.8));
+            leg(builder, local, at_height(pad.at, 0.8), pad.at, lead_radius(pad).min(0.8));
         } else {
             let from = body.nearest_inside(pad.at, 0.2);
             let area = Rect::around([pad.area.min, pad.area.max, from])?;
-            builder.boxed(palette::TIN, &Frame::IDENTITY, [area.min[0], area.min[1], 0.0], [area.max[0], area.max[1], 0.25]);
+            builder.boxed(palette::TIN, &Frame::IDENTITY, at_height(area.min, 0.0), at_height(area.max, 0.25));
         }
     }
     Some(())

@@ -217,8 +217,8 @@ pub fn analyze(board: &Board, footprint: &Footprint, board_thickness: f32) -> Lo
         courtyard,
         library: footprint.fpid.library.clone(),
         item: footprint.fpid.item.clone(),
-        value: footprint.value().to_string(),
-        reference: footprint.reference().to_string(),
+        value: footprint.value().to_owned(),
+        reference: footprint.reference().to_owned(),
         board_thickness,
     }
 }

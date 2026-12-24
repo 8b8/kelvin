@@ -5,7 +5,7 @@ use std::sync::Arc;
 use kelvin_engine::pcb::model3d::viewer::board_item_ref::BoardItemRef;
 use kelvin_engine::pcb::model3d::viewer::object_2d::RaySeg2d;
 
-use crate::model3d::glm::{add, length, scale, sub, Vec3};
+use crate::model3d::glm::{add, at_height, length, scale, sub, Vec3};
 use crate::model3d::raytracing::bbox_2d::BoundingBox2d;
 use crate::model3d::raytracing::bbox_3d::BoundingBox3d;
 use crate::model3d::raytracing::container_2d::LayerItem2d;
@@ -90,7 +90,7 @@ impl LayerItem {
         let mut bbox_2d = object_2d.bbox();
         bbox_2d.scale_next_up();
         bbox_2d.scale_next_up();
-        let mut bbox = BoundingBox3d::new([bbox_2d.min[0], bbox_2d.min[1], z_min], [bbox_2d.max[0], bbox_2d.max[1], z_max]);
+        let mut bbox = BoundingBox3d::new(at_height(bbox_2d.min, z_min), at_height(bbox_2d.max, z_max));
         bbox.scale_next_up();
         bbox.scale(1.0001);
         let [centroid_2d_x, centroid_2d_y] = object_2d.centroid();
@@ -194,7 +194,7 @@ impl LayerItem {
                             z_bend = (bevel_thickness - z_distance_to_top_or_bot) / bevel_thickness;
                         }
                     }
-                    hit_info.hit_normal = glm_mix([out_normal[0], out_normal[1], 0.0], [0.0, 0.0, z_normal_dir], z_bend);
+                    hit_info.hit_normal = glm_mix(at_height(out_normal, 0.0), [0.0, 0.0, z_normal_dir], z_bend);
                 }
                 let mut normal = hit_info.hit_normal;
                 object.material.generate(&mut normal, ray, hit_info);

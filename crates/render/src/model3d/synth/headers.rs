@@ -1,5 +1,5 @@
 use super::local::{Local, LocalPad, Rect};
-use super::mesh::{rect, Builder, Frame, V2f, V3};
+use super::mesh::{at_height, rect, Builder, Frame, V2f, V3};
 use super::names::Name;
 use super::palette;
 
@@ -187,7 +187,7 @@ pub fn pin_socket(builder: &mut Builder, local: &Local, name: &Name<'_>) -> Opti
             post(builder, &Frame::IDENTITY, at, (pitch * 0.2).min(0.5), local.legs_reach() + 0.2, 0.2);
         } else {
             let area = pad.area.inflated(-0.05);
-            builder.boxed(palette::GOLD, &Frame::IDENTITY, [area.min[0], area.min[1], 0.0], [area.max[0], area.max[1], 0.2]);
+            builder.boxed(palette::GOLD, &Frame::IDENTITY, at_height(area.min, 0.0), at_height(area.max, 0.2));
         }
     }
     Some(())

@@ -1,5 +1,5 @@
 use super::local::{Local, LocalPad, Rect};
-use super::mesh::{circle, rect, shift, triangulate, Builder, Frame, V2f};
+use super::mesh::{at_height, circle, rect, shift, triangulate, Builder, Frame, V2f};
 use super::palette;
 
 struct TwoRows<'a> {
@@ -30,7 +30,7 @@ fn two_rows(local: &Local) -> Option<TwoRows<'_>> {
     let axis: V2f = if vertical { [0.0, if first_y <= centre_y { 1.0 } else { -1.0 }] } else { [if first_x <= centre_x { 1.0 } else { -1.0 }, 0.0] };
     let side: V2f = [-axis[1], axis[0]];
     let first_side = if (first_x - centre_x) * side[0] + (first_y - centre_y) * side[1] >= 0.0 { 1.0 } else { -1.0 };
-    let frame = Frame { origin: [centre_x, centre_y, 0.0], x: [axis[0], axis[1], 0.0], y: [side[0], side[1], 0.0], z: [0.0, 0.0, 1.0] };
+    let frame = Frame { origin: [centre_x, centre_y, 0.0], x: at_height(axis, 0.0), y: at_height(side, 0.0), z: [0.0, 0.0, 1.0] };
     Some(TwoRows { pads, frame, across, along, first_side })
 }
 

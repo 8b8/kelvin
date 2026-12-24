@@ -76,7 +76,7 @@ impl Page {
         let height = iu(look.info.height_mils, look.iu_per_mm);
         let mut context = SheetContext::new(look.iu_per_mm);
         context.default_pen_width = DRAWING_SHEET_LINE_WIDTH;
-        context.kicad_version = Some("10.0.8".to_string());
+        context.kicad_version = Some("10.0.8".to_owned());
         context.clock = Clock::now();
         let fallback;
         let sheet = match &look.sheet {

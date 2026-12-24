@@ -460,7 +460,7 @@ impl Studio {
     }
 
     fn environment(&self, device: &wgpu::Device, queue: &wgpu::Queue, preset: Preset) -> Environment {
-        let mut environments = self.core.environments.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut environments = self.core.environments.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((_, known)) = environments.iter().find(|(known, _)| *known == preset) {
             return known.clone();
         }
@@ -471,7 +471,7 @@ impl Studio {
 
     fn ensure_slope(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &StudioScene, shown: [[f32; 4]; 2]) {
         let board = self.board.as_ref().expect("loaded before drawing");
-        let mut baked = board.slope_for.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut baked = board.slope_for.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if *baked == Some(shown) {
             return;
         }

@@ -1,6 +1,6 @@
 use super::local::{Local, LocalPad, Rect};
 use super::marking::{print, reading, shown, Reading};
-use super::mesh::{circle, shift, Builder, Frame, V2f};
+use super::mesh::{at_height, circle, shift, Builder, Frame, V2f};
 use super::names::Name;
 use super::palette;
 
@@ -167,7 +167,7 @@ fn leads_for(builder: &mut Builder, local: &Local, body: Rect, outline: &Outline
     for pad in local.electrical() {
         if side_of(pad, body).is_none() && !pad.through_hole && pad.size()[0] * pad.size()[1] > 0.5 {
             let area = pad.area.inflated(-0.05);
-            builder.boxed(palette::TIN, &Frame::IDENTITY, [area.min[0], area.min[1], 0.0], [area.max[0], area.max[1], outline.standoff.max(0.02)]);
+            builder.boxed(palette::TIN, &Frame::IDENTITY, at_height(area.min, 0.0), at_height(area.max, outline.standoff.max(0.02)));
         }
     }
     any

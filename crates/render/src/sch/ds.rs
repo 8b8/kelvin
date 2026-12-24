@@ -18,7 +18,7 @@ impl Painter<'_> {
         let sheet = self.sheet;
         let mut context = DsContext::schematic();
         context.default_pen_width = DRAWING_SHEET_LINE_WIDTH;
-        context.page_number = sheet.page_number().to_string();
+        context.page_number = sheet.page_number().to_owned();
         context.sheet_count = sheet.sheet_count() as i32;
         context.file_name = sheet.schematic.screens[sheet.path.screen].file.to_string_lossy().into_owned();
         context.sheet_name = sheet.sheet_names.last().cloned().unwrap_or_default();
@@ -26,7 +26,7 @@ impl Painter<'_> {
         context.is_first_page = sheet.path.virtual_page_number == 1;
         context.project = sheet.project.clone();
         context.clock = sheet.clock.clone();
-        context.kicad_version = Some("10.0.8".to_string());
+        context.kicad_version = Some("10.0.8".to_owned());
         context
     }
 

@@ -2,7 +2,7 @@
 
 use kelvin_engine::pcb::model3d::viewer::object_2d::{RaySeg2d, RoundSegment2d};
 
-use crate::model3d::glm::{add, dot, scale, sub, Vec3};
+use crate::model3d::glm::{add, at_height, dot, scale, sub, Vec3};
 use crate::model3d::raytracing::bbox_3d::BoundingBox3d;
 use crate::model3d::raytracing::hit_info::HitInfo;
 use crate::model3d::raytracing::object_3d::{Object3d, Shape3d};
@@ -33,7 +33,7 @@ impl RoundSegment {
         let radius = seg_2d.radius;
         let plane_dir_left = [-segment.dir[1], segment.dir[0], 0.0];
         let plane_dir_right = [segment.dir[1], -segment.dir[0], 0.0];
-        let mut bbox = BoundingBox3d::new([segment.start[0], segment.start[1], zmin], [segment.end[0], segment.end[1], zmax]);
+        let mut bbox = BoundingBox3d::new(at_height(segment.start, zmin), at_height(segment.end, zmax));
         bbox = BoundingBox3d::new(sub(bbox.min, [radius, radius, 0.0]), add(bbox.max, [radius, radius, 0.0]));
         bbox.scale_next_up();
         let centroid = bbox.center();
@@ -103,7 +103,7 @@ impl RoundSegment {
         if d_squared <= self.radius_squared {
             if t_plane < hit_info.t_hit {
                 hit_info.t_hit = t_plane;
-                hit_info.hit_point = [plane_hit_point[0], plane_hit_point[1], ray.origin[2] + ray.dir[2] * t_plane];
+                hit_info.hit_point = at_height(plane_hit_point, ray.origin[2] + ray.dir[2] * t_plane);
                 return finish(hit_info, [0.0, 0.0, if ray.dir_is_neg[2] { 1.0 } else { -1.0 }]);
             }
             return false;

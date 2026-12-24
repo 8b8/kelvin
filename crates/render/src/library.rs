@@ -58,7 +58,7 @@ pub fn schematic_preview(file: &std::path::Path, size: (u32, u32), style: impl F
 
 pub fn page_preview(page: &PageInfo, title_block: &TitleBlock, drawing_sheet: DrawingSheet, size: (u32, u32)) -> Option<Preview> {
     let mut screen = Screen::new();
-    screen.page = page.clone();
+    screen.page = *page;
     screen.title_block = title_block.clone();
     sheet_preview(&single_sheet(screen), drawing_sheet, size, |_| {})
 }

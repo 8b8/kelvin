@@ -71,7 +71,7 @@ pub fn model_bounds(adapter: &BoardAdapter, scene: &StudioScene) -> Option<([f32
     let mut min = [f32::INFINITY; 3];
     let mut max = [f32::NEG_INFINITY; 3];
     let mut any = false;
-    for footprint in adapter.board.footprints.iter() {
+    for footprint in &adapter.board.footprints {
         if footprint.models.is_empty() || !adapter.is_footprint_shown(footprint) {
             continue;
         }

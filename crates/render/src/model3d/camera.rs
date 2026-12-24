@@ -3,7 +3,7 @@
 
 use std::f32::consts::PI;
 
-use super::glm::{self, Mat4, Quat, Vec3, IDENTITY};
+use super::glm::{self, IDENTITY, Mat4, Quat, Vec3};
 
 const DEFAULT_MIN_ZOOM: f32 = 0.020;
 pub const DEFAULT_MAX_ZOOM: f32 = 2.0;

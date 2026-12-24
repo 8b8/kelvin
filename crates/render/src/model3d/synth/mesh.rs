@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use kelvin_engine::pcb::model3d::s3d_model::{S3dModel, SMesh};
 
 use super::palette::Finish;
-pub use crate::model3d::glm::{add, cross, dot, length, scale, sub};
+pub use crate::model3d::glm::{add, at_height, cross, dot, length, scale, sub};
 
 pub type V2f = [f32; 2];
 pub type V3 = [f32; 3];
@@ -94,7 +94,7 @@ impl Builder {
             let ([ax, ay], [bx, by], [cx, cy]) = (a, b, c);
             let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
             let [b, c] = if (area >= 0.0) != mirrored { [b, c] } else { [c, b] };
-            self.triangle(finish, frame.point(lifted(a, z)), frame.point(lifted(b, z)), frame.point(lifted(c, z)));
+            self.triangle(finish, frame.point(at_height(a, z)), frame.point(at_height(b, z)), frame.point(at_height(c, z)));
         }
     }
 
@@ -106,19 +106,19 @@ impl Builder {
         };
         for [(low, z0), (high, z1)] in rings.array_windows() {
             for ((&low_a, &low_b), (&high_a, &high_b)) in around(low).zip(around(high)) {
-                let (a, b, c, d) = (lifted(low_a, *z0), lifted(low_b, *z0), lifted(high_b, *z1), lifted(high_a, *z1));
+                let (a, b, c, d) = (at_height(low_a, *z0), at_height(low_b, *z0), at_height(high_b, *z1), at_height(high_a, *z1));
                 emit(self, a, b, c);
                 emit(self, a, c, d);
             }
         }
         if cap_low && let Some((ring, z)) = rings.first() {
             for [a, b, c] in triangulate(ring) {
-                emit(self, lifted(a, *z), lifted(c, *z), lifted(b, *z));
+                emit(self, at_height(a, *z), at_height(c, *z), at_height(b, *z));
             }
         }
         if cap_high && let Some((ring, z)) = rings.last() {
             for [a, b, c] in triangulate(ring) {
-                emit(self, lifted(a, *z), lifted(b, *z), lifted(c, *z));
+                emit(self, at_height(a, *z), at_height(b, *z), at_height(c, *z));
             }
         }
     }
@@ -236,14 +236,14 @@ impl Builder {
             if mirrored { builder.quad(finish, a, d, c, b) } else { builder.quad(finish, a, b, c, d) }
         };
         for &[[left, right], [next_left, next_right]] in sides.array_windows() {
-            emit(self, lifted(left, w0), lifted(next_left, w0), lifted(next_left, w1), lifted(left, w1));
-            emit(self, lifted(right, w1), lifted(next_right, w1), lifted(next_right, w0), lifted(right, w0));
-            emit(self, lifted(right, w1), lifted(left, w1), lifted(next_left, w1), lifted(next_right, w1));
-            emit(self, lifted(left, w0), lifted(right, w0), lifted(next_right, w0), lifted(next_left, w0));
+            emit(self, at_height(left, w0), at_height(next_left, w0), at_height(next_left, w1), at_height(left, w1));
+            emit(self, at_height(right, w1), at_height(next_right, w1), at_height(next_right, w0), at_height(right, w0));
+            emit(self, at_height(right, w1), at_height(left, w1), at_height(next_left, w1), at_height(next_right, w1));
+            emit(self, at_height(left, w0), at_height(right, w0), at_height(next_right, w0), at_height(next_left, w0));
         }
         if let (Some(&[left, right]), Some(&[end_left, end_right])) = (sides.first(), sides.last()) {
-            emit(self, lifted(right, w0), lifted(left, w0), lifted(left, w1), lifted(right, w1));
-            emit(self, lifted(end_left, w0), lifted(end_right, w0), lifted(end_right, w1), lifted(end_left, w1));
+            emit(self, at_height(right, w0), at_height(left, w0), at_height(left, w1), at_height(right, w1));
+            emit(self, at_height(end_left, w0), at_height(end_right, w0), at_height(end_right, w1), at_height(end_left, w1));
         }
     }
 
@@ -261,10 +261,6 @@ impl Builder {
         }
         S3dModel { materials, meshes }
     }
-}
-
-fn lifted([x, y]: V2f, z: f32) -> V3 {
-    [x, y, z]
 }
 
 fn around<T>(ring: &[T]) -> impl Iterator<Item = (&T, &T)> {

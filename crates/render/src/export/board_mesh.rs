@@ -40,7 +40,7 @@ fn flat(shape: &BoardShape, triangles: &[[V2; 3]], z: f32, upward: bool, grid: O
     let normal = from_z_up([0.0, 0.0, if upward { 1.0 } else { -1.0 }]);
     let mut seen: HashMap<V2, u32> = HashMap::new();
     for &[a, b, c] in triangles {
-        let area = (i64::from(b.x) - i64::from(a.x)) as i128 * (i64::from(c.y) - i64::from(a.y)) as i128 - (i64::from(b.y) - i64::from(a.y)) as i128 * (i64::from(c.x) - i64::from(a.x)) as i128;
+        let area = i128::from(i64::from(b.x) - i64::from(a.x)) * i128::from(i64::from(c.y) - i64::from(a.y)) - i128::from(i64::from(b.y) - i64::from(a.y)) * i128::from(i64::from(c.x) - i64::from(a.x));
         if area == 0 {
             continue;
         }
