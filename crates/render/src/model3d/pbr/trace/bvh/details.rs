@@ -4,8 +4,8 @@ use kelvin_engine::pcb::padstack::PadShape;
 use rustc_hash::FxHashMap;
 
 use crate::model3d::glm::{add, cross, dot, mul_vec4, normalize, scale, sub, Mat4, Vec3};
-use crate::model3d::synth::marking;
-use super::{Instances, Item, ModelArrays, StudioScene, Triangle, Zeroable};
+use crate::model3d::synth::{bands, marking, names};
+use super::{Bounds, Instances, Item, ModelArrays, Object, StudioScene, Triangle, Zeroable};
 
 fn pack(n: Vec3) -> u32 {
     u32::from_le_bytes([n[0], n[1], n[2], 0.0].map(|c| (c * 127.0).round() as i8 as u8))
@@ -147,15 +147,45 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
     }
 }
 
-pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Instances, chip_names: bool, out: &mut Vec<Item<Triangle>>) {
+fn model(scene: &StudioScene, index: usize, owner: usize) -> &str {
+    scene.design.footprints[owner].models.iter().find(|m| scene.mesh_of.get(&m.filename) == Some(&index))
+        .and_then(|m| m.filename.rsplit(['/', '\\']).next()).unwrap_or_default()
+}
+
+pub(super) fn finish(scene: &StudioScene, index: usize, owner: usize, body: Bounds, local: Bounds, obj: &mut Object) {
+    let fp = &scene.design.footprints[owner];
+    let file = model(scene, index, owner);
+    let bounds = if body.lo[0].is_finite() { body } else { local };
+    obj.lo = bounds.lo;
+    obj.hi = bounds.hi;
+    if file.starts_with("R_Axial_") {
+        if let Some(code) = bands::resistor(fp.value().trim()) {
+            obj.kind = if file.contains("_Vertical") { 2 } else { 1 };
+            obj.count = code.bands.len() as u32;
+            for (slot, band) in obj.bands.iter_mut().zip(code.bands) {
+                let [r, g, b] = band.rgb;
+                *slot = u32::from_le_bytes([r, g, b, band.metallic]);
+            }
+        }
+    } else if file.starts_with("Screw_") && !file.contains("Hex") && !file.contains("Phillips") {
+        obj.kind = 3;
+        obj.lo = local.lo;
+        obj.hi = local.hi;
+    } else if fp.reference().starts_with('J') || file.starts_with("Connector_") {
+        obj.kind = 4;
+    } else if file.starts_with("C_Disc_") {
+        obj.kind = 5;
+    }
+}
+
+pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Instances, dress_parts: bool, out: &mut Vec<Item<Triangle>>) {
     for draw in &placed.draws {
         let mesh = &scene.meshes[draw.mesh];
         let mut contacts = Vec::new();
         let mut top = Vec::new();
         let Some(id) = draw.instances.clone().next() else { continue };
-        let owner = &scene.design.footprints[placed.data[id as usize].params[2] as usize];
-        let file = owner.models.iter().find(|m| scene.mesh_of.get(&m.filename) == Some(&draw.mesh))
-            .and_then(|m| m.filename.rsplit(['/', '\\']).next()).unwrap_or_default();
+        let file = model(scene, draw.mesh, placed.data[id as usize].params[2] as usize);
+        let chip = file.strip_prefix("R_").is_some_and(|s| s.starts_with(|c: char| c.is_ascii_digit()));
         let front = file.starts_with("TO-92") && !file.contains("Horizontal");
         let axial = file.starts_with("CP_Axial_") && file.contains("_Horizontal");
         for part in &mesh.parts {
@@ -164,7 +194,7 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 let v = arrays.vertices[index as usize];
                 if part.material.metallic > 0.5 {
                     contacts.push(v.position);
-                } else if chip_names && v.color[..3].iter().all(|&x| x < 110) {
+                } else if dress_parts && v.color[..3].iter().all(|&x| x < 110) {
                     let [x, y, z] = v.position;
                     if front && v.normal[1] < -124 {
                         top.push([x, z, -y]);
@@ -200,7 +230,7 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 }
             }
             let text = fp.value().trim();
-            if !chip_names || text.is_empty() || text == "~" || text.contains('$') || text.len() > 32 {
+            if !dress_parts || text.is_empty() || text == "~" || text.contains('$') || text.len() > 32 {
                 continue;
             }
             if axial {
@@ -219,7 +249,15 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 }
                 continue;
             }
-            if !(fp.reference().starts_with('U') || fp.reference().starts_with("IC") || (front && fp.reference().starts_with('Q'))) || top.is_empty() {
+            let code;
+            let text = if chip {
+                let Some(value) = names::resistor_code(text) else { continue };
+                code = value;
+                &code
+            } else {
+                text
+            };
+            if !(chip || fp.reference().starts_with('U') || fp.reference().starts_with("IC") || (front && fp.reference().starts_with('Q'))) || top.is_empty() {
                 continue;
             }
             let z = top.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
@@ -237,13 +275,14 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
             }
             let w = high[0] - low[0];
             let h = high[1] - low[1];
-            if w.min(h) < 1.0 {
+            if w.min(h) < (if chip { 0.42 } else { 1.0 }) {
                 continue;
             }
             let axis = if front { 1 } else { 2 };
             let normal = normalize(inst.normal[axis][..3].try_into().unwrap());
             let n = pack(if front { scale(normal, -1.0) } else { normal });
-            for triangle in marking::triangles(text, (h * 0.18).min(0.65), [w * 0.78, h * 0.28]) {
+            let height = if chip { 0.38 } else { 0.18 };
+            for triangle in marking::triangles(text, (h * height).min(0.65), [w * 0.78, h * (height + 0.1)]) {
                 let [a, b, c] = triangle.map(|[x, y]| {
                     let x = x + low[0] + w * 0.5;
                     let y = y + low[1] + h * 0.55;

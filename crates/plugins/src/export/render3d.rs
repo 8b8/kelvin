@@ -33,7 +33,8 @@ pub(crate) struct Render3dArgs {
     shot: Option<String>,
     preset: Option<String>,
     samples: Option<u32>,
-    chip_names: Option<bool>,
+    #[serde(alias = "chip_names")]
+    dress_parts: Option<bool>,
     #[serde(default)]
     file: String,
     #[serde(default = "wide")]
@@ -68,7 +69,7 @@ fn options(args: &Render3dArgs) -> Result<(Shot, Photo), Failure> {
     let height = args.height.or_else(|| composition.map(|_| (width * 9 + 8) / 16));
     let flat = Shot { width, height, tilt_degrees: 0.0, turn_degrees: 0.0, bottom: args.side == Some(Side::Bottom) };
     let shot = if args.angled.unwrap_or(false) { Shot { tilt_degrees: Shot::default().tilt_degrees, turn_degrees: Shot::default().turn_degrees, ..flat } } else { flat };
-    Ok((shot, Photo { composition, preset, samples, chip_names: args.chip_names.unwrap_or(true) }))
+    Ok((shot, Photo { composition, preset, samples, dress_parts: args.dress_parts.unwrap_or(true) }))
 }
 
 pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, args: Render3dArgs) -> Result<Value, Failure> {

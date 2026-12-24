@@ -36,6 +36,11 @@ struct Object {
     end: u32,
     opacity: f32,
     first: u32,
+    lo: vec3f,
+    kind: u32,
+    hi: vec3f,
+    count: u32,
+    bands: array<u32, 5>,
 };
 
 struct Triangle {
@@ -205,11 +210,16 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         return Material(n, geo, base * (1.0 - metal), mix(vec3f(0.045), f.finish.rgb, metal), rough + 0.028 * fleck, buried);
     }
     let params = unpack4x8unorm(tri.material);
+    let c = unpack4x8unorm(tri.color) * weights.x + unpack4x8unorm(tri.cb) * weights.y + unpack4x8unorm(tri.cc) * weights.z;
+    let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.69, 0.23), c.r - c.b > 0.22);
+    if f.boardz.z == 0.0 {
+        return Material(n, geo, srgb(c.rgb) * (1.0 - params.y), mix(vec3f(0.04), conductor, params.y), params.z, vec3f(0.0));
+    }
     let area = length(cross(tri.b - tri.a, tri.c - tri.a));
     let altitudes = area / max(vec3f(1e-7), vec3f(length(tri.c - tri.b), length(tri.a - tri.c), length(tri.b - tri.a)));
     var rounded = n;
     for (var k = 0u; k < 3u; k++) {
-        let bevel = 1.0 - smoothstep(0.0, min(mix(0.14, 0.05, params.y), altitudes[k] * 0.25), weights[k] * altitudes[k]);
+        let bevel = 1.0 - smoothstep(0.0, min(mix(0.17, 0.10, params.y), altitudes[k] * 0.25), weights[k] * altitudes[k]);
         if tri.edge[k] != 0u && bevel > 0.0 {
             var other = normalize(normals * unpack4x8snorm(tri.edge[k]).xyz);
             if dot(normals * cross(tri.b - tri.a, tri.c - tri.a), geo) < 0.0 { other = -other; }
@@ -217,27 +227,66 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         }
     }
     if dot(rounded, view) > 0.0 { n = normalize(rounded); }
-    let c = unpack4x8unorm(tri.color) * weights.x + unpack4x8unorm(tri.cb) * weights.y + unpack4x8unorm(tri.cc) * weights.z;
-    var base = srgb(c.rgb);
-    let ceramic = c.r > c.g && c.g > c.b && c.r - c.b > 0.08 && params.y < 0.5;
-    let mould = params.y < 0.5 && params.z > 0.4;
-    let dark = mould && max(c.r, max(c.g, c.b)) < 0.35;
+    let point = tri.a * weights.x + tri.b * weights.y + tri.c * weights.z;
+    let size = max(obj.hi - obj.lo, vec3f(0.001));
+    let uvw = (point - obj.lo) / size;
     let batch = grain(obj.inv[3].xyz);
+    let fine = vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33));
+    if obj.kind == 3u && local.z > 0.95 && uvw.z > 0.98 {
+        let slot = abs(dot(uvw.xy - 0.5, vec2f(0.8, 0.6)));
+        let shade = smoothstep(0.043, 0.060, slot);
+        return Material(n, geo, vec3f(0.0), vec3f(0.66, 0.61, 0.53) * mix(0.05, 1.0, shade), 0.29, vec3f(0.0));
+    }
+    if params.y > 0.5 {
+        let streak = grain(point * vec3f(0.11, 2.3, 2.3));
+        let texture = grain(point * 2.4);
+        n = normalize(n + normalize(normals[1]) * streak * 0.057 + fine * 0.072);
+        let rough = select(0.255, 0.20, c.r - c.b > 0.22) + texture * 0.09 + batch * 0.045;
+        return Material(n, geo, vec3f(0.0), conductor * (0.97 + streak * 0.065), rough, vec3f(0.0));
+    }
+    if obj.count > 0u {
+        let t = select(uvw.x, uvw.z, obj.kind == 2u);
+        for (var k = 0u; k < obj.count; k++) {
+            var center = 0.17 + f32(k) * select(0.17, 0.143, obj.count == 5u);
+            if k + 1u == obj.count { center = select(0.83, 0.50, obj.count == 1u); }
+            if abs(t - center) < 0.045 + 0.004 * fleck {
+                let band = unpack4x8unorm(obj.bands[k]);
+                let metal = band.a * 2.55;
+                return Material(n, geo, srgb(band.rgb) * (1.0 - metal), mix(vec3f(0.045), band.rgb, metal), 0.35, vec3f(0.0));
+            }
+        }
+    }
+    var base = srgb(c.rgb);
+    let bright = max(c.r, max(c.g, c.b));
+    let ceramic = obj.kind == 5u || (c.r > c.g && c.g > c.b && c.r - c.b > 0.08);
+    let mould = params.z > 0.4;
+    let dark = mould && bright < 0.35;
+    var rough = select(mix(params.z, 0.22, params.w), 0.25, ceramic);
     if mould {
-        let fine = vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33));
         let peel = vec3f(grain(mm * 0.43), grain(mm * 0.43 + 0.9), grain(mm * 0.43 + 1.4));
-        n = normalize(n + fine * 0.13 + peel * select(0.037, 0.105, ceramic));
+        n = normalize(n + fine * 0.12 + peel * select(0.045, 0.105, ceramic));
+        let peak = smoothstep(0.81, 1.0, bright);
+        base = mix(base, base * 0.65 + 0.026, peak);
         base *= 1.0 + 0.26 * fleck + 0.072 * batch + 0.075 * peel.y;
+        if obj.kind == 5u {
+            n = normalize(n + sin(point.yzx * 4.2 + point.zxy) * 0.058);
+            rough += peel.x * 0.12;
+        }
+        if obj.kind == 4u {
+            let inner = min(point - obj.lo, obj.hi - point);
+            base *= 1.0 - 0.57 * smoothstep(0.05, 0.68, min(inner.x, min(inner.y, inner.z)));
+        }
+        if dark {
+            rough = 0.385;
+            if local.z > 0.99 && uvw.z > 0.985 && min(size.x, size.y) > 4.0 {
+                let q = (uvw.xy - vec2f(0.77, 0.77)) * size.xy;
+                let r = length(q);
+                let radius = min(0.49, min(size.x, size.y) * 0.055);
+                let rim = 1.0 - smoothstep(0.0, 0.052, abs(r - radius));
+                n = normalize(n + normals * vec3f(q / max(r, 0.001), 0.0) * (rim * 0.26 / length(normals[0])));
+                rough += 0.13 * (1.0 - smoothstep(radius - 0.02, radius + 0.02, r));
+            }
+        }
     }
-    let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.766, 0.306), c.r - c.b > 0.22);
-    var rough = select(mix(params.z, 0.22, params.w), 0.265, ceramic);
-    if dark { rough = 0.41; }
-    if params.y > 0.5 && c.r - c.b <= 0.22 {
-        let brush = (obj.inv * vec4f(pos, 1.0)).xyz;
-        let streak = grain(brush * vec3f(0.11, 2.3, 2.3));
-        n = normalize(n + normalize(normals[1]) * streak * 0.026);
-        rough = max(rough, 0.26);
-    }
-    let variation = select(0.0, batch * 0.1, mould);
-    return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + variation + fleck * 0.075, vec3f(0.0));
+    return Material(n, geo, base, vec3f(0.04), rough + select(0.0, batch * 0.1, mould) + fleck * 0.075, vec3f(0.0));
 }

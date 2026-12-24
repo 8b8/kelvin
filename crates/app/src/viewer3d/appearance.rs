@@ -526,10 +526,10 @@ fn missing_model_rows(s: &State) -> El {
         .help("Keeps the models found in the installed libraries and leaves out the parts that Kelvin built.")
     });
     let names = s.viewer3d.studio_shown().then(|| {
-        check_row(s, "chip-names3d", "Part names on chips", s.viewer3d.chip_names, Vec::new(), |s| {
-            s.viewer3d.chip_names = !s.viewer3d.chip_names;
+        check_row(s, "dress-parts3d", "Dress parts", s.viewer3d.dress_parts, Vec::new(), |s| {
+            s.viewer3d.dress_parts = !s.viewer3d.dress_parts;
         })
-        .help("Studio stills show the design’s values on chips, TO-92 packages and axial capacitor sleeves by default. Live views and turntables omit them.")
+        .help("Adds rounded edges, surface textures, resistor bands and labels from design values to stills. Live views and turntables omit them.")
     });
     col().key("missing-models3d").children(fill).children(names).children(hide)
 }

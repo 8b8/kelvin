@@ -77,6 +77,12 @@ pub(super) struct Object {
     end: u32,
     opacity: f32,
     first: u32,
+    lo: Vec3,
+    kind: u32,
+    hi: Vec3,
+    count: u32,
+    bands: [u32; 5],
+    padding: [u32; 3],
 }
 
 #[derive(Default)]
@@ -164,7 +170,7 @@ impl Triangle {
 }
 
 impl Bvh {
-    pub fn new(scene: &StudioScene, arrays: ModelArrays, placed: &Instances, chip_names: bool) -> Self {
+    pub fn new(scene: &StudioScene, arrays: ModelArrays, placed: &Instances, dress_parts: bool) -> Self {
         let mut tree = Bvh::default();
         let mut objects = Vec::new();
         let mut tris = Vec::new();
@@ -178,10 +184,10 @@ impl Bvh {
                 }.item());
             }
         }
-        details::assembly(scene, &arrays, placed, chip_names, &mut tris);
+        details::assembly(scene, &arrays, placed, dress_parts, &mut tris);
         if !tris.is_empty() {
             let bounds = build(&mut tree.nodes, &mut tree.triangles, &mut tris, 4);
-            objects.push(Item { bounds, value: Object { inverse: glm::IDENTITY, root: 0, end: tree.nodes.len() as u32, opacity: 1.0, first: 0 } });
+            objects.push(Item { bounds, value: Object { inverse: glm::IDENTITY, root: 0, end: tree.nodes.len() as u32, opacity: 1.0, ..Object::zeroed() } });
         }
         for (index, mesh) in scene.meshes.iter().enumerate() {
             let draws = || placed.draws.iter().filter(|draw| draw.mesh == index);
@@ -203,7 +209,15 @@ impl Bvh {
             if tris.is_empty() {
                 continue;
             }
-            details::edges(&mut tris);
+            let mut body = Bounds::EMPTY;
+            if dress_parts {
+                details::edges(&mut tris);
+                for item in &tris {
+                    if item.value.material.to_le_bytes()[1] < 128 {
+                        body = body.union(item.bounds);
+                    }
+                }
+            }
             let root = tree.nodes.len() as u32;
             let first = tree.triangles.len() as u32;
             let local = build(&mut tree.nodes, &mut tree.triangles, &mut tris, 4);
@@ -211,7 +225,10 @@ impl Bvh {
             for i in draws().flat_map(|draw| draw.instances.clone()) {
                 let instance = &placed.data[i as usize];
                 let bounds = local.transformed(&instance.world);
-                let value = Object { inverse: glm::inverse(&instance.world), root, end, opacity: instance.params[1], first };
+                let mut value = Object { inverse: glm::inverse(&instance.world), root, end, opacity: instance.params[1], first, ..Object::zeroed() };
+                if dress_parts {
+                    details::finish(scene, index, instance.params[2] as usize, body, local, &mut value);
+                }
                 objects.push(Item { bounds, value });
             }
         }

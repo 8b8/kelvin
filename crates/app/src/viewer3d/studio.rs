@@ -166,7 +166,7 @@ struct Job {
     vertices: Vec<ModelVertex>,
     indices: Vec<u32>,
     macro_lens: bool,
-    chip_names: bool,
+    dress_parts: bool,
     instances: Instances,
     key: PlaceKey,
     camera: TrackBall,
@@ -195,7 +195,7 @@ fn shoot(job: Job, size: (u32, u32), shot: Shot, dir: &Path, stem: &str, watch: 
     camera.set_cur_window_size([size.0 as i32, size.1 as i32]);
     let arrays = || ModelArrays { vertices: &job.vertices, indices: &job.indices };
     let mut headless = StudioHeadless::new(&job.scene, arrays(), size);
-    let mut photo = headless.photographer(&job.scene, arrays(), &job.instances, job.key.layers, job.chip_names && shot == Shot::Still)
+    let mut photo = headless.photographer(&job.scene, arrays(), &job.instances, job.key.layers, job.dress_parts && shot == Shot::Still)
         .map_err(|reason| explain(ErrorKind::CannotWrite, &reason, Some(dir)))?;
     drop(headless);
     drop((job.vertices, job.indices));
@@ -410,7 +410,7 @@ impl State {
         let size = fitted(viewer.camera.window_size, if shot == Shot::Still { STILL_SIZE } else { TURNTABLE_SIZE });
         let job = Job {
             scene: built.studio.clone(), instances, key, camera: viewer.camera.clone(), preset: viewer.look.preset, selection: viewer.selection_color(),
-            vertices: built.lists.model_vertices.clone(), indices: built.lists.model_indices.clone(), macro_lens: viewer.macro_lens, chip_names: viewer.chip_names,
+            vertices: built.lists.model_vertices.clone(), indices: built.lists.model_indices.clone(), macro_lens: viewer.macro_lens, dress_parts: viewer.dress_parts,
         };
         let (send, result) = channel();
         let watch = Watch { waker: self.waker.clone(), ..Watch::default() };
