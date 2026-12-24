@@ -10,12 +10,12 @@ use crate::libeval::units::EdaUnits;
 use crate::pcb::layer::F_CU;
 
 use super::incremental::{Checked, Fallback, Taken, Wanted};
-use super::incremental_tests::{Run, apply, corpus, in_order, incremental, reference, without_neck};
+use super::incremental_tests::{Run, apply, corpus, corpus_with_schematic, in_order, incremental, reference, without_neck};
 
 const HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n";
 
 pub(super) fn wanted() -> Wanted {
-    Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true }
+    Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true, parity: false }
 }
 
 pub(super) fn synthetic(name: &str, items: &str) -> PathBuf {
@@ -785,4 +785,25 @@ fn item_local_text_findings_of_a_footprint_list_its_field_before_its_text() {
     show("item two texts", &heights);
     let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
     assert_eq!(heights, [rows(&[83]), rows(&[82, 83]), rows(&[82]), rows(&[82, 83])]);
+}
+
+#[test]
+#[ignore = "release: the agent's check with every track error and schematic parity follows a part set to do not populate, a deleted part and a pad on another net, and their undo, through updates"]
+fn parity_findings_follow_dnp_part_and_pad_net_edits_through_updates() {
+    let path = corpus_with_schematic("demos/pic_programmer", "pic_programmer");
+    let engine = Engine::open(&path).unwrap();
+    let board = engine.design().board.as_ref().map(|(_, board)| board.clone()).unwrap();
+    let part = board.footprints.iter().find(|footprint| footprint.reference() == "C1").unwrap();
+    let other = board.footprints.iter().find(|footprint| footprint.reference() == "R1").unwrap();
+    let (part, pad, net) = (part.uuid.to_string(), other.pads[0].uuid.to_string(), board.net_name(other.pads[1].net).to_owned());
+    drop(engine);
+    let wanted = Wanted { report_all_track_errors: true, refill: false, parity: true, ..wanted() };
+    let command = |command: &str, args: Value| json!({ "command": command, "args": args });
+    let edits = [command("board.set_footprint_properties", json!({ "selection": [part], "dnp": true })), json!("undo"), moves(&part, "1mm", "0mm"), deletes(&part), json!("undo"), command("board.set_pad_properties", json!({ "selection": [pad], "net": net })), json!("undo")];
+    let steps = agree_with("parity", &path, &edits, wanted);
+    let parity: Vec<usize> = steps.iter().map(|step| step.order.iter().filter(|row| ["SchematicParity ", "MissingFootprint ", "NetConflict "].iter().any(|code| row.starts_with(code))).count()).collect();
+    show("parity", &parity);
+    assert!(parity[0] > parity[1] && parity[3] > parity[4] && parity[5] > parity[6], "{parity:?}");
+    assert_eq!((parity[1], parity[2], parity[4]), (parity[6], parity[6], parity[6]));
+    all_updated("parity", &steps);
 }

@@ -417,7 +417,7 @@ fn job_export_drc(job: &PcbDrc, reporter: &mut Reporter) -> i32 {
                 return ERR_EXCEPTION;
             }
             match schematic_netlist(&schematic) {
-                Ok(netlist) => drc.state.netlist = Some(netlist),
+                Ok(netlist) => drc.state.netlist = Some(std::sync::Arc::new(netlist)),
                 Err(_) => {
                     reporter.report("Failed to fetch schematic netlist for parity tests.\n", Severity::Error);
                     check_parity = false;

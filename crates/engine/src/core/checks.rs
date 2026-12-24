@@ -322,12 +322,12 @@ pub struct DrcInput {
     project: Option<ProjectFile>,
     rules: Option<String>,
     rules_file: String,
-    netlist: Option<crate::pcb::netlist_reader::Netlist>,
+    netlist: Option<Arc<crate::pcb::netlist_reader::Netlist>>,
 }
 
 impl DrcInput {
     pub fn use_open_schematic(&mut self, engine: &Engine) -> Result<(), CommandError> {
-        self.netlist = Some(super::sync::netlist_of_schematic(engine.design(), engine.project.as_ref())?);
+        self.netlist = Some(Arc::new(super::sync::netlist_of_schematic(engine.design(), engine.project.as_ref())?));
         Ok(())
     }
 
@@ -405,7 +405,7 @@ impl DrcInput {
         } else if options.test_footprints {
             let file = path.with_extension("kicad_sch");
             match schematic_netlist(&file) {
-                Ok(netlist) => drc.state.netlist = Some(netlist),
+                Ok(netlist) => drc.state.netlist = Some(Arc::new(netlist)),
                 Err(error) => return Err(DrcRefused::Parity(format!("cannot read {}: {error}", file.display()))),
             }
         }
@@ -675,7 +675,12 @@ impl DrcInput {
     }
 
     pub fn check_after_edit<T>(self, base: Option<&Checked>, wanted: Wanted, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T) -> Result<Outcome<T>, Refused> {
-        let source = Source { path: &self.path, project: self.project.as_ref(), rules: self.rules.as_deref(), rules_file: &self.rules_file };
+        let held = self.netlist.clone();
+        self.check_after_edit_waiting(base, wanted, progress, &move || held.clone(), use_run)
+    }
+
+    pub fn check_after_edit_waiting<T>(self, base: Option<&Checked>, wanted: Wanted, progress: Option<&ProgressReporter>, netlist: &dyn Fn() -> Option<Arc<crate::pcb::netlist_reader::Netlist>>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T) -> Result<Outcome<T>, Refused> {
+        let source = Source { path: &self.path, project: self.project.as_ref(), rules: self.rules.as_deref(), rules_file: &self.rules_file, netlist: wanted.parity.then_some(netlist) };
         incremental::check(&source, self.board.clone(), wanted, base, progress, use_run)
     }
 

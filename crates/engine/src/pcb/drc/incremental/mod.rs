@@ -24,6 +24,7 @@ use super::super::expr::item::ItemId;
 use super::super::item::Drawing;
 use super::super::item_bbox::{drawing_bbox, track_bbox};
 use super::super::layer::Lset;
+use super::super::netlist_reader::Netlist;
 use super::super::text_vars;
 use super::super::zone::Zone;
 use super::super::connectivity::ConnectivityData;
@@ -41,7 +42,7 @@ use super::run::run_tests;
 use super::solder_mask::memo::MaskMemo;
 
 pub use diff::same_frame;
-pub use outside::{Outside, hash_bytes, hash_file};
+pub use outside::{Outside, hash_bytes};
 use diff::{Changes, changes, duplicated_uuids, duplicates_any, same_copper_but_tracks};
 use merge::Plan;
 
@@ -52,6 +53,7 @@ pub struct Source<'a> {
     pub project: Option<&'a ProjectFile>,
     pub rules: Option<&'a str>,
     pub rules_file: &'a str,
+    pub netlist: Option<&'a dyn Fn() -> Option<Arc<Netlist>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -59,6 +61,7 @@ pub struct Wanted {
     pub units: EdaUnits,
     pub report_all_track_errors: bool,
     pub refill: bool,
+    pub parity: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -399,6 +402,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     drop(connecting);
     let renetted = renetted(&unpropagated, &drc.board);
     drop(unpropagated);
+    drc.state.netlist = source.netlist.and_then(|netlist| netlist());
     let exprs = phase("load: expr board");
     let expr = drc.expr_board();
     drop(exprs);
@@ -412,7 +416,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     drop(loading);
     let reach = reach(&checker, &expr);
     let exclusions = effective_exclusions(&expr);
-    let options = RunOptions { units: wanted.units, report_all_track_errors: wanted.report_all_track_errors, test_footprints: false };
+    let options = RunOptions { units: wanted.units, report_all_track_errors: wanted.report_all_track_errors, test_footprints: drc.state.netlist.is_some() };
     let net_reach = 2 * checker.query_distinct_constraints(DrcConstraintType::ConnectionWidth).last().copied().unwrap_or(0);
     let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, (reach, net_reach), &expr));
     match &plan {

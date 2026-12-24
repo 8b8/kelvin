@@ -6,9 +6,9 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::core::{BoardItems, Engine};
+use crate::core::{BoardItems, CommandError, Engine};
 use super::sought::Sought;
-use crate::core::checks::{DrcInput, drc_lists_json, erc_input, erc_lists_json, run_erc};
+use crate::core::checks::{DrcInput, DrcRefused, drc_lists_json, erc_input, erc_lists_json, run_erc};
 use crate::geom::V2;
 use crate::geom::box2::Box2I;
 use crate::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING};
@@ -19,11 +19,12 @@ use crate::pcb::board::Board;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::code::DrcCode;
 use crate::pcb::drc::engine::DrcEngine;
+use crate::pcb::drc::incremental::{Checked as LiveChecked, Refused, Wanted};
 use crate::pcb::drc::marker_list::{DrcMarkers, DrcPage};
-use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::registry::PROVIDERS;
 use crate::pcb::drc::report::{ReportContext, Violation as Marked};
 use crate::pcb::expr::item::ItemId;
+use crate::pcb::netlist_reader::Netlist;
 use crate::progress_reporter::ProgressReporter;
 use crate::sch::eeschema_helpers::LoadedSchematic;
 use crate::sch::erc::describe::Units;
@@ -38,6 +39,26 @@ use super::scene::{self, Input};
 use super::{Ax, Hint, Slots, mm, nm, sch_mm};
 
 pub const DEFAULT_PER_RULE: usize = 3;
+const NETLIST_FAILED: &str = "schematic parity: the netlist of the schematic could not be made";
+
+#[derive(Default)]
+pub(super) struct LiveBase(std::sync::Mutex<Option<LiveChecked>>);
+
+impl std::fmt::Debug for LiveBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LiveBase")
+    }
+}
+
+impl LiveBase {
+    fn take(&self) -> Option<LiveChecked> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+    }
+
+    fn keep(&self, checked: Option<LiveChecked>) {
+        *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = checked;
+    }
+}
 const CAPPED_SPAN_MM: f64 = 10.0;
 const FRAME_REACH_NM: i32 = 10_000_000;
 
@@ -308,7 +329,7 @@ pub struct CheckJob {
 }
 
 enum Run {
-    Board { input: DrcInput, board: Arc<Board>, items: Arc<BoardItems> },
+    Board { input: DrcInput, board: Arc<Board>, items: Arc<BoardItems>, netlist: Option<std::thread::JoinHandle<Result<Netlist, CommandError>>> },
     Region { input: Input, region: Region },
     Erc(Box<LoadedSchematic>),
 }
@@ -380,16 +401,18 @@ impl Ax<'_> {
             };
             match region {
                 None => {
-                    let mut input = DrcInput::new(self.engine).map_err(refused)?;
-                    if args.identities && schematic {
-                        if input.use_open_schematic(self.engine).is_ok() {
+                    let input = DrcInput::new(self.engine).map_err(refused)?;
+                    let mut netlist = None;
+                    if args.identities && schematic && !args.saved {
+                        if let Ok(loaded) = crate::core::sync::schematic_for_netlist(self.engine) {
                             parity = Parity::Compared;
+                            netlist = Some(std::thread::spawn(move || crate::core::sync::netlist_of_loaded(&loaded)));
                         } else {
                             parity = Parity::NetlistFailed;
-                            unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
+                            unmatched_parity = Some(NETLIST_FAILED);
                         }
                     }
-                    Run::Board { input, board, items: self.engine.board_items() }
+                    Run::Board { input, board, items: self.engine.board_items(), netlist }
                 }
                 Some(region) => {
                     self.prepare_check();
@@ -517,7 +540,7 @@ impl CheckJob {
 
     fn evaluate(self, listing: bool) -> (Report, Option<Value>) {
         let started = Instant::now();
-        let CheckJob { run, incomplete, note, per_rule, from, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, coverage, saved, library_checks, progress } = self;
+        let CheckJob { run, incomplete, note, per_rule, from, scope, scope_args, revision, names, slots, drafted, identity, handles, mut unmatched_parity, mut coverage, saved, library_checks, progress } = self;
         if let Some(saved) = saved {
             return (saved.report(), None);
         }
@@ -525,18 +548,36 @@ impl CheckJob {
         ENGINE_RUNS.set(ENGINE_RUNS.get() + 1);
         let did_not_finish = |check, why| Report { scope: scope.clone(), revision, unread: Some(why), took_ms: Some(started.elapsed().as_millis() as u64), ..Report::of_nothing(check) };
         let (check, found, capped, lists) = match run {
-            Run::Board { input, board, items } => {
+            Run::Board { input, board, items, netlist } => {
                 let items = Sought::with_map(board.clone(), items);
-                let options = RunOptions { report_all_track_errors: identity.is_some(), ..drc_options() };
-                let (found, capped, lists) = match input.run(options, progress.as_deref(), |context, checker, violations, parity| {
+                let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: identity.is_some(), refill: false, parity: netlist.is_some() };
+                let base = slots.live.take();
+                let (pending, made) = (std::sync::Mutex::new(netlist), std::sync::OnceLock::new());
+                let netlist = || {
+                    made.get_or_init(|| {
+                        let job = pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                        job.and_then(|job| job.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)).ok()).map(Arc::new)
+                    })
+                    .clone()
+                };
+                let checked = input.check_after_edit_waiting(base.as_ref(), wanted, progress.as_deref(), &netlist, |context, checker, violations| {
+                    let parity = made.get().is_some_and(Option::is_some);
                     let markers = DrcMarkers::new(context, checker, violations, parity);
                     let lists = listing.then(|| drc_lists_json(&markers.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
                     (found(&markers, context.board_uuid, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
-                }) {
-                    Ok(found) => found,
-                    Err(refused) => {
-                        return (did_not_finish(Checked::Drc, refused.to_string()), None);
+                });
+                drop(base);
+                if made.get().is_some_and(Option::is_none) {
+                    coverage.parity = Some(Parity::NetlistFailed);
+                    unmatched_parity = Some(NETLIST_FAILED);
+                }
+                let (found, capped, lists) = match checked {
+                    Ok(outcome) => {
+                        slots.live.keep(outcome.checked);
+                        outcome.result
                     }
+                    Err(Refused::Rules(text)) => return (did_not_finish(Checked::Drc, DrcRefused::CustomRules(text).to_string()), None),
+                    Err(Refused::Cancelled) => return (did_not_finish(Checked::Drc, "the check was stopped before it finished".to_owned()), None),
                 };
                 (Checked::Drc, found, capped, lists)
             }
@@ -640,16 +681,12 @@ pub fn library_line(engine: &Engine) -> String {
     library_line_at(crate::project::user_settings_dir().as_deref(), Some(&design.dir))
 }
 
-fn refused(error: crate::core::CommandError) -> AxError {
+fn refused(error: CommandError) -> AxError {
     AxError::new(Fault::Refused, None, error.to_string(), "fix what the check named, then run the check again")
 }
 
 fn did_not_run(argument: Option<&'static str>, why: &str) -> AxError {
     AxError::new(Fault::Refused, argument, why.to_owned(), "fix what it names, then run the check again")
-}
-
-fn drc_options() -> RunOptions {
-    RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false }
 }
 
 pub(super) fn collect(context: &ReportContext, checker: &DrcEngine, violations: &[Marked], board: &Board, names: &Names, items: &Sought) -> Vec<Found> {

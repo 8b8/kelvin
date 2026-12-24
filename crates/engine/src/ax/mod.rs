@@ -69,6 +69,7 @@ struct Slots {
     drafted: Verdicts,
     scenes: scene::Scenes,
     saved: Mutex<Option<Arc<saved::Kept>>>,
+    live: check::LiveBase,
 }
 
 #[derive(Debug, Default)]

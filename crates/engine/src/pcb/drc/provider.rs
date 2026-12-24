@@ -4,6 +4,7 @@
 use crate::pcb::board::indices;
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
@@ -52,7 +53,7 @@ pub struct RunOptions {
 pub struct BoardState {
     pub isolated_islands: BTreeMap<u32, BTreeMap<PcbLayerId, IsolatedIslands>>,
     pub unconnected: Vec<UnconnectedEdge>,
-    pub netlist: Option<Netlist>,
+    pub netlist: Option<Arc<Netlist>>,
     pub footprint_libraries: FootprintLibraries,
     pub tuning_profile_names: BTreeSet<String>,
     pub board_uuid: Kiid,
