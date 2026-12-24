@@ -356,7 +356,8 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
         adapter.board = Arc::new(display);
     }
     let mut camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
-    camera.set_projection(ProjectionType::Perspective);
+    let flat = photo.is_some_and(|p| p.composition.is_none()) && shot.tilt_degrees == 0.0 && shot.turn_degrees == 0.0;
+    camera.set_projection(if flat { ProjectionType::Ortho } else { ProjectionType::Perspective });
     camera.set_cur_window_size([shot.width as i32, shot.height.unwrap_or(shot.width) as i32]);
     let mut scene = create_scene::reload(&adapter, &mut camera);
     scene.models = create_scene::load_3d_models(&adapter, &mut cache);
@@ -370,7 +371,7 @@ fn render(input: &Input, shot: Shot, photo: Option<Photo>, reporter: &mut Report
     let points = drawn_points(&studio, &placed);
     if let Some(Photo { composition: Some(composition), fill, .. }) = photo {
         composition.compose(&mut camera, &studio, &placed, fill);
-    } else {
+    } else if !flat || shot.height.is_none() {
         frame(&mut camera, &points, MARGIN);
     }
     if shot.height.is_none() && photo.is_none_or(|p| p.composition.is_none()) {
