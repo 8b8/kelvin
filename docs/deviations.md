@@ -1056,11 +1056,11 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Reason class: cannot exist outside KiCad
 - KiCad source: `kicad.Control.closeProject` has no default hotkey (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` row bound it to nothing.
 - KiCad does: no chord.
-- Kelvin does: on macOS `CloseProject` takes Cmd+W in both presets (`mac_keys`): with several projects open it closes the active one and the next takes its place (`workspace::close_active`, asking to save first); with one project, or in the Project Manager, it asks to save and closes the window through `leaving::asked` (`crates/app/src/project_manager/mod.rs`). The standard Window > Close item has the same chord and hands the press to the window first, so one Cmd+W closes once.
+- Kelvin does: on macOS `CloseProject` takes Cmd+W in both presets (`mac_keys`): with several projects open it closes the active one and the next takes its place (`workspace::close_active`, asking to save first); with one project it closes that project the same way and shows the start screen, also when the Project Manager is in front; with no project open the Close Project item is disabled and holds no chord (AppKit would swallow it), so Cmd+W belongs to Window > Close and closes the window through `leaving::asked` (`crates/app/src/project_manager/mod.rs`). `leaving::close_key` takes the press before the editors' key handlers, so nothing in front of an open project leaves it to the standard Window > Close item, which has the same chord and would close the window: an open palette, form, compare view or calculator closes first, an open dialog refuses the close of its project, and a held key closes once.
 - Why: Cmd+W is the macOS close-window key; without the binding the standard item would close the window without the per-project save question the tab close asks.
-- Test: `no_key_in_either_preset_is_reserved_on_mac` (the binding); the close paths are the existing `workspace::close_active` and `leaving::asked` behaviour.
-- Outputs: no file Kelvin writes differs. Windows and Linux are unchanged (no chord in the Kelvin preset, KiCad's none in theirs). Only macOS gains the chord and the last-project close.
-- Decided: 2026-12-09, package W1B.
+- Test: `no_key_in_either_preset_is_reserved_on_mac` (the binding); `closing_a_tab_with_unsaved_work_asks_and_a_clean_tab_closes_at_once` (the last project leaves the start screen).
+- Outputs: no file Kelvin writes differs. Only macOS has the chord; Close Project itself returns to the start screen on every platform, as KiCad's does.
+- Decided: 2026-12-09, package W1B. Changed 2026-12-24: closing the last project quit Kelvin.
 
 ### Quit with a settings dialog open
 
