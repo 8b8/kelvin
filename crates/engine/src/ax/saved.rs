@@ -1,4 +1,4 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
@@ -9,7 +9,7 @@ use crate::core::rule_state::RuleState;
 use crate::core::{DocId, Editor, Engine};
 use crate::library::manager::LibraryManager;
 use crate::parts::check::{footprint_messages, symbol_messages};
-use crate::pcb::drc::incremental::{Outside, hash_bytes, hash_file};
+use crate::pcb::drc::incremental::{Outside, hash_bytes};
 use crate::project::user_settings_dir;
 
 use super::Slots;
@@ -62,7 +62,7 @@ impl SavedCheck {
         let started = Instant::now();
         let SavedCheck { files, live, args, slots } = self;
         let held = slots.saved.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let reused = held.filter(|kept| files.key(&args, &kept.inputs) == Some(kept.key));
+        let reused = held.filter(|kept| files.key(&args, &kept.inputs, &Digests::new()) == Some(kept.key));
         let (mut report, rules) = match reused {
             Some(kept) => (Report { took_ms: Some(started.elapsed().as_millis() as u64), ..kept.report.clone() }, Some(kept.rules.clone())),
             None => {
@@ -107,7 +107,7 @@ impl SavedFiles {
         SavedFiles { open, project, default_project, never_written, files: engine.stamped_files() }
     }
 
-    fn key(&self, args: &CheckArgs, inputs: &Inputs) -> Option<blake3::Hash> {
+    fn key(&self, args: &CheckArgs, inputs: &Inputs, read: &Digests) -> Option<blake3::Hash> {
         let (path, expected) = self.open.as_ref().filter(|_| !args.erc)?;
         let mut hasher = blake3::Hasher::new();
         hash_bytes(&mut hasher, serde_json::to_string(args).ok()?.as_bytes());
@@ -117,7 +117,16 @@ impl SavedFiles {
         }
         hash_bytes(&mut hasher, library_line_at(user_settings_dir().as_deref(), path.parent()).as_bytes());
         for file in &inputs.files {
-            hash_file(&mut hasher, file);
+            hash_bytes(&mut hasher, file.as_os_str().as_encoded_bytes());
+            match read.get(file).copied().unwrap_or_else(|| digest(file)) {
+                Some(digest) => {
+                    hasher.update(b"F");
+                    hasher.update(digest.as_bytes());
+                }
+                None => {
+                    hasher.update(b"M");
+                }
+            }
         }
         inputs.outside.hash(&mut hasher, &inputs.board, std::env::vars_os());
         Some(hasher.finalize())
@@ -133,7 +142,7 @@ impl SavedFiles {
                 None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None, None),
             };
         };
-        let before = stamp(&self.files);
+        let mut read = digests(&self.files);
         let read = Engine::open(path).map_err(|error| error.to_string()).and_then(|mut engine| {
             if self.default_project {
                 engine.start_board_project();
@@ -141,15 +150,15 @@ impl SavedFiles {
             if checked_file(&engine, erc).as_ref() != Some(expected) {
                 return Err(format!("{} does not open {}", path.display(), expected.display()));
             }
-            let files = SavedFiles::of(&engine, erc).files;
-            let held = stamp(&files);
+            let opened: Vec<PathBuf> = SavedFiles::of(&engine, erc).files.into_iter().filter(|file| !read.contains_key(file)).collect();
+            read.extend(digests(&opened));
             let aside = CheckArgs { saved: false, ..args.clone() };
             let report = engine.ax().check(&aside).map_err(|error| error.cause)?.run_aside();
             let rules = RuleState::of(&engine);
-            let kept = inputs_of(&engine).filter(|_| report.unread.is_none()).and_then(|inputs| Some(Kept { key: self.key(args, &inputs)?, inputs, report: report.clone(), rules: rules.clone() }));
-            if stamp(&self.files) != before || stamp(&files) != held {
+            if digests(read.keys()) != read {
                 return Err("the files changed while they were read".to_owned());
             }
+            let kept = inputs_of(&engine).filter(|_| report.unread.is_none()).and_then(|inputs| Some(Kept { key: self.key(args, &inputs, &read)?, inputs, report: report.clone(), rules: rules.clone() }));
             Ok((report, rules, kept))
         });
         match read {
@@ -186,12 +195,14 @@ fn inputs_of(engine: &Engine) -> Option<Inputs> {
     Some(Inputs { board: board.clone(), files, outside: Outside::of(board, loaded, project.map(|project| &project.file)) })
 }
 
-fn stamp(files: &[PathBuf]) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    for file in files {
-        (file, std::fs::read(file).ok()).hash(&mut hasher);
-    }
-    hasher.finish()
+type Digests = BTreeMap<PathBuf, Option<blake3::Hash>>;
+
+fn digest(file: &Path) -> Option<blake3::Hash> {
+    std::fs::read(file).ok().map(|bytes| blake3::Hasher::new().update_rayon(&bytes).finalize())
+}
+
+fn digests<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> Digests {
+    files.into_iter().map(|file| (file.clone(), digest(file))).collect()
 }
 
 #[derive(Debug, Default, Deserialize)]

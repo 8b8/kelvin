@@ -141,9 +141,16 @@ fn loaded_schematic(design: &Design, project: Option<&Project>) -> Result<Loaded
 }
 
 fn netlist_text(design: &Design, project: Option<&Project>) -> Result<String, CommandError> {
-    let loaded = loaded_schematic(design, project)?;
-    refuse_unread_netlist(&loaded).map_err(CommandError::from)?;
-    with_loaded(&loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::from)
+    loaded_netlist_text(&loaded_schematic(design, project)?)
+}
+
+fn loaded_netlist_text(loaded: &LoadedSchematic) -> Result<String, CommandError> {
+    refuse_unread_netlist(loaded).map_err(CommandError::from)?;
+    with_loaded(loaded, |netlist| Ok(XmlExporter::new(netlist).make_root(GNL_ALL | GNL_OPT_KICAD, Syntax::Sexpr).to_sexpr())).map_err(CommandError::from)
+}
+
+pub fn schematic_for_netlist(engine: &crate::core::Engine) -> Result<LoadedSchematic, CommandError> {
+    loaded_schematic(engine.design(), engine.project.as_ref())
 }
 
 pub(super) const ITEM_NAME: QueryDef = QueryDef {
@@ -207,7 +214,11 @@ fn item_name(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 }
 
 pub(super) fn netlist_of_schematic(design: &Design, project: Option<&Project>) -> Result<Netlist, CommandError> {
-    let text = netlist_text(design, project)?;
+    netlist_of_loaded(&loaded_schematic(design, project)?)
+}
+
+pub fn netlist_of_loaded(loaded: &LoadedSchematic) -> Result<Netlist, CommandError> {
+    let text = loaded_netlist_text(loaded)?;
     let mut netlist = parse_netlist(&text).map_err(crate::core::refused)?;
     netlist.sort_by_reference();
     Ok(netlist)

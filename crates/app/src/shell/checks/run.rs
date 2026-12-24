@@ -529,7 +529,7 @@ impl State {
         let progress = Arc::new(ProgressReporter::new(phases));
         let reporter = progress.clone();
         self.checks.after_edit.forget();
-        let wanted = Wanted { units: options.units, report_all_track_errors: options.report_all_track_errors, refill };
+        let wanted = Wanted { units: options.units, report_all_track_errors: options.report_all_track_errors, refill, parity: false, every: false };
         let result = spawn("kelvin-drc", self.waker.clone(), move || {
             let started = Instant::now();
             if !options.test_footprints {
