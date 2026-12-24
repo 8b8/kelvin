@@ -25,6 +25,9 @@ impl Person {
 
     pub(super) fn act(&mut self, state: &mut State, calls: u64) -> Result<(), String> {
         while self.steps.front().is_some_and(|step| step.0 <= calls) {
+            if state.engine.as_ref().is_some_and(|engine| engine.drafting()) {
+                break;
+            }
             let (_, step) = self.steps.pop_front().expect("checked above");
             perform(state, &step).map_err(|error| format!("the person could not do {step}: {error}"))?;
         }
@@ -32,6 +35,11 @@ impl Person {
     }
 
     pub(super) fn finish(&mut self, state: &mut State) -> Result<(), String> {
+        while state.engine.as_ref().is_some_and(|engine| engine.drafting()) {
+            state.agent_events();
+            state.plugins_poll();
+            state.take_plugin_run();
+        }
         self.act(state, u64::MAX)?;
         if self.saves_at_end {
             save(state);

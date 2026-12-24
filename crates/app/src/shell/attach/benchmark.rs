@@ -100,6 +100,7 @@ pub(crate) fn serve() -> Result<(), String> {
         state.agent_events();
         state.plugins_poll();
         state.take_plugin_run();
+        person.act(&mut state, calls)?;
         if state.doc.agent.proposal.is_some() {
             proposals += 1;
             state.settle_proposal(person.accepts(accept));
