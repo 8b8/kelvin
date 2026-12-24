@@ -97,7 +97,8 @@ Old binary: `~/024/kelvin-head` (0560e1d877). New: `~/024/kelvin-new` (b0092acef
 | interf_u (holdout) | 303.1 | 109.5 | 2.8x | 137/140 | 14/30 | 3186.1/3207.0 |
 | coldfire (holdout) | 506.0 | 488.0 | 1.04x | 420/420 | 182/182 | 6268.3/6268.3 |
 | CM5 (holdout) | 657.5 | 188.5 | 3.5x | 165/176 | 78/131 | 1480.0/2017.7 |
-| video, tiny_tapeout (holdouts) | running | | | | | |
+| video (holdout) | over 3600 (stopped) | 2505.6 | over 1.4x | -/1177 | -/745 | -/25613.9 |
+| tiny_tapeout (holdout) | running | | | | | |
 
 Sequential runs, earlier the same day (box quieter): StickHub 143.8 to 44.5 s (3.2x), multichannel 115.2 to 28.0 s (4.1x), pic_programmer 14.3 to 6.7 s (2.1x). The box varies by 20 to 40 % between hours; side by side runs share the load.
 
@@ -125,3 +126,28 @@ Sequential runs, earlier the same day (box quieter): StickHub 143.8 to 44.5 s (3
 - coldfire: equal output, 4 % faster. New binary with timing: one routing pass of 439 s, no route-again pass, checking 83 s (27 check calls, refills 7 s, checkpoints 9 s; the rest of the 83 s is not split). Search is 400 s: 992 searches, 432 with a path, 1.38 billion cells expanded, so the failed searches run to their cell budgets (3 M, then 30 M). Nothing in this lane touches that. Next step: detect an unreachable target before the A* (a coarse reachability or distance map, idea 2 of the brief), or a cheaper search order; not tried.
 - Checkpoints during a CLI run: 0.9 to 1.4 s on multichannel and StickHub. Not removed.
 - Finding several culprits per check, or bisection without refills: not tried; bisection is 13 to 18 s on multichannel.
+
+## Single search (after the 040 split)
+
+### Sealed ends (commit 7832b30ee2)
+
+coldfire's search time was a few searches that ran to their budgets: on the traced run, 17 searches at 30 M cells (greed 12) took 137 s and 24 at 3 M took 23.5 s, of 234 s traced. Before each A* a breadth-first flood (`pcb_route_field/reach.rs`) now runs from both ends at once, always from the smaller front, over the moves the A* may take but without its turn, length and plane limits. When one side runs out before the two meet, no path exists in that window and the A* is skipped. The result keeps the flood's tiles as its reads, so the search memo and the failure footprint stay sound. Before the last effort the flood stops after 65,536 cells. If no start cell is free, the A* runs as before, so the "start has no room" reason is unchanged.
+
+Two designs compared on coldfire (both runs at the same time, traced build):
+
+| Design | routing s | search s | cells expanded | result |
+| --- | --- | --- | --- | --- |
+| no flood (b0092acef8) | 438.9 | 399.6 | 1,375 M | 420 routed, 182 vias, 6268.3 mm |
+| forward flood, last effort only | 351.1 | 301.9 | 854 M | equal |
+| flood from both ends, last effort only | 269.5 | 221.2 | 565 M | equal |
+| both ends, every effort (capped before the last) | 159.5 | 118.8 | 196 M | equal, failure list equal |
+
+The forward flood must walk the whole start side (3.9 M cells for each sealed case); the end side is usually a pocket of about 300 cells. The flood itself costs 3.1 s of the 118.8 s.
+
+Identity against b0092acef8 (side by side): ecc83, complex_hierarchy, pic_programmer boards byte-identical; multichannel and CM5 JSON equal; StickHub and interf_u equal but for the reason text of one failure each (the proof says the window was cut, so the window widens to 24 or 48 mm; the result of the connection is the same). Checks on 7832b30ee2: `cargo check --workspace --all-targets` no errors; the seven source checks 0 problems; `cargo te -- core::route core::pcb_route core::job` 241 passed, 0 failed, 19 ignored; `cargo test -p kelvin-ax autoroute` 5 passed. No new test.
+
+The tuning boards gain little from this: StickHub expands 20 M cells in all, multichannel 17 M. Their search time is mostly the widest flood (StickHub: widest 15.9 s of 19.7 s search, on the b0092acef8 timing run).
+
+### Arena
+
+`040-router-arena` merged (2d4f914678). `router-arena --set loop --limit 40` on kelvin-4 with the merged build: mixer 89.0 %, StickHub 76.5 % (stopped by the 40 s limit), pic 98.8 %, sonde 100 %; 0 new errors.
