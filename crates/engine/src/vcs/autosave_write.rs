@@ -176,7 +176,7 @@ pub fn restore_autosave_files(stale: &[(PathBuf, PathBuf)]) -> Vec<String> {
     let mut failures = Vec::new();
     for (autosave, source) in stale {
         match crate::atomic_file::copy(autosave, source) {
-            Ok(()) => {
+            Ok(_) => {
                 let _ = std::fs::remove_file(autosave);
             }
             Err(_) => failures.push(format!("Failed to recover auto-saved file '{}'.", source.display())),
