@@ -34,7 +34,7 @@ use clamp::{clamp_curve, trim_curve};
 pub(in crate::pcb::model3d) use clamp::clamp_surface;
 use colours::Colours;
 pub(in crate::pcb::model3d) use colours::Rgb;
-use fill::fill;
+use fill::{fill, whole_sphere};
 use unroll::{round_in_v, unroll, winds_round};
 use guard::Guard;
 pub use model::{load_model, Box3, Placement, SaveError, StepModel, SHAPE_TOLERANCE};
@@ -74,8 +74,9 @@ fn build(text: &str) -> Result<Scene, StepError> {
 }
 
 fn build_meshes(text: &str, measure_edges: bool) -> Result<Meshes, StepError> {
-    let exchange = parse_exchange(text)?;
-    let section = exchange.data.first().ok_or(StepError::Syntax)?;
+    let mut exchange = parse_exchange(text)?;
+    let section = exchange.data.first_mut().ok_or(StepError::Syntax)?;
+    prefer_curves_in_space(&mut section.entities);
     let table = Table::from_data_section(section);
     let colours = Colours::read(&section.entities);
     let placements = Placements::read(&section.entities);
@@ -94,6 +95,21 @@ fn parse_exchange(text: &str) -> Result<Exchange, StepError> {
     match parse_in_chunks(text) {
         Some(exchange) => Ok(exchange),
         None => ruststep::parser::parse(text).map_err(|_| StepError::Syntax),
+    }
+}
+
+// Forced by truck-stepio: it rebuilds an edge from its curve on a surface, and there it loses an edge that ends at the pole of a
+// sphere and follows an arc of a cylinder the long way round.
+fn prefer_curves_in_space(entities: &mut [EntityInstance]) {
+    for instance in entities {
+        let EntityInstance::Simple { record, .. } = instance else { continue };
+        if !matches!(record.name.as_str(), "SURFACE_CURVE" | "SEAM_CURVE") {
+            continue;
+        }
+        let Parameter::List(arguments) = &mut record.parameter else { continue };
+        if let Some(Parameter::Enumeration(representation)) = arguments.last_mut() {
+            *representation = "CURVE_3D".to_string();
+        }
     }
 }
 
@@ -439,6 +455,9 @@ fn face_entity(table: &Table, entry: &PlaceHolder<truck_stepio::r#in::FaceAnyHol
 pub(in crate::pcb::model3d) fn mesh_piece(piece: &mut Compressed, extent: &Extent, tolerance: f64) -> Option<(Vec<[f64; 3]>, Vec<[usize; 3]>)> {
     clamp_edges(piece);
     clamp_surface(&mut piece.faces[0].surface);
+    if let Some(sphere) = whole_sphere(piece) {
+        return Some((sphere.positions, sphere.triangles));
+    }
     let boundary_limit = tolerance * BOUNDARY_LIMIT_PER_TOLERANCE;
     let meshed = (!winds_round(&*piece, tolerance, boundary_limit) && boundary_projects_onto_surface(&*piece, tolerance, boundary_limit)).then(|| {
         let polygon = piece.robust_triangulation(tolerance).to_polygon();
