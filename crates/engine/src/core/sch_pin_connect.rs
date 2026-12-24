@@ -10,7 +10,7 @@ use crate::sch::items::{LineLayer, NoConnect};
 use crate::sch::label::{Label, LabelKind, SpinStyle, set_spin_style};
 use crate::sch::lib_symbol::{LibSymbol, PowerKind};
 use crate::sch::screen::SchItem;
-use crate::sch::symbol::Symbol;
+use crate::sch::symbol::{Symbol, Transform};
 use crate::sch::wires;
 
 use super::CommandError;
@@ -197,23 +197,34 @@ pub(super) fn put_label(commit: &mut Commit, at: &PinAt, kind: LabelKind, name: 
 
 fn put_power(commit: &mut Commit, at: &PinAt, name: &str, held: &Symbol, lib: LibSymbol) -> Result<(), CommandError> {
     let mut symbol = new_symbol(&lib, &held.lib_id, at.position, 1, 1);
-    let lib = super::sch_change_symbols::append_lib_symbol(commit, at.doc, &mut symbol, lib)?;
-    symbol.uuid = Kiid::random();
-    symbol.field_mut(FieldId::Value).set_text(name);
     for angle in [0, 90, 180, 270] {
         symbol.transform.set_orientation(orientation(angle, ""));
         if symbol.pins.first().is_none_or(|pin| pin_outward(&symbol, Some(&lib), pin.uuid) == V2::ZERO - at.outward) {
             break;
         }
     }
-    let paths = sheet_paths(commit.design(), at.doc);
+    add_power(commit, at.doc, at.position, name, held, lib, symbol.transform)
+}
+
+pub(super) fn power_template(held: &Symbol, lib: &LibSymbol, position: V2, name: &str) -> Symbol {
+    let mut symbol = new_symbol(lib, &held.lib_id, position, 1, 1);
+    symbol.field_mut(FieldId::Value).set_text(name);
+    symbol
+}
+
+pub(super) fn add_power(commit: &mut Commit, doc: DocId, position: V2, name: &str, held: &Symbol, lib: LibSymbol, transform: Transform) -> Result<(), CommandError> {
+    let mut symbol = power_template(held, &lib, position, name);
+    let lib = super::sch_change_symbols::append_lib_symbol(commit, doc, &mut symbol, lib)?;
+    symbol.uuid = Kiid::random();
+    symbol.transform = transform;
+    let paths = sheet_paths(commit.design(), doc);
     let project = commit.design().schematic().project_name.clone();
     let reference = format!("{}?", symbol.prefix);
     set_reference_on_paths(&mut symbol, &paths, &reference, &project);
-    let tracker = super::sch_annotate::annotate_placed(commit.design(), at.doc, &mut symbol, &lib);
+    let tracker = super::sch_annotate::annotate_placed(commit.design(), doc, &mut symbol, &lib);
     commit.set_refdes_tracker(tracker);
-    super::sch_edit::autoplace_placed_symbol(commit.design(), at.doc, &mut symbol);
-    commit.add(at.doc, Item::Sch(SchItem::Symbol(symbol)))
+    super::sch_edit::autoplace_placed_symbol(commit.design(), doc, &mut symbol);
+    commit.add(doc, Item::Sch(SchItem::Symbol(symbol)))
 }
 
 fn pin_of(commit: &Commit, name: &str) -> Result<PinAt, CommandError> {

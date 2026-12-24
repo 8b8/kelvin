@@ -367,6 +367,7 @@ mod sch_rescue_tests;
 #[cfg(test)]
 mod sch_remap_tests;
 pub mod sch_symbol;
+mod sch_tidy;
 pub mod sch_wire;
 pub mod setup;
 mod sim_model_editor;

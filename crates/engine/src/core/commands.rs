@@ -98,6 +98,7 @@ pub static COMMANDS: &[CommandDef] = &[
     },
     sch_create::SYMBOL_PLACE,
     super::sch_power_flag::ADD_POWER_FLAG,
+    super::sch_tidy::SCHEMATIC_TIDY,
     sch_create::WIRE_ADD,
     sch_create::BUS_ADD,
     sch_create::LINE_ADD,

@@ -1254,7 +1254,16 @@
         const twins = symbolRows.filter((row) => row.id === id && row.ref !== ref).map((row) => row.ref);
         if (twins.length) repeats[ref] = twins;
       }
-      for (const sheet of new Set(addedRows.map((row) => row.sheet))) k.apply("item.autoplace_fields", { ids: addedRows.filter((row) => row.sheet === sheet).map((row) => row.id) });
+      const undrawn = [];
+      for (const sheet of new Set(addedRows.map((row) => row.sheet))) {
+        const rows = addedRows.filter((row) => row.sheet === sheet);
+        const document = placeOf(sheet).document;
+        const tidied = k.attempt(() => k.apply("schematic.tidy", { document, refs: [...new Set(rows.map((row) => row.ref))] }));
+        if (tidied.error) {
+          undrawn.push(`The new parts on ${sheet} stay in rows with labels: ${causeOf(tidied.error)}`);
+          k.apply("item.autoplace_fields", { ids: rows.map((row) => row.id) });
+        }
+      }
       const holeIds = addedRows.filter((row) => holeSymbols.has(row.ref)).map((row) => row.id);
       if (holeIds.length) k.apply("item.set_attribute", { ids: holeIds, attribute: "exclude_from_pos_files", value: true });
 
@@ -1268,7 +1277,7 @@
         return { changed, references: [...new Set(changed.map((one) => one.ref))] };
       };
       const unresolved = parts.filter((part) => !part.footprint).map((part) => part.ref);
-      const ignored = [];
+      const ignored = [...undrawn];
       if (unwired.length) ignored.push(`No pins connected on ${unwired.slice(0, 12).join(", ")}${unwired.length > 12 ? " and " + (unwired.length - 12) + " more" : ""}. Check nets before routing.`);
       const refused = [];
       const refuse = (part, why, fix) => refused.push({ part, why, fix });
