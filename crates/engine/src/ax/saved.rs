@@ -1,5 +1,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError};
+use std::time::Instant;
 
 use serde::Deserialize;
 
@@ -7,8 +9,11 @@ use crate::core::rule_state::RuleState;
 use crate::core::{DocId, Editor, Engine};
 use crate::library::manager::LibraryManager;
 use crate::parts::check::{footprint_messages, symbol_messages};
+use crate::pcb::drc::incremental::{Outside, hash_bytes, hash_file};
+use crate::project::user_settings_dir;
 
-use super::check::{CheckArgs, CheckCoverage, Checked, Report};
+use super::Slots;
+use super::check::{CheckArgs, CheckCoverage, Checked, Report, library_line_at};
 
 pub(super) struct SavedFiles {
     open: Option<(PathBuf, PathBuf)>,
@@ -28,17 +33,45 @@ pub(super) struct SavedCheck {
     files: SavedFiles,
     live: Live,
     args: CheckArgs,
+    slots: Arc<Slots>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Inputs {
+    board: PathBuf,
+    files: Vec<PathBuf>,
+    outside: Outside,
+}
+
+#[derive(Debug)]
+pub(super) struct Kept {
+    key: blake3::Hash,
+    inputs: Inputs,
+    report: Report,
+    rules: RuleState,
 }
 
 impl SavedCheck {
     pub(super) fn of(engine: &Engine, args: &CheckArgs) -> SavedCheck {
         let live = Live { rules: RuleState::of(engine), libraries: engine.design().library_manager.share(), revision: engine.revision(), design: identity(engine) };
-        SavedCheck { files: SavedFiles::of(engine, args.erc), live, args: args.clone() }
+        SavedCheck { files: SavedFiles::of(engine, args.erc), live, args: args.clone(), slots: engine.ax_cache.0.clone() }
     }
 
     pub(super) fn report(self) -> Report {
-        let SavedCheck { files, live, args } = self;
-        let (mut report, rules) = files.read(&args);
+        let started = Instant::now();
+        let SavedCheck { files, live, args, slots } = self;
+        let held = slots.saved.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let reused = held.filter(|kept| files.key(&args, &kept.inputs) == Some(kept.key));
+        let (mut report, rules) = match reused {
+            Some(kept) => (Report { took_ms: Some(started.elapsed().as_millis() as u64), ..kept.report.clone() }, Some(kept.rules.clone())),
+            None => {
+                let (report, rules, kept) = files.read(&args);
+                if let Some(kept) = kept {
+                    *slots.saved.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(kept));
+                }
+                (report, rules)
+            }
+        };
         report.coverage = report.coverage.map(|coverage| CheckCoverage { input: "saved", ..coverage });
         if let Some(rules) = rules {
             (report.rules_changed, report.rule_diff) = live.rules.changed_from(&rules, &live.libraries);
@@ -72,14 +105,30 @@ impl SavedFiles {
         SavedFiles { open, project, default_project, files: engine.stamped_files() }
     }
 
-    fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>) {
+    fn key(&self, args: &CheckArgs, inputs: &Inputs) -> Option<blake3::Hash> {
+        let (path, expected) = self.open.as_ref().filter(|_| !args.erc)?;
+        let mut hasher = blake3::Hasher::new();
+        hash_bytes(&mut hasher, serde_json::to_string(args).ok()?.as_bytes());
+        hasher.update(&[u8::from(self.default_project)]);
+        for file in [path, expected, &inputs.board] {
+            hash_bytes(&mut hasher, file.as_os_str().as_encoded_bytes());
+        }
+        hash_bytes(&mut hasher, library_line_at(user_settings_dir().as_deref(), path.parent()).as_bytes());
+        for file in &inputs.files {
+            hash_file(&mut hasher, file);
+        }
+        inputs.outside.hash(&mut hasher, &inputs.board, std::env::vars_os());
+        Some(hasher.finalize())
+    }
+
+    fn read(&self, args: &CheckArgs) -> (Report, Option<RuleState>, Option<Kept>) {
         let erc = args.erc;
         let checked = if erc { Checked::Erc } else { Checked::Drc };
-        let unread = |why: String| (Report { unread: Some(why), ..Report::of_nothing(checked) }, None);
+        let unread = |why: String| (Report { unread: Some(why), ..Report::of_nothing(checked) }, None, None);
         let Some((path, expected)) = &self.open else {
             return match self.project.as_ref().filter(|project| project.is_file()) {
                 Some(project) => unread(format!("{} is there and the file to check beside it is not, so its rules cannot be compared", project.display())),
-                None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None),
+                None => (Report { not_checked: Some("no saved file to check"), ..Report::of_nothing(checked) }, None, None),
             };
         };
         let before = stamp(&self.files);
@@ -92,19 +141,47 @@ impl SavedFiles {
             }
             let files = SavedFiles::of(&engine, erc).files;
             let held = stamp(&files);
-            let args = CheckArgs { saved: false, ..args.clone() };
-            let report = engine.ax().check(&args).map_err(|error| error.cause)?.run_aside();
+            let aside = CheckArgs { saved: false, ..args.clone() };
+            let report = engine.ax().check(&aside).map_err(|error| error.cause)?.run_aside();
             let rules = RuleState::of(&engine);
+            let kept = inputs_of(&engine).filter(|_| report.unread.is_none()).and_then(|inputs| Some(Kept { key: self.key(args, &inputs)?, inputs, report: report.clone(), rules: rules.clone() }));
             if stamp(&self.files) != before || stamp(&files) != held {
                 return Err("the files changed while they were read".to_owned());
             }
-            Ok((report, rules))
+            Ok((report, rules, kept))
         });
         match read {
-            Ok((report, rules)) => (report, Some(rules)),
+            Ok((report, rules, kept)) => (report, Some(rules), kept),
             Err(why) => unread(why),
         }
     }
+}
+
+fn inputs_of(engine: &Engine) -> Option<Inputs> {
+    if !engine.load_errors().is_empty() {
+        return None;
+    }
+    let design = engine.design();
+    let (board, loaded) = design.board.as_ref()?;
+    let mut files = engine.stamped_files();
+    if let Some(schematic) = &design.schematic {
+        for (index, screen) in schematic.screens.iter().enumerate() {
+            if screen.screen.load_error.is_some() || screen.file.extension().is_none_or(|extension| extension != "kicad_sch") {
+                return None;
+            }
+            files.extend(screen.screen.sheets().map(|sheet| schematic.sheet_file(index, sheet)));
+        }
+    }
+    let project = engine.project.as_ref();
+    for base in project.map(|project| project.path.as_path()).into_iter().chain([board.as_path()]) {
+        files.extend(["kicad_pro", "pro", "kicad_prl", "kicad_dru", "kicad_pcb", "kicad_sch"].map(|extension| base.with_extension(extension)));
+    }
+    let tables = |dir: &Path| ["fp-lib-table", "sym-lib-table", "kicad_common.json"].map(|name| dir.join(name));
+    files.extend(tables(&design.dir));
+    files.extend(user_settings_dir().as_deref().map(tables).into_iter().flatten());
+    files.sort();
+    files.dedup();
+    Some(Inputs { board: board.clone(), files, outside: Outside::of(board, loaded, project.map(|project| &project.file)) })
 }
 
 fn stamp(files: &[PathBuf]) -> u64 {
