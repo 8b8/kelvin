@@ -118,7 +118,7 @@ pub fn output(launch: &Launch, work: &Path) -> Result<String, String> {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     let errors = String::from_utf8_lossy(&output.stderr);
-    Err(errors.lines().map(str::trim).filter(|line| !line.is_empty()).next_back().unwrap_or("The model list was not read.").to_owned())
+    Err(errors.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or("The model list was not read.").to_owned())
 }
 
 pub struct Process {
