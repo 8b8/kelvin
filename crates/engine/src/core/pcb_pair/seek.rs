@@ -15,8 +15,8 @@ const UNSEEN: u32 = u32::MAX;
 /// Prices in thousandths of a grid step.
 pub(super) const STRAIGHT: u64 = 1_000;
 pub(super) const SLANT: u64 = 1_414;
-const BEND: u64 = 1_500;
-/// What the change to another layer costs, as a length of track in nanometres.
+/// What a bend and the change to another layer cost, as a length of track in nanometres.
+const BEND: i32 = 1_000_000;
 const DIVE: i32 = 3_000_000;
 /// Nodes to read before a search gives up.
 pub(super) const BARRED: u64 = u64::MAX / 4;
@@ -234,6 +234,7 @@ impl<'a> Seeker<'a> {
             }
         }
         let mut dives = Vec::new();
+        let bend = self.units(f64::from(BEND));
         let mut left = EFFORT;
         while let Some(Reverse((_, rest))) = open.pop() {
             let (cost, slot, arrived) = (u64::from(!((rest >> 32) as u32)), (rest as u32 >> 1) as usize, rest & 1 == 1);
@@ -254,7 +255,7 @@ impl<'a> Seeker<'a> {
                 let way = (usize::from(spot.way) + turn) % WAYS.len();
                 let steps = if turn == 0 { 1 } else { self.steps(self.world.style.pitch(layer)) };
                 let Some((cell, toll)) = self.straight(layer, spot.cell as usize, way, steps) else { continue };
-                let price = steps as u64 * Seeker::step_price(way) + if turn == 0 { 0 } else { BEND } + toll;
+                let price = steps as u64 * Seeker::step_price(way) + if turn == 0 { 0 } else { bend } + toll;
                 self.reach(Spot { cell: cell as u32, way: way as u8, ..spot }, slot, cost + price, false, &mut open, &goal);
             }
             dives.clear();

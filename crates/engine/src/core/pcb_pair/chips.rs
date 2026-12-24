@@ -3,21 +3,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
-use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
 
 use super::super::CommandError;
 use super::super::job::Job;
 use super::super::pcb_escape::chip::dense;
 use super::super::pcb_escape::plan::{Exit, Planner};
-use super::super::pcb_escape::problem::apart;
 use super::super::pcb_route::RouterInputs;
-
-const TOGETHER: f64 = 1_200_000.0;
 
 #[derive(Default)]
 pub(super) struct Exits {
-    pub(super) at: BTreeMap<(u32, u32), (V2, PcbLayerId)>,
+    pub(super) at: BTreeMap<(u32, u32), V2>,
     pub(super) copper: BTreeMap<i32, Vec<BoardTrack>>,
 }
 
@@ -33,7 +29,7 @@ impl Exits {
             let out: BTreeMap<i32, (ItemRef, &Exit)> = plan.pins.iter().filter(|pin| nets.contains(&pin.net)).filter_map(|pin| Some((pin.net, (pin.pad, pin.end.as_ref().ok()?)))).collect();
             for [p, n] in couples {
                 let (Some(p), Some(n)) = (out.get(p), out.get(n)) else { continue };
-                if p.1.layer == n.1.layer && apart(p.1.at, n.1.at) <= TOGETHER {
+                if p.1.layer == n.1.layer {
                     [p, n].into_iter().for_each(|&(pad, exit)| exits.take(board, pad, exit));
                 }
             }
@@ -42,10 +38,10 @@ impl Exits {
     }
 
     fn take(&mut self, board: &Board, pad: ItemRef, exit: &Exit) {
-        if let ItemRef::Pad { footprint, pad } = pad {
-            self.at.insert((footprint, pad), (exit.at, exit.layer));
-            let net = board.footprints[footprint as usize].pads[pad as usize].net;
-            self.copper.entry(net).or_default().extend(exit.copper.iter().cloned());
-        }
+        let ItemRef::Pad { footprint, pad } = pad else { return };
+        let Some((index, via)) = exit.copper.iter().enumerate().find_map(|(index, item)| if let BoardTrack::Via(via) = item { Some((index, via)) } else { None }) else { return };
+        self.at.insert((footprint, pad), via.pos);
+        let net = board.footprints[footprint as usize].pads[pad as usize].net;
+        self.copper.entry(net).or_default().extend(exit.copper[..=index].iter().cloned());
     }
 }
