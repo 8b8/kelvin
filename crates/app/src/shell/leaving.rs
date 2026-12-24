@@ -2,9 +2,11 @@ use std::rc::Rc;
 
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::update::Ready;
-use rune::{AppHandle, Tx};
+use rune::{AppHandle, Key, KeyEvent, Tx};
 
-use super::{State, bell, confirm, modal_open, plot};
+use super::keymap::Action;
+use super::open::Opening;
+use super::{State, bell, confirm, modal_open, palette, plot};
 use crate::project_manager::jobset;
 use crate::shell::feedback::Kind;
 
@@ -54,6 +56,31 @@ pub fn holds(s: &State) -> bool {
 pub fn asked(s: &mut State, _: &mut Tx) {
     s.leaving.restart = None;
     ask(s);
+}
+
+pub(super) fn close_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.confirm.is_open() || !matches!(ev.key, Key::Command(_)) || !s.keymap.actions(ev, tx, s.area()).contains(&Action::CloseProject) {
+        return false;
+    }
+    if s.first_run.is_some() {
+        return !matches!(s.opening, Opening::Empty);
+    }
+    if tx.key_repeat() {
+        return true;
+    }
+    tx.instant();
+    if s.ui.palette_open {
+        palette::dismiss(s);
+    } else if s.vcs.compare.is_some() && !modal_open(s) {
+        s.compare_done();
+    } else if s.calculator.as_ref().is_some_and(|calculator| !calculator.standalone) {
+        s.calculator = None;
+    } else {
+        s.finish_edit();
+        s.finish_board_rebuild();
+        s.run_deferred(Action::CloseProject);
+    }
+    true
 }
 
 pub fn cancel(s: &mut State) {
