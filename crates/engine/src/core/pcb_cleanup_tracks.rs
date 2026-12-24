@@ -118,6 +118,12 @@ fn ends(track: &BoardTrack) -> (V2, V2) {
     }
 }
 
+fn end_pair(track: &Track) -> [(i32, i32); 2] {
+    let mut pair = [(track.start.x, track.start.y), (track.end.x, track.end.y)];
+    pair.sort_unstable();
+    pair
+}
+
 fn is_point_on_ends(track: &BoardTrack, point: V2) -> bool {
     let (start, end) = ends(track);
     start == point || end == point
@@ -261,10 +267,14 @@ impl Cleaner<'_> {
         loop {
             self.rebuild();
             let snapshot: Vec<Kiid> = self.board.tracks.iter().map(BoardTrack::uuid).collect();
+            let mut first: HashMap<Kiid, usize> = HashMap::new();
+            for (index, id) in snapshot.iter().enumerate() {
+                first.entry(*id).or_insert(index);
+            }
             let mut erased = false;
             let mut doomed = Vec::new();
             for id in snapshot {
-                let Some(index) = self.board.tracks.iter().position(|track| track.uuid() == id) else { continue };
+                let index = first[&id];
                 if self.deleted.contains(&id) || self.skipped(index) {
                     continue;
                 }
@@ -298,6 +308,15 @@ impl Cleaner<'_> {
         self.deleted.clear();
         let mut processed: HashSet<Kiid> = HashSet::new();
         let mut doomed: Vec<Kiid> = Vec::new();
+        let mut vias_at: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        let mut traces_between: HashMap<[(i32, i32); 2], Vec<usize>> = HashMap::new();
+        for (index, track) in self.board.tracks.iter().enumerate() {
+            match track {
+                BoardTrack::Via(via) if duplicate_vias => vias_at.entry((via.pos.x, via.pos.y)).or_default().push(index),
+                BoardTrack::Track(track) if duplicate_segments && track.mid.is_none() => traces_between.entry(end_pair(track)).or_default().push(index),
+                _ => {}
+            }
+        }
         for index in 0..self.board.tracks.len() {
             let id = self.uuid(index);
             if self.deleted.contains(&id) || self.skipped(index) {
@@ -305,12 +324,9 @@ impl Cleaner<'_> {
             }
             if duplicate_vias && let BoardTrack::Via(via) = self.board.tracks[index].clone() {
                 let layer_set = via_layer_set(&self.board, &via);
-                let duplicates = self
-                    .board
-                    .tracks
+                let duplicates = vias_at[&(via.pos.x, via.pos.y)]
                     .iter()
-                    .enumerate()
-                    .filter_map(|(other, track)| match track {
+                    .filter_map(|&other| match &self.board.tracks[other] {
                         BoardTrack::Via(other_via) if other != index => Some(other_via),
                         _ => None,
                     })
@@ -341,7 +357,7 @@ impl Cleaner<'_> {
                 processed.insert(id);
             }
             let BoardTrack::Track(track) = &self.board.tracks[index] else { continue };
-            let (is_null, is_straight, width, layer) = (track.start == track.end, track.mid.is_none(), track.width, track.layer);
+            let (is_null, is_straight, width, layer, pair) = (track.start == track.end, track.mid.is_none(), track.width, track.layer, end_pair(track));
             if null_segments && is_null {
                 self.report("Remove zero-length track", &[id]);
                 self.deleted.insert(id);
@@ -349,12 +365,9 @@ impl Cleaner<'_> {
             }
             if duplicate_segments && is_straight && !is_null {
                 let board_track = &self.board.tracks[index];
-                let duplicates = self
-                    .board
-                    .tracks
+                let duplicates = traces_between[&pair]
                     .iter()
-                    .enumerate()
-                    .filter_map(|(other, candidate)| trace(candidate).filter(|_| other != index))
+                    .filter_map(|&other| trace(&self.board.tracks[other]).filter(|_| other != index))
                     .filter(|other| other.start != other.end && !processed.contains(&other.uuid) && !self.deleted.contains(&other.uuid))
                     .filter(|other| {
                         is_point_on_ends(board_track, other.start) && is_point_on_ends(board_track, other.end) && other.width == width && other.layer == layer
