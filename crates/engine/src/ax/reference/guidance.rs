@@ -35,6 +35,7 @@ const TERMS: &[(&str, &str)] = &[
     ("board.autoroute_failed", "why autoroute|why autorouter|failed route|autoroute failure|why connect net"),
     ("board.autoroute", "route all track|route all net|route missing track|route missing net|automatic connect|connect ratsnest|autoroute|route board|finish board|finish route|automatic wire|automatic route|connect board|wire board|resume route|continue route|retry unrouted|retry route|continue id"),
     ("board.route_diff_pair", "route differential pair|route pair|route differential"),
+    ("board.route_ribbon", "route ribbon|route bus|route net together|route net side by side|route bundle"),
     ("board.fanout", "fanout|fan out pad|power pad|connect pad plane|pad via plane|stitch via ground pad|drop via pad|pad ground plane"),
     ("kelvin.tryCopper", "try copper|try track|try via|copper alternative|route alternative|test copper edit|track alternative"),
     ("board.stitch_vias", "stitch via|stitch ground|add stitch via"),

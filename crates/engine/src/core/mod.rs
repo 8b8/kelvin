@@ -285,6 +285,7 @@ pub mod pcb_item;
 mod pcb_generators;
 mod pcb_route;
 mod pcb_route_pair;
+mod pcb_route_ribbon;
 mod route_loans;
 mod route_steps;
 mod runs;

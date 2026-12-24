@@ -1,6 +1,8 @@
 // Port of KiCad 10.0.8 pcbnew/router/pns_kicad_iface.cpp (PNS_PCBNEW_RULE_RESOLVER).
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use rustc_hash::FxHashMap as HashMap;
 
 use crate::geom::box2::Box2I;
@@ -52,6 +54,81 @@ impl TempSide {
     }
 }
 
+type OwnedKey = (ItemId, ItemId, bool);
+
+#[derive(Default)]
+struct OwnedClearances {
+    values: HashMap<OwnedKey, i32>,
+    keys_of: HashMap<ItemId, Vec<OwnedKey>>,
+}
+
+impl OwnedClearances {
+    fn insert(&mut self, key: OwnedKey, clearance: i32) {
+        self.values.insert(key, clearance);
+        self.keys_of.entry(key.0).or_default().push(key);
+        self.keys_of.entry(key.1).or_default().push(key);
+    }
+
+    fn forget(&mut self, item: ItemId) {
+        for key in self.keys_of.remove(&item).into_iter().flatten() {
+            self.values.remove(&key);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.values.clear();
+        self.keys_of.clear();
+    }
+}
+
+const NO_CLASS: u32 = u32::MAX;
+
+#[derive(Default)]
+struct ClassClearances {
+    classes: HashMap<TempSide, u32>,
+    of_item: Vec<u32>,
+    last: Option<(TempSide, u32)>,
+    values: HashMap<u64, i32>,
+}
+
+impl ClassClearances {
+    fn class(&mut self, item: ItemRef<'_>) -> u32 {
+        let slot = item.id.map(|id| id.0 as usize);
+        if let Some(known) = slot.and_then(|slot| self.of_item.get(slot)).filter(|class| **class != NO_CLASS) {
+            return *known;
+        }
+        let side = TempSide::of(item);
+        if let Some((_, class)) = self.last.filter(|(last, _)| slot.is_none() && *last == side) {
+            return class;
+        }
+        let next = self.classes.len() as u32;
+        let class = *self.classes.entry(side).or_insert(next);
+        match slot {
+            None => self.last = Some((side, class)),
+            Some(slot) => {
+                if self.of_item.len() <= slot {
+                    self.of_item.resize(slot + 1, NO_CLASS);
+                }
+                self.of_item[slot] = class;
+            }
+        }
+        class
+    }
+
+    fn key(&mut self, a: ItemRef<'_>, b: ItemRef<'_>, use_clearance_epsilon: bool) -> u64 {
+        let (a, b) = (self.class(a), self.class(b));
+        u64::from(a.min(b)) << 32 | u64::from(a.max(b)) << 1 | u64::from(use_clearance_epsilon)
+    }
+
+    fn forget(&mut self, item: ItemId) {
+        if let Some(class) = self.of_item.get_mut(item.0 as usize) {
+            *class = NO_CLASS;
+        }
+    }
+}
+
+type HullSizes = (i32, i32, i32);
+
 pub struct PcbnewRuleResolver<'b> {
     rules: &'b BoardRules,
     board: &'b Board,
@@ -59,9 +136,9 @@ pub struct PcbnewRuleResolver<'b> {
     copper_count: i32,
     clearance_epsilon: i32,
     has_user_physical_constraint: Cell<Option<bool>>,
-    clearance_cache: RefCell<HashMap<(ItemId, ItemId, bool), i32>>,
-    temp_clearance_cache: RefCell<HashMap<(TempSide, TempSide, bool), i32>>,
-    hull_cache: RefCell<HashMap<(ItemId, i32, i32, i32), ShapeLineChain>>,
+    clearance_cache: RefCell<OwnedClearances>,
+    class_clearances: RefCell<ClassClearances>,
+    hull_cache: RefCell<HashMap<ItemId, Vec<(HullSizes, Rc<ShapeLineChain>)>>>,
 }
 
 fn is_hole(item: Option<ItemRef<'_>>) -> bool {
@@ -123,7 +200,7 @@ impl<'b> PcbnewRuleResolver<'b> {
             clearance_epsilon: rules.with(|expr| expr.drc_epsilon()),
             has_user_physical_constraint: Cell::new(None),
             clearance_cache: RefCell::default(),
-            temp_clearance_cache: RefCell::default(),
+            class_clearances: RefCell::default(),
             hull_cache: RefCell::default(),
         }
     }
@@ -262,19 +339,16 @@ impl<'b> PcbnewRuleResolver<'b> {
 
 impl RuleResolver for PcbnewRuleResolver<'_> {
     fn clearance(&self, a: ItemRef<'_>, b: Option<ItemRef<'_>>, use_clearance_epsilon: bool) -> i32 {
-        let both_owned = b.is_some_and(|b| a.id.is_some() && b.id.is_some());
-        let owned_key = b.and_then(|b| Some((a.id?.min(b.id?), a.id?.max(b.id?), use_clearance_epsilon)));
-        let temp_key = b.filter(|_| !both_owned && self.rules.class_only_clearances).map(|b| {
-            let (sa, sb) = (TempSide::of(a), TempSide::of(b));
-            if sb < sa { (sb, sa, use_clearance_epsilon) } else { (sa, sb, use_clearance_epsilon) }
-        });
+        let class_only = self.rules.class_only_clearances;
+        let class_key = b.filter(|_| class_only).map(|b| self.class_clearances.borrow_mut().key(a, b, use_clearance_epsilon));
+        let owned_key = b.filter(|_| !class_only).and_then(|b| Some((a.id?.min(b.id?), a.id?.max(b.id?), use_clearance_epsilon)));
 
-        if let Some(key) = owned_key.filter(|_| both_owned) {
-            if let Some(&rv) = self.clearance_cache.borrow().get(&key) {
+        if let Some(key) = class_key {
+            if let Some(&rv) = self.class_clearances.borrow().values.get(&key) {
                 return rv;
             }
-        } else if let Some(key) = temp_key {
-            if let Some(&rv) = self.temp_clearance_cache.borrow().get(&key) {
+        } else if let Some(key) = owned_key {
+            if let Some(&rv) = self.clearance_cache.borrow().values.get(&key) {
                 return rv;
             }
         }
@@ -329,10 +403,10 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
             rv = (rv - self.clearance_epsilon).max(0);
         }
 
-        if let Some(key) = owned_key.filter(|_| both_owned) {
+        if let Some(key) = class_key {
+            self.class_clearances.borrow_mut().values.insert(key, rv);
+        } else if let Some(key) = owned_key {
             self.clearance_cache.borrow_mut().insert(key, rv);
-        } else if let Some(key) = temp_key {
-            self.temp_clearance_cache.borrow_mut().insert(key, rv);
         }
 
         rv
@@ -535,26 +609,31 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
     }
 
     fn clear_cache_for_items(&self, items: &[ItemId]) {
-        if items.is_empty() {
-            return;
+        let (mut classes, mut clearances, mut hulls) = (self.class_clearances.borrow_mut(), self.clearance_cache.borrow_mut(), self.hull_cache.borrow_mut());
+        for item in items {
+            classes.forget(*item);
+            clearances.forget(*item);
+            hulls.remove(item);
         }
-        self.clearance_cache.borrow_mut().retain(|(a, b, _), _| !items.contains(a) && !items.contains(b));
-        self.hull_cache.borrow_mut().retain(|(item, ..), _| !items.contains(item));
     }
 
     fn clear_caches(&self) {
         self.clearance_cache.borrow_mut().clear();
-        self.temp_clearance_cache.borrow_mut().clear();
+        *self.class_clearances.borrow_mut() = ClassClearances::default();
         self.hull_cache.borrow_mut().clear();
         self.has_user_physical_constraint.set(None);
     }
 
     fn clear_temporary_caches(&self) {
-        self.temp_clearance_cache.borrow_mut().clear();
+        *self.class_clearances.borrow_mut() = ClassClearances::default();
     }
 
     fn clearance_epsilon(&self) -> i32 {
         self.clearance_epsilon
+    }
+
+    fn clearance_ceiling(&self) -> Option<i32> {
+        self.rules.clearance_ceiling
     }
 
     fn hull_cache(
@@ -564,14 +643,15 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
         walkaround_thickness: i32,
         layer: i32,
         iface: Option<&dyn RouterIface>,
-    ) -> ShapeLineChain {
-        let Some(id) = item.id else { return item.hull(clearance, walkaround_thickness, layer, iface) };
-        let key = (id, clearance, walkaround_thickness, layer);
-        if let Some(hull) = self.hull_cache.borrow().get(&key) {
-            return hull.clone();
-        }
-        let hull = item.hull(clearance, walkaround_thickness, layer, iface);
-        self.hull_cache.borrow_mut().insert(key, hull.clone());
-        hull
+    ) -> Rc<ShapeLineChain> {
+        let hull = || Rc::new(item.hull(clearance, walkaround_thickness, layer, iface));
+        let Some(id) = item.id else { return hull() };
+        let sizes = (clearance, walkaround_thickness, layer);
+        let known = self.hull_cache.borrow().get(&id).and_then(|hulls| hulls.iter().find(|(key, _)| *key == sizes).map(|(_, hull)| hull.clone()));
+        known.unwrap_or_else(|| {
+            let hull = hull();
+            self.hull_cache.borrow_mut().entry(id).or_default().push((sizes, hull.clone()));
+            hull
+        })
     }
 }

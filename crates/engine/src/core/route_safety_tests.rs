@@ -448,7 +448,7 @@ fn a_patched_world_gives_the_answers_of_a_rebuilt_world_on_a_board_with_rules() 
 
     {
         let tool = &mut patched.tool;
-        tool.start_drag(at_mm(26.0, 20.0), &[via], false, false).unwrap();
+        tool.start_drag(at_mm(26.0, 20.0), &[via], false, false, false).unwrap();
         tool.move_to(at_mm(24.5, 21.5));
         assert!(tool.fix_drag(at_mm(24.5, 21.5), true), "step 5: the dragged via fixes");
     }

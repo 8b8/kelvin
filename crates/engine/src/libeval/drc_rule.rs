@@ -21,7 +21,7 @@ pub enum Severity {
     Debug = 0x80,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DrcConstraintType {
     Null,
     Clearance,

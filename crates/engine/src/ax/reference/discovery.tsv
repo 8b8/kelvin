@@ -116,6 +116,7 @@ ds_preview.set	sample title block data for previewing the page frame
 ds_sheet.append	merge another .kicad_wks page layout file
 board.route	lay a copper trace from one pad to another|wire two points on the PCB
 board.route_diff_pair	lay a matched USB LVDS or ethernet pair together
+board.route_ribbon	run a whole bus of traces side by side along one path
 item.drag	move a schematic part keeping its wires attached|rubber band the connections
 wire.break	add a bend point in a wire and pull it
 wire.slice	cut a wire into two disconnected pieces
@@ -665,15 +666,19 @@ pcm.install_file	sideload an add-on from a zip
 pcm.uninstall	remove an extension
 pcm.pin	stop an add-on from auto updating
 route.start	begin an interactive trace at a pad like clicking the router
+route.start_ribbon	begin drawing a whole bus of traces together by hand
 route.set_mode	shove neighbours or walk around obstacles while routing
 route.drag	push an existing trace segment with the router
 route.break_track	split a trace in two
 route.drag_fix	drop the dragged trace here
 route.move	steer the trace being drawn toward a point
+route.settle	wait until the traces of a dragged part are fully tidied
 route.fix	click to anchor a corner of the trace in progress
 route.finish	end the current trace where it is
 route.cancel	escape out of the unfinished trace
 route.attempt_finish	auto complete the current trace to its target
+route.ghost	preview the best completion for the trace in progress
+route.take_ghost	accept the previewed completion and lay it
 route.continue_from_end	switch to routing from the opposite pad
 route.undo_segment	step back the last corner while drawing a trace
 route.flip_posture	swap whether the diagonal comes first
