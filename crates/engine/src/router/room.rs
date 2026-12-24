@@ -1,3 +1,4 @@
+use super::clean::is_clean;
 use super::pns_algo_base::AlgoCtx;
 use super::pns_item::{ItemRef, ANY_T};
 use super::pns_line::Line;
@@ -23,7 +24,7 @@ pub(super) fn shoved_aside(ctx: &mut AlgoCtx<'_, '_>, from: NodeId, heads: &[Lin
     let ran = shove.run(ctx) == ShoveStatus::Ok;
     let node = shove.current_node();
     let kept = |index: usize| !shove.heads_modified(index as i32) || shove.get_modified_head(index).line.cpoints() == heads[index].line.cpoints();
-    if ran && (0..heads.len()).all(kept) && heads.iter().all(|head| ctx.world.check_colliding(node, ItemRef::from(head), ANY_T).is_none()) {
+    if ran && (0..heads.len()).all(kept) && heads.iter().all(|head| ctx.world.check_colliding(node, ItemRef::from(head), ANY_T).is_none()) && is_clean(ctx.world, from, node) {
         return Some(Room { top, node });
     }
     drop_branch(ctx.world, top);

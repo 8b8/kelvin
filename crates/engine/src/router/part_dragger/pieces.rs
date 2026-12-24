@@ -7,11 +7,11 @@ use super::super::pns_line::Line;
 use super::super::pns_link_holder::LinkHolder;
 use super::super::pns_node::{CollisionSearchOptions, NodeId, World};
 
-pub(super) fn holds(item: &ItemRef<'_>, layer: i32, at: V2) -> bool {
+pub(in crate::router) fn holds(item: &ItemRef<'_>, layer: i32, at: V2) -> bool {
     item.layers().overlaps_layer(layer) && (item.anchor(0) == at || item.shape(layer).is_some_and(|shape| shape.collide_point(at, 0, None, None)))
 }
 
-pub(super) fn touching(world: &World<'_>, node: NodeId, item: ItemRef<'_>, kinds: i32) -> BTreeSet<ItemId> {
+pub(in crate::router) fn touching(world: &World<'_>, node: NodeId, item: ItemRef<'_>, kinds: i32) -> BTreeSet<ItemId> {
     let net = item.net();
     let same_net = |other: ItemRef<'_>| other.net() == net;
     let options = CollisionSearchOptions { different_nets_only: false, override_clearance: 0, kind_mask: kinds, filter: Some(&same_net), ..CollisionSearchOptions::default() };

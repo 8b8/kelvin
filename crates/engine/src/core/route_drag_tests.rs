@@ -237,4 +237,15 @@ fn drag_refuses_locked_missing_or_blocked_members_without_a_partial_commit() {
     assert!(result.applied.is_none());
     assert_eq!(engine.revision(), revision);
     assert_eq!(copper(&engine), original);
+    let stitched = r#"(footprint "P" (layer "F.Cu") (at 20 22) (uuid "dddddddd-0000-4000-8000-000000000011")
+  (pad "1" smd circle (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net "GND") (uuid "dddddddd-0000-4000-8000-000000000012")))
+(via (at 20 22) (size 0.5) (drill 0.3) (layers "F.Cu" "B.Cu") (net "GND") (uuid "dddddddd-0000-4000-8000-000000000013"))
+(segment (start 10 20) (end 30 20) (width 0.25) (layer "B.Cu") (net "N1") (uuid "dddddddd-0000-4000-8000-000000000014"))"#;
+    let mut engine = board("drag-off-pad", stitched);
+    step(&mut engine, "route.drag", json!({"at":mm(20.,20.),"items":["dddddddd-0000-4000-8000-000000000014"],"layer":"B.Cu","mode":"shove"}));
+    (1..=30).for_each(|moved| drop(step(&mut engine, "route.move", json!({"at":mm(20.,20. + 0.1 * f64::from(moved))}))));
+    step(&mut engine, "route.drag_fix", json!({"at":mm(20.,23.)}));
+    let vias: Vec<V2> = engine.design().pcb().tracks.iter().filter_map(|track| if let BoardTrack::Via(via) = track { Some(via.pos) } else { None }).collect();
+    assert!(vias.iter().all(|at| (*at - V2::new(20_000_000, 22_000_000)).euclidean_norm() < 300_000), "the via left its pad: {vias:?}");
+    assert!(segments(&engine).iter().any(|(start, _, _)| start.y > 20_500_000), "the trace follows the hand up to the via");
 }

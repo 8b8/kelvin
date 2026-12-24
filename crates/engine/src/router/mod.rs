@@ -1,5 +1,6 @@
 pub mod part_dragger;
 mod bundle_dragger;
+mod clean;
 mod ghost;
 mod maze;
 pub mod ribbon;

@@ -118,6 +118,7 @@ pub struct CollisionSearchOptions<'f> {
     pub limit_count: i32,
     pub kind_mask: i32,
     pub use_clearance_epsilon: bool,
+    pub rounding: i32,
     pub filter: Option<ItemFilter<'f>>,
     pub layer: i32,
 }
@@ -130,6 +131,7 @@ impl Default for CollisionSearchOptions<'_> {
             limit_count: -1,
             kind_mask: -1,
             use_clearance_epsilon: true,
+            rounding: 0,
             filter: None,
             layer: -1,
         }
