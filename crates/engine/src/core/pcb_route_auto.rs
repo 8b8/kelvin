@@ -28,8 +28,10 @@ use super::job::{Job, Phase, Stop};
 mod checkpoint;
 pub(in crate::core) mod draft;
 pub(super) mod dfm;
+mod failures;
 mod power;
 mod promote;
+mod relay;
 mod retry;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
@@ -565,11 +567,12 @@ pub(super) struct Laid {
     cut: BTreeSet<usize>,
     rebuilt: bool,
     tool: Option<RouterTool>,
+    failures: failures::Failures,
 }
 
 pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, checkpoints: &mut Checkpoints, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
     if before.is_none() && job.cancelled() {
-        return Ok(Laid { log: Vec::new(), failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool });
+        return Ok(Laid { log: Vec::new(), failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool, failures: Default::default() });
     }
     let Plan { connections, net_names, pairs, shove, .. } = plan;
     let layers = narrowed(plan, limits);
@@ -596,8 +599,9 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let mut passes = Vec::new();
     let mut spent: BTreeMap<usize, [u64; 2]> = BTreeMap::new();
     let mut stages: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    let mut failures = failures::Failures::default();
     if let Some(before) = before {
-        (log, failed, spent, stages, necks, field_stats) = (before.log, before.failed, before.spent, before.stages, before.necks, before.field);
+        (log, failed, spent, stages, necks, field_stats, failures) = (before.log, before.failed, before.spent, before.stages, before.necks, before.field, before.failures);
         main.reset(log.iter().flat_map(|entry| entry.changes.clone()).collect()).map_err(CommandError::Refused)?;
     }
 
@@ -633,6 +637,16 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
             break;
         }
         let limit = limits.get(&index);
+        if let Some((reason, neck)) = failures.still(base_board, index, &connections[index], limit, &main.kept) {
+            stages.entry(index).or_default().push(format!("walkaround: {reason}"));
+            if let Some(neck) = neck {
+                necks.insert(index, neck);
+            }
+            failed.insert(index, reason);
+            job.step();
+            continue;
+        }
+        field_stats.watch();
         let before = pns_counters::get(Counter::CollisionPairs);
         let started = std::time::Instant::now();
         let routed = match limit {
@@ -650,8 +664,12 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
                 }),
         };
         spent.entry(index).or_default()[0] += pns_counters::get(Counter::CollisionPairs) - before;
+        let footprint = field_stats.watched();
         match routed {
-            Ok(changes) => log.push(Entry { of: vec![index], changes, narrowed: field_stats.narrowing.take() }),
+            Ok(changes) => {
+                failures.forget(index);
+                log.push(Entry { of: vec![index], changes, narrowed: field_stats.narrowing.take() });
+            }
             Err(reason) if reason == STOPPED => break,
             Err(reason) => {
                 let neck = field_stats.neck.take();
@@ -659,7 +677,10 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
                     Some(at) if limit.is_none() => reroute_around(&mut main, base_board, plan, &layers, index, at, &mut log, &mut field_stats).map_err(CommandError::Refused)?,
                     _ => false,
                 };
-                if !rerouted {
+                if rerouted {
+                    failures.forget(index);
+                } else {
+                    failures.note(base_board, index, limit, &main.kept, footprint, &reason, neck.as_ref());
                     stages.entry(index).or_default().push(format!("walkaround: {reason}"));
                     failed.insert(index, reason);
                     if let Some(neck) = neck {
@@ -710,11 +731,12 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let keeps_its_world = *shove && !main.rebuilt;
     let rebuilt = main.rebuilt;
     let tool = keeps_its_world.then_some(main.tool).and_then(|mut tool| tool.idle().then_some(tool));
-    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, cut, tool })
+    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, cut, tool, failures })
 }
 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
+    crate::pcb::zone_fill::set_fill_memo_enabled(true);
     if !plan.second_pass {
         job.clear_checkpoint();
     }
@@ -771,20 +793,14 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             refuse(&mut laid.log, &mut laid.failed, connections, &closed, &found);
             continue;
         }
-        let first = lowered(&laid.log, connections, &closed, first);
-        let again = laid.log[first..].iter().flat_map(|entry| entry.of.iter().copied()).min().unwrap_or(0);
-        laid.log.truncate(first);
-        laid.failed.retain(|&index, _| index < again);
-        laid.stages.retain(|&index, _| index < again);
-        laid.necks.retain(|&index, _| index < again);
-        let done = laid.log.iter().map(|entry| entry.of.len()).sum::<usize>() + laid.failed.len();
+        let lowest = lowered(&laid.log, connections, &closed, first);
         pass_started = job.elapsed();
-        job.begin_phase(Phase::RoutingAgain, connections.len().saturating_sub(done));
-        laid = lay(plan, base_board, inputs, None, &limits, Some(laid), &mut checkpoints, job, &rules)?;
+        let alone = (lowest == first && relay::fits(plan, &laid, &limited)).then_some(&limited);
+        laid = relay::again(plan, base_board, inputs, &limits, laid, alone, lowest, &mut checkpoints, job, &rules)?;
         close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, None);
         laid.tool = None;
     }
-    let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool } = laid;
+    let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool, .. } = laid;
     let mut fills = checkpoints.fills;
     let mut pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);

@@ -105,7 +105,6 @@ pub(super) struct Record {
     pub(super) expanded: usize,
     pub(super) cut_by_window: bool,
     pub(super) path: Option<Vec<Step>>,
-    pub(super) narrow: Option<Narrow>,
 }
 
 #[derive(Clone, Copy)]
@@ -117,16 +116,9 @@ pub(super) struct Seed {
     pub(super) probe: FieldProbe,
 }
 
-pub(super) struct Narrow {
-    pub(super) reads: Vec<Read>,
-    pub(super) asked: Vec<Asked>,
-    pub(super) seed: Option<Seed>,
-}
-
 impl Record {
     fn size(&self) -> usize {
-        let narrow = self.narrow.as_ref().map_or(0, |narrow| narrow.reads.len() * std::mem::size_of::<Read>() + narrow.asked.len() * std::mem::size_of::<Asked>());
-        narrow + self.reads.len() * std::mem::size_of::<Read>() + self.asked.len() * std::mem::size_of::<Asked>() + self.path.as_ref().map_or(0, |path| path.len() * std::mem::size_of::<Step>())
+        self.reads.len() * std::mem::size_of::<Read>() + self.asked.len() * std::mem::size_of::<Asked>() + self.path.as_ref().map_or(0, |path| path.len() * std::mem::size_of::<Step>())
     }
 }
 

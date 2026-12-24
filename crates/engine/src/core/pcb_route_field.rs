@@ -27,11 +27,11 @@ mod store;
 
 use grid::{Grid, Window};
 use levels::Levels;
-use memo::{Memo, Narrow, Read, Record, Seed, trace};
+use memo::{Memo, Read, Record, Seed, trace};
 use open::{Entry, Open};
 pub(super) use stamp::stamp;
 use store::Key;
-pub(super) use store::TileStore;
+pub(super) use store::{Footprint, TileStore};
 
 pub(super) const PITCH: i32 = 50_000;
 const REFINE: [i32; 5] = [6_000, 600, 60, 6, 1];
@@ -97,6 +97,14 @@ pub(super) struct Request<'r> {
     pub(super) bias: Option<&'r Bias>,
     pub(super) guard: Option<&'r super::pcb_route_intent::Guard>,
     pub(super) job: &'r Job,
+    pub(super) scope: Scope,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Scope {
+    Wide,
+    Near,
+    Probe,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -549,6 +557,7 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
     let floor = CAP + request.width.max(request.diameter);
     let badness = |slack: i32| (floor - slack.min(CAP)).max(0) as u32;
     let mut open = Levels::default();
+    let distance = |x: i32, y: i32| (x - goal.0).unsigned_abs().max((y - goal.1).unsigned_abs());
     for &layer in &request.source {
         let Some(layer) = request.layers.iter().position(|&known| known == layer) else { continue };
         let (tile, slot) = field.at(layer as u8, 0, 0);
@@ -556,11 +565,12 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
         let worst = badness(cell.slack);
         cell.cost = worst;
         cell.from = START;
-        open.push(worst, 0, (layer as u8, 0, 0));
+        open.push(worst, distance(0, 0), (layer as u8, 0, 0));
     }
     let mut expanded = 0;
     let mut reached = None;
-    while let Some((worst, steps, (layer, x, y))) = open.pop() {
+    while let Some((worst, rank, (layer, x, y))) = open.pop() {
+        let steps = rank - distance(x, y);
         let (tile, slot) = field.at(layer, x, y);
         if field.tiles[tile][slot].cost != worst || field.tiles[tile][slot].from == UNSEEN {
             continue;
@@ -584,7 +594,7 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
             if next_worst < next.cost {
                 next.cost = next_worst;
                 next.from = direction;
-                open.push(next_worst, steps + 1, (layer, nx, ny));
+                open.push(next_worst, steps + 1 + distance(nx, ny), (layer, nx, ny));
             }
         }
         let near = VIA_NEAR_END / field.pitch;
@@ -600,7 +610,7 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
                 if next_worst < next.cost {
                     next.cost = next_worst;
                     next.from = 8 + layer;
-                    open.push(next_worst, steps + 1, (other, x, y));
+                    open.push(next_worst, steps + 1 + distance(x, y), (other, x, y));
                 }
             }
         }
@@ -659,7 +669,7 @@ pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool,
             }
         }
         match outcome {
-            Err(blocked) if blocked.window && !spent && reach < WIDEST_REACH => {
+            Err(blocked) if blocked.window && !spent && request.scope == Scope::Wide && reach < WIDEST_REACH => {
                 before.add(blocked.work);
                 reach *= 2;
             }
@@ -820,31 +830,21 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
                 }
             }
             let path = reached.map(|layer| trace(&mut field, layer, goal));
-            Record { reads: field.reads.clone(), asked: field.asked(), expanded: field.work.expanded, cut_by_window, path, narrow: None }
+            Record { reads: field.reads.clone(), asked: field.asked(), expanded: field.work.expanded, cut_by_window, path }
         }
     };
-    let mut record = record;
     field.work.expanded = record.expanded;
     let cut_by_window = record.cut_by_window;
     let path = record.path.clone();
     let spent = field.work.expanded > budget;
-    let mut seed = None;
-    if path.is_none() && !(spent && !last) {
-        let before = field.reads.len();
-        seed = match record.narrow.take().filter(|narrow| field.replays(&narrow.reads, &narrow.asked)) {
-            Some(narrow) => {
-                let seed = narrow.seed;
-                record.narrow = Some(narrow);
-                seed
-            }
-            None => {
-                let seed = widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y));
-                if !request.job.cancelled() {
-                    record.narrow = Some(Narrow { reads: field.reads[before..].to_vec(), asked: field.asked(), seed });
-                }
-                seed
-            }
-        };
+    let seed = if path.is_none() && !(spent && !last) && request.scope != Scope::Probe { widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)) } else { None };
+    if let Some(footprint) = field.store.footprint.as_mut() {
+        let side = TILE * pitch;
+        let reach = request.width.max(request.diameter) / 2 + field.clearance + CAP;
+        for read in &field.reads {
+            let corner = V2::new(request.from.x + read.tx * side, request.from.y + read.ty * side);
+            footprint.add(Box2I::new(corner, V2L::new(side.into(), side.into())).inflate_by(reach));
+        }
     }
     if let Some(key) = key {
         field.store.paths.keep(key, record);

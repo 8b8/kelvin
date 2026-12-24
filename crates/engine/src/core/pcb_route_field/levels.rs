@@ -1,44 +1,23 @@
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 pub(super) type Spot = (u8, i32, i32);
 
+const BIAS: i32 = 1 << 27;
+const AXIS: u32 = 28;
+const MASK: u128 = (1 << AXIS) - 1;
+
 #[derive(Default)]
-pub(super) struct Levels {
-    level: (u32, u32),
-    now: Vec<Spot>,
-    next: Vec<Spot>,
-    later: BTreeMap<(u32, u32), Vec<Spot>>,
-}
+pub(super) struct Levels(BinaryHeap<Reverse<u128>>);
 
 impl Levels {
-    pub(super) fn push(&mut self, worst: u32, steps: u32, spot: Spot) {
-        if (worst, steps) == (self.level.0, self.level.1 + 1) {
-            self.next.push(spot);
-        } else {
-            self.later.entry((worst, steps)).or_default().push(spot);
-        }
+    pub(super) fn push(&mut self, worst: u32, steps: u32, (layer, x, y): Spot) {
+        self.0.push(Reverse((u128::from(worst) << 96) | (u128::from(steps) << 64) | (u128::from(layer) << (2 * AXIS)) | (((x + BIAS) as u128) << AXIS) | (y + BIAS) as u128));
     }
 
     pub(super) fn pop(&mut self) -> Option<(u32, u32, Spot)> {
-        if self.now.is_empty() {
-            let after = (self.level.0, self.level.1 + 1);
-            if !self.next.is_empty() {
-                if self.later.first_key_value().is_some_and(|(&key, _)| key <= after) {
-                    let held = std::mem::take(&mut self.next);
-                    self.later.entry(after).or_default().extend(held);
-                } else {
-                    std::mem::swap(&mut self.now, &mut self.next);
-                    self.level = after;
-                }
-            }
-            if self.now.is_empty() {
-                let (level, spots) = self.later.pop_first()?;
-                self.level = level;
-                self.now = spots;
-            }
-            self.now.sort_unstable_by(|a, b| b.cmp(a));
-        }
-        let spot = self.now.pop()?;
-        Some((self.level.0, self.level.1, spot))
+        let Reverse(key) = self.0.pop()?;
+        let axis = |value: u128| (value & MASK) as i32 - BIAS;
+        Some(((key >> 96) as u32, (key >> 64) as u32, ((key >> (2 * AXIS)) as u8, axis(key >> AXIS), axis(key))))
     }
 }
