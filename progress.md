@@ -1,6 +1,6 @@
 # Progress
 
-Studio rendering: [shared path tracer, frame times and two failed blind trials](docs/progress/024-studio.md).
+[Studio rendering, model coverage, frame times and three failed blind trials](docs/progress/024-studio.md)
 
 ## 2026-12-20 · Tour and What’s New on main for 0.2.1
 
