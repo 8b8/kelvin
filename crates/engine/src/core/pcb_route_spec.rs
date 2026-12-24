@@ -68,7 +68,7 @@ pub(super) struct Sizes {
     pub(super) pair_gap: Option<i32>,
 }
 
-const NOWHERE: V2 = V2 { x: i32::MIN / 2, y: i32::MIN / 2 };
+pub(super) const NOWHERE: V2 = V2 { x: i32::MIN / 2, y: i32::MIN / 2 };
 
 #[derive(Clone, Copy)]
 pub(super) struct Reference {
@@ -221,7 +221,7 @@ fn net_spec(engine: &DrcEngine, expr: &ExprBoard, net: i32, pads: &[ItemId], tra
 }
 
 fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSettings, project: Option<&ProjectFile>, engine: &DrcEngine, nets: &BTreeSet<i32>, first_dummy: usize, job: Option<&Job>) -> BTreeMap<i32, NetSpec> {
-    let connectivity = ConnectivityData::build(&mut planned.clone());
+    let (connectivity, _) = ConnectivityData::build_before_ratsnest(&mut planned.clone());
     let expr = expression_board(planned, design, net_settings, &connectivity, project, first_dummy);
     expr.plan_from_to_paths();
     let mut tracks: BTreeMap<i32, (Vec<ItemId>, Vec<ItemId>)> = BTreeMap::new();
@@ -394,7 +394,7 @@ impl Spec {
         board.synchronize_properties();
         let design = BoardDesignSettings::load(project, &board);
         let net_settings = NetSettings::load(project, &board.legacy);
-        let connectivity = ConnectivityData::build(&mut board);
+        let (connectivity, _) = ConnectivityData::build_before_ratsnest(&mut board);
 
         let first_dummy = board.tracks.len();
         let copper = board.enabled_layers.cu_stack();
@@ -514,6 +514,19 @@ impl Spec {
         let sizes = self.evaluate_sizes(net, layer, at);
         self.sizes.insert(key, sizes);
         sizes
+    }
+
+    /// The least track width that a written rule asks for.
+    pub(super) fn least_width(&mut self, net: i32, layer: PcbLayerId, at: V2) -> Option<i32> {
+        let partner = self.partner_of(net);
+        self.rules.set_track(TRACK_A, net, layer, at, DUMMY_WIDTH);
+        self.rules.set_track(TRACK_B, partner.unwrap_or(0), layer, at, DUMMY_WIDTH);
+        let (a, b) = (self.rules.dummy(TRACK_A), partner.map(|_| self.rules.dummy(TRACK_B)));
+        self.rules.with(|engine, expr| {
+            let width = engine.eval_rules(expr, DrcConstraintType::TrackWidth, Some(a), b, layer);
+            let written = found(engine, &width) && width.parent_rule.is_some_and(|key| !engine.rules[key].is_implicit());
+            (written && width.value.has_min()).then(|| width.value.min())
+        })
     }
 
     pub(super) fn sizes_vary(&self) -> bool {
