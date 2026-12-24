@@ -319,6 +319,10 @@ impl Engine {
         }
         let tail = draft.pickers.split_off(mark.pickers);
         self.put_back(tail);
+        self.modified = draft.modified.iter().chain(self.drafting.iter().flatten()).copied().collect();
+        self.project_modified = draft.project_modified || self.project_marked_in_draft;
+        self.drc_rules_modified = draft.drc_rules_modified;
+        self.mark_changed(&draft.pickers);
         self.next_revision();
     }
 

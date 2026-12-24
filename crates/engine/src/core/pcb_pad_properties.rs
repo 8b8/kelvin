@@ -522,16 +522,23 @@ fn set_pad_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
         return Err(bad("selection", "no pad is selected"));
     }
     one_pad_values(args, found.len())?;
+    let mut nets = board.nets.clone();
+    if let Some(name) = args.opt_text("net").filter(|name| !name.is_empty() && !nets.iter().any(|net| net == name)) {
+        nets.push(name.to_string());
+    }
     let mut changed = Vec::new();
     for (footprint, index, mut pad) in found {
         let original = pad.clone();
-        edit_pad(args, &board.nets, &mut pad)?;
+        edit_pad(args, &nets, &mut pad)?;
         if pad != original {
             if let Some(holder) = board.footprints.iter().find(|candidate| candidate.uuid == footprint) {
                 reverse_pad_of_back_footprint(board, holder, &mut pad);
             }
             changed.push((footprint, index, pad));
         }
+    }
+    if nets.len() > board.nets.len() {
+        commit.set_nets(nets);
     }
     for (footprint, index, pad) in changed {
         modify_footprint(commit, footprint, |footprint| {

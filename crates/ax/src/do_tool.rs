@@ -410,7 +410,11 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
                             }
                             rule_diff = Some(diff.clone());
                         }
+                        let unstarted = if erc { None } else { feedback::unstarted_board(&after) };
                         receipt::describe(keys, erc, after, &mut verdict, !save && can_read_pages);
+                        if let Some(told) = unstarted {
+                            verdict = told;
+                        }
                         if erc && verdict.get("worse").is_some() {
                             verdict["render"] = json!("view: schematic");
                         }

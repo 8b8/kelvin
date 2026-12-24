@@ -19,14 +19,14 @@ pub fn sim_worker(words: &[String]) -> i32 {
     worker::serve(words, answer)
 }
 
-fn answer(loaded: Option<&LoadedSchematic>, folder: &Path, name: &str, args: &Value) -> Result<Value, Value> {
+fn answer(loaded: Option<LoadedSchematic>, folder: &Path, name: &str, args: &Value) -> Result<Value, Value> {
     let missing = || json!({ "refused": "the project has no schematic" });
     if name == TARGET {
         let args: SimRun = serde_json::from_value(args.clone()).map_err(|error| json!(sim::failure(error.to_string())))?;
         return sim::run_on(|| loaded.ok_or_else(|| sim::failure(missing().to_string())), folder, args, || false).map_err(|failure| json!(failure));
     }
     let loaded = loaded.ok_or_else(missing)?;
-    worker_query(loaded, name, args).map_err(|error| match error {
+    worker_query(&loaded, name, args).map_err(|error| match error {
         CommandError::Argument { name, reason } => json!({ "argument": name, "reason": reason }),
         other => json!({ "refused": other.to_string() }),
     })

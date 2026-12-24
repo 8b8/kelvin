@@ -400,6 +400,10 @@ impl Engine {
         let project = self.project.as_ref().and_then(|p| p.path.file_name().and_then(|n| n.to_str()));
         let touch = lookup_carry::touch_of(diff, board.as_deref(), project);
         self.board_lineage.note(from, self.revision, touch);
+        self.mark_changed(pickers);
+    }
+
+    pub(super) fn mark_changed(&mut self, pickers: &[Picker]) {
         let loaded = |picker: &&Picker| {
             matches!(picker, Picker::New { doc: DocId::Footprint(index), .. } if self.design.library_footprints[*index].on_disk.is_some())
         };

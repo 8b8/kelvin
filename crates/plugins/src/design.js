@@ -64,7 +64,7 @@
         const set = (name, value) => edit({ ref, [name]: value });
         const row = {};
         const live = (name, value, enumerable) => Object.defineProperty(row, name, { enumerable, configurable: true, get: () => value, set: (next) => { if (next !== value) set(name, value = next); } });
-        const fixed = (name, value, enumerable) => Object.defineProperty(row, name, { enumerable, get: () => value, set: () => { throw bad("kelvin.parts", `${name} of ${ref} cannot be assigned`, "ref, value, footprint, symbol, fields, pins, dnp, in_bom, on_board, in_pos, x, y, rot, side and locked can"); } });
+        const fixed = (name, value, enumerable) => Object.defineProperty(row, name, { enumerable, get: () => value, set: () => { throw bad("kelvin.parts", `${name} of ${ref} cannot be assigned`, "ref, value, footprint, symbol, fields, pins, dnp, in_bom, on_board, in_pos, in_sim, x, y, rot, side and locked can"); } });
         let label = ref;
         Object.defineProperty(row, "ref", { enumerable: true, configurable: true, get: () => label, set: (next) => {
           label = String(next);
@@ -75,6 +75,7 @@
         const extra = Object.keys(fields).length > 0;
         fixed("fields", fieldsOf(fields, (change) => edit({ ref, fields: change })), extra);
         for (const [name, on] of Object.entries(flags)) live(name, on, name === "dnp" ? on : !on);
+        for (const [name, [attribute]] of Object.entries(FLAGS)) if (name in flags && name !== "dnp") Object.defineProperty(row, attribute, { enumerable: false, get: () => !row[name], set: (next) => { row[name] = !next; } });
         if (rest.symbol || seat) Object.defineProperty(row, "pins", { enumerable: false, configurable: true, get: () => netsOf(first, () => ref), set: (wanted) => {
           if (!isObject(wanted)) throw bad("kelvin.parts", `pins of ${ref} is ${JSON.stringify(wanted)}; expected nets by pin`, 'p.pins = {1: "GND", 2: p.pins[1]}, or one pin: p.pins[1] = "GND"');
           const pins = Object.fromEntries(Object.entries(wanted).map(([pin, net]) => [pin, net ?? null]));
@@ -115,7 +116,7 @@
       for (const [ref, row] of symbols) {
         const { Reference, Value, Footprint, ...fields } = row.fields;
         for (const name of ["Datasheet", "Description"]) Object.defineProperty(fields, name, { value: fields[name] ?? "", enumerable: false, writable: true, configurable: true });
-        add(ref, { value: Value, footprint: Footprint, fields, symbol: row.symbol, sheet: row.sheet, units: row.units, seat: board.get(ref), flags: { dnp: row.dnp, in_bom: !row.exclude_from_bom, on_board: !row.exclude_from_board, in_pos: !row.exclude_from_pos_files } });
+        add(ref, { value: Value, footprint: Footprint, fields, symbol: row.symbol, sheet: row.sheet, units: row.units, seat: board.get(ref), flags: { dnp: row.dnp, in_bom: !row.exclude_from_bom, on_board: !row.exclude_from_board, in_pos: !row.exclude_from_pos_files, in_sim: !row.exclude_from_sim } });
       }
       const extra = [...board].filter(([ref]) => !symbols.has(ref));
       if (extra.length) {
@@ -159,7 +160,7 @@
       const names = variantNames();
       if (!names.includes(name)) throw bad(target, `the design has no variant ${JSON.stringify(name)}`, names.length ? `its variants: ${names.join(", ")}` : `make it with ${VARIANTS}`);
     };
-    const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false] };
+    const FLAGS = { dnp: ["dnp", true], in_bom: ["exclude_from_bom", false], on_board: ["exclude_from_board", false], in_pos: ["exclude_from_pos_files", false], in_sim: ["exclude_from_sim", false] };
     const variants = (given) => {
       const target = "kelvin.variants";
       const names = variantNames();

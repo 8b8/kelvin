@@ -14,7 +14,7 @@ use super::{REPLY_LIMIT, Request, Tag, lock, receive, send, spawn};
 const STACK: usize = 64 << 20;
 const REQUEST_LIMIT: usize = 1 << 30;
 
-type Run = fn(Option<&LoadedSchematic>, &Path, &str, &Value) -> Result<Value, Value>;
+type Run = fn(Option<LoadedSchematic>, &Path, &str, &Value) -> Result<Value, Value>;
 
 struct Line {
     from: File,
@@ -57,7 +57,7 @@ fn answer(request: &Request, run: Run) -> (Tag, Vec<u8>) {
         Ok(loaded) => loaded,
         Err(why) => return (Tag::Broken, why.into_bytes()),
     };
-    let result = run(loaded.as_ref(), &request.root, &request.name, &request.args);
+    let result = run(loaded, &request.root, &request.name, &request.args);
     let (tag, value) = match result {
         Ok(value) => (Tag::Done, value),
         Err(value) => (Tag::Failed, value),
