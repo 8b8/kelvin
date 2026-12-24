@@ -147,8 +147,11 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     if tri.material == 4u {
         return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.235 + fleck * 0.055, vec3f(0.0));
     }
+    if tri.material == 6u {
+        return Material(n, geo, vec3f(0.75), vec3f(0.035), 0.51, vec3f(0.0));
+    }
     if tri.material == 5u {
-        return Material(n, geo, vec3f(0.21, 0.205, 0.18), vec3f(0.027), 0.66, vec3f(0.0));
+        return Material(n, geo, vec3f(0.33, 0.32, 0.30), vec3f(0.027), 0.66, vec3f(0.0));
     }
     if tri.material == 2u {
         let depth = min(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
@@ -189,7 +192,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let altitudes = area / max(vec3f(1e-7), vec3f(length(tri.c - tri.b), length(tri.a - tri.c), length(tri.b - tri.a)));
     var rounded = n;
     for (var k = 0u; k < 3u; k++) {
-        let bevel = 1.0 - smoothstep(0.0, min(mix(0.075, 0.032, params.y), altitudes[k] * 0.25), weights[k] * altitudes[k]);
+        let bevel = 1.0 - smoothstep(0.0, min(mix(0.14, 0.05, params.y), altitudes[k] * 0.25), weights[k] * altitudes[k]);
         if tri.edge[k] != 0u && bevel > 0.0 {
             var other = normalize(normals * unpack4x8snorm(tri.edge[k]).xyz);
             if dot(normals * cross(tri.b - tri.a, tri.c - tri.a), geo) < 0.0 { other = -other; }
@@ -203,7 +206,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let mould = params.y < 0.5 && params.z > 0.4 && !ceramic;
     let batch = grain(obj.inv[3].xyz);
     if mould {
-        n = normalize(n + vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33)) * 0.067);
+        n = normalize(n + vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33)) * 0.095);
         base *= 1.0 + 0.21 * fleck + 0.045 * batch;
     }
     let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.766, 0.306), c.r - c.b > 0.22);
@@ -212,7 +215,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         let brush = (obj.inv * vec4f(pos, 1.0)).xyz;
         let streak = grain(brush * vec3f(0.11, 2.3, 2.3));
         n = normalize(n + normalize(normals[1]) * streak * 0.026);
-        rough = max(rough, 0.31);
+        rough = max(rough, 0.26);
     }
     let variation = select(0.0, batch * 0.1, mould);
     return Material(n, geo, base * (1.0 - params.y) * (1.0 + fleck * 0.12), mix(vec3f(0.04), conductor, params.y), rough + variation + fleck * 0.075, vec3f(0.0));

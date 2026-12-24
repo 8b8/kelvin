@@ -182,7 +182,28 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                 }
             }
             let text = fp.value().trim();
-            if !(fp.reference().starts_with('U') || fp.reference().starts_with("IC")) || text.is_empty() || text == "~" || text.contains('$') || text.len() > 32 || top.is_empty() {
+            if !chip_names || text.is_empty() || text == "~" || text.contains('$') || text.len() > 32 {
+                continue;
+            }
+            let axial = fp.models.iter().any(|m| scene.mesh_of.get(&m.filename) == Some(&draw.mesh)
+                && m.filename.rsplit(['/', '\\']).next().is_some_and(|file| file.starts_with("CP_Axial_") && file.contains("_Horizontal")));
+            if axial {
+                let span = sub(mesh.bbox_max, mesh.bbox_min);
+                let r = span[1] * 0.5;
+                if r > 0.5 && span[0] > span[1] {
+                    let mid = scale(add(mesh.bbox_max, mesh.bbox_min), 0.5);
+                    for tri in marking::triangles(text, (r * 0.32).min(0.85), [span[0] * 0.43, r * 0.45]) {
+                        let [a, b, c] = tri.map(|[x, y]| {
+                            let (sin, cos) = (y / r - 0.73).sin_cos();
+                            transform(&inst.world, [mid[0] + x, mid[1] + (r + 0.008) * sin, mesh.bbox_max[2] - r + (r + 0.008) * cos])
+                        });
+                        let n = pack(normalize(cross(sub(b, a), sub(c, a))));
+                        out.push(Triangle { a, b, c, na: n, nb: n, nc: n, material: 6, ..Triangle::zeroed() }.item());
+                    }
+                }
+                continue;
+            }
+            if !(fp.reference().starts_with('U') || fp.reference().starts_with("IC")) || top.is_empty() {
                 continue;
             }
             let z = top.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);

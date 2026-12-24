@@ -98,7 +98,9 @@ fn path(pixel: vec2u) -> Pixel {
             if depth == 0u && f.plane.w > 0.5 { return result; }
             let azimuth = dot(d, f.eye[0].xyz);
             let flag = smoothstep(-0.72, 0.42, azimuth);
-            sum += throughput * f.sky.rgb * (0.28 + 1.15 * flag) * (0.55 + 0.45 * d.z * f.plane.y);
+            let height = d.z * f.plane.y;
+            let card = smoothstep(0.56, 0.91, -azimuth) * (1.0 - smoothstep(0.22, 0.64, abs(height)));
+            sum += throughput * f.sky.rgb * ((0.23 + 1.25 * flag) * (0.65 + 0.35 * height) + 5.5 * card);
             break;
         }
         if depth == 0u && hit.index == GROUND && f.plane.w > 0.5 { return result; }
