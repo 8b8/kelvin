@@ -235,11 +235,22 @@
     }
     return Object.fromEntries(wide.filter(([net, width]) => width > (usual.get(net) ?? Infinity)));
   };
-  const reroute_nets = (names_, seconds, region, widths = {}) => {
+  const sidesOf = (names_) => {
+    const wanted = names_ && new Set(names_);
+    const on = new Map();
+    for (const { net, layer } of k.find({ kind: "track", fields: ["net", "layer"], limit: 1000000 })) if (net && (!wanted || wanted.has(net))) on.set(net, on.has(net) && on.get(net) !== layer ? null : layer);
+    return new Map([...on].filter(([, layer]) => layer));
+  };
+  const reroute_nets = (names_, seconds, region, widths = {}, sides = new Map()) => {
     const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
     if (region) args.region_mm = region;
     else if (names_) args.nets = names_;
-    const done = autoroute(args, widths);
+    const kept = (names_ ?? [...sides.keys()]).filter((net) => sides.has(net)).map((net) => ({ net, layers: [sides.get(net)], ...(widths[net] ? { width_mm: widths[net] } : {}) }));
+    let done = autoroute(kept.length ? { ...args, intent_overrides: kept } : args, widths);
+    if (kept.length && done.failed?.length) {
+      const more = autoroute(args, widths);
+      done = { ...more, routed: (done.routed ?? 0) + (more.routed ?? 0), vias: (done.vias ?? 0) + (more.vias ?? 0) };
+    }
     return { routed: done.routed ?? 0, vias: done.vias ?? 0, failed: done.failed ?? [], opens: done.board_opens, high_voltage: done.high_voltage };
   };
 
@@ -349,6 +360,7 @@
       }
       const width = o.width_mm === undefined ? undefined : number(target, "width_mm", o.width_mm, REROUTE_HINT);
       const widths = width ? Object.fromEntries((picked.names ?? expand(target, ["*"], REROUTE_HINT)).map((net) => [net, width])) : o.class ? {} : widthsOf(picked.names);
+      const sides = sidesOf(picked.names);
       const ids = copperOf(picked.names);
       if (ids.length) k.apply("item.delete", { ids });
       const pours = pourNets();
@@ -358,7 +370,7 @@
         const names = planes.length
           ? (picked.names ?? Object.keys(k.board.opens({ limit: 0 }).nets)).filter((net) => !planes.some((plane) => plane.net === net))
           : picked.names;
-        const route = () => names && !names.length ? { routed: 0, vias: 0, failed: [] } : reroute_nets(names, seconds, picked.box, widths);
+        const route = () => names && !names.length ? { routed: 0, vias: 0, failed: [] } : reroute_nets(names, seconds, picked.box, widths, sides);
         const done = quiet ? suspended(route) : { value: route(), again: [] };
         for (const plane of planes) join_plane(plane.net);
         return { routed: { ...done.value, vias: done.value.vias + vias }, again: done.again };
@@ -375,7 +387,7 @@
       if (o.refill !== false && !quiet) k.apply("zone.fill", {});
       const cut = picked.joined ? Object.keys(k.board.opens({ limit: 0 }).nets).filter((net) => picked.joined.includes(net)) : [];
       if (cut.length) {
-        const more = reroute_nets(cut, 20, undefined, widths);
+        const more = reroute_nets(cut, 20, undefined, widths, sides);
         routed.vias += more.vias;
         routed.failed = [...routed.failed, ...more.failed];
         k.apply("zone.fill", {});
