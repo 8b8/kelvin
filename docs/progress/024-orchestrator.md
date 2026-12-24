@@ -2,16 +2,17 @@
 
 The owner's order (23 December 2026): clean the code without losing a function, then raise token efficiency and speed. The release of 0.2.4 needs the owner's own word.
 
-Branch `024-main` collects everything. Nothing is on `main` until the full gate passed on it.
+Branch `024-main` collects everything. It goes to `main` each time the full gate passed on it.
 
 ## Cleanup lanes (Opus 5.6, effort low)
 
-| Lane | State | Lines |
-| --- | --- | --- |
-| core-rest, agent, core-pcb, shell, rest | merged | -1,438, -607, -1,027, -742, -1,024 |
-| pcb, import, app | running | |
+All eight area lanes are merged: core-rest, agent, core-pcb, shell, rest, pcb, import, app. The code is 13,199 lines shorter than 0.2.3. Lane `024-c-cross` does what crosses areas, `024-bugs` the faults the lanes found.
 
-After the last lane: one of `sch_embedded::read_embedded_file` and `pcb_embedded::read_file` goes, the pairs in the lanes' `cross.md`, the warnings of `cargo check --all-targets`.
+Proof at `2861e59e71`, against 0.2.3 (`359465b49c`):
+
+- Linux: 4,670 tests in 48 programs, all passed. macOS: the check of all targets passed.
+- Windows: the full round passed except three tests, which passed alone three times in a row; they fail under load (`contract_stop_ai_off...`, `migrating_a_legacy_library...`, `a_kill_in_the_middle...`).
+- 5,362 exports of the KiCad corpus with the 0.2.3 program and with this one (DRC, ERC, Gerber, drill, position, IPC-2581, IPC-D-356, GenCAD, SVG, PDF, DXF, iBOM, netlists, BOM): no difference in content. Three DRC reports of files without ids list their rows in a random order in both programs. The scripts are in `~/kelvin-build/024/bytes/`.
 
 Removed on purpose, back from git when needed: the uncalled pad-array numbering (`Create Array`).
 
@@ -27,8 +28,11 @@ Branch `024-tokens`. Three tasks, three runs each:
 | --- | --- | --- | --- | --- | --- |
 | 0.2.3 | 9 of 9 | 2,412,662 | 112 | 18 | $1.61 |
 | t4 | 9 of 9 | 933,642 | 57 | 8 | $0.88 |
+| t7 | 9 of 9 | 607,805 | 44 | | |
 
-KiCad with its own tools passed 4 of 6. Four sets of five tasks that nobody tuned against (hold-a to hold-d) wait for the holdout runs.
+First unseen set (hold-a, five tasks, one run): 0.2.3 5 of 5, 1,864,463 tokens; t8 5 of 5, 1,528,940.
+
+KiCad with its own tools passed 4 of 6. Three more unseen sets (hold-b to hold-d) wait.
 
 ## Waits for the owner
 
