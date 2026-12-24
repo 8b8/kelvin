@@ -12,6 +12,13 @@ const SOFT: f64 = 5.0;
 const EDGE: f64 = 6.0;
 const NEAR: f64 = 4.0;
 const CROSSING: f64 = 2.5;
+const LONG_SIDE: f64 = 5.0;
+const BESIDE_STEP: f64 = 0.25;
+const BESIDE_REACH: f64 = 5.0;
+const BESIDE_GAIN: f64 = 0.2;
+const BESIDE_ROOM: f64 = 0.4;
+const BESIDE_WIRE: f64 = 1.02;
+const BESIDE_TRIES: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Rect {
@@ -119,6 +126,7 @@ struct Table<'a> {
     near_of: Vec<Vec<usize>>,
     bounds: Rect,
     boxy: bool,
+    short_sides: bool,
 }
 
 struct Random(u64);
@@ -160,7 +168,7 @@ struct State {
 }
 
 impl<'a> Table<'a> {
-    fn new(problem: &'a Problem) -> Table<'a> {
+    fn new(problem: &'a Problem, favour_short_sides: bool) -> Table<'a> {
         let shapes = problem
             .blocks
             .iter()
@@ -200,7 +208,9 @@ impl<'a> Table<'a> {
         };
         let area: f64 = problem.outline.iter().map(|ring| ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs() / 2.0).sum();
         let boxy = problem.outline.len() == 1 && area > 0.93 * (bounds.x2 - bounds.x1) * (bounds.y2 - bounds.y1);
-        Table { problem, shapes, nets, nets_of, near_of, bounds, boxy }
+        let edged: f64 = problem.blocks.iter().filter(|block| block.edge != Edge::None).map(|block| (block.body.x2 - block.body.x1).max(block.body.y2 - block.body.y1)).sum();
+        let short_sides = favour_short_sides && edged <= (bounds.x2 - bounds.x1).min(bounds.y2 - bounds.y1);
+        Table { problem, shapes, nets, nets_of, near_of, bounds, boxy, short_sides }
     }
 
     fn shape(&self, index: usize, seat: Seat) -> &Shape {
@@ -265,9 +275,11 @@ impl<'a> Table<'a> {
         let body = self.shape(index, seat).body.at(seat.at);
         let inset = self.inset();
         let from = |side: u8| (body.side(side) - self.bounds.side(side)) * if side < 2 { 1.0 } else { -1.0 } - inset;
+        let (wide, high) = (self.bounds.x2 - self.bounds.x1, self.bounds.y2 - self.bounds.y1);
+        let long = |side: u8| if self.short_sides && ((side.is_multiple_of(2) && wide > high * 1.1) || (!side.is_multiple_of(2) && high > wide * 1.1)) { LONG_SIDE } else { 0.0 };
         match self.shape(index, seat).face {
-            Some(face) => EDGE * from(face).abs(),
-            None => EDGE / 3.0 * [0, 1, 2, 3].map(from).into_iter().fold(f64::MAX, f64::min).abs(),
+            Some(face) => EDGE * from(face).abs() + long(face),
+            None => [0, 1, 2, 3].map(|side| EDGE / 3.0 * from(side).abs() + long(side)).into_iter().fold(f64::MAX, f64::min),
         }
     }
 
@@ -492,6 +504,74 @@ impl<'a> Table<'a> {
         }
     }
 
+    fn overlaps(&self, seats: &[Seat], a: usize, b: usize, room: f64) -> bool {
+        let (one, two) = (&self.problem.blocks[a], &self.problem.blocks[b]);
+        (0..2).any(|side| one.sides[side] && two.sides[side])
+            && self.shape(a, seats[a]).rects.iter().any(|x| self.shape(b, seats[b]).rects.iter().any(|y| x.at(seats[a].at).overlap(&y.at(seats[b].at), room) > 1e-6))
+    }
+
+    fn beside(&self, state: State, random: &mut Random) -> State {
+        let mut state = state;
+        let area = |index: usize| { let body = self.problem.blocks[index].body; (body.x2 - body.x1) * (body.y2 - body.y1) };
+        let mut pairs = self.problem.near.clone();
+        pairs.sort_by(|a, b| area(a.block).total_cmp(&area(b.block)));
+        let mut seated: Vec<usize> = Vec::new();
+        for Near { block, pad, host, host_pad } in pairs {
+            if !self.problem.blocks[block].movable {
+                continue;
+            }
+            let pin = self.pad(&state.seats, (host, host_pad));
+            let apart = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+            let now = apart(self.pad(&state.seats, (block, pad)), pin);
+            let reach = (now - BESIDE_GAIN).min(BESIDE_REACH);
+            let steps = (reach / BESIDE_STEP).ceil() as i32;
+            let mut found: Vec<(f64, Vec<usize>, Seat)> = Vec::new();
+            for turns in 0..4 {
+                let pads = &self.shapes[block][usize::from(turns)].pads;
+                for x in -steps..=steps {
+                    for y in -steps..=steps {
+                        let (dx, dy) = (f64::from(x) * BESIDE_STEP, f64::from(y) * BESIDE_STEP);
+                        let near = dx.hypot(dy);
+                        if near > reach {
+                            continue;
+                        }
+                        let seat = Seat { at: [pin[0] + dx - pads[pad][0], pin[1] + dy - pads[pad][1]], turns };
+                        if self.outside(block, seat) > 0.0 {
+                            continue;
+                        }
+                        let home = state.seats[block];
+                        state.seats[block] = seat;
+                        let held = |other: usize| !self.problem.blocks[other].movable || self.problem.blocks[other].edge != Edge::None || other == host || seated.contains(&other);
+                        let over: Vec<usize> = (0..self.problem.blocks.len()).filter(|&other| other != block && self.overlaps(&state.seats, block, other, if other == host { 0.0 } else { BESIDE_ROOM })).collect();
+                        state.seats[block] = home;
+                        if over.len() > 2 || over.iter().any(|&other| held(other)) {
+                            continue;
+                        }
+                        let behind = pads.iter().map(|other| apart([other[0] + seat.at[0], other[1] + seat.at[1]], pin)).fold(0.0, f64::max) - near;
+                        found.push((near - 0.3 * behind + 1.5 * over.len() as f64, over, seat));
+                    }
+                }
+            }
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, over, seat) in found.into_iter().take(BESIDE_TRIES) {
+                let mut seats = state.seats.clone();
+                seats[block] = seat;
+                let homes: Vec<Seat> = over.iter().map(|&other| { let home = seats[other]; seats[other].at = AWAY; home }).collect();
+                let mut tried = self.state(seats);
+                for (&other, home) in over.iter().zip(homes) {
+                    self.rescue(&mut tried, other, Some(home), random);
+                }
+                let ((wire, crossings), (held_wire, held_crossings)) = (self.measure(&tried), self.measure(&state));
+                if over.iter().all(|&other| tried.seats[other].at != AWAY) && crossings <= held_crossings + 1 && wire <= held_wire * BESIDE_WIRE {
+                    state = self.state(tried.seats);
+                    break;
+                }
+            }
+            seated.push(block);
+        }
+        state
+    }
+
     fn left(&self, state: &State, order: &[usize]) -> Vec<usize> {
         order.iter().rev().copied().filter(|&index| self.violation(&state.seats, index) > 1e-6).collect()
     }
@@ -523,12 +603,21 @@ impl<'a> Table<'a> {
 }
 
 pub(super) fn solve(problem: &Problem) -> Solved {
-    let table = Table::new(problem);
+    let (solved, favoured) = attempt(problem, true);
+    if solved.left.is_empty() || !favoured {
+        return solved;
+    }
+    let (plain, _) = attempt(problem, false);
+    if plain.left.len() < solved.left.len() { plain } else { solved }
+}
+
+fn attempt(problem: &Problem, favour_short_sides: bool) -> (Solved, bool) {
+    let table = Table::new(problem, favour_short_sides);
     let movable: Vec<usize> = (0..problem.blocks.len()).filter(|&index| problem.blocks[index].movable).collect();
     let start = table.state(problem.blocks.iter().map(|block| Seat { at: block.at, turns: 0 }).collect());
     let before = table.measure(&start);
     if movable.is_empty() {
-        return Solved { seats: start.seats, left: Vec::new(), wire: [before.0; 2], crossings: [before.1; 2] };
+        return (Solved { seats: start.seats, left: Vec::new(), wire: [before.0; 2], crossings: [before.1; 2] }, table.short_sides);
     }
     let runs: Vec<(f64, State)> = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..STARTS).map(|seed| scope.spawn({ let (table, movable) = (&table, &movable); move || table.anneal(seed, movable) })).collect();
@@ -556,6 +645,9 @@ pub(super) fn solve(problem: &Problem) -> Solved {
             (state, left) = (packed, rest);
         }
     }
+    if left.is_empty() {
+        state = table.beside(state, &mut random);
+    }
     let after = table.measure(&state);
-    Solved { seats: state.seats, left, wire: [before.0, after.0], crossings: [before.1, after.1] }
+    (Solved { seats: state.seats, left, wire: [before.0, after.0], crossings: [before.1, after.1] }, table.short_sides)
 }

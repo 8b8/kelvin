@@ -349,7 +349,7 @@ fn power_net(board: &Board, ic: &Footprint, cap: &Footprint) -> Option<i32> {
 
 fn pin_for(ic: &Footprint, cap: &Footprint, net: i32, taken: &BTreeSet<Kiid>) -> Option<usize> {
     let mut pins: Vec<usize> = ic.pads.iter().enumerate().filter(|(_, pad)| pad.net == net).map(|(at, _)| at).collect();
-    pins.sort_by_key(|&at| ((taken.contains(&ic.pads[at].uuid)), (ic.pads[at].pos - cap.pos).squared_euclidean_norm(), ic.pads[at].number.clone()));
+    pins.sort_by_key(|&at| ((taken.contains(&ic.pads[at].uuid)), !ic.pads[at].pin_type.starts_with("power"), (ic.pads[at].pos - cap.pos).squared_euclidean_norm(), ic.pads[at].number.clone()));
     pins.first().copied()
 }
 
@@ -365,6 +365,7 @@ fn decouple(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut taken: BTreeSet<Kiid> = BTreeSet::new();
     let mut placed = Vec::new();
     let mut left = Vec::new();
+    let mut kept = Vec::new();
     for id in caps {
         let board = commit.design().pcb();
         let ic_part = footprint_of(commit, ic)?;
@@ -385,12 +386,17 @@ fn decouple(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         let reach = cap.pads.iter().filter(|pad| pad.net == net).map(|pad| i64::from((pad.pos - pin_at).euclidean_norm())).min().unwrap_or(0);
         if cap.pos != from {
             placed.push(json!({ "ref": reference, "pin": name, "from_mm": at_mm(from), "to_mm": at_mm(cap.pos), "dist_mm": mm(reach), "orientation": cap.orient.degrees() }));
+        } else {
+            kept.push(json!({ "ref": reference, "pin": name, "dist_mm": mm(reach), "why": "already at the nearest free spot beside the pin" }));
         }
         if reach > i64::from(limit) {
             left.push(json!({ "what": format!("{reference} beside {name}"), "why": format!("the nearest free spot is {} mm from the pin, farther than max_dist_mm", mm(reach)), "at": at_mm(cap.pos), "fix": "free room beside the pin, or raise max_dist_mm" }));
         }
     }
     let mut output = json!({ "ic": args.text("ic"), "placed": placed });
+    if !kept.is_empty() {
+        output["kept"] = json!(kept);
+    }
     if !left.is_empty() {
         output["left"] = json!(left);
     }
