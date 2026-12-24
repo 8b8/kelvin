@@ -57,6 +57,6 @@ fn linechain_collide_cases() {
     assert_eq!(actual, 0);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

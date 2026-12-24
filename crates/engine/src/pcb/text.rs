@@ -18,19 +18,7 @@ use super::text_vars::shown_text;
 use super::trigo::{rotate_point, rotate_point_about, EdaAngle, ANGLE_0};
 use super::units::{format_angle, format_double2str, ki_round, mils_to_iu, mm_to_iu};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum HAlign {
-    Left = -1,
-    Center = 0,
-    Right = 1,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum VAlign {
-    Top = -1,
-    Center = 0,
-    Bottom = 1,
-}
+pub use crate::font::{HAlign, VAlign};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderCache {

@@ -30,6 +30,6 @@ fn convex_hull_cases() {
     assert_eq!(result, pts(&[(100, 200), (100, 190), (110, 190), (110, 200)]));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

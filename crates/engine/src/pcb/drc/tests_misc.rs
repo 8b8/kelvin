@@ -147,7 +147,7 @@ fn inline_skew_rule_cases() {
             assert_eq!(inline_skew_rule("0.45", "0.55", "kicad_drc_skew_min_under"), 1);
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 fn reported_board(name: &str, text: &str) -> DrcBoard {

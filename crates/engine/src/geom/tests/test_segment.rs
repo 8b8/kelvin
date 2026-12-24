@@ -235,7 +235,7 @@ fn line_distance_cases() {
     assert_eq!(s.line_distance(V2::new(5, -8), true), -8);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 fn near(p: V2, e: V2, tol: i32) -> bool {
@@ -350,7 +350,7 @@ fn seg_intersect_cases() {
     assert_eq!(on_line.intersect(&line, false, true), Some(V2::new(100, 100)));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -408,6 +408,6 @@ fn seg_line_intersect_cases() {
     assert_eq!(s.intersects_line(0.0, 20.0), Some(p));
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

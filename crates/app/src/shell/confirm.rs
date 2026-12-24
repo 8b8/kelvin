@@ -741,7 +741,7 @@ pub fn shown_texts(s: &State) -> Option<Shown> {
         message: s.tr(&dialog.message).to_owned(),
         extra: dialog.extra.as_deref().map(|extra| s.tr(extra).to_owned()),
         buttons: dialog.buttons.iter().map(|(_, label)| s.tr(label).to_owned()).collect(),
-        default: dialog.default,
+        default: dialog.enter_reply(),
     })
 }
 
@@ -823,13 +823,12 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
         );
     }
     let stored: Vec<(Reply, String)> = dialog.buttons.iter().map(|(reply, _)| *reply).zip(shown.buttons.iter().cloned()).collect();
-    let enter = dialog.enter_reply();
     let buttons = display_order(&stored, &dialog.destructive).into_iter().map(|(reply, label)| {
         let key = format!("confirm-{reply:?}");
         let enabled = reply == Reply::Cancel || !dialog.nothing_marked();
         let button = if dialog.is_destructive(reply) {
             button_if(k, key, &label, Weight::Danger, enabled)
-        } else if enter == Some(reply) {
+        } else if shown.default == Some(reply) {
             button_if(k, key, &label, Weight::Primary, enabled).default_button()
         } else {
             button_if(k, key, &label, Weight::Secondary, enabled)

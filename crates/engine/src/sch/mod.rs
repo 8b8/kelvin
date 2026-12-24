@@ -54,7 +54,6 @@ pub mod variants;
 pub mod wires;
 mod write;
 
-pub use write::line_style_token;
 
 pub use lib_read::parse_symbol_lib;
 pub use lib_symbol::{LibSymbol, SymbolLib};

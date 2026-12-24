@@ -22,33 +22,6 @@ use super::super::sch_draw::{fill_type, format_text, line_style, line_width, sha
 use super::super::CommandError;
 use super::{Edit, LIBRARY, SYMBOL, item_index};
 
-const PIN_TYPES: [PinType; 12] = [
-    PinType::Input,
-    PinType::Output,
-    PinType::Bidi,
-    PinType::TriState,
-    PinType::Passive,
-    PinType::Nic,
-    PinType::Unspecified,
-    PinType::PowerIn,
-    PinType::PowerOut,
-    PinType::OpenCollector,
-    PinType::OpenEmitter,
-    PinType::Nc,
-];
-
-const PIN_SHAPES: [PinShape; 9] = [
-    PinShape::Line,
-    PinShape::Inverted,
-    PinShape::Clock,
-    PinShape::InvertedClock,
-    PinShape::InputLow,
-    PinShape::ClockLow,
-    PinShape::OutputLow,
-    PinShape::FallingEdgeClock,
-    PinShape::NonLogic,
-];
-
 const PIN_TYPE_NAMES: &[&str] = &[
     "input", "output", "bidirectional", "tri_state", "passive", "free", "unspecified", "power_in", "power_out", "open_collector",
     "open_emitter", "no_connect",
@@ -75,11 +48,11 @@ pub fn orientation_name(orientation: PinOrientation) -> &'static str {
 }
 
 pub(super) fn pin_type(name: &str) -> PinType {
-    PIN_TYPES.into_iter().find(|&kind| pin_type_token(kind) == name).unwrap_or(PinType::Unspecified)
+    PinType::ALL.into_iter().find(|&kind| pin_type_token(kind) == name).unwrap_or(PinType::Unspecified)
 }
 
 pub(super) fn pin_shape(name: &str) -> PinShape {
-    PIN_SHAPES.into_iter().find(|&shape| pin_shape_token(shape) == name).unwrap_or(PinShape::Line)
+    PinShape::ALL.into_iter().find(|&shape| pin_shape_token(shape) == name).unwrap_or(PinShape::Line)
 }
 
 pub(super) fn orientation(name: &str) -> PinOrientation {

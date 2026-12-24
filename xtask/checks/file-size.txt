@@ -1,5 +1,5 @@
 crates/app/src/shell/keymap.rs	1440
-crates/app/src/shell/mod.rs	1712
+crates/app/src/shell/mod.rs	1711
 crates/app/src/shell/palette/form.rs	1541
 crates/app/src/shell/palette/menu.rs	1225
 crates/app/src/shell/palette/menubar.rs	1040
@@ -8,7 +8,7 @@ crates/app/src/shell/tools/draw.rs	1028
 crates/app/src/shell/tools/mod.rs	1296
 crates/app/src/shell/tools/sheet_draw.rs	1332
 crates/engine/src/core/pcb_select_point.rs	1050
-crates/engine/src/core/pcb_tests.rs	2014
+crates/engine/src/core/pcb_tests.rs	1998
 crates/engine/src/core/sch_create.rs	1072
 crates/engine/src/geom/shape_line_chain/mod.rs	1045
 crates/engine/src/import/eagle/pcb_io_eagle.rs	1028

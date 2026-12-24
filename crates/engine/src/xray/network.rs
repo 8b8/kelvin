@@ -281,7 +281,6 @@ pub(super) struct Network {
     zoned: Vec<bool>,
     pub(crate) mesh_seconds: f64,
     pub(crate) join_seconds: f64,
-    pub(super) reused_meshes: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -400,7 +399,7 @@ impl Network {
     let drilled: Vec<Vec<Barrel>> = nets.iter().map(|&net| barrels_of(board, net, setup.copper.via_plating_mm)).collect();
     let jobs: Vec<(i32, &Vec<Barrel>, PcbLayerId)> = nets.iter().zip(&drilled).flat_map(|(&net, found)| layers.iter().map(move |&layer| (net, found, layer))).collect();
     let kept: HashMap<u64, &Mesh> = earlier.into_iter().flat_map(|network| network.patches.iter().map(|patch| (patch.key, &patch.mesh))).collect();
-    let meshed: Vec<Result<Option<(i32, PcbLayerId, u64, bool, Mesh)>, XrayError>> = jobs
+    let meshed: Vec<Result<Option<(i32, PcbLayerId, u64, Mesh)>, XrayError>> = jobs
         .into_par_iter()
         .map(|(net, found, layer)| {
             stop.check()?;
@@ -416,17 +415,15 @@ impl Network {
             }
             let key = mesh_key(&copper, &seeds, &setup.mesh);
             if let Some(&mesh) = kept.get(&key) {
-                return Ok(Some((net, layer, key, true, mesh.clone())));
+                return Ok(Some((net, layer, key, mesh.clone())));
             }
             let mesh = triangulate(&copper, &seeds, &setup.mesh)
                 .map_err(|reason| XrayError::Mesh { net: net_name(net), layer: layer.name(), reason })?;
-            Ok(Some((net, layer, key, false, mesh)))
+            Ok(Some((net, layer, key, mesh)))
         })
         .collect();
-    let mut reused_meshes = 0;
     for made in meshed {
-        let Some((net, layer, key, reused, mesh)) = made? else { continue };
-        reused_meshes += usize::from(reused);
+        let Some((net, layer, key, mesh)) = made? else { continue };
         let mut by_x: Vec<u32> = (0..mesh.points.len() as u32).collect();
         by_x.sort_by(|&a, &b| mesh.points[a as usize].0.total_cmp(&mesh.points[b as usize].0).then(a.cmp(&b)));
         let count = mesh.points.len() as u32;
@@ -532,7 +529,7 @@ impl Network {
     let names = nets.iter().map(|&net| (net, net_name(net))).collect();
     let tracks = track_places(board, &patches);
     let (lines, zoned) = pieces::lines_of(board, &patches);
-    Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, lines, zoned, mesh_seconds, join_seconds: started.elapsed().as_secs_f64(), reused_meshes })
+    Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, lines, zoned, mesh_seconds, join_seconds: started.elapsed().as_secs_f64() })
     }
 
     pub(super) fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop) -> Result<DcResult, XrayError> {

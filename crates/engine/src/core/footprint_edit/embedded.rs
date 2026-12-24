@@ -63,7 +63,7 @@ fn set_embedded_fonts(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
 
 fn add_embedded_file(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = footprint_document(commit.design(), args.text("document"))?;
-    let file = read_file(commit, args.text("file"))?;
+    let file = read_file(commit.design(), args.text("file"))?;
     modify_footprint(commit, doc, |footprint| {
         add_file(&mut footprint.embedded_files, file);
         Ok(())

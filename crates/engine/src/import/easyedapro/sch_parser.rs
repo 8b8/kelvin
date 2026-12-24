@@ -10,7 +10,7 @@ use crate::import::easyeda::sch_parser::scale_size;
 use crate::import::easyeda::IoError;
 use crate::import::easyeda::common::unescape_html;
 use crate::kiid::Kiid;
-use crate::sch::common::{Color, EdaText, HAlign, LineStyle, Stroke, VAlign, KICAD_FONT_NAME, flip_h, flip_v};
+use crate::sch::common::{Color, EdaText, HAlign, LineStyle, Stroke, VAlign, KICAD_FONT_NAME};
 use crate::sch::field::{Field, FieldId};
 use crate::sch::format::mils_to_iu;
 use crate::sch::lib_symbol::{LibItem, LibSymbol, Pin, PinOrientation, PinType, PowerKind};
@@ -225,15 +225,15 @@ impl SchParser {
         self.apply_font_style(font_styles, text, &attr.font_style)?;
         let Some(orient) = parent_orientation else { return Ok(()) };
         let flip_both = |text: &mut EdaText| {
-            text.v_align = flip_v(text.v_align);
-            text.h_align = flip_h(text.h_align);
+            text.v_align = text.v_align.flipped();
+            text.h_align = text.h_align.flipped();
         };
         if orient == SYM_ORIENT_180 {
             flip_both(text);
         } else if orient == SYM_MIRROR_X + SYM_ORIENT_0 {
-            text.v_align = flip_v(text.v_align);
+            text.v_align = text.v_align.flipped();
         } else if orient == SYM_MIRROR_Y + SYM_ORIENT_0 {
-            text.h_align = flip_h(text.h_align);
+            text.h_align = text.h_align.flipped();
         } else if orient == SYM_ORIENT_90 {
             text.angle = 90.0;
             flip_both(text);
@@ -245,17 +245,17 @@ impl SchParser {
             flip_both(text);
         } else if orient == SYM_MIRROR_X + SYM_ORIENT_270 {
             text.angle = 90.0;
-            text.v_align = flip_v(text.v_align);
+            text.v_align = text.v_align.flipped();
         } else if orient == SYM_MIRROR_Y + SYM_ORIENT_90 {
             text.angle = 90.0;
-            text.h_align = flip_h(text.h_align);
+            text.h_align = text.h_align.flipped();
         }
         if attr.rotation == 90.0 {
             text.angle = if text.angle == 0.0 { 90.0 } else { 0.0 };
             if orient == SYM_ORIENT_90 || orient == SYM_ORIENT_270 {
                 flip_both(text);
             } else if orient == SYM_MIRROR_X + SYM_ORIENT_90 {
-                text.v_align = flip_v(text.v_align);
+                text.v_align = text.v_align.flipped();
             }
         }
         Ok(())

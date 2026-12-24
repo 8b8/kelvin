@@ -29,17 +29,10 @@ pub struct Color {
 
 impl Color {
     pub const UNSPECIFIED: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+    pub const BLACK: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum LineStyle {
-    Default,
-    Solid,
-    Dash,
-    Dot,
-    DashDot,
-    DashDotDot,
-}
+pub use crate::pcb::shape::LineStyle;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stroke {
@@ -81,35 +74,7 @@ impl Default for Fill {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HAlign {
-    Left,
-    Center,
-    Right,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VAlign {
-    Top,
-    Center,
-    Bottom,
-}
-
-pub fn flip_h(align: HAlign) -> HAlign {
-    match align {
-        HAlign::Left => HAlign::Right,
-        HAlign::Right => HAlign::Left,
-        HAlign::Center => HAlign::Center,
-    }
-}
-
-pub fn flip_v(align: VAlign) -> VAlign {
-    match align {
-        VAlign::Top => VAlign::Bottom,
-        VAlign::Bottom => VAlign::Top,
-        VAlign::Center => VAlign::Center,
-    }
-}
+pub use crate::font::{HAlign, VAlign};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EdaText {

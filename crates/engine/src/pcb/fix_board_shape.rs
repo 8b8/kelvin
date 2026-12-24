@@ -267,7 +267,7 @@ mod tests {
                 assert_eq!(b.start.x, 1_011_000);
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
 }

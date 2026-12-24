@@ -328,7 +328,7 @@ mod tests {
                 assert!(field_names_are_duplicates_in("Same", "Same", &[]));
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

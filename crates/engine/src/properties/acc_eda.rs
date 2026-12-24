@@ -1,11 +1,12 @@
 // Port of KiCad 10.0.8 common/eda_item.cpp, common/eda_text.cpp, common/eda_shape.cpp: the getters and setters of EDA_ITEM, EDA_TEXT and EDA_SHAPE.
 
+use crate::font::{HAlign, VAlign};
 use crate::pcb::trigo::EdaAngle;
 
 use super::access::*;
 use super::core::Accessor;
 use super::item::{ItemMut, ItemRef};
-use super::value::{Rgba, Value};
+use super::value::Value;
 
 pub fn accessor(class: &str, name: &str) -> Option<Accessor> {
     match class {
@@ -72,38 +73,6 @@ pub fn kicad_t(item: &ItemRef) -> i32 {
         SchGroup => 71,
         SchSheetPin => 72,
         SchSheet => 73,
-    }
-}
-
-fn h_align(value: i32) -> crate::pcb::text::HAlign {
-    match value {
-        -1 => crate::pcb::text::HAlign::Left,
-        1 => crate::pcb::text::HAlign::Right,
-        _ => crate::pcb::text::HAlign::Center,
-    }
-}
-
-fn v_align(value: i32) -> crate::pcb::text::VAlign {
-    match value {
-        -1 => crate::pcb::text::VAlign::Top,
-        1 => crate::pcb::text::VAlign::Bottom,
-        _ => crate::pcb::text::VAlign::Center,
-    }
-}
-
-fn sch_h_align(value: i32) -> crate::sch::common::HAlign {
-    match value {
-        -1 => crate::sch::common::HAlign::Left,
-        1 => crate::sch::common::HAlign::Right,
-        _ => crate::sch::common::HAlign::Center,
-    }
-}
-
-fn sch_v_align(value: i32) -> crate::sch::common::VAlign {
-    match value {
-        -1 => crate::sch::common::VAlign::Top,
-        1 => crate::sch::common::VAlign::Bottom,
-        _ => crate::sch::common::VAlign::Center,
     }
 }
 
@@ -281,29 +250,21 @@ fn eda_text(name: &str) -> Option<Accessor> {
         "Horizontal Justification" => read_write(
             |_, i| Ok(Value::Enum(match text_ref(i) {
                 TextRef::Pcb(t) => t.h_align as i32,
-                TextRef::Sch(t) => match t.h_align {
-                    crate::sch::common::HAlign::Left => -1,
-                    crate::sch::common::HAlign::Center => 0,
-                    crate::sch::common::HAlign::Right => 1,
-                },
+                TextRef::Sch(t) => t.h_align as i32,
             })),
             |_, i, v| {
                 let value = int(v);
-                edit_text(i, |t| t.h_align = h_align(value), |t| t.h_align = sch_h_align(value))
+                edit_text(i, |t| t.h_align = HAlign::from_value(value), |t| t.h_align = HAlign::from_value(value))
             },
         ),
         "Vertical Justification" => read_write(
             |_, i| Ok(Value::Enum(match text_ref(i) {
                 TextRef::Pcb(t) => t.v_align as i32,
-                TextRef::Sch(t) => match t.v_align {
-                    crate::sch::common::VAlign::Top => -1,
-                    crate::sch::common::VAlign::Center => 0,
-                    crate::sch::common::VAlign::Bottom => 1,
-                },
+                TextRef::Sch(t) => t.v_align as i32,
             })),
             |_, i, v| {
                 let value = int(v);
-                edit_text(i, |t| t.v_align = v_align(value), |t| t.v_align = sch_v_align(value))
+                edit_text(i, |t| t.v_align = VAlign::from_value(value), |t| t.v_align = VAlign::from_value(value))
             },
         ),
         "Color" => read_write(
@@ -312,11 +273,10 @@ fn eda_text(name: &str) -> Option<Accessor> {
                     TextRef::Sch(t) => t.color,
                     TextRef::Pcb(t) => t.color,
                 };
-                Ok(Value::Color(Rgba { r: color.r, g: color.g, b: color.b, a: color.a }))
+                Ok(Value::Color(color))
             },
             |_, i, v| {
-                let Value::Color(c) = v else { wrong_item() };
-                let color = crate::sch::common::Color { r: c.r, g: c.g, b: c.b, a: c.a };
+                let Value::Color(color) = v else { wrong_item() };
                 match text_mut(i) {
                     TextMut::Sch(t) => t.color = color,
                     TextMut::Pcb(t) => t.color = color,

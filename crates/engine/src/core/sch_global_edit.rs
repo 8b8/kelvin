@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::kiid::Kiid;
 use crate::libeval::units::wild_compare_string;
-use crate::sch::common::{Color, EdaText, FillType, HAlign, flip_h, flip_v, LineStyle, Stroke, VAlign, unescape_string};
+use crate::sch::common::{Color, EdaText, FillType, HAlign, LineStyle, Stroke, VAlign, unescape_string};
 use crate::sch::connectivity::design::Design as Resolver;
 use crate::sch::connectivity::graph::ConnectionGraph;
 use crate::sch::connectivity::items::ItemType;
@@ -164,8 +164,8 @@ impl Settings {
         }
         set_if_given(&mut text.color, self.text_color);
         let (flip_x, flip_y) = mirrored.unwrap_or((false, false));
-        set_if_given(&mut text.h_align, self.h_align.map(|align| if flip_x { flip_h(align) } else { align }));
-        set_if_given(&mut text.v_align, self.v_align.map(|align| if flip_y { flip_v(align) } else { align }));
+        set_if_given(&mut text.h_align, self.h_align.map(|align| if flip_x { align.flipped() } else { align }));
+        set_if_given(&mut text.v_align, self.v_align.map(|align| if flip_y { align.flipped() } else { align }));
         set_if_given(&mut text.italic, self.italic);
         set_if_given(&mut text.bold, self.bold);
         if let Some(font) = &self.font {

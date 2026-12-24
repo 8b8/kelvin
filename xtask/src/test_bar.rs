@@ -206,14 +206,20 @@ fn next_word(source: &str, mut at: usize) -> Option<(usize, usize)> {
 
 fn body_open(source: &str, from: usize) -> Option<usize> {
     let bytes = source.as_bytes();
-    let mut at = from;
+    let (mut brackets, mut at) = (0, from);
     while at < bytes.len() {
         match bytes[at] {
-            b'"' => at = string_end(bytes, at),
-            b';' => return None,
+            b'"' => {
+                at = string_end(bytes, at);
+                continue;
+            }
+            b'[' => brackets += 1,
+            b']' => brackets -= 1,
+            b';' if brackets == 0 => return None,
             b'{' => return Some(at),
-            _ => at += 1,
+            _ => {}
         }
+        at += 1;
     }
     None
 }
@@ -332,6 +338,7 @@ mod tests {
         let faults = check_one("#[test]\nfn empty() { let _value = 1; }\n");
         assert_eq!(faults.len(), 1);
         assert!(faults[0].kind.contains("no assert"));
+        assert!(check_one("fn proves(pair: [i32; 2]) { assert_eq!(pair, [1, 2]); }\n#[test]\nfn helped() { proves([1, 2]); }\n").is_empty());
     }
 
     #[test]

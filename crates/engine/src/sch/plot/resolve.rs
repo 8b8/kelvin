@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::drawing_sheet::TitleBlock;
 use crate::drawing_sheet::environment_text_var;
 use crate::geom::V2;
 use crate::font::strings::{ExpandFlags, expand_text_vars, resolve_text_vars, restore_escaped_markers, unescape_string};
@@ -17,7 +18,7 @@ use crate::sch::label::{Label, LabelKind, LabelShape};
 use crate::sch::lib_symbol::LibSymbol;
 use crate::sch::netlist::spice::{convert_to_spice_markup, model_pin_numbers};
 use crate::sch::operating_point::{SimProject, operating_point_pin, shown_operating_point};
-use crate::sch::screen::{SchItem, TitleBlock};
+use crate::sch::screen::SchItem;
 use crate::sch::sheet::Sheet;
 use crate::sch::symbol::Symbol;
 use crate::sim::lib_mgr::SymbolModelInput;

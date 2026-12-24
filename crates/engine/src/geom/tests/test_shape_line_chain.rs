@@ -398,7 +398,7 @@ fn linechain_simplify_cases() {
     assert_eq!(chain.point_count(), 8);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]

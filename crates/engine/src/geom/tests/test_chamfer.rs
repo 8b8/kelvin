@@ -81,6 +81,6 @@ fn chamfer_cases() {
     do_chamfer_test_checks(seg((0, 0), (1000, 0)), seg((0, 0), (0, 100)), params(150, 150), None);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

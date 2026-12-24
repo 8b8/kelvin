@@ -22,7 +22,7 @@ fn distribute_gaps_cases() {
     check_deltas(&get_deltas_for_distribute_by_gaps(&[(-100, 0), (0, 100), (0, 100), (300, 400)]), &[0, 33, 167, 0]);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 
 #[test]
@@ -38,6 +38,6 @@ fn distribute_points_cases() {
     check_deltas(&get_deltas_for_distribute_by_points(&[0, 0, 0, 100]), &[0, 33, 67, 0]);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

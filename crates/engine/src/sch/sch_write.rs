@@ -4,18 +4,20 @@
 
 use std::collections::BTreeMap;
 
+use crate::drawing_sheet::{PageInfo, PageSizeType, TitleBlock};
 use crate::kiid::Kiid;
 use crate::sexpr::{FormatMode, Writer};
 
 use super::common::{KiidPath, LineStyle, Stroke};
-use super::embedded::{EmbeddedFiles, clear_embedded_fonts, write_embedded};
+use crate::pcb::embedded::EmbeddedFiles;
+use super::embedded::{clear_embedded_fonts, write_embedded};
 use super::field::{Field, FieldId, FieldParent};
 use super::format::{format_angle, format_double, format_g};
 use super::items::{Bitmap, BusEntry, Group, Junction, Line, LineLayer, NoConnect, RuleArea, Table, base64_encode};
 use super::label::{Label, LabelKind, LabelShape, SpinStyle, spin_style};
 use super::lib_symbol::LibSymbol;
 use super::lib_write::save_symbol;
-use super::screen::{PageInfo, PageType, SchItem, Screen, TitleBlock};
+use super::screen::{SchItem, Screen};
 use super::sheet::{Sheet, SheetSide};
 use super::symbol::{SYM_MIRROR_X, SYM_MIRROR_Y, SYM_ORIENT_90, SYM_ORIENT_180, SYM_ORIENT_270, Symbol, SymbolInstance, Variant};
 use super::text::{Text, TextBox};
@@ -109,7 +111,7 @@ fn screen_text(screen: &Screen, ctx: &SaveContext) -> String {
         if !fonts_embedded {
             clear_embedded_fonts(&mut files);
         }
-        if !files.0.is_empty() {
+        if !files.is_empty() {
             write_embedded(&mut w, &files, true);
         }
     }
@@ -191,12 +193,12 @@ fn at(w: &mut Writer, position: crate::geom::V2, angle: Option<f64>) {
 }
 
 fn save_page_info(w: &mut Writer, page: &PageInfo) {
-    w.open("paper").string(page.kind.name());
-    if page.kind == PageType::User {
+    w.open("paper").string(page.page_type.name());
+    if page.page_type == PageSizeType::User {
         w.sym(&format_double(page.width_mils * 25.4 / 1000.0));
         w.sym(&format_double(page.height_mils * 25.4 / 1000.0));
     }
-    if page.kind != PageType::User && page.portrait {
+    if page.page_type != PageSizeType::User && page.portrait {
         w.sym("portrait");
     }
     w.close();

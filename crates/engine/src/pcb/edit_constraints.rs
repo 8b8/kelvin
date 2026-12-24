@@ -134,7 +134,7 @@ mod tests {
                 assert!(circle.directions().is_empty());
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
 }
@@ -300,7 +300,7 @@ mod converging_tests {
                 assert_ne!((origin, end), (apex, apex));
             }),
         ];
-        crate::geom::test_cases::run_cases(&cases);
+        crate::test_ref::run_cases(&cases);
     }
 
     #[test]

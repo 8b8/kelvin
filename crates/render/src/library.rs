@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use kelvin_engine::drawing_sheet::{PageInfo, TitleBlock};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::connectivity::build_connectivity;
@@ -14,7 +15,7 @@ use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::sch::hierarchy::{LoadedScreen, Schematic, TopLevel};
 use kelvin_engine::sch::lib_symbol::LibItem;
-use kelvin_engine::sch::screen::{PageInfo, SchItem, Screen, TitleBlock};
+use kelvin_engine::sch::screen::{SchItem, Screen};
 use kelvin_engine::sch::symbol::{Symbol, SymbolPin};
 use kelvin_engine::sch::LibSymbol;
 use kelvin_engine::settings::layer_ids::LAYER_DRAWINGSHEET;

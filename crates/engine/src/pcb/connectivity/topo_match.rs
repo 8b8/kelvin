@@ -533,7 +533,7 @@ mod tests {
         assert!(cg_ref.find_isomorphism(&cg_target).is_ok());
     }),
         ];
-        crate::geom::test_cases::run_cases(cases);
+        crate::test_ref::run_cases(cases);
     }
 
     #[test]

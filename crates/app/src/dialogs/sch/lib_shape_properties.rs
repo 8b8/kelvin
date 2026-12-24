@@ -86,7 +86,7 @@ fn load(s: &State, form: &mut Form) {
     if shape.stroke.width > 0 {
         form.fill_length("stroke_width", i64::from(shape.stroke.width) * 100);
     }
-    form.choose("line_style", kelvin_engine::sch::line_style_token(shape.stroke.style));
+    form.choose("line_style", shape.stroke.style.token());
     form.fill("line_color", &color_text(shape.stroke.color));
     form.choose("fill", fill_token(shape.fill.kind));
     form.fill("fill_color", &color_text(shape.fill.color));

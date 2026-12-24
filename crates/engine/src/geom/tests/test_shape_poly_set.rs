@@ -50,6 +50,6 @@ fn neighbour_indexes_cases() {
     assert_eq!(base_set.get_neighbour_indexes(-1), None);
 }),
     ];
-    crate::geom::test_cases::run_cases(cases);
+    crate::test_ref::run_cases(cases);
 }
 

@@ -47,7 +47,7 @@ fn print_plan_pagination_cases() {
             assert!(board_print_plan(&board, &BoardVisibility::default(), &settings, LETTER).is_empty());
         }),
     ];
-    crate::geom::test_cases::run_cases(&cases);
+    crate::test_ref::run_cases(&cases);
 }
 
 #[test]

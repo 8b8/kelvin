@@ -81,7 +81,7 @@ fn group_selection_cases() {
     assert_eq!(f.s.entered_group(), None, "the second Escape leaves the group");
 }),
     ];
-    crate::shell::test_support::run_cases(cases);
+    crate::test_cases::run_cases(cases);
 }
 
 
