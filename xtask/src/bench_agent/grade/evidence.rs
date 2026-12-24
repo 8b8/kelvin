@@ -19,7 +19,7 @@ pub(super) fn asks_for_ground_zone(prompt: &str) -> bool {
 }
 
 fn area(polygon: &List) -> f64 {
-    let points: Vec<(f64, f64)> = polygon.child("pts").into_iter().flat_map(|pts| pts.children()).filter(|xy| xy.name() == "xy").map(|xy| (number(xy, 0), number(xy, 1))).collect();
+    let points: Vec<(f64, f64)> = polygon.child("pts").into_iter().flat_map(kelvin_engine::sexpr::List::children).filter(|xy| xy.name() == "xy").map(|xy| (number(xy, 0), number(xy, 1))).collect();
     let twice: f64 = points.iter().zip(points.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
     twice.abs() / 2.0
 }
@@ -33,7 +33,7 @@ pub(super) fn ground_zone_verdict(board: &List, ground: &BTreeSet<String>) -> Ve
             let net = zone.child("net_name").map_or_else(|| net_name(zone, &names), |net| text_of(net, 0));
             ground.contains(&net) || net.to_ascii_uppercase().contains("GND")
         })
-        .flat_map(|zone| zone.children())
+        .flat_map(kelvin_engine::sexpr::List::children)
         .filter(|item| item.name() == "filled_polygon" && item.child("layer").is_some_and(|layer| text_of(layer, 0).ends_with(".Cu")) && area(item) > 0.0)
         .count();
     Verdict::new("ground zone", filled > 0, format!("{filled} filled ground polygons on copper in the saved board"))

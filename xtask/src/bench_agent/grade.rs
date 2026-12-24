@@ -124,7 +124,7 @@ fn netlist(text: &str) -> Result<Netlist, String> {
     let components = root
         .child("components")
         .into_iter()
-        .flat_map(|list| list.children())
+        .flat_map(kelvin_engine::sexpr::List::children)
         .map(|comp| {
             let source = comp.child("libsource").map(|source| format!("{}:{}", field(source, "lib"), field(source, "part"))).unwrap_or_default();
             Component { reference: field(comp, "ref"), source, value: field(comp, "value") }
@@ -133,7 +133,7 @@ fn netlist(text: &str) -> Result<Netlist, String> {
     let nets: Vec<Vec<Node>> = root
         .child("nets")
         .into_iter()
-        .flat_map(|list| list.children())
+        .flat_map(kelvin_engine::sexpr::List::children)
         .map(|net| {
             net.children()
                 .filter(|node| node.name() == "node")
@@ -149,7 +149,7 @@ fn netlist(text: &str) -> Result<Netlist, String> {
     let ground = root
         .child("nets")
         .into_iter()
-        .flat_map(|list| list.children())
+        .flat_map(kelvin_engine::sexpr::List::children)
         .zip(&nets)
         .filter(|(_, nodes)| nodes.iter().any(|node| pin_matches(&Pin::Ground, node)))
         .map(|(net, _)| field(net, "name"))
@@ -206,7 +206,7 @@ fn millimetres(value: &Value) -> f64 {
 }
 
 fn copper_layers(board: &List) -> u32 {
-    let layers = board.child("layers").into_iter().flat_map(|list| list.children()).filter(|layer| text_of(layer, 0).ends_with(".Cu")).count();
+    let layers = board.child("layers").into_iter().flat_map(kelvin_engine::sexpr::List::children).filter(|layer| text_of(layer, 0).ends_with(".Cu")).count();
     layers as u32
 }
 

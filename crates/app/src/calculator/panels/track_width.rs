@@ -129,7 +129,7 @@ fn on(form: &mut Form, engine: &Engine, event: Event) {
 fn load(form: &mut Form, s: &PcbCalculatorSettings) {
     let texts = [(CURRENT, &s.track_width_current), (DELTA_T, &s.track_width_delta_tc), (LENGTH, &s.track_width_track_len), (EXT_WIDTH, &s.track_width_ext_track_width), (EXT_THICKNESS, &s.track_width_ext_track_thickness), (INT_WIDTH, &s.track_width_int_track_width), (INT_THICKNESS, &s.track_width_int_track_thickness)];
     for (field, text) in texts {
-        form.set_text(field, text.clone());
+        form.set_text(field, text);
     }
     form.set_text(RESISTIVITY, COPPER_RESISTIVITY);
     let units = [(LENGTH, s.track_width_track_len_units), (EXT_WIDTH, s.track_width_ext_track_width_units), (EXT_THICKNESS, s.track_width_ext_track_thickness_units), (INT_WIDTH, s.track_width_int_track_width_units), (INT_THICKNESS, s.track_width_int_track_thickness_units)];

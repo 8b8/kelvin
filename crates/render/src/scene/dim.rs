@@ -22,9 +22,9 @@ pub(super) fn emphasis_code(emphasis: Emphasis) -> u32 {
     }
 }
 
-fn lightness(color: Rgb) -> f32 {
+fn lightness([color_r, color_g, color_b]: Rgb) -> f32 {
     let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-    let (r, g, b) = (linear(color[0]), linear(color[1]), linear(color[2]));
+    let (r, g, b) = (linear(color_r), linear(color_g), linear(color_b));
     let l = (0.4122 * r + 0.5363 * g + 0.0514 * b).max(0.0).cbrt();
     let m = (0.2119 * r + 0.6807 * g + 0.1074 * b).max(0.0).cbrt();
     let s = (0.0883 * r + 0.2817 * g + 0.6290 * b).max(0.0).cbrt();

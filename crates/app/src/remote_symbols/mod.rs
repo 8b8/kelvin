@@ -366,7 +366,7 @@ impl State {
         let typed = dialog.destination.text.clone();
         let project = dialog.project_dir.clone();
         let expanded = project.as_ref().map_or_else(|| typed.clone(), |dir| typed.replace("${KIPRJMOD}", &dir.to_string_lossy()));
-        let start = Some(PathBuf::from(expanded)).filter(|path| !typed.is_empty() && path.is_dir()).or(project.clone());
+        let start = Some(PathBuf::from(expanded)).filter(|path| !typed.is_empty() && path.is_dir()).or(project);
         let options = FileDialogOptions { title: "Select destination directory".into(), directory: start, ..FileDialogOptions::default() };
         tx.open_folder(options, move |s: &mut State, result, _| match result {
             Ok(Some(path)) => s.remote_symbols_choose_destination(&path),
@@ -382,7 +382,7 @@ impl State {
             Some(relative) => format!("${{KIPRJMOD}}/{}", relative.to_string_lossy()),
             None => path.to_string_lossy().into_owned(),
         };
-        dialog.destination.replace_text(&chosen.replace('\\', "/"));
+        dialog.destination.replace_text(chosen.replace('\\', "/"));
         dialog.destination_error = None;
     }
 

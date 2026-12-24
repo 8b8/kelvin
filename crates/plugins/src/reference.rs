@@ -256,7 +256,7 @@ pub fn docs() -> Vec<Doc> {
             let held = interfaces.last_mut().expect("the interface was opened");
             held.body.extend(text.iter().copied().chain([line]));
             text.push(line);
-            declared.push((held.name.to_string(), line));
+            declared.push((held.name.to_owned(), line));
             held.members.push((name, line, text.join(" ")));
         } else if let Some((from, to)) = line.strip_prefix("export { ").and_then(|pair| pair.strip_suffix(" };")?.split_once(" as ")) {
             let (from, to) = (path(&scopes, from), path(&scopes, to));
@@ -296,7 +296,7 @@ pub fn docs() -> Vec<Doc> {
         }
     }
     for held in interfaces {
-        add(&mut docs, held.name.to_string(), held.body.join(" "));
+        add(&mut docs, held.name.to_owned(), held.body.join(" "));
     }
     list_members(&mut docs);
     name_returning_calls(&mut docs, &declared);
@@ -440,8 +440,7 @@ fn type_name(def: &ArgDef) -> String {
         ArgKind::Anchors => "([x,y]|\"REF:PIN\")[]",
         ArgKind::Angle => "0|90|180|270",
         ArgKind::FieldEdits => "{reference,field,value}[]",
-    }
-    .to_string()
+    }.to_owned()
 }
 
 pub fn signature(name: &str, args: &[ArgDef]) -> String {
@@ -466,11 +465,11 @@ fn api_blocks() -> impl Iterator<Item = (&'static str, &'static str)> {
 pub fn search(query: &str, limit: usize) -> Vec<Hit> {
     let wanted = words(query);
     let mut api: Vec<(u32, Hit)> = api_blocks()
-        .filter_map(|(name, block)| score(&wanted, name, "", block).map(|score| (score, Hit { kind: "api", name: name.to_string(), text: block.to_string() })))
+        .filter_map(|(name, block)| score(&wanted, name, "", block).map(|score| (score, Hit { kind: "api", name: name.to_owned(), text: block.to_owned() })))
         .collect();
     api.sort_by(|a, b| b.0.cmp(&a.0));
     let operations = ranked(query).into_iter().map(|(score, op)| {
-        (score, Hit { kind: kind(&op), name: op.name.to_string(), text: format!("{} — {}", signature(op.name, op.args), first_sentence(op.description)) })
+        (score, Hit { kind: kind(&op), name: op.name.to_owned(), text: format!("{} — {}", signature(op.name, op.args), first_sentence(op.description)) })
     });
     api.truncate(limit.div_ceil(2));
     let mut hits: Vec<Hit> = api.into_iter().map(|(_, hit)| hit).collect();

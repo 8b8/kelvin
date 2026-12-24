@@ -281,9 +281,9 @@ pub(crate) struct PythonGuest {
 
 fn noted(logs: &LogSink, message: &Value) -> bool {
     if let Some(line) = message["log"].as_str() {
-        logs.push(line.to_string());
+        logs.push(line.to_owned());
     } else if let Some(line) = message["warning"].as_str() {
-        logs.warn(line.to_string());
+        logs.warn(line.to_owned());
     } else if let Some(path) = message["written"].as_str() {
         logs.file(path, false);
     } else if let Some(path) = message["removed"].as_str() {
@@ -300,7 +300,7 @@ fn noted(logs: &LogSink, message: &Value) -> bool {
 impl Guest for PythonGuest {
     fn wait(&mut self, timeout: Duration) -> Event {
         let deadline = Instant::now() + timeout;
-        let Some(worker) = self.worker.as_mut() else { return Event::Lost("the Python process was stopped".to_string()) };
+        let Some(worker) = self.worker.as_mut() else { return Event::Lost("the Python process was stopped".to_owned()) };
         loop {
             let (sent, frame) = match worker.frames.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(frame) => frame,
@@ -308,18 +308,18 @@ impl Guest for PythonGuest {
                 Err(RecvTimeoutError::Disconnected) => return Event::Lost(worker.last_words()),
             };
             let Ok(mut message) = serde_json::from_slice::<Value>(&frame) else {
-                return Event::Lost("the Python process sent a message that is not JSON".to_string());
+                return Event::Lost("the Python process sent a message that is not JSON".to_owned());
             };
             if noted(&self.logs, &message) {
                 if Instant::now() >= deadline {
                     return Event::Quiet;
                 }
             } else if let Some(op) = message["call"].as_str() {
-                let op = op.to_string();
+                let op = op.to_owned();
                 return Event::Call { op, args: message["args"].take().to_string(), sent };
             } else if message.get("error").is_some() {
                 let failure = &message["error"];
-                let text = |key: &str| failure[key].as_str().unwrap_or_default().to_string();
+                let text = |key: &str| failure[key].as_str().unwrap_or_default().to_owned();
                 return Event::Done(Err(Failure::new(&text("error"), text("target"), text("cause"), text("hint"))));
             } else {
                 let value = message["done"].take();
@@ -361,7 +361,7 @@ fn guest_in(trust_list: &Path, plugin: &Plugin, params: &Value, logs: LogSink, s
     let preview = scratch.as_ref().map(|scratch| scratch.0.to_string_lossy());
     let request = json!({ "run": { "entry": plugin.manifest.entry, "params": params, "seconds": budget.as_secs(), "preview": preview } }).to_string();
     if worker.send(&request).is_err() {
-        return Err(Failure::new("Python does not answer", plugin.manifest.id.clone(), worker.last_words(), "the Python worker stopped; run the plugin again"));
+        return Err(Failure::new("Python does not answer", &plugin.manifest.id, worker.last_words(), "the Python worker stopped; run the plugin again"));
     }
     Ok(PythonGuest { worker: Some(worker), logs, _scratch: scratch })
 }

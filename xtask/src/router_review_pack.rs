@@ -47,7 +47,7 @@ fn parse(args: &[&str]) -> Result<Options, String> {
     let mut options = Options { stage: String::new(), out: PathBuf::new(), boards: None, seed: 1, timeout: None };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let mut value = |name: &str| iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{name} needs a value"));
+        let mut value = |name: &str| iter.next().map(std::string::ToString::to_string).ok_or_else(|| format!("{name} needs a value"));
         match *arg {
             "--stage" => options.stage = value("--stage")?,
             "--out" => options.out = PathBuf::from(value("--out")?),
@@ -185,7 +185,7 @@ fn content_box(board: &Board) -> Option<Box2I> {
 }
 
 fn board_crop(board: &Board) -> Result<Box2I, String> {
-    let content = content_box(board).ok_or_else(|| "the designer board draws nothing to crop".to_string())?;
+    let content = content_box(board).ok_or_else(|| "the designer board draws nothing to crop")?;
     let (min, max) = box_corners(&content);
     let margin = V2::new(CROP_MARGIN_NM, CROP_MARGIN_NM);
     Ok(Box2I::by_corners(min - margin, max + margin))

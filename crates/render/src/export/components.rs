@@ -61,7 +61,7 @@ fn placed(mesh: usize, label: &str, model: &Model3d) -> Instance {
     let [x, y, z] = model.offset;
     let [sx, sy, sz] = model.scale;
     let scale = if sx * sy * sz < 0.0 { [1.0; 3] } else { [sx, sz, sy] };
-    Instance { mesh, label: label.to_string(), translation: [x * 0.001, z * 0.001, -y * 0.001], rotation, scale }
+    Instance { mesh, label: label.to_owned(), translation: [x * 0.001, z * 0.001, -y * 0.001], rotation, scale }
 }
 
 fn baked_scale(model: &Model3d) -> Option<[u64; 3]> {
@@ -108,7 +108,6 @@ fn instances(
             unresolved.push(model.filename.clone());
             continue;
         };
-        let loaded = loaded.clone();
         let key = Key { source: Source::File(path), opacity: model.opacity.to_bits(), baked_scale: baked_scale(model) };
         if let Some(mesh) = library.mesh(document, key, stem(&model.filename), &loaded, model.opacity) {
             out.push(placed(mesh, stem(&model.filename), model));
@@ -155,9 +154,9 @@ pub fn add(adapter: &BoardAdapter, shape: &BoardShape, cache: &mut ModelCache, o
         let rotation = if flipped { turn.then_after(quat::about_x(std::f64::consts::PI)) } else { turn };
         let name = match footprint.reference() {
             "" => format!("footprint {}", index + 1),
-            reference => reference.to_string(),
+            reference => reference.to_owned(),
         };
-        let mut node = Node::named(name.clone());
+        let mut node = Node::named(&name);
         node.extras.insert("reference".into(), json!(footprint.reference()));
         node.extras.insert("value".into(), json!(footprint.value()));
         node.extras.insert("footprint".into(), json!(footprint.fpid.item));
@@ -227,7 +226,7 @@ fn convert(name: &str, model: &S3dModel, opacity: f32, baked: V3, materials: &mu
         material.double_sided = open;
         primitive.material = materials.add(material);
     }
-    Some(Mesh { name: name.to_string(), primitives })
+    Some(Mesh { name: name.to_owned(), primitives })
 }
 
 fn welded(mesh: &SMesh, baked: V3, material: usize) -> Primitive {

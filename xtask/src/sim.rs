@@ -526,7 +526,7 @@ fn kicad10_workbook(mut value: serde_json::Value) -> Result<serde_json::Value, S
         let Some(traces) = tab.get_mut("traces").and_then(|t| t.as_array_mut()) else { continue };
         let mut power = third_axis;
         for trace_js in traces.iter_mut() {
-            let trace_type = trace_js.get("trace_type").and_then(|t| t.as_u64()).unwrap_or_default() as u32;
+            let trace_type = trace_js.get("trace_type").and_then(serde_json::Value::as_u64).unwrap_or_default() as u32;
             power |= trace_type & 0x10 != 0;
             let signal = trace_js.get("signal").and_then(|s| s.as_str()).unwrap_or_default();
             let name = signal.strip_suffix(" (gain)").or_else(|| signal.strip_suffix(" (phase)")).unwrap_or(signal);

@@ -224,7 +224,7 @@ fn unchecked(engine: &Engine, permissions: &Permissions, args: Unchecked) -> Res
 fn datasheets(engine: &Engine, permissions: &Permissions, fetched: Option<Downloaded>, fetch: Fetch, args: Sheets) -> Result<Value, Failure> {
     const OP: &str = "kelvin.check.datasheets";
     permissions.require(Permission::FilesRead, OP)?;
-    let project = engine.design().dir.clone();
+    let project = &engine.design().dir;
     if let Some(urls) = args.urls {
         if permissions.level().is_none() {
             permissions.require(Permission::Network, OP)?;

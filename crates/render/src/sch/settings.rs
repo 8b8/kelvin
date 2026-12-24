@@ -196,7 +196,7 @@ impl SchRenderSettings {
             highlight_netclass_colors: false,
             highlight_netclass_colors_thickness_mils: 15,
             highlight_netclass_colors_alpha: 0.6,
-            default_font: "KiCad Font".to_string(),
+            default_font: "KiCad Font".to_owned(),
             world_per_pixel: 0.0,
         }
     }

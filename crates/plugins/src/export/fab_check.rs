@@ -159,7 +159,7 @@ fn file_entry(read: &ReadFile) -> Value {
             }
             entry["holes"] = json!(grouped
                 .iter()
-                .map(|(&(diameter, plated), count)| json!({ "diameter_mm": round5(diameter as f64 / IU_PER_MM), "count": count, "plated": plated }))
+                .map(|(&(diameter, plated), count)| json!({ "diameter_mm": round5(f64::from(diameter) / IU_PER_MM), "count": count, "plated": plated }))
                 .collect::<Vec<_>>());
             entry["total"] = json!(holes.len());
         }
@@ -170,7 +170,7 @@ fn file_entry(read: &ReadFile) -> Value {
     entry
 }
 
-fn problem(check: &str, detail: String, fix: String) -> Value {
+fn problem(check: &str, detail: &str, fix: &str) -> Value {
     json!({ "check": check, "detail": detail, "fix": fix })
 }
 
@@ -203,7 +203,7 @@ fn is_npth(read: &ReadFile) -> bool {
     if read.name.to_ascii_uppercase().contains("NPTH") {
         return true;
     }
-    read.image.as_ref().and_then(|image| image.drill_plating()) == Some(false)
+    read.image.as_ref().and_then(kelvin_engine::gerber::GerberImage::drill_plating) == Some(false)
 }
 
 fn gerber_layer(board: &Board, read: &ReadFile) -> Option<PcbLayerId> {
@@ -245,7 +245,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         return Err(Failure::new("bad arguments", OP, "compact: true and all_files: true ask for opposite replies", "pass only one of them; all_files lists every file with bounds and counts, compact lists only flagged files"));
     }
     let brief = !args.all_files && args.compact != Some(false);
-    let folder_arg = if args.folder.is_empty() { "fab".to_string() } else { args.folder.clone() };
+    let folder_arg = if args.folder.is_empty() { "fab".to_owned() } else { args.folder };
     let refuse = |cause: String| Failure::new("the fab package cannot be read", OP, cause, "pass a folder inside the project, such as \"fab\"");
     let (folder_arg, folder) = super::delivery::resolve_package(engine, OP, folder_arg)?;
     let Some((board_path, shared)) = engine.design().board.as_ref() else {
@@ -303,7 +303,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             return Err(refuse(format!("{name} grew beyond the file limit")));
         }
         if let Some(member) = name.strip_prefix("gerbers/") {
-            hashes.insert(member.to_string(), json!(bundle::digest(&bytes)));
+            hashes.insert(member.to_owned(), json!(bundle::digest(&bytes)));
         }
         if let Some(row) = assembly::coverage(name, &bytes, board, brief, &mut problems) {
             assembly.push(row);
@@ -322,8 +322,8 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             }
             "job" => match read_job_entries(&String::from_utf8_lossy(&bytes), anomalies::JobEntry::new) {
                 JobFile::Files(paths) => (None, Vec::new(), Some(paths)),
-                JobFile::Outdated => (None, vec![OUTDATED_JOB_FILE.to_string()], None),
-                JobFile::Unreadable => (None, vec!["the job file cannot be read".to_string()], None),
+                JobFile::Outdated => (None, vec![OUTDATED_JOB_FILE.to_owned()], None),
+                JobFile::Unreadable => (None, vec!["the job file cannot be read".to_owned()], None),
             },
             _ => (None, Vec::new(), None),
         };
@@ -339,7 +339,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
     };
     let any_gerber = reads.iter().any(|read| read.kind == "gerber");
     if !any_gerber {
-        problems.push(problem("no_fab_files", format!("{folder_arg} holds no Gerber file"), fix_fab.clone()));
+        problems.push(problem("no_fab_files", &format!("{folder_arg} holds no Gerber file"), &fix_fab));
     }
     let sources = [board_path.clone(), board_path.with_extension("kicad_pro"), board_path.with_extension("kicad_dru")];
     let unsaved = receipt::unsaved_problem(engine, board_path, &sources);
@@ -354,7 +354,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
                 layers.entry(layer).or_default().push(read);
             } else if let Some(function) = read.image.as_ref().and_then(|image| image.file_function.as_ref()).filter(|f| f.is_copper()) {
                 let id: String = function.layer_id().chars().take(60).collect();
-                problems.push(problem("copper_layer_unexpected", format!("{} declares copper layer {id:?} outside the board's {}-layer stack", read.name, board.copper_layer_count), fix_fab.clone()));
+                problems.push(problem("copper_layer_unexpected", &format!("{} declares copper layer {id:?} outside the board's {}-layer stack", read.name, board.copper_layer_count), &fix_fab));
                 flag(&mut flags, "copper_layer_unexpected", [read.name.as_str()]);
             }
         }
@@ -364,7 +364,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             }
             if files.len() > 1 {
                 let check = if layer.is_copper() { "copper_layer_duplicate" } else { "layer_duplicate" };
-                problems.push(problem(check, format!("{} Gerbers claim layer {}", files.len(), layer.standard_name()), fix_fab.clone()));
+                problems.push(problem(check, &format!("{} Gerbers claim layer {}", files.len(), layer.standard_name()), &fix_fab));
                 flag(&mut flags, check, files.iter().map(|read| read.name.as_str()));
             }
         }
@@ -382,13 +382,13 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         };
         for layer in copper_stack(board) {
             if !layers.contains_key(&layer) {
-                problems.push(problem("copper_layer_missing", format!("no Gerber holds copper layer {}{}", layer.standard_name(), missing(layer)), fix_fab.clone()));
+                problems.push(problem("copper_layer_missing", &format!("no Gerber holds copper layer {}{}", layer.standard_name(), missing(layer)), &fix_fab));
             }
         }
         let outlines = layers.get(&EDGE_CUTS).map_or(&[][..], Vec::as_slice);
         for read in outlines {
             if let Some(detail) = read.image.as_ref().and_then(profile::open_ends) {
-                problems.push(problem("outline_open", format!("{} has {detail}", read.name), fix_fab.clone()));
+                problems.push(problem("outline_open", &format!("{} has {detail}", read.name), &fix_fab));
                 flag(&mut flags, "outline_open", [read.name.as_str()]);
             }
         }
@@ -403,12 +403,12 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
                 kelvin_engine::ax::mm(i64::from(outline.bottom())),
             ];
             if outline_differs(file_box, board_box) {
-                problems.push(problem("outline_differs", format!("{} spans {file_box:?} mm, the board outline is {board_box:?} mm (more than {OUTLINE_TOLERANCE_MM} mm apart)", read.name), fix_fab.clone()));
+                problems.push(problem("outline_differs", &format!("{} spans {file_box:?} mm, the board outline is {board_box:?} mm (more than {OUTLINE_TOLERANCE_MM} mm apart)", read.name), &fix_fab));
                 flag(&mut flags, "outline_differs", [read.name.as_str()]);
             }
         }
         if outlines.iter().all(|read| read.image.as_ref().is_none_or(|image| image.items.is_empty())) {
-            problems.push(problem("outline_missing", "no Gerber draws the board outline".to_string(), format!("check that Edge.Cuts holds the outline, then {fix_fab}")));
+            problems.push(problem("outline_missing", "no Gerber draws the board outline", &format!("check that Edge.Cuts holds the outline, then {fix_fab}")));
             flag(&mut flags, "outline_missing", outlines.iter().map(|read| read.name.as_str()));
         }
         let no_paste = !layers.contains_key(&F_PASTE) && !layers.contains_key(&B_PASTE);
@@ -421,7 +421,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
                 if drawings.any(|drawing| drawing.layer() == layer)
                     || board.footprints.iter().any(|fp| fp.pads.iter().any(|pad| pad.is_on_layer(layer))) {
                     let id = layer.name();
-                    problems.push(problem("layer_disabled", format!("pads or drawings use {id} but it is disabled and has no Gerber"), format!("enable {id} with kelvin.setup({{board_layers:{{enable:[{id:?}]}}}}), save, then {fix_fab}")));
+                    problems.push(problem("layer_disabled", &format!("pads or drawings use {id} but it is disabled and has no Gerber"), &format!("enable {id} with kelvin.setup({{board_layers:{{enable:[{id:?}]}}}}), save, then {fix_fab}")));
                 }
             } else if board_has_items(board, layer) {
                 let stencil = no_paste && matches!(layer, F_PASTE | B_PASTE);
@@ -433,24 +433,24 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
                 } else {
                     fix_fab.clone()
                 };
-                problems.push(problem("layer_missing", format!("no Gerber holds layer {}, but the board has items on it{}", layer.standard_name(), missing(layer)), fix));
+                problems.push(problem("layer_missing", &format!("no Gerber holds layer {}, but the board has items on it{}", layer.standard_name(), missing(layer)), &fix));
             }
         }
         drills::check(board, &reads, &fix_fab, &mut problems, &mut flags);
         for (&layer, files) in &layers {
             for read in files {
                 if let Some(detail) = copper_side_conflict(layer, read) {
-                    problems.push(problem("copper_side_differs", detail, fix_fab.clone()));
+                    problems.push(problem("copper_side_differs", &detail, &fix_fab));
                     flag(&mut flags, "copper_side_differs", [read.name.as_str()]);
                 }
                 if layer != EDGE_CUTS && read.image.as_ref().is_some_and(|image| image.items.is_empty()) && board_has_items(board, layer) {
-                    problems.push(problem("layer_empty", format!("{} holds nothing, but the board has items on {}", read.name, layer.standard_name()), fix_fab.clone()));
+                    problems.push(problem("layer_empty", &format!("{} holds nothing, but the board has items on {}", read.name, layer.standard_name()), &fix_fab));
                     flag(&mut flags, "layer_empty", [read.name.as_str()]);
                 }
             }
         }
         for found in identity_mismatches(&reads, &flags, copper_stack(board).len()) {
-            problems.push(problem(found.check, found.detail, fix_fab.clone()));
+            problems.push(problem(found.check, &found.detail, &fix_fab));
             flag(&mut flags, found.check, found.files.iter().map(String::as_str));
         }
     }
@@ -467,14 +467,14 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         } else {
             continue;
         };
-        problems.push(problem(check, detail, format!("check {} in a text editor, then run the fab export again", read.name)));
+        problems.push(problem(check, &detail, &format!("check {} in a text editor, then run the fab export again", read.name)));
         flag(&mut flags, check, [read.name.as_str()]);
     }
     for read in &reads {
         if let Some(paths) = &read.job_files
             && let Some(detail) = anomalies::job_problem(&read.name, paths, &reads)
         {
-            problems.push(problem("job_files_differ", detail, fix_fab.clone()));
+            problems.push(problem("job_files_differ", &detail, &fix_fab));
             flag(&mut flags, "job_files_differ", [read.name.as_str()]);
         }
     }
@@ -490,7 +490,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             && report["board"].as_str() == board_path.file_name().and_then(|name| name.to_str())
             && bundle::revision(board_path).is_ok_and(|revision| revision == report["revision_blake3"]);
         if !current || !report["files_blake3"].is_object() {
-            problems.push(problem("revision_unchecked", "The export report is missing or does not match the saved board and settings".into(), fix_fab.clone()));
+            problems.push(problem("revision_unchecked", "The export report is missing or does not match the saved board and settings", &fix_fab));
             if folder_status == "passed" {
                 folder_status = "unchecked";
             }
@@ -501,7 +501,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             let titles: Vec<&str> = failed.filter_map(|row| row["title"].as_str()).take(4).collect();
             if board_status == "failed" || !titles.is_empty() || report["counts"]["fail"].as_u64().unwrap_or(0) > 0 {
                 let reason = if titles.is_empty() { "export checks failed".to_owned() } else { titles.join(", ") };
-                problems.push(problem("export_preflight", format!("{} reports failed checks: {reason}", reports[0]), "resolve the failed checks in the export report, then export again".into()));
+                problems.push(problem("export_preflight", &format!("{} reports failed checks: {reason}", reports[0]), "resolve the failed checks in the export report, then export again"));
                 flag(&mut flags, "export_preflight", [reports[0].as_str()]);
             }
             let exported = &report["files_blake3"];
@@ -511,7 +511,7 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
             if !differing.is_empty() {
                 flag(&mut flags, "folder_differs", differing.iter().map(String::as_str));
                 folder_status = "failed";
-                problems.push(problem("folder_differs", format!("{} file(s) in the Gerber folder differ from the export report: changed, missing or extra", differing.len()), fix_fab.clone()));
+                problems.push(problem("folder_differs", &format!("{} file(s) in the Gerber folder differ from the export report: changed, missing or extra", differing.len()), &fix_fab));
             }
             match (archives.as_slice(), report["zip_blake3"].as_str()) {
                 ([name], Some(hash)) if report["zip"].as_str() == Some(name.as_str()) => {
@@ -519,13 +519,13 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
                         Ok(()) => zip_status = "passed",
                         Err(error) => {
                             zip_status = "failed";
-                            problems.push(problem("zip_differs", error.to_string(), fix_fab.clone()));
+                            problems.push(problem("zip_differs", &error.to_string(), &fix_fab));
                             flag(&mut flags, "zip_differs", [name.as_str()]);
                         }
                     }
                 }
                 _ => {
-                    problems.push(problem("zip_unchecked", "Expected one ZIP matching the export report".into(), fix_fab.clone()));
+                    problems.push(problem("zip_unchecked", "Expected one ZIP matching the export report", &fix_fab));
                     flag(&mut flags, "zip_unchecked", archives.iter().map(String::as_str));
                 }
             }

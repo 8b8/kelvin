@@ -218,7 +218,7 @@ fn serve_loop<S: Pipe>(mut stream: S, connection: u64, callback: &Callback, time
 fn reply_rejected<S: Pipe>(stream: &mut S, timeouts: &Timeouts, text: &str) {
     let deadline = Instant::now() + timeouts.body;
     if let Some(header) = read_backtrace_header(stream, deadline) {
-        let reply = crate::server::failure_bytes("", crate::server::bad_request(text.to_string()));
+        let reply = crate::server::failure_bytes("", crate::server::bad_request(text));
         let _ = write_message(stream, &header, &reply);
     }
 }

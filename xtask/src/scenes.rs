@@ -208,7 +208,7 @@ fn parse_identical(text: &str) -> Result<Vec<IdenticalLine>, String> {
         if package.is_empty() || package.contains(' ') {
             return Err(bad("the package name is empty or holds a space"));
         }
-        let mut scenes: Vec<String> = names.split_whitespace().map(str::to_string).collect();
+        let mut scenes: Vec<String> = names.split_whitespace().map(str::to_owned).collect();
         if scenes.len() < 2 {
             return Err(bad("a line names at least two scenes"));
         }

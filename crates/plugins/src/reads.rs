@@ -44,13 +44,13 @@ pub(crate) const SCHEMATIC_ONLY: &[&str] = &["symbol", "power", "pin", "sheet", 
 pub fn item_documents(engine: &Engine, filter: &ItemFilter) -> Result<Vec<(String, String)>, Failure> {
     let all: Vec<(String, String)> = documents(engine)?
         .iter()
-        .filter_map(|doc| Some((doc["document"].as_str()?.to_string(), doc["kind"].as_str()?.to_string())))
+        .filter_map(|doc| Some((doc["document"].as_str()?.to_owned(), doc["kind"].as_str()?.to_owned())))
         .collect();
     let of_kind = |kind: &str| -> Vec<(String, String)> { all.iter().filter(|(_, own)| own == kind).cloned().collect() };
     let schematic_kind = filter.kind.as_deref().is_some_and(|kind| SCHEMATIC_ONLY.contains(&kind));
     Ok(match filter.document.as_deref() {
         Some(kind @ ("board" | "schematic")) => of_kind(kind),
-        Some(name) => vec![all.iter().find(|(own, _)| own == name).cloned().unwrap_or_else(|| (name.to_string(), String::new()))],
+        Some(name) => vec![all.iter().find(|(own, _)| own == name).cloned().unwrap_or_else(|| (name.to_owned(), String::new()))],
         None if schematic_kind => of_kind("schematic"),
         None => Some(of_kind("board")).filter(|boards| !boards.is_empty()).unwrap_or_else(|| of_kind("schematic")),
     })
@@ -142,12 +142,12 @@ impl PartKind {
 }
 
 pub fn wanted(refs: &Value) -> Result<Vec<String>, Failure> {
-    let split = |text: &str| text.split([',', ' ']).filter(|part| !part.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let split = |text: &str| text.split([',', ' ']).filter(|part| !part.is_empty()).map(str::to_owned).collect::<Vec<_>>();
     match refs {
         Value::String(text) => Ok(split(text)),
         Value::Array(list) => list
             .iter()
-            .map(|value| value.as_str().map(str::to_string).ok_or_else(|| Failure::example("bad arguments", "references", format!("expected a reference, found {value}"), "every item of the list is a reference", "kelvin.footprints([\"R1\", \"C3\"])")))
+            .map(|value| value.as_str().map(str::to_owned).ok_or_else(|| Failure::example("bad arguments", "references", format!("expected a reference, found {value}"), "every item of the list is a reference", "kelvin.footprints([\"R1\", \"C3\"])")))
             .collect(),
         other => Err(Failure::example("bad arguments", "references", format!("expected \"R1\", \"R*,C3\" or a list, found {other}"), "pass one reference, a comma list, or a glob", "kelvin.footprints(\"R*\")")),
     }
@@ -181,7 +181,7 @@ pub fn parts(engine: &Engine, kind: PartKind, refs: Option<&[String]>) -> Result
     let mut list = take_list(&mut listed, if kind == PartKind::Footprint { "footprints" } else { "symbols" });
     mark_shared(engine, kind, &mut list);
     let Some(refs) = refs else { return Ok(list) };
-    let reference = |part: &Value| part["reference"].as_str().unwrap_or_default().to_string();
+    let reference = |part: &Value| part["reference"].as_str().unwrap_or_default().to_owned();
     let mut chosen = vec![false; list.len()];
     for given in refs {
         let pattern = unscoped(kind, given)?;
@@ -264,7 +264,7 @@ pub fn properties(engine: &Engine, id: &str) -> Result<Value, Failure> {
     let mut listed = query(engine, "item.properties", json!({ "id": id }))?;
     let mut out = Map::new();
     for mut property in take_list(&mut listed, "properties") {
-        let Some(name) = property["name"].as_str().map(str::to_string) else { continue };
+        let Some(name) = property["name"].as_str().map(str::to_owned) else { continue };
         let mut value = property["value"].take();
         if let Some(choice) = value.as_object_mut().and_then(|object| object.remove("name")) {
             value = choice;
@@ -444,7 +444,7 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
             .into_iter()
             .map(|mut marker| {
                 let mut key = marker["key"].as_str().unwrap_or_default().split('|');
-                let rule = key.next().unwrap_or_default().to_string();
+                let rule = key.next().unwrap_or_default().to_owned();
                 let mut coordinate = || key.next()?.parse::<i64>().ok().map(|iu| iu as f64 / units_per_mm);
                 let at = coordinate().zip(coordinate());
                 let mut items = marker["items"].take();
@@ -557,7 +557,7 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     let project = engine.project.as_ref().map(|project| &project.file);
     let settings = BoardDesignSettings::load(project, board);
     let defaults = BoardDesignSettings::load(None, board);
-    let net_settings = project.map_or_default(|file| file.net_settings());
+    let net_settings = project.map_or_default(kelvin_engine::project::project_file::ProjectFile::net_settings);
     let classes = NetClasses::new(&net_settings, std::collections::BTreeMap::new());
     let mut net_counts: HashMap<String, usize> = HashMap::new();
     for name in &board.nets {
@@ -642,14 +642,14 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
         "custom_rules": custom,
         "severities_changed": changed,
     });
-    let totals = [("patterns_more", patterns.len()), ("classes_more", class_rows.len())];
+    let (pattern_total, class_total) = (patterns.len(), class_rows.len());
     while card.to_string().len() > 1500 {
         if patterns.pop().is_some() {
             card["patterns"] = json!(patterns);
-            card[totals[0].0] = json!(totals[0].1 - patterns.len());
+            card["patterns_more"] = json!(pattern_total - patterns.len());
         } else if class_rows.pop().is_some() {
             card["classes"] = json!(class_rows);
-            card[totals[1].0] = json!(totals[1].1 - class_rows.len());
+            card["classes_more"] = json!(class_total - class_rows.len());
         } else {
             break;
         }
