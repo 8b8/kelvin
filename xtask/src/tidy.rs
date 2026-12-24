@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use kelvin_engine::core::design::DocId;
-use kelvin_engine::core::{Call, Engine};
+use kelvin_engine::core::{Call, Engine, crowded_texts};
 use kelvin_engine::sch::bounding_box::symbol_body_bbox;
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_engine::sexpr;
@@ -99,6 +99,8 @@ fn overlap(engine: &Engine, doc: DocId) -> Option<String> {
 #[derive(Default)]
 struct Tally {
     drawn: AtomicUsize,
+    text_before: AtomicUsize,
+    text_after: AtomicUsize,
     unreadable: AtomicUsize,
     refused: Mutex<Vec<String>>,
     failed: Mutex<Vec<String>>,
@@ -118,6 +120,7 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
     let docs: Vec<DocId> = engine.design().documents().into_iter().filter(|doc| matches!(doc, DocId::Screen(_))).collect();
     let mut drawn = Vec::new();
     for doc in docs {
+        let held = crowded_texts(engine.design(), doc).len();
         let document = engine.design().name(doc);
         let start = Instant::now();
         let applied = engine.apply_batch(&[Call { command: "schematic.tidy".into(), args: json!({ "document": document }) }]);
@@ -128,7 +131,11 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
         }
         drop(slowest);
         match applied {
-            Ok(_) => drawn.push(doc),
+            Ok(_) => {
+                drawn.push(doc);
+                tally.text_before.fetch_add(held, Ordering::Relaxed);
+                tally.text_after.fetch_add(crowded_texts(engine.design(), doc).len(), Ordering::Relaxed);
+            }
             Err(error) => tally.refused.lock().expect("no worker panics").push(format!("{name} {document}: {error}")),
         }
     }
@@ -147,7 +154,7 @@ fn corpus_case(source: &Path, dir: &Path, tally: &Tally) {
     }
 }
 
-fn built_case(kelvin: &Path, name: &str, spec: &Value, dir: &Path, pictures: Option<&Path>) -> Result<Duration, String> {
+fn built_case(kelvin: &Path, name: &str, spec: &Value, dir: &Path, pictures: Option<&Path>) -> Result<(Duration, Vec<String>), String> {
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let sheet = dir.join(format!("{name}.kicad_sch"));
     let project = sheet.with_extension("kicad_pro");
@@ -191,10 +198,11 @@ fn built_case(kelvin: &Path, name: &str, spec: &Value, dir: &Path, pictures: Opt
         return Err(format!("ERC: {count} {kind}"));
     }
     let engine = Engine::open(&project).map_err(|error| error.to_string())?;
-    match engine.design().documents().into_iter().filter(|doc| matches!(doc, DocId::Screen(_))).find_map(|doc| overlap(&engine, doc)) {
-        Some(fault) => Err(fault),
-        None => Ok(took),
+    let docs: Vec<DocId> = engine.design().documents().into_iter().filter(|doc| matches!(doc, DocId::Screen(_))).collect();
+    if let Some(fault) = docs.iter().find_map(|&doc| overlap(&engine, doc)) {
+        return Err(fault);
     }
+    Ok((took, docs.iter().flat_map(|&doc| crowded_texts(engine.design(), doc)).collect()))
 }
 
 fn kelvin_binary() -> Result<PathBuf, String> {
@@ -227,10 +235,16 @@ pub(crate) fn gate(args: &[&str]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let (mut built, mut broken, mut slow) = (0, 0, Duration::ZERO);
-    for (name, spec) in circuits.iter().filter(|(name, _)| filter.is_none_or(|filter| name.contains(filter))) {
+    let (mut built, mut broken, mut slow, mut crowded) = (0, 0, Duration::ZERO, 0);
+    let only_built = filter == Some("built");
+    for (name, spec) in circuits.iter().filter(|(name, _)| only_built || filter.is_none_or(|filter| name.contains(filter))) {
         match built_case(&kelvin, name, spec, &work().join(name), pictures.as_deref()) {
-            Ok(took) => {
+            Ok((took, texts)) => {
+                println!("texts {name}: {} overlapping", texts.len());
+                for text in &texts {
+                    println!("  {text}");
+                }
+                crowded += texts.len();
                 built += 1;
                 slow = slow.max(took);
             }
@@ -263,7 +277,8 @@ pub(crate) fn gate(args: &[&str]) -> ExitCode {
         println!("FAIL {line}");
     }
     let (took, sheet) = tally.slowest.into_inner().expect("no worker panics");
-    println!("built circuits: {built} good, {broken} failed, slowest build {:.1} s", slow.as_secs_f64());
+    println!("built circuits: {built} good, {broken} failed, slowest build {:.1} s, {crowded} overlapping texts", slow.as_secs_f64());
+    println!("corpus texts overlapping on arranged sheets: {} before, {} after", tally.text_before.load(Ordering::Relaxed), tally.text_after.load(Ordering::Relaxed));
     println!("corpus: {} schematics good, {} failed, {} sheets refused and left unchanged, {} unreadable, slowest sheet {:.1} s ({sheet})", tally.drawn.load(Ordering::Relaxed), failed.len(), refused.len(), tally.unreadable.load(Ordering::Relaxed), took.as_secs_f64());
-    if broken == 0 && failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    if broken == 0 && crowded == 0 && failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }

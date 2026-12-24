@@ -32,6 +32,7 @@ pub use edit_log::{EditNote, EditsAfter};
 mod write_targets;
 mod effects;
 pub use effects::{Effect, FileArg, ReadScope};
+pub use sch_tidy::crowded_texts;
 pub mod drawing_sheet;
 pub mod footprint_edit;
 mod drc_rules;
