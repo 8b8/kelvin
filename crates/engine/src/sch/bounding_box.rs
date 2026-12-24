@@ -491,7 +491,7 @@ fn global_label_shape(label: &Label, shown: &str, settings: &DrawingSettings) ->
     global_label_outline(label, text_width, label_box_expansion(&label.text, settings), label_pen_width(label, settings))
 }
 
-pub(super) fn global_label_outline(label: &Label, text_width: i32, margin: i32, line_width: i32) -> Vec<V2> {
+pub fn global_label_outline(label: &Label, text_width: i32, margin: i32, line_width: i32) -> Vec<V2> {
     let half_size = label.text.size.y / 2 + margin;
     let symbol_length = text_width + 2 * margin;
     let x = symbol_length + line_width + 3;
@@ -520,7 +520,7 @@ pub(super) fn global_label_outline(label: &Label, text_width: i32, margin: i32, 
     points
 }
 
-pub(super) fn directive_shape(label: &Label) -> Vec<V2> {
+pub fn directive_shape(label: &Label) -> Vec<V2> {
     let symbol = mils_to_iu(20.0);
     let pin = label.pin_length;
     let points: Vec<V2> = match label.shape {
