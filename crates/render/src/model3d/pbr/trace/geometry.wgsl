@@ -146,9 +146,6 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     if tri.material == 4u {
         return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.235 + fleck * 0.055);
     }
-    if tri.material == 5u {
-        return Material(n, geo, vec3f(0.16, 0.154, 0.14), vec3f(0.027), 0.66);
-    }
     if tri.material == 2u {
         let depth = min(f.boardz.x - pos.z, pos.z - f.boardz.y) / f.plane.z;
         let cavity = smoothstep(0.0, 0.5, depth);

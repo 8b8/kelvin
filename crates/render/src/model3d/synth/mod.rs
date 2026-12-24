@@ -10,7 +10,7 @@ mod headers;
 mod leaded;
 mod leadless;
 mod local;
-pub(super) mod marking;
+mod marking;
 mod mesh;
 mod names;
 mod palette;

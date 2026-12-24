@@ -135,6 +135,11 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
         let started = Instant::now();
         let studio_scene = StudioScene::new(adapter, scene, None);
         let placed = instances(adapter, &studio_scene, &[]);
+        let requested = adapter.board.footprints.iter()
+            .filter(|fp| adapter.is_footprint_shown(fp))
+            .flat_map(|fp| &fp.models)
+            .filter(|m| m.show && !m.filename.is_empty() && m.opacity > f64::from(f32::EPSILON))
+            .count();
         if let Some(shot) = composition {
             shot.compose(camera, &studio_scene, &placed);
         }
@@ -150,6 +155,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, composition: 
             (studio_scene.board.len() + studio_scene.metal.len()) / 3,
             headless.bake_seconds() * 1000.0
         )];
+        lines.push(format!("Placed {} of {requested} visible 3D models", placed.data.len()));
         if let Some(frames) = bench {
             let view = View { camera, preset, key: place_key(adapter, &studio_scene, &[]), backdrop, selection: [0.0; 3] };
             let ms = headless.bench(&studio_scene, &view, &|| instances(adapter, &studio_scene, &[]), frames);

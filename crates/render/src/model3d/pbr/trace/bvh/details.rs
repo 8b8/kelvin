@@ -4,7 +4,6 @@ use kelvin_engine::pcb::padstack::PadShape;
 use rustc_hash::FxHashMap;
 
 use crate::model3d::glm::{add, cross, dot, mul_vec4, normalize, scale, sub, Mat4, Vec3};
-use crate::model3d::synth::marking;
 use super::{Instances, Item, ModelArrays, StudioScene, Triangle, Zeroable};
 
 fn pack(n: Vec3) -> u32 {
@@ -138,15 +137,12 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
     for draw in &placed.draws {
         let mesh = &scene.meshes[draw.mesh];
         let mut contacts = Vec::new();
-        let mut top = Vec::new();
         for part in &mesh.parts {
             let start = (mesh.first_index + part.first_index) as usize;
             for &index in &arrays.indices[start..start + part.index_count as usize] {
                 let v = arrays.vertices[index as usize];
                 if part.material.metallic > 0.5 {
                     contacts.push(v.position);
-                } else if v.normal[2] > 124 && v.color[..3].iter().all(|&x| x < 110) {
-                    top.push(v.position);
                 }
             }
         }
@@ -174,32 +170,6 @@ pub(super) fn assembly(scene: &StudioScene, arrays: &ModelArrays, placed: &Insta
                     }
                     _ => {}
                 }
-            }
-            let text = fp.value().trim();
-            if !fp.reference().starts_with('U') || text.is_empty() || text == "~" || text.contains('$') || text.len() > 32 || top.is_empty() {
-                continue;
-            }
-            let z = top.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
-            if mesh.bbox_max[2] - z > 0.02 {
-                continue;
-            }
-            let mut low = [f32::INFINITY; 2];
-            let mut high = [f32::NEG_INFINITY; 2];
-            for p in top.iter().filter(|p| p[2] > z - 0.003) {
-                for k in 0..2 {
-                    low[k] = low[k].min(p[k]);
-                    high[k] = high[k].max(p[k]);
-                }
-            }
-            let w = high[0] - low[0];
-            let h = high[1] - low[1];
-            if w.min(h) < 1.0 {
-                continue;
-            }
-            let n = pack(normalize(inst.normal[2][..3].try_into().unwrap()));
-            for triangle in marking::triangles(text, (h * 0.16).min(0.38), [w * 0.78, h * 0.28]) {
-                let [a, b, c] = triangle.map(|[x,y]| transform(&inst.world, [x + low[0] + w * 0.5, y + low[1] + h * 0.55, z + 0.002]));
-                out.push(Triangle { a, b, c, na: n, nb: n, nc: n, material: 5, ..Triangle::zeroed() }.item());
             }
         }
     }

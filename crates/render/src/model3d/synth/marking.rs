@@ -36,7 +36,7 @@ fn outline(text: &str, height: f32) -> ShapePolySet {
     polygons
 }
 
-pub(in crate::model3d) fn triangles(text: &str, height: f32, available: V2f) -> Vec<[V2f; 3]> {
+fn triangles(text: &str, height: f32, available: V2f) -> Vec<[V2f; 3]> {
     if text.is_empty() || height <= 0.0 {
         return Vec::new();
     }
