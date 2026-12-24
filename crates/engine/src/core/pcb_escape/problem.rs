@@ -39,7 +39,7 @@ impl Rules {
     }
 
     pub(crate) fn via_step(&self) -> i32 {
-        (self.via + self.clearance).max(self.drill + self.hole_gap)
+        (self.via + self.via_gap()).max(self.drill + self.hole_gap)
     }
 
     pub(crate) fn via_gap(&self) -> i32 {

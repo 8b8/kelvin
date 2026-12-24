@@ -40,7 +40,7 @@ impl Points {
                 continue;
             }
             let copper = pad.padstack.layer_set.and(board.enabled_layers).copper_only();
-            let exit = exits.at.get(&(footprint, index)).map(|&(at, lead)| (at, lead, mask(layers, |_| true)));
+            let exit = exits.at.get(&(footprint, index)).map(|leave| (leave.at, leave.lead, mask(layers, |layer| leave.layer.is_none_or(|on| on == layer))));
             let tail = exit.or_else(|| tail(board, pad.net, pad.pos, layers));
             let (at, lead, layers) = tail.unwrap_or((pad.pos, 0.0, mask(layers, |layer| copper.contains(layer))));
             by_net.entry(pad.net).or_default().push(Point { at, lead, layers, group });

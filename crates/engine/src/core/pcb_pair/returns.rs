@@ -76,11 +76,11 @@ fn beside(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: 
                 let style = {
                     let near = Near { net: p, at: a, beside: Beside::Track, layers: 1 };
                     let apart = clearance_near(spec, layers, net, near);
-                    sizes_of(spec, design, layers, net, [a, b], (0, vec![apart]))
+                    sizes_of(spec, design, layers, [net, p], [a, b], (0, vec![apart]))
                 };
                 let gap = |near: Near| clearance_near(spec, layers, net, near);
                 let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
-                World::new(Grid::over(area, STEP), style, walls)
+                World::new(Grid::over(area, STEP), style, walls, &[])
             });
             let step = f64::from(world.style.rules.via_step());
             let span = apart(a, b);

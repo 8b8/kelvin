@@ -22,7 +22,7 @@ mod lattice;
 mod lay;
 mod negotiate;
 mod nets;
-mod openings;
+pub(super) mod openings;
 mod polish;
 mod search;
 mod setup;

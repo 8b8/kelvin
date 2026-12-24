@@ -5,7 +5,6 @@ use rayon::prelude::*;
 
 use crate::geom::V2;
 
-use super::super::job::Job;
 use super::super::pcb_escape::cells::Cells;
 use super::super::pcb_escape::outline::Bounds;
 use super::super::pcb_escape::problem::{Wall, apart};
@@ -14,6 +13,7 @@ use super::even::even;
 use super::far::FINE;
 use super::gate::{Gate, Link, direct, gates};
 use super::grid::Window;
+use super::pace::Pace;
 use super::seek::{BARRED, Field, Price, Route, Shunned};
 use super::seen::Scratch;
 use super::stretch::stretch;
@@ -216,13 +216,13 @@ impl<'a> Weaver<'a> {
         (0..self.links.len()).filter(|&link| !self.rivals(link).is_empty()).collect()
     }
 
-    pub(super) fn weave(&mut self, job: &Job) {
+    pub(super) fn weave(&mut self, pace: &Pace) {
         let mut waiting: Vec<usize> = (0..self.links.len()).collect();
         let mut price = FIRST_PRICE;
         let (mut least, mut since) = (usize::MAX, 0);
         for round in 0..ROUNDS {
             waiting.sort_by_key(|&link| (self.links[link].length as i64, link));
-            while !waiting.is_empty() && !job.cancelled() {
+            while !waiting.is_empty() && !pace.is_over() {
                 let mut batch = self.batch(&mut waiting);
                 batch.retain(|&link| round == 0 || !self.rivals(link).is_empty());
                 self.redo(&batch, Price::Shared(price));
@@ -230,25 +230,28 @@ impl<'a> Weaver<'a> {
             waiting = self.clashing();
             since = if waiting.len() < least { 0 } else { since + 1 };
             least = least.min(waiting.len());
-            if waiting.is_empty() || since == PATIENCE {
+            if waiting.is_empty() || since == PATIENCE || pace.is_over() {
                 break;
             }
             waiting.iter().for_each(|&link| self.remember(link));
             price = (price * 3 / 2).min(HIGHEST_PRICE);
         }
-        self.settle();
-        self.gather();
+        self.settle(pace);
+        self.gather(pace);
     }
 
-    fn settle(&mut self) {
+    fn settle(&mut self, pace: &Pace) {
         while let Some((_, worst)) = (0..self.links.len()).map(|link| (self.rivals(link).len(), Reverse(link))).max().filter(|&(count, _)| count > 0) {
             self.take(worst.0);
         }
-        self.join();
+        self.join(pace);
     }
 
-    fn join(&mut self) {
+    fn join(&mut self, pace: &Pace) {
         for link in (0..self.links.len()).filter(|&link| self.laid[link].is_none()).collect::<Vec<_>>() {
+            if pace.is_over() {
+                return;
+            }
             self.redo(&[link], Price::Wall);
             if self.laid[link].is_none() || !self.rivals(link).is_empty() {
                 self.take(link);
@@ -257,19 +260,19 @@ impl<'a> Weaver<'a> {
         }
     }
 
-    pub(super) fn repair(&mut self, bad: &BTreeSet<usize>, walls: &[Wall]) {
+    pub(super) fn repair(&mut self, bad: &BTreeSet<usize>, walls: &[Wall], pace: &Pace) {
         for wall in walls {
             self.worlds.iter_mut().for_each(|world| world.build(wall.clone()));
         }
         for &link in bad {
             self.take(link);
         }
-        self.join();
+        self.join(pace);
     }
 
-    fn gather(&mut self) {
+    fn gather(&mut self, pace: &Pace) {
         let short: Vec<usize> = (0..self.links.len()).filter(|&link| self.laid[link].as_ref().is_some_and(|laid| laid.duo.loose != [false; 2])).collect();
-        for link in short {
+        for link in short.into_iter().take_while(|_| !pace.is_over()) {
             let Some(before) = self.take(link) else { continue };
             let mut scratch = std::mem::take(&mut self.scratch[0]);
             let found = self.route(link, (Price::Wall, false), None, &mut scratch);
@@ -398,6 +401,13 @@ impl<'a> Weaver<'a> {
             let Some(Laid { mut duo, .. }) = self.take(link) else { continue };
             let world = &self.worlds[self.style_of[link]];
             even(world, &mut duo, (self.links[link].nets, self.leads(link)), |piece| world.clear(piece) && !self.is_taken(link, piece));
+            self.lay(link, duo);
+        }
+    }
+
+    pub(super) fn put_back(&mut self, link: usize, duo: Option<Duo>) {
+        self.take(link);
+        if let Some(duo) = duo {
             self.lay(link, duo);
         }
     }

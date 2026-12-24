@@ -8,6 +8,7 @@ mod far;
 mod gate;
 mod grid;
 mod lengths;
+mod pace;
 mod plan;
 mod returns;
 mod seek;

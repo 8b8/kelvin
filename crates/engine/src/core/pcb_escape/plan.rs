@@ -131,11 +131,15 @@ impl<'a> Planner<'a> {
     }
 
     pub(in crate::core) fn plan(&mut self, footprint: usize) -> Result<Option<ChipPlan>, CommandError> {
+        self.climb(footprint, true)
+    }
+
+    fn climb(&mut self, footprint: usize, checked: bool) -> Result<Option<ChipPlan>, CommandError> {
         let Some((chip, sizes, pins)) = self.read(footprint) else { return Ok(None) };
         let mut best: Option<ChipPlan> = None;
         let ladder = self.ladder(&chip, &sizes);
         for (step, &rules) in ladder.iter().enumerate() {
-            let Some(plan) = self.attempt(&chip, rules, &pins, step + 1 == ladder.len())? else { continue };
+            let Some(plan) = self.attempt(&chip, rules, &pins, (step + 1 == ladder.len(), checked))? else { continue };
             let done = plan.lost() == 0;
             if best.as_ref().is_none_or(|best| plan.lost() < best.lost()) {
                 best = Some(plan);
@@ -150,10 +154,10 @@ impl<'a> Planner<'a> {
         Ok(best)
     }
 
-    pub(in crate::core) fn plan_array(&mut self, footprint: usize) -> Result<Option<ChipPlan>, CommandError> {
+    pub(in crate::core) fn sketch_array(&mut self, footprint: usize) -> Result<Option<ChipPlan>, CommandError> {
         let owner = &self.board.footprints[footprint];
         let places: Vec<V2> = surface_pads(&self.board, owner).into_iter().map(|pad| Frame::of(owner).local(owner.pads[pad as usize].pos)).collect();
-        if pitch(&places).is_some_and(|pitch| is_array(&places, pitch)) { self.plan(footprint) } else { Ok(None) }
+        if pitch(&places).is_some_and(|pitch| is_array(&places, pitch)) { self.climb(footprint, false) } else { Ok(None) }
     }
 
     fn read(&mut self, footprint: usize) -> Option<(Chip, Sizes, Vec<Pin>)> {
@@ -243,7 +247,7 @@ impl<'a> Planner<'a> {
         problem
     }
 
-    fn attempt(&mut self, chip: &Chip, rules: Rules, pins: &[Pin], last: bool) -> Result<Option<ChipPlan>, CommandError> {
+    fn attempt(&mut self, chip: &Chip, rules: Rules, pins: &[Pin], (last, checked): (bool, bool)) -> Result<Option<ChipPlan>, CommandError> {
         let mut problem = self.problem(chip, rules, pins);
         let mut round = 0;
         let mut seats = assign(&problem);
@@ -257,6 +261,9 @@ impl<'a> Planner<'a> {
             let solution = solve(&problem, &seats);
             let lines = copper::lines(&problem, &solution.ways);
             let mut plan = lay(chip, &problem, solution, lines);
+            if !checked {
+                return Ok(Some(plan));
+            }
             let owned: Vec<(usize, &BoardTrack)> = plan.pins.iter().enumerate().flat_map(|(pin, data)| data.end.iter().flat_map(move |exit| exit.copper.iter().map(move |item| (pin, item)))).collect();
             let refused = refused(&self.board, self.inputs, &owned, self.job)?;
             if refused.is_empty() {

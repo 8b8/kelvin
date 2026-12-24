@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::geom::V2;
 
 use super::super::pcb_escape::cells::Cells;
@@ -34,6 +36,7 @@ pub(super) struct World {
     shut: Vec<u32>,
     no_via: Vec<bool>,
     crowd: Vec<Vec<u8>>,
+    mates: BTreeMap<i32, i32>,
 }
 
 fn reach(grid: &Grid, far: i32) -> f64 {
@@ -42,9 +45,9 @@ fn reach(grid: &Grid, far: i32) -> f64 {
 }
 
 impl World {
-    pub(super) fn new(grid: Grid, style: Style, walls: Vec<Wall>) -> World {
+    pub(super) fn new(grid: Grid, style: Style, walls: Vec<Wall>, couples: &[[i32; 2]]) -> World {
         let layers = style.widths.len();
-        let mut world = World { crowd: vec![vec![0; grid.cells()]; layers + 1], style, walls: Vec::with_capacity(walls.len()), index: Cells::new(CELL), shut: vec![0; grid.cells()], no_via: vec![false; grid.cells()], grid };
+        let mut world = World { crowd: vec![vec![0; grid.cells()]; layers + 1], style, walls: Vec::with_capacity(walls.len()), index: Cells::new(CELL), shut: vec![0; grid.cells()], no_via: vec![false; grid.cells()], grid, mates: couples.iter().flat_map(|&[p, n]| [(p, n), (n, p)]).collect() };
         walls.into_iter().for_each(|wall| world.build(wall));
         world
     }
@@ -94,10 +97,12 @@ impl World {
 
     pub(super) fn clear(&self, piece: &Piece) -> bool {
         let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius);
+        let mate = self.mates.get(&piece.net);
         self.index.near(area).map(|item| &self.walls[item as usize]).all(|wall| {
             let touches = piece.layer.map_or(wall.vias, |layer| wall.layers >> layer & 1 == 1);
             let ring = if piece.layer.is_none() && wall.layers != 0 && wall.block.gap > 0 { self.style.rules.ring_gap() } else { 0 };
-            !touches || wall.block.net == piece.net || wall.block.outline.distance(piece.a, piece.b) >= f64::from(piece.radius + wall.block.gap.max(ring))
+            let gap = if mate == Some(&wall.block.net) { self.style.clearance } else { wall.block.gap };
+            !touches || wall.block.net == piece.net || wall.block.outline.distance(piece.a, piece.b) >= f64::from(piece.radius + gap.max(ring))
         })
     }
 

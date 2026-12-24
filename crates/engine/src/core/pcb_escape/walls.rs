@@ -1,15 +1,18 @@
+use std::collections::BTreeSet;
+
 use crate::geom::V2;
 use crate::geom::shape::ErrorLoc;
 use crate::pcb::board::Board;
 use crate::pcb::board_outline::board_polygon_outlines;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::item_polygons::pad_effective_polygon;
-use crate::pcb::layer::{Lset, PcbLayerId};
+use crate::pcb::layer::{B_CU, B_MASK, F_CU, F_MASK, Lset, PcbLayerId};
 use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::padstack::PadShape;
 use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::pcb::trigo::rotate_point;
 
+use super::super::pcb_route_mesh::openings::bare_openings;
 use super::super::pcb_route_spec::Beside;
 use super::frame::Frame;
 use super::lattice::{Block, SHUT};
@@ -84,6 +87,7 @@ impl<'a> Walls<'a> {
             }
         }
         self.teardrops(&mut gap);
+        self.openings();
         self.keepouts();
         self.edges();
         self.found
@@ -170,6 +174,22 @@ impl<'a> Walls<'a> {
                 let points = outline.points.iter().map(|&at| self.frame.local(at)).collect();
                 let layers = self.mask(zone.layers);
                 self.add(layers, true, Outline::Polygon { points, radius: 0 }, zone.net, gap(Near { net: zone.net, at: outline.points[0], beside: Beside::Track, layers }));
+            }
+        }
+    }
+
+    fn openings(&mut self) {
+        for (mask, copper) in [(F_MASK, F_CU), (B_MASK, B_CU)] {
+            let open = bare_openings(self.board, &BTreeSet::new(), mask, copper, 0);
+            let pads: Vec<&Pad> = self.board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.is_on_layer(copper)).collect();
+            for index in 0..open.outline_count() {
+                let nets: BTreeSet<i32> = pads.iter().filter(|pad| open.contains(pad.pos, index, 0, false)).map(|pad| pad.net).collect();
+                if nets.len() > 1 {
+                    continue;
+                }
+                let net = nets.first().copied().unwrap_or(SHUT);
+                let points = open.coutline(index).cpoints().iter().map(|&at| self.frame.local(at)).collect();
+                self.add(self.mask(Lset::of(&[copper])), true, Outline::Polygon { points, radius: 0 }, net, self.design.solder_mask_min_width);
             }
         }
     }

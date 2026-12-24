@@ -15,6 +15,8 @@ use super::super::pcb_route::RouterInputs;
 use super::plan::{Joined, plan};
 use super::returns::returns;
 
+const SHARE: u32 = 2;
+
 pub(in crate::core) const ROUTE_PAIRS: CommandDef = CommandDef {
     name: "board.route_pairs",
     effects: &[],
@@ -52,7 +54,7 @@ fn route_pairs(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let project = commit.staged_project();
     let inputs = RouterInputs::of(design, project.as_deref(), None, None);
     let job = commit.run_job_arc();
-    let joined = plan(board, &inputs, nets.as_ref(), &job)?;
+    let joined = plan(board, &inputs, nets.as_ref(), (&job, SHARE))?;
     let rows: Vec<Value> = joined.iter().map(|joined| row(board, joined)).collect();
     let mut copper: Vec<BoardTrack> = joined.into_iter().filter_map(|joined| joined.laid.ok()).flat_map(|laid| laid.copper).collect();
     let mut routed = board.clone();
