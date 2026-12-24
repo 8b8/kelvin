@@ -194,15 +194,11 @@ pub fn cell_box(board: &Board, table: usize, cell: usize) -> Option<Box2I> {
     (cell.col_span > 0 && cell.row_span > 0).then(|| cell.textbox.shape.bounding_box(board.design.max_error))
 }
 
-fn table_cells(board: &Board) -> impl Iterator<Item = (usize, usize, Kiid)> + '_ {
-    board.drawings.iter().enumerate().flat_map(|(t, drawing)| match drawing {
-        Drawing::Table(table) => table.cells.iter().enumerate().map(move |(c, cell)| (t, c, cell.textbox.uuid)).collect::<Vec<_>>(),
-        _ => Vec::new(),
-    })
-}
-
 pub fn cell_of(board: &Board, id: Kiid) -> Option<(usize, usize)> {
-    table_cells(board).find(|&(_, _, uuid)| uuid == id).map(|(table, cell, _)| (table, cell))
+    board.drawings.iter().enumerate().find_map(|(t, drawing)| match drawing {
+        Drawing::Table(table) => table.cells.iter().position(|cell| cell.textbox.uuid == id).map(|c| (t, c)),
+        _ => None,
+    })
 }
 
 pub fn cell_at(s: &State, at: V2, slop: i32) -> Option<(usize, usize)> {
