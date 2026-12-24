@@ -8,7 +8,7 @@ use crate::pcb::board::Board;
 use crate::progress_reporter::ProgressReporter;
 
 use super::XrayError;
-use super::network::{DcResult, Factored, LayerField, Network};
+use super::network::{DcResult, Factored, LayerField, Network, Shapes};
 use super::report::{Chip, Path, Report, chips, one_amp_into, path_of, ranked, report_on};
 use super::setup::{Load, Setup};
 use super::thermal::{ThermalOptions, ThermalResult, heat_on};
@@ -60,7 +60,7 @@ impl Xray {
         let network = Network::build(board, setup, stop, earlier.map(|xray| &xray.network))?;
         let started = Instant::now();
         let celsius = setup.copper.temperature_c;
-        let factored = network.factor(&|_, _, _| celsius, stop, earlier.map(|xray| &xray.factored))?;
+        let factored = network.factor(&|_, _, _| celsius, stop, earlier.map(|xray| &xray.factored), &mut Shapes::default())?;
         let probed = earlier.filter(|xray| xray.network.setup == *setup).map(|xray| xray.probed().clone()).unwrap_or_default();
         Ok(Xray { board: board.clone(), network, factored, factor_seconds: started.elapsed().as_secs_f64(), stop: stop.clone(), probed: Mutex::new(probed) })
     }

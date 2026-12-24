@@ -871,12 +871,10 @@ fn cells_overlay(s: &State) -> Vec<El> {
         let (lo, hi) = (b.origin(), b.end());
         [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].into_iter().map(|p| screen(s, p)).collect::<Vec<_>>()
     };
-    let mut tables: Vec<usize> = Vec::new();
-    for id in s.selected.iter() {
-        if let Some((table, _)) = board::cell_of(host.board, *id) && !tables.contains(&table) {
-            tables.push(table);
-        }
-    }
+    let tables: Vec<usize> = host.board.drawings.iter().enumerate()
+        .filter(|(_, drawing)| matches!(drawing, kelvin_engine::pcb::item::Drawing::Table(table) if table.cells.iter().any(|cell| s.selected.contains(&cell.textbox.uuid))))
+        .map(|(table, _)| table)
+        .collect();
     if tables.is_empty() {
         return Vec::new();
     }
