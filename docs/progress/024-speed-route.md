@@ -160,6 +160,34 @@ Lay 42.5 % of samples; inside it the field search 22.6 %: via tests 8.6 % (`via_
 
 - Connector courtyards in `ViaBan::clear` answered from a lazily filled 250 µm grid (a square whose centre is farther than half its diagonal plus the accuracy from every edge has one answer): StickHub search 17.4 to 17.9 s, CM5 27.1 to 27.5 s, interf_u 37.5 to 37.5 s, JSON equal. The polygon cost under `ViaBan::clear` is the pad test (`Soldered::under`, inlined), not the courtyards. Reverted.
 
+### Cap of the flood before the last effort
+
+coldfire, four runs at once (kelvin-C, same build with the cap from the environment): cap 2^14, 2^16, 2^18, 2^20 gave search 78.2, 78.5, 78.1, 77.2 s and 196.6, 196.0, 194.4, 194.4 M cells; routed, vias and length equal. The cap does not matter; 2^16 stays.
+
+### Final side by side, 0560e1d877 against d1d2539c56 (`~/024/kelvin-head` against `~/024/kelvin-L`, both runs of a board at once, boards in sequence, 08:40 to 09:12 box time)
+
+| Board | old s | new s | speed-up | routed old/new | vias old/new | length mm old/new |
+| --- | --- | --- | --- | --- | --- | --- |
+| ecc83 | 1.54 | 1.54 | 1.0x | 14/14 | 0/0 | 170.3/170.3 |
+| complex_hierarchy | 6.49 | 4.53 | 1.4x | 87/87 | 0/0 | 1249.3/1150.7 |
+| pic_programmer | 16.77 | 9.50 | 1.77x | 86/86 | 4/3 | 1779.8/1616.6 |
+| StickHub | 145.98 | 49.71 | 2.94x | 100/103 | 33/31 | 310.8/315.4 |
+| multichannel | 134.91 | 34.49 | 3.9x | 149/149 | 23/22 | 1284.1/1370.1 |
+| interf_u (holdout) | 312.47 | 96.42 | 3.24x | 137/140 | 14/30 | 3186.1/3207.0 |
+| coldfire (holdout) | 553.33 | 235.16 | 2.35x | 420/420 | 182/182 | 6268.3/6268.3 |
+| CM5 (holdout) | 757.03 | 198.10 | 3.8x | 165/176 | 78/131 | 1480.0/2017.7 |
+
+Peak memory: coldfire 1865 to 1009 MB, multichannel 526 to 386 MB, StickHub 227 to 205 MB. pic_programmer one at a time, three times each, right after: old 18.3, 17.6, 21.2 s, new 10.0, 11.7, 13.2 s (1.6x); in the same hour b0092acef8 and d1d2539c56 give the same time (11.2/10.5 and 11.5/10.5 s), so the ratio moved with the box (this morning: 14.3 to 6.7 s, 2.1x), not with the later commits. The pic goal of 2x holds on a quiet box only.
+
+### Advice in `~/kelvin-build/040/advice/`, answered where it touches the search
+
+- astra-diagnosis, "each miss fans out" (3 M then 30 M cells, the widest flood after it): answered by the sealed-end proof (coldfire cells 1,375 M to 196 M) and the widest queue.
+- astra-diagnosis, "false start rejection and false proof scope" (one probe poisons a start tile, a small disk between probes is missed; a wall beyond 12 mm): true for `allowed_on`, which samples five points of a tile. Not changed: a fix changes which cells are free, so the arena must judge it; left for the next step.
+- astra-diagnosis, "one label loses the better path" (cost per cell, not per heading): true; a label per heading multiplies the state by 8. Not tried.
+- astra-diagnosis, "misleading accounting" (a memo hit charges the old cell count): true; `Work.expanded` is a statistic only, no decision reads it. Not changed.
+- astra-plan-review, "don't certify a search failure": the sealed proof certifies only what the A* would conclude on the same lattice and window, and it is not exported as a board cut; the reason text stays the A*'s ("no path within N mm").
+- neon-core S2 (2-byte slack tiles, per-worker scratch): on StickHub track tiles are 2.8 % of samples and their copies from the store are not visible; tile memory is not the cost. Not tried.
+
 ### Arena
 
 `040-router-arena` merged (2d4f914678). `router-arena --set loop --limit 40` on kelvin-4 with the merged build: mixer 89.0 %, StickHub 76.5 % (stopped by the 40 s limit), pic 98.8 %, sonde 100 %; 0 new errors.
