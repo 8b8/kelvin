@@ -27,6 +27,7 @@ from_host = os.dup(0)
 inbox = queue.SimpleQueue()
 os.dup2(2, 1)
 sys.stdin = open(os.devnull)
+os.dup2(sys.stdin.fileno(), 0)
 
 
 def plain(value):

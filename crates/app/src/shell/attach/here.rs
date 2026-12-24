@@ -5,6 +5,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::footprint::Footprint;
 
 use super::{State, View};
+use crate::shell::model::{Units, field_length};
 
 const PARTS_SAID: usize = 6;
 const ITEMS_SAID: usize = 6;
@@ -38,8 +39,7 @@ impl Told {
 }
 
 fn mm(nm: i32) -> String {
-    let text = format!("{:.3}", f64::from(nm) / 1e6);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    field_length((i64::from(nm) + 500 * i64::from(nm.signum())) / 1000 * 1000, Units::Mm)
 }
 
 fn listed(names: &[String], most: usize) -> String {
@@ -98,9 +98,8 @@ impl State {
         self.doc.components.iter().filter(|part| chosen.contains(&part.reference)).flat_map(|part| part.symbols.iter().map(|symbol| symbol.id)).collect()
     }
 
-    fn part_line(&self, reference: &str) -> Option<String> {
+    fn part_line(&self, reference: &str, footprints: &HashMap<&str, &Footprint>) -> Option<String> {
         let part = self.doc.components.iter().find(|one| one.reference == reference)?;
-        let footprints = self.footprints_by_reference();
         let footprint = part.footprint.split_once(':').map_or(part.footprint.as_str(), |(_, name)| name);
         let mut line = format!("{reference} {} {footprint}", part.value);
         if let Some(fp) = footprints.get(reference) {
@@ -128,6 +127,7 @@ impl State {
         };
         let mut counterparts: BTreeSet<String> = BTreeSet::new();
         let (mut selected, mut rest) = (Vec::new(), Vec::new());
+        let footprints = self.footprints_by_reference();
         for reference in self.chosen_parts() {
             if counterparts.contains(&reference) {
                 continue;
@@ -138,7 +138,7 @@ impl State {
                 rest.push(reference);
                 continue;
             }
-            let Some(mut part) = self.part_line(&reference) else { continue };
+            let Some(mut part) = self.part_line(&reference, &footprints) else { continue };
             if !twins.is_empty() {
                 part.push_str(&format!(" (shared sheet, also {})", listed(&twins, 8)));
             }

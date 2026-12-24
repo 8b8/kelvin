@@ -416,7 +416,7 @@ fn unknown(name: &str, kind: &str) -> Failure {
         }
         return failure;
     }
-    let near = policy::similar(name, 5, command);
+    let near = Some(policy::similar(name, 5, command)).filter(|near| !near.is_empty()).unwrap_or_else(|| policy::similar(name, 5, None));
     let hint = match near.is_empty() {
         true => "kelvin.commands(\"words\") searches the names".to_string(),
         false => format!("did you mean {}? kelvin.commands(\"words\") searches the names", near.join(", ")),

@@ -438,13 +438,16 @@ pub fn operation(name: &str) -> Option<Operation> {
 }
 
 pub fn similar(name: &str, limit: usize, command: Option<bool>) -> Vec<&'static str> {
-    let words: Vec<String> = name.split(['.', '_', ' ']).filter(|word| word.len() > 1).map(str::to_lowercase).collect();
+    let name = name.to_lowercase();
+    let (scope, asked) = name.split_once('.').unwrap_or(("", &name));
+    let words: Vec<&str> = asked.split(['.', '_', ' ']).filter(|word| word.len() > 2).collect();
     let mut scored: Vec<(usize, &'static str)> = operations()
         .filter(|op| command.is_none_or(|write| op.command == write) && op.refusal().is_none())
         .filter_map(|op| {
-            let own = op.name.to_lowercase();
-            let score = words.iter().filter(|word| own.contains(word.as_str())).map(|word| word.len()).sum::<usize>();
-            (score > 2).then_some((score, op.name))
+            let own: Vec<&str> = op.name.split(['.', '_']).filter(|word| word.len() > 2).collect();
+            let shared = |word: &&str| own.iter().filter(|one| one.starts_with(*word) || word.starts_with(*one) || word.ends_with(*one)).map(|one| one.len().min(word.len())).max();
+            let score = words.iter().filter_map(shared).sum::<usize>();
+            (score > 0).then_some((2 * score + usize::from(op.name.starts_with(scope)), op.name))
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.len().cmp(&b.1.len())).then(a.1.cmp(b.1)));
