@@ -14,6 +14,7 @@ use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
 
+use super::pcb_route_field::Bias;
 use super::pcb_route_auto::{Connection, Entry, Layers, PAD_ERROR, Plan};
 use super::pcb_route_verify::{Breach, Remedy};
 
@@ -31,11 +32,13 @@ pub(super) struct Limit {
     pub(super) crossing: Option<Crossing>,
     pub(super) no_vias: bool,
     pub(super) no_pair: bool,
+    pub(super) keep_off: Vec<(PcbLayerId, V2, i32)>,
     pub(super) refused: bool,
     pub(super) because: String,
 }
 
 const SQUARE: i32 = 1_000_000;
+const KEEP_OFFS: usize = 4;
 
 struct Soldered<'b> {
     pad: &'b Pad,
@@ -141,6 +144,10 @@ pub(super) fn narrowed(plan: &Plan, limits: &BTreeMap<usize, Limit>) -> Vec<Laye
                 }
                 layers.vias &= !limit.no_vias;
                 layers.avoid_pour = limit.avoid_pour;
+                if let Some(radius) = limit.keep_off.iter().map(|&(_, _, radius)| radius).max() {
+                    let necks = limit.keep_off.iter().map(|&(layer, at, _)| (Some(layer), at)).collect();
+                    layers.bias = Some(Bias { partner: Vec::new(), necks, pitch: radius });
+                }
             }
             layers
         })
@@ -193,6 +200,10 @@ pub(super) fn limit(limits: &mut BTreeMap<usize, Limit>, entry: &Entry, breach: 
             continue;
         }
         match (breach.remedy, broke) {
+            (Remedy::KeepOff(layer, at, radius), _) if limit.keep_off.len() < KEEP_OFFS && !limit.keep_off.contains(&(layer, at, radius)) => {
+                limit.keep_off.push((layer, at, radius));
+                changed = true;
+            }
             (Remedy::AroundPour(net), _) if limit.avoid_pour.is_none() => {
                 limit.avoid_pour = Some(net);
                 changed = true;

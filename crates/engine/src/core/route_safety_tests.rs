@@ -132,6 +132,10 @@ fn zone_run(name: &str, end: (f64, f64), more: &[String], nets: &[&str]) -> Valu
 }
 
 pub(super) fn zone_board(name: &str, end: (f64, f64), more: &[String]) -> (Engine, PathBuf) {
+    ruled_zone_board(name, end, more, "")
+}
+
+fn ruled_zone_board(name: &str, end: (f64, f64), more: &[String], rules: &str) -> (Engine, PathBuf) {
     let mut items = vec![
         "(gr_rect (start 100 96) (end 120 114) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"eeeeeeee-0000-4000-8000-000000000401\")) ".to_string(),
         "(zone (net \"GND\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000402\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110)))) ".to_string(),
@@ -141,7 +145,7 @@ pub(super) fn zone_board(name: &str, end: (f64, f64), more: &[String]) -> (Engin
         pad(4, end, "A"),
     ];
     items.extend_from_slice(more);
-    on_disk(name, &items.concat(), "", "{}")
+    on_disk(name, &items.concat(), rules, "{}")
 }
 
 #[test]
@@ -160,6 +164,19 @@ fn zone_cut_boundary_cases() {
                         }),
     ];
     crate::test_ref::run_cases(&cases);
+}
+
+#[test]
+fn a_zone_that_a_route_splits_is_joined_again_through_the_other_side() {
+    let no_vias_for_a = "(version 1)\n(rule a (condition \"A.NetName == 'A'\") (constraint disallow via))\n";
+    let (mut engine, path) = ruled_zone_board("zone-stitch", (110.0, 112.0), &[], no_vias_for_a);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output[0].clone();
+    assert_eq!(output["routed"], 1, "{output}");
+    engine.save().unwrap();
+    let mut filled = crate::pcb::drc::job::DrcBoard::load(&path).unwrap();
+    filled.refill_zones();
+    filled.rebuild_connectivity();
+    assert_eq!(filled.expr_board().connectivity.unconnected_edges().len(), 0, "{output}");
 }
 
 #[test]

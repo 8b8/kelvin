@@ -33,6 +33,9 @@ mod power;
 mod promote;
 mod relay;
 mod retry;
+mod reroute;
+pub(in crate::core) mod rejoin;
+mod stitch;
 pub(super) mod planes;
 use checkpoint::Checkpoints;
 use super::pcb_autoroute::selected_items;
@@ -487,11 +490,16 @@ pub(super) struct Plan {
     pub(super) file: PathBuf,
     pub(super) skipped: Vec<Skipped>,
     pub(super) full_check: bool,
+    whole: bool,
 }
 
 impl Plan {
     fn in_order(&self, order: &[usize]) -> Plan {
         Plan { connections: order.iter().map(|&index| self.connections[index]).collect(), layers_for: order.iter().map(|&index| self.layers_for[index].clone()).collect(), ..self.clone() }
+    }
+
+    pub(super) fn searched_layers(&self) -> &[PcbLayerId] {
+        self.layers_for.first().map_or(&[], |layers| &layers.middle)
     }
 
     pub(super) fn planes(&self) -> &[PcbLayerId] {
@@ -533,7 +541,7 @@ impl Plan {
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None, avoid_pour: None }).collect();
         let plane_nets = board.zones.iter().filter(|z| items.is_empty() && args.opt_json("region_mm").is_none()
             && z.net > 0 && z.is_filled && !z.is_rule_area && nets.as_ref().is_none_or(|selected| selected.contains(&z.net))).map(|z| z.net).collect();
-        Ok(Plan { retry: args.bool("retry"), second_pass: false, first_nets: BTreeSet::new(), retry_max: None, plane_nets, repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { retry: args.bool("retry"), second_pass: false, first_nets: BTreeSet::new(), retry_max: None, plane_nets, repair: None, keepouts:Arc::new(dfm::keepouts::Keepouts::new(board)), dfm:args.bool("dfm"), windows: BTreeMap::new(), experiment: Default::default(), intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: protect.shove_mode(), protect, explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check, whole: items.is_empty() && nets.is_none() && args.opt_json("region_mm").is_none() })
     }
 }
 
@@ -762,12 +770,17 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
     while job.stop() == Stop::Run && laid.log != checkpoints.clean {
         job.set_phase(Phase::Checking);
+        checkpoints.fills.rejoin_first = plan.full_check && plan.whole;
         let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
+        checkpoints.fills.rejoin_first = false;
         if job.stop() != Stop::Run {
             break;
         }
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
         laid.tool = None;
+        if rejoin::mend(plan, base_board, inputs, &mut laid.log, &found, &mut checkpoints.fills, &rules, job)? {
+            continue;
+        }
         let defer_cut = plan.retry && !plan.second_pass && plan.repair.is_none() && job.search_time_left().is_some()
             && !limits.is_empty() && laid.log.len() - first > found.len()
             && found.iter().all(|(_, breach)| matches!(kind_of(&breach.reason, &Value::Null), FailureKind::PlaneSplit | FailureKind::StarvedThermal));
@@ -813,7 +826,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
     let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
-    if power_changed || reshaped || completed {
+    let stitched = stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    let rerouted = reroute::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    if power_changed || reshaped || completed || stitched || rerouted {
         tool = None;
     }
     let mut read_back = ReadBack::default();
