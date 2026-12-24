@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::{VcsProject, vcs_call};
+use kelvin_engine::vcs::Git;
 use kelvin_engine::vcs::review::Review;
 use rune::TextEdit;
 use serde_json::{Value, json};
@@ -85,6 +86,47 @@ pub fn none(s: &mut State) {
 pub fn error(s: &mut State) {
     open(s, Section::Changes);
     s.vcs_run("vcs.push", json!({}), "Pushing");
+}
+
+fn git(at: &Path, args: &[&str]) -> String {
+    let mut full = vec!["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false"];
+    full.extend(args);
+    Git::new(at).run(&full).unwrap_or_else(|error| {
+        eprintln!("kelvin: scene set-up: {error}");
+        String::new()
+    })
+}
+
+fn refused_push(s: &mut State, rewritten: bool) {
+    clean(s);
+    let Some(work) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
+    let root = std::env::temp_dir().join(format!("kelvin-scene-push-{}-{rewritten}", std::process::id()));
+    let (bare, other) = (root.join("board.git"), root.join("other"));
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::create_dir_all(&bare);
+    let branch = git(&work, &["symbolic-ref", "--short", "HEAD"]);
+    git(&bare, &["init", "-q", "--bare", "-b", branch.trim()]);
+    prepare(s, "vcs.remote", json!({ "url": bare.to_string_lossy().replace('\\', "/"), "type": "local" }));
+    prepare(s, "vcs.push", json!({}));
+    if rewritten {
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "Label the header"]);
+        prepare(s, "vcs.push", json!({}));
+        git(&work, &["commit", "-q", "--amend", "--allow-empty", "-m", "Label the programming header"]);
+    } else {
+        git(&root, &["clone", "-q", "board.git", "other"]);
+        git(&other, &["commit", "-q", "--allow-empty", "-m", "Widen the power tracks"]);
+        git(&other, &["push", "-q", "origin", "HEAD"]);
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "Label the programming header"]);
+    }
+    s.vcs_run("vcs.push", json!({}), "Pushing");
+}
+
+pub fn pull_first(s: &mut State) {
+    refused_push(s, false);
+}
+
+pub fn force_push(s: &mut State) {
+    refused_push(s, true);
 }
 
 pub fn dirty(s: &mut State) {
