@@ -112,16 +112,13 @@ pub fn parse_date(text: &str) -> Option<i32> {
         return None;
     }
 
-    if parts.is_empty() || parts.len() > 3 {
-        return None;
-    }
-    let (year, month, day) = match parts.len() {
-        1 => (parts[0], 1, 1),
-        2 => (parts[0], parts[1], 1),
-        _ if is_cjk => (parts[0], parts[1], parts[2]),
-        _ if separator == Some('/') && parts[0] <= 12 && parts[1] <= 31 => (parts[2], parts[0], parts[1]),
-        _ if separator == Some('/') && parts[1] <= 12 => (parts[2], parts[1], parts[0]),
-        _ => (parts[0], parts[1], parts[2]),
+    let (year, month, day) = match *parts.as_slice() {
+        [year] => (year, 1, 1),
+        [year, month] => (year, month, 1),
+        [month, day, year] if !is_cjk && separator == Some('/') && month <= 12 && day <= 31 => (year, month, day),
+        [day, month, year] if !is_cjk && separator == Some('/') && month <= 12 => (year, month, day),
+        [year, month, day] => (year, month, day),
+        _ => return None,
     };
     if !(1..=12).contains(&month) || day < 1 || day > days_in_month_for_year(month, year) {
         return None;

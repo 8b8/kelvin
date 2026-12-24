@@ -527,11 +527,11 @@ impl<'a> ExporterPcbVrml<'a> {
         for model in footprint.models.iter().filter(|m| m.show) {
             let mod3d = self.load_model(models, &model.filename, &base_path);
             let rot = model_rotation(footprint, model);
-            let offset = model_offset(footprint, model);
+            let [x, y, z] = model_offset(footprint, model);
             let trans = [
-                offset[0] * self.board_to_vrml_scale + self.tx,
-                -offset[1] * self.board_to_vrml_scale - self.ty,
-                offset[2] * self.board_to_vrml_scale + self.layer_z(footprint.layer),
+                x * self.board_to_vrml_scale + self.tx,
+                -y * self.board_to_vrml_scale - self.ty,
+                z * self.board_to_vrml_scale + self.layer_z(footprint.layer),
             ];
             if self.inline.is_some() {
                 self.write_linked_model(models, model, &base_path, rot, trans);
@@ -539,9 +539,10 @@ impl<'a> ExporterPcbVrml<'a> {
             }
             let Some(top) = mod3d else { continue };
             let mut transform = Transform { translation: trans, scale: model.scale, ..Transform::default() };
-            if rot[3].abs() > 0.0001745 {
-                transform.rotation_axis = sg_vector(rot[0], rot[1], rot[2]);
-                transform.rotation_angle = rot[3];
+            let [axis_x, axis_y, axis_z, angle] = rot;
+            if angle.abs() > 0.0001745 {
+                transform.rotation_axis = sg_vector(axis_x, axis_y, axis_z);
+                transform.rotation_angle = angle;
             }
             let scene = &mut self.output.scene;
             scene.transforms.push(transform);
@@ -589,11 +590,14 @@ impl<'a> ExporterPcbVrml<'a> {
         };
         let out = self.inline.as_mut().expect("the linked-file output");
         out.push_str("Transform {\n");
-        if rot[3].abs() > 0.0001745 {
-            let _ = writeln!(out, "  rotation {} {} {} {}", g(rot[0]), g(rot[1]), g(rot[2]), g(rot[3]));
+        let [axis_x, axis_y, axis_z, angle] = rot;
+        if angle.abs() > 0.0001745 {
+            let _ = writeln!(out, "  rotation {} {} {} {}", g(axis_x), g(axis_y), g(axis_z), g(angle));
         }
-        let _ = writeln!(out, "  translation {} {} {}", g(trans[0]), g(trans[1]), g(trans[2]));
-        let _ = writeln!(out, "  scale {} {} {}", g(model.scale[0]), g(model.scale[1]), g(model.scale[2]));
+        let [x, y, z] = trans.map(g);
+        let _ = writeln!(out, "  translation {x} {y} {z}");
+        let [x, y, z] = model.scale.map(g);
+        let _ = writeln!(out, "  scale {x} {y} {z}");
         let _ = write!(out, "  children [\n    Inline {{\n      url \"{}\"\n    }} ]\n", url.to_string_lossy().replace('\\', "/"));
         out.push_str("  }\n");
     }
@@ -711,9 +715,10 @@ impl<'a> ExporterPcbVrml<'a> {
         let c = self.colors[color as usize];
         let f = |value: f32| general(f64::from(value), 3);
         out.push_str("Transform {\n  children [\n    Group {\n      children [\n        Shape {\n          appearance Appearance {\n            material Material {\n");
-        let _ = writeln!(out, "              diffuseColor {} {} {}", f(c.diffuse[0]), f(c.diffuse[1]), f(c.diffuse[2]));
-        let _ = writeln!(out, "              specularColor {} {} {}", f(c.spec[0]), f(c.spec[1]), f(c.spec[2]));
-        let _ = writeln!(out, "              emissiveColor {} {} {}", f(c.emit[0]), f(c.emit[1]), f(c.emit[2]));
+        for (name, colour) in [("diffuseColor", c.diffuse), ("specularColor", c.spec), ("emissiveColor", c.emit)] {
+            let [red, green, blue] = colour.map(f);
+            let _ = writeln!(out, "              {name} {red} {green} {blue}");
+        }
         let _ = writeln!(out, "              ambientIntensity {}", f(c.ambient));
         let _ = writeln!(out, "              transparency {}", f(c.transp));
         let _ = writeln!(out, "              shininess {}", f(c.shiny));

@@ -116,12 +116,12 @@ fn densest_of(dc: &DcResult) -> Option<Densest> {
             if best.as_ref().is_some_and(|best| density <= best.amps_per_mm2) {
                 continue;
             }
-            let [a, b, c] = corners.map(|index| field.points[index as usize].map(f64::from));
-            let twice_area = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs() * 1e-12;
+            let [[ax, ay], [bx, by], [cx, cy]] = corners.map(|index| field.points[index as usize].map(f64::from));
+            let twice_area = ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)).abs() * 1e-12;
             if twice_area < 0.005 {
                 continue;
             }
-            let at = [((a[0] + b[0] + c[0]) / 3.0) as i32, ((a[1] + b[1] + c[1]) / 3.0) as i32];
+            let at = [ax + bx + cx, ay + by + cy].map(|sum| (sum / 3.0) as i32);
             best = Some(Densest { net: field.net.clone(), layer: field.layer.clone(), at, amps_per_mm2: density });
         }
     }

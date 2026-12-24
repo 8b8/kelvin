@@ -41,14 +41,18 @@ fn text(value: &Value) -> Result<&str, String> {
     value.as_str().ok_or_else(|| format!("{value} is not a string"))
 }
 
+fn tuple<'a, const N: usize>(value: &'a Value, what: &str) -> Result<&'a [Value; N], String> {
+    value.as_array().and_then(|parts| parts.as_array()).ok_or_else(|| format!("{value} is not {what}"))
+}
+
 fn point(value: &Value) -> Result<V2, String> {
-    let pair = value.as_array().filter(|pair| pair.len() == 2).ok_or_else(|| format!("{value} is not a point"))?;
-    Ok(V2::new(integer(&pair[0])?, integer(&pair[1])?))
+    let [x, y] = tuple(value, "a point")?;
+    Ok(V2::new(integer(x)?, integer(y)?))
 }
 
 fn point_d(value: &Value) -> Result<V2D, String> {
-    let pair = value.as_array().filter(|pair| pair.len() == 2).ok_or_else(|| format!("{value} is not a point"))?;
-    Ok(V2D { x: number(&pair[0])?, y: number(&pair[1])? })
+    let [x, y] = tuple(value, "a point")?;
+    Ok(V2D { x: number(x)?, y: number(y)? })
 }
 
 fn points(value: &Value) -> Result<Vec<V2>, String> {
@@ -56,16 +60,16 @@ fn points(value: &Value) -> Result<Vec<V2>, String> {
 }
 
 fn box2i(value: &Value) -> Result<Box2I, String> {
-    let parts = value.as_array().filter(|parts| parts.len() == 4).ok_or_else(|| format!("{value} is not a box"))?;
-    Ok(Box2I::from_size(V2::new(integer(&parts[0])?, integer(&parts[1])?), V2::new(integer(&parts[2])?, integer(&parts[3])?)))
+    let [x, y, width, height] = tuple(value, "a box")?;
+    Ok(Box2I::from_size(V2::new(integer(x)?, integer(y)?), V2::new(integer(width)?, integer(height)?)))
 }
 
 fn poly_set(value: &Value) -> Result<ShapePolySet, String> {
     let mut set = ShapePolySet::default();
     for polygon in value.as_array().ok_or_else(|| format!("{value} is not a polygon set"))? {
-        let parts = polygon.as_array().filter(|parts| parts.len() == 2).ok_or_else(|| format!("{polygon} is not a polygon"))?;
-        let outline = set.add_outline(&ShapeLineChain::from_points(&points(&parts[0])?, true));
-        for hole in parts[1].as_array().ok_or_else(|| format!("{} is not a hole list", parts[1]))? {
+        let [outline, holes] = tuple(polygon, "a polygon")?;
+        let outline = set.add_outline(&ShapeLineChain::from_points(&points(outline)?, true));
+        for hole in holes.as_array().ok_or_else(|| format!("{holes} is not a hole list"))? {
             set.add_hole(&ShapeLineChain::from_points(&points(hole)?, true), outline);
         }
     }
@@ -89,24 +93,24 @@ fn v_align(value: i32) -> VAlign {
 }
 
 fn text_attributes(value: &Value) -> Result<TextAttributes, String> {
-    let parts = value.as_array().filter(|parts| parts.len() == 9).ok_or_else(|| format!("{value} is not a set of text attributes"))?;
+    let [angle, size, h, v, stroke_width, italic, bold, mirrored, multiline] = tuple(value, "a set of text attributes")?;
     Ok(TextAttributes {
-        angle: Angle::from_degrees(number(&parts[0])?),
-        size: point(&parts[1])?,
-        halign: h_align(integer(&parts[2])?),
-        valign: v_align(integer(&parts[3])?),
-        stroke_width: integer(&parts[4])?,
-        italic: flag(&parts[5])?,
-        bold: flag(&parts[6])?,
-        mirrored: flag(&parts[7])?,
-        multiline: flag(&parts[8])?,
+        angle: Angle::from_degrees(number(angle)?),
+        size: point(size)?,
+        halign: h_align(integer(h)?),
+        valign: v_align(integer(v)?),
+        stroke_width: integer(stroke_width)?,
+        italic: flag(italic)?,
+        bold: flag(bold)?,
+        mirrored: flag(mirrored)?,
+        multiline: flag(multiline)?,
         ..TextAttributes::default()
     })
 }
 
 fn color(value: &Value) -> Result<Color4d, String> {
-    let parts = value.as_array().filter(|parts| parts.len() == 4).ok_or_else(|| format!("{value} is not a colour"))?;
-    Ok(Color4d::new(number(&parts[0])?, number(&parts[1])?, number(&parts[2])?, number(&parts[3])?))
+    let [red, green, blue, alpha] = tuple(value, "a colour")?;
+    Ok(Color4d::new(number(red)?, number(green)?, number(blue)?, number(alpha)?))
 }
 
 fn angle(value: &Value) -> Result<EdaAngle, String> {

@@ -563,14 +563,12 @@ impl PcbIoPads<'_> {
         let parser = self.parser;
 
         for dim in &parser.dimensions {
-            if dim.points.len() < 2 {
-                continue;
-            }
+            let [from, to, ..] = dim.points.as_slice() else { continue };
 
             let mut dimension = Dimension::new(DimensionKind::Aligned { height: 0, extension_height: 0 });
 
-            let start = V2 { x: self.scale_coord(dim.points[0].x, true), y: self.scale_coord(dim.points[0].y, false) };
-            let mut end = V2 { x: self.scale_coord(dim.points[1].x, true), y: self.scale_coord(dim.points[1].y, false) };
+            let start = V2 { x: self.scale_coord(from.x, true), y: self.scale_coord(from.y, false) };
+            let mut end = V2 { x: self.scale_coord(to.x, true), y: self.scale_coord(to.y, false) };
 
             if dim.is_horizontal {
                 end.y = start.y;
@@ -582,10 +580,10 @@ impl PcbIoPads<'_> {
             dimension.end = end;
 
             let new_height = if dim.is_horizontal {
-                let height_offset = dim.crossbar_pos - dim.points[0].y;
+                let height_offset = dim.crossbar_pos - from.y;
                 -self.scale_size(height_offset)
             } else {
-                let height_offset = dim.crossbar_pos - dim.points[0].x;
+                let height_offset = dim.crossbar_pos - from.x;
                 self.scale_size(height_offset)
             };
 

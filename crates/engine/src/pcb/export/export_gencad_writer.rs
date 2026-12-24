@@ -59,8 +59,9 @@ pub fn fmt_double(value: f64) -> String {
     let exponent: i32 = exponent.parse().expect("an exponent");
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     if !(-4..16).contains(&exponent) {
-        let rest = if digits.len() > 1 { format!(".{}", &digits[1..]) } else { String::new() };
-        return format!("{sign}{}{rest}e{}{:02}", &digits[..1], if exponent < 0 { '-' } else { '+' }, exponent.abs());
+        let (lead, rest) = digits.split_at(1);
+        let point = if rest.is_empty() { "" } else { "." };
+        return format!("{sign}{lead}{point}{rest}e{}{:02}", if exponent < 0 { '-' } else { '+' }, exponent.abs());
     }
     if exponent < 0 {
         return format!("{sign}0.{}{digits}", "0".repeat((-exponent - 1) as usize));
@@ -69,7 +70,8 @@ pub fn fmt_double(value: f64) -> String {
     if digits.len() <= int_len {
         format!("{sign}{digits}{}", "0".repeat(int_len - digits.len()))
     } else {
-        format!("{sign}{}.{}", &digits[..int_len], &digits[int_len..])
+        let (whole, fraction) = digits.split_at(int_len);
+        format!("{sign}{whole}.{fraction}")
     }
 }
 
@@ -253,11 +255,11 @@ impl GencadExporter<'_> {
                 let line_x = size.x / 2 - radius;
                 let line_y = size.y / 2 - radius;
                 let _ = writeln!(out, " POLYGON {drill}");
-                let arc = |out: &mut String, v: [i32; 6]| {
-                    let _ = writeln!(out, "ARC {} {} {} {} {} {}", scaled(v[0]), scaled(v[1]), scaled(v[2]), scaled(v[3]), scaled(v[4]), scaled(v[5]));
+                let arc = |out: &mut String, [x0, y0, x1, y1, cx, cy]: [i32; 6]| {
+                    let _ = writeln!(out, "ARC {} {} {} {} {} {}", scaled(x0), scaled(y0), scaled(x1), scaled(y1), scaled(cx), scaled(cy));
                 };
-                let line = |out: &mut String, v: [i32; 4]| {
-                    let _ = writeln!(out, "LINE {} {} {} {}", scaled(v[0]), scaled(v[1]), scaled(v[2]), scaled(v[3]));
+                let line = |out: &mut String, [x0, y0, x1, y1]: [i32; 4]| {
+                    let _ = writeln!(out, "LINE {} {} {} {}", scaled(x0), scaled(y0), scaled(x1), scaled(y1));
                 };
                 arc(out, [off.x - line_x - radius, -off.y - line_y, off.x - line_x, -off.y - line_y - radius, off.x - line_x, -off.y - line_y]);
                 if line_x > 0 {
@@ -286,17 +288,7 @@ impl GencadExporter<'_> {
                     V2::new(dx + ddy, -dy + ddx),
                     V2::new(-dx - ddy, -dy - ddx),
                 ];
-                for cur in 0..4 {
-                    let next = (cur + 1) % 4;
-                    let _ = writeln!(
-                        out,
-                        "LINE {} {} {} {}",
-                        scaled(off.x + poly[cur].x),
-                        scaled(-off.y - poly[cur].y),
-                        scaled(off.x + poly[next].x),
-                        scaled(-off.y - poly[next].y)
-                    );
-                }
+                write_closed_outline(out, &poly, off);
             }
             PadShape::ChamferedRect => {
                 let _ = writeln!(out, " POLYGON {drill}");
@@ -717,19 +709,13 @@ impl GencadExporter<'_> {
 
 fn write_outline_lines(out: &mut String, outline: &ShapePolySet, off: V2) {
     for jj in 0..outline.outline_count() {
-        let points = outline.coutline(jj).cpoints();
-        let count = points.len();
-        for ii in 0..count {
-            let next = (ii + 1) % count;
-            let _ = writeln!(
-                out,
-                "LINE {} {} {} {}",
-                scaled(off.x + points[ii].x),
-                scaled(-off.y - points[ii].y),
-                scaled(off.x + points[next].x),
-                scaled(-off.y - points[next].y)
-            );
-        }
+        write_closed_outline(out, outline.coutline(jj).cpoints(), off);
+    }
+}
+
+fn write_closed_outline(out: &mut String, points: &[V2], off: V2) {
+    for (from, to) in points.iter().zip(points.iter().cycle().skip(1)) {
+        let _ = writeln!(out, "LINE {} {} {} {}", scaled(off.x + from.x), scaled(-off.y - from.y), scaled(off.x + to.x), scaled(-off.y - to.y));
     }
 }
 

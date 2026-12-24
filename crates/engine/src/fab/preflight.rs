@@ -111,16 +111,16 @@ fn trace(geo: &Geo, view: &Viewport, mut mark: impl FnMut(i64, i64)) {
             mark(((x - view.origin_x) / view.pitch).floor() as i64, ((y - view.origin_y) / view.pitch).floor() as i64);
         }
     };
+    let mut walk_line = |[ax, ay]: [f64; 2], [bx, by]: [f64; 2]| walk((bx - ax).hypot(by - ay), &|t| (ax + (bx - ax) * t, ay + (by - ay) * t));
     match geo {
-        Geo::Capsule { a, b, .. } => walk((b[0] - a[0]).hypot(b[1] - a[1]), &|t| (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)),
-        Geo::Arc { c, r, start, sweep, .. } => walk(r * sweep.to_radians().abs(), &|t| {
+        Geo::Capsule { a, b, .. } => walk_line(*a, *b),
+        Geo::Arc { c: [x, y], r, start, sweep, .. } => walk(r * sweep.to_radians().abs(), &|t| {
             let angle = (start + sweep * t).to_radians();
-            (c[0] + r * angle.cos(), c[1] + r * angle.sin())
+            (x + r * angle.cos(), y + r * angle.sin())
         }),
         Geo::Polygon(points) => {
             for (index, a) in points.iter().enumerate() {
-                let b = points[(index + 1) % points.len()];
-                walk((b[0] - a[0]).hypot(b[1] - a[1]), &|t| (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
+                walk_line(*a, points[(index + 1) % points.len()]);
             }
         }
         _ => {}

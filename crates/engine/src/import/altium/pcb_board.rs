@@ -9,7 +9,7 @@ use crate::import::common::layer_mapping::{valid_remapping_layers, InputLayerDes
 use crate::kiid::Kiid;
 use crate::pcb::embedded::{EmbeddedFile, EmbeddedFileType};
 use crate::pcb::export::Severity;
-use crate::pcb::footprint::Model3d;
+use crate::pcb::footprint::{Footprint, Model3d};
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::*;
 use crate::pcb::netclass::{NetClass, Param};
@@ -106,6 +106,30 @@ fn is_layer_name_top_side(name: &str) -> bool {
         }
     }
     true
+}
+
+fn placed_model(filename: String, elem: &AComponentBody6, [mut x, mut y, mut z]: [f64; 3], footprint: &Footprint, board_thickness: f64) -> Model3d {
+    let flipped = footprint.layer == B_CU;
+    let mut orientation = footprint.orient;
+    if flipped {
+        y = -y;
+        orientation = -orientation;
+    }
+    let [mut turn_x, turn_y, mut turn_z] = elem.model_rotation;
+    if (elem.body_projection == 1) != flipped {
+        turn_x += 180.0;
+        turn_z = -turn_z;
+        z = -board_thickness - z;
+    }
+    rotate_point_f64(&mut x, &mut y, orientation);
+    Model3d {
+        filename,
+        offset: [x, y, z],
+        scale: [1.0; 3],
+        rotation: [-turn_x, -turn_y, -turn_z + elem.rotation + orientation.0].map(|angle| normalize_angle_degrees(angle, -180.0, 180.0)),
+        opacity: elem.body_opacity_3d,
+        show: true,
+    }
 }
 
 impl AltiumPcb<'_> {
@@ -359,8 +383,9 @@ impl AltiumPcb<'_> {
             altium_layer_name_map.entry(cur_layer.name.clone()).or_insert(layer_num);
             self.layer_names.entry(layer_num).or_insert(cur_layer.name.clone());
         }
-        let last = stackup.len() - 1;
-        stackup[0] = stackup[last].clone();
+        if let [first, .., last] = stackup {
+            first.clone_from(last);
+        }
         if input_layers.is_empty() {
             return;
         }
@@ -538,42 +563,14 @@ impl AltiumPcb<'_> {
         let footprint = &mut self.board.footprints[footprint];
         let model_name = if elem.model_name.is_empty() { model.name.clone() } else { elem.model_name.clone() };
         let filename = Self::helper_embed_model(footprint, &model_name, data);
-        let mut offset = [
-            iu_to_mm(elem.model_position[0] as i32),
-            -iu_to_mm(elem.model_position[1] as i32),
-            iu_to_mm(elem.model_position[2] as i32),
-        ];
-        let mut orientation = footprint.orient;
-        let flipped = footprint.layer == B_CU;
-        if flipped {
-            offset[1] = -offset[1];
-            orientation = -orientation;
-        }
-        let mut rotation = elem.model_rotation;
-        if (elem.body_projection == 1) != flipped {
-            rotation[0] += 180.0;
-            rotation[2] = -rotation[2];
-            offset[2] = -DEFAULT_BOARD_THICKNESS_MM - offset[2];
-        }
-        let (mut x, mut y) = (offset[0], offset[1]);
-        rotate_point_f64(&mut x, &mut y, orientation);
-        footprint.models.push(Model3d {
-            filename,
-            offset: [x, y, offset[2]],
-            scale: [1.0, 1.0, 1.0],
-            rotation: [
-                normalize_angle_degrees(-rotation[0], -180.0, 180.0),
-                normalize_angle_degrees(-rotation[1], -180.0, 180.0),
-                normalize_angle_degrees(-rotation[2] + elem.rotation + orientation.0, -180.0, 180.0),
-            ],
-            opacity: elem.body_opacity_3d,
-            show: true,
-        });
+        let [x, y, z] = elem.model_position.map(|value| iu_to_mm(value as i32));
+        let model = placed_model(filename, elem, [x, -y, z], footprint, DEFAULT_BOARD_THICKNESS_MM);
+        footprint.models.push(model);
     }
 
     pub(super) fn parse_components_bodies6_data(&mut self, reader: &mut AltiumBinaryParser) -> Result<(), IoError> {
         while reader.get_remaining_bytes() >= 4 {
-            let mut elem = AComponentBody6::read(reader)?;
+            let elem = AComponentBody6::read(reader)?;
             if elem.component == ALTIUM_COMPONENT_NONE {
                 continue;
             }
@@ -597,37 +594,12 @@ impl AltiumPcb<'_> {
             let board_thickness = self.board.design.board_thickness;
             let footprint = &mut self.board.footprints[self.components[elem.component as usize]];
             let filename = Self::helper_embed_model(footprint, &model_data.modelname, &model_data.data);
-            let fp_position = footprint.pos;
-            let mut offset = [
-                iu_to_mm(ki_round(elem.model_position[0] - f64::from(fp_position.x))),
-                -iu_to_mm(ki_round(elem.model_position[1] - f64::from(fp_position.y))),
-                iu_to_mm(ki_round(elem.model_position[2])),
-            ];
-            let mut orientation = footprint.orient;
-            let flipped = footprint.layer == B_CU;
-            if flipped {
-                offset[1] = -offset[1];
-                orientation = -orientation;
-            }
-            if (elem.body_projection == 1) != flipped {
-                elem.model_rotation[0] += 180.0;
-                elem.model_rotation[2] = -elem.model_rotation[2];
-                offset[2] = -iu_to_mm(board_thickness) - offset[2];
-            }
-            let (mut x, mut y) = (offset[0], offset[1]);
-            rotate_point_f64(&mut x, &mut y, orientation);
-            footprint.models.push(Model3d {
-                filename,
-                offset: [x, y, offset[2]],
-                scale: [1.0, 1.0, 1.0],
-                rotation: [
-                    normalize_angle_degrees(-elem.model_rotation[0], -180.0, 180.0),
-                    normalize_angle_degrees(-elem.model_rotation[1], -180.0, 180.0),
-                    normalize_angle_degrees(-elem.model_rotation[2] + elem.rotation + orientation.0, -180.0, 180.0),
-                ],
-                opacity: elem.body_opacity_3d,
-                show: true,
-            });
+            let [x, y, z] = elem.model_position;
+            let x = iu_to_mm(ki_round(x - f64::from(footprint.pos.x)));
+            let y = -iu_to_mm(ki_round(y - f64::from(footprint.pos.y)));
+            let z = iu_to_mm(ki_round(z));
+            let model = placed_model(filename, &elem, [x, y, z], footprint, iu_to_mm(board_thickness));
+            footprint.models.push(model);
         }
         reader.expect_fully_parsed("ComponentsBodies6")
     }

@@ -352,10 +352,10 @@ impl SchParser {
         let mut vertical = false;
         let mut pin_len = 0.0;
         if let Some(captures) = PIN_LINE.captures(at(&pin_path_color_parts, 0)) {
-            start_point.x = convert(&captures[1])?;
-            start_point.y = convert(&captures[2])?;
-            vertical = captures[3].contains('v');
-            pin_len = convert(&captures[4])?;
+            let (_, [x, y, direction, length]) = captures.extract();
+            start_point = V2D::new(convert(x)?, convert(y)?);
+            vertical = direction.contains('v');
+            pin_len = convert(length)?;
         }
 
         let mut pin_rotation = 0;
@@ -381,17 +381,17 @@ impl SchParser {
         if segments.len() > 5 {
             let dot_parts = segment(5);
             let clock_parts = segment(6);
-            if dot_parts.len() == 3 && clock_parts.len() == 2 {
-                if dot_parts[0] == "1" {
-                    let dot_pos = V2D::new(convert(&dot_parts[1])?, convert(&dot_parts[2])?);
+            if let ([has_dot, dot_x, dot_y], [has_clock, clock]) = (dot_parts.as_slice(), clock_parts.as_slice()) {
+                if has_dot == "1" {
+                    let dot_pos = V2D::new(convert(dot_x)?, convert(dot_y)?);
                     let along = V2D::new(dot_pos.x - pin_pos.x, dot_pos.y - pin_pos.y).resize(pin_len.abs());
                     let mut dot = device_shape(ShapeKind::Circle);
                     dot.start = self.rel_pos_sym(dot_pos);
                     dot.end = self.rel_pos_sym(V2D::new(pin_pos.x + along.x, pin_pos.y + along.y));
                     symbol.items.push(LibItem::Shape(dot));
                 }
-                if clock_parts[0] == "1" {
-                    for mut outline in self.line_chain_shapes(&clock_parts[1])? {
+                if has_clock == "1" {
+                    for mut outline in self.line_chain_shapes(clock)? {
                         if outline.is_closed() {
                             outline.append(outline.cpoint(0), true);
                         }
