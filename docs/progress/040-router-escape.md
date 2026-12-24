@@ -62,6 +62,11 @@ The run of sisu also held an experiment in `nets.rs` that is not in the commit. 
 
 `board.match_lengths` reads the net chains of a KiCad 11 board, finds series parts by itself on other boards, and counts the way across a part from pad to pad. Two bytes of vme's bus as declared chains: KiCad 11.0.0-rc1 finds 13 length errors before and 1 after, and measures the same lengths as Kelvin on all 16 signals. The last one is boxed in.
 
+Next item, after the 0.2.4 release (the roadmap's test: KiCad 11 finds no length error on a memory bus with resistors):
+
+- The test is not met in full on vme. H1_6 has no free room beside its track, so the step left is to move its neighbours.
+- KiCad 11 measured the build before the fixes of F and G. The build after them gives the same lengths on this bus by Kelvin's own count; run KiCad 11 again on it.
+
 ### Blockers of `astra-release-review.md`
 
 Each input was built and seen to fail first (`rel.py`, `rel.sh`, `km.sh` in `~/esc` on the box).
