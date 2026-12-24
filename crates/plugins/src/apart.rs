@@ -85,7 +85,7 @@ pub(crate) fn script(engine: &Engine, args: SimRun, given: Value, strict: bool) 
     if args.ngspice.is_some() {
         return Err(Failure::new("not allowed for an agent", TARGET, OWN_SIMULATOR, "leave ngspice out"));
     }
-    if strict && let Err(refused) = args.command.iter().flat_map(|command| command.lines()).try_for_each(strict::command) {
+    if strict && let Some(command) = &args.command && let Err(refused) = strict::netlist(&format!("title\n{command}")) {
         return Err(sim::failed(refused.to_string(), None));
     }
     let mut given = if given.is_null() { Value::Object(Map::new()) } else { given };
