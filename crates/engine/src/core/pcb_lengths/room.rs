@@ -1,4 +1,5 @@
 use crate::geom::V2;
+use crate::pcb::track::Track;
 
 use super::super::pcb_escape::cells::Cells;
 use super::super::pcb_escape::lattice::Block;
@@ -7,6 +8,8 @@ use super::super::pcb_escape::problem::Wall;
 
 const CELL: i32 = 1_000_000;
 const WIDEST_GAP: i32 = 1_000_000;
+/// Curved copper is known as straight pieces.
+const ROUNDING: i32 = 2_000;
 
 /// A straight piece of a new track.
 pub(super) struct Piece {
@@ -39,6 +42,16 @@ impl Room {
         self.add(Wall { layers: 1 << piece.layer, vias: true, block: Block { outline, net, gap: 0 } });
     }
 
+    pub(super) fn remove_track(&mut self, track: &Track) {
+        let outline = Outline::Capsule { a: track.start, b: track.end, radius: track.width / 2 };
+        let same: Vec<usize> = self.index.near(outline.bounds()).map(|item| item as usize).filter(|&item| self.walls[item].block.net == track.net && self.walls[item].block.outline == outline).collect();
+        same.into_iter().for_each(|item| self.walls[item].layers = 0);
+    }
+
+    pub(super) fn beside(&self, piece: &Piece) -> Vec<i32> {
+        self.nets(Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius))
+    }
+
     fn near(&self, area: Bounds) -> impl Iterator<Item = &Wall> {
         self.index.near(area.grown(WIDEST_GAP)).map(|item| &self.walls[item as usize])
     }
@@ -51,11 +64,11 @@ impl Room {
     }
 
     /// Whether a piece keeps its distance from everything but the tracks that it replaces.
-    pub(super) fn clear(&self, piece: &Piece, gap: impl Fn(i32) -> i32, replaced: &[Outline]) -> bool {
+    pub(super) fn clear(&self, piece: &Piece, gap: impl Fn(i32) -> Option<i32>, replaced: &[Outline]) -> bool {
         let area = Bounds::of([piece.a, piece.b]).expect("two points").grown(piece.radius);
         self.near(area).filter(|wall| wall.layers >> piece.layer & 1 == 1).all(|wall| {
             let Block { outline, net, gap: least } = &wall.block;
-            outline.distance(piece.a, piece.b) >= f64::from(piece.radius + gap(*net).max(*least)) || replaced.contains(outline)
+            gap(*net).is_none_or(|gap| outline.distance(piece.a, piece.b) >= f64::from(piece.radius + gap.max(*least) + ROUNDING)) || replaced.contains(outline)
         })
     }
 }

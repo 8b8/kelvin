@@ -14,6 +14,8 @@ use super::room::{Piece, Room};
 const PARALLEL: f64 = 1e-3;
 const FARTHEST_MATE: f64 = 4.0;
 const APART: i32 = 2;
+/// The straight piece before the first bump, as a part of the way across one.
+const MARGIN: f64 = 0.5;
 
 /// One track of a host, seen along it.
 pub(super) struct Lane {
@@ -132,7 +134,7 @@ impl Host {
     }
 
     fn margin(&self) -> f64 {
-        1.5 * self.across()
+        MARGIN * self.across()
     }
 
     /// The middle of the bundle along a bump, along the host and out from it.
@@ -164,6 +166,9 @@ impl Host {
                 None => Some((1.0, 0.0)),
             };
             let Some(after) = after else { continue };
+            if dot(before, after) > 1.0 - PARALLEL {
+                continue;
+            }
             let scale = lane.offset / (1.0 + dot(before, after));
             points.push(self.place((at.0 - (before.1 + after.1) * scale, at.1 + (before.0 + after.0) * scale)));
             before = after;
@@ -181,7 +186,7 @@ impl Host {
 
     fn fits(&self, room: &Room, bump: Bump) -> bool {
         let own = self.own_gap();
-        self.pieces(bump).all(|piece| room.clear(&piece, |net| self.gaps.get(&net).map_or(own, |&gap| gap.max(own)), &self.replaced))
+        self.pieces(bump).all(|piece| room.clear(&piece, |net| Some(self.gaps.get(&net).map_or(own, |&gap| gap.max(own))), &self.replaced))
     }
 
     /// Every bump of one height that has room on this host.
