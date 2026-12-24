@@ -84,6 +84,7 @@ pub fn scene(s: &mut State, kind: &str) {
         "autoroute-review" | "autoroute-review-open" | "autoroute-review-stopped" | "autoroute-review-shoved" => scene_autoroute_review(s, kind),
         "pair" => scene_pair(s, &layer, mode),
         "drag" | "drag-free" => scene_drag(s, kind == "drag-free", mode),
+        "drag-pair" => scene_drag_pair(s, mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
         "ribbon" => scene_ribbon(s, &layer),
         "ghost" => scene_ghost(s, &layer),
@@ -571,6 +572,36 @@ fn scene_drag(s: &mut State, free_angle: bool, mode: &str) {
     if step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "free_angle": free_angle, "mode": mode })) {
         step(s, "route.move", json!({ "at": [to.x, to.y] }));
     }
+}
+
+fn scene_drag_pair(s: &mut State, mode: &str) {
+    let Some(candidates) = s.board().map(|board| {
+        let ordinary = 3e6..12e6;
+        let paired = |net: i32| board.net_name(net).ends_with(['P', 'N', '+', '-']);
+        let tracks = board.tracks.iter().filter_map(|track| if let BoardTrack::Track(track) = track { Some(track) } else { None });
+        let long = tracks.filter(|track| paired(track.net) && ordinary.contains(&f64::from((track.end - track.start).euclidean_norm())));
+        long.map(|track| (track.uuid, board.layer_name(track.layer), track.start + (track.end - track.start) / 2.0, (track.end - track.start) / 5.0)).collect::<Vec<_>>()
+    }) else {
+        return;
+    };
+    for (id, layer, at, along) in candidates {
+        if !step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "mode": mode, "pair": true })) {
+            continue;
+        }
+        let to = V2::new(at.x - along.y, at.y + along.x);
+        step(s, "route.move", json!({ "at": [to.x, to.y] }));
+        let both = s.engine.as_ref().and_then(|engine| engine.route_preview()).is_some_and(|preview| preview.items.iter().filter(|item| item.head).count() == 2);
+        if both && route(s).is_some_and(|r| r.blocked.is_none()) {
+            frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(to, V2::ZERO).inflated_by(6_000_000));
+            s.ui.pointer = Some([595.0, 400.0]);
+            if let Some(r) = route(s) {
+                r.cursor = Some((to, None));
+            }
+            return;
+        }
+        step(s, "route.cancel", json!({}));
+    }
+    eprintln!("kelvin: scene set-up route drag-pair: no pair moves freely");
 }
 
 fn scene_drag_footprint(s: &mut State, layer: &str, mode: &str) {

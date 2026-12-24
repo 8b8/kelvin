@@ -37,6 +37,7 @@ use ways::{ways, Bends};
 const TURN: f64 = std::f64::consts::SQRT_2 - 1.0;
 const WAYS_TRIED: usize = 48;
 const WALKS_TRIED: usize = 3;
+const SHOVES_TRIED: usize = 4;
 const IN_HAND: usize = 60_000;
 const AT_REST: usize = 6_000_000;
 const HOMEWARD_EFFORT: usize = 2_000_000;
@@ -152,6 +153,8 @@ pub struct RibbonPlacer {
     allowed: Cell<usize>,
     patience: Patience,
     unfinished: bool,
+    at_rest: bool,
+    shove_waits: bool,
     ghost_loom: Option<(Vec<usize>, usize, Loom)>,
 }
 
@@ -207,6 +210,8 @@ impl RibbonPlacer {
             allowed: Cell::new(0),
             patience: Patience::default(),
             unfinished: false,
+            at_rest: false,
+            shove_waits: false,
             ghost_loom: None,
         }
     }
@@ -436,8 +441,9 @@ impl RibbonPlacer {
             Err(RibbonBlocked::NoRoom) if aim == Aim::Cursor => Vec::new(),
             found => found?,
         };
-        if ctx.settings.mode() == PnsMode::Shove {
-            for plan in found.iter().take(WAYS_TRIED).filter_map(|way| self.plan(way, aim)) {
+        self.shove_waits |= ctx.settings.mode() == PnsMode::Shove && !self.at_rest;
+        if ctx.settings.mode() == PnsMode::Shove && self.at_rest {
+            for plan in found.iter().take(SHOVES_TRIED).filter_map(|way| self.plan(way, aim)) {
                 if let Some(shown) = self.shoved(ctx, plan) {
                     return Ok(shown);
                 }
@@ -571,7 +577,9 @@ impl RibbonPlacer {
         self.patience = patience.clone();
         self.allowed.set(AT_REST);
         self.gave_up = None;
+        self.at_rest = true;
         self.reach(ctx, self.cursor);
+        self.at_rest = false;
         self.unfinished = patience.is_out();
     }
 
@@ -587,8 +595,9 @@ impl RibbonPlacer {
         self.cursor = p;
         self.patience = Patience::default();
         self.allowed.set(IN_HAND);
+        self.shove_waits = false;
         let shown = self.reach(ctx, p);
-        self.unfinished = self.is_spent();
+        self.unfinished = self.is_spent() || self.shove_waits;
         shown
     }
 
@@ -641,7 +650,10 @@ impl RibbonPlacer {
     pub fn finish(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
         self.patience = Patience::default();
         self.allowed.set(HOMEWARD_EFFORT);
-        self.show(ctx, self.cursor, Aim::Targets) && self.fix_route(ctx)
+        self.at_rest = true;
+        let shown = self.show(ctx, self.cursor, Aim::Targets);
+        self.at_rest = false;
+        shown && self.fix_route(ctx)
     }
 
     fn with_heads(&self, world: &mut World<'_>, shown: &Shown) -> NodeId {
