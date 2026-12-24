@@ -41,7 +41,7 @@ fn faults(commit: &Commit) -> Result<BTreeMap<(usize, &'static str), usize>, Com
         }
         Ok(found)
     })
-    .map_err(CommandError::Refused)
+    .map_err(CommandError::from)
 }
 
 fn stacked(commit: &Commit, doc: DocId) -> usize {
