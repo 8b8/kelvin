@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::super::super::keymap::Action;
 use super::super::super::{BOARD, State};
 use super::worker::{Job, Worker};
-use super::{Active, Preview, V2, action, at, cancel, highlight, magnetic, primary, refresh_hud, route, session_step, shown, snapped, step};
+use super::{Active, Preview, V2, action, at, cancel, drag_fix_args, highlight, magnetic, primary, refresh_hud, refresh_shades, route, session_step, shown, snapped, step};
 use crate::shell::feedback::Kind;
 
 #[derive(Clone, Debug)]
@@ -219,7 +219,7 @@ pub(super) fn start_lent(s: &mut State, args: Value, cursor: V2) -> bool {
 
 pub(super) fn fix_lent(s: &mut State, point: [f32; 2], mods: Mods, clicks: u32) -> bool {
     forget_ended(s);
-    if s.waker.is_none() || s.loads_wait || route(s).is_none_or(|r| !r.routing || r.dragging || r.looping) {
+    if s.waker.is_none() || s.loads_wait || route(s).is_none_or(|r| !r.routing || r.looping) {
         return false;
     }
     let (Some(engine), Some(waker)) = (s.engine.as_mut(), s.waker.clone()) else { return false };
@@ -227,7 +227,13 @@ pub(super) fn fix_lent(s: &mut State, point: [f32; 2], mods: Mods, clicks: u32) 
     let generation = engine.route_generation();
     let cursor = snapped(s, point, mods).expect("the route was checked above");
     let at = at(s, cursor);
-    let closing = if clicks >= 2 { ("route.finish", json!({})) } else { ("route.fix", json!({ "at": at })) };
+    let closing = if route(s).is_some_and(|r| r.dragging) {
+        ("route.drag_fix", drag_fix_args(at.clone(), mods))
+    } else if clicks >= 2 {
+        ("route.finish", json!({}))
+    } else {
+        ("route.fix", json!({ "at": at }))
+    };
     let name = closing.0;
     let now = s.ui.now;
     send(s, waker, (loan, vec![("route.move", json!({ "at": at })), closing]));
@@ -287,6 +293,9 @@ fn came_back(s: &mut State, result: Result<RouteStep, CommandError>) {
             eprintln!("kelvin: {} shown {:.1} ms after the pointer", name.replace('.', " "), (now - r.sent_at) * 1000.0);
         }
         shown(s, name, result, preview);
+        if let Some((cursor, _)) = route(s).filter(|r| r.dragging).and_then(|r| r.cursor) {
+            refresh_shades(s, cursor);
+        }
     }
     forget_ended(s);
     replay(s);

@@ -9,6 +9,7 @@ use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 use crate::settings::layer_ids::EDGE_CUTS;
 
+use super::part_dragger::PartDragger;
 use super::pns_algo_base::AlgoCtx;
 use super::pns_component_dragger::ComponentDragger;
 use super::pns_diff_pair::DpPrimitivePair;
@@ -293,6 +294,28 @@ impl<'r> Router<'r> {
             self.dragger = None;
             self.state = RouterState::Idle;
             false
+        }
+    }
+
+    pub fn start_dragging_parts(&mut self, p: V2, dragger: PartDragger) -> bool {
+        self.leader_segments.clear();
+        self.failure_reason.clear();
+        if let Some(resolver) = self.iface.get_rule_resolver() {
+            resolver.clear_caches();
+        }
+        let mut dragger = DragAlgo::Part(dragger);
+        let started = dragger.start(&mut algo_ctx!(self), p, &ItemSet::new());
+        if started {
+            self.dragger = Some(dragger);
+            self.state = RouterState::DragComponent;
+        }
+        started
+    }
+
+    pub fn part_dragger_mut(&mut self) -> Option<&mut PartDragger> {
+        match &mut self.dragger {
+            Some(DragAlgo::Part(dragger)) => Some(dragger),
+            _ => None,
         }
     }
 
@@ -691,7 +714,8 @@ impl<'r> Router<'r> {
     fn update_view(&mut self, node: NodeId, current: &ItemSet, dragging: bool) {
         let mut removed = Vec::new();
 
-        if self.mode == RouterMode::RouteSingle || self.mode == RouterMode::RouteDiffPair {
+        let checked = matches!(self.dragger, Some(DragAlgo::Part(_)));
+        if !checked && (self.mode == RouterMode::RouteSingle || self.mode == RouterMode::RouteDiffPair) {
             self.mark_violations(node, current, &mut removed);
         }
 

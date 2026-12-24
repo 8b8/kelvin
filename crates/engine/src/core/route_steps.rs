@@ -11,6 +11,7 @@ use crate::geom::direction45::CornerMode;
 use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
 use crate::project::layer_pairs::{LayerPair, LayerPairSettings};
+use crate::router::part_dragger::Blocked;
 use crate::router::pns_kicad_iface::{DiffPairSize, SizeChoice};
 use crate::router::pns_routing_settings::{PnsMode, RoutingSettings};
 use crate::router::pns_via::ViaType;
@@ -383,12 +384,20 @@ pub static ROUTE_STEPS: &[StepDef] = &[
     StepDef {
         name: "route.move",
         title: "Move the head",
-        description: "Moves the end of the head to `at`, as a mouse motion does while routing.",
-        args: &[AT],
+        description: "Moves the end of the head to `at`, as a mouse motion does while routing. While footprints are dragged, their tracks follow and tracks in the way make room; with `push_parts` the footprints in the way move aside too. A place where that is impossible leaves the last possible one.",
+        args: &[AT, ArgDef::new("push_parts", ArgKind::Bool, "Push other footprints aside while footprints are dragged.").default("false")],
         kicad_actions: &[],
-        run: |tool, _, args| {
+        run: |tool, board, args| {
+            tool.push_parts(args.bool("push_parts"));
             tool.move_to(point(args, "at")?);
-            Ok(None)
+            Ok(tool.drag_blocked_by().map(|blocked| match blocked {
+                Blocked::ByPart(uuid) => {
+                    let part = board.footprints.iter().find(|footprint| footprint.uuid == uuid);
+                    part.map_or_else(|| "Another part is in the way here.".to_string(), |part| format!("{} is in the way here.", part.reference()))
+                }
+                Blocked::ByCopper(_) => "Locked copper or the board edge is in the way here.".to_string(),
+                Blocked::NoRoom => "The traces have no room here.".to_string(),
+            }))
         },
     },
     StepDef {

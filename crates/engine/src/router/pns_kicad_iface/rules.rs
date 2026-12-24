@@ -15,7 +15,8 @@ use crate::pcb::board_connected_item::ItemRef as CnItemRef;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::engine::{Constraint, DrcEngine};
-use crate::pcb::expr::item::ItemId;
+use crate::pcb::drc::item_props::{clearance_overrides, local_clearance};
+use crate::pcb::expr::item::{all_items, ItemId};
 use crate::pcb::expr::{ExprBoard, ExprState};
 use crate::pcb::layer::{PcbLayerId, F_CU};
 use crate::pcb::net_settings::NetSettings;
@@ -64,6 +65,7 @@ pub struct BoardRules {
     engine: DrcEngine,
     zone_names: Option<HashMap<String, Vec<ItemId>>>,
     pub(in crate::router) class_only_clearances: bool,
+    pub(in crate::router) clearance_ceiling: Option<i32>,
     first_dummy: usize,
     has_connectivity: bool,
 }
@@ -87,6 +89,21 @@ pub(crate) fn needs_connectivity(board: &Board) -> bool {
     let pads = board.footprints.iter().flat_map(|fp| fp.pads.iter()).any(|pad| pad.padstack.remove_unconnected());
     let vias = board.tracks.iter().any(|track| matches!(track, BoardTrack::Via(via) if via.padstack.remove_unconnected()));
     pads || vias
+}
+
+const GAP_CONSTRAINTS: [DrcConstraintType; 6] = [
+    DrcConstraintType::Clearance,
+    DrcConstraintType::HoleClearance,
+    DrcConstraintType::HoleToHole,
+    DrcConstraintType::EdgeClearance,
+    DrcConstraintType::PhysicalClearance,
+    DrcConstraintType::PhysicalHoleClearance,
+];
+
+fn widest_clearance(board: &Board, design: &BoardDesignSettings, engine: &DrcEngine) -> i32 {
+    let ruled = GAP_CONSTRAINTS.into_iter().flat_map(|kind| engine.constraints(kind)).map(|constraint| engine.source_constraint(constraint).value.min());
+    let own = all_items(board).into_iter().filter_map(|item| Some(local_clearance(board, item).max(clearance_overrides(board, item))?.0));
+    ruled.chain(own).chain([design.min_clearance, design.hole_clearance]).max().unwrap_or(0)
 }
 
 impl BoardRules {
@@ -129,10 +146,11 @@ impl BoardRules {
             Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
             None => DrcEngine::with_rules_text(&expr, None, ""),
         };
-        let class_only_clearances = [DrcConstraintType::Clearance, DrcConstraintType::HoleClearance, DrcConstraintType::HoleToHole, DrcConstraintType::EdgeClearance, DrcConstraintType::PhysicalClearance, DrcConstraintType::PhysicalHoleClearance]
+        let class_only_clearances = GAP_CONSTRAINTS
             .into_iter()
             .flat_map(|kind| engine.constraints(kind))
             .all(|constraint| engine.condition(constraint).is_none_or(DrcRuleCondition::reads_only_item_classes));
+        let clearance_ceiling = (!class_only_clearances).then(|| widest_clearance(&board, &design, &engine));
         drop(engine_span);
         let zone_names = engine.has_geometry_dependent_rules.then(|| {
             let mut names = HashMap::<String, Vec<ItemId>>::new();
@@ -144,7 +162,7 @@ impl BoardRules {
         });
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, first_dummy, has_connectivity }
+        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, zone_names, class_only_clearances, clearance_ceiling, first_dummy, has_connectivity }
     }
 
     pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {

@@ -9,7 +9,6 @@ pub enum Counter {
     BranchItemsCopied,
     CollisionPairs,
     ShoveIterations,
-    JointScans,
     RulesBuilds,
     TuningItemsBuilt,
     NsBoardClone,
@@ -35,14 +34,13 @@ pub enum Counter {
     NsOptimizer,
 }
 
-const NAMES: [(&str, Counter); 30] = [
+const NAMES: [(&str, Counter); 29] = [
     ("world_builds", Counter::WorldBuilds),
     ("board_clones", Counter::BoardClones),
     ("node_branches", Counter::NodeBranches),
     ("branch_items_copied", Counter::BranchItemsCopied),
     ("collision_pairs", Counter::CollisionPairs),
     ("shove_iterations", Counter::ShoveIterations),
-    ("joint_scans", Counter::JointScans),
     ("rules_builds", Counter::RulesBuilds),
     ("tuning_items_built", Counter::TuningItemsBuilt),
     ("ns_board_clone", Counter::NsBoardClone),
@@ -69,7 +67,7 @@ const NAMES: [(&str, Counter); 30] = [
 ];
 
 thread_local! {
-    static COUNTS: [Cell<u64>; 30] = const { [const { Cell::new(0) }; 30] };
+    static COUNTS: [Cell<u64>; 29] = const { [const { Cell::new(0) }; 29] };
 }
 
 pub fn bump(counter: Counter) {

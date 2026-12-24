@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/router/pns_walkaround.h and pns_walkaround.cpp.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::time::Duration;
 
 use crate::geom::direction45::CornerMode;
@@ -160,7 +161,7 @@ impl Walkaround {
                 hull.append_xy(bbox.right(), bbox.top());
                 hull.append_xy(bbox.right(), bbox.bottom());
                 hull.append_xy(bbox.left(), bbox.bottom());
-                hull
+                Rc::new(hull)
             } else {
                 cached_hull
             };

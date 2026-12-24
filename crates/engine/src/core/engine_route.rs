@@ -179,6 +179,10 @@ impl Engine {
         pcb_courtyard_conflicts::moving_conflicts(self, items, offset, highlight_moved)
     }
 
+    pub fn route_part_offset(&self) -> Option<crate::geom::V2> {
+        self.route.tool.as_ref().and_then(|tool| tool.footprint_drag()).map(|(_, offset)| offset)
+    }
+
     pub fn route_courtyard_conflicts(&self) -> Result<Vec<Kiid>, CommandError> {
         let Some((moved, offset)) = self.route.tool.as_ref().and_then(|tool| tool.footprint_drag()) else {
             return Ok(Vec::new());

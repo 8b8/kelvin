@@ -1,3 +1,4 @@
+pub mod part_dragger;
 pub mod pns_algo_base;
 pub mod pns_arc;
 pub mod pns_component_dragger;

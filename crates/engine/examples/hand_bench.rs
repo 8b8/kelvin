@@ -1,0 +1,318 @@
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use kelvin_engine::core::{Call, Engine};
+use kelvin_engine::geom::V2;
+use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::layer::PcbLayerId;
+use kelvin_engine::pcb::pad::PadAttrib;
+use kelvin_engine::pcb::track::BoardTrack;
+use kelvin_engine::router::{pns_counters, time_limit};
+use serde_json::{Value, json};
+
+const WOBBLE: f64 = 350_000.0;
+
+struct Options {
+    board: String,
+    gesture: String,
+    mode: String,
+    paths: usize,
+    step: f64,
+    radius: f64,
+    pads: usize,
+    repeat: usize,
+    push_parts: bool,
+    save: Option<PathBuf>,
+    digest: bool,
+    worst: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Waypoint {
+    at: V2,
+    layer: PcbLayerId,
+}
+
+struct HandPath {
+    net: String,
+    points: Vec<Waypoint>,
+}
+
+struct Replay {
+    digest: Option<u64>,
+    moves: Vec<(f64, String)>,
+    refused: usize,
+    blocked: BTreeMap<String, usize>,
+    finished: usize,
+}
+
+impl Replay {
+    fn step(&mut self, engine: &mut Engine, name: &str, args: Value, what: impl FnOnce() -> String) -> bool {
+        pns_counters::reset();
+        let started = Instant::now();
+        let result = engine.route_step(name, &args);
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        if name == "route.move" {
+            self.moves.push((ms, what()));
+        }
+        if let Some(hash) = self.digest.as_mut() {
+            let shown = format!("{:?}{:?}", engine.route_preview(), result.as_ref().map(|step| (step.routing, step.end)).ok());
+            for byte in shown.bytes() {
+                *hash = (*hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        match result {
+            Ok(step) => {
+                if let Some(note) = step.note {
+                    *self.blocked.entry(note.to_string()).or_default() += 1;
+                }
+                step.routing
+            }
+            Err(_) => {
+                self.refused += 1;
+                false
+            }
+        }
+    }
+}
+
+fn percentile(sorted: &[f64], p: f64) -> f64 {
+    sorted.get((sorted.len().saturating_sub(1) as f64 * p).round() as usize).copied().unwrap_or(0.0)
+}
+
+fn copy_project(board: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    for extension in ["kicad_pcb", "kicad_pro", "kicad_prl", "kicad_dru"] {
+        let file = board.with_extension(extension);
+        if file.exists() {
+            std::fs::copy(&file, dir.join(file.file_name().expect("a project file has a name")))?;
+        }
+    }
+    Ok(dir.join(board.file_name().expect("a board has a name")))
+}
+
+fn at(point: V2) -> Value {
+    json!([point.x, point.y])
+}
+
+fn distance(a: V2, b: V2) -> f64 {
+    f64::from(a.x - b.x).hypot(f64::from(a.y - b.y))
+}
+
+fn designer_path(board: &Board, net: i32) -> Option<HandPath> {
+    let pads: Vec<_> = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).filter(|pad| pad.net == net && pad.attribute != PadAttrib::Npth).collect();
+    let [from, to] = pads[..] else { return None };
+    let mut joined: BTreeMap<(i32, i32, i32), Vec<(i32, i32, i32)>> = BTreeMap::new();
+    let mut link = |a: (i32, i32, i32), b: (i32, i32, i32)| {
+        joined.entry(a).or_default().push(b);
+        joined.entry(b).or_default().push(a);
+    };
+    let layers = board.enabled_layers.cu_stack();
+    for track in &board.tracks {
+        match track {
+            BoardTrack::Track(track) if track.net == net => link((track.start.x, track.start.y, track.layer.0), (track.end.x, track.end.y, track.layer.0)),
+            BoardTrack::Via(via) if via.net == net => layers.windows(2).for_each(|pair| link((via.pos.x, via.pos.y, pair[0].0), (via.pos.x, via.pos.y, pair[1].0))),
+            _ => {}
+        }
+    }
+    let near = |node: &(i32, i32, i32), pad: V2| distance(V2::new(node.0, node.1), pad) < 100_000.0;
+    let first = joined.keys().copied().find(|node| near(node, from.pos))?;
+    let mut came: BTreeMap<_, _> = BTreeMap::from([(first, first)]);
+    let mut queue = VecDeque::from([first]);
+    let last = loop {
+        let node = queue.pop_front()?;
+        if near(&node, to.pos) {
+            break node;
+        }
+        for next in &joined[&node] {
+            came.entry(*next).or_insert_with(|| {
+                queue.push_back(*next);
+                node
+            });
+        }
+    };
+    let mut points = vec![last];
+    while points[points.len() - 1] != first {
+        points.push(came[&points[points.len() - 1]]);
+    }
+    points.reverse();
+    let points = points.into_iter().map(|(x, y, layer)| Waypoint { at: V2::new(x, y), layer: PcbLayerId(layer) }).collect();
+    Some(HandPath { net: board.nets[net as usize].clone(), points })
+}
+
+fn length(path: &HandPath) -> f64 {
+    path.points.windows(2).map(|pair| distance(pair[0].at, pair[1].at)).sum()
+}
+
+fn hand_paths(board: &Board, count: usize) -> Vec<HandPath> {
+    let zoned: BTreeSet<i32> = board.zones.iter().map(|zone| zone.net).collect();
+    let mut paths: Vec<HandPath> = (1..board.nets.len() as i32).filter(|net| !zoned.contains(net)).filter_map(|net| designer_path(board, net)).filter(|path| (8e6..80e6).contains(&length(path))).collect();
+    paths.sort_by_key(|path| path.net.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)));
+    paths.truncate(count);
+    paths
+}
+
+fn hand_moves(from: V2, to: V2, stride: f64, walked: &mut f64) -> Vec<V2> {
+    let length = distance(from, to);
+    let (dx, dy) = (f64::from(to.x - from.x) / length.max(1.0), f64::from(to.y - from.y) / length.max(1.0));
+    let count = (length / stride).ceil() as usize;
+    (1..=count)
+        .map(|index| {
+            let along = (index as f64 * stride).min(length);
+            *walked += stride;
+            let off = if index == count { 0.0 } else { WOBBLE * ((*walked / 1.9e6).sin() + 0.5 * (*walked / 0.7e6).sin()) };
+            V2::new((f64::from(from.x) + dx * along - dy * off) as i32, (f64::from(from.y) + dy * along + dx * off) as i32)
+        })
+        .collect()
+}
+
+fn trace(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
+    let paths = hand_paths(engine.design().pcb(), options.paths);
+    let nets: BTreeSet<i32> = paths.iter().filter_map(|path| engine.design().pcb().find_net_by_name(&path.net)).collect();
+    let ids: Vec<String> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter(|track| match track {
+            BoardTrack::Track(track) => nets.contains(&track.net),
+            BoardTrack::Via(via) => nets.contains(&via.net),
+        })
+        .map(|track| track.uuid().to_string())
+        .collect();
+    engine.apply_batch(&[Call { command: "item.delete".into(), args: json!({ "ids": ids }) }]).map_err(|e| format!("delete: {}", e.error))?;
+    for path in &paths {
+        let layer = |layer: PcbLayerId| engine.design().pcb().layer_name(layer).to_string();
+        let names: Vec<String> = path.points.iter().map(|point| layer(point.layer)).collect();
+        if !replay.step(engine, "route.start", json!({ "at": at(path.points[0].at), "net": path.net, "layer": names[0], "mode": options.mode }), String::new) {
+            continue;
+        }
+        let mut walked = 0.0;
+        let mut routing = true;
+        for (index, pair) in path.points.windows(2).enumerate() {
+            if pair[0].at == pair[1].at {
+                let landed = path.points[index + 1..].iter().zip(&names[index + 1..]).take_while(|(point, _)| point.at == pair[0].at).last();
+                if index == 0 || path.points[index - 1].at != pair[0].at {
+                    let name = landed.map_or(&names[index + 1], |(_, name)| name);
+                    replay.step(engine, "route.place_via", json!({ "layer": name }), String::new);
+                    routing = replay.step(engine, "route.fix", json!({ "at": at(pair[0].at) }), String::new);
+                }
+                continue;
+            }
+            for (step, point) in hand_moves(pair[0].at, pair[1].at, options.step, &mut walked).into_iter().enumerate() {
+                routing = routing && replay.step(engine, "route.move", json!({ "at": at(point) }), || format!("{} leg {index} step {step}", path.net));
+            }
+            if routing && index + 2 < path.points.len() && path.points[index + 2].at != pair[1].at {
+                routing = replay.step(engine, "route.fix", json!({ "at": at(pair[1].at) }), String::new);
+            }
+        }
+        let end = path.points[path.points.len() - 1].at;
+        if routing && !replay.step(engine, "route.fix", json!({ "at": at(end) }), String::new) {
+            replay.finished += 1;
+        } else {
+            replay.step(engine, "route.cancel", json!({}), String::new);
+        }
+    }
+    Ok(())
+}
+
+fn part(engine: &mut Engine, options: &Options, replay: &mut Replay) -> Result<(), String> {
+    let board = engine.design().pcb();
+    let mut parts: Vec<_> = board.footprints.iter().filter(|footprint| footprint.pads.len() >= 2 && footprint.pads.len() <= options.pads).collect();
+    parts.sort_by_key(|footprint| (std::cmp::Reverse(footprint.pads.len()), footprint.uuid));
+    let parts: Vec<_> = parts.into_iter().take(options.paths).map(|footprint| (footprint.uuid, footprint.pos, footprint.pads.len())).collect();
+    for (uuid, pos, pads) in parts {
+        if !replay.step(engine, "route.drag", json!({ "at": at(pos), "items": [uuid.to_string()], "layer": "F.Cu", "mode": options.mode, "warp_cursor": true }), String::new) {
+            continue;
+        }
+        for step in 0..120 {
+            let turn = f64::from(step) / 120.0 * std::f64::consts::TAU * 2.0;
+            let radius = options.radius * f64::from(step) / 120.0;
+            let point = V2::new(pos.x + (radius * turn.cos()) as i32, pos.y + (radius * turn.sin()) as i32);
+            replay.step(engine, "route.move", json!({ "at": at(point), "push_parts": options.push_parts }), || format!("{uuid} ({pads} pads) step {step}"));
+        }
+        if options.save.is_some() {
+            replay.step(engine, "route.drag_fix", json!({ "at": at(V2::new(pos.x + options.radius as i32, pos.y)) }), String::new);
+        } else {
+            replay.step(engine, "route.cancel", json!({}), String::new);
+        }
+    }
+    Ok(())
+}
+
+fn parse(args: &[&str]) -> Result<Options, String> {
+    let mut options = Options { board: "video/video.kicad_pcb".into(), gesture: "trace".into(), mode: "walkaround".into(), paths: 12, step: 170_000.0, radius: 2.5e6, pads: 110, repeat: 3, push_parts: false, save: None, digest: false, worst: 5 };
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let mut value = || iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{arg} needs a value"));
+        match *arg {
+            "--board" => options.board = value()?,
+            "--gesture" => options.gesture = value()?,
+            "--mode" => options.mode = value()?,
+            "--paths" => options.paths = value()?.parse().map_err(|_| "--paths is a number")?,
+            "--step" => options.step = value()?.parse::<f64>().map_err(|_| "--step is a length in mm")? * 1e6,
+            "--radius" => options.radius = value()?.parse::<f64>().map_err(|_| "--radius is a length in mm")? * 1e6,
+            "--pads" => options.pads = value()?.parse().map_err(|_| "--pads is a number")?,
+            "--repeat" => options.repeat = value()?.parse().map_err(|_| "--repeat is a number")?,
+            "--push-parts" => options.push_parts = true,
+            "--save" => options.save = Some(value()?.into()),
+            "--worst" => options.worst = value()?.parse().map_err(|_| "--worst is a number")?,
+            "--digest" => options.digest = true,
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    Ok(options)
+}
+
+fn bench(options: &Options) -> Result<Value, String> {
+    let source = PathBuf::from(std::env::var_os("KELVIN_REF").ok_or("KELVIN_REF is not set")?).join("kicad/demos").join(&options.board);
+    let scratch: PathBuf = std::env::temp_dir().join(format!("hand-bench-{}", std::process::id()));
+    let copy = copy_project(&source, &scratch).map_err(|e| format!("copy: {e}"))?;
+    let _steady = options.digest.then(time_limit::deterministic);
+    let mut best: Option<Replay> = None;
+    for _ in 0..options.repeat.max(1) {
+        let mut engine = Engine::open(&copy).map_err(|e| format!("open: {e}"))?;
+        let mut replay = Replay { digest: options.digest.then_some(0xcbf2_9ce4_8422_2325), moves: Vec::new(), refused: 0, blocked: BTreeMap::new(), finished: 0 };
+        match options.gesture.as_str() {
+            "trace" => trace(&mut engine, options, &mut replay)?,
+            "part" => part(&mut engine, options, &mut replay)?,
+            other => return Err(format!("unknown gesture {other}")),
+        }
+        if let Some(file) = &options.save {
+            engine.save_board_copy(file, true).map_err(|e| format!("save: {e}"))?;
+        }
+        match &mut best {
+            Some(best) if best.moves.len() == replay.moves.len() => best.moves.iter_mut().zip(&replay.moves).for_each(|(kept, new)| kept.0 = kept.0.min(new.0)),
+            _ => best = Some(replay),
+        }
+    }
+    let replay = best.expect("the replay runs at least once");
+    let _ = std::fs::remove_dir_all(&scratch);
+    let mut worst = replay.moves.clone();
+    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let times: Vec<f64> = worst.iter().rev().map(|(ms, _)| *ms).collect();
+    let round = |ms: f64| (ms * 100.0).round() / 100.0;
+    Ok(json!({
+        "board": options.board, "gesture": options.gesture, "mode": options.mode, "moves": times.len(),
+        "p50": round(percentile(&times, 0.5)), "p95": round(percentile(&times, 0.95)), "p99": round(percentile(&times, 0.99)), "max": round(percentile(&times, 1.0)),
+        "refused": replay.refused, "blocked": replay.blocked, "finished": replay.finished,
+        "digest": replay.digest.map(|hash| format!("{hash:016x}")),
+        "worst": worst.iter().take(options.worst).map(|(ms, what)| format!("{ms:.1} ms {what}")).collect::<Vec<_>>(),
+    }))
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match parse(&args.iter().map(String::as_str).collect::<Vec<_>>()).and_then(|options| bench(&options)) {
+        Ok(report) => {
+            println!("{report}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("hand-bench: {message}\nusage: hand-bench [--board FILE] [--gesture trace|part] [--mode walkaround|shove] [--paths N] [--step MM] [--radius MM] [--pads N] [--repeat N] [--push-parts] [--save FILE] [--digest] [--worst N]");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -6,6 +6,7 @@ mod query;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::geom::shape::Shape;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -183,6 +184,10 @@ pub trait RuleResolver {
         0
     }
 
+    fn clearance_ceiling(&self) -> Option<i32> {
+        None
+    }
+
     fn hull_cache(
         &self,
         item: ItemRef<'_>,
@@ -190,8 +195,8 @@ pub trait RuleResolver {
         walkaround_thickness: i32,
         layer: i32,
         iface: Option<&dyn RouterIface>,
-    ) -> ShapeLineChain {
-        item.hull(clearance, walkaround_thickness, layer, iface)
+    ) -> Rc<ShapeLineChain> {
+        Rc::new(item.hull(clearance, walkaround_thickness, layer, iface))
     }
 }
 

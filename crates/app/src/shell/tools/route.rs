@@ -850,7 +850,7 @@ fn moved_to(s: &mut State, point: [f32; 2], mods: Mods, lending: bool) -> bool {
     forget_ended(s);
     let Some(cursor) = snapped(s, point, mods) else { return false };
     let Some(r) = route(s) else { return false };
-    let (routing, lent) = (r.routing || r.starting.is_some(), !r.dragging && !r.looping);
+    let (routing, lent) = (r.routing || r.starting.is_some(), !r.looping);
     if routing {
         let args = json!({ "at": at(s, cursor) });
         if lending && lent && s.waker.is_some() && !s.loads_wait {
@@ -869,7 +869,8 @@ fn refresh_shades(s: &mut State, cursor: V2) {
         return;
     }
     let (from, to) = (editor(s).mirror(s, r.drag_origin), editor(s).mirror(s, cursor));
-    let shades = super::courtyard::shades(s, &r.drag_footprints, (i64::from(to.x) - i64::from(from.x), i64::from(to.y) - i64::from(from.y)), false);
+    let offset = s.engine.as_ref().and_then(|engine| engine.route_part_offset()).unwrap_or(to - from);
+    let shades = super::courtyard::shades(s, &r.drag_footprints, (i64::from(offset.x), i64::from(offset.y)), false);
     let ratsnest = super::inline_drag::lines(s);
     let Some(Active::Route(r)) = &mut s.tools.active else { return };
     r.shades = shades;
