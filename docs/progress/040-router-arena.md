@@ -64,17 +64,22 @@ These runs are older than the fixes of the export above. "Both" is the arena's s
 
 ## State
 
-Tables in `~/kelvin-build/040/arena/results/`. Set `core`, 1200 s, 4 cores each, shared box:
+Tables in `~/kelvin-build/040/arena/results/`. Limits: `core` 1200 s with 4 cores, `open` 900 s with 2 cores.
 
-| Run | Finished | Mean done | Open | New errors |
-| --- | --- | --- | --- | --- |
-| Kelvin 44464a067b | 1 of 21 | 67.3 % | 7,222 | 8 |
-| Freerouting 2.6.0 | 4 of 21, 8 with nothing open | 89.9 % | 4,569 | 271 |
+| Set | Run | Finished | Nothing open | Mean done | Open | New errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| core (21) | Kelvin 44464a067b | 1 | 1 | 67.3 % | 7,222 | 8 |
+| core (21) | Freerouting 2.6.0, best run of each board | 4 | 8 | 90.5 % | 4,303 | 271 |
+| open (20) | Kelvin 44464a067b | 0 | 0 | 72.4 % | 3,290 | 0 |
+| open (20) | Freerouting 2.6.0, best run of each board | 3 | 5 | 89.3 % | 1,804 | 391 |
 
-Set `open`, 900 s, 2 cores each: Kelvin 44464a067b 0 of 20 finished, 72.4 % done, 3,290 open, 0 new errors. Kelvin on qa8909 with `--not-hv`: 79.0 %, 62 open.
+- Kelvin on qa8909 with `--not-hv`: 79.0 %, 62 open.
+- Kelvin 44464a067b lays the same copper on 1, 1, 4 and 16 cores on all four `loop` boards. More cores save little: mixer 35, 34, 25, 27 s; stickhub 68, 68, 66, 70 s.
+- Freerouting without fan-out: thor 11.8 % (0.5 % with), royalblue 92.5 (90.4), qa22826 81.0 (81.6), vme 24.5 (46.6). The better run of each board counts.
+- `router-arena` needs `KELVIN_ARENA`, the folder that holds boards, tools and runs.
+- Merge: this branch goes clean into `main`, `040-router` and `040-router-core`. For `024-main` take `040-router-arena-024` (6472578df2), which has the conflicts resolved. Both also bring the router changes of `040-router` up to 44464a067b.
+- Blind pack 1: `results/blind/core1/`, 8 boards; its key is in `~/kelvin-build/040/arena/keys/`.
 
-Blind pack 1: `results/blind/core1/`, 8 boards; its key is in `~/kelvin-build/040/arena/keys/`.
-
-Running on the box: Freerouting on `open`, Kelvin on `loop` with 1, 1, 4 and 16 cores (`queue6.sh`), Freerouting without fan-out on vme, thor, royalblue and qa22826 (`queue7.sh`). `sealed` when the orchestrator asks.
+Next: judge the commit that the core lane names in `requests.md` on `core`, `open` and `loop`, then blind pack 2 from that run. The box has `~/arena/tools/judge.sh HASH` for the three runs; the binary must stand at `~/arena/routers/kelvin-HASH`. `sealed` belongs to the orchestrator.
 
 Not checked: `xtask` on Windows.
