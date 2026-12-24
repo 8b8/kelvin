@@ -475,7 +475,8 @@ impl RouterTool {
             }
             state.dragged_footprints = if first_is_footprint { footprints.iter().map(|footprint| footprint.uuid).collect() } else { Vec::new() };
             state.drag_start = start;
-            state.highlight = closest.map(|id| router.get_world().item(id).net()).filter(|net| !net.is_null()).into_iter().collect();
+            let bundled = matches!(router.get_dragger(), Some(DragAlgo::Bundle(_))).then(|| router.get_current_nets());
+            state.highlight = bundled.unwrap_or_else(|| closest.map(|id| router.get_world().item(id).net()).filter(|net| !net.is_null()).into_iter().collect());
             router.move_to(start, None);
             Ok(())
         })

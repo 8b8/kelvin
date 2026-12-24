@@ -281,6 +281,9 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
     let ribbon = (meter.nets.len() > 1 && meter.pair_gap.is_none()).then(|| {
         let lengths = || meter.nets.iter().map(|net| net.length);
         let (shortest, longest) = (lengths().min().unwrap_or(0), lengths().max().unwrap_or(0));
+        if longest == 0 {
+            return format!("{} traces", meter.nets.len());
+        }
         format!("{} traces, {} to {}", meter.nets.len(), measure::dimension_label("", shortest as f64, units, false), length(longest))
     });
     let pad_exits = if meter.pad_entry { "Straight pad exits" } else { "Free pad exits" };

@@ -588,16 +588,18 @@ fn scene_drag_pair(s: &mut State, mode: &str) {
         if !step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "mode": mode, "pair": true })) {
             continue;
         }
-        let to = V2::new(at.x - along.y, at.y + along.x);
-        step(s, "route.move", json!({ "at": [to.x, to.y] }));
-        let both = s.engine.as_ref().and_then(|engine| engine.route_preview()).is_some_and(|preview| preview.items.iter().filter(|item| item.head).count() == 2);
-        if both && route(s).is_some_and(|r| r.blocked.is_none()) {
-            frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(to, V2::ZERO).inflated_by(6_000_000));
-            s.ui.pointer = Some([595.0, 400.0]);
-            if let Some(r) = route(s) {
-                r.cursor = Some((to, None));
+        for part in [1.0, -1.0, 0.5, -0.5, 0.2, -0.2] {
+            let to = V2::new(at.x - (f64::from(along.y) * part) as i32, at.y + (f64::from(along.x) * part) as i32);
+            step(s, "route.move", json!({ "at": [to.x, to.y] }));
+            let both = s.engine.as_ref().and_then(|engine| engine.route_preview()).is_some_and(|preview| preview.items.len() > 1);
+            if both && route(s).is_some_and(|r| r.blocked.is_none()) {
+                frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(to, V2::ZERO).inflated_by(6_000_000));
+                s.ui.pointer = Some([595.0, 400.0]);
+                if let Some(r) = route(s) {
+                    r.cursor = Some((to, None));
+                }
+                return;
             }
-            return;
         }
         step(s, "route.cancel", json!({}));
     }

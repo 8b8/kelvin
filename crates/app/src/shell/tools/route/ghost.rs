@@ -48,18 +48,19 @@ pub(super) fn take(s: &mut State) {
 
 fn show_now(s: &mut State, dragging: bool) {
     let Some(engine) = s.engine.as_mut() else { return };
-    if dragging {
-        if engine.route_unfinished() {
-            let settled = engine.route_step("route.settle", &json!({}));
-            let preview = engine.route_preview().unwrap_or_default();
-            let generation = engine.route_generation();
-            if let Some(r) = route(s) {
-                r.generation = Some(generation);
-            }
-            shown(s, "route.move", settled, preview);
-            super::bodies::follow(s);
+    if engine.route_unfinished() {
+        let settled = engine.route_step("route.settle", &json!({}));
+        let preview = engine.route_preview().unwrap_or_default();
+        let generation = engine.route_generation();
+        if let Some(r) = route(s) {
+            r.generation = Some(generation);
         }
-    } else {
+        shown(s, "route.move", settled, preview);
+        super::bodies::follow(s);
+    }
+    if !dragging
+        && let Some(engine) = s.engine.as_mut()
+    {
         let found = engine.route_step("route.ghost", &json!({})).is_ok();
         let ghost = if found { engine.route_ghost() } else { Preview::default() };
         if let Some(r) = route(s) {
