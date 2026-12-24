@@ -444,6 +444,10 @@ impl PartDragger {
         done
     }
 
+    pub fn pushes_parts(&self) -> bool {
+        self.push_parts
+    }
+
     pub fn is_unfinished(&self) -> bool {
         self.unfinished.is_some()
     }

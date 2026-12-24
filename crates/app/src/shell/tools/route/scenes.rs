@@ -574,25 +574,41 @@ fn scene_drag(s: &mut State, free_angle: bool, mode: &str) {
 }
 
 fn scene_drag_footprint(s: &mut State, layer: &str, mode: &str) {
-    let Some((id, at)) = s.board().and_then(|board| {
-        board.footprints.iter().find_map(|footprint| {
-            let joined = footprint.pads.iter().any(|pad| {
-                board.tracks.iter().any(|t| matches!(t, BoardTrack::Track(t) if t.start == pad.pos || t.end == pad.pos))
-            });
-            joined.then_some((footprint.uuid, footprint.pos))
-        })
+    let small = |footprint: &&kelvin_engine::pcb::shared::Shared<kelvin_engine::pcb::footprint::Footprint>| (2..=16).contains(&footprint.pads.len()) && !footprint.locked;
+    let Some(candidates) = s.board().map(|board| {
+        let joined = |pos: V2| board.tracks.iter().any(|t| matches!(t, BoardTrack::Track(t) if t.start == pos || t.end == pos));
+        let traced = board.footprints.iter().filter(small).filter(|footprint| footprint.pads.iter().filter(|pad| joined(pad.pos)).count() >= 2);
+        let near = traced.filter_map(|footprint| {
+            let others = board.footprints.iter().filter(small).filter(|other| other.uuid != footprint.uuid && other.layer == footprint.layer);
+            let nearest = others.map(|other| other.pos).min_by_key(|pos| (*pos - footprint.pos).squared_euclidean_norm())?;
+            Some((footprint.uuid, footprint.pos, nearest))
+        });
+        near.collect::<Vec<_>>()
     }) else {
         return;
     };
-    s.set_selection(std::iter::once(id).collect());
-    if step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "free_angle": false, "mode": mode })) {
-        let head = V2::new(at.x + 2_000_000, at.y + 1_500_000);
-        frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(head, V2::ZERO).inflated_by(25_000_000));
-        step(s, "route.move", json!({ "at": [head.x, head.y] }));
-        if let Some(r) = route(s) {
-            r.cursor = Some((head, None));
+    let active = s.tools.active.take();
+    for (id, at, neighbour) in candidates {
+        s.tools.active = Some(Active::Route(Route { dragging: true, drag_footprints: vec![id], ..Route::default() }));
+        s.set_selection(std::iter::once(id).collect());
+        let head = V2::new(at.x + (neighbour.x - at.x) / 2, at.y + (neighbour.y - at.y) / 2);
+        if !step(s, "route.drag", json!({ "at": [at.x, at.y], "items": [id.to_string()], "layer": layer, "free_angle": false, "mode": mode })) {
+            continue;
         }
+        step(s, "route.move", json!({ "at": [head.x, head.y], "push_parts": true }));
+        let pushed = s.engine.as_ref().is_some_and(|engine| engine.route_moved_parts().len() > 1);
+        if pushed && route(s).is_some_and(|r| r.blocked.is_none()) {
+            frame_routes(s, kelvin_engine::geom::box2::Box2I::from_size(head, V2::ZERO).inflated_by(9_000_000));
+            s.ui.pointer = Some([595.0, 400.0]);
+            if let Some(r) = route(s) {
+                r.cursor = Some((head, None));
+            }
+            return;
+        }
+        step(s, "route.cancel", json!({}));
     }
+    s.tools.active = active;
+    eprintln!("kelvin: scene set-up route drag-footprint: no part pushes another");
 }
 
 pub fn settings_scene(s: &mut State, mode: &str) {

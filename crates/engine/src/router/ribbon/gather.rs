@@ -1,6 +1,7 @@
+use crate::geom::box2::Box2I;
 use crate::geom::V2;
 
-use super::super::maze::{Field, FREE, TAKEN};
+use super::super::maze::{Field, Patience, FREE, TAKEN};
 use super::super::pns_algo_base::AlgoCtx;
 use super::super::pns_node::World;
 use super::frame::{Frame, Heading, Lanes};
@@ -8,7 +9,7 @@ use super::loom::Loom;
 use super::{Aim, From, Plan, RibbonPlacer, Shown};
 
 const EFFORT: usize = 400_000;
-const RETREATS: i32 = 4;
+const AWAY: [f64; 4] = [0.0, 1.0, 2.0, 4.0];
 
 fn turns(path: &[V2], leaving: Heading) -> Vec<u8> {
     let mut came = leaving;
@@ -21,12 +22,12 @@ fn turns(path: &[V2], leaving: Heading) -> Vec<u8> {
     path.windows(2).rev().map(step).collect()
 }
 
-fn back_along(path: &[V2], mut distance: f64) -> Option<V2> {
-    for side in path.windows(2).rev() {
-        let (dx, dy) = (f64::from(side[0].x - side[1].x), f64::from(side[0].y - side[1].y));
+fn along(path: &[V2], mut distance: f64) -> Option<V2> {
+    for side in path.windows(2) {
+        let (dx, dy) = (f64::from(side[1].x - side[0].x), f64::from(side[1].y - side[0].y));
         let length = dx.hypot(dy);
         if length > distance {
-            return Some(side[1] + V2::new((dx * distance / length) as i32, (dy * distance / length) as i32));
+            return Some(side[0] + V2::new((dx * distance / length) as i32, (dy * distance / length) as i32));
         }
         distance -= length;
     }
@@ -34,16 +35,26 @@ fn back_along(path: &[V2], mut distance: f64) -> Option<V2> {
 }
 
 impl RibbonPlacer {
-    pub(super) fn gathering(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Loom, mut to: V2) -> Option<Shown> {
-        let width: i32 = (1..self.strands.len()).map(|strand| self.gap(ctx.world, strand - 1, strand)).sum();
-        for retreat in 0..RETREATS {
-            let (plan, spine) = self.gathered(ctx.world, loom, to)?;
-            if let Some(shown) = plan.and_then(|plan| self.threaded(ctx, loom, &plan)) {
+    pub(super) fn gathering(&self, ctx: &mut AlgoCtx<'_, '_>, loom: &mut Loom, to: V2) -> Option<Shown> {
+        let (plan, spine) = self.gathered(ctx.world, loom, to)?;
+        let width = f64::from((1..self.strands.len()).map(|strand| self.gap(ctx.world, strand - 1, strand)).sum::<i32>());
+        let mut pads = Box2I::from_size(self.starts()[0], V2::ZERO);
+        self.starts().into_iter().for_each(|start| {
+            pads.merge_point(start);
+        });
+        let pads = pads.inflated_by(width as i32 / 2);
+        let outside = (0..).map(|step| f64::from(step) * width / 4.0).map_while(|distance| along(&spine, distance).map(|at| (distance, at))).find(|(_, at)| !pads.contains(*at));
+        let fronts = outside.into_iter().flat_map(|(first, _)| AWAY.map(|away| first + away * width));
+        for front in fronts.map_while(|distance| along(&spine, distance)) {
+            let Some(mut near) = self.loom(ctx.world, front) else { continue };
+            near.search.allow(EFFORT, &Patience::default());
+            let plan = self.gathered(ctx.world, &near, front).and_then(|(plan, _)| plan);
+            if let Some(shown) = plan.and_then(|plan| self.threaded(ctx, &mut near, &plan)) {
                 return Some(shown);
             }
-            to = back_along(&spine, f64::from(width << retreat))?;
         }
-        None
+        loom.search.allow(EFFORT, &Patience::default());
+        plan.and_then(|plan| self.threaded(ctx, loom, &plan))
     }
 
     fn gathered(&self, world: &World<'_>, loom: &Loom, to: V2) -> Option<(Option<Plan>, Vec<V2>)> {

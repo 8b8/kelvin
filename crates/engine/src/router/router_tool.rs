@@ -613,7 +613,7 @@ impl RouterTool {
 
     pub fn footprint_drag(&self) -> Option<(&[Kiid], V2)> {
         let state = &self.state;
-let first = state.dragged_footprints.first()?;
+        let first = state.dragged_footprints.first()?;
         let offset = match &state.moved_parts {
             Some(moved) => moved.iter().find(|(uuid, _)| uuid == first).map_or(V2::ZERO, |(_, offset)| *offset),
             None => state.end_snap - state.drag_start,

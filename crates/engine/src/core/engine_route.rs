@@ -179,6 +179,10 @@ impl Engine {
         self.route.tool.as_mut().is_some_and(|tool| tool.has_unfinished_parts())
     }
 
+    pub fn route_part_could_move(&mut self) -> bool {
+        self.route.tool.as_mut().is_some_and(|tool| tool.could_push_part())
+    }
+
     pub fn route_meter(&mut self) -> Option<crate::router::router_tool::RouteMeter> {
         self.route.tool.as_mut().and_then(|tool| tool.meter())
     }
@@ -189,6 +193,10 @@ impl Engine {
 
     pub fn route_part_offset(&self) -> Option<crate::geom::V2> {
         self.route.tool.as_ref().and_then(|tool| tool.footprint_drag()).map(|(_, offset)| offset)
+    }
+
+    pub fn route_moved_parts(&self) -> Vec<(Kiid, crate::geom::V2)> {
+        self.route.tool.as_ref().map(|tool| tool.moved_parts()).unwrap_or_default()
     }
 
     pub fn route_courtyard_conflicts(&self) -> Result<Vec<Kiid>, CommandError> {

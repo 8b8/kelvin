@@ -203,6 +203,7 @@ pub(super) fn forget_ended(s: &mut State) -> bool {
     r.waiting.clear();
     (r.preview, r.ghost, r.seeking) = (Preview::default(), Preview::default(), false);
     r.bridge = None;
+    super::put_back(s);
     if let Some(pcb) = s.pcb.as_mut() {
         pcb.hide(&mut s.canvases[BOARD].scene, &[]);
     }
@@ -246,7 +247,7 @@ pub(super) fn fix_lent(s: &mut State, point: [f32; 2], mods: Mods, clicks: u32) 
     };
     let name = closing.0;
     let now = s.ui.now;
-    send(s, waker, (loan, vec![("route.move", json!({ "at": at })), closing]));
+    send(s, waker, (loan, vec![("route.move", super::move_args(at.clone(), mods)), closing]));
     if let Some(r) = route(s) {
         r.pending = None;
         r.sent_at = now;
@@ -316,6 +317,7 @@ fn came_back(s: &mut State, result: Result<RouteStep, CommandError>) {
         }
     }
     forget_ended(s);
+    super::bodies::follow(s);
     replay(s);
 }
 

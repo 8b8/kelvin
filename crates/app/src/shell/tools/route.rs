@@ -23,6 +23,7 @@ use super::{Active, editor, route_hud, screen, world};
 use crate::shell::feedback::Kind;
 
 mod autoroute;
+mod bodies;
 pub(super) use autoroute::{apply_autoroute, commit_routes};
 mod ghost;
 mod ribbon;
@@ -718,6 +719,7 @@ fn step(s: &mut State, name: &str, args: Value) -> bool {
         r.generation = Some(generation);
     }
     let done = shown(s, name, result, preview);
+    bodies::follow(s);
     ghost::seek(s);
     done
 }
@@ -755,7 +757,8 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
                     board_installed(s, true);
                 }
             }
-            let blocked = step.note.filter(|note| {
+            let pushes = s.engine.as_mut().is_some_and(|engine| engine.route_part_could_move());
+            let blocked = step.note.map(|note| if pushes { format!("{note} Hold {} to push it aside.", crate::shell::keymap::alt_name()) } else { note }).filter(|note| {
                 let moves = matches!(name, "route.move" | "route.drag");
                 if !moves {
                     s.say(Kind::Info, "Routing", note.clone());
@@ -877,7 +880,7 @@ fn moved_to(s: &mut State, point: [f32; 2], mods: Mods, lending: bool) -> bool {
     let Some(cursor) = snapped(s, point, mods) else { return false };
     let Some(r) = route(s) else { return false };
     if r.routing || r.starting.is_some() {
-        let args = json!({ "at": at(s, cursor) });
+        let args = move_args(at(s, cursor), mods);
         if lending && s.waker.is_some() && !s.loads_wait {
             send_move(s, args);
         } else {
@@ -886,27 +889,6 @@ fn moved_to(s: &mut State, point: [f32; 2], mods: Mods, lending: bool) -> bool {
         }
     }
     true
-}
-
-fn refresh_shades(s: &mut State, cursor: V2) {
-    let Some(Active::Route(r)) = &s.tools.active else { return };
-    if !r.dragging || r.drag_footprints.is_empty() {
-        return;
-    }
-    let (from, to) = (editor(s).mirror(s, r.drag_origin), editor(s).mirror(s, cursor));
-    let offset = s.engine.as_ref().and_then(|engine| engine.route_part_offset()).unwrap_or(to - from);
-    let shades = super::courtyard::shades(s, &r.drag_footprints, (i64::from(offset.x), i64::from(offset.y)), false);
-    let ratsnest = super::inline_drag::lines(s);
-    let Some(Active::Route(r)) = &mut s.tools.active else { return };
-    r.shades = shades;
-    r.shaded_at = cursor;
-    r.dynamic_ratsnest = ratsnest;
-}
-
-pub(super) fn reshade(s: &mut State) {
-    let Some(Active::Route(r)) = &s.tools.active else { return };
-    let cursor = r.shaded_at;
-    refresh_shades(s, cursor);
 }
 
 pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
@@ -941,6 +923,10 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
             }
         }
     }
+}
+
+pub(super) fn move_args(at: Value, mods: Mods) -> Value {
+    json!({ "at": at, "push_parts": mods.alt })
 }
 
 pub(super) fn drag_fix_args(at: Value, mods: Mods) -> Value {
@@ -988,4 +974,7 @@ pub fn board_installed(s: &mut State, settled: bool) {
 }
 
 mod overlay;
+use bodies::refresh_shades;
+pub(super) use bodies::reshade;
+pub use bodies::{Carried, put_back};
 pub use overlay::{overlay, tour_rim};

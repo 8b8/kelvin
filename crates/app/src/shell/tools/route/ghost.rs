@@ -51,7 +51,12 @@ fn show_now(s: &mut State, dragging: bool) {
         if engine.route_unfinished() {
             let settled = engine.route_step("route.settle", &json!({}));
             let preview = engine.route_preview().unwrap_or_default();
+            let generation = engine.route_generation();
+            if let Some(r) = route(s) {
+                r.generation = Some(generation);
+            }
             shown(s, "route.move", settled, preview);
+            super::bodies::follow(s);
         }
     } else {
         let found = engine.route_step("route.ghost", &json!({})).is_ok();

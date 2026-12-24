@@ -10,6 +10,7 @@ use crate::pcb::layer::{B_CRTYD, EDGE_CUTS, F_CRTYD, MARGIN};
 
 use super::super::part_dragger::{Blocked, PartBody};
 use super::super::pns_item::ItemId;
+use super::super::pns_kicad_iface::KicadIface;
 use super::super::pns_node::World;
 use super::RouterTool;
 
@@ -55,12 +56,24 @@ impl RouterTool {
         });
     }
 
-    pub fn part_offsets(&self) -> &[(Kiid, V2)] {
-        self.state.moved_parts.as_deref().unwrap_or_default()
+    pub fn moved_parts(&self) -> Vec<(Kiid, V2)> {
+        match (&self.state.moved_parts, self.footprint_drag()) {
+            (Some(moved), _) => moved.clone(),
+            (None, Some((parts, offset))) => parts.iter().map(|&part| (part, offset)).collect(),
+            (None, None) => Vec::new(),
+        }
     }
 
     pub fn drag_blocked_by(&mut self) -> Option<Blocked> {
         self.with(|_, router, _| router.part_dragger_mut().filter(|dragger| !dragger.is_unfinished()).and_then(|dragger| dragger.blocked()))
+    }
+
+    pub fn could_push_part(&mut self) -> bool {
+        let locked = |iface: &KicadIface<'_>, uuid| iface.board().footprints.iter().any(|footprint| footprint.uuid == uuid && footprint.locked);
+        self.with(|iface, router, _| match router.part_dragger_mut().filter(|dragger| !dragger.pushes_parts()).and_then(|dragger| dragger.blocked()) {
+            Some(Blocked::ByPart(uuid)) => !locked(iface, uuid),
+            _ => false,
+        })
     }
 
     pub fn has_unfinished_parts(&mut self) -> bool {

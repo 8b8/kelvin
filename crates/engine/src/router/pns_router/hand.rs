@@ -76,9 +76,14 @@ impl<'r> Router<'r> {
     }
 
     pub fn settle_parts(&mut self, patience: &Patience) {
-        if let Some(DragAlgo::Part(dragger)) = &mut self.dragger {
-            dragger.settle(&mut algo_ctx!(self), patience);
+        let Some(DragAlgo::Part(dragger)) = &mut self.dragger else { return };
+        if !dragger.is_unfinished() {
+            return;
         }
+        dragger.settle(&mut algo_ctx!(self), patience);
+        let (node, dragged) = (dragger.current_node(), dragger.traces());
+        self.iface.erase_view();
+        self.update_view(node, &dragged, true);
     }
 
     pub fn part_dragger_mut(&mut self) -> Option<&mut PartDragger> {

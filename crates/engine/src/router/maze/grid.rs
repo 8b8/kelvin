@@ -43,6 +43,10 @@ impl Grid {
         self.pitch
     }
 
+    pub(in crate::router) fn across(&self) -> i64 {
+        i64::from(self.wide.max(self.high)) * i64::from(self.pitch) * 2
+    }
+
     pub(in crate::router) fn cells(&self) -> usize {
         self.wide as usize * self.high as usize
     }
