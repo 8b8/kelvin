@@ -62,15 +62,15 @@ fn radiance(light: Panel, uv: vec2f) -> vec3f {
 }
 
 fn path(pixel: vec2u) -> Pixel {
-    let uv = (vec2f(pixel) + sequence()) / vec2f(f.tree.zw);
+    let uv = (vec2f(pixel) + sequence(vec2f(0.414213562, 0.732050808))) / vec2f(f.tree.zw);
     let offset = (uv * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0)) * f.lens.xy;
-    let disc = sequence();
+    let disc = sequence(vec2f(0.754877666, 0.569840291));
     let angle = 2.0 * PI * disc.x;
     let lens = select(vec2f(cos(angle), sin(angle)) * sqrt(disc.y) * f.lens.w, offset, f.lens.w < 0.0);
     var o = (f.eye * vec4f(lens, 0.0, 1.0)).xyz;
     let ray = select(offset - lens / f.lens.z, vec2f(0.0), f.lens.w < 0.0);
     var d = normalize((f.eye * vec4f(ray, -1.0, 0.0)).xyz);
-    let first_light = sequence();
+    let first_light = sequence(vec2f(0.236067978, 0.645751311));
     let choice = fract(rand() + f32(sample_id % 3u) / 3.0);
     seed = hash(seed ^ hash(sample_id));
     var throughput = vec3f(1.0);
@@ -108,7 +108,11 @@ fn path(pixel: vec2u) -> Pixel {
         let m = material(hit, pos, -d);
         if depth == 0u {
             result.color = vec4f(m.base + m.f0 + m.buried, select(0.0, 0.04, hit.index == GROUND));
-            result.normal = vec4f(m.n, hit.t / f.lens.z);
+            let depth_ratio = -hit.t * dot(d, f.eye[2].xyz) / f.lens.z;
+            let radius = max(0.0, f.lens.w) * abs(1.0 - 1.0 / depth_ratio) * f32(f.tree.z) / (2.0 * f.lens.z * f.lens.x);
+            let detail = 1.0 - smoothstep(0.7, 3.5, radius);
+            result.color = vec4f(mix(vec3f(0.18), result.color.rgb, detail), result.color.w);
+            result.normal = vec4f(m.n * detail, depth_ratio);
         }
         if hit.index != GROUND && (triangles[hit.index].material & 255u) == 7u {
             let tri = triangles[hit.index];

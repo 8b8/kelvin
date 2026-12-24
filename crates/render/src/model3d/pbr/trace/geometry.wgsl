@@ -91,8 +91,8 @@ fn rand() -> f32 {
     return f32(hash(seed) >> 8u) * (1.0 / 16777216.0);
 }
 
-fn sequence() -> vec2f {
-    return fract(vec2f(rand(), rand()) + f32(sample_id) * vec2f(0.754877666, 0.569840291));
+fn sequence(step: vec2f) -> vec2f {
+    return fract(vec2f(rand(), rand()) + f32(sample_id) * step);
 }
 
 fn reciprocal(d: vec3f) -> vec3f {
