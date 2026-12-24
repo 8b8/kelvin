@@ -321,11 +321,8 @@ struct FieldRow<'a> {
 
 pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
     let design = engine.design();
-    let text_board = if query.kind == Some(super::find::Kind::Text) {
-        Some(design.board.as_ref().ok_or_else(AxError::no_board)?.1.as_ref())
-    } else {
-        None
-    };
+    let notes_only = query.kind == Some(super::find::Kind::Text);
+    let text_board = design.board.as_ref().filter(|_| notes_only).map(|(_, board)| board.as_ref());
     let layer = text_board.zip(query.layer.as_deref()).map(|(board, name)| super::names::layer(board, name)).transpose()?;
     if design.board.is_none() && design.schematic.is_none() {
         return Err(AxError::no_schematic());
@@ -367,7 +364,7 @@ pub(super) fn field_rows(engine: &Engine, names: &Names, query: &Query) -> Resul
             let sheet = names.sheet(sheet);
             for item in &schematic.screens[path.screen].screen.items {
                 match item {
-                    SchItem::Symbol(symbol) => {
+                    SchItem::Symbol(symbol) if !notes_only => {
                         let designator = designator_of(symbol, &path.path);
                         for field in &symbol.fields {
                             push(FieldRow { uuid: symbol.uuid, reference: designator, field: &field.display_name(), text: &field.text.text, sheet, at: at(field.text.pos), layer: None, shown: field.text.visible });

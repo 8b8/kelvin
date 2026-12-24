@@ -197,6 +197,8 @@ pub struct Spot {
     pub ids: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uuids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_net: Option<String>,
     pub detail: String,
 }
 
@@ -230,6 +232,7 @@ pub(super) struct Found {
     pub(super) named: Vec<String>,
     pub(super) frame: Box2I,
     pub(super) detail: String,
+    pub(super) open_net: Option<String>,
     pub(super) provider: u8,
 }
 
@@ -668,6 +671,7 @@ fn found(markers: &DrcMarkers, board_uuid: Kiid, parity: bool, board: &Board, na
                 detail: marker.node.text.clone(),
                 loose: uuids.iter().zip(&resolved).filter(|(_, item)| !matches!(item, Some(ItemId::Footprint(_) | ItemId::Pad { .. }))).map(|(uuid, _)| *uuid).collect(),
                 provider: marker.provider(),
+                open_net: (marker.code.settings_key() == "unconnected_items").then(|| located.iter().find_map(|item| item.net(board))).flatten().map(|net| board.net_name(net).to_owned()),
                 uuids,
             }
         })
@@ -732,6 +736,7 @@ fn erc_run(loaded: &LoadedSchematic, listing: bool, progress: Option<&ProgressRe
                     named: items.iter().map(|&uuid| sch_name(schematic, uuid)).collect(),
                     frame: Box2I::by_corners(marker.position, marker.position),
                     detail: marker.node.text.clone(),
+                    open_net: None,
                     provider: crate::pcb::drc::report::NO_PROVIDER,
                 }
             })
@@ -792,7 +797,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         };
         let sheet = f.sheet.map(|k| names.sheet(k).to_owned());
         let detail = f.detail.strip_prefix("Warning: ").or_else(|| f.detail.strip_prefix("Error: ")).unwrap_or(&f.detail).to_owned();
-        group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle_in(handles, *uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, detail });
+        group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle_in(handles, *uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, open_net: f.open_net.filter(|_| identities), detail });
     }
     let mut next_from = None;
     if let Some((from, size)) = page {

@@ -386,6 +386,15 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     };
     let mut shown = Vec::new();
     for name in &args.layers {
+        let whole = match name.to_ascii_lowercase().as_str() {
+            "f" | "front" | "top" => Some(Side::Front),
+            "b" | "back" | "bottom" => Some(Side::Back),
+            _ => None,
+        };
+        if let Some(side) = whole {
+            shown.extend(side.layers().into_iter().filter(|layer| !shown.contains(layer)).collect::<Vec<_>>());
+            continue;
+        }
         let layer = views::layer_named(board, name).ok_or_else(|| AxError::argument("layers", format!("no layer is named {name}"), "use KiCad layer names such as F.Cu or B.Cu"))?;
         if !shown.contains(&layer) {
             shown.push(layer);

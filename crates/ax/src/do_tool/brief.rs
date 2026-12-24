@@ -1,6 +1,6 @@
 use serde_json::{Map, Value, json};
 
-const LIBRARY_RULES: [&str; 3] = ["lib_footprint_issues", "lib_symbol_issues", "footprint_link_issues"];
+pub(super) const LIBRARY_RULES: [&str; 3] = ["lib_footprint_issues", "lib_symbol_issues", "footprint_link_issues"];
 
 pub(super) fn shorten(reply: &mut Value) {
     let Some(fields) = reply.as_object_mut() else { return };
@@ -112,22 +112,8 @@ fn clean_check(block: &Value) -> Option<String> {
 }
 
 fn shorten_checks(verified: &mut Map<String, Value>) {
-    let no_library = |value: Option<&Value>| value.and_then(Value::as_str).is_some_and(|line| line.starts_with("skipped"));
-    let shared = no_library(verified.get("library_checks"));
-    let mut dropped = false;
     for name in ["drc", "erc"] {
         let Some(block) = verified.get_mut(name).and_then(Value::as_object_mut) else { continue };
-        if shared || no_library(block.get("library_checks")) {
-            if let Some(rows) = block.get_mut("worse").and_then(Value::as_array_mut) {
-                let before = rows.len();
-                rows.retain(|row| row["severity"] != "warning" || !row["rule"].as_str().is_some_and(|rule| LIBRARY_RULES.contains(&rule)));
-                dropped |= rows.len() < before;
-                if rows.is_empty() {
-                    block.remove("worse");
-                    block.remove("render");
-                }
-            }
-        }
         for name in ["errors", "warnings"] {
             if let Some([before, after]) = block.get(name).and_then(Value::as_array).map(Vec::as_slice) {
                 let line = if before == after { after.clone() } else { json!(format!("{after} (was {before})")) };
@@ -144,9 +130,6 @@ fn shorten_checks(verified: &mut Map<String, Value>) {
         if let Some(line) = verified.get(name).and_then(clean_check) {
             verified.insert(name.into(), json!(line));
         }
-    }
-    if dropped {
-        verified.insert("library_checks".into(), json!("skipped: this computer has no KiCad library table. The library warnings come from that; the parts are stored in the design."));
     }
 }
 

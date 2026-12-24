@@ -46,6 +46,12 @@ pub fn settle(args: &mut Value) -> Result<(), String> {
             given.insert(name.to_owned(), value);
         }
     }
+    given.retain(|name, value| !(matches!(name.as_str(), "setup" | "plan" | "plugin") && (value.as_object().is_some_and(Map::is_empty) || value.as_array().is_some_and(Vec::is_empty))) && !(matches!(name.as_str(), "code" | "dsl" | "undo" | "checkpoint") && value.as_str().is_some_and(|text| text.trim().is_empty())));
+    for name in ["save", "preview", "wait", "stop", "discard", "look"] {
+        if let Some(value) = given.get_mut(name) && let Some(flag) = value.as_str().and_then(|text| text.trim().parse::<bool>().ok()) {
+            *value = Value::Bool(flag);
+        }
+    }
     let folder = match given.get("deliver") {
         Some(Value::Bool(true)) => Some("fab".to_owned()),
         Some(Value::String(folder)) if !folder.trim().is_empty() => Some(folder.trim().to_owned()),

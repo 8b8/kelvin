@@ -124,7 +124,19 @@ fn check<S>(state: &mut S, inner: Inner<S>, erc: bool, saved: bool) -> Result<Va
     if saved {
         args["saved"] = json!(true);
     }
-    inner(state, "check", with_json(args)).and_then(as_json)
+    let mut report = inner(state, "check", with_json(args)).and_then(as_json)?;
+    if report["library_checks"].as_str().is_some_and(|line| line.starts_with("skipped"))
+        && let Some(rules) = report["rules"].as_array_mut()
+    {
+        let mut notes = 0;
+        rules.retain(|group| {
+            let about_library = group["severity"] == "warning" && group["rule"].as_str().is_some_and(|rule| brief::LIBRARY_RULES.contains(&rule));
+            notes += if about_library { group["count"].as_u64().unwrap_or(0) } else { 0 };
+            !about_library
+        });
+        report["warnings"] = json!(report["warnings"].as_u64().unwrap_or(0).saturating_sub(notes));
+    }
+    Ok(report)
 }
 
 fn breaks_parity(verdict: &Value, unsaved: &[String]) -> bool {
@@ -148,6 +160,7 @@ struct Spot<'a> {
     names: Vec<&'a str>,
     at: Option<(f64, f64)>,
     detail: &'a str,
+    open_net: Option<&'a str>,
 }
 
 impl<'a> Spot<'a> {
@@ -159,7 +172,7 @@ impl<'a> Spot<'a> {
         let mut names: Vec<&str> = value["items"].as_str().unwrap_or_default().split(", ").collect();
         ids.sort_unstable();
         names.sort_unstable();
-        Spot { sheet: value["sheet"].as_str().unwrap_or_default(), ids, names, at: value["x"].as_f64().zip(value["y"].as_f64()), detail: value["detail"].as_str().unwrap_or_default() }
+        Spot { sheet: value["sheet"].as_str().unwrap_or_default(), ids, names, at: value["x"].as_f64().zip(value["y"].as_f64()), detail: value["detail"].as_str().unwrap_or_default(), open_net: value["open_net"].as_str() }
     }
 
     fn same_items(&self, other: &Spot) -> bool {
@@ -176,6 +189,10 @@ impl<'a> Spot<'a> {
             }
     }
 
+    fn same_open_net(&self, other: &Spot) -> bool {
+        self.open_net.is_some() && self.open_net == other.open_net
+    }
+
     fn renamed(&self, other: &Spot) -> bool {
         self.ids.is_empty() && other.ids.is_empty() && self.at.is_some() && self.at == other.at && self.detail == other.detail
     }
@@ -185,7 +202,7 @@ fn unmatched<'a>(before: &[Value], after: &'a [Value]) -> (Vec<&'a Value>, usize
     let old: Vec<Spot> = before.iter().map(Spot::of).collect();
     let mut taken = vec![false; old.len()];
     let mut open: Vec<(&Value, Spot)> = after.iter().map(|value| (value, Spot::of(value))).collect();
-    for same in [Spot::same_items, Spot::same_names_here, Spot::renamed] {
+    for same in [Spot::same_items, Spot::same_names_here, Spot::renamed, Spot::same_open_net] {
         open.retain(|(_, spot)| {
             let found = (0..old.len()).find(|&at| !taken[at] && old[at].sheet == spot.sheet && same(&old[at], spot));
             if let Some(at) = found {
@@ -220,6 +237,7 @@ fn delta(before: &Value, after: &Value) -> Value {
                     let mut spot = spot.clone();
                     if let Some(fields) = spot.as_object_mut() {
                         fields.remove("uuids");
+                        fields.remove("open_net");
                     }
                     spot
                 })

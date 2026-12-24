@@ -485,6 +485,42 @@
     return filter;
   };
 
+  const known = new Set(["id", "ref", "value", "footprint", "fields", "x", "y", "rot", "side", "x1", "y1", "x2", "y2", "xm", "ym", "w", "h", "courtyard", "locked", "dnp", "in_bom", "on_board", "sheet", "symbol", "pad", "net", "layer", "layers", "size", "width", "drill", "type", "shape", "class", "pads", "unrouted", "priority", "text", "scope", "page", "file", "parts", "labels", "field", "on", "shown", "name", "number", "pin", "unit", "dist", "selector", "loose", "gap", "points", "closed", "filled", "reference", "kind", "length", "mid", "keepout", "uuid", "toJSON", "then", "constructor", "at", "rule", "severity", "items", "n", "pages", "polarity", "roundness", "thickness", "angle"]);
+  const middle = (row) => (typeof row.x === "number" ? [row.x, row.y] : typeof row.x1 === "number" ? [(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2] : undefined);
+  const spelled = {
+    name: (row, kind) => ({ net: row.net, zone: row.net, track: row.net, via: row.net, label: row.text, text: row.text, sheet: row.sheet, pad: row.pad, hole: row.pad })[kind] ?? row.ref,
+    netname: (row) => row.net, net_name: (row) => row.net, designator: (row) => row.ref, refdes: (row) => row.ref,
+    angle: (row) => row.rot, rotation: (row) => row.rot, orientation: (row) => row.rot, uuid: (row) => row.id,
+    at: middle, pos: middle, position: middle, at_mm: middle, diameter: (row) => row.size, diameter_mm: (row) => row.size, drill_mm: (row) => row.drill, width_mm: (row) => row.width, size_mm: (row) => row.size,
+  };
+  const flawSpelled = {
+    on: (row) => (row.items ?? []).map((one) => one.text).filter(Boolean).join(" | "),
+    message: (row) => row.text, description: (row) => row.text, detail: (row) => row.text, type: (row) => row.rule, code: (row) => row.rule, pos: (row) => row.at, position: (row) => row.at, at_mm: (row) => row.at, x: (row) => row.at?.[0], y: (row) => row.at?.[1],
+    refs: (row) => [...new Set((row.items ?? []).map((one) => one.reference).filter(Boolean))], nets: (row) => [...new Set((row.items ?? []).map((one) => one.net).filter(Boolean))],
+  };
+  const told = new Set();
+  const shapes = new Map();
+  const forgiving = (kind, names) => {
+    if (!shapes.has(kind)) {
+      shapes.set(kind, new Proxy(Object.prototype, {
+        get(base, key, row) {
+          if (typeof key !== "string" || key in base) return Reflect.get(base, key, row);
+          if (own(names, key)) return names[key](row, kind);
+          if (!known.has(key) && !told.has(kind + key)) {
+            told.add(kind + key);
+            log(`a ${kind} row has no "${key}"; it has ${Object.getOwnPropertyNames(row).slice(0, 30).join(", ")}`);
+          }
+          return undefined;
+        },
+        set(base, key, value, row) {
+          Object.defineProperty(row, key, { value, writable: true, enumerable: true, configurable: true });
+          return true;
+        },
+      }));
+    }
+    return shapes.get(kind);
+  };
+
   const row = (kind, value) => {
     if (kind === "pad" && typeof value.pad === "string") {
       const at = value.ref?.length ?? value.pad.lastIndexOf(".");
@@ -494,7 +530,7 @@
       if (value.ref === undefined) hide(value, { ref });
     }
     if ((kind === "part" || kind === "symbol" || kind === "power") && value.ref !== undefined) hide(value, { reference: value.ref });
-    return value;
+    return Object.setPrototypeOf(value, forgiving(kind, spelled));
   };
 
   const found = (reply, kind, name) => {
@@ -652,8 +688,15 @@
   const pads = (refs) => call("pads", { refs: refs ?? null });
   const report = (check) => (options) => {
     const reply = call("report", { check, options: options ?? {} });
+    if (typeof reply.library_checks === "string" && reply.library_checks.startsWith("skipped")) {
+      const about = (one) => one.severity === "warning" && ["lib_footprint_issues", "lib_symbol_issues", "footprint_link_issues"].includes(one.rule);
+      const kept = reply.violations.filter((one) => !about(one));
+      reply.warnings -= reply.violations.length - kept.length;
+      reply.violations = kept;
+    }
     const groups = new Map();
     for (const violation of [...reply.violations, ...reply.unconnected, ...reply.parity]) {
+      Object.setPrototypeOf(violation, forgiving("violation", flawSpelled));
       const key = `${violation.severity} ${violation.rule}`;
       let group = groups.get(key);
       if (!group) {
@@ -1032,6 +1075,12 @@
     };
   };
 
+  const partsOutside = (polygon) => find({ kind: "part", fields: ["ref", "x1", "y1", "x2", "y2", "courtyard"], limit: 1000000 }).filter((part) => {
+    const court = typeof part.courtyard === "string" && part.courtyard ? part.courtyard.split(",").map(Number) : [];
+    const [x1, y1, x2, y2] = court.length === 4 && court.every(Number.isFinite) ? court : [part.x1, part.y1, part.x2, part.y2];
+    return typeof x1 === "number" && [[x1, y1], [x2, y1], [x2, y2], [x1, y2]].some((corner) => !inPolygon(corner, polygon));
+  }).map((part) => part.ref);
+
   const setOutline = (spec) => {
     if (spec?.dxf !== undefined) return drawnOutline(spec);
     if (typeof spec !== "object" || spec === null || Array.isArray(spec)) throw bad("kelvin.board.setOutline", `expected {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, found ${shown(spec)}`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
@@ -1054,19 +1103,6 @@
       box = [Math.min(...polygon.map((point) => point[0])), Math.min(...polygon.map((point) => point[1])), Math.max(...polygon.map((point) => point[0])), Math.max(...polygon.map((point) => point[1]))];
     } else {
       throw bad("kelvin.board.setOutline", "neither rect nor points says what the outline is", "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
-    }
-    if (spec.allow_cut !== true) {
-      const outside = [];
-      for (const part of find({ kind: "part", fields: ["ref", "x1", "y1", "x2", "y2", "courtyard"] })) {
-        let corners = null;
-        if (typeof part.courtyard === "string" && part.courtyard) {
-          const nums = part.courtyard.split(",").map(Number);
-          if (nums.length === 4 && nums.every(Number.isFinite)) corners = [[nums[0], nums[1]], [nums[2], nums[1]], [nums[2], nums[3]], [nums[0], nums[3]]];
-        }
-        if (!corners && [part.x1, part.y1, part.x2, part.y2].every((value) => typeof value === "number")) corners = [[part.x1, part.y1], [part.x2, part.y1], [part.x2, part.y2], [part.x1, part.y2]];
-        if (corners && corners.some((corner) => !inPolygon(corner, polygon))) outside.push(part.ref);
-      }
-      if (outside.length) throw bad("kelvin.board.setOutline", `parts outside the new outline: ${outside.join(", ")}`, "enlarge the outline, or pass allow_cut: true to cut through them");
     }
     const shapes = find({ kind: "shape", layer: "Edge.Cuts", fields: ["id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "points", "closed", "filled"] });
     const holeBoxes = [];
@@ -1091,14 +1127,16 @@
       calls.push({ command: "board.add_polygon", args: { layer: "Edge.Cuts", points: polygon.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]), ...(width === undefined ? {} : { width }) } });
     }
     const applied = apply(calls);
+    const outside = partsOutside(polygon);
+    const left = outside.length ? { parts_outside: outside } : {};
     if (radius) {
       const before = new Set(shapes.map((shape) => shape.id));
       const fillet = apply("board_item.fillet_lines", { ids: [addedId(applied)], radius: Math.round(radius * 1e6) });
       const added = find({ kind: "shape", layer: "Edge.Cuts", fields: ["id"] }).map((row) => row.id).filter((id) => !before.has(id));
       if (!added.length) throw bad("kelvin.board.setOutline", `the corners did not take a radius of ${radius} mm`, `use a smaller radius${fillet.warnings?.length ? `: ${fillet.warnings[0]}` : ""}`);
-      return { outline_mm: box, radius_mm: radius, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added };
+      return { outline_mm: box, radius_mm: radius, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added, ...left };
     }
-    return { outline_mm: box, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added: addedId(applied) };
+    return { outline_mm: box, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added: addedId(applied), ...left };
   };
 
   const withPoints = (text, shape, points) => {
