@@ -89,12 +89,14 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
     let mut lo = half;
     let mut hi = half.map(|v| -v);
     let mut base = 1.0_f32;
+    let mut corners = Vec::new();
     for &point in pins {
         let [x, y, z] = scale(sub(point, center), unit.recip());
         let xy = [c * x + s * y, c * y - s * x];
         if !(-0.04..=0.16).contains(&(up * z)) || (0..2).any(|k| (xy[k] - hole[k]).abs() > limit[k] + 0.015) {
             continue;
         }
+        if through { corners.push(xy); }
         base = base.min(z * up);
         for i in 0..2 {
             lo[i] = lo[i].min(xy[i]);
@@ -104,28 +106,33 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
     if base > 0.13 || (0..2).any(|i| hi[i] - lo[i] < 0.025) {
         return;
     }
-    let height = (small * 0.61).min(if through { 0.42 } else { 0.16 }) + base.max(0.0);
+    let flat = !through || corners.iter().any(|p| {
+        (0..2).all(|k| (p[k] - lo[k]).min(hi[k] - p[k]) < (hi[k] - lo[k]) * 0.06)
+    });
+    let height = if through { (small * 0.74).min(0.58) } else { (small * 0.61).min(0.16) } + base.max(0.0);
     let ring = |i: usize, t: f32| {
         let corner = i / 3;
         let (y, x) = ((corner as f32 + (i % 3) as f32 / 2.0) * std::f32::consts::FRAC_PI_2).sin_cos();
         let signs = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]][corner];
         let mut point = [0.0; 2];
+        let mut run = 0.0;
         for k in 0..2 {
             let dir = [x, y][k];
             let radius = round.max(small * 0.24).min(small);
             let outer = ((half[k] - radius) * signs[k] + radius * dir) * 0.96;
             let inner = if signs[k] > 0.0 { hi[k] } else { lo[k] };
             let inset = (hi[k] - lo[k]) * 0.09;
-            let pin = if through {
+            let pin = if !flat {
                 (hi[k] + lo[k]) * 0.5 + (hi[k] - lo[k]) * 0.48 * dir
             } else {
                 inner + inset * (dir - signs[k] * 1.25)
             };
+            run += (outer - pin) * dir;
             point[k] = pin + (outer - pin) * (1.0 - t).powi(2);
         }
         let [a, b] = point;
         let p = add(center, scale([a * c - b * s, a * s + b * c, up * (0.002 + height * t * t)], unit));
-        let n = normalize([(x * c - y * s) * t, (x * s + y * c) * t, up * (1.0 - t)]);
+        let n = normalize([(x * c - y * s) * height * t, (x * s + y * c) * height * t, up * run.max(0.01) * (1.0 - t)]);
         (p, pack(n))
     };
     for i in 0..12 {
