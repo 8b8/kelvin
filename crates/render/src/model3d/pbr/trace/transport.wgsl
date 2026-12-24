@@ -134,7 +134,8 @@ fn trace(@builtin(global_invocation_id) id: vec3u) {
         seed = hash(pixel.x + pixel.y * f.tree.z);
         let s = path(pixel);
         p.light += s.light;
-        p.color += s.color;
+        let luminance = dot(s.light.rgb, vec3f(0.2126, 0.7152, 0.0722));
+        p.color += vec4f(s.color.rgb, luminance * luminance);
         p.normal += s.normal;
     }
     film[i] = p;
