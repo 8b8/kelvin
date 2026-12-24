@@ -51,7 +51,7 @@ A counterexample is a finding only after you replay it against the real code (a 
 | `ax/tests/narrow/formal.rs` | the route check follows an edit of a track listed in a narrow-connection finding of another net (five scenarios, run once the branch holds main) | `ax/narrow.rs` `Narrowed::carries`, `ax/scene.rs` |
 | `mutate.py` | the checks above catch one-line breaks of the real code | anchors in `incremental/mod.rs`, `merge.rs`, `fills.rs` |
 
-Sync commit: `e9e5860fd3`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.
+Sync commit: `ce8c093c6c`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.
 
 ## When you change covered code
 
