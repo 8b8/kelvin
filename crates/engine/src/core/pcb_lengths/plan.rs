@@ -237,7 +237,7 @@ fn windows(spec: &Spec, net: i32) -> Vec<Window> {
 
 fn signals(board: &Board, spec: &Spec, nets: &BTreeSet<i32>, by_rule: bool) -> Vec<Signal> {
     let unjoined: BTreeSet<i32> = ConnectivityData::build(&mut board.clone()).unconnected_edges().iter().map(|edge| edge.net).collect();
-    let chains = Chains::of(board);
+    let chains = Chains::of(board, spec);
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
     for &net in nets {
