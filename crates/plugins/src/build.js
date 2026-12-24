@@ -24,7 +24,7 @@
     return a.localeCompare(b);
   };
   const byClass = (a, b) => rankOf(a.ref) - rankOf(b.ref) || natural(a.ref, b.ref);
-  const TIDY_PARTS = 120;
+  const TIDY_PARTS = 250;
   const PAPERS = [["A4", 297, 210], ["A3", 420, 297], ["A2", 594, 420], ["A1", 841, 594], ["A0", 1189, 841]];
   const textMm = (text) => String(text).length * 1.1;
   const grid = (mm) => mm100(Math.round(mm / 1.27) * 1.27);
