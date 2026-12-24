@@ -1,11 +1,21 @@
 import { el, link } from '../ui/dom';
 
+declare const __DOC_TOPICS__: [href: string, title: string, detail: string][];
+
 function searchDocs() {
   const dialog = document.querySelector<HTMLDialogElement>('#search-docs')!;
   const input = dialog.querySelector('input')!;
   const nav = dialog.querySelector('nav')!;
-  const items = Array.from(dialog.querySelectorAll('a'));
+  const items: HTMLAnchorElement[] = [];
   const show = () => {
+    if (!items.length) {
+      for (const [href, title, detail] of __DOC_TOPICS__) {
+        const item = link('', href, title + ' ');
+        item.append(el('small', '', detail));
+        items.push(item);
+      }
+      nav.prepend(...items);
+    }
     dialog.showModal();
     input.select();
   };

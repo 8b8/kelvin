@@ -62,20 +62,23 @@ function header(path: string): string {
 </header>`;
 }
 
-function searchDialog(): string {
-  const entries = DOCS.flatMap((d) => {
-    if (d.group === 'Comparisons') return [`<a href="${d.href}">${esc(d.label)} <small>${esc(d.sub)}</small></a>`];
-    const html = readFileSync('.' + d.href + 'index.html', 'utf8');
-    const heads = [...html.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)];
-    const title = d.href === '/manual/' ? 'Kelvin manual' : d.label;
-    return [
-      `<a href="${d.href}">${esc(title)} <small>${esc(d.sub)}</small></a>`,
-      ...heads.map(([, id, text]) => `<a href="${d.href}#${id}">${esc(strip(text))} <small>${esc(title)}</small></a>`),
-    ];
+function searchTopics() {
+  return DOCS.flatMap(({ group, href, label, sub }) => {
+    const title = href === '/manual/' ? 'Kelvin manual' : label;
+    const topics = [[href, title, sub]];
+    if (group === 'Comparisons') return topics;
+    const html = readFileSync('.' + href + 'index.html', 'utf8');
+    for (const [, id, text] of html.matchAll(/<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)) {
+      topics.push([href + '#' + id, strip(text), title]);
+    }
+    return topics;
   });
+}
+
+function searchDialog(): string {
   return `<dialog id="search-docs" aria-label="Find a guide or topic">
 <form method="dialog"><input type="search" placeholder="Search the manual and guides" aria-label="Search documentation" autofocus><button>Close</button></form>
-<nav aria-label="Search results">${entries.join('')}<p hidden>No matching topics.</p></nav>
+<nav aria-label="Search results"><p hidden>No matching topics.</p></nav>
 </dialog>`;
 }
 
@@ -138,11 +141,13 @@ function footer(note: string, legal: string): string {
   return `<footer class="legal doc-foot"><nav class="legal-guides" aria-label="Guides">${links}</nav><p>${esc(note)}</p><p>${esc(legal)}</p></footer>`;
 }
 
-function head(path: string, html: string, dateModified: string): HtmlTagDescriptor[] {
+function head(path: string, html: string, main: string, dateModified: string): HtmlTagDescriptor[] {
   const title = strip(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '');
   const description = strip(html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
   const h1 = strip(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? title);
   const url = `${SITE}${path}`;
+  const photo = main.match(/<img\b[^>]*?src="(\/[\w./-]+\.(?:webp|png))"[^>]*?alt="([^"]+)"/);
+  const image = photo && `${SITE}${photo[1]}`;
   const doc = DOCS.find((d) => d.href === path)!;
   const trail = doc.group === 'Manual' && doc.href !== '/manual/' ? [{ name: 'Manual', item: `${SITE}/manual/` }] : [];
   if (doc.group === 'Comparisons') trail.push({ name: 'Compare editors', item: `${SITE}/compare/` });
@@ -166,6 +171,7 @@ function head(path: string, html: string, dateModified: string): HtmlTagDescript
         url,
         dateModified,
         author,
+        ...(image && { image }),
         ...(path === '/compare/' && {
           mainEntity: {
             '@type': 'ItemList',
@@ -213,7 +219,8 @@ function head(path: string, html: string, dateModified: string): HtmlTagDescript
     meta('property', 'og:url', url),
     meta('property', 'og:title', title),
     meta('property', 'og:description', description),
-    meta('property', 'og:image', `${SITE}/og.png`),
+    meta('property', 'og:image', image ?? `${SITE}/og.png`),
+    meta('property', 'og:image:alt', photo ? strip(photo[2]) : 'Kelvin wordmark'),
     meta('name', 'twitter:card', 'summary_large_image'),
     linkTag({ rel: 'icon', href: '/favicon.ico', sizes: '32x32' }),
     linkTag({ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }),
@@ -226,6 +233,9 @@ function head(path: string, html: string, dateModified: string): HtmlTagDescript
 export function docsChrome(modified: Record<string, string>, copyPath = 'src/content/copy.json'): Plugin {
   return {
     name: 'kelvin-docs-chrome',
+    config() {
+      return { define: { __DOC_TOPICS__: JSON.stringify(searchTopics()) } };
+    },
     transformIndexHtml(html, ctx) {
       const open = html.indexOf('<main id="doc"');
       if (open < 0) return html;
@@ -277,7 +287,7 @@ export function docsChrome(modified: Record<string, string>, copyPath = 'src/con
       return {
         html: html.slice(0, open) + body + html.slice(close),
         tags: [
-          ...head(path, html, modified[path]),
+          ...head(path, html, main, modified[path]),
           {
             tag: 'script',
             children:

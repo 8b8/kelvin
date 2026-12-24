@@ -59,20 +59,35 @@ function crawlFiles(): Plugin {
   let env: Record<string, string> = {};
   return {
     name: 'kelvin-crawl-files',
+    enforce: 'post',
     apply: 'build',
     configResolved(config) {
       env = loadEnv(config.mode, config.root, 'VITE_');
     },
-    generateBundle() {
+    generateBundle(_, bundle) {
       this.emitFile({ type: 'asset', fileName: 'speed/benchmarks.csv', source: benchmarkCsv() });
       const comparisons = DOCS.filter((d) => d.group === 'Comparisons');
       for (const { href } of comparisons) {
         const source = readFileSync(`${href.slice(1, -1)}.md`, 'utf8');
         this.emitFile({ type: 'asset', fileName: `${href.slice(1)}index.md`, source });
       }
-      const pages = Object.entries(modified).map(([path, date]) =>
-        `  <url>\n    <loc>${env.VITE_SITE_URL}${path}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`,
-      );
+      const pages = Object.entries(modified).map(([path, date]) => {
+        const page = bundle[path.slice(1) + 'index.html'];
+        if (page?.type !== 'asset') throw new Error(`Missing sitemap page: ${path}`);
+        const html = String(page.source);
+        const images = new Set<string>();
+        for (const [, src] of html.matchAll(/<(?:img\b[^>]*?\ssrc|a\b[^>]*?\shref)="(\/[\w./-]+\.(?:webp|png|svg))"/g)) {
+          if (!existsSync('public' + src)) throw new Error(`Missing image on ${path}: ${src}`);
+          images.add(src);
+        }
+        return [
+          '  <url>',
+          `    <loc>${env.VITE_SITE_URL}${path}</loc>`,
+          `    <lastmod>${date}</lastmod>`,
+          ...Array.from(images, (src) => `    <image:image><image:loc>${env.VITE_SITE_URL}${src}</image:loc></image:image>`),
+          '  </url>',
+        ].join('\n');
+      });
       for (const fileName of ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt']) {
         const source = readFileSync(`seo/${fileName}`, 'utf8')
           .replaceAll('{{MANUAL_LINKS}}', DOCS.filter((d) => d.group === 'Manual').map((d) => `- [${d.label}]({{SITE_URL}}${d.href}): ${d.sub}`).join('\n'))
