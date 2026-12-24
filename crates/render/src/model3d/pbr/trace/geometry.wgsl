@@ -153,7 +153,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let mm = pos / f.plane.z;
     let fleck = grain(mm);
     if tri.material == 4u {
-        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.235 + fleck * 0.055, vec3f(0.0));
+        return Material(n, geo, vec3f(0.0), mix(vec3f(0.71, 0.71, 0.72), f.finish.rgb, 0.065), 0.205 + fleck * 0.055, vec3f(0.0));
     }
     if tri.material == 6u {
         return Material(n, geo, vec3f(0.75), vec3f(0.035), 0.51, vec3f(0.0));
@@ -177,7 +177,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             let coating = (1.0 - smoothstep(0.018, 0.055, dist)) * f.layers[face].y * (1.0 - opening);
             let milling = sin(dot(mm.xy, vec2f(57.0, 67.0)) + 0.35 * sin(5.0 * mm.z));
             let scatter = exp(-dist * 2.4);
-            let cut = mix(core, vec3f(0.66, 0.69, 0.32), 0.81) * (0.89 + 0.24 * scatter + fleck * 0.08 + 0.039 * milling);
+            let cut = mix(core, vec3f(0.56, 0.58, 0.30), 0.77) * (0.81 + 0.31 * scatter + fleck * 0.22 + 0.058 * milling);
             return Material(n, geo, mix(cut, srgb(f.mask[face].rgb), coating), vec3f(0.04), 0.63, vec3f(0.0));
         }
         let side = select(1u, 0u, local.z > 0.0);
@@ -216,14 +216,18 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let c = unpack4x8unorm(tri.color) * weights.x + unpack4x8unorm(tri.cb) * weights.y + unpack4x8unorm(tri.cc) * weights.z;
     var base = srgb(c.rgb);
     let ceramic = c.r > c.g && c.g > c.b && c.r - c.b > 0.08 && params.y < 0.5;
-    let mould = params.y < 0.5 && params.z > 0.4 && !ceramic;
+    let mould = params.y < 0.5 && params.z > 0.4;
+    let dark = mould && max(c.r, max(c.g, c.b)) < 0.35;
     let batch = grain(obj.inv[3].xyz);
     if mould {
-        n = normalize(n + vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33)) * 0.095);
-        base *= 1.0 + 0.21 * fleck + 0.045 * batch;
+        let fine = vec3f(fleck, grain(mm + 0.61), grain(mm + 0.33));
+        let peel = vec3f(grain(mm * 0.43), grain(mm * 0.43 + 0.9), grain(mm * 0.43 + 1.4));
+        n = normalize(n + fine * 0.13 + peel * select(0.037, 0.105, ceramic));
+        base *= 1.0 + 0.26 * fleck + 0.072 * batch + 0.075 * peel.y;
     }
     let conductor = select(vec3f(0.71, 0.71, 0.72), vec3f(1.0, 0.766, 0.306), c.r - c.b > 0.22);
-    var rough = select(mix(params.z, 0.22, params.w), 0.29, ceramic);
+    var rough = select(mix(params.z, 0.22, params.w), 0.265, ceramic);
+    if dark { rough = 0.41; }
     if params.y > 0.5 && c.r - c.b <= 0.22 {
         let brush = (obj.inv * vec4f(pos, 1.0)).xyz;
         let streak = grain(brush * vec3f(0.11, 2.3, 2.3));
