@@ -17,7 +17,7 @@ use crate::pcb::footprint::{Footprint, Model3d, FP_SMD, FP_THROUGH_HOLE};
 use crate::pcb::layer::*;
 use crate::pcb::model3d::PluginManager;
 use crate::pcb::model3d::placement::{model_offset, model_rotation};
-use crate::pcb::model3d::resolver::FilenameResolver;
+use crate::pcb::model3d::resolver::{FilenameResolver, ModelOrigin};
 use crate::pcb::model3d::sg::{calc_tri_norm, sg_vector, Appearance, FaceSet, Link, Scene, Shape, Transform};
 use crate::pcb::model3d::vrml::gunzip;
 use crate::pcb::pad::{Pad, PadAttrib};
@@ -89,7 +89,6 @@ pub struct VrmlOptions {
 
 pub struct ModelOptions {
     pub resolver: FilenameResolver,
-    pub embedded: HashMap<String, PathBuf>,
     pub footprint_libraries: Vec<(String, PathBuf)>,
     pub include_unspecified: bool,
     pub include_dnp: bool,
@@ -519,14 +518,9 @@ impl<'a> ExporterPcbVrml<'a> {
         if !models.include_dnp && footprint.dnp_for_variant(&models.variant) {
             return;
         }
-        let base_path = models
-            .footprint_libraries
-            .iter()
-            .find(|(nickname, _)| *nickname == footprint.fpid.library)
-            .map(|(_, path)| path.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let origin = ModelOrigin::of(self.board, footprint, &models.footprint_libraries);
         for model in footprint.models.iter().filter(|m| m.show) {
-            let mod3d = self.load_model(models, &model.filename, &base_path);
+            let mod3d = self.load_model(models, &model.filename, &origin);
             let rot = model_rotation(footprint, model);
             let [x, y, z] = model_offset(footprint, model);
             let trans = [
@@ -535,7 +529,7 @@ impl<'a> ExporterPcbVrml<'a> {
                 z * self.board_to_vrml_scale + self.layer_z(footprint.layer),
             ];
             if self.inline.is_some() {
-                self.write_linked_model(models, model, &base_path, rot, trans);
+                self.write_linked_model(models, model, &origin, rot, trans);
                 continue;
             }
             let Some(top) = mod3d else { continue };
@@ -554,8 +548,8 @@ impl<'a> ExporterPcbVrml<'a> {
         }
     }
 
-    fn load_model(&mut self, models: &ModelOptions, file_name: &str, base_path: &str) -> Option<usize> {
-        let full = models.embedded.get(file_name).cloned().or_else(|| models.resolver.resolve_for_load(file_name, base_path))?;
+    fn load_model(&mut self, models: &ModelOptions, file_name: &str, origin: &ModelOrigin) -> Option<usize> {
+        let full = models.resolver.resolve_for_load(file_name, origin)?;
         if let Some(&cached) = self.model_cache.get(&full) {
             return cached;
         }
@@ -567,8 +561,8 @@ impl<'a> ExporterPcbVrml<'a> {
         top
     }
 
-    fn write_linked_model(&mut self, models: &ModelOptions, model: &Model3d, base_path: &str, rot: [f64; 4], trans: [f64; 3]) {
-        let Some(src) = models.embedded.get(&model.filename).cloned().or_else(|| models.resolver.resolve_path(&model.filename, base_path)) else { return };
+    fn write_linked_model(&mut self, models: &ModelOptions, model: &Model3d, origin: &ModelOrigin, rot: [f64; 4], trans: [f64; 3]) {
+        let Some(src) = models.resolver.resolve_path(&model.filename, origin) else { return };
         let name = src.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
         let dst = models.subdir.join(format!("{name}.wrl"));
         if modified(&src) != modified(&dst) {

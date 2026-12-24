@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use bytemuck::{Pod, Zeroable};
 use kelvin_engine::pcb::layer::{PcbLayerId, B_CU, B_MASK, B_SILKS, F_CU, F_MASK, F_SILKS};
+use kelvin_engine::pcb::model3d::resolver::model_key;
 use kelvin_engine::pcb::model3d::s3d_model::SMaterial;
 use kelvin_engine::pcb::model3d::viewer::board_adapter::{BoardAdapter, Sfvec4f};
 use kelvin_engine::pcb::model3d::viewer::object_2d::Object2d;
@@ -267,11 +268,12 @@ impl StudioScene {
             mesh_of: HashMap::new(),
         };
         let footprints: HashMap<_, _> = adapter.board.footprints.iter()
-            .flat_map(|fp| fp.models.iter().map(move |m| (m.filename.as_str(), &fp.fpid)))
+            .flat_map(|fp| fp.models.iter().map(move |m| (model_key(&adapter.board, fp, &m.filename), (m.filename.as_str(), &fp.fpid))))
             .collect();
         let mut first_index = 0;
-        for (name, model) in &scene.models {
-            let family = footprints.get(name.as_str()).map(|id| id.format()).unwrap_or_default();
+        for (key, model) in &scene.models {
+            let (name, family) = footprints.get(key.as_str()).map(|(name, id)| (*name, id.format())).unwrap_or_default();
+            studio.mesh_of.insert(key.clone(), studio.meshes.len());
             studio.add_model(name, &family, model, first_index);
             first_index += model.indices.len() as u32;
         }
@@ -314,7 +316,6 @@ impl StudioScene {
                 MeshPart { first_index: part.render_idx_buffer_offset, index_count: part.render_idx_count, material }
             })
             .collect();
-        self.mesh_of.insert(name.to_owned(), self.meshes.len());
         self.meshes.push(StudioMesh { first_index, parts, bbox_min: model.model_bbox.min, bbox_max: model.model_bbox.max });
     }
 

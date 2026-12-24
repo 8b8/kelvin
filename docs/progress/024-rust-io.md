@@ -156,3 +156,31 @@ Only the Gerber gain is far above the noise. The changes behind PDF, ODB++ and S
 ### Checks at the end of round 3
 
 Tests of engine, plugins, api, render, ax, app and `xtask` at `27ec95b5c2`: 4,253 passed, 1 failed, 251 ignored. At `cb0a9ccff4` the same set passed whole, 4,254. The failure is `project::manager_tests::a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not`, line 166: the lock is still held after its file is closed. It passed 40 times alone and 12 times with the other project tests, and this branch does not change the lock code. A child process that another test starts at that moment can inherit the open file; that cause is likely, not proven. The seven source checks pass.
+
+## Round 4: embedded 3D models for each footprint
+
+An embedded model was looked up by its file name for the whole board. When two footprints embed different files as `body.step`, both showed the file of the last footprint, and a footprint without the file showed it too.
+
+- `ModelOrigin` (`model3d/resolver.rs`) says where a model name comes from: the folder of the footprint's library, the board and the footprint. `FilenameResolver::resolve_path` takes it and looks in the footprint's own files, then in the board's, as KiCad's `ResolvePath` does. The 3D view, ray tracer, studio, stand-ins, STEP, VRML, IDF, glb, pcb3d and the message about missing models use this one lookup.
+- Removed: `embedded_models`, `ModelCache.embedded`, `load_embedded`, the STEP decoder of the 3D view (`embedded_step`), and two copies of the search for the library folder.
+- The temporary file of an embedded file has KiCad's name, `kicad_embedded_<checksum>.<extension>`. So a VRML export with a models folder writes one file for each model. Before, both were `body.wrl`. A file without a checksum is not opened, as in KiCad.
+- The 3D view keeps its models under the checksum (`model_key`). KiCad's OpenGL view keeps them under the name and has the same fault; `docs/deviations.md` has the entry, open for the orchestrator.
+
+### Proof
+
+`embed_board.py` in `~/kelvin-build/024/rust-io` makes the board: CUBE and SPHERE each embed their own `body.step`, BOARD names the file and has none.
+
+- Pictures (`r4/all.png` there): before, three spheres; after, a cube, a sphere and nothing on BOARD. This holds for the ray tracer in both qualities, the studio picture (`r4/st-hero.png`), and the app's 3D view in the classic and studio look (`r4/3d-grid.png`, `r4/3d-turned.png`). The app says that 1 model could not load, which is BOARD.
+- STEP: after, one sphere and one cube; `kicad-cli` also reports a missing model only for BOARD. VRML with a models folder: before, three links to one file; after, two links to two files.
+- The third footprint that takes the board's file is proven only in the test `a_changed_file_is_read_again_and_an_embedded_model_loads_until_it_is_removed`, for the lookup and for VRML. A board file cannot show it: when a board is loaded, a file of the board replaces each footprint file of the same name (KiCad's `BOARD::FixupEmbeddedData`).
+- Corpus: 10 boards, 5 of them with embedded files, 8 exports each with a build of the parent commit and of this one. Only dates, temporary folders and the file names of linked VRML and pcb3d models differ.
+- `jetson-agx-thor-baseboard`, interleaved runs, CPU time before and after: render 6.33 and 6.37 s (best of 10), studio glb 7.29 and 7.44 s (best of 4), STEP 2.01 and 2.00 s (best of 9). VRML, wall time, best of 5: 9.19 and 9.29 s. The medians differ by less than 1 %.
+
+### Found, not changed
+
+- Saving loses the second file. A board file holds the data of embedded files once for each name, in KiCad and in Kelvin. After `pcb upgrade --force` of the proof board with either program, both footprints have the cube, and the sphere is gone without a message.
+- KiCad's STEP export also tries embedded files with the same base name and another extension (`exporter_step.cpp`). Kelvin looks only beside the resolved file.
+
+### Checks at the end of round 4
+
+Tests of engine, plugins, api, render, ax, app and `xtask`: 4,254 passed, 0 failed, 251 ignored. The changed test fails when the board's file is taken before the footprint's. `compare.py` against the parent commit: 5,362 runs, 109 differ, 103 only in fresh UUIDs, 3 in the known random order of the DRC findings, 3 in `NOREF_` names made from such UUIDs. Clippy and six of the seven source checks pass. `theme-check` fails on `vcs/scenes.rs` and `viewer3d/studio.rs`: each has 7 places that touch a file where 5 are allowed. This branch does not change either file; the fault came with the merge of 024-tokens.

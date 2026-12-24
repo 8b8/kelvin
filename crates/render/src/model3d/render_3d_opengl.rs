@@ -9,6 +9,7 @@ use std::ops::Range;
 use bytemuck::{Pod, Zeroable};
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::layer::*;
+use kelvin_engine::pcb::model3d::resolver::model_key;
 use kelvin_engine::pcb::model3d::viewer::board_adapter::{Bbox3d, BoardAdapter, Sfvec4f};
 use kelvin_engine::settings::layer_id::map_pcb_layer_to_3d_layer;
 use kelvin_engine::settings::layer_ids::{LAYER_3D_BOARD, LAYER_3D_SOLDERMASK_BOTTOM, LAYER_3D_SOLDERMASK_TOP, LAYER_3D_USER_1, LAYER_3D_USER_45};
@@ -429,7 +430,7 @@ fn get_3d_models_from_footprint<'a>(dst: &mut Vec<ModelToRender<'a>>, lists: &'a
     let modelunit_to_3d_units_factor = (biu * UNITS3D_TO_UNITSPCB) as f32;
     fp_matrix = glm::scale_matrix(&fp_matrix, [modelunit_to_3d_units_factor; 3]);
     for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-        let Some(list) = lists.models.get(&model.filename) else { continue };
+        let Some(list) = lists.models.get(model_key(&adapter.board, footprint, &model.filename)) else { continue };
         let opaque = model.opacity >= 1.0;
         if !((!render_transparent_only && list.have_opaque_meshes && opaque) || (render_transparent_only && (list.have_transparent_meshes || !opaque))) {
             continue;

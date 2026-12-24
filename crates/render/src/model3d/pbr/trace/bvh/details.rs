@@ -1,4 +1,5 @@
 use kelvin_engine::pcb::layer::{B_CU, B_MASK, B_PASTE, F_CU, F_MASK, F_PASTE};
+use kelvin_engine::pcb::model3d::resolver::model_key;
 use kelvin_engine::pcb::pad::{Pad, PadAttrib, PadProp};
 use kelvin_engine::pcb::padstack::PadShape;
 use rustc_hash::FxHashMap;
@@ -150,7 +151,8 @@ fn joint(pad: &Pad, side: usize, scene: &StudioScene, pins: &[Vec3], out: &mut V
 }
 
 fn model(scene: &StudioScene, index: usize, owner: usize) -> &str {
-    scene.design.footprints[owner].models.iter().find(|m| scene.mesh_of.get(&m.filename) == Some(&index))
+    let footprint = &scene.design.footprints[owner];
+    footprint.models.iter().find(|m| scene.mesh_of.get(model_key(&scene.design, footprint, &m.filename)) == Some(&index))
         .and_then(|m| m.filename.rsplit(['/', '\\']).next()).unwrap_or_default()
 }
 

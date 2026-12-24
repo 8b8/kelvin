@@ -141,7 +141,7 @@ fn stand_in_found(board: &kelvin_engine::pcb::board::Board, directory: &Path, pr
     let footprint = board.footprints.iter().find(|footprint| footprint.uuid == id)?;
     let cache = ModelCache::new(project, directory).with_installed_libraries();
     let part = synth::unresolved(board, footprint, &cache)?;
-    let base_path = cache.footprint_library_path(footprint);
-    let tried = footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).find_map(|model| cache.not_found(&model.filename, &base_path));
+    let origin = cache.origin(board, footprint);
+    let tried = footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()).find_map(|model| cache.not_found(&model.filename, &origin));
     Some((part.package.label(), part.height_estimated, tried))
 }

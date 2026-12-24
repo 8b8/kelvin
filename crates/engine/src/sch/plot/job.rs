@@ -250,7 +250,7 @@ fn session_for(job: &ExportSchPlot, root_file: PathBuf, project: Option<Project>
             return Some(DrawingSheet::default_sheet());
         }
         let expanded = project.as_ref().map_or_else(|| name.to_string(), |project| project.environment.expand(name, true));
-        let embedded = embedded_sheet_path(name, |embedded| schematic.embedded_files.get(embedded).map(|file| (file.data_hash.clone(), file.compressed_encoded_data.clone())));
+        let embedded = embedded_sheet_path(name, |embedded| schematic.embedded_files.get(embedded));
         let path = match embedded {
             Some((_, path)) => path,
             None if Path::new(&expanded).is_absolute() => PathBuf::from(&expanded),
