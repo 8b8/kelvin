@@ -72,6 +72,7 @@ pub fn load_all_data_from_project(project_path: &Path, project: &Value, log: &mu
     let stem = project_path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let fp_lib_name = shorten_lib_name(&stem);
     for entry in zip_entries(project_path)? {
+        log.extend(entry.warning);
         let name = entry.name.as_str();
         if !name.ends_with(".efoo") && !name.ends_with(".eblob") && !name.ends_with(".ecop") {
             continue;

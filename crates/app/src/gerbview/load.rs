@@ -138,6 +138,7 @@ fn read_zip(path: &Path, room: &mut usize, reports: &mut Vec<Report>) -> Vec<Loa
     let mut files = Vec::new();
     let mut reported_full = false;
     for entry in entries {
+        messages.extend(entry.warning.map(|warning| format!("Warning: {warning}.")));
         if extension(Path::new(&entry.name)) == "gbrjob" {
             messages.push(format!("Skipped file '{}' (gerber job file).", entry.name));
             continue;

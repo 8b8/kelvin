@@ -1768,6 +1768,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: none for a file that KiCad loads within these limits. For any other file there is an error in place of an output.
 - Decided: the orchestrator, 2026-12-24.
 
+### A zip entry with a wrong checksum is loaded with a warning
+
+- Lane: 024-rust-io
+- Reason class: loses or corrupts work
+- KiCad source: `gerbview/files.cpp` (`unarchiveFiles`) and `pcbnew/pcb_io/easyedapro`, `eeschema/sch_io/easyedapro` (`EASYEDAPRO::IterateZipFiles`)
+- KiCad does: checks no checksum of its own and loads the entry. Whether a message appears depends on `wxZipInputStream`.
+- Kelvin does: loads the entry in the same way and adds one line that names it: "The checksum of the zip entry <name> is wrong, so the layer may be damaged" ("the file" for an EasyEDA Pro project). The line is in the messages of the Gerber viewer, in the log of an import, in `warnings` of `kelvin.fab.read`, and in the reason that `kelvin.export.fab_check` gives for a refused zip.
+- Why: a damaged copper layer that loads without a word can send a wrong board to the fab.
+- Test: none; `docs/progress/024-rust-io.md` has the run on a damaged zip.
+- Outputs: the board, the layers and their order are the same. Only the message is added.
+- Decided: the orchestrator, 2026-12-24.
+
 ### An Altium library symbol without a display mode is a load error when it has graphics
 
 - Lane: 024-rust-io
