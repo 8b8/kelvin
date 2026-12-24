@@ -18,7 +18,7 @@ fn has_free_end(board: &Board, track: &Track) -> bool {
         };
         let covers = |pos: V2, size: V2| (f64::from(pos.x - end.x)).hypot(f64::from(pos.y - end.y)) <= f64::from(size.x.max(size.y)) / 2.0;
         let mut pads = board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).filter(|pad| pad.net == track.net);
-        !board.tracks.iter().any(|other| meets(other)) && !pads.any(|pad| covers(pad.pos, pad.size(kelvin_engine::pcb::layer::F_CU)))
+        !board.tracks.iter().any(meets) && !pads.any(|pad| covers(pad.pos, pad.size(kelvin_engine::pcb::layer::F_CU)))
     })
 }
 
