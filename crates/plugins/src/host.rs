@@ -356,27 +356,9 @@ fn stoppable<T>(engine: &mut Engine, stop: impl Fn() -> bool + Sync, run: impl F
     ran
 }
 
-pub(crate) fn plan_hint(name: &str) -> String {
-    let args = policy::operation(name)
-        .and_then(|op| op.args.iter().find(|def| def.required).map(|def| def.name))
-        .map_or_else(|| "{...}".to_owned(), |arg| format!("{{{arg}: ...}}"));
-    format!("run it as a plan step: do {{plan: [{{command: {name:?}, args: {args}}}]}}")
-}
-
-fn no_file_read(op: &policy::Operation, args: &Value, target: &str) -> Result<(), Failure> {
-    match policy::read_argument(op, args) {
-        Some(arg) => {
-            let required = op.args.iter().any(|def| def.name == arg && def.required);
-            let hint = if required { plan_hint(op.name) } else { format!("leave `{arg}` out") };
-            Err(Failure::new("not allowed in a script", target, format!("`{arg}` names a file, and scripts have no file system"), hint))
-        }
-        None => Ok(()),
-    }
-}
-
 fn unknown(name: &str, kind: &str) -> Failure {
     if let Some(doc) = kelvin_engine::ax::external_operation(name) {
-        let hint = if doc.via == "plan" { plan_hint(name) } else { format!("Use {} in a standalone kelvin mcp --full-tools session.", name.replace('.', "_")) };
+        let hint = if doc.via == "plan" { policy::plan_hint(name) } else { format!("Use {} in a standalone kelvin mcp --full-tools session.", name.replace('.', "_")) };
         return Failure::new("not allowed in a script", name, "this operation runs outside JavaScript", hint);
     }
     let command = match kind {
@@ -628,6 +610,10 @@ impl Host<'_> {
                 self.state.marks.push(self.state.savepoint());
                 Ok(json!(self.state.marks.len() - 1))
             }
+            "keep_pours" => {
+                self.state.auto_refill = false;
+                Ok(Value::Null)
+            }
             "release" => {
                 self.mark_index(parse(op, args)?)?;
                 self.state.marks.pop();
@@ -677,11 +663,11 @@ impl Host<'_> {
             self.state.permissions.require(permission, op.name)?;
         }
         if let Some(reason) = op.refusal() {
-            return Err(Failure::new("not allowed in a script", op.name, reason, plan_hint(op.name)));
+            return Err(Failure::new("not allowed in a script", op.name, reason, policy::plan_hint(op.name)));
         }
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
-        no_file_read(&op, &args, op.name)?;
+        policy::no_file_read(&op, &args, op.name)?;
         for permission in reads::query_needs(self.engine, op.name, &args)? {
             self.state.permissions.require(permission, op.name)?;
         }
@@ -699,14 +685,14 @@ impl Host<'_> {
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
                 return Err(match policy::operation(&call.command) {
                     Some(op) if !op.command => Failure::new("not a command", target, "it is a query", format!("use kelvin.query({:?}, {{...}})", op.name)),
-                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), plan_hint(op.name)),
+                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), policy::plan_hint(op.name)),
                     None => Failure { target, ..unknown(&call.command, "command") },
                 });
             };
             if matches!(def.name, "board.import_graphics" | "graphics.import") {
                 crate::files::drawing(self.engine, &target, &mut call.args)?;
             } else if let Some(reason) = policy::runs_outside(def.effects) {
-                return Err(Failure::new("not allowed in a script", target, reason, plan_hint(def.name)));
+                return Err(Failure::new("not allowed in a script", target, reason, policy::plan_hint(def.name)));
             }
         }
         let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
@@ -971,9 +957,9 @@ fn help(name: &str, state: &HostState) -> Result<Value, Failure> {
         "args": schema(op.args),
     });
     if let Some(reason) = op.refusal() {
-        help["refused"] = json!(format!("scripts cannot call it: {reason}. {}", plan_hint(op.name)));
+        help["refused"] = json!(format!("scripts cannot call it: {reason}. {}", policy::plan_hint(op.name)));
     } else if !op.command && let Some(file) = op.args.iter().find(|arg| arg.required && arg.file == Some(kelvin_engine::core::FileArg::Reads)) {
-        help["refused"] = json!(format!("{} reads a file. {}", file.name, plan_hint(name)));
+        help["refused"] = json!(format!("{} reads a file. {}", file.name, policy::plan_hint(name)));
     } else if op.command && kelvin_engine::ax::stages_files(name, op.effects) {
         help["files"] = json!("written when the script ends, inside the project folder; a preview or a failed script writes none, undo does not remove them");
     }

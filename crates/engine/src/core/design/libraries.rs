@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::kiid::Kiid;
-use crate::library::{LibraryKind, SymbolLibrary};
+use crate::library::{FileStamp, LibraryError, LibraryKind, SymbolLibrary};
 use crate::pcb::footprint::Footprint;
 use crate::sch::erc::mismatch::flatten;
 use crate::sch::screen::SchItem;
@@ -15,7 +15,14 @@ use super::super::CommandError;
 
 impl Design {
     pub(crate) fn symbol_library(&self, nickname: &str) -> Result<Arc<SymbolLibrary>, CommandError> {
-        self.library_manager.symbol_library(nickname).map_err(crate::core::refused)
+        self.listed_or_open_library(nickname).map_err(crate::core::refused)
+    }
+
+    pub fn listed_or_open_library(&self, nickname: &str) -> Result<Arc<SymbolLibrary>, LibraryError> {
+        self.library_manager.symbol_library(nickname).or_else(|error| match self.library(nickname) {
+            Some(doc) => Ok(Arc::new(SymbolLibrary::of(nickname, FileStamp { modified: None, len: 0, files: 0 }, self.lib(doc).clone()))),
+            None => Err(error),
+        })
     }
 
     fn symbol_library_file(&self, nickname: &str) -> Result<PathBuf, CommandError> {

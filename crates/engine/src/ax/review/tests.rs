@@ -247,7 +247,7 @@ fn a_finding_keeps_its_id_after_an_unrelated_edit() {
 fn the_rubric_never_says_checked_for_an_area_without_a_check() {
     let dir = copied("pic_programmer", "rubric");
     let review = reviewed_at(&dir);
-    assert_eq!(review.rubric.len(), 12, "{:?}", review.rubric.iter().map(|row| row.area).collect::<Vec<_>>());
+    assert_eq!(review.rubric.len(), 13, "{:?}", review.rubric.iter().map(|row| row.area).collect::<Vec<_>>());
     for row in &review.rubric {
         if row.state == "checked" {
             let check = review.checks.iter().find(|check| check.check == row.area).unwrap_or_else(|| panic!("the rubric says checked for {} but no check ran", row.area));

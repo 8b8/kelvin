@@ -458,6 +458,9 @@ fn reported(outcome: &Outcome, shown: impl Fn(&Value, &mut Map<String, Value>), 
     }
     if !outcome.diff.is_empty() {
         out.insert("changes".into(), changes(&outcome.diff));
+        if outcome.outputs.only_rules {
+            out.insert("only_rules".into(), json!(true));
+        }
     } else if let Some(note) = &outcome.outputs.unchanged_edit {
         out.insert("changes".into(), json!("none"));
         out.insert("undo".into(), json!(note));

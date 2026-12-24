@@ -29,6 +29,7 @@ pub struct Outputs {
     pub asked_to_show: bool,
     pub imported: Option<PathBuf>,
     pub changed: Vec<String>,
+    pub(crate) only_rules: bool,
     pub(crate) unchanged_edit: Option<String>,
     pub build_failure: Option<BuildFailure>,
     pub autoroute: Vec<Value>,

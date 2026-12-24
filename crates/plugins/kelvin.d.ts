@@ -115,6 +115,8 @@ interface KelvinSetupPages {}
 type KelvinSetupName = [keyof KelvinSetupPages] extends [never] ? string : keyof KelvinSetupPages;
 type KelvinSetupReads = Partial<Omit<KelvinSetupPages, "constraints" | "board_layers" | "title_block" | "board_stackup" | "net_classes" | "text_variables">>;
 type KelvinReply<K, P> = K extends "setup" & keyof KelvinQueryResults ? ([P] extends [never] ? {pages:string[]} : P extends keyof KelvinSetupPages ? KelvinSetupPages[P] : KelvinQueryResults[K]) : K extends keyof KelvinQueryResults ? KelvinQueryResults[K] : any;
+type KelvinLimit = number | [number | null, number | null];
+type KelvinNetRule = { name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean } | { name?: string; nets: string | string[]; width_mm?: KelvinLimit; via_mm?: KelvinLimit; drill_mm?: KelvinLimit; edge_mm?: KelvinLimit; length_mm?: KelvinLimit; vias?: false | number; layers?: string | string[] };
 type KelvinLibraryNeed = string | {ref: string} | {symbol: string; footprint?: string} | {symbol: string; footprint_query: string} | {pick: string; footprint?: string};
 type KelvinAnyName = string & {};
 type KelvinName<M, K> = string extends K ? unknown : [keyof M] extends [never] ? unknown : K extends keyof M ? unknown : never;
@@ -175,6 +177,8 @@ interface BoardText { text: string; near?: string | [number, number]; at_mm?: [n
 interface KelvinPatch {
   ref?: string | string[]; id?: string | string[];
   value?: string | number; footprint?: string; symbol?: string; fields?: Record<string, string | number | null>; pins?: Record<string | number, string | null>; dnp?: boolean; in_bom?: boolean; on_board?: boolean; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean; text?: string; size?: number | [number, number]; drill?: number | [number, number];
+  /** Pads: the sides where solder mask or paste is open, and the margin around the pad (null: the board's value). kelvin.find gives them with fields: ["mask", "paste", "mask_mm", "paste_mm"]. */
+  mask?: "both" | "front" | "back" | "none"; paste?: "both" | "front" | "back" | "none"; mask_mm?: number | null; paste_mm?: number | null;
   label?: boolean | { field?: string; shown?: boolean; pos?: [number, number]; size?: number; angle?: number; layer?: string };
 }
 /**
@@ -441,7 +445,7 @@ declare namespace kelvin {
    * Pin searches skip power symbols unless ref starts with #. Use {kind:"pin", ref:"#*"} to see power pins with their nets.
    * Example: return kelvin.find({kind: "part", ref: "R*"})
    */
-  function find(query?: string | { document?: string; id?: string | string[]; kind?: "part" | "symbol" | "power" | "pad" | "hole" | "net" | "track" | "via" | "zone" | "shape" | "graphic" | "pin" | "label" | "sheet" | "field" | "text" | "wire"; ref?: string | string[]; value?: string | string[]; net?: string | string[]; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[] | string | boolean; from?: number; limit?: number }, second?: string | Record<string, any>): Row[] & { matches: number; next_from?: number; showing?: string; parts?: Row[]; symbols?: Row[]; powers?: Row[]; pads?: Row[]; holes?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; wires?: Row[]; texts?: Row[]; fields?: Row[] };
+  function find(query?: string | { document?: string; id?: string | string[]; kind?: "part" | "symbol" | "power" | "pad" | "hole" | "net" | "track" | "via" | "zone" | "shape" | "graphic" | "pin" | "label" | "sheet" | "sheet_pin" | "field" | "text" | "wire" | "junction" | "group" | "keepout"; ref?: string | string[]; value?: string | string[]; net?: string | string[]; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[] | string | boolean; from?: number; limit?: number }, second?: string | Record<string, any>): Row[] & { matches: number; next_from?: number; showing?: string; parts?: Row[]; symbols?: Row[]; powers?: Row[]; pads?: Row[]; holes?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; wires?: Row[]; texts?: Row[]; fields?: Row[] };
 
   /**
    * Everything within radius mm (default 5) of a place, grouped by kind, nearest first.
@@ -567,9 +571,11 @@ declare namespace kelvin {
    * The design rules of the open project in mm: board minima, net classes with the nets in each, the patterns that assign them,
    * the copper layer count, the stackup, the custom rules file and count, and the severities that differ from the defaults.
    * The command constraints.set takes each min_..._mm value back under the same name, in mm; its other names are in nm.
+   * With a list, the same as kelvin.spacing: writes custom design rules for nets.
    * Example: return kelvin.rules()
    */
   function rules(): { min_track_mm: number; min_clearance_mm: number; min_via_diameter_mm: number; min_via_drill_mm: number; min_annular_mm: number; min_hole_to_hole_mm: number; min_copper_edge_mm: number; min_silk_clearance_mm: number; classes: { name: string; track_mm: number; clearance_mm: number; via_mm: number; via_drill_mm: number; nets: number; diff_width_mm?: number; diff_gap_mm?: number }[]; patterns: { pattern: string; class: string }[]; patterns_more?: number; classes_more?: number; layers: number; stackup: { layer: string; type: string; thickness_mm: number }[]; custom_rules: { file: string; rules: number } | "none"; severities_changed: string[] };
+  function rules(wanted: KelvinNetRule[], options?: { refill?: boolean }): ReturnType<typeof kelvin.spacing>;
 
   /**
    * Without arguments, read the current constraints, enabled layers, board title, stackup, net classes and text variables.
@@ -587,11 +593,13 @@ declare namespace kelvin {
   function setup(patch?: KelvinSetupName | readonly KelvinSetupName[] | { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; title_block?: object; board_stackup?: {preset?: string; copper_layers?: number; impedance_controlled?: boolean; copper_mm?: number[]; dielectric_mm?: number[]; items?: object[]}; impedance_targets?: {netclass: string; ohms: number; type?: "single" | "differential"; gap?: number}[]; net_classes?: { replace?: boolean; classes?: object[]; patterns?: "keep" | { pattern: string; netclass: string }[] }; text_variables?: Record<string, string | null> | { replace: true; variables: Record<string, string> } }): KelvinSetupReads & { constraints?: Record<string,number | boolean>; board_layers?: {enable:string[]}; impedance_report?: {planes: string[]; targets: {netclass: string; profile: string; widths_mm: Record<string, number>; gap_mm?: number; kept_own_width_mm?: number}[]; warnings: string[]}; title_block?: Record<string, string>; board_stackup?: { copper_layers: number; impedance_controlled: boolean; items: object[] }; net_classes?: { classes: object[]; patterns: { pattern: string; netclass: string }[] }; text_variables?: Record<string, string> };
 
   /**
-   * Rules that a class of nets must hold from now on: writes each as a design rule in the project's rules file, so that every later check and the router hold it, measures the smallest gap that the board has now, and tries the rule with a trial track that it takes away again (tested).
-   * between takes two nets, or two lists of nets; * matches any text and covers nets that come later; !name leaves nets out, so ["MAINS_*", "!MAINS_*"] is mains against everything else, and the same group twice is its nets against each other. nets with width_mm sets the least track width. creepage: true measures along the board surface, around slots. Calling it again with the same name replaces that rule. With a gap too small the reply lists the parts to move and the nets to reroute. smallest_mm compares copper on one layer.
-   * Example: return kelvin.spacing([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains to each other", between: ["MAINS_*", "MAINS_*"], mm: 2.5}, {name: "mains width", nets: "MAINS_*", width_mm: 1.5}])
+   * Custom design rules (the .kicad_dru file) that named nets must hold from now on: a distance to other nets, no vias, allowed layers, distance to the board edge, track width. Each is written to the project's rules file, so that every later check and the router hold it, counted on the board of now, and tried with trial copper that is taken away again (tested).
+   * between takes two nets, or two lists of nets, with mm; * matches any text and covers nets that come later; !name leaves nets out, so ["MAINS_*", "!MAINS_*"] is mains against everything else, and the same group twice is its nets against each other. creepage: true measures along the board surface, around slots. Where two distances meet, the larger one counts, except when the smaller one is for nets inside the larger rule's groups.
+   * nets takes one or more of width_mm, via_mm, drill_mm, edge_mm (board edge), length_mm, each the least value or [least, most], vias (false, or the most a net may have) and layers (the copper layers these nets may use); several in one row become rules named "<name> <key>".
+   * Calling it again with the same name replaces that rule. A board that breaks a new rule can be saved: the reply counts what breaks it and says what to move or reroute. Pours are filled again to follow the rules; {refill: false} as second argument leaves all copper as it is. smallest_mm compares copper on one layer.
+   * Example: return kelvin.rules([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains", nets: ["MAINS_*"], vias: false, layers: ["F.Cu", "B.Cu"], edge_mm: 5, width_mm: 1.5}])
    */
-  function spacing(rules: ({ name?: string; between: [string | string[], string | string[]]; mm: number; creepage?: boolean } | { name?: string; nets: string | string[]; width_mm: number })[]): { rules: { name: string; mm?: number; width_mm?: number; ok: boolean; violations: number; nets: string | string[]; new_nets?: string; smallest_mm?: number; between?: string; at?: [number, number]; tested?: string; untested?: string }[]; parts_too_close?: string[]; next?: string };
+  function spacing(rules: KelvinNetRule[], options?: { refill?: boolean }): { rules: { name: string; mm?: number; width_mm?: KelvinLimit; via_mm?: KelvinLimit; drill_mm?: KelvinLimit; edge_mm?: KelvinLimit; length_mm?: KelvinLimit; vias?: number; layers?: string[]; ok: boolean; violations: number; nets: string | string[]; new_nets?: string; smallest_mm?: number; between?: string; at?: [number, number]; tested?: string; untested?: string }[]; parts_too_close?: string[]; next?: string };
 
   /**
    * The design review: a rubric of what was checked, what was not and what does not apply, then findings with stable ids, evidence and a fix sentence.
@@ -683,8 +691,11 @@ declare namespace kelvin {
   function apply<K extends string>(calls: KelvinDynamicCall<K> | KelvinDynamicCall<K>[], options?: { preview?: boolean }): Applied;
 
   /**
-   * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, footprint, fields {Name: text}, dnp, in_bom, on_board, pos [x, y] in mm, angle, layer, net, width in mm, locked. A field that is missing is added, null removes one.
-   * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
+   * Changes anything that find returns, many items in one step with one undo, by the field names find returned; null removes. Name each by its row, id, ref ("R1", "R*", ["R1","R2"]), pad ("U1.3", or "Library:Name pad 3"), or a map from id to change. Rows are also assignable: row.x = 12.
+   * Kinds: part, symbol, power, pad, pin (net), track, via, zone, shape, text, label, sheet, sheet_pin, field, wire, junction, hole, group, net (name); in a library part (find({kind, document: "Library:Name"})): pad, pin, shape, text, field, zone. A computed field (length, area) says what to set instead.
+   * Nothing is applied unless every patch is valid: one KelvinError names every problem and the field that would be right.
+   * Example: return kelvin.patch(kelvin.find({kind: "text", text: "REV*"}), {layer: "B.Silkscreen"})
+   * Example: return kelvin.patch("Device:R pad 1", {w: 1.6})
    * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu), locked and label, its printed reference: false hides it, {pos: [x, y], size, angle, layer, shown} moves or resizes it, field: "Value" names another field; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle, with its tracks routed again; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
    * A pad named as U1.3 takes size, a number or [width, height] in mm, and drill, a diameter or [width, height] of a slot: kelvin.patch("H1.1,H2.1", {size: 5, drill: 3.2}).
    * pins rewires a part on the schematic, the board follows and the changed nets are routed; without a schematic it rewires the pads. A net name connects the pin, null leaves it unconnected.
@@ -696,6 +707,13 @@ declare namespace kelvin {
    */
   function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
   function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
+  function patch(target: object | object[] | string, change: Record<string, unknown> | null, options?: { document?: string }): { patched: number; names: string[] };
+
+  /**
+   * Adds things that stand alone, one object or a list, checked together as one undo step, in mm: text {text, x, y, layer? (schematic without), size}, label {text, x, y, scope?: "local"|"global"|"hierarchical"}, shape {shape: "line"|"rect"|"circle"|"arc"|"poly", layer, x1, y1, x2, y2 or cx, cy, d or points}, zone and keepout {layer, points or x1..y2, net?, name?}, via {x, y, net?, size?, drill?}, track {layer, points or x1..y2, net?, width?} (laid as given; kelvin.layout.route finds a path itself), hole {x, y, drill}, sheet {name, file, x, y, w, h}, wire {points or x1..y2}, junction {x, y}. On a schematic with several sheets give sheet: "/name". With document: "Library:Name": pad, text, shape (footprint) or pin (symbol).
+   * Example: return kelvin.add({kind: "text", text: "3V3", x: 10, y: 12, layer: "F.Silkscreen", size: 1})
+   */
+  function add(items: Record<string, unknown> | Record<string, unknown>[]): { added: number; ids: string[] };
 
   /**
    * Every part of the design as a plain array, sheet and board together, in reference order. Give a reference pattern or an object of row values to narrow it.
@@ -744,6 +762,13 @@ declare namespace kelvin {
    * Example: return kelvin.wiring({"U1.3": "SDA", "C4.1": "+5V"})
    */
   function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; symbols_moved_apart?: string[]; fixed?: ({ pin: string; has: string; want: string; on?: "board" | "schematic" } | { ref: string; field: string; has: string; want: string })[]; fields?: { ref: string; field: string; has: string; want: string }[]; routes?: Record<string, unknown> };
+
+  /**
+   * Draw a sheet the way an engineer does: signals run left to right, parts stand beside the pins they serve, supplies and grounds are power symbols, near pins are wired and far ones labelled. Every pin keeps its net; if one could not, nothing changes. With refs only those symbols move. sheet is left out on a design of one sheet. build already does this for the parts it adds.
+   * Example: return kelvin.tidy_schematic()
+   * Example: return kelvin.tidy_schematic({sheet: "/Power/", refs: ["U1", "C3", "C4"]})
+   */
+  function tidy_schematic(options?: { sheet?: string; refs?: string[] }): { arranged: number; wires?: number; labels?: number; power_symbols?: number; paper?: string; left: string[] };
 
   /**
    * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. The text of a .kicad_sym library or of a .kicad_mod footprint in a .pretty folder is checked and written as KiCad writes it, and the reply lists its pins or pads. Boards and schematics are refused.
@@ -1144,6 +1169,14 @@ declare namespace kelvin {
    * With board.place "auto", finish:true also routes and tidies new labels. Pass finish:{pour:{net:"GND",layers:["F.Cu"]}} for copper. On an empty board, finish.repositioned counts parts moved to shorten connections after a checked trial. Anchored and preferred parts stay put. If routing blocks or a thermal is starved, a checked trial may use a lower cost for vias. The chosen route reports that cost in via_cost_mm. Inspect finish.unconnected before saving.
    */
   function build(spec: { parts: Record<string, string | { symbol?: string; pick?: string; footprint?: string; value?: string | number; at_mm?: [number, number] | [number, number, number] }> | { ref: string; symbol?: string; pick?: string; footprint?: string; value?: string | number; at_mm?: [number, number] | [number, number, number] }[]; nets?: Record<string, string[]>; rails?: string[]; unused?: "no_connect" | "leave"; ignore?: string[]; dry_run?: boolean; finish?: boolean | {max_seconds?: number; pour?: {bridge?: boolean; net: string; layers: string[]; clearance_mm?: number; min_width_mm?: number; thermal_gap_mm?: number; spoke_width_mm?: number; pad_connection?: "full" | "solid" | "thermal" | "tht_thermal" | "none"}}; board?: { place?: "auto"; size_mm?: [number, number]; radius_mm?: number; holes?: number | {count?: number; size?: string; inset_mm?: number; at_mm?: [number, number][]}; labels?: {text: string; near: string; size_mm?: number}[]; keepouts?: {name: string; box_mm: [number, number, number, number]; layers: string[]; forbids: ("tracks" | "vias" | "pads" | "copperpour" | "footprints")[]}[]; anchors_mm?: Record<string, [number, number] | [number, number, number]>; preferred_mm?: Record<string, [number, number] | [number, number, number]>; preferred_max_shift_mm?: number } }): { parts: number; placed: number; kept: number; labels: number; power_symbols: number; no_connects: number; nets: number; rails: string[]; unresolved: string[]; assumed_footprints?: string[]; board_net_names: Record<string, string>; finish?: {applied: boolean; repositioned?: number; blocked?: string[]; route?: {routed: number; of: number; vias: number; shove: boolean; via_cost_mm?: number; stopped?: string; next?: object} | {nets: number; run: false}; pour?: {net: string; added: string[]; kept: string[]; replaced?: {tracks: number; vias: number}; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]}; labels?: {placed: number; left?: {text: string; why: string}[]}; silk?: {moved: number; turned?: number; left: {reference: string; why: string}[]; left_more?: number}; unconnected?: {total: number; nets: string[]}}; board?: { holes?: {symbols: string[]}; preferred?: {placed: number; exact: number; shifted?: {ref: string; wanted_mm: [number, number]; at_mm: [number, number]; shift_mm: number}[]; shifted_more?: number; kept?: string[]}; keepouts?: {added: string[]; kept: string[]}; footprints: number; outline_mm: [number, number, number, number] | null; placed: string; outside_outline: string[]; unplaced?: {ref:string; size_mm:[number,number]; centre_from_anchor_mm:[number,number]}[]; courtyard_overlaps?: number | null; conflicts?: {rule:string; parts:string[]; at_mm:[number,number]}[] }; next: string[] } | { error: "spec"; problems: { part?: string; net?: string; missing_pad?: string; field?: string; current?: string; requested?: string; why: string; fix: string }[] };
+
+  /**
+   * Draws the schematic of an open board that has none: a lost schematic, a reverse engineered or imported board (Gerber, Eagle, Altium). Every footprint that is a part gets a symbol with its reference, value, footprint, fields and DNP, and every pad is connected as on the board.
+   * A symbol is the library symbol named like the value with the pad numbers as pins, else the usual one for the reference (R, C, L, D, connector), else a box in the project's own library. guessed lists those that are not read from the value, with why; parts: {J1: {symbol: "Lib:Name"}} chooses.
+   * The board does not change. link: true writes the footprint to symbol links, so Update PCB from Schematic finds nothing to do; it keeps the automatic net names, and renames the nets whose sheet paths the new schematic cannot give (connections stay). A board of more than 250 parts is drawn on several sheets.
+   * Example: return kelvin.build({from: "board", link: true})
+   */
+  function build(spec: { from: "board"; link?: boolean; parts?: Record<string, { symbol: string }>; dry_run?: boolean }): { applied?: false; schematic: string; parts: number; nets: number; power_symbols: number; no_connects: number; guessed: { ref: string; symbol: string; why: string }[]; guessed_more?: number; skipped?: { ref: string; why: string }[]; library?: string; plain_names?: string; linked?: number; renamed_nets?: string; sheets?: number; next?: string[] };
 
   /**
    * Adds a line to the run's log, values shown as JSON. A line is cut at 2000 characters.

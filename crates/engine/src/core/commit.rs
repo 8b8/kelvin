@@ -49,6 +49,7 @@ pub(super) enum Picker {
     RepeatItems { other: Vec<(SchItem, Option<LibSymbol>)> },
     SchEmbeddedFiles { index: usize, other: (crate::pcb::embedded::EmbeddedFiles, bool) },
     Library { index: usize, file: PathBuf },
+    Schematic { other: Option<Box<crate::sch::Schematic>> },
 }
 
 impl Picker {
@@ -60,7 +61,7 @@ impl Picker {
             Picker::Screen { index, .. } | Picker::ScreenSettings { index, .. } | Picker::SchEmbeddedFiles { index, .. } => Some(DocId::Screen(*index)),
             Picker::Target { index, .. } | Picker::PadMaster { index, .. } => Some(DocId::Footprint(*index)),
             Picker::Library { index, .. } => Some(DocId::SymbolLib(*index)),
-            Picker::Project { .. } | Picker::SchVariants { .. } | Picker::BusAliases { .. } | Picker::DrcRules { .. } | Picker::RepeatItems { .. } => None,
+            Picker::Project { .. } | Picker::SchVariants { .. } | Picker::BusAliases { .. } | Picker::DrcRules { .. } | Picker::RepeatItems { .. } | Picker::Schematic { .. } => None,
         }
     }
 
@@ -123,6 +124,7 @@ impl Picker {
             Picker::RepeatItems { other } => Picker::RepeatItems { other: design.swap_repeat_items(other) },
             Picker::SchEmbeddedFiles { index, other } => Picker::SchEmbeddedFiles { index, other: design.swap_schematic_embedded_files(other) },
             Picker::Library { index, file } => Picker::Library { index, file: design.swap_library_file(index, file) },
+            Picker::Schematic { other } => Picker::Schematic { other: design.swap_schematic(other) },
         }
     }
 }
@@ -693,6 +695,11 @@ impl<'a> Commit<'a> {
         Ok(())
     }
 
+    pub(super) fn new_schematic(&mut self, schematic: crate::sch::Schematic) {
+        let other = self.design.swap_schematic(Some(Box::new(schematic)));
+        self.pickers.push(Picker::Schematic { other });
+    }
+
     pub fn new_screen(&mut self, file: PathBuf, screen: crate::sch::Screen) -> DocId {
         let index = self.design.push_screen(screen);
         let other = self.design.swap_screen_file(index, file);
@@ -819,6 +826,9 @@ pub(super) fn diff(design: &Design, project: Option<(&str, &ProjectFile)>, picke
     let mut states: BTreeMap<(String, Kiid), (bool, bool, &'static str)> = BTreeMap::new();
     for picker in pickers {
         let (Some((doc, id)), Some(kind)) = (picker.target(), picker.kind()) else { continue };
+        if !design.holds_document(doc) {
+            continue;
+        }
         let (before, after) = match picker {
             Picker::New { .. } => (false, true),
             Picker::Deleted { .. } => (true, false),
@@ -862,6 +872,9 @@ pub(super) fn diff(design: &Design, project: Option<(&str, &ProjectFile)>, picke
             Picker::SchEmbeddedFiles { index, .. } => (DocId::Screen(*index), "embedded_files"),
             _ => continue,
         };
+        if !design.holds_document(doc) {
+            continue;
+        }
         let change = ItemChange { document: design.name(doc), id: id.to_string(), kind: "settings" };
         if !diff.modified.contains(&change) {
             diff.modified.push(change);

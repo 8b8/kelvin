@@ -108,6 +108,31 @@ fn one_edit(a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+fn millimetre_names(defs: &[ArgDef], object: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let nanometres = |value: &Value| match value {
+        Value::Number(number) => number.as_f64().map(|mm| Value::from((mm * 1e6).round() as i64)),
+        Value::Null => Some(Value::Null),
+        _ => None,
+    };
+    let mut out: Option<Map<String, Value>> = None;
+    for (key, value) in object.iter().filter(|(key, _)| key.ends_with("_mm") && !defs.iter().any(|def| def.name == key.as_str())) {
+        let name = &key[..key.len() - 3];
+        let Some(def) = defs.iter().find(|def| def.name == name && !object.contains_key(name)) else { continue };
+        let length = matches!(def.kind, ArgKind::Length | ArgKind::Point) || matches!(def.kind, ArgKind::Integer | ArgKind::Json) && (def.description.contains("nanomet") || def.description.contains("integer nm"));
+        let converted = match value {
+            _ if !length => None,
+            Value::Array(list) if def.kind == ArgKind::Point => list.iter().map(nanometres).collect::<Option<Vec<_>>>().map(Value::Array),
+            one => nanometres(one),
+        };
+        if let Some(converted) = converted {
+            let out = out.get_or_insert_with(|| object.clone());
+            out.remove(key);
+            out.insert(name.to_owned(), converted);
+        }
+    }
+    out
+}
+
 pub(super) fn meant<'a>(key: &str, object: &Map<String, Value>, accepted: &[&'a str], required: &[&'a str]) -> String {
     let free: Vec<&str> = accepted.iter().copied().filter(|name| !object.contains_key(*name)).collect();
     let alone = object.keys().filter(|key| !accepted.contains(&key.as_str())).count() == 1;
@@ -280,6 +305,8 @@ impl Args {
                 return Err(vec![problem]);
             }
         };
+        let in_nanometres = millimetre_names(defs, object);
+        let object = in_nanometres.as_ref().unwrap_or(object);
         let names: Vec<&str> = defs.iter().map(|def| def.name).collect();
         let required: Vec<&str> = defs.iter().filter(|def| def.required).map(|def| def.name).collect();
         let takes = if names.is_empty() { "it takes no arguments".to_string() } else { format!("it takes {}", names.join(", ")) };
