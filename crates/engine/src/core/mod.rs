@@ -273,6 +273,7 @@ mod pcb_route_check;
 mod pcb_route_report;
 pub use pcb_route_report::{board_copper, digest as autoroute_digest};
 mod pcb_route_limits;
+mod pcb_route_mesh;
 mod pcb_route_spec;
 mod pcb_route_tune;
 mod pcb_route_verify;

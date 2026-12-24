@@ -578,9 +578,23 @@ pub(super) struct Laid {
     failures: failures::Failures,
 }
 
+const NO_ROOM: &str = "no path: every way to the end is taken by other nets";
+
+impl Laid {
+    fn of(log: Vec<Entry>) -> Laid {
+        Laid { log, failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool: None, failures: Default::default() }
+    }
+
+    fn meshed(log: Vec<Entry>, plan: &Plan) -> Laid {
+        let joined: BTreeSet<usize> = log.iter().flat_map(|entry| &entry.of).copied().collect();
+        let open = (0..plan.connections.len()).filter(|index| !joined.contains(index) && !plan.windows.contains_key(&plan.connections[*index].net));
+        Laid { failed: open.map(|index| (index, NO_ROOM.to_string())).collect(), ..Laid::of(log) }
+    }
+}
+
 pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, checkpoints: &mut Checkpoints, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
     if before.is_none() && job.cancelled() {
-        return Ok(Laid { log: Vec::new(), failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, cut: BTreeSet::new(), tool, failures: Default::default() });
+        return Ok(Laid { tool, ..Laid::of(Vec::new()) });
     }
     let Plan { connections, net_names, pairs, shove, .. } = plan;
     let layers = narrowed(plan, limits);
@@ -764,7 +778,17 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     job.begin_phase(Phase::Routing, connections.len());
     let mut checkpoints = Checkpoints::default();
     let mut pass_started = job.elapsed();
-    let mut laid = lay(plan, base_board, inputs, tool, &limits, None, &mut checkpoints, job, &rules)?;
+    eprintln!("T pre {:?}", job.elapsed());
+    let meshed = if plan.whole && plan.field && plan.vias && plan.repair.is_none() && !plan.second_pass && std::env::var_os("KELVIN_NO_MESH").is_none() {
+        super::pcb_route_mesh::route(plan, base_board, inputs, &rules, job)?
+    } else {
+        Vec::new()
+    };
+    eprintln!("T mesh {:?}", job.elapsed());
+    let from_mesh = !meshed.is_empty();
+    let seeded = (!meshed.is_empty()).then(|| Laid::meshed(meshed, plan));
+    let mut laid = lay(plan, base_board, inputs, tool.filter(|_| seeded.is_none()), &limits, seeded, &mut checkpoints, job, &rules)?;
+    eprintln!("T lay {:?}", job.elapsed());
     if let Some(scope) = &plan.repair { scope.publish(&laid.log,job); }
     let mut closed = BTreeSet::new();
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job, Some(&rules));
@@ -777,6 +801,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             break;
         }
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
+        for (at, breach) in &found { eprintln!("T breach {at} {} {:?} {:?}", breach.reason, laid.log[*at].of.iter().map(|&i| &plan.net_names[connections[i].net as usize]).collect::<Vec<_>>(), job.elapsed()); }
         laid.tool = None;
         if rejoin::mend(plan, base_board, inputs, &mut laid.log, &found, &mut checkpoints.fills, &rules, job)? {
             continue;
@@ -815,6 +840,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     }
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool, .. } = laid;
     let mut fills = checkpoints.fills;
+    eprintln!("T checked {:?}", job.elapsed());
     let mut pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
         match_lengths(plan, base_board, inputs, &rules.borrow(), &mut log, &mut fills, job)
@@ -822,15 +848,19 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         Vec::new()
     };
     let (power_changed, mut vias_short) = power::finish(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)?;
-    let (reshaped, dfm) = if plan.dfm && !job.cancelled() && !log.is_empty() {
+    eprintln!("T power {:?}", job.elapsed());
+    let (reshaped, dfm) = if plan.dfm && !from_mesh && !job.cancelled() && !log.is_empty() {
         dfm::run(plan,base_board,inputs,&mut log,&mut rules.borrow_mut(),&mut fills,job)
     } else { (false,Value::Null) };
+    eprintln!("T dfm {:?}", job.elapsed());
     let completed = power::complete(plan, base_board, inputs, &mut log, &mut failed, &field_stats.relaxed, &rules, &mut fills, job)?;
-    let stitched = stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
-    let rerouted = reroute::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    eprintln!("T complete {:?}", job.elapsed());
+    let stitched = !from_mesh && stitch::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
+    let rerouted = !from_mesh && reroute::recover(plan, base_board, inputs, &mut log, &mut failed, &rules, &mut fills, job)?;
     if power_changed || reshaped || completed || stitched || rerouted {
         tool = None;
     }
+    eprintln!("T rerouted {:?}", job.elapsed());
     let mut read_back = ReadBack::default();
     let mut warnings_found = Vec::new();
     if job.stop() == Stop::Run {
@@ -864,10 +894,12 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             super::pcb_route_verify::high_voltage::check(plan, base_board, &log, inputs, job)?;
         }
     }
+    eprintln!("T settled {:?}", job.elapsed());
     let verified = job.stop();
     if plan.full_check && verified == Stop::Run {
         warnings_found = warnings(plan, base_board, inputs, &log, &mut fills, job);
     }
+    eprintln!("T warnings {:?}", job.elapsed());
     let checked_whole = plan.full_check && job.stop() == Stop::Run;
     if !checked_whole {
         warnings_found.clear();

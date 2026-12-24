@@ -1,0 +1,287 @@
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+
+use rayon::prelude::*;
+
+use crate::geom::V2;
+use crate::pcb::layer::PcbLayerId;
+
+use super::halo::{Crowd, Reach, halo};
+use super::lattice::Lattice;
+use super::nets::{Net, Part, Path};
+use super::search::{Bounds, Errand, Scratch, Terrain};
+use super::style::{Gaps, Style};
+use super::walls::{SHUT, Walls};
+
+const LAST_PRESSURE: u32 = 30_000;
+const GRUDGE: u16 = 60;
+const NEAR_WINDOW: i32 = 60;
+const ROUNDS: usize = 60;
+const BATCH: usize = 8;
+const APART: i32 = 12;
+const LOOKAHEAD: usize = 64;
+
+struct Joined {
+    index: usize,
+    paths: Vec<Path>,
+    lost: Vec<usize>,
+}
+
+pub(super) struct Mesh<'a> {
+    pub(super) lattice: &'a Lattice,
+    pub(super) styles: Vec<Style>,
+    pub(super) walls: Vec<Walls>,
+    pub(super) crowds: Vec<Crowd>,
+    pub(super) reaches: Vec<Vec<Reach>>,
+    pub(super) history: Vec<u16>,
+    pub(super) layer_cost: Vec<u32>,
+    pub(super) nets: Vec<Net>,
+    pub(super) scratch: Vec<Mutex<Scratch>>,
+    pub(super) via_cost: u32,
+    pub(super) hole_to_hole: i32,
+    pub(super) unreachable: BTreeSet<(usize, usize)>,
+}
+
+impl<'a> Mesh<'a> {
+    pub(super) fn new(lattice: &'a Lattice, styles: Vec<Style>, walls: Vec<Walls>, nets: Vec<Net>, layer_cost: Vec<u32>, via_cost: u32, gaps: &Gaps) -> Mesh<'a> {
+        let reaches = styles.iter().map(|owner| styles.iter().map(|seen_by| Reach::between(seen_by, owner, gaps, lattice.pitch)).collect()).collect();
+        Mesh {
+            crowds: styles.iter().map(|_| Crowd::empty(lattice)).collect(),
+            history: vec![0; lattice.nodes() + lattice.flat],
+            scratch: (0..rayon::current_num_threads()).map(|_| Mutex::new(Scratch::new())).collect(),
+            unreachable: BTreeSet::new(),
+            hole_to_hole: gaps.hole_to_hole,
+            lattice, styles, walls, reaches, layer_cost, nets, via_cost,
+        }
+    }
+
+    fn lift(&mut self, index: usize) {
+        for (crowd, spans) in self.crowds.iter_mut().zip(std::mem::take(&mut self.nets[index].halo)) {
+            crowd.take(&spans);
+        }
+    }
+
+    fn place(&mut self, index: usize) {
+        let net = &mut self.nets[index];
+        let pieces = net.pieces(self.lattice);
+        net.halo = self.reaches[net.style].iter().map(|reach| halo(self.lattice, &pieces, reach)).collect();
+        for (crowd, spans) in self.crowds.iter_mut().zip(&net.halo) {
+            crowd.add(spans);
+        }
+    }
+
+    pub(super) fn remove(&mut self, bad: &BTreeSet<(usize, usize)>) {
+        let nets: BTreeSet<usize> = bad.iter().map(|&(net, _)| net).collect();
+        for index in nets {
+            self.lift(index);
+            let mut slot = 0;
+            self.nets[index].paths.retain(|_| {
+                slot += 1;
+                !bad.contains(&(index, slot - 1))
+            });
+            self.place(index);
+        }
+    }
+
+    pub(super) fn detach(&mut self, code: i32, layer: PcbLayerId, at: V2) {
+        if let Some(net) = self.nets.iter_mut().find(|net| net.code == code) {
+            net.detached.push((layer, at));
+        }
+    }
+
+    pub(super) fn passing(&self, but: i32, layers: std::ops::Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Vec<(usize, usize)> {
+        let near = |node: u32| {
+            let (layer, x, y) = self.lattice.split(node);
+            layers.contains(&layer) && (x - cx).pow(2) + (y - cy).pow(2) <= reach * reach
+        };
+        let others = self.nets.iter().enumerate().filter(|(_, net)| net.code != but);
+        others.flat_map(|(index, net)| net.paths.iter().enumerate().filter(|(_, path)| path.nodes.iter().any(|&node| near(node)) || path.vias(self.lattice).any(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2) <= reach * reach)).map(move |(slot, _)| (index, slot))).collect()
+    }
+
+    fn clashes(&self, net: &Net, path: &Path) -> Vec<usize> {
+        let counts = self.crowds[net.style].counts();
+        let on_vias = path.vias(self.lattice).map(|(x, y)| self.lattice.nodes() + y as usize * self.lattice.nx + x as usize);
+        path.nodes.iter().map(|&node| node as usize).chain(on_vias).filter(|&at| counts[at] > 1).collect()
+    }
+
+    fn connect(&self, index: usize, mut paths: Vec<Path>, present: u32, scratch: &mut Scratch) -> Joined {
+        let net = &self.nets[index];
+        let mut lost: Vec<usize> = Vec::new();
+        loop {
+            let (parts, roots) = net.parts(self.lattice, &paths);
+            let reachable = |part: &&Part| !lost.contains(&part.root) && !self.unreachable.contains(&(index, part.root));
+            let source = parts.iter().filter(reachable).min_by_key(|part| (part.grounded, part.nodes.len(), part.root)).filter(|_| parts.len() > 1);
+            let Some(source) = source else { return Joined { index, paths, lost } };
+            match self.leg(net, &paths, source, &parts, &roots, present, scratch) {
+                Some(nodes) => paths.push(Path { nodes }),
+                None => lost.push(source.root),
+            }
+        }
+    }
+
+    fn leg(&self, net: &Net, paths: &[Path], source: &Part, parts: &[Part], roots: &[usize], present: u32, scratch: &mut Scratch) -> Option<Vec<u32>> {
+        let lattice = self.lattice;
+        let others: Vec<&Part> = parts.iter().filter(|part| part.root != source.root).collect();
+        let goals: Vec<u32> = others.iter().flat_map(|part| part.nodes.iter().copied()).collect();
+        let nearest = others.iter().min_by_key(|part| (part.bounds.apart(source.bounds), part.root))?.bounds;
+        let all = others.iter().map(|part| part.bounds).reduce(Bounds::with)?;
+        let grounded = others.iter().any(|part| part.grounded);
+        let mut sources = source.nodes.clone();
+        if source.grounded && let Some(cover) = &net.cover {
+            sources.extend(cover.nodes(lattice, |group| roots[group] == source.root));
+        }
+        let lands = |node: u32| {
+            grounded && net.cover.as_ref().and_then(|cover| cover.group(lattice, node)).is_some_and(|group| {
+                let root = roots[group];
+                root != source.root && others.iter().any(|part| part.root == root)
+            })
+        };
+        let style = &self.styles[net.style];
+        let vias: Vec<(i32, i32)> = paths.iter().flat_map(|path| path.vias(lattice)).collect();
+        let apart = (i64::from(style.drill + self.hole_to_hole) / i64::from(lattice.pitch) + 1).pow(2);
+        let via_clear = |x: i32, y: i32| vias.iter().all(|&(vx, vy)| i64::from(x - vx).pow(2) + i64::from(y - vy).pow(2) >= apart);
+        let terrain = Terrain {
+            lattice,
+            walls: &self.walls[net.style],
+            crowd: self.crowds[net.style].counts(),
+            history: &self.history,
+            layer_cost: &self.layer_cost,
+            allowed: net.allowed,
+            net: u16::try_from(net.code).unwrap_or(SHUT),
+            present,
+            via_cost: self.via_cost,
+        };
+        let both = source.bounds.with(nearest);
+        let whole = Bounds { low: (0, 0), high: (lattice.nx as i32 - 1, lattice.ny as i32 - 1) };
+        let windows = [both.grown(NEAR_WINDOW.max(both.span() / 3)), both.grown((4 * NEAR_WINDOW).max(both.span())), whole];
+        windows.into_iter().map(|window| window.within(lattice)).find_map(|window| {
+            let errand = Errand { sources: &sources, goals: &goals, toward: (!grounded).then_some(all), window, lands: &lands, via_clear: &via_clear };
+            scratch.find(&terrain, &errand)
+        }).filter(|nodes| nodes.len() > 1)
+    }
+
+    fn batch(&self, queue: &mut Vec<usize>, spread: bool) -> Vec<(usize, Vec<bool>)> {
+        let mut batch: Vec<(usize, Vec<bool>)> = Vec::new();
+        let mut taken: Vec<Bounds> = Vec::new();
+        let mut later = Vec::new();
+        for (at, &index) in queue.iter().enumerate() {
+            if batch.len() == BATCH || later.len() == LOOKAHEAD {
+                later.extend_from_slice(&queue[at..]);
+                break;
+            }
+            let net = &self.nets[index];
+            let bad: Vec<bool> = net.paths.iter().map(|path| !self.clashes(net, path).is_empty()).collect();
+            if spread && !bad.contains(&true) {
+                continue;
+            }
+            let Some(bounds) = net.bounds(self.lattice) else { continue };
+            let bounds = net.paths.iter().map(|path| path.bounds(self.lattice)).fold(bounds, Bounds::with).grown(APART);
+            if spread && taken.iter().any(|taken| taken.meets(bounds)) {
+                later.push(index);
+                continue;
+            }
+            taken.push(bounds);
+            batch.push((index, bad));
+        }
+        *queue = later;
+        batch
+    }
+
+    fn reroute(&mut self, batch: Vec<(usize, Vec<bool>)>, present: u32) {
+        let mut errands = Vec::new();
+        for (index, bad) in batch {
+            let net = &self.nets[index];
+            let sore: Vec<usize> = net.paths.iter().flat_map(|path| self.clashes(net, path)).collect();
+            for at in sore {
+                self.history[at] = self.history[at].saturating_add(GRUDGE);
+            }
+            self.lift(index);
+            let mut bad = bad.into_iter();
+            let mut paths = std::mem::take(&mut self.nets[index].paths);
+            paths.retain(|_| bad.next() != Some(true));
+            errands.push((index, paths));
+        }
+        let mesh = &*self;
+        let joined: Vec<Joined> = errands.into_par_iter().map(|(index, paths)| {
+            let mut scratch = mesh.scratch[rayon::current_thread_index().unwrap_or(0)].lock().expect("one search per thread");
+            mesh.connect(index, paths, present, &mut scratch)
+        }).collect();
+        for Joined { index, paths, lost } in joined {
+            self.unreachable.extend(lost.into_iter().map(|root| (index, root)));
+            self.nets[index].paths = paths;
+            self.place(index);
+        }
+    }
+
+    pub(super) fn open(&self) -> usize {
+        self.nets.iter().map(|net| net.parts(self.lattice, &net.paths).0.len().saturating_sub(1)).sum()
+    }
+
+    pub(super) fn conflicts(&self) -> usize {
+        self.nets.iter().map(|net| net.paths.iter().filter(|path| !self.clashes(net, path).is_empty()).count()).sum()
+    }
+
+    pub(super) fn negotiate(&mut self, order: &[usize], mut present: u32, stopped: &dyn Fn() -> bool) -> usize {
+        let mut best: Option<(usize, Vec<Vec<Path>>)> = None;
+        for round in 0..ROUNDS {
+            let mut moved = 0;
+            let mut queue = order.to_vec();
+            while !queue.is_empty() && !stopped() {
+                let batch = self.batch(&mut queue, round > 0);
+                moved += batch.len();
+                self.reroute(batch, present);
+            }
+            let left = self.conflicts();
+            eprintln!("MESH round {round} moved {moved} conflicts {left} present {present} expanded {}", self.scratch.iter().map(|scratch| scratch.lock().unwrap().expanded).sum::<usize>());
+            if best.as_ref().is_none_or(|(count, _)| left < *count) {
+                best = Some((left, self.nets.iter().map(|net| net.paths.clone()).collect()));
+            }
+            if left == 0 || stopped() {
+                break;
+            }
+            present = (present * 3 / 2).min(LAST_PRESSURE);
+        }
+        let Some((left, paths)) = best else { return 0 };
+        if left != self.conflicts() {
+            for (index, paths) in paths.into_iter().enumerate() {
+                self.lift(index);
+                self.nets[index].paths = paths;
+                self.place(index);
+            }
+        }
+        left
+    }
+
+    pub(super) fn prune(&mut self) -> usize {
+        let mut dropped = 0;
+        loop {
+            let mut worst: Option<(usize, usize, usize)> = None;
+            for (index, net) in self.nets.iter().enumerate() {
+                for (slot, path) in net.paths.iter().enumerate() {
+                    let clashes = self.clashes(net, path).len();
+                    if clashes > worst.map_or(0, |(most, ..)| most) {
+                        worst = Some((clashes, index, slot));
+                    }
+                }
+            }
+            let Some((_, index, slot)) = worst else { return dropped };
+            self.lift(index);
+            self.nets[index].paths.remove(slot);
+            self.place(index);
+            dropped += 1;
+        }
+    }
+
+    pub(super) fn scar(&mut self, layers: std::ops::Range<usize>, (x, y): (i32, i32), radius: i32, depth: u16) {
+        for layer in layers {
+            for dy in -radius..=radius {
+                for dx in -radius..=radius {
+                    if dx * dx + dy * dy <= radius * radius && self.lattice.holds(x + dx, y + dy) {
+                        let at = layer * self.lattice.flat + (y + dy) as usize * self.lattice.nx + (x + dx) as usize;
+                        self.history[at] = self.history[at].saturating_add(depth);
+                    }
+                }
+            }
+        }
+    }
+}
