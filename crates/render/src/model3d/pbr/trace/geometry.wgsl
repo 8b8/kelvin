@@ -18,7 +18,7 @@ struct Frame {
     boardz: vec4f,
     floor: vec4f,
     sky: vec4f,
-    lights: array<Panel, 2>,
+    lights: array<Panel, 3>,
     tree: vec4u,
     tile: vec4u,
 };
@@ -184,7 +184,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let distances = weights * area / max(vec3f(1e-7), vec3f(length(tri.c - tri.b), length(tri.a - tri.c), length(tri.b - tri.a)));
     var rounded = n;
     for (var k = 0u; k < 3u; k++) {
-        let bevel = 1.0 - smoothstep(0.0, mix(0.048, 0.021, params.y), distances[k]);
+        let bevel = 1.0 - smoothstep(0.0, mix(0.075, 0.032, params.y), distances[k]);
         if tri.edge[k] != 0u && bevel > 0.0 {
             var other = normalize(normals * unpack4x8snorm(tri.edge[k]).xyz);
             if dot(normals * cross(tri.b - tri.a, tri.c - tri.a), geo) < 0.0 { other = -other; }

@@ -69,7 +69,7 @@ pub struct StudioMesh {
 
 #[derive(Debug, Clone)]
 pub struct StudioScene {
-    pub(super) design: std::sync::Arc<kelvin_engine::pcb::board::Board>,
+    pub(crate) design: std::sync::Arc<kelvin_engine::pcb::board::Board>,
     pub origin: [f32; 2],
     pub extent: [f32; 2],
     pub surface_size: [u32; 2],

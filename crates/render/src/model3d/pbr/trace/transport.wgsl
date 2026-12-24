@@ -36,7 +36,7 @@ fn scatter(m: Material, v: vec3f, chance: f32) -> vec3f {
 
 fn panel_pdf(light: Panel, d: vec3f, distance: f32) -> f32 {
     let n = normalize(cross(light.u.xyz, light.v.xyz));
-    return 0.5 * distance * distance / (light.emission.w * max(1e-6, abs(dot(n, d))));
+    return distance * distance / 3.0 / (light.emission.w * max(1e-6, abs(dot(n, d))));
 }
 
 fn panel_uv(light: Panel, p: vec3f) -> vec2f {
@@ -45,7 +45,7 @@ fn panel_uv(light: Panel, p: vec3f) -> vec2f {
 
 fn radiance(light: Panel, uv: vec2f) -> vec3f {
     let edge = max(abs(uv.x), abs(uv.y));
-    return light.emission.rgb * (1.0 - 0.24 * uv.y) * (1.0 - smoothstep(0.85, 1.0, edge));
+    return light.emission.rgb * (1.0 - 0.44 * uv.y) * (1.0 - smoothstep(0.63, 1.0, edge));
 }
 
 fn path(pixel: vec2u) -> Pixel {
@@ -58,7 +58,7 @@ fn path(pixel: vec2u) -> Pixel {
     let ray = select(offset - lens / f.lens.z, vec2f(0.0), f.lens.w < 0.0);
     var d = normalize((f.eye * vec4f(ray, -1.0, 0.0)).xyz);
     let first_light = sequence();
-    let choice = fract(rand() + 0.5 * f32(sample_id & 1u));
+    let choice = fract(rand() + f32(sample_id % 3u) / 3.0);
     seed = hash(seed ^ hash(sample_id));
     var throughput = vec3f(1.0);
     var sum = vec3f(0.0);
@@ -67,7 +67,7 @@ fn path(pixel: vec2u) -> Pixel {
     for (var depth = 0u; depth <= 7u; depth++) {
         let hit = intersect(o, d, 1e8, false);
         if depth > 0u {
-            for (var i = 0u; i < 2u; i++) {
+            for (var i = 0u; i < 3u; i++) {
                 let panel = f.lights[i];
                 let n = cross(panel.u.xyz, panel.v.xyz);
                 let t = dot(panel.center.xyz - o, n) / dot(n, d);
@@ -83,19 +83,21 @@ fn path(pixel: vec2u) -> Pixel {
         }
         if hit.index == MISS {
             if depth == 0u && f.plane.w > 0.5 { return result; }
-            sum += throughput * f.sky.rgb * (0.7 + 0.3 * d.z * f.plane.y);
+            let azimuth = dot(d, f.eye[0].xyz);
+            let flag = smoothstep(-0.72, 0.42, azimuth);
+            sum += throughput * f.sky.rgb * (0.28 + 1.15 * flag) * (0.55 + 0.45 * d.z * f.plane.y);
             break;
         }
         if depth == 0u && hit.index == GROUND && f.plane.w > 0.5 { return result; }
         let pos = o + d * hit.t;
         let m = material(hit, pos, -d);
         if depth == 0u {
-            result.color = vec4f(m.base + m.f0, 1.0);
+            result.color = vec4f(m.base + m.f0, select(0.0, 0.04, hit.index == GROUND));
             result.normal = vec4f(m.n, hit.t / f.lens.z);
         }
         let chance = select(0.27, 1.0, dot(m.base, vec3f(1.0)) < 0.00001);
         o = pos + m.geometric * max(0.000006, f.plane.z * 0.00035);
-        let panel = f.lights[u32(select(rand(), choice, depth == 0u) * 2.0)];
+        let panel = f.lights[min(2u, u32(select(rand(), choice, depth == 0u) * 3.0))];
         let st = select(vec2f(rand(), rand()), first_light, depth == 0u) * 2.0 - 1.0;
         let delta = panel.center.xyz - o + st.x * panel.u.xyz + st.y * panel.v.xyz;
         let distance = length(delta);
@@ -135,7 +137,7 @@ fn trace(@builtin(global_invocation_id) id: vec3u) {
         let s = path(pixel);
         p.light += s.light;
         let luminance = dot(s.light.rgb, vec3f(0.2126, 0.7152, 0.0722));
-        p.color += vec4f(s.color.rgb, luminance * luminance);
+        p.color += vec4f(s.color.rgb, luminance * luminance + s.color.w * dot(f.floor.rgb, f.floor.rgb));
         p.normal += s.normal;
     }
     film[i] = p;

@@ -27,9 +27,12 @@ fn filter(image: &[Pixel], width: usize, step: usize, dst: &mut [[f32; 4]]) {
         let mut rgb = [0.0; 3];
         let mut total = 0.0;
         let mut variance = 0.0;
-        let radius = 2 * step;
-        for v in (y - radius.min(y / step * step)..=(y + radius).min(height - 1)).step_by(step) {
-            for u in (x - radius.min(x / step * step)..=(x + radius).min(width - 1)).step_by(step) {
+        let taps = |coord: usize, limit: usize| {
+            let start = coord - (coord / step).min(2) * step;
+            (start..=(coord + 2 * step).min(limit - 1)).step_by(step)
+        };
+        for v in taps(y, height) {
+            for u in taps(x, width) {
                 let q = image[v * width + u];
                 if q.light[3] == 0.0 { continue; }
                 let mut d = 0.0;
@@ -51,7 +54,7 @@ fn filter(image: &[Pixel], width: usize, step: usize, dst: &mut [[f32; 4]]) {
             }
         }
         let inv = 1.0 / total.max(1e-8);
-        *output = [rgb[0] * inv, rgb[1] * inv, rgb[2] * inv, variance * inv * inv];
+        *output = [rgb[0] * inv, rgb[1] * inv, rgb[2] * inv, (variance * inv * inv).max(p.color[3] * 0.16)];
     });
 }
 

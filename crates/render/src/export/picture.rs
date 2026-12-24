@@ -34,6 +34,8 @@ impl Composition {
         let centre = std::array::from_fn::<_, 3, _>(|i| (studio.bounds_min[i] + studio.bounds_max[i]) * 0.5);
         let mut subject = centre;
         let mut best = 0.0;
+        let mut ports = 0.0;
+        let axis = usize::from(!crosswise);
         for draw in &placed.draws {
             let mesh = &studio.meshes[draw.mesh];
             if mesh.bbox_min[0] > mesh.bbox_max[0] {
@@ -52,6 +54,10 @@ impl Composition {
                 let rise = (high[2] - studio.surface_z[0]).max(0.0);
                 let area = (high[0] - low[0]) * (high[1] - low[1]);
                 let score = rise * area.sqrt();
+                let fp = &studio.design.footprints[inst.params[2] as usize];
+                if fp.reference().starts_with('J') {
+                    ports += score * ((low[axis] + high[axis]) * 0.5 - centre[axis]);
+                }
                 if score > best {
                     best = score;
                     subject = [(low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, high[2]];
@@ -60,15 +66,16 @@ impl Composition {
         }
         let edge = if crosswise { centre[1] - subject[1] } else { subject[0] - centre[0] };
         let sign = if edge > 0.0 { -1.0 } else { 1.0 };
-        let azimuth = (18.0 + 18.0 * short / x.max(y)).min(36.0);
-        let elevation = if placed.data.is_empty() { 55.0 } else { 36.0 + (tall / short * 52.0).min(17.0) };
+        let azimuth = (16.0 + 16.0 * short / x.max(y)).min(36.0);
+        let elevation = if placed.data.is_empty() { 55.0 } else { 33.0 + (tall / short * 41.0).min(17.0) };
+        let front = if ports > 0.0 { quarter + 180.0 } else { quarter };
         let (turn, tilt) = match self {
-            Self::Hero => (quarter + sign * azimuth, elevation - 90.0),
+            Self::Hero => (front + sign * azimuth, elevation - 90.0),
             Self::Macro => (quarter + sign * 32.0, -66.0),
             Self::Editorial => (quarter, 0.0),
         };
         camera.set_projection(if self == Self::Editorial { ProjectionType::Ortho } else { ProjectionType::Perspective });
-        let tangent = 18.0 / (90.0 * aspect.max(1.0));
+        let tangent = 18.0 / (115.0 * aspect.max(1.0));
         camera.perspective_angle = 2.0 * tangent.atan().to_degrees();
         camera.max_zoom = camera.max_zoom.max(2.0 / tangent);
         camera.set_t0_and_t1_current_t();
@@ -85,7 +92,7 @@ impl Composition {
             camera.interpolate(1.0);
             camera.zoom(-camera.camera_pos_init[2] * 1.72 * camera.frustum.tang / (w / aspect).max(h));
         } else {
-            frame(camera, &points, 0.085);
+            frame(camera, &points, 0.068);
             if self == Self::Macro {
                 let depth = (short * 0.62).min(22.0 * studio.units_per_mm).max(4.0 * studio.units_per_mm) / (2.0 * tangent);
                 camera.set_look_at_pos_t1(subject);

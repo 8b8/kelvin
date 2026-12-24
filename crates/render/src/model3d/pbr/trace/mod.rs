@@ -43,7 +43,7 @@ struct Frame {
     boardz: Vec4,
     floor: Vec4,
     sky: Vec4,
-    lights: [Panel; 2],
+    lights: [Panel; 3],
     tree: [u32; 4],
     tile: [u32; 4],
 }
@@ -142,13 +142,13 @@ impl Photographer {
         f.plane[1] = up[2];
         f.plane[3] = if view.backdrop == Backdrop::Clear { 1.0 } else { 0.0 };
         let (floor, sky, key, edge) = match view.preset {
-            Preset::DarkLab => ([0.016, 0.022, 0.035, 0.48], [0.33, 0.37, 0.46, 0.0], [6.6, 6.7, 7.0], [8.5, 11.0, 14.0]),
+            Preset::DarkLab => ([0.024, 0.029, 0.040, 0.7], [0.18, 0.20, 0.24, 0.0], [6.6, 6.65, 6.9], [4.0, 4.8, 6.0]),
             Preset::Porcelain => ([0.61, 0.64, 0.69, 0.51], [0.42, 0.44, 0.49, 0.0], [5.4, 5.3, 5.2], [8.0, 8.8, 10.0]),
             Preset::WarmDesk => ([0.29, 0.24, 0.20, 0.46], [0.37, 0.32, 0.28, 0.0], [6.1, 5.2, 4.3], [9.0, 9.2, 9.5]),
         };
         f.floor = floor;
         f.sky = sky;
-        f.sky[3] = view.preset.lighting().mask_gloss;
+        f.sky[3] = view.preset.lighting().mask_gloss.max(0.36);
         let panel = |x, y, z, width, height, emission| {
             let offset = add(add(scale(right, x), scale(back, y)), scale(up, z));
             let u = normalize(cross(up, offset));
@@ -163,10 +163,13 @@ impl Photographer {
         let rise = (extent[2] / span).clamp(0.0, 0.5);
         let aspect = (extent[0].min(extent[1]) / span).clamp(0.2, 1.0);
         let grazing = (1.0 - f.eye[2][2].abs()).clamp(0.0, 1.0);
-        let key_depth = if view.preset == Preset::DarkLab { -0.38 } else { 0.13 + 0.13 * aspect };
+        let key_depth = if view.preset == Preset::DarkLab { -0.22 } else { -0.08 };
+        let rim_height = f.eye[2][2].abs().clamp(0.36, 0.9);
+        let rim_depth = (1.0 - rim_height * rim_height).sqrt();
         f.lights = [
-            panel(-0.73, key_depth, 0.82 + rise * 0.5, 0.61, 0.46 + 0.08 * aspect, key),
-            panel(0.72, 0.52, 0.37 + 0.38 * rise + 0.12 * grazing, 0.52 + 0.09 * aspect, 0.072, edge),
+            panel(-0.75, key_depth, 0.82 + rise * 0.65, 0.49, 0.38 + 0.08 * aspect, key),
+            panel(-0.82, rim_depth, rim_height + 0.19 * grazing, 0.465 + 0.12 * aspect, 0.14, edge),
+            panel(0.69, 0.49, 0.34 + rise, 0.11, 0.54, scale(edge, 1.2)),
         ];
     }
 
