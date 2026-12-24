@@ -146,6 +146,7 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
     if args.opt_bool("new_nets") == Some(true)
         && let Some(asked) = args.opt_json("nets").and_then(|nets| nets.as_object())
     {
+        commit.design().loaded_board()?;
         let mut nets = commit.design().pcb().nets.clone();
         let known = nets.len();
         for name in asked.values().filter_map(|name| name.as_str()).filter(|name| !name.is_empty()) {
