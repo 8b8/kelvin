@@ -1803,3 +1803,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: none; an own comparison of the old and new loops gave the same bits (`docs/progress/024-rust-io.md`).
 - Outputs: none where KiCad ends: the removed turns are exact in a double, so each result has the same bits.
 - Decided: the orchestrator, 2026-12-24.
+
+## Lane 024-git-appimage (0.2.4)
+
+### A refused push offers Force push only for your own rewritten commits
+
+- Lane: 024-git-appimage
+- Reason class: loses or corrupts work
+- KiCad source: `common/git/libgit_backend.cpp` (`Push`) and its forced push
+- KiCad does: a forced push replaces the remote branch whatever it holds.
+- Kelvin does: `Repo::replaceable` and `Repo::push` (`crates/engine/src/vcs/remote.rs`) force only when every commit that the remote branch holds beyond the local one was made in this clone and pushed from it, with `--force-with-lease` on that commit. In every other case the user pulls first.
+- Why: the exact port deletes a teammate's commits from the shared branch.
+- Test: `a_forced_push_replaces_only_the_old_versions_of_your_own_commits` (`crates/engine/src/vcs/tests_remote.rs`).
+- Outputs: no file, number or order that Kelvin writes differs.
+- Decided: the release owner's task for 0.2.4, 2026-12-24.

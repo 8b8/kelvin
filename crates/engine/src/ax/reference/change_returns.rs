@@ -205,7 +205,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "vcs.remote" => git!("{origin:url}"),
         "vcs.fetch" => git!("{remote}"),
         "vcs.pull" | "vcs.rebase" => git_outcome!(),
-        "vcs.push" => git!("{result,success,message,upstream}"),
+        "vcs.push" => git!("{result,success,message,upstream,replaceable}"),
         "vcs.reset_to_upstream" => git!("{head,reloaded:true}"),
         "vcs.history_snapshot" => git!("{committed,head}"),
         "vcs.history_restore" => git!("{head,reloaded:true}"),
