@@ -399,6 +399,10 @@ pub fn open_project(s: &mut State, file: PathBuf, override_foreign: bool) -> boo
     true
 }
 
+pub fn nothing_to_close(s: &State) -> bool {
+    s.workspace.count() == 1 && (s.ds.is_some() || matches!(s.opening, Opening::Empty))
+}
+
 pub fn close_active(s: &mut State) {
     if refuse_if_busy(s) {
         return;
@@ -420,6 +424,9 @@ fn remove_active(s: &mut State) {
     s.workspace.ensure_first();
     if s.workspace.tabs.len() == 1 {
         s.switch_project(None);
+        s.palette.swap_fields(&mut Default::default(), &[Class::Tab]);
+        s.palette.menu = None;
+        s.ui.palette_open = false;
         s.workspace.tabs[0].memory = Memory::Unknown;
         crate::project_manager::start(s);
         return;

@@ -44,6 +44,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::WorkLikeKicad if s.keymap.preset == Preset::KiCad && s.ui.habits == Habits::KICAD => Some("Already on."),
         Action::WorkLikeKelvin if s.keymap.preset == Preset::Kelvin && s.ui.habits == Habits::KELVIN => Some("Already on."),
         Action::Revert if !open => Some("Open a project first."),
+        Action::CloseProject if super::super::workspace::nothing_to_close(s) => Some("No project is open."),
         Action::ShowDatasheet if s.datasheet().is_none() => Some(if s.ui.view == View::Footprint { "Open a footprint first." } else { "Select a symbol first." }),
         Action::Revert if !engine.is_some_and(super::super::plot::unsaved) => Some("The project has no unsaved changes."),
         Action::Undo if !s.can_restore_marker() && !engine.is_some_and(|e| e.can_undo()) => Some("Nothing to undo."),
