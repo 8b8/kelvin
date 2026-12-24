@@ -544,7 +544,7 @@ fn job_export_gerbers(job: &ExportPcbGerbers, reporter: &mut Reporter) -> i32 {
             plot_job_to_plot_opts(&mut opts, &PlotJob::Gerber(job), &plot_layer_sequence, &plot_on_all_layers_sequence, &mut layer_reporter);
             opts
         };
-        let file_ext = if plot_opts.use_gerber_protel_extensions { gerber_protel_extension(layer) } else { "gbr".to_string() };
+        let file_ext = if plot_opts.use_gerber_protel_extensions { gerber_protel_extension(layer) } else { "gbr".into() };
         let path = build_plot_file_name(&loaded.file.name(), &out_path, &layer_name, &file_ext);
         let full_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         jobfile_writer.add_gbr_file(layer, &full_name);

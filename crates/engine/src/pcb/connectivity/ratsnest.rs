@@ -214,7 +214,7 @@ impl RnNet {
     fn kruskal_mst(&mut self, edges: &[CnEdge], list: &CnList) -> Vec<(AnchorId, i32)> {
         let mut dset = DisjointSet::new(self.nodes.len());
         self.rn_edges.clear();
-        let tags: Vec<(AnchorId, i32)> = self.nodes.iter().enumerate().map(|(i, &node)| (node, i as i32)).collect();
+        let tags: Vec<(AnchorId, i32)> = (0..).zip(self.nodes.iter()).map(|(i, &node)| (node, i)).collect();
         let tag_of: HashMap<AnchorId, usize> = tags.iter().map(|&(node, tag)| (node, tag as usize)).collect();
         for edge in edges {
             let (Some(source), Some(target)) = (edge.source, edge.target) else { continue };
@@ -410,7 +410,7 @@ impl RnNet {
                     return true;
                 }
                 let pb = pos(node_b);
-                let dx = pa.x as i64 - pb.x as i64;
+                let dx = i64::from(pa.x) - i64::from(pb.x);
                 if dx * dx > *dist_max_sq {
                     return false;
                 }
@@ -454,8 +454,8 @@ fn triangulate(all_nodes: &[AnchorId], list: &CnList, board: &Board, mst_edges: 
     let mut prev: Option<AnchorId> = None;
     for &n in all_nodes {
         if prev.is_none_or(|p| pos(p) != pos(n)) {
-            node_pts.push(pos(n).x as f64);
-            node_pts.push(pos(n).y as f64);
+            node_pts.push(f64::from(pos(n).x));
+            node_pts.push(f64::from(pos(n).y));
             anchors.push(n);
             prev = Some(n);
         }

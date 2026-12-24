@@ -89,9 +89,9 @@ fn check_pad_hole(run: &mut DrcRun, item: ItemId) {
         if constraint.parent_rule.is_some_and(|rule| run.engine.rules[rule].is_implicit()) {
             name = "board setup constraints".to_string();
         }
-        violation.set_error_detail(&run.format_msg("(%s min hole %s; actual %s)", &name, constraint_value as f64, hole_minor as f64));
+        violation.set_error_detail(&run.format_msg("(%s min hole %s; actual %s)", &name, f64::from(constraint_value), f64::from(hole_minor)));
     } else {
-        violation.set_error_detail(&run.format_msg("(%s max hole %s; actual %s)", &name, constraint_value as f64, hole_major as f64));
+        violation.set_error_detail(&run.format_msg("(%s max hole %s; actual %s)", &name, f64::from(constraint_value), f64::from(hole_major)));
     }
     violation.rule = run.violating_rule(&constraint);
     run.report_violation(violation);

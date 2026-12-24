@@ -90,7 +90,7 @@ fn table_row(commit: &Commit, folder: &Path, global: bool) -> Result<FileOp, Com
         (path, Some(dir))
     };
     let mut table = if table_path.is_file() {
-        LibraryTable::read(&table_path, LibraryTableType::Footprint).map_err(|error| CommandError::Refused(error.to_string()))?
+        LibraryTable::read(&table_path, LibraryTableType::Footprint).map_err(crate::core::refused)?
     } else {
         LibraryTable { table_type: LibraryTableType::Footprint, version: None, rows: Vec::new() }
     };

@@ -40,11 +40,11 @@ pub(super) const GRAB_UNCONNECTED: QueryDef = QueryDef {
 
 fn pads_of(board: &Board, ids: &[Kiid]) -> Vec<ItemRef> {
     let mut pads = Vec::new();
-    for (footprint, holder) in board.footprints.iter().enumerate() {
+    for (footprint, holder) in (0..).zip(board.footprints.iter()) {
         let whole = ids.contains(&holder.uuid);
-        for (pad, item) in holder.pads.iter().enumerate() {
+        for (pad, item) in (0..).zip(holder.pads.iter()) {
             if whole || ids.contains(&item.uuid) {
-                pads.push(ItemRef::Pad { footprint: footprint as u32, pad: pad as u32 });
+                pads.push(ItemRef::Pad { footprint: footprint, pad: pad });
             }
         }
     }

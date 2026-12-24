@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/tools/multichannel_tool.cpp (FindExistingRuleAreas, findComponentsInRuleArea, findPlacementGroup, resolveConnectionTopology, matchBySymbolInstancePath, FormatComponentList).
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::geom::V2;
@@ -85,7 +86,7 @@ fn find_components(expr: &ExprBoard, zone: usize) -> BTreeSet<usize> {
         PlacementSource::ComponentClass => format!("A.hasComponentClass('{}')", zone.placement_source),
         PlacementSource::GroupPlacement => format!("A.memberOfGroup('{}')", zone.placement_source),
     };
-    let footprints = (0..expr.board.footprints.len()).map(|at| ItemId::Footprint(at as u32));
+    let footprints = indices(&expr.board.footprints).map(|at| ItemId::Footprint(at));
     matching_items(expr, &rule, footprints)
         .into_iter()
         .filter_map(|item| if let ItemId::Footprint(at) = item { Some(at as usize) } else { None })

@@ -240,12 +240,12 @@ impl ZoneInfo<'_> {
 
 fn zone_infos(board: &Board) -> Vec<ZoneInfo<'_>> {
     let mut zones = Vec::new();
-    for (index, zone) in board.zones.iter().enumerate() {
-        zones.push(ZoneInfo { item: ItemId::Zone(index as u32), zone, bbox: zone_bbox(zone), outline: OnceLock::new() });
+    for (index, zone) in (0..).zip(board.zones.iter()) {
+        zones.push(ZoneInfo { item: ItemId::Zone(index), zone, bbox: zone_bbox(zone), outline: OnceLock::new() });
     }
-    for (f, fp) in board.footprints.iter().enumerate() {
-        for (z, zone) in fp.zones.iter().enumerate() {
-            let item = ItemId::FpZone { footprint: f as u32, zone: z as u32 };
+    for (f, fp) in (0..).zip(board.footprints.iter()) {
+        for (z, zone) in (0..).zip(fp.zones.iter()) {
+            let item = ItemId::FpZone { footprint: f, zone: z };
             zones.push(ZoneInfo { item, zone, bbox: zone_bbox(zone), outline: OnceLock::new() });
         }
     }
@@ -466,7 +466,7 @@ pub fn zone_interacting_zones(board: &mut Board, rules: &FillRules, zone: usize,
 
 fn hash_of(poly: &ShapePolySet) -> u128 {
     let hash = poly.get_hash();
-    (hash.value64[0] as u128) | ((hash.value64[1] as u128) << 64)
+    u128::from(hash.value64[0]) | (u128::from(hash.value64[1]) << 64)
 }
 
 pub(crate) fn expr_board<'a>(board: &'a Board, rules: &'a FillRules, connectivity: &'a ConnectivityData) -> ExprBoard<'a> {

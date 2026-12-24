@@ -52,7 +52,7 @@ pub(super) const PLACE_FOOTPRINT: CommandDef = CommandDef {
 };
 
 fn read_footprint(design: &Design, nickname: &str, name: &str) -> Result<Option<Footprint>, CommandError> {
-    let library = design.library_manager.footprint_library(nickname).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let library = design.library_manager.footprint_library(nickname).map_err(crate::core::refused)?;
     match library.footprint(name) {
         Ok(footprint) => Ok(Some(footprint)),
         Err(LibraryError::NoSuchItem { .. }) => Ok(None),
@@ -119,7 +119,7 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
         };
         output["warning"] = json!(warning);
     }
-    let far = (placed.pos - found.ideal).euclidean_norm() as f64 / 1e6;
+    let far = f64::from((placed.pos - found.ideal).euclidean_norm()) / 1e6;
     let beside = target.name.split(['.', ':']).next().unwrap_or_default();
     if found.silk || found.blockers.iter().any(|name| name != beside) {
         let mut why = if far > 0.0 {

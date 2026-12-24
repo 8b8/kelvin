@@ -48,7 +48,7 @@ fn layer_copper(board: &ExprBoard, layer: PcbLayerId) -> ShapePolySet {
 }
 
 fn area(p: V2, q: V2, r: V2) -> i64 {
-    (q.y as i64 - p.y as i64) * (r.x as i64 - q.x as i64) - (q.x as i64 - p.x as i64) * (r.y as i64 - q.y as i64)
+    (i64::from(q.y) - i64::from(p.y)) * (i64::from(r.x) - i64::from(q.x)) - (i64::from(q.x) - i64::from(p.x)) * (i64::from(r.y) - i64::from(q.y))
 }
 
 fn slivers(pts: &[V2]) -> Vec<V2> {
@@ -103,7 +103,7 @@ fn slivers(pts: &[V2]) -> Vec<V2> {
         let arm2 = V2L::from(v_after).squared_euclidean_norm() as f64;
         let opp = V2L::from(v_included).squared_euclidean_norm() as f64;
         let cos_ang = ((opp - arm1 - arm2) / (arm1.sqrt() * arm2.sqrt())).abs();
-        if cos_ang > cos_angle_tol && 2.0 - cos_ang > f32::EPSILON as f64 && opp > squared_width as f64 {
+        if cos_ang > cos_angle_tol && 2.0 - cos_ang > f64::from(f32::EPSILON) && opp > squared_width as f64 {
             found.push(pt);
         }
     }

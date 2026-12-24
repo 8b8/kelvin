@@ -147,7 +147,7 @@ fn nets(pane: &Pane, engine: &Engine, only: Option<&BTreeSet<i32>>) -> (Vec<&'st
         .filter(|code| only.is_none_or(|only| only.contains(code)))
         .map(|code| {
             let name = pane.board.net_name(code);
-            let cells = if code == 0 { vec!["No Net".to_string(), String::new()] } else { vec![unescape_string(name), settings.effective_net_class(name).name().to_string()] };
+            let cells = if code == 0 { vec!["No Net".to_string(), String::new()] } else { vec![unescape_string(name), settings.effective_net_class(name).name()] };
             row(code.to_string(), cells)
         })
         .collect();

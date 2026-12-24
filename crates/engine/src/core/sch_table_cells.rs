@@ -140,7 +140,7 @@ pub(super) fn selected_table(commit: &Commit, args: &Args) -> Result<(DocId, Tab
 
 fn change(commit: &mut Commit, args: &Args, edit: impl FnOnce(&mut Table, &[usize]) -> Result<(), CommandError>) -> Result<(), CommandError> {
     let (doc, table, cells) = selected_table(commit, args)?;
-    let mut edited = table.clone();
+    let mut edited = table;
     edit(&mut edited, &cells)?;
     replace_table(commit, doc, edited)
 }

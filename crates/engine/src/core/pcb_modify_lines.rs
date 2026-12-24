@@ -214,7 +214,7 @@ impl Run {
                 let dist_start = (intersection - segment.a).euclidean_norm();
                 let dist_end = (intersection - segment.b).euclidean_norm();
                 let furthest = if dist_start < dist_end { segment.b } else { segment.a };
-                let new_end = get_clamped_coords_l(V2L::new(intersection.x as i64, intersection.y as i64), mm_to_iu(200.0) as u32);
+                let new_end = get_clamped_coords_l(V2L::new(i64::from(intersection.x), i64::from(intersection.y)), mm_to_iu(200.0) as u32);
                 let line = &mut self.lines[line];
                 line.modified = true;
                 (line.shape.base.start, line.shape.base.end) = (furthest, new_end);

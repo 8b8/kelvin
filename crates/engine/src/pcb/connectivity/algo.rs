@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/connectivity/connectivity_algo.cpp and connectivity_algo.h.
 
+use crate::pcb::board::indices;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -181,12 +182,12 @@ impl ConnectivityAlgo {
 
     pub fn renumber_in_build_order(&mut self, board: &Board) -> Option<Renumbered> {
         self.list.remove_invalid_items();
-        let pads = board.footprints.iter().enumerate().flat_map(|(fi, footprint)| (0..footprint.pads.len()).map(move |pi| ItemRef::Pad { footprint: fi as u32, pad: pi as u32 }));
+        let pads = (0..).zip(board.footprints.iter()).flat_map(|(fi, footprint)| (0..footprint.pads.len()).map(move |pi| ItemRef::Pad { footprint: fi, pad: pi as u32 }));
         let parents = (0..board.zones.len())
             .map(|zi| ItemRef::Zone(zi as u32))
-            .chain((0..board.tracks.len()).map(|ti| ItemRef::Track(ti as u32)))
+            .chain(indices(&board.tracks).map(|ti| ItemRef::Track(ti)))
             .chain(pads)
-            .chain((0..board.drawings.len()).map(|di| ItemRef::Shape(di as u32)));
+            .chain(indices(&board.drawings).map(|di| ItemRef::Shape(di)));
         let order: Vec<ItemId> = parents.flat_map(|parent| self.item_entry(parent).iter().copied()).collect();
         if order.len() != self.list.order.len() {
             return None;
@@ -248,11 +249,11 @@ impl ConnectivityAlgo {
     }
 
     pub fn build(&mut self, board: &Board) {
-        for (zi, zone) in board.zones.iter().enumerate() {
+        for (zi, zone) in (0..).zip(board.zones.iter()) {
             if !zone.layers.and(Lset::all_cu()).any() {
                 continue;
             }
-            self.item_map.insert(ItemRef::Zone(zi as u32), Vec::new());
+            self.item_map.insert(ItemRef::Zone(zi), Vec::new());
             self.mark_net_as_dirty(zone.net);
         }
         let jobs = zone_layer_jobs(board);
@@ -277,8 +278,8 @@ impl ConnectivityAlgo {
             }
             slots.push(first..self.list.items.len());
         }
-        for ti in 0..board.tracks.len() {
-            self.add(board, ItemRef::Track(ti as u32));
+        for ti in indices(&board.tracks) {
+            self.add(board, ItemRef::Track(ti));
         }
         let pads: Vec<ItemRef> = board
             .footprints
@@ -287,10 +288,10 @@ impl ConnectivityAlgo {
             .flat_map(|(fi, footprint)| (0..footprint.pads.len()).map(move |pi| ItemRef::Pad { footprint: fi as u32, pad: pi as u32 }))
             .collect();
         self.add_footprint_pads(board, &pads);
-        for (di, drawing) in board.drawings.iter().enumerate() {
+        for (di, drawing) in (0..).zip(board.drawings.iter()) {
             if let Drawing::Shape(shape) = drawing {
                 if shape.layer.is_copper() {
-                    self.add(board, ItemRef::Shape(di as u32));
+                    self.add(board, ItemRef::Shape(di));
                 }
             }
         }

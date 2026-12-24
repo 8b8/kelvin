@@ -152,9 +152,9 @@ fn paths_between(endpoints: &Endpoints, nets_taken_as_routed: bool, board: &Boar
 impl FromToCache {
     fn build_endpoint_list(&mut self, board: &Board) {
         let mut endpoints = Endpoints::new();
-        for (f, footprint) in board.footprints.iter().enumerate() {
-            for (p, pad) in footprint.pads.iter().enumerate() {
-                let parent = ItemRef::Pad { footprint: f as u32, pad: p as u32 };
+        for (f, footprint) in (0..).zip(board.footprints.iter()) {
+            for (p, pad) in (0..).zip(footprint.pads.iter()) {
+                let parent = ItemRef::Pad { footprint: f, pad: p };
                 endpoints.insert(parent, [format!("{}-{}", footprint.reference(), pad.number), footprint.reference().to_string()]);
             }
         }

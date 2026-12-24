@@ -72,7 +72,7 @@ pub fn run_checks(footprint: &Footprint, original: Option<&Footprint>, settings:
     }
     for index in indices(&fp.pads) {
         for (code, detail) in check_pad(&run, 0, index) {
-            mark(code, detail, &[ItemId::Pad { footprint: 0, pad: index }], fp.pads[index as usize].pos);
+            mark(code, detail.into_owned(), &[ItemId::Pad { footprint: 0, pad: index }], fp.pads[index as usize].pos);
         }
     }
     for (a, b, code, position) in shorting_pads(&board, fp) {
@@ -162,8 +162,8 @@ fn has_hole(pad: &super::super::pad::Pad) -> bool {
 
 fn clipped_silk(board: &ExprBoard, fp: &Footprint) -> Vec<(ItemId, ItemId, V2)> {
     let mut out = Vec::new();
-    let drawings: Vec<ItemId> = (0..fp.drawings.len()).map(|drawing| ItemId::FpDrawing { footprint: 0, drawing: drawing as u32 }).collect();
-    let pads: Vec<ItemId> = (0..fp.pads.len()).map(|pad| ItemId::Pad { footprint: 0, pad: pad as u32 }).collect();
+    let drawings: Vec<ItemId> = indices(&fp.drawings).map(|drawing| ItemId::FpDrawing { footprint: 0, drawing: drawing }).collect();
+    let pads: Vec<ItemId> = indices(&fp.pads).map(|pad| ItemId::Pad { footprint: 0, pad: pad }).collect();
     for &item in &drawings {
         let others = drawings.iter().copied().filter(|&other| other != item).chain(pads.iter().copied());
         for other in others {

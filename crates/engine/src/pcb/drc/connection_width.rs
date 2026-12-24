@@ -56,7 +56,7 @@ impl PolygonTest {
 
     fn is_substantial(&self, a: usize, b: usize) -> bool {
         let set = &self.set;
-        let limit = self.limit as f64;
+        let limit = f64::from(self.limit);
         let total_pts = set.vertices.len();
         let p0 = set.v(a);
         let walk = |step: &dyn Fn(usize) -> usize| {
@@ -96,10 +96,10 @@ impl PolygonTest {
             return None;
         }
         let v = *set.v(pt);
-        let limit = self.limit as f64;
+        let limit = f64::from(self.limit);
         let max_z = set.z_order(v.x + limit, v.y + limit);
         let min_z = set.z_order(v.x - limit, v.y - limit);
-        let limit2 = self.limit as i64 * self.limit as i64;
+        let limit2 = i64::from(self.limit) * i64::from(self.limit);
         let mut min_dist = i64::MAX;
         let mut retval = None;
         let mut consider = |p: usize, min_dist: &mut i64| {
@@ -183,7 +183,7 @@ fn min_checker(run: &mut DrcRun, spots: &[(V2, V2)], layer: PcbLayerId, min_widt
             continue;
         }
         let name = constraint.name(run.engine);
-        let mut msg = run.format_msg("(%s minimum connection width %s; actual %s)", &name, min_width as f64, dist as f64);
+        let mut msg = run.format_msg("(%s minimum connection width %s; actual %s)", &name, f64::from(min_width), f64::from(dist));
         msg += &format!(" ({})", run.board.board.layer_name(layer));
         let mut violation = run.item(DrcCode::ConnectionWidth, &contributing, location, layer);
         violation.set_error_detail(&msg);
@@ -230,9 +230,9 @@ pub fn run(run: &mut DrcRun) -> bool {
                 _ => {}
             }
         }
-        for (f, fp) in pcb.footprints.iter().enumerate() {
-            for (p, pad) in fp.pads.iter().enumerate() {
-                let item = ItemId::Pad { footprint: f as u32, pad: p as u32 };
+        for (f, fp) in (0..).zip(pcb.footprints.iter()) {
+            for (p, pad) in (0..).zip(fp.pads.iter()) {
+                let item = ItemId::Pad { footprint: f, pad: p };
                 if engine.examines_net(pad.net) && flash_layer(run.board, item, layer) {
                     add(pad.net, layer, item);
                 }

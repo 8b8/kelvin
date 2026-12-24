@@ -35,7 +35,7 @@ fn import_session(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     let mut imported = board.clone();
     let project = commit.project().map(|project| &project.file);
     imported.design.max_error = BoardDesignSettings::load(project, &imported).max_error;
-    let skipped = import_specctra_session(&mut imported, project, args.text("text")).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let skipped = import_specctra_session(&mut imported, project, args.text("text")).map_err(crate::core::refused)?;
 
     let kept: HashSet<Kiid> = imported.tracks.iter().map(BoardTrack::uuid).collect();
     let old: HashMap<Kiid, &BoardTrack> = board.tracks.iter().map(|track| (track.uuid(), track)).collect();

@@ -119,7 +119,7 @@ fn from_pins(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         .map_err(|e| CommandError::argument("pins", e.to_string()))?;
     let symbol = crate::parts::create::linked_symbol(
         library, name, args.text("reference"), args.text("description"), &pins, commit.design().footprint(fp),
-    ).map_err(|e| CommandError::Refused(e.to_string()))?;
+    ).map_err(crate::core::refused)?;
     commit.set_library_symbol(doc, name, Some(symbol));
     Ok(())
 }
@@ -371,7 +371,7 @@ fn lib_symbol_create(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     for name in replaced {
         commit.set_library_symbol(doc, &name, None);
     }
-    commit.set_library_symbol(doc, &props.name.clone(), Some(symbol));
+    commit.set_library_symbol(doc, &props.name, Some(symbol));
     Ok(())
 }
 

@@ -207,8 +207,8 @@ fn lib_symbol_set_properties(commit: &mut Commit, args: &Args) -> Result<(), Com
         None => (1..=unit_count).map(|unit| symbol.unit_display_names.get(&unit).cloned().unwrap_or_default()).collect(),
     };
     let mut seen_sub_refs = BTreeSet::new();
-    for (row, name) in unit_names.iter().enumerate() {
-        let sub_ref = if name.is_empty() { letter_sub_reference(row as i32 + 1, u32::from(b'A')) } else { name.clone() };
+    for (row, name) in (0..).zip(unit_names.iter()) {
+        let sub_ref = if name.is_empty() { letter_sub_reference(row + 1, u32::from(b'A')) } else { name.clone() };
         if !seen_sub_refs.insert(sub_ref.to_uppercase()) {
             return Err(CommandError::argument("unit_names", format!("The unit name '{sub_ref}' is already in use.")));
         }

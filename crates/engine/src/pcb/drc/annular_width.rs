@@ -36,8 +36,8 @@ fn pad_annulus_pts(run: &DrcRun, footprint: u32, index: u32, layer: PcbLayerId, 
     if props.offset == V2::ZERO {
         let size = pad.padstack.copper_layer(F_CU).shape.size;
         let drill = pad.padstack.drill.size;
-        let x_dist = ki_round((size.x - drill.x) as f64 / 2.0);
-        let y_dist = ki_round((size.y - drill.y) as f64 / 2.0);
+        let x_dist = ki_round(f64::from(size.x - drill.x) / 2.0);
+        let y_dist = ki_round(f64::from(size.y - drill.y) / 2.0);
         if y_dist < x_dist {
             pt_a = pad.pos - V2::new(0, drill.y / 2);
             pt_b = pad.pos - V2::new(0, size.y / 2);
@@ -141,14 +141,14 @@ fn check_constraint(run: &mut DrcRun, constraint: &Constraint, item: ItemId, pos
     violation.path = Some((pt_a, pt_b));
     if fail_min {
         let detail = if mode == PadstackMode::Normal {
-            run.format_msg("(%s min annular width %s; actual %s)", &name, v_min as f64, width as f64)
+            run.format_msg("(%s min annular width %s; actual %s)", &name, f64::from(v_min), f64::from(width))
         } else {
-            run.format_msg_with("(%s min annular width %s; actual %s on %s)", &name, v_min as f64, width as f64, Some(&layer_desc()))
+            run.format_msg_with("(%s min annular width %s; actual %s on %s)", &name, f64::from(v_min), f64::from(width), Some(&layer_desc()))
         };
         violation.set_error_detail(&detail);
     }
     if fail_max {
-        violation.set_error_detail(&run.format_msg("(%s max annular width %s; actual %s)", &name, v_max as f64, width as f64));
+        violation.set_error_detail(&run.format_msg("(%s max annular width %s; actual %s)", &name, f64::from(v_max), f64::from(width)));
     }
     violation.rule = run.violating_rule(constraint);
     run.report_violation(violation);
@@ -216,7 +216,7 @@ pub fn run(run: &mut DrcRun) -> bool {
         return true;
     }
     let board = run.board.board;
-    let pads = || board.footprints.iter().enumerate().flat_map(|(f, fp)| indices(&fp.pads).map(move |pad| ItemId::Pad { footprint: f as u32, pad }));
+    let pads = || (0..).zip(board.footprints.iter()).flat_map(|(f, fp)| indices(&fp.pads).map(move |pad| ItemId::Pad { footprint: f, pad }));
     let tracks = || indices(&board.tracks).map(ItemId::Track);
     let total: usize = tracks().chain(pads()).map(|item| calc_effort(board, item)).sum();
     let mut done = 0;
@@ -230,9 +230,9 @@ pub fn run(run: &mut DrcRun) -> bool {
             break;
         }
     }
-    for (f, fp) in board.footprints.iter().enumerate() {
+    for (f, fp) in (0..).zip(board.footprints.iter()) {
         for pad in indices(&fp.pads) {
-            let item = ItemId::Pad { footprint: f as u32, pad };
+            let item = ItemId::Pad { footprint: f, pad };
             done += calc_effort(board, item);
             if !run.report_progress_every(done, total, 500) {
                 return false;

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/cross-probing.cpp (PCB_EDIT_FRAME::FindItemsFromSyncSelection) and pcbnew/tools/pcb_selection_tool.cpp (doSyncSelection, selectConnections).
 
+use crate::pcb::board::indices;
 use crate::core::ReadScope;
 use serde_json::{Value as Json, json};
 
@@ -69,7 +70,7 @@ fn sync_selection(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         match pad {
             None => {
                 selection.select(&scope, Candidate::Item(BoardRef::Footprint(footprint)));
-                pads.extend((0..footprint.pads.len()).map(|pad| ItemRef::Pad { footprint: index as u32, pad: pad as u32 }));
+                pads.extend(indices(&footprint.pads).map(|pad| ItemRef::Pad { footprint: index as u32, pad: pad }));
             }
             Some(pad) => {
                 selection.select(&scope, Candidate::Pad(footprint, &footprint.pads[pad]));

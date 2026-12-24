@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_track_via_properties.cpp (TransferDataFromWindow: the connected tracks, the shorting nets, confirmShortingNets, confirmPadChange and the net change).
 
+use crate::pcb::board::indices;
 use std::collections::BTreeSet;
 
 use crate::kiid::Kiid;
@@ -81,9 +82,9 @@ pub(super) fn apply(commit: &mut Commit, args: &Args, connected: &[Kiid], name: 
             let Some(index) = scratch.tracks.iter().position(|track| track.uuid() == *id) else { continue };
             let track_net = board.item_net(ItemRef::Track(index as u32));
             let track = ItemId::Track(index as u32);
-            for other in 0..scratch.tracks.len() {
-                let other_net = board.item_net(ItemRef::Track(other as u32));
-                if other_net != track_net && other_net != new_net && collide(&expr, &scratch, track, ItemId::Track(other as u32)) {
+            for other in indices(&scratch.tracks) {
+                let other_net = board.item_net(ItemRef::Track(other));
+                if other_net != track_net && other_net != new_net && collide(&expr, &scratch, track, ItemId::Track(other)) {
                     shorting.insert(other_net);
                 }
             }

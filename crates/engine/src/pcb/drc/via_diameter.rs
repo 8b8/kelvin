@@ -41,7 +41,7 @@ pub fn run(run: &mut DrcRun) -> bool {
                 }
             };
             let Some(OutOfRange { bound, limit, source }) = run.out_of_range(&constraint, actual) else { continue };
-            let (limit, actual) = (limit as f64, actual as f64);
+            let (limit, actual) = (f64::from(limit), f64::from(actual));
             let msg = if via.padstack.mode == PadstackMode::Normal {
                 run.format_msg(&format!("(%s {bound} diameter %s; actual %s)"), &source, limit, actual)
             } else {

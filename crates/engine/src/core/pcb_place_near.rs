@@ -268,10 +268,10 @@ fn obstacles(expr: &ExprBoard, mine: usize, reach: Box2I, outline: &ShapePolySet
             }
         }
     }
-    for (index, zone) in board.zones.iter().enumerate() {
+    for (index, zone) in (0..).zip(board.zones.iter()) {
         if zone.is_rule_area && (zone.do_not_allow_footprints || zone.do_not_allow_pads) {
             let on = [zone.layers.contains(F_CU), zone.layers.contains(B_CU)];
-            if let Some(area) = Area::of((*expr.zone_outline(ItemId::Zone(index as u32))).clone()) {
+            if let Some(area) = Area::of((*expr.zone_outline(ItemId::Zone(index))).clone()) {
                 found.keepouts.push((zone.do_not_allow_footprints, zone.do_not_allow_pads, on, area));
             }
         }
@@ -386,8 +386,8 @@ fn own_geometry(expr: &ExprBoard, index: usize) -> (Vec<Mine>, Vec<Hole>) {
     let footprint: &Footprint = &board.footprints[index];
     let layers = board.enabled_layers.cu_stack();
     let (mut pads, mut holes) = (Vec::new(), Vec::new());
-    for (number, pad) in footprint.pads.iter().enumerate() {
-        let item = ItemId::Pad { footprint: index as u32, pad: number as u32 };
+    for (number, pad) in (0..).zip(footprint.pads.iter()) {
+        let item = ItemId::Pad { footprint: index as u32, pad: number };
         holes.extend(hole(expr, item));
         for &layer in layers.iter().filter(|&&layer| pad.padstack.layer_set.contains(layer)) {
             if let Some(area) = Area::of(pad_effective_polygon(pad, layer, board.design.max_error, ErrorLoc::Outside)) {

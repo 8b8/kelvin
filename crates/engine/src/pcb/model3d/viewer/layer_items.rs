@@ -387,9 +387,9 @@ impl BoardAdapter {
         }
         for (fp_index, footprint) in self.board.footprints.iter().enumerate() {
             if layer == F_SILKS || layer == B_SILKS {
-                for (pad_index, pad) in footprint.pads.iter().enumerate() {
+                for (pad_index, pad) in (0..).zip(footprint.pads.iter()) {
                     if pad.is_on_layer(layer) {
-                        runs.mark(container.len(), BoardItemRef::Pad { footprint: fp_index as u32, pad: pad_index as u32 });
+                        runs.mark(container.len(), BoardItemRef::Pad { footprint: fp_index as u32, pad: pad_index });
                         self.build_pad_outline_as_segments(pad, layer, container, self.silk_line_width);
                     }
                 }
@@ -399,9 +399,9 @@ impl BoardAdapter {
             self.add_footprint_shapes(fp_index, container, layer, flags, runs)?;
         }
         if self.cfg.render_show_zones {
-            for (zone_index, zone) in self.board.zones.iter().enumerate() {
+            for (zone_index, zone) in (0..).zip(self.board.zones.iter()) {
                 if zone.layers.contains(layer) {
-                    runs.mark(container.len(), BoardItemRef::Zone(zone_index as u32));
+                    runs.mark(container.len(), BoardItemRef::Zone(zone_index));
                     self.add_solid_areas_shapes(zone, container, layer);
                 }
             }

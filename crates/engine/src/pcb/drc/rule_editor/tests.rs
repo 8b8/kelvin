@@ -33,18 +33,18 @@ fn context(data: &ConstraintData) -> RuleGenerationContext {
     RuleGenerationContext {
         rule_name: data.base.rule_name.clone(),
         condition_expression: data.base.rule_condition.clone(),
-        constraint_code: data.base.constraint_code.clone(),
+        constraint_code: data.base.constraint_code,
         ..RuleGenerationContext::default()
     }
 }
 
-fn data_with(rule_name: &str, kind: ConstraintKind, code: &str) -> ConstraintData {
+fn data_with(rule_name: &str, kind: ConstraintKind, code: &'static str) -> ConstraintData {
     let mut data = ConstraintData::new(rule_name, kind);
-    data.base.constraint_code = code.to_string();
+    data.base.constraint_code = code;
     data
 }
 
-fn numeric(rule_name: &str, value: f64, code: &str) -> ConstraintData {
+fn numeric(rule_name: &str, value: f64, code: &'static str) -> ConstraintData {
     data_with(rule_name, ConstraintKind::NumericInput(NumericInput { panel: None, numeric_input_value: value }), code)
 }
 
@@ -872,7 +872,7 @@ fn rule_editor_round_trips() {
 
     let context = RuleGenerationContext {
         rule_name: entries[0].rule_name.clone(),
-        constraint_code: loaded.base.constraint_code.clone(),
+        constraint_code: loaded.base.constraint_code,
         ..RuleGenerationContext::default()
     };
     let saved = loaded.generate_rule(&context);

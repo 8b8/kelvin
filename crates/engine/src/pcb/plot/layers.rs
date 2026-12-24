@@ -236,7 +236,7 @@ fn set_round_rect_corner_radius(pad: &mut Pad, layer: PcbLayerId, radius: f64) {
     let shape = &mut pad.padstack.copper_layer_mut(key).shape;
     let min_r = shape.size.x.min(shape.size.y);
     if min_r > 0 {
-        shape.round_rect_radius_ratio = radius / min_r as f64;
+        shape.round_rect_radius_ratio = radius / f64::from(min_r);
     }
 }
 
@@ -294,7 +294,7 @@ fn plot_pad_layer(
             pad.padstack.copper_layer_mut(key).shape.size = pad_plots_size;
             if mask_clearance > 0 {
                 pad.padstack.copper_layer_mut(key).shape.shape = PadShape::RoundRect;
-                set_round_rect_corner_radius(&mut pad, layer, mask_clearance as f64);
+                set_round_rect_corner_radius(&mut pad, layer, f64::from(mask_clearance));
             }
             itemplotter.plot_pad(footprint, &pad, layer, color, do_sketch_pads);
         }
@@ -324,7 +324,7 @@ fn plot_pad_layer(
                 let original_radius = pad.padstack.round_rect_radius(layer);
                 let new_radius = (original_radius + mask_clearance).max(0);
                 pad.padstack.copper_layer_mut(key).shape.size = pad_plots_size;
-                set_round_rect_corner_radius(&mut pad, layer, new_radius as f64);
+                set_round_rect_corner_radius(&mut pad, layer, f64::from(new_radius));
             } else {
                 let radius_ratio = pad.padstack.copper_layer(layer).shape.round_rect_radius_ratio;
                 let shape = &mut pad.padstack.copper_layer_mut(key).shape;
@@ -399,7 +399,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
     for (fp_index, footprint) in board.footprints.iter().enumerate().filter(|(_, footprint)| !ctx.is_footprint_hidden(footprint)) {
         let dnp = footprint.dnp_for_variant(ctx.variant);
         itemplotter.out.p().start_block(None);
-        for (pad_index, pad) in footprint.pads.iter().enumerate() {
+        for (pad_index, pad) in (0..).zip(footprint.pads.iter()) {
             if ctx.is_item_hidden(LAYER_PADS) {
                 continue;
             }
@@ -416,7 +416,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
             if on_copper_layer && !pad.is_on_copper_layer() {
                 continue;
             }
-            let item = ItemRef::Pad { footprint: fp_index as u32, pad: pad_index as u32 };
+            let item = ItemRef::Pad { footprint: fp_index as u32, pad: pad_index };
             if on_copper_layer && !layer_mask.seq().any(|l| ctx.connectivity.flash_layer(board, item, l)) {
                 continue;
             }
@@ -499,7 +499,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
     }
     let format = itemplotter.format;
     itemplotter.out.p().start_block(None);
-    for (index, track) in board.tracks.iter().enumerate() {
+    for (index, track) in (0..).zip(board.tracks.iter()) {
         let BoardTrack::Via(via) = track else { continue };
         if ctx.is_via_hidden(via.via_type) {
             continue;
@@ -514,9 +514,9 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
             via_margin = board.design.solder_mask_expansion;
         }
         if layer_mask.and(Lset::all_cu()).any() {
-            width_adj = itemplotter.fine_width_adj() as f64;
+            width_adj = f64::from(itemplotter.fine_width_adj());
         }
-        let item = ItemRef::Track(index as u32);
+        let item = ItemRef::Track(index);
         if on_copper_layer && !layer_mask.seq().any(|l| ctx.connectivity.flash_layer(board, item, l)) {
             continue;
         }
@@ -524,7 +524,7 @@ pub fn plot_standard_layer(out: &mut BoardPlotter, ctx: &PlotBoard, layer_mask: 
         for layer in layer_mask.seq() {
             diameter = diameter.max(via.width(layer));
         }
-        let diameter = (diameter as f64 + 2.0 * via_margin as f64 + width_adj) as i32;
+        let diameter = (f64::from(diameter) + 2.0 * f64::from(via_margin) + width_adj) as i32;
         if diameter <= 0 {
             continue;
         }

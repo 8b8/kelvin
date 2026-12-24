@@ -4,6 +4,7 @@ mod verify;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -164,11 +165,11 @@ fn pads_of(board: &Board, nets: &BTreeSet<i32>, wanted: &[String]) -> Result<Vec
     let mut matched = vec![BTreeSet::new(); wanted.len()];
     let mut named = vec![BTreeSet::new(); wanted.len()];
     for (footprint, owner) in board.footprints.iter().enumerate() {
-        for (index, pad) in owner.pads.iter().enumerate() {
+        for (index, pad) in (0..).zip(owner.pads.iter()) {
             if !nets.contains(&pad.net) || pad.attribute == PadAttrib::Npth || !reach::copper(board, pad).any() {
                 continue;
             }
-            let item = ItemRef::Pad { footprint: footprint as u32, pad: index as u32 };
+            let item = ItemRef::Pad { footprint: footprint as u32, pad: index };
             let (name, id) = (label(board, item), pad.uuid.to_string());
             let alias = format!("{}:{}", owner.reference(), pad.number);
             let mut asked = false;
@@ -231,7 +232,7 @@ fn plan(commit: &Commit, args: &Args, reach: i32) -> Result<Outcome, CommandErro
         pads.iter().copied().partition(|&pad| existing.covered(pad))
     };
     let mut units = Vec::new();
-    let mut unresolved: Vec<(ItemRef, String)> = Vec::new();
+    let mut unresolved: Vec<(ItemRef, Cow<'static, str>)> = Vec::new();
     let mut shared = Vec::new();
     if !open.is_empty() {
         let mut placer = Placer::new(&context, probe(&context, &base, &nets)?, &nets);
@@ -253,7 +254,7 @@ fn plan(commit: &Commit, args: &Args, reach: i32) -> Result<Outcome, CommandErro
             if after.covered(pad) {
                 covered.push(pad);
             } else {
-                unresolved.push((pad, "the addition that would have covered it was dropped".to_string()));
+                unresolved.push((pad, "the addition that would have covered it was dropped".into()));
             }
         }
     }

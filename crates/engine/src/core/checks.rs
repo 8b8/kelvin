@@ -720,7 +720,7 @@ fn drc_input(engine: &Engine, args: &Args) -> Result<(DrcInput, RunOptions), Com
 fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, CommandError> {
     let progress = engine.interrupt();
     let (input, options) = drc_input(engine, args)?;
-    input.run(options, progress.as_deref(), use_run).map_err(|refused| CommandError::Refused(refused.to_string()))
+    input.run(options, progress.as_deref(), use_run).map_err(crate::core::refused)
 }
 
 fn zone_fill_json(filled: &Board, report: &FillReport) -> Value {
@@ -764,7 +764,7 @@ fn drc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
         return Err(CommandError::Refused(format!("the zones were not refilled, the custom rules do not compile: {error}")));
     }
     let zone_fill = zone_fill_json(&input.board, &report);
-    let mut listed = input.run(options, progress.as_deref(), |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity))).map_err(|refused| CommandError::Refused(refused.to_string()))?;
+    let mut listed = input.run(options, progress.as_deref(), |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity))).map_err(crate::core::refused)?;
     listed["zone_fill"] = zone_fill;
     Ok(listed)
 }
@@ -790,7 +790,7 @@ fn drc_report(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     }
     let text = input
         .report(options, severity_bits(args)?, args.text("format") == "json", progress.as_deref())
-        .map_err(|refused| CommandError::Refused(refused.to_string()))?;
+        .map_err(crate::core::refused)?;
     Ok(json!({ "format": args.text("format"), "text": text }))
 }
 

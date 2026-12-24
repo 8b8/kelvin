@@ -333,8 +333,8 @@ impl<'r> TeardropManager<'r> {
 
     fn width_allows_teardrop(&self, params: &Teardrop, track_width: i32, annular_width: i32) -> bool {
         !((params.max_width > 0 && track_width >= params.max_width)
-            || track_width as f64 >= annular_width as f64 * params.best_width_ratio
-            || track_width as f64 >= annular_width as f64 * params.filter_ratio)
+            || f64::from(track_width) >= f64::from(annular_width) * params.best_width_ratio
+            || f64::from(track_width) >= f64::from(annular_width) * params.filter_ratio)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -445,8 +445,8 @@ impl<'r> TeardropManager<'r> {
         });
         let created_set: BTreeSet<u32> = created.iter().map(|(z, _)| *z).collect();
         let mut taken: BTreeMap<i32, BTreeSet<u32>> = BTreeMap::new();
-        for (z, zone) in board.zones.iter().enumerate() {
-            if zone.is_teardrop_area() && !created_set.contains(&(z as u32)) {
+        for (z, zone) in (0..).zip(board.zones.iter()) {
+            if zone.is_teardrop_area() && !created_set.contains(&(z)) {
                 taken.entry(zone.first_layer().0).or_default().insert(zone.priority);
             }
         }
@@ -490,7 +490,7 @@ impl<'r> TeardropManager<'r> {
                 let track_needs_update = dirty_tracks.is_none_or(|dirty| dirty.contains(&track.uuid));
                 params.filter_ratio = params.filter_ratio.max(0.1);
                 let threshold = 1.0 / params.filter_ratio;
-                let min_width = crate::geom::util::ki_round(track.width as f64 * threshold);
+                let min_width = crate::geom::util::ki_round(f64::from(track.width) * threshold);
                 for &candidate in &sublist[ii + 1..] {
                     let candidate_track = track_at(board, candidate).clone();
                     if min_width >= candidate_track.width || track_len <= candidate_track.width / 2 {
@@ -554,10 +554,10 @@ fn is_point_on_ends(track: &Track, point: V2, min_dist: i32) -> u32 {
             result |= ENDPOINT;
         }
     } else {
-        if min_dist as f64 >= track.start.distance(point) {
+        if f64::from(min_dist) >= track.start.distance(point) {
             result |= STARTPOINT;
         }
-        if min_dist as f64 >= track.end.distance(point) {
+        if f64::from(min_dist) >= track.end.distance(point) {
             result |= ENDPOINT;
         }
     }

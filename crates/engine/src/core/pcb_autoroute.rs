@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/router/router_tool.cpp (ROUTER_TOOL::RouteSelected: the anchors of the selected items, and the Autoroute variant as one call).
 
+use crate::pcb::board::indices;
 use crate::core::ReadScope;
 use std::collections::BTreeSet;
 
@@ -99,11 +100,11 @@ pub(super) fn selected_items(board: &Board, ids: &[Kiid]) -> Result<Vec<ItemRef>
     let mut items = Vec::new();
     for &id in ids {
         if let Some((footprint, owner)) = board.footprints.iter().enumerate().find(|(_, footprint)| footprint.uuid == id) {
-            items.extend((0..owner.pads.len()).map(|pad| ItemRef::Pad { footprint: footprint as u32, pad: pad as u32 }));
+            items.extend(indices(&owner.pads).map(|pad| ItemRef::Pad { footprint: footprint as u32, pad: pad }));
             continue;
         }
-        let pad = board.footprints.iter().enumerate().find_map(|(footprint, owner)| {
-            owner.pads.iter().position(|pad| pad.uuid == id).map(|pad| ItemRef::Pad { footprint: footprint as u32, pad: pad as u32 })
+        let pad = (0..).zip(board.footprints.iter()).find_map(|(footprint, owner)| {
+            owner.pads.iter().position(|pad| pad.uuid == id).map(|pad| ItemRef::Pad { footprint: footprint, pad: pad as u32 })
         });
         let track = board.tracks.iter().position(|track| match track {
             BoardTrack::Track(track) => track.uuid == id,

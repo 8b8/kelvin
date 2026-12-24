@@ -299,10 +299,10 @@ pub fn each_footprint_item(board: &Board, index: usize, add: &mut impl FnMut(Ite
     add(ItemId::Footprint(footprint));
     extend(&mut *add, indices(&fp.fields).map(|field| ItemId::Field { footprint, field }));
     extend(&mut *add, indices(&fp.pads).map(|pad| ItemId::Pad { footprint, pad }));
-    for (d, drawing) in fp.drawings.iter().enumerate() {
-        add(ItemId::FpDrawing { footprint, drawing: d as u32 });
+    for (d, drawing) in (0..).zip(fp.drawings.iter()) {
+        add(ItemId::FpDrawing { footprint, drawing: d });
         if let Drawing::Table(table) = drawing {
-            extend(&mut *add, indices(&table.cells).map(|cell| ItemId::FpTableCell { footprint, table: d as u32, cell }));
+            extend(&mut *add, indices(&table.cells).map(|cell| ItemId::FpTableCell { footprint, table: d, cell }));
         }
     }
     extend(&mut *add, indices(&fp.zones).map(|zone| ItemId::FpZone { footprint, zone }));
@@ -317,10 +317,10 @@ pub fn each_board_item(board: &Board, add: &mut impl FnMut(ItemId)) {
 
 fn each_drawn_item(board: &Board, add: &mut impl FnMut(ItemId)) {
     indices(&board.tracks).map(ItemId::Track).for_each(&mut *add);
-    for (i, drawing) in board.drawings.iter().enumerate() {
-        add(ItemId::Drawing(i as u32));
+    for (i, drawing) in (0..).zip(board.drawings.iter()) {
+        add(ItemId::Drawing(i));
         if let Drawing::Table(table) = drawing {
-            extend(&mut *add, indices(&table.cells).map(|cell| ItemId::TableCell { table: i as u32, cell }));
+            extend(&mut *add, indices(&table.cells).map(|cell| ItemId::TableCell { table: i, cell }));
         }
     }
     extend(&mut *add, indices(&board.zones).map(ItemId::Zone));

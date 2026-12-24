@@ -157,8 +157,8 @@ impl BoxIndex {
 
     fn set(&mut self, keys: usize, changes: &[(u32, [i32; 4])]) {
         let mut wanted = vec![u32::MAX; keys];
-        for (at, &(key, _)) in changes.iter().enumerate() {
-            wanted[key as usize] = at as u32;
+        for (at, &(key, _)) in (0..).zip(changes.iter()) {
+            wanted[key as usize] = at;
         }
         let mut touched = Vec::new();
         for (slot, &key) in self.ids.iter().enumerate() {
@@ -204,7 +204,7 @@ impl SnapIndex {
     pub(in crate::core) fn build(board: &Board) -> SnapIndex {
         let mut keys = view_keys(board);
         keys.shrink_to_fit();
-        let mut pairs: Vec<(Kiid, u32)> = keys.iter().enumerate().map(|(index, key)| (key.view(board).uuid(), index as u32)).collect();
+        let mut pairs: Vec<(Kiid, u32)> = (0..).zip(keys.iter()).map(|(index, key)| (key.view(board).uuid(), index)).collect();
         pairs.sort_unstable();
         let by_id: Vec<u32> = pairs.into_iter().map(|(_, index)| index).collect();
         let lookup = Lookup { board, keys: &keys, by_id: &by_id };

@@ -288,7 +288,7 @@ struct ParsedLayer {
 
 impl Parser<'_> {
     pub fn parse_board_file(&mut self, board: Board, piece_bytes: usize) -> Result<Board> {
-        self.net_index = board.nets.iter().enumerate().map(|(code, name)| (name.clone(), code as i32)).collect();
+        self.net_index = (0..).zip(board.nets.iter()).map(|(code, name)| (name.clone(), code)).collect();
         self.board = Some(board);
         let result = self.parse_board_unchecked(piece_bytes);
         if self.too_recent {

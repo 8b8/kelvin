@@ -235,7 +235,7 @@ impl ExprBoard<'_> {
             ItemRef::Dimension(dimension) => dimension_bbox(board, item.parent_footprint().map(|fp| &*board.footprints[fp]), dimension),
             ItemRef::Target(target) => target_bbox(target),
             ItemRef::Barcode(barcode) => barcode.bounding_box(board, item.parent_footprint().map(|fp| &*board.footprints[fp])),
-            ItemRef::Point(point) => Box2I::by_center(point.pos, V2L::new(point.size as i64, point.size as i64)),
+            ItemRef::Point(point) => Box2I::by_center(point.pos, V2L::new(i64::from(point.size), i64::from(point.size))),
             _ => Box2I::default(),
         }
     }
@@ -251,8 +251,8 @@ impl ExprBoard<'_> {
         bbox.inflate_by(mm_to_iu(0.25));
         let mut texts: Vec<&Text> = Vec::new();
         let sided = !include_text && fp.side() != UNDEFINED_LAYER;
-        for (d, drawing) in fp.drawings.iter().enumerate() {
-            let item = ItemId::FpDrawing { footprint: index as u32, drawing: d as u32 };
+        for (d, drawing) in (0..).zip(fp.drawings.iter()) {
+            let item = ItemId::FpDrawing { footprint: index as u32, drawing: d };
             let layer = item.layer(board);
             if layer != UNDEFINED_LAYER && fp.private_layers.contains(layer) {
                 continue;
@@ -282,7 +282,7 @@ impl ExprBoard<'_> {
             bbox.merge(&zone_bbox(zone));
         }
         for point in &fp.points {
-            bbox.merge(&Box2I::by_center(point.pos, V2L::new(point.size as i64, point.size as i64)));
+            bbox.merge(&Box2I::by_center(point.pos, V2L::new(i64::from(point.size), i64::from(point.size))));
         }
         let no_draw_items = fp.drawings.is_empty() && fp.pads.is_empty() && fp.zones.is_empty();
         if !include_text && !no_draw_items {
@@ -479,10 +479,10 @@ impl ExprBoard<'_> {
         let board = self.board;
         let matches = |zone: &Zone| crate::libeval::units::wild_compare_string(pattern, &zone.name, true);
         let mut zones: Vec<ItemId> = indices(&board.zones).filter(|&i| matches(board.zone(i))).map(ItemId::Zone).collect();
-        for (f, fp) in board.footprints.iter().enumerate() {
-            for (z, zone) in fp.zones.iter().enumerate() {
+        for (f, fp) in (0..).zip(board.footprints.iter()) {
+            for (z, zone) in (0..).zip(fp.zones.iter()) {
                 if matches(zone) {
-                    zones.push(ItemId::FpZone { footprint: f as u32, zone: z as u32 });
+                    zones.push(ItemId::FpZone { footprint: f, zone: z });
                 }
             }
         }

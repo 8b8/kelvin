@@ -168,8 +168,8 @@ fn shown(reference: &str) -> &str {
 }
 
 impl Run {
-    fn report(&mut self, severity: &str, message: String) {
-        self.rows.push(json!({ "severity": severity, "message": message }));
+    fn report(&mut self, severity: &str, message: impl Into<Value>) {
+        self.rows.push(json!({ "severity": severity, "message": message.into() }));
     }
 
     fn prefix_info(&mut self, prefix: &str, start: i64) -> usize {
@@ -232,7 +232,7 @@ impl Run {
     }
 
     fn log_change_plan(&mut self, excluded: &[String]) {
-        self.report("info", "Reference Designator Prefixes in Use".to_owned());
+        self.report("info", "Reference Designator Prefixes in Use");
         let prefixes: Vec<&str> = self.prefixes.iter().map(|info| info.prefix.as_str()).collect();
         let lines: Vec<String> = prefixes.chunks(16).map(|chunk| chunk.join(" ")).collect();
         for line in lines {
@@ -331,7 +331,7 @@ fn build_footprint_list(commit: &Commit, options: &Options, run: &mut Run, bad: 
                     run.report("error", message);
                     errors += 1;
                     if errors - 1 > MAXERROR {
-                        run.report("error", "Aborted: too many errors".to_owned());
+                        run.report("error", "Aborted: too many errors");
                         break;
                     }
                 }
@@ -369,19 +369,19 @@ fn reannotate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut run = Run::default();
     let mut bad = Vec::new();
     if !build_footprint_list(commit, &options, &mut run, &mut bad) {
-        run.report("error", "The selected options gave errors. Change them and try again.".to_owned());
+        run.report("error", "The selected options gave errors. Change them and try again.");
         commit.output(json!({ "report": run.rows, "applied": false }));
         return Ok(());
     }
     if !bad.is_empty() {
         run.report("warning", format!("The board has {} empty or invalid reference designations.", bad.len()));
-        run.report("warning", "You may wish to run DRC with 'Test for parity between PCB and schematic' checked.".to_owned());
+        run.report("warning", "You may wish to run DRC with 'Test for parity between PCB and schematic' checked.");
         for footprint in &bad {
             let fpid = if footprint.fpid.is_empty() { "unknown" } else { footprint.fpid.as_str() };
             run.report("warning", format!("    RefDes: {}; footprint: {fpid} at {} on PCB.", shown(&footprint.reference), coordinates(footprint.at)));
         }
         if !args.bool("accept_invalid") {
-            run.report("error", "Reannotate anyway? Nothing is changed.".to_owned());
+            run.report("error", "Reannotate anyway? Nothing is changed.");
             commit.output(json!({ "report": run.rows, "applied": false }));
             return Ok(());
         }
@@ -399,8 +399,8 @@ fn reannotate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 }
             })?;
         }
-        run.report("action", "Board reannotated".to_owned());
-        run.report("warning", "PCB annotation changes should be synchronized with schematic using \"Update Schematic from PCB\".".to_owned());
+        run.report("action", "Board reannotated");
+        run.report("warning", "PCB annotation changes should be synchronized with schematic using \"Update Schematic from PCB\".");
     }
     commit.output(json!({ "report": run.rows, "applied": !args.bool("dry_run") }));
     Ok(())

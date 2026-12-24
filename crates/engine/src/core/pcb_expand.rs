@@ -2,6 +2,7 @@
 // selectAllConnectedShapes, select, unselect), pcbnew/collectors.cpp (GENERAL_COLLECTOR::Inspect for PCB_SHAPE_T) and
 // pcbnew/connectivity/connectivity_data.cpp (GetConnectedItems with EXCLUDE_ZONES and IGNORE_NETS).
 
+use crate::pcb::board::indices;
 use crate::core::ReadScope;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -343,20 +344,20 @@ pub(super) fn select_all_connected_tracks(
 pub(super) fn connected_refs(scope: &Scope) -> HashMap<Kiid, ItemRef> {
     let board = scope.board;
     let mut refs = HashMap::new();
-    for (index, footprint) in board.footprints.iter().enumerate() {
-        for (pad, item) in footprint.pads.iter().enumerate() {
-            refs.insert(item.uuid, ItemRef::Pad { footprint: index as u32, pad: pad as u32 });
+    for (index, footprint) in (0..).zip(board.footprints.iter()) {
+        for (pad, item) in (0..).zip(footprint.pads.iter()) {
+            refs.insert(item.uuid, ItemRef::Pad { footprint: index, pad: pad });
         }
     }
-    for (index, track) in board.tracks.iter().enumerate() {
-        refs.insert(track.uuid(), ItemRef::Track(index as u32));
+    for (index, track) in (0..).zip(board.tracks.iter()) {
+        refs.insert(track.uuid(), ItemRef::Track(index));
     }
-    for (index, zone) in board.zones.iter().enumerate() {
-        refs.insert(zone.uuid, ItemRef::Zone(index as u32));
+    for (index, zone) in (0..).zip(board.zones.iter()) {
+        refs.insert(zone.uuid, ItemRef::Zone(index));
     }
-    for (index, drawing) in board.drawings.iter().enumerate() {
+    for (index, drawing) in (0..).zip(board.drawings.iter()) {
         if let Drawing::Shape(shape) = drawing {
-            refs.insert(shape.uuid, ItemRef::Shape(index as u32));
+            refs.insert(shape.uuid, ItemRef::Shape(index));
         }
     }
     refs
@@ -456,7 +457,7 @@ fn expand_connection(engine: &Engine, args: &Args) -> Result<Json, CommandError>
             match scope.find(id) {
                 Some(Candidate::Item(BoardRef::Footprint(footprint))) => {
                     let index = board.footprints.iter().position(|item| item.uuid == footprint.uuid).expect("a found footprint is on the board");
-                    start_items.extend((0..footprint.pads.len()).map(|pad| ItemRef::Pad { footprint: index as u32, pad: pad as u32 }));
+                    start_items.extend(indices(&footprint.pads).map(|pad| ItemRef::Pad { footprint: index as u32, pad: pad }));
                 }
                 Some(Candidate::Item(BoardRef::Generator(generator))) => {
                     start_items.extend(generator.members.iter().filter_map(|member| refs.get(member).copied()));

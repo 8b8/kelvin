@@ -170,7 +170,7 @@ impl<'a> DrcRun<'a> {
     }
 
     fn used(&self) -> u128 {
-        self.used_codes[0].load(Ordering::Relaxed) as u128 | (self.used_codes[1].load(Ordering::Relaxed) as u128) << 64
+        u128::from(self.used_codes[0].load(Ordering::Relaxed)) | u128::from(self.used_codes[1].load(Ordering::Relaxed)) << 64
     }
 
     pub fn is_speculative(&self) -> bool {
@@ -349,7 +349,7 @@ impl<'a> DrcRun<'a> {
 
     pub fn out_of_range_detail(&self, constraint: &Constraint, what: &str, actual: i32) -> Option<String> {
         let OutOfRange { bound, limit, source } = self.out_of_range(constraint, actual)?;
-        Some(self.format_msg(&format!("(%s {bound} {what} %s; actual %s)"), &source, limit as f64, actual as f64))
+        Some(self.format_msg(&format!("(%s {bound} {what} %s; actual %s)"), &source, f64::from(limit), f64::from(actual)))
     }
 
     pub fn violating_rule(&self, constraint: &Constraint) -> Option<ViolatingRule> {

@@ -188,7 +188,7 @@ fn fresh(revision: u64, source: &Board, file: Option<&ProjectFile>, rules: &Rule
     expr.set_component_classes(classes);
     let (drc, _) = DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name);
     let largest = worst_courtyard_clearance(&drc);
-    let footprint_bboxes = (0..board.footprints.len()).map(|index| expr.bounding_box(ItemId::Footprint(index as u32))).collect();
+    let footprint_bboxes = crate::pcb::board::indices(&board.footprints).map(|index| expr.bounding_box(ItemId::Footprint(index))).collect();
     let state = Some(expr.into_state());
     let mut board = board;
     for footprint in &mut board.footprints {

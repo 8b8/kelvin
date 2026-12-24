@@ -432,12 +432,12 @@ impl PickGeometry {
         cached(&self.own_covers, text_margin, f, || {
             let footprint = &board.footprints[f];
             let mut texts: Vec<(ItemId, &Text)> = Vec::new();
-            for (d, drawing) in footprint.drawings.iter().enumerate() {
+            for (d, drawing) in (0..).zip(footprint.drawings.iter()) {
                 if footprint.private_layers.contains(drawing.layer()) {
                     continue;
                 }
                 match drawing {
-                    Drawing::Text(text) => texts.push((ItemId::FpDrawing { footprint: f as u32, drawing: d as u32 }, text)),
+                    Drawing::Text(text) => texts.push((ItemId::FpDrawing { footprint: f as u32, drawing: d }, text)),
                     Drawing::TextBox(_) => return None,
                     _ => {}
                 }
@@ -550,22 +550,22 @@ fn select_point(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
 
 fn visit_order(board: &Board) -> Vec<(ItemId, Candidate<'_>)> {
     let mut list = Vec::new();
-    for (index, footprint) in board.footprints.iter().enumerate() {
-        let fp = index as u32;
-        for (drawing_index, drawing) in footprint.drawings.iter().enumerate() {
+    for (index, footprint) in (0..).zip(board.footprints.iter()) {
+        let fp = index;
+        for (drawing_index, drawing) in (0..).zip(footprint.drawings.iter()) {
             if matches!(drawing, Drawing::Text(_)) {
-                list.push((ItemId::FpDrawing { footprint: fp, drawing: drawing_index as u32 }, Candidate::FpDrawing(footprint, drawing)));
+                list.push((ItemId::FpDrawing { footprint: fp, drawing: drawing_index }, Candidate::FpDrawing(footprint, drawing)));
             }
         }
-        list.extend(footprint.pads.iter().enumerate().map(|(pad, item)| (ItemId::Pad { footprint: fp, pad: pad as u32 }, Candidate::Pad(footprint, item))));
-        list.extend(footprint.fields.iter().enumerate().map(|(field, item)| (ItemId::Field { footprint: fp, field: field as u32 }, Candidate::Field(footprint, item))));
+        list.extend((0..).zip(footprint.pads.iter()).map(|(pad, item)| (ItemId::Pad { footprint: fp, pad: pad }, Candidate::Pad(footprint, item))));
+        list.extend((0..).zip(footprint.fields.iter()).map(|(field, item)| (ItemId::Field { footprint: fp, field: field }, Candidate::Field(footprint, item))));
         list.push((ItemId::Footprint(fp), Candidate::Item(BoardRef::Footprint(footprint))));
     }
-    list.extend(board.drawings.iter().enumerate().map(|(index, item)| (ItemId::Drawing(index as u32), Candidate::Item(BoardRef::Drawing(item)))));
-    list.extend(board.tracks.iter().enumerate().map(|(index, item)| (ItemId::Track(index as u32), Candidate::Item(BoardRef::Track(item)))));
-    list.extend(board.zones.iter().enumerate().map(|(index, item)| (ItemId::Zone(index as u32), Candidate::Item(BoardRef::Zone(item)))));
-    list.extend(board.points.iter().enumerate().map(|(index, item)| (ItemId::Point(index as u32), Candidate::Item(BoardRef::Point(item)))));
-    list.extend(board.generators.iter().enumerate().map(|(index, item)| (ItemId::Generator(index as u32), Candidate::Item(BoardRef::Generator(item)))));
+    list.extend((0..).zip(board.drawings.iter()).map(|(index, item)| (ItemId::Drawing(index), Candidate::Item(BoardRef::Drawing(item)))));
+    list.extend((0..).zip(board.tracks.iter()).map(|(index, item)| (ItemId::Track(index), Candidate::Item(BoardRef::Track(item)))));
+    list.extend((0..).zip(board.zones.iter()).map(|(index, item)| (ItemId::Zone(index), Candidate::Item(BoardRef::Zone(item)))));
+    list.extend((0..).zip(board.points.iter()).map(|(index, item)| (ItemId::Point(index), Candidate::Item(BoardRef::Point(item)))));
+    list.extend((0..).zip(board.generators.iter()).map(|(index, item)| (ItemId::Generator(index), Candidate::Item(BoardRef::Generator(item)))));
     list
 }
 
@@ -769,19 +769,19 @@ fn text_distance(board: &Board, footprint: Option<&Footprint>, text: &Text, posi
 
 fn board_texts(board: &Board) -> Vec<(ItemId, Option<&Footprint>, &Text)> {
     let mut texts: Vec<(ItemId, Option<&Footprint>, &Text)> = Vec::new();
-    for (index, drawing) in board.drawings.iter().enumerate() {
+    for (index, drawing) in (0..).zip(board.drawings.iter()) {
         if let Drawing::Text(text) = drawing {
-            texts.push((ItemId::Drawing(index as u32), None, text));
+            texts.push((ItemId::Drawing(index), None, text));
         }
     }
-    for (f, footprint) in board.footprints.iter().enumerate() {
-        let fp = f as u32;
+    for (f, footprint) in (0..).zip(board.footprints.iter()) {
+        let fp = f;
         for (index, field) in footprint.fields.iter().enumerate().filter(|(_, field)| field.text.base.visible) {
             texts.push((ItemId::Field { footprint: fp, field: index as u32 }, Some(footprint), &field.text));
         }
-        for (index, drawing) in footprint.drawings.iter().enumerate() {
+        for (index, drawing) in (0..).zip(footprint.drawings.iter()) {
             if let Drawing::Text(text) = drawing {
-                texts.push((ItemId::FpDrawing { footprint: fp, drawing: index as u32 }, Some(footprint), text));
+                texts.push((ItemId::FpDrawing { footprint: fp, drawing: index }, Some(footprint), text));
             }
         }
     }

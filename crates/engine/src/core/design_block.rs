@@ -409,7 +409,7 @@ fn update_from_selection(commit: &mut Commit, args: &Args) -> Result<(), Command
 fn group_link(commit: &Commit, group: Kiid) -> Result<(DocId, LibId), CommandError> {
     let (doc, slot) = commit.design().find_one(group)?;
     let link = match commit.design().get(doc, slot) {
-        super::design::Item::Sch(crate::sch::screen::SchItem::Group(group)) => group.design_block.clone(),
+        super::design::Item::Sch(crate::sch::screen::SchItem::Group(group)) => group.design_block,
         super::design::Item::Board(super::pcb_item::BoardItem::Group(group)) => {
             group.lib_id.as_deref().and_then(|text| LibId::parse(text).ok())
         }

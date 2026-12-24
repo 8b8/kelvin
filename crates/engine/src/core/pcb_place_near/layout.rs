@@ -317,7 +317,7 @@ fn place_group(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         if part.pos != *from {
             placed.push(json!({ "ref": part.reference(), "from_mm": at_mm(*from), "to_mm": at_mm(part.pos), "orientation": part.orient.degrees() }));
         }
-        let off = footprint_bbox(commit.design().pcb(), part, false).map_or(0.0, |bbox| (bbox.center() - *centre).euclidean_norm() as f64);
+        let off = footprint_bbox(commit.design().pcb(), part, false).map_or(0.0, |bbox| f64::from((bbox.center() - *centre).euclidean_norm()));
         if found.silk || !found.blockers.is_empty() || off > f64::from(gap.max(1_000_000)) * 2.0 {
             let why = if found.blockers.is_empty() { "the slot is not free of copper or silk text".to_string() } else { format!("blocked by {}", found.blockers.join(", ")) };
             left.push(json!({ "what": format!("slot of {}", part.reference()), "why": why, "at": at_mm(part.pos), "fix": "give at_mm for the part, or move the part that blocks it" }));

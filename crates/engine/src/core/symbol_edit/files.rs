@@ -226,7 +226,7 @@ pub(super) fn table_row(nickname: String, uri: String) -> LibraryTableRow {
 
 pub(super) fn read_table(path: &Path) -> Result<LibraryTable, CommandError> {
     if path.is_file() {
-        LibraryTable::read(path, LibraryTableType::Symbol).map_err(|error| CommandError::Refused(error.to_string()))
+        LibraryTable::read(path, LibraryTableType::Symbol).map_err(crate::core::refused)
     } else {
         Ok(LibraryTable { table_type: LibraryTableType::Symbol, version: None, rows: Vec::new() })
     }
@@ -237,7 +237,7 @@ fn replaced_table_entry(commit: &Commit, nickname: &str, file: &Path) -> Result<
         .design()
         .library_manager
         .row(LibraryKind::Symbol, nickname)
-        .map_err(|error| CommandError::Refused(error.to_string()))?;
+        .map_err(crate::core::refused)?;
     let mut table = read_table(&row.table)?;
     let project_dir = commit.project().and_then(|project| project.path.parent().map(Path::to_path_buf));
     let uri = match (row.scope, &project_dir) {
@@ -336,7 +336,7 @@ fn lib_symbol_export_svg(commit: &mut Commit, args: &Args) -> Result<(), Command
         None => crate::sch::plot::sym_export::run_sym_export_svg(&job).map(drop),
     };
     let _ = std::fs::remove_file(&staged);
-    result.map_err(|error| CommandError::Refused(error.to_string()))
+    result.map_err(crate::core::refused)
 }
 
 fn import_source(path: &Path) -> Result<SymbolLib, CommandError> {

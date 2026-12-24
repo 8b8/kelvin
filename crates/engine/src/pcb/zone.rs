@@ -588,7 +588,7 @@ impl Parser<'_> {
                 }
                 "island_area_min" => {
                     let area = self.parse_board_units("island_area_min")?;
-                    zone.min_island_area = (area as f64 * 1_000_000.0) as i64;
+                    zone.min_island_area = (f64::from(area) * 1_000_000.0) as i64;
                     self.need_right()?;
                 }
                 _ => {

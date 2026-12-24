@@ -689,7 +689,7 @@ impl ConnectivityData {
         match board.item(track) {
             Item::Track(t) => {
                 let layer = t.layer;
-                let accuracy = ki_round(t.width as f64 / 2.0);
+                let accuracy = ki_round(f64::from(t.width) / 2.0);
                 let (mut start_count, mut end_count) = (0, 0);
                 for &c in items[citem].connected_items() {
                     let connected = &items[c];

@@ -47,11 +47,11 @@ fn track_uuid(board: &Board, index: u32) -> Kiid {
 
 pub fn teardrop_anchors(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<Kiid, ZoneAnchors> {
     let mut anchors = BTreeMap::new();
-    for (index, zone) in board.zones.iter().enumerate() {
+    for (index, zone) in (0..).zip(board.zones.iter()) {
         if !zone.is_teardrop_area() || !zone.is_on_copper_layer() || zone.t_junction {
             continue;
         }
-        let item = ItemRef::Zone(index as u32);
+        let item = ItemRef::Zone(index);
         let (pads, vias) = connectivity.connected_pads_and_vias(item);
         let mut found = ZoneAnchors::default();
         for pad in pads {
@@ -81,9 +81,9 @@ pub fn track_links(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<K
     if !wanted {
         return links;
     }
-    for (index, track) in board.tracks.iter().enumerate() {
+    for (index, track) in (0..).zip(board.tracks.iter()) {
         let BoardTrack::Track(track) = track else { continue };
-        let (pads, vias) = connectivity.connected_pads_and_vias(ItemRef::Track(index as u32));
+        let (pads, vias) = connectivity.connected_pads_and_vias(ItemRef::Track(index));
         let mut found = BTreeSet::new();
         for pad in pads {
             if let ItemRef::Pad { footprint, pad } = pad {

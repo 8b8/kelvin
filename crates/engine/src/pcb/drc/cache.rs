@@ -272,9 +272,9 @@ pub fn max_clearance_value(engine: &DrcEngine, board: &ExprBoard) -> i32 {
     for zone in &pcb.zones {
         worst = worst.max(zone_clearance(zone));
     }
-    for (f, fp) in pcb.footprints.iter().enumerate() {
+    for (f, fp) in (0..).zip(pcb.footprints.iter()) {
         for pad in indices(&fp.pads) {
-            if let Some((value, _)) = clearance_overrides(pcb, ItemId::Pad { footprint: f as u32, pad }) {
+            if let Some((value, _)) = clearance_overrides(pcb, ItemId::Pad { footprint: f, pad }) {
                 worst = worst.max(value);
             }
         }
@@ -388,9 +388,9 @@ impl DrcCaches {
             let mut worst = design.min_clearance.max(design.hole_clearance);
             worst = worst.max(engine.worst_clearance_between_items(DrcConstraintType::Clearance));
             worst = worst.max(engine.worst_clearance_between_items(DrcConstraintType::HoleClearance));
-            for (f, fp) in pcb.footprints.iter().enumerate() {
+            for (f, fp) in (0..).zip(pcb.footprints.iter()) {
                 for pad in indices(&fp.pads) {
-                    if let Some((value, _)) = clearance_overrides(pcb, ItemId::Pad { footprint: f as u32, pad }) {
+                    if let Some((value, _)) = clearance_overrides(pcb, ItemId::Pad { footprint: f, pad }) {
                         worst = worst.max(value);
                     }
                 }

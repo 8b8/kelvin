@@ -21,8 +21,8 @@ impl BoardIndex {
     pub(super) fn new(board: &Board, worker: &Worker) -> BoardIndex {
         let mut items: Vec<ItemId> = indices(&board.tracks).map(ItemId::Track).collect();
         items.extend(indices(&board.drawings).map(ItemId::Drawing));
-        for (f, fp) in board.footprints.iter().enumerate() {
-            let footprint = f as u32;
+        for (f, fp) in (0..).zip(board.footprints.iter()) {
+            let footprint = f;
             items.push(ItemId::Footprint(footprint));
             items.extend(indices(&fp.pads).map(|pad| ItemId::Pad { footprint, pad }));
             items.extend(indices(&fp.fields).map(|field| ItemId::Field { footprint, field }));

@@ -271,7 +271,7 @@ fn reach_inputs(board: &Board) -> (i32, bool) {
     let zone = |zone: &Zone| if zone.is_rule_area { 0 } else { zone.clearance };
     let board_zones = board.zones.iter().map(|zone| zone.thermal_gap.max(zone.min_thickness).max(zone.thermal_spoke_width).max(zone.clearance));
     let footprint_zones = board.footprints.iter().flat_map(|footprint| footprint.zones.iter().map(zone));
-    let pads = board.footprints.iter().enumerate().flat_map(|(f, footprint)| indices(&footprint.pads).filter_map(move |pad| clearance_overrides(board, ItemId::Pad { footprint: f as u32, pad }).map(|(value, _)| value)));
+    let pads = (0..).zip(board.footprints.iter()).flat_map(|(f, footprint)| indices(&footprint.pads).filter_map(move |pad| clearance_overrides(board, ItemId::Pad { footprint: f, pad }).map(|(value, _)| value)));
     let largest = board_zones.chain(footprint_zones).chain(pads).max().unwrap_or(0);
     (largest, board.drawings.iter().any(|drawing| matches!(drawing, Drawing::Barcode(_))))
 }

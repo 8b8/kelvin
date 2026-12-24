@@ -34,8 +34,8 @@ use super::super::zone::{TeardropType, Zone};
 
 fn each_mapped(board: &Board, add: &mut impl FnMut(ItemId)) {
     indices(&board.tracks).for_each(|i| add(ItemId::Track(i)));
-    for (index, fp) in board.footprints.iter().enumerate() {
-        let footprint = index as u32;
+    for (index, fp) in (0..).zip(board.footprints.iter()) {
+        let footprint = index;
         add(ItemId::Footprint(footprint));
         indices(&fp.pads).for_each(|pad| add(ItemId::Pad { footprint, pad }));
         for id in [FieldId::Reference, FieldId::Value] {
@@ -114,13 +114,13 @@ fn pad_description(board: &Board, fp: &Footprint, pad: &Pad) -> String {
 }
 
 pub fn track_length(track: &Track) -> f64 {
-    let distance = |a: V2, b: V2| ((b.x as f64 - a.x as f64).powi(2) + (b.y as f64 - a.y as f64).powi(2)).sqrt();
+    let distance = |a: V2, b: V2| ((f64::from(b.x) - f64::from(a.x)).powi(2) + (f64::from(b.y) - f64::from(a.y)).powi(2)).sqrt();
     match track.mid {
         None => distance(track.start, track.end),
         Some(mid) => {
             let center = calc_arc_center(track.start, mid, track.end);
-            let radius = distance(center, track.start).min(i32::MAX as f64 / 2.0);
-            let angle_of = |p: V2| EdaAngle::from_vector_d(V2D::new(p.x as f64 - center.x as f64, p.y as f64 - center.y as f64));
+            let radius = distance(center, track.start).min(f64::from(i32::MAX) / 2.0);
+            let angle_of = |p: V2| EdaAngle::from_vector_d(V2D::new(f64::from(p.x) - f64::from(center.x), f64::from(p.y) - f64::from(center.y)));
             let angle1 = (angle_of(mid) - angle_of(track.start)).normalized180();
             let angle2 = (angle_of(track.end) - angle_of(mid)).normalized180();
             radius * (angle1 + angle2).as_radians().abs()

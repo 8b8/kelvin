@@ -260,8 +260,8 @@ impl DrcEngine {
         self.netclass_clearances = netclass_rules.clearances;
         self.has_diff_pair_clearance_overrides = netclass_rules.diff_pair_clearance_overrides;
 
-        let footprint_zones = board.board.footprints.iter().enumerate().flat_map(|(footprint, fp)| {
-            (0..fp.zones.len()).map(move |zone| ItemId::FpZone { footprint: footprint as u32, zone: zone as u32 })
+        let footprint_zones = (0..).zip(board.board.footprints.iter()).flat_map(|(footprint, fp)| {
+            (0..fp.zones.len()).map(move |zone| ItemId::FpZone { footprint: footprint, zone: zone as u32 })
         });
         for item in indices(&board.board.zones).map(ItemId::Zone).chain(footprint_zones) {
             if is_keepout_zone(board.board, item) {
