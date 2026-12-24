@@ -197,6 +197,13 @@ impl State {
             Some(_) => self.footprint_editor.board.as_ref().and_then(|board| board.footprints.first()),
             None => self.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().find(|footprint| footprint.uuid == panel.footprint)),
         };
+        let models = models.into_iter().map(|mut model| {
+            let pending = panel.embeds.iter().find(|path| model.filename == format!("kicad-embed://{}", crate::embedded_files::file_name(path)));
+            if let Some(path) = pending {
+                model.filename = path.to_string_lossy().into_owned();
+            }
+            model
+        }).collect();
         let footprint = found.map(|footprint| kelvin_engine::pcb::footprint::Footprint::clone(footprint)).map(|mut footprint| {
             footprint.models = models;
             Ok(footprint)

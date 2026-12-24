@@ -281,3 +281,35 @@ fn the_box_of_a_cube_in_inches_is_its_corners_in_millimetres() {
     let found = load_model(&cube_file("box.step")).expect("the cube loads").bounding_box();
     assert_eq!(found, Box3 { min: [0.0; 3], max: [254.0; 3] });
 }
+
+#[test]
+fn a_sphere_that_no_edge_bounds_is_meshed_at_its_radius() {
+    let sphere = [
+        "#400 = CARTESIAN_POINT('',(0.,0.,-1.));",
+        "#401 = VERTEX_POINT('',#400);",
+        "#402 = VERTEX_LOOP('',#401);",
+        "#403 = FACE_BOUND('',#402,.T.);",
+        "#404 = CARTESIAN_POINT('',(0.,0.,0.));",
+        "#405 = DIRECTION('',(0.,0.,1.));",
+        "#406 = DIRECTION('',(1.,0.,0.));",
+        "#407 = AXIS2_PLACEMENT_3D('',#404,#405,#406);",
+        "#408 = SPHERICAL_SURFACE('',#407,1.);",
+        "#409 = ADVANCED_FACE('',(#403),#408,.T.);",
+        "#131 = CLOSED_SHELL('',(#409));",
+    ]
+    .join("\n");
+    let shell = "#131 = CLOSED_SHELL('',(#75,#86,#97,#108,#119,#130));";
+    assert!(CUBE.contains(shell));
+    let model = model(&CUBE.replace(shell, &sphere));
+    let radii: Vec<f32> = model.meshes.iter().flat_map(|mesh| &mesh.positions).map(|p| p.iter().map(|c| c * c).sum::<f32>().sqrt()).collect();
+    assert!(triangles(&model) > 100);
+    assert!(radii.iter().all(|radius| (radius - 25.4).abs() < 1e-3), "{radii:?}");
+}
+
+#[test]
+fn an_edge_that_prefers_its_curve_on_a_surface_keeps_its_curve_in_space() {
+    let edge = "#20 = EDGE_CURVE('',#2,#4,#19,.T.);";
+    assert!(CUBE.contains(edge));
+    let on_surface = "#20 = EDGE_CURVE('',#2,#4,#900,.T.);\n#900 = SURFACE_CURVE('',#19,(#74),.PCURVE_S1.);";
+    assert_eq!(triangles(&model(&CUBE.replace(edge, on_surface))), 12);
+}
