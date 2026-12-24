@@ -208,23 +208,29 @@ fn first_summary(engine: Engine, out: Out, complete: impl FnOnce(&Engine, &mut f
 }
 
 pub fn open(args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
-    with_path(args, syntax, |mut args, out| {
-        if Path::new(&args.path).is_dir() {
-            let choices = design_choices(Path::new(&args.path)).map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass a readable design file"))?;
-            match choices.as_slice() {
-                [file] => args.path = file.to_string_lossy().into_owned(),
-                [] => return Err(AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, create a new project, or bring in another tool's files with do {code: \"return kelvin.import({file: 'x.brd'})\"}")),
-                _ => {
-                    let names = choices.iter().take(8).filter_map(|file| file.file_name()).map(|name| name.to_string_lossy()).collect::<Vec<_>>().join(", ");
-                    return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} designs in this folder: {names}", choices.len()), "pass the intended file as path"));
-                }
+    with_path(args, syntax, |args, out| Ok(first_summary(asked_design(args)?, out, shown_intent)))
+}
+
+pub fn open_for_one_script(args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
+    with_path(args, syntax, |args, _| Ok((asked_design(args)?, Reply::text(String::new()))))
+}
+
+fn asked_design(mut args: OpenArgs) -> Result<Engine, AxError> {
+    if Path::new(&args.path).is_dir() {
+        let choices = design_choices(Path::new(&args.path)).map_err(|error| AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass a readable design file"))?;
+        match choices.as_slice() {
+            [file] => args.path = file.to_string_lossy().into_owned(),
+            [] => return Err(AxError::new(Fault::NotFound, Some(&args.path), "no design in this folder", "pass a .kicad_pro, .kicad_pcb or .kicad_sch path, create a new project, or bring in another tool's files with do {code: \"return kelvin.import({file: 'x.brd'})\"}")),
+            _ => {
+                let names = choices.iter().take(8).filter_map(|file| file.file_name()).map(|name| name.to_string_lossy()).collect::<Vec<_>>().join(", ");
+                return Err(AxError::new(Fault::Refused, Some(&args.path), format!("{} designs in this folder: {names}", choices.len()), "pass the intended file as path"));
             }
         }
-        if !Path::new(&args.path).exists() {
-            return Err(AxError::new(Fault::NotFound, Some(&args.path), format!("{} does not exist", args.path), "do {path, create: true} makes a new project there"));
-        }
-        Ok(first_summary(read_design(Path::new(&args.path), &args.path)?, out, shown_intent))
-    })
+    }
+    if !Path::new(&args.path).exists() {
+        return Err(AxError::new(Fault::NotFound, Some(&args.path), format!("{} does not exist", args.path), "do {path, create: true} makes a new project there"));
+    }
+    read_design(Path::new(&args.path), &args.path)
 }
 
 fn shown_intent(engine: &Engine, summary: &mut facade::Summary) {
