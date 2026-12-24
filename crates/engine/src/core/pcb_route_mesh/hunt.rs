@@ -22,7 +22,6 @@ pub(super) struct Hunt<'a> {
     wanted: BTreeMap<[i32; 2], usize>,
     pub(super) kept: Vec<usize>,
     fewest: usize,
-    cleared: bool,
     spent: usize,
 }
 
@@ -30,16 +29,24 @@ impl<'a> Hunt<'a> {
     pub(super) fn of(request: &'a Request<'a>, starts: &'a BTreeMap<i32, V2>, all: Vec<Couple>) -> Hunt<'a> {
         let mut wanted = BTreeMap::new();
         all.iter().for_each(|couple| *wanted.entry(couple.nets).or_default() += 1);
-        Hunt { request, starts, kept: (0..all.len()).collect(), all, wanted, fewest: usize::MAX, cleared: false, spent: 0 }
+        Hunt { request, starts, kept: (0..all.len()).collect(), all, wanted, fewest: usize::MAX, spent: 0 }
     }
 
     pub(super) fn is_over(&self, checkpoints: &Checkpoints) -> bool {
-        self.spent > EFFORT || self.request.job.cancelled() || checkpoints.held_open() == Some(0)
+        self.spent > EFFORT && checkpoints.held_open().is_some() || self.request.job.cancelled() || checkpoints.held_open() == Some(0)
     }
 
     pub(super) fn with(&mut self, recipe: Recipe, checkpoints: &mut Checkpoints) -> Result<bool, CommandError> {
         let before = self.fewest;
-        let mut now = self.kept.clone();
+        self.from(recipe, self.kept.clone(), checkpoints)?;
+        Ok(self.fewest < before)
+    }
+
+    pub(super) fn without_pairs(&mut self, recipe: Recipe, checkpoints: &mut Checkpoints) -> Result<(), CommandError> {
+        self.from(recipe, Vec::new(), checkpoints)
+    }
+
+    fn from(&mut self, recipe: Recipe, mut now: Vec<usize>, checkpoints: &mut Checkpoints) -> Result<(), CommandError> {
         let (mut warm, mut least, mut clean, mut puts) = (None, usize::MAX, None, 0);
         while !self.request.job.cancelled() {
             let couples = self.laid(&now);
@@ -74,13 +81,7 @@ impl<'a> Hunt<'a> {
             if open.is_none() {
                 self.kept.retain(|couple| !bad.contains(couple));
             }
-            let stuck = bad.is_empty() && stray.is_empty();
-            if stuck && clean.is_none() && !now.is_empty() && !std::mem::replace(&mut self.cleared, true) {
-                now.clear();
-                least = usize::MAX;
-                continue;
-            }
-            if stuck || open.is_some_and(|open| open >= least) {
+            if bad.is_empty() && stray.is_empty() || open.is_some_and(|open| open >= least) {
                 let Some(Clean { couples, warm: state }) = clean.take() else { break };
                 (now, warm, puts) = (couples, Some(state), PUT_BACKS);
                 continue;
@@ -90,11 +91,7 @@ impl<'a> Hunt<'a> {
             now.retain(|couple| !bad.contains(couple));
             warm = Some(state.without(&gone));
         }
-        Ok(self.fewest < before)
-    }
-
-    pub(super) fn alone(&mut self, recipe: Recipe, checkpoints: &mut Checkpoints) -> Result<(), CommandError> {
-        attempt(self.request, recipe, self.starts, &[], None, true, checkpoints).map(|_| ())
+        Ok(())
     }
 
     fn laid(&self, now: &[usize]) -> Vec<&Couple> {
