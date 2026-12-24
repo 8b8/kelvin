@@ -273,9 +273,12 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
     let mut next = FIRST_HARVEST;
     let mut clean = false;
+    let mut hurried = false;
     for check in 0..CHECKS {
         let mut between = |mesh: &mut Mesh<'_>| {
-            if mesh.effort() >= next {
+            let late = !hurried && checkpoints.held_open().is_none() && job.search_time_left().is_some_and(|left| left < job.elapsed() / 2);
+            hurried |= late;
+            if late || mesh.effort() >= next {
                 desk.harvest(mesh, checkpoints);
                 next = mesh.effort() + (mesh.effort() / 2).max(FIRST_HARVEST);
             }
