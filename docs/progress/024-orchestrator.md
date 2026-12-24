@@ -82,6 +82,14 @@ All unseen sets at their first look, tokens a run of the five tasks (from the ra
 
 Together 30.1 M against 42.9 M: 30 % fewer. Set o is the best saving and the worst pass rate, so its failures count more than its tokens: two runs of the tram jig (and one of 0.2.3) name a net `/RP2040/RUN` that a schematic label writes to the file as `/RP2040{slash}RUN`, which the grader compares as text; one run of the hive stencil also cut the paste on eight lead pads that the mail said to leave. A second look at the same set after its fixes gives 30 to 67 % fewer. The first look is the number to quote.
 
+## State on 24 December, 14:48
+
+- Merged to `main` (23d6d9a3ca) with local merge commits: pull requests 79, 80, 82, 83 and a crash fix for 83. Checked on Linux, Windows (full round) and by GitHub on macOS. `024-tokens` holds the same.
+- Merged into `024-tokens`: live editing round 2, everyday speed (with mimalloc on Linux), Pull first, the Linux AppImage. Build t62.
+- Live set A, unseen at its first look: 1,334k tokens, 10 of 10; 0.2.3 2,862k, 10 of 10; the same wishes on files without the app 1,040k, 10 of 10. Set b is being written.
+- Running: `024-opencode` (OpenCode in the chat, issue 77), `024-speed-wide` round 2 (checks on save, moving one part), `024-speed-place` (also: parts are placed on copper text).
+- Queue: two footprints that embed different models under one file name share one model (`ModelCache.embedded` is keyed by the name; KiCad looks in the footprint first, then in the board, for each footprint); `Kelvin-linux-x86_64.AppImage` joins `PACKAGES` in `xtask/src/readme_claims.rs` together with the release documents of 0.2.4; the AppImage on a real desktop.
+
 ## Waits for the owner
 
 - The MCP registry entry of 0.2.3: `mcp-publisher login github`, then `mcp-publisher publish server.json` in the release folder.
