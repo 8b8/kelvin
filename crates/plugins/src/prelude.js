@@ -46,7 +46,7 @@
   const loadAssign = globalThis.__loadAssign;
   const fields = lazy(() => loadAssign()({ bad, addedId }));
   const loadLibrary = globalThis.__loadLibrary;
-  const libraries = lazy(() => loadLibrary()({ bad, query, apply, fields: fields() }));
+  const libraries = lazy(() => loadLibrary()({ bad, query, apply, attempt: (body) => attempt(body) }));
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
   const tuner = lazy(() => loadTune()({ bad }));
@@ -555,7 +555,7 @@
     hole: ["x", "y", "drill", "shape", "net", "type", "pad", "ref", "plated", "layers", "id"],
   };
   const settable = (kind, value) => {
-    const names = BOARD_ROWS[kind] ?? fields().writable(kind, value);
+    const names = value.__document !== undefined ? Object.keys(value).filter((name) => name !== "id") : BOARD_ROWS[kind] ?? fields().writable(kind, value);
     for (const name of names) {
       const slot = Object.getOwnPropertyDescriptor(value, name);
       if (!slot || !("value" in slot)) continue;
@@ -691,18 +691,8 @@
       throw bad("kelvin.find", "Use kelvin.drc() for board violations or kelvin.erc() for schematic violations.", "For a full review return kelvin.inspect({refill:true}).");
     }
     if (filter.document !== undefined) {
-      const {document, kind, ref, from = 0, limit = Number.MAX_SAFE_INTEGER, ...rest} = filter;
-      if (kind !== "pad" || Object.keys(rest).length || !Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(limit) || limit < 1) {
-        throw bad("kelvin.find", "library pads take document, number via ref, from and limit", 'kelvin.find({kind:"pad", document:"Local:Header"})');
-      }
-      const numbers = ref === undefined ? null : new Set([].concat(ref).map(String));
-      const rows = query("footprint.pad_table", {document}).pads.filter(p => !numbers || numbers.has(p.number));
-      const next_from = from + limit < rows.length ? from + limit : undefined;
-      const pads = rows.slice(from, from + limit).map(p => ({
-        id:p.id, number:p.number, type:p.type, shape:p.shape, x:p.x/1e6, y:p.y/1e6, w:p.size_x == null ? null : p.size_x/1e6, h:p.size_y == null ? null : p.size_y/1e6,
-        ...(p.drill_x ? {drill_mm:[p.drill_x/1e6,p.drill_y/1e6]} : {}),
-      }));
-      return found({matches:rows.length, next_from, pads}, kind, "pads");
+      const reply = libraries().find(filter);
+      return found(reply, filter.kind === "keepout" ? "zone" : filter.kind, "rows");
     }
     const ids = filter.id ?? filter.ids ?? (typeof filter.ref === "string" && idPattern.test(filter.ref) ? filter.ref : undefined);
     if (ids !== undefined) {

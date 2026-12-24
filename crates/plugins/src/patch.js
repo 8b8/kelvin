@@ -745,10 +745,16 @@
     return { ...(parts ?? {}), patched: (parts?.patched ?? 0) + done.length, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names };
   };
 
+  const REFERENCE = /^([^:\s]+:.+) (pad|pin) (\S+)$/;
+  const reference = (first, second, third) => {
+    const named = typeof first === "string" && REFERENCE.exec(first);
+    return named ? library().patch(named[3], second, { document: named[1] }) : library().patch(first, second, third);
+  };
+
   const patch = (first, second, third) => {
     const named = typeof second === "object" && second !== null && !Array.isArray(second);
     if (second?.document !== undefined && third === undefined && !Array.isArray(first) && typeof first === "object" && first?.__kind === undefined) return library().patch(first, second);
-    if (third?.document !== undefined || [].concat(first).some((one) => one?.__document !== undefined)) return library().patch(first, second, third);
+    if (third?.document !== undefined || [].concat(first).some((one) => one?.__document !== undefined) || typeof first === "string" && REFERENCE.test(first)) return reference(first, second, third);
     const entries = classify(first, second);
     if (entries) return assign(entries, second === null || named ? third : second);
     if (typeof second === "object" && second && !Array.isArray(second)) {
@@ -768,5 +774,10 @@
     return patchParts(first, second, third);
   };
 
-  return { patch, separate, held: (entries) => assign(entries), snapshot: (row) => snapshot(row) };
+  return { patch, separate, held: (entries) => {
+    const inLibrary = entries.filter((entry) => entry.taken?.document !== undefined);
+    if (inLibrary.length) library().held(inLibrary);
+    const rest = entries.filter((entry) => !inLibrary.includes(entry));
+    return rest.length ? assign(rest) : undefined;
+  }, snapshot: (row) => snapshot(row) };
 })
