@@ -45,6 +45,8 @@ mod board_project;
 mod board_save_as;
 mod embedded_sheets;
 mod sch_embedded;
+mod pcb_from_board;
+mod sch_new;
 mod sch_project;
 mod sch_save_as;
 mod pcb_align;
