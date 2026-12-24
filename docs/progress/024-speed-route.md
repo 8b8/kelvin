@@ -1,6 +1,6 @@
 # 024 speed: autorouter
 
-Branch `024-speed-route`, box kelvin-4. Boards: corpus demos with every segment, via and arc stripped (`~/kelvin-build/024-speed-route/strip_all.py`), in `~/024/in` on the box. Old binary `~/024/kelvin-base` (d17c5eb54e). Job: `kelvin pcb autoroute <board> --dry-run --json`, `--profile perf`.
+Branch `024-speed-route`, box kelvin-4. Since 24 December 2026 (router program, `~/kelvin-build/briefs/040-router-common.md`) this lane owns only `pcb_route_field*` and the worlds; `040-router-core` owns `pcb_route_auto*` and `pcb_route_connect*` from b0092acef8 on. Boards: corpus demos with every segment, via and arc stripped (`~/kelvin-build/024-speed-route/strip_all.py`), in `~/024/in` on the box. Old binary `~/024/kelvin-base` (d17c5eb54e). Job: `kelvin pcb autoroute <board> --dry-run --json`, `--profile perf`.
 
 ## Baseline (all ten boards at once, so wall times are high)
 
@@ -71,10 +71,57 @@ The main route thread holds 74 % (pic) and 70 % (multichannel) of samples; the z
 | Time in first pass / again / checking | 7.4 / 2.6 / 4.2 s | 13.2 / 82.2 / 26.1 s |
 | Search / tile stamp / refill / bisection | 8.6 / 0.8 / 1.7 / 0.9 s | 77.5 / 11.9 / 24.5 / 16.3 s |
 
-## For the next lane (changes to the search itself)
+## Algorithm lane (commit b0092acef8)
 
-- multichannel spends 82 of 122 s laying again after a check cut. The cache only helps where surroundings are unchanged; most stale records are real changes.
-- Zone-fill memo (`pcb::zone_fill::memo`) is off in a route run unless something filled a whole board first (`set_enabled` is only called by `fill_board_zones_with_progress`). Check refills cost 24.5 s on multichannel. Not tried.
-- Checkpoints run full checks during a CLI run with no time limit, where nothing reads them: 3.2 s of 122 s on multichannel.
-- `RandomState` in `planes::Copper::blocks` is a free swap to `FxHashMap` if it changes no order.
-- `run_id` differs between runs on complex_hierarchy with the old binary too.
+Old binary: `~/024/kelvin-head` (0560e1d877). New: `~/024/kelvin-new` (b0092acef8). Both carry a local, uncommitted patch in `crates/ax/src/autoroute.rs` that turns `KELVIN_ROUTE_TIMING=1` into `timing: true`; it is not in any commit.
+
+### What changed
+
+1. Lay again alone (`pcb_route_auto/relay.rs`). After a check refuses connections, only those log entries are removed; the refused connections and the failed ones after the first of them are laid again. Everything else stays as laid. Pairs, shove, repair runs and entries of more than one connection keep the old truncation.
+2. Failure memory (`pcb_route_auto/failures.rs`). A failed connection is not searched again while its limit is the same and no item near its ends, its neck or the tiles its searches read was removed, and no item near its ends or neck was added. Output is equal with and without it on StickHub, multichannel and pic.
+3. Quiet first attempt (`field::Scope`). The single-layer attempt that comes before the attempt on every layer no longer widens its window (12 mm only) and skips the widest flood. When the attempt on every layer fails too, it runs again for its neck (`Scope::Near`), replaying its A* from the search cache.
+4. The widest flood breaks ties by distance to the goal (A* order inside one bottleneck level). Same bottleneck value; output equal on three boards; widest time 10 to 33 % lower. The level queue is a binary heap because ties now land on the current level.
+5. Zone-fill memo on during route runs (`set_fill_memo_enabled(true)` in `route`). Refills on multichannel 20.9 s to 17.7 s, output equal.
+6. `ViaBan::clear` tests a contact area's box before the polygon (4 to 5 % of StickHub's samples were point-in-polygon tests there).
+7. The stored "widest" result in the search cache is gone (settled, see below).
+
+### Result, old and new side by side on kelvin-4 (each board's two runs at the same time, boards in sequence, written without `--force`)
+
+| Board | old wall | new wall | speed-up | routed old/new | vias old/new | length mm old/new |
+| --- | --- | --- | --- | --- | --- | --- |
+| ecc83 | 0.71 | 0.53 | 1.3x | 14/14 | 0/0 | 170.3/170.3 |
+| complex_hierarchy | 4.93 | 2.30 | 2.1x | 87/87 | 0/0 | 1249.3/1150.7 |
+| pic_programmer | 14.62 | 7.21 | 2.0x | 86/86 | 4/3 | 1779.8/1616.6 |
+| StickHub | 139.1 | 49.2 | 2.8x | 100/103 | 33/31 | 310.8/315.4 |
+| multichannel | 124.1 | 31.7 | 3.9x | 149/149 | 23/22 | 1284.1/1370.1 |
+| interf_u (holdout) | 303.1 | 109.5 | 2.8x | 137/140 | 14/30 | 3186.1/3207.0 |
+| coldfire (holdout) | 506.0 | 488.0 | 1.04x | 420/420 | 182/182 | 6268.3/6268.3 |
+| CM5 (holdout) | 657.5 | 188.5 | 3.5x | 165/176 | 78/131 | 1480.0/2017.7 |
+| video, tiny_tapeout (holdouts) | running | | | | | |
+
+Sequential runs, earlier the same day (box quieter): StickHub 143.8 to 44.5 s (3.2x), multichannel 115.2 to 28.0 s (4.1x), pic_programmer 14.3 to 6.7 s (2.1x). The box varies by 20 to 40 % between hours; side by side runs share the load.
+
+- DRC: on every board the save check lists no worse rule but `unconnected_items`, except CM5 where `isolated_copper` (a warning) is new. DRC errors after routing: StickHub 27 to 24, interf_u 29 to 26, CM5 44 to 34, others equal.
+- Determinism: pic_programmer, StickHub and multichannel written twice with 4 threads and once with `RAYON_NUM_THREADS=1`: byte-identical boards.
+- Quality bar NOT met in sum: the boards that route more connections (StickHub +3, interf_u +3, CM5 +11) carry more vias and length. Per net on interf_u: nets clean in both runs 2541 to 2422 mm, vias 4 to 7; the 7 nets only the new build routes hold 16 vias (one net, /PC-A7, 11). Per net on multichannel: nets clean in both 978 to 1018 mm (one net, C31-Pad1, 72 to 116 mm with one via less), vias 15 to 14. The cause is lay-again-alone: with it disabled interf_u gives the old result exactly (137, 14, 3186.1) at 232 s instead of 110 s.
+- Checks on b0092acef8: `cargo check --workspace --all-targets` clean; `comments`, `file-size`, `dup-fn`, `dead-pub`, `swallow`, `test-bar`, `words` 0 problems; `cargo te -- core::route core::pcb_route core::job` 241 passed, 0 failed, 19 ignored; `cargo test -p kelvin-ax autoroute` 5 passed. No new test.
+
+### Settled open points
+
+- Stored "widest" result: no gain. Two rounds, sequential: StickHub 54.8/56.4 and 54.1/54.0 s with/without, multichannel 42.3/37.3 and 35.5/37.7 s, pic 9.6/9.4 and 7.4/7.3 s. Removed.
+- Threads: 4 versus 1 on StickHub 54.8/56.4 and 54.1/57.0 s (inside the noise); multichannel 42.3/53.0 s, pic 9.6/9.0 and 7.4/7.8 s. The pool of 4 stays. Output equal at 1 and 4 threads.
+- Failure memory: without it StickHub 61.5 and 59.0 s against 54.8 and 54.1 s; multichannel and pic inside the noise. Kept.
+
+### Measured and rejected
+
+- Lay-again-alone that falls back to truncation when a refused connection fails again: StickHub 168 s (more passes than the old 144 s).
+- Bisection that starts above the prefix the previous check proved clean: multichannel routed 149 to 143. The cut test is not monotone (a net's own later tracks reconnect an island).
+- Retrying failed connections once, when a check is clean, instead of after each refusal: interf_u 111 to 61 s, but StickHub routed 103 to 97.
+- Letting the quiet attempt widen again without the widest flood: interf_u unchanged, pic 10.0 to 16.2 s and 1617 to 1831 mm.
+- Removing later entries near a refused connection with it (local truncation, 1, 3 and 8 mm): interf_u 203 to 318 s with 21 to 26 vias; StickHub slower with more vias.
+
+### Not done
+
+- coldfire: equal output, 4 % faster. New binary with timing: one routing pass of 439 s, no route-again pass, checking 83 s (27 check calls, refills 7 s, checkpoints 9 s; the rest of the 83 s is not split). Search is 400 s: 992 searches, 432 with a path, 1.38 billion cells expanded, so the failed searches run to their cell budgets (3 M, then 30 M). Nothing in this lane touches that. Next step: detect an unreachable target before the A* (a coarse reachability or distance map, idea 2 of the brief), or a cheaper search order; not tried.
+- Checkpoints during a CLI run: 0.9 to 1.4 s on multichannel and StickHub. Not removed.
+- Finding several culprits per check, or bisection without refills: not tried; bisection is 13 to 18 s on multichannel.
