@@ -273,7 +273,8 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
     let size = max(obj.hi - obj.lo, vec3f(0.001));
     let uvw = (point - obj.lo) / size;
     let batch = grain(obj.inv[3].xyz);
-    let fine = vec3f(fleck, grain(mm + 0.61) * detail, grain(mm + 0.33) * detail);
+    let grit = point * vec3f(6.4, 6.4, 5.7) + 3.1 * point.yzx - 2.3 * point.zxy;
+    let fine = vec3f(grain(grit), grain(grit + 0.61), grain(grit + 0.33)) * detail;
     if obj.kind == 3u && local.z > 0.95 && uvw.z > 0.98 {
         let slot = abs(dot(uvw.xy - 0.5, vec2f(0.8, 0.6)));
         let shade = smoothstep(0.043, 0.060, slot);
@@ -302,7 +303,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             return Material(normalize(n + fine * 0.05), geo, vec3f(0.0), conductor * (0.57 + tarnish * 0.11), 0.43 + 0.06 * tarnish, vec3f(0.0));
         }
         let streak = grain(point * vec3f(0.075, 1.6, 1.6)) * detail;
-        let texture = grain(point * 2.4) * detail;
+        let texture = fine.y;
         n = normalize(n + normalize(normals[1]) * streak * 0.075 + fine * 0.036);
         let rough = select(0.285, 0.225, c.r - c.b > 0.22) + texture * 0.087 + batch * 0.085;
         return Material(n, geo, vec3f(0.0), conductor * (0.97 + streak * 0.065), rough, vec3f(0.0));
@@ -333,7 +334,7 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
         n = normalize(n + fine * 0.075 + peel * select(0.012, 0.024, ceramic));
         let peak = smoothstep(0.68, 1.0, bright);
         base = mix(base, base * 0.59 + 0.018, peak);
-        base *= 1.0 + 0.26 * fleck + 0.118 * batch + 0.028 * peel.y;
+        base *= 1.0 + 0.21 * fine.x + 0.118 * batch + 0.014 * peel.y;
         if obj.kind == 5u {
             n = normalize(n + sin(point.yzx * 4.2 + point.zxy) * 0.058);
             rough += peel.x * 0.12;
@@ -345,20 +346,20 @@ fn material(hit: Hit, pos: vec3f, view: vec3f) -> Material {
             base *= 1.0 - 0.57 * smoothstep(0.05, 0.68, min(inner.x, min(inner.y, inner.z)));
         }
         if dark {
-            base *= 1.0 + 0.45 * fleck;
-            rough = 0.37 + peel.x * 0.01 + fleck * 0.021;
+            base *= 1.0 + 0.34 * fine.y;
+            rough = 0.37 + fine.x * 0.034;
             let crown = vec3f((uvw.xy - 0.5) * 0.093, 0.0);
             if local.z > 0.95 && uvw.z > 0.99 && min(size.x, size.y) > 2.0 {
                 let inset = max(vec2f(0.0), min(point.xy - obj.lo.xy, obj.hi.xy - point.xy));
                 let width = min(0.098, min(size.x, size.y) * 0.022);
                 let edge = sign(uvw.xy - 0.5) * (1.0 - smoothstep(vec2f(0.0), vec2f(width), inset));
                 let bevel = vec3f(edge * 0.61, 0.0);
-                let powder = grain(mm * 2.4) * detail;
+                let powder = grain(grit + batch) * detail;
                 reflectance *= 1.0 + 0.50 * powder;
                 base *= 1.0 + 0.50 * powder;
                 n = normalize(unrounded + normals * (bevel + crown) / length(normals[0]) + tilt * 0.021 + fine * 0.065);
             }
         }
     }
-    return Material(n, geo, base, vec3f(reflectance), rough + select(0.0, batch * 0.1, mould) + fleck * 0.075, vec3f(0.0));
+    return Material(n, geo, base, vec3f(reflectance), rough + select(0.0, batch * 0.1, mould) + fine.z * 0.045, vec3f(0.0));
 }
