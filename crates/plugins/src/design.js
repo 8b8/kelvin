@@ -10,7 +10,7 @@
     return x < y ? -1 : x > y ? 1 : Number(m) - Number(n) || (a < b ? -1 : a > b ? 1 : 0);
   };
 
-  return ({ call, bad, edit, relabel, hide }) => {
+  return ({ call, bad, edit, relabel, hide, separate }) => {
     const fieldsOf = (held, set) => new Proxy(held, {
       set: (target, name, text) => {
         if (typeof name === "string" && target[name] !== text) set({ [name]: text === undefined ? null : text });
@@ -264,7 +264,8 @@
     const wanted_nets = (want) => {
       const fail = (why) => bad("kelvin.wiring", why, WIRING);
       let rows = want;
-      if (typeof want === "string") {
+      if (want === "board") rows = [...call("find", { kind: "pad", fields: ["ref", "pad", "net"], limit: 1000000 }).pads].map(({ ref, pad, net }) => [ref, pad.slice(ref.length + 1), /^unconnected-\(/.test(net ?? "") ? "" : net]).filter(([, pin]) => pin && !pin.startsWith("#"));
+      else if (typeof want === "string") {
         const lines = call("file_read", { path: want }).split(/\r?\n/).filter((line) => line.trim());
         const separator = ["\t", ";", ","].find((one) => lines[0]?.includes(one)) ?? ",";
         rows = lines.map((line) => split(line, separator));
@@ -322,9 +323,16 @@
         const at = pin.lastIndexOf(".");
         (patch[pin.slice(0, at)] ??= { pins: {} }).pins[pin.slice(at + 1)] = net ? [...first.nets].find((one) => one === net) ?? [...first.nets].find((one) => agrees(one, net)) ?? net : null;
       }
-      const { routes } = k.patch(patch);
+      let routes, apart;
+      if (want === "board") {
+        const wires = Object.fromEntries(Object.entries(patch).flatMap(([ref, { pins }]) => Object.entries(pins).map(([pin, net]) => [`${ref}.${pin}`, net])));
+        const goal = new Map(rows.map(({ ref, pin, net }) => [`${ref}.${pin}`, net]));
+        apart = separate(wires);
+        for (const pin of Object.keys(wires)) if (goal.has(pin)) wires[pin] = goal.get(pin) || null;
+        k.apply("pin.connect", { pins: wires });
+      } else ({ routes, symbols_moved_apart: apart } = k.patch(patch));
       const after = compare().report;
-      return { checked: after.checked, fixed: first.wrong, wrong: after.wrong, ...(after.missing ? { missing: after.missing } : {}), ...(after.unlisted ? { unlisted: after.unlisted } : {}), ...(routes ? { routes } : {}) };
+      return { checked: after.checked, fixed: first.wrong, wrong: after.wrong, ...(after.missing ? { missing: after.missing } : {}), ...(after.unlisted ? { unlisted: after.unlisted } : {}), ...(apart?.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}) };
     };
 
     const cell = (value) => {

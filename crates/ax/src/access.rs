@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 use kelvin_engine::core::{Call, Engine};
 pub use kelvin_plugins::Level;
 pub use kelvin_plugins::project_needs;
+pub use kelvin_plugins::conflicts::note as conflict_note;
 use kelvin_plugins::{Failure, level_for, operation};
 use serde_json::Value;
 

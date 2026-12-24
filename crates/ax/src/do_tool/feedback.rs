@@ -71,6 +71,12 @@ pub(super) fn compact(verified: &mut Map<String, Value>) {
             verified.insert(field.into(), shared);
         }
     }
+    for row in verified.get_mut("drc").and_then(|block| block.get_mut("worse")).and_then(Value::as_array_mut).into_iter().flatten() {
+        if row["rule"] == "missing_footprint" && row["more"].as_u64() > Some(NAMED_MISSING) {
+            row.as_object_mut().map(|row| row.remove("spots"));
+            row["means"] = json!("symbols that are not on the board yet");
+        }
+    }
     if !["drc", "erc"].iter().any(|name| worse_rows(verified, name).any(|row| rank(row) < PLAIN_WARNING)) {
         return;
     }
@@ -92,6 +98,7 @@ const AREA_BLIND: [&str; 18] = [
     "diff_pair_gap_out_of_range", "diff_pair_uncoupled_length_too_long", "copper_sliver",
 ];
 const REPAIR_HINTS: usize = 3;
+const NAMED_MISSING: u64 = 3;
 const BUILT_ITEMS: u64 = 10;
 
 fn new_rows(verified: &Map<String, Value>) -> Vec<(bool, &Value)> {

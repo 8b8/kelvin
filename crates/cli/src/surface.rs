@@ -391,6 +391,16 @@ pub(crate) fn do_once(session: &mut Session, args: Value) -> Result<ToolOutput, 
     do_request(session, args, false, true)
 }
 
+fn unread(session: &Session) -> String {
+    let Some(engine) = &session.engine else { return String::new() };
+    let errors = engine.load_errors();
+    if errors.is_empty() {
+        return String::new();
+    }
+    let note = session.opened.as_deref().and_then(kelvin_ax::access::conflict_note);
+    format!("{}\n", toon::to_string(&json!({ "not_read": note.map_or(errors, |note| vec![note]) })))
+}
+
 fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, once: bool) -> Result<ToolOutput, String> {
     do_tool::settle(&mut args)?;
     if !args["deliver"].is_null() {
@@ -465,7 +475,19 @@ fn do_request(session: &mut Session, mut args: Value, replace_missing: bool, onc
         if let Some(key) = args["key"].as_str() {
             session.keys.check_new_project(key)?;
         }
-        agent_open(session, "open", json!({ "path": path }))?;
+        agent_open(session, "open", json!({ "path": path })).map_err(|error| match kelvin_ax::access::conflict_note(Path::new(&path)) {
+            Some(note) => format!("{error}\n{note}"),
+            None => error,
+        })?;
+        created = unread(session);
+    } else if recover.is_none()
+        && !session.has_unsaved()
+        && let Some(engine) = &session.engine
+        && let changed = relative_names(&engine.design().dir, &engine.disk_changes())
+        && !changed.is_empty()
+    {
+        session.reload()?;
+        created = format!("{}\n{}", toon::to_string(&json!({ "read_again": changed })), unread(session));
     }
     if let Some(plan) = args["plan"].as_array() {
         let project = session.engine.as_ref().map_or(Path::new(""), |engine| engine.design().dir.as_path());

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
-use kelvin_engine::sch::netlist::spice::{OPTION_DEFAULT_FLAGS, SpiceExporter};
+use kelvin_engine::sch::netlist::spice::{OPTION_DEFAULT_FLAGS, OPTION_ONLY_COMMAND, SpiceExporter, convert_to_spice_markup};
 use kelvin_engine::sch::netlist::with_loaded;
 use kelvin_engine::sim::simulator::circuit_model::{command_to_sim_type, sch_text_sim_command};
 use kelvin_engine::sim::simulator::frame::noise_source;
@@ -428,7 +428,7 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
                     if let Some(sweeps) = trace["sweeps"].as_u64().filter(|sweeps| *sweeps > 1) {
                         out["sweeps"] = json!(sweeps);
                     }
-                    return decided(out, sim_type == SimType::Ac && signal.ends_with(" (gain)"), &xs, &ys);
+                    return decided(out, sim_type == SimType::Ac && signal.ends_with(" (gain)") && unit != "dB", &xs, &ys);
                 }
                 let finite: Vec<f64> = ys.iter().copied().filter(|value| value.is_finite()).collect();
                 json!({
@@ -545,15 +545,77 @@ fn analysis_command<L: Borrow<LoadedSchematic>>(source: &Source<L>, explicit: Op
     Ok(command)
 }
 
-fn gain_by_default(command: &str, signals: &mut [String]) {
+fn gain_by_default(command: &str, signals: &mut [String]) -> Vec<String> {
+    let mut decibels = Vec::new();
     if command_to_sim_type(command) != SimType::Ac {
-        return;
+        return decibels;
     }
     for signal in signals {
-        if base_name(signal) == signal.as_str() {
-            signal.push_str(" (gain)");
+        if base_name(signal) != signal.as_str() {
+            continue;
+        }
+        let part = signal.split_once('(').and_then(|(kind, name)| {
+            let quantity = kind.get(..1)?;
+            let suffix = match kind.get(1..)?.to_ascii_lowercase().as_str() {
+                "p" | "ph" => " (phase)",
+                "" | "m" | "db" => " (gain)",
+                _ => return None,
+            };
+            Some((format!("{}({name}{suffix}", quantity.to_ascii_uppercase()), kind.len() == 3 && suffix == " (gain)"))
+        });
+        let Some((named, in_db)) = part else { continue };
+        if in_db {
+            decibels.push(named.clone());
+        }
+        *signal = named;
+    }
+    decibels
+}
+
+fn in_decibels(reply: &mut Value, signals: &[String]) {
+    for trace in reply["traces"].as_array_mut().into_iter().flatten().filter(|trace| signals.iter().any(|name| trace["signal"] == name.as_str())) {
+        trace["y_unit"] = json!("dB");
+        for y in trace["y"].as_array_mut().into_iter().flatten() {
+            *y = y.as_f64().filter(|gain| *gain > 0.0).map_or(Value::Null, |gain| json!(20.0 * gain.log10()));
         }
     }
+}
+
+fn net_names(loaded: &LoadedSchematic) -> Vec<String> {
+    let found = with_loaded(loaded, |netlist| {
+        let mut exporter = SpiceExporter::new(netlist, false);
+        exporter.read_schematic_and_libraries();
+        Ok(exporter.nets().iter().map(|net| convert_to_spice_markup(net)).collect())
+    });
+    found.unwrap_or_default()
+}
+
+fn on_sheet_nets(text: &str, nets: &[String]) -> String {
+    let full = |name: &str| {
+        if name == "0" || name.contains('/') || nets.iter().any(|net| net.eq_ignore_ascii_case(name)) {
+            return None;
+        }
+        let mut ends = nets.iter().filter(|net| net.rsplit_once('/').is_some_and(|(_, last)| last.eq_ignore_ascii_case(name)));
+        let only = ends.next().filter(|_| ends.next().is_none());
+        nets.iter().find(|net| net.strip_prefix('/').is_some_and(|rest| rest.eq_ignore_ascii_case(name))).or(only)
+    };
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('(') {
+        let kind = before.rsplit(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
+        out.push_str(before);
+        out.push('(');
+        rest = after;
+        if kind.starts_with(['v', 'V'])
+            && let Some((inside, tail)) = after.split_once(')')
+        {
+            let named: Vec<&str> = inside.split(',').map(str::trim).map(|name| full(name).map_or(name, String::as_str)).collect();
+            out.push_str(&named.join(","));
+            out.push(')');
+            rest = tail;
+        }
+    }
+    out + rest
 }
 
 fn missing_models(loaded: &LoadedSchematic) -> Vec<String> {
@@ -614,7 +676,7 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
     let brief = args.brief.unwrap_or(false);
     let timeout = args.timeout.unwrap_or(DEFAULT_TIMEOUT).clamp(1, MAX_TIMEOUT);
     let mut requested = texts(&args.signals);
-    let analyses = fourier(&args.fourier)?;
+    let mut analyses = fourier(&args.fourier)?;
     let flag = Arc::new(AtomicBool::new(stop()));
     let done = AtomicBool::new(false);
     let stopped_at: Mutex<Option<Instant>> = Mutex::new(flag.load(Ordering::Relaxed).then(Instant::now));
@@ -641,26 +703,36 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
                 None => Source::Schematic(load()?),
             };
             let command = analysis_command(&source, args.command.as_deref())?;
-            if (brief || args.netlist.is_some()) && !requested.is_empty() {
-                gain_by_default(&command, &mut requested);
+            let mut measured = texts(&args.measure);
+            if let Source::Schematic(loaded) = &source
+                && requested.iter().chain(&measured).chain(analyses.iter().map(|asked| &asked.signal)).any(|text| text.contains('(') && !text.contains("(/"))
+            {
+                let nets = net_names(loaded.borrow());
+                for text in requested.iter_mut().chain(&mut measured).chain(analyses.iter_mut().map(|asked| &mut asked.signal)) {
+                    *text = on_sheet_nets(text, &nets);
+                }
             }
+            let decibels = gain_by_default(&command, &mut requested);
             let request = RunRequest {
                 command,
-                options: OPTION_DEFAULT_FLAGS,
+                options: OPTION_DEFAULT_FLAGS | OPTION_ONLY_COMMAND,
                 timeout,
                 signals: requested.clone(),
                 tuners: tuners(&args.tune)?,
-                measurements: texts(&args.measure),
+                measurements: measured.iter().map(|text| text.replace(" (gain)", "")).collect(),
                 fourier: analyses.iter().map(|asked| (fourier_vector(&asked.signal), asked.fundamental.clone())).collect(),
                 ngspice: args.ngspice.clone(),
                 cancel: CancelFlag(Some(flag.clone())),
                 live: capture,
                 ..RunRequest::default()
             };
-            let reply = match &source {
+            let mut reply = match &source {
                 Source::Schematic(loaded) => run_request(loaded.borrow(), &request),
                 Source::Netlist(netlist) => run_text(netlist, folder, &request),
             };
+            if let Ok(reply) = &mut reply {
+                in_decibels(reply, &decibels);
+            }
             Ok::<_, Failure>((source, reply))
         })();
         done.store(true, Ordering::Relaxed);

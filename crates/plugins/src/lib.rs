@@ -4,6 +4,7 @@ mod builtin;
 mod changed;
 mod check;
 mod clock;
+pub mod conflicts;
 mod datasheet;
 mod digest;
 mod error;

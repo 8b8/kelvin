@@ -361,6 +361,11 @@ interface KelvinSim {
    * Example: return kelvin.sim.run({command: ".op"})
    */
   run(options: { netlist?: string; command?: string; signals?: string[]; measure?: string[]; tune?: Record<string, string | number>; fourier?: string[]; timeout?: number; points?: number; brief?: boolean; detail?: boolean; ngspice?: string }): { type: string; command: string; ok: boolean; cancelled?: boolean; signals?: string[]; operating_points: { name: string; value: number; unit: string }[]; measurements: { expr: string; value: number | null; unit: string | null; text: string }[]; fourier?: {signal:string; unit:string; fundamental_hz:number; thd_percent:number|null; magnitude:(number|null)[]; phase_deg?:(number|null)[]}[]; integrated_noise?: {name:string; value:number|null; unit:string}[]; traces: ({signal:string; unit:string} & ({min:number|null; max:number|null; final:number|null; points:[number,number][]} | {x_unit:string; sweeps?:number; min?:number|null; min_at?:number|null; max?:number|null; max_at?:number|null; final?:number|null; final_at?:number|null; peak?:number|null; peak_at?:number|null; width?:number|null; half_power_rising?:number[]; half_power_falling?:number[]; crossings_omitted?:number; note?:string}))[]; problems: string[] };
+  /**
+   * Draws the schematic of a SPICE deck: a .cir file of the project or its text, first line the title. Every element becomes a symbol with its reference, value and simulation model, every node a net (node 0 is GND), and models, subcircuits, parameters and analysis commands become text that the simulator reads. A name without a number gets one (renamed); left_out holds lines that KiCad's simulator does not take from a schematic. Use it with create: true, then compare kelvin.sim.run() with kelvin.sim.run({netlist}).
+   * Example: return kelvin.sim.schematic("amp.cir")
+   */
+  schematic(deck: string): { parts: number; nets: string[]; directives: string[]; renamed?: Record<string, string>; left_out?: string[]; warnings?: any[] };
 }
 
 declare namespace kelvin {
@@ -676,12 +681,13 @@ declare namespace kelvin {
    * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
    * A ref sets the symbol and the footprint that carry it, so the board agrees with the sheet and nothing else changes. With a footprint on the board, pos and angle move the footprint, not the symbol, and its tracks are routed again (reroute: false leaves them); name the symbol by id to move it. A footprint also takes layer (F.Cu or B.Cu), locked and label, its printed reference: false hides it, {pos: [x, y], size, angle, layer, shown} moves or resizes it, field: "Value" names another field; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle, with its tracks routed again; a board text, by id, takes text, pos, angle, size (letter height in mm), layer, locked.
    * pins rewires a part on the schematic, the board follows and the changed nets are routed; without a schematic it rewires the pads. A net name connects the pin, null leaves it unconnected.
+   * symbol: "Library:Name" swaps the part's symbol: each net follows the pin of the same name or function (output, +, -, supply), else of the same number. pins_moved and pins_gone say what moved and which nets have no pin now; a unit that the new symbol lacks is removed.
    * Example: return kelvin.patch({J2: {pins: {1: "GND", 2: "+5V"}}})
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
    * Example: return kelvin.patch("R1,R2", {fields: {MPN: "RC0603FR-0710KL"}, dnp: true})
    */
-  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; routes?: Record<string, unknown>; preview?: Applied };
-  function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; routes?: Record<string, unknown>; preview?: Applied };
+  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
+  function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
 
   /**
    * Every part of the design as a plain array, sheet and board together, in reference order. Give a reference pattern or an object of row values to narrow it.
@@ -715,11 +721,12 @@ declare namespace kelvin {
   /**
    * Compare the net of every pin and pad with a wanted list: a CSV file of the project with the columns ref, pin, net, rows [ref, pin, net], or an object. The reply names each pin on another net, each missing pin and each connected pin that the list leaves out.
    * fix: true puts the wrong pins on their nets, removes the tracks that would short and routes the changed nets again.
-   * fix defaults to false.
+   * wiring("board", {fix: true}) makes the schematic follow the nets of the board and leaves the board as it is.
+   * Symbols drawn on top of each other are moved apart. fix defaults to false.
    * Example: return kelvin.wiring("pins.csv", {fix: true})
    * Example: return kelvin.wiring({"U1.3": "SDA", "C4.1": "+5V"})
    */
-  function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; fixed?: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; routes?: Record<string, unknown> };
+  function wiring(want: string | [string, string | number, string | null][] | Record<string, any>[] | Record<string, any>, options?: { fix?: boolean }): { checked: number; wrong: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; missing?: string[]; unlisted?: string[] | string; symbols_moved_apart?: string[]; fixed?: { pin: string; has: string; want: string; on?: "board" | "schematic" }[]; routes?: Record<string, unknown> };
 
   /**
    * Write a data file in the project folder: text as given, a list of rows as CSV or TSV by the name, anything else as JSON. Folders are made. The text of a .kicad_sym library or of a .kicad_mod footprint in a .pretty folder is checked and written as KiCad writes it, and the reply lists its pins or pads. Boards and schematics are refused.
@@ -814,6 +821,11 @@ declare namespace kelvin {
    */
   function importDesign(options: { file: string; to?: string; sch_id?: string; overwrite?: boolean }): { project: string; files: string[]; notes: string[]; design: any; next: string };
   export { importDesign as import };
+  /**
+   * Git merge conflicts of a schematic, board or project file. With file, lists each conflict: the part or item it sits in and the text of both sides. With take, "ours" or "theirs" for all or one entry per conflict in the order of the list, writes the resolved file after checking that it reads. An entry {text} puts other text there. The next call reads the file again.
+   * Example: return kelvin.conflicts({file: "amp.kicad_sch", take: ["ours", "theirs", {text: '(property "Value" "47k"'}]})
+   */
+  function conflicts(options: string | { file: string; take?: "ours" | "theirs" | ("ours" | "theirs" | { text: string })[] }): { file: string; conflicts?: number | { in: string; ours: string; theirs: string }[]; ours?: string; theirs?: string; resolved?: number; next?: string };
 
   /**
    * The calls for a need in your own words, best first; the first three carry their arguments in use.

@@ -39,6 +39,8 @@
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
   const tuner = lazy(() => loadTune()({ bad }));
+  const loadDeck = globalThis.__loadDeck;
+  const deck = lazy(() => loadDeck()({ bad }));
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
   delete globalThis.__loadBuild;
@@ -48,6 +50,7 @@
   delete globalThis.__loadPatch;
   delete globalThis.__loadDesign;
   delete globalThis.__loadTune;
+  delete globalThis.__loadDeck;
 
   class KelvinError extends Error {
     constructor(failure) {
@@ -82,7 +85,7 @@
     if (names.size) designs().rename(Object.fromEntries([...names].map(([old, { to }]) => [old, to])));
     for (const { done } of names.values()) done();
   };
-  const designs = lazy(() => designer()({ call, bad, edit, relabel, hide }));
+  const designs = lazy(() => designer()({ call, bad, edit, relabel, hide, separate: (wires) => patcher().separate(wires) }));
 
   const call = (op, args) => {
     settle();
@@ -670,7 +673,7 @@
     return findFiltered(filter);
   };
 
-  const findFiltered = (filter, nested = false) => {
+  const findFiltered = ({ quiet, ...filter }, nested = false) => {
     for (const name of ["ref", "net", "value"]) {
       const many = Array.isArray(filter[name]) ? filter[name] : name === "ref" && typeof filter[name] === "string" && filter[name].includes(",") ? filter[name].split(",").map((part) => part.trim()).filter(Boolean) : null;
       if (!many) continue;
@@ -683,7 +686,7 @@
       const seen = new Set();
       const merged = [];
       for (const one of many) {
-        for (const item of findFiltered({ ...rest, [name]: one }, true)) {
+        for (const item of findFiltered({ ...rest, [name]: one, quiet }, true)) {
           const key = keys.length === 1 ? item[keys[0]] : JSON.stringify(keys.map(key => item[key]));
           if (seen.has(key)) continue;
           seen.add(key);
@@ -704,7 +707,7 @@
       const byName = findOne({ ...rest, net: ref }, nested);
       if (byName.matches > 0) return byName;
     }
-    if (reply.matches === 0) {
+    if (reply.matches === 0 && !quiet) {
       const asked = ["ref", "net", "value"].filter((name) => typeof filter[name] === "string" && !/[*?]/.test(filter[name])).map((name) => `${name} ${shown(filter[name])}`);
       const owned = ["pad", "pin", "hole"].includes(filter.kind) && typeof filter.ref === "string" && filter.net === undefined && findOne({ kind: filter.kind === "pin" ? "symbol" : "part", ref: filter.ref, fields: ["ref"] }, nested).matches > 0;
       if (asked.length && !owned) log(`kelvin.find: no ${filter.kind ?? "part"} matches ${asked.join(", ")}; check the spelling with kelvin.find({kind: "net"}) or {kind: "part"}`);
@@ -1425,6 +1428,7 @@
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
     sim: Object.freeze({
       run: (options) => call("sim_run", options ?? {}),
+      schematic: (given) => deck()(given),
     }),
     shape: Object.freeze({
       setPoints,
@@ -1435,6 +1439,7 @@
     commands: (filter) => call("commands", { filter: filter ?? "", api: true }),
     help: (name) => call("help", { name }),
     import: (options) => call("import", options ?? {}),
+    conflicts: (options) => call("conflicts", typeof options === "string" ? { file: options } : options ?? {}),
     log,
     build,
     setup: (patch) => settings().setup(patch),

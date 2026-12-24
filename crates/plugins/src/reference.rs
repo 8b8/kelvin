@@ -146,6 +146,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "pours" => "kelvin.board.pours",
         "file_write" => "kelvin.write",
         "file_read" => "kelvin.read",
+        "conflicts" => "kelvin.conflicts",
         "file_list" => "kelvin.files",
         "diff" => "kelvin.diff",
         "xray" => "kelvin.xray",

@@ -297,6 +297,7 @@ const NEEDS: &[(&str, &str, &[Need])] = &[
     ("pours", "kelvin.board.pours", &[READS_BOARD]),
     ("file_write", "kelvin.write", &[WRITES_FILES]),
     ("file_read", "kelvin.read", &[READS_FILES]),
+    ("conflicts", "kelvin.conflicts", &[READS_FILES]),
     ("file_list", "kelvin.files", &[READS_FILES]),
     ("diff", "kelvin.diff", &[READS_FILES]),
     ("xray", "kelvin.xray", &[READS_BOARD]),
@@ -470,13 +471,14 @@ impl Host<'_> {
             return parts::create_loose(self.engine, folder.as_deref(), &self.state.reach, &mut self.state.outputs, parse(op, args)?);
         }
         if self.state.nothing_open
-            && matches!(op, "file_list" | "file_read" | "datasheet_read")
+            && matches!(op, "file_list" | "file_read" | "conflicts" | "datasheet_read")
             && let Some(folder) = crate::policy::boundary(self.state.folder.as_deref().unwrap_or(std::path::Path::new("")))
         {
             let here = Engine::in_folder(folder);
             return match op {
                 "file_list" => crate::files::list(&here, parse(op, args)?),
                 "file_read" => crate::files::read(&here, parse(op, args)?),
+                "conflicts" => crate::conflicts::conflicts(&here, permissions, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
                 _ => datasheet::datasheet(&here, &self.state.reach, &mut self.state.datasheets.pages, permissions, parse(op, args)?),
             };
         }
@@ -565,6 +567,7 @@ impl Host<'_> {
             "file_write" => crate::files::write(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
             "file_read" => crate::files::read(self.engine, parse(op, args)?),
             "file_list" => crate::files::list(self.engine, parse(op, args)?),
+            "conflicts" => crate::conflicts::conflicts(self.engine, permissions, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
             "diff" => crate::insight::diff(self.engine, parse(op, args)?),
             "xray" => crate::insight::xray(self.engine, parse(op, args)?),
             "export_fab" => export::fab(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),

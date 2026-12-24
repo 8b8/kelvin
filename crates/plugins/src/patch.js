@@ -34,6 +34,39 @@
     });
   };
 
+  const separate = (wires) => {
+    const pins = [...k.find({ kind: "pin", fields: ["ref", "number", "net", "sheet", "unit", "x", "y"], limit: 1000000 }).pins].filter((pin) => !pin.ref.startsWith("#"));
+    const nameOf = (pin) => `${pin.ref}.${pin.number}`;
+    const unitOf = (pin) => `${pin.sheet} ${pin.ref} ${pin.unit ?? ""}`;
+    const seats = new Map(), units = new Map();
+    for (const pin of pins) {
+      (seats.get(seatOf(pin)) ?? seats.set(seatOf(pin), []).get(seatOf(pin))).push(pin);
+      (units.get(unitOf(pin)) ?? units.set(unitOf(pin), []).get(unitOf(pin))).push(pin);
+    }
+    const moved = new Map();
+    for (const crowd of seats.values()) {
+      if (new Set(crowd.map(unitOf)).size < 2 || !crowd.some((pin) => own(wires, nameOf(pin)))) continue;
+      const [least, ...others] = [...new Set(crowd.map(unitOf))].sort((a, b) => units.get(a).length - units.get(b).length);
+      moved.set(least, units.get(least));
+      for (const pin of [...units.get(least), ...crowd]) if (!own(wires, nameOf(pin))) wires[nameOf(pin)] = !pin.net || /^unconnected-\(/.test(pin.net) ? null : pin.net;
+      others.slice(0, -1).forEach((other) => moved.set(other, units.get(other)));
+    }
+    if (!moved.size) return [];
+    const taken = [...pins, ...["label", "power"].flatMap((kind) => [...k.find({ kind, fields: ["sheet", "x", "y"], limit: 1000000 })])];
+    const calls = [];
+    for (const [unit, own_pins] of moved) {
+      const [{ ref, sheet }] = own_pins;
+      const row = [...k.find({ kind: "symbol", ref, fields: ["id", "sheet", "unit", "x", "y"], limit: 1000 })].find((one) => one.sheet === sheet && `${one.unit ?? ""}` === `${own_pins[0].unit ?? ""}`) ?? k.find({ kind: "symbol", ref, fields: ["id", "sheet", "x", "y"] })[0];
+      const clear = ([dx, dy]) => own_pins.every((pin) => pin.x + dx > 20 && pin.y + dy > 20) && !taken.some((other) => other.sheet === sheet && own_pins.some((pin) => Math.abs(other.x - pin.x - dx) < 15 && Math.abs(other.y - pin.y - dy) < 7.6));
+      let shift;
+      for (let ring = 1; !shift && ring < 40; ring++) for (let a = -ring; !shift && a <= ring; a++) shift = [[ring, a], [a, ring], [-ring, a], [a, -ring]].map(([x, y]) => [x * 12.7, y * 12.7]).find(clear);
+      own_pins.forEach((pin) => taken.push({ sheet, x: pin.x + shift[0], y: pin.y + shift[1] }));
+      ["X", "Y"].forEach((axis, at) => calls.push({ command: "item.set", args: { id: row.id, property: `Position ${axis}`, value: k.mm((at ? row.y : row.x) + shift[at]) } }));
+    }
+    k.apply(calls);
+    return [...new Set([...moved.values()].map(([pin]) => pin.ref))];
+  };
+
   const seatOf = ({ sheet, x, y }) => `${sheet} ${x.toFixed(3)} ${y.toFixed(3)}`;
   const text = (v) => typeof v === "string" || finite(v) ? String(v) : undefined;
 
@@ -112,10 +145,38 @@
     return set;
   };
 
+  const SUPPLY = [[/^(V\+|VDD\d*|VCC\d*|AVDD|DVDD|VS\+?|VSUP|VIN)$/, "supply+"], [/^(V-|VSS\d*|VEE|GND\d*|AGND|DGND|VS-)$/, "supply-"]];
+  const roleOf = ({ name, type }) => {
+    const plain = (name ?? "").replace(/~?\{([^}]*)\}/g, "$1").replace(/^~$/, "").toUpperCase();
+    if (!plain || plain === "OUT" || plain === "OUTPUT") return type === "output" ? "output" : "";
+    if (/^(IN)?\+$|^\+IN$/.test(plain)) return "+";
+    if (/^(IN)?-$|^-IN$/.test(plain)) return "-";
+    return SUPPLY.find(([names]) => names.test(plain))?.[1] ?? plain;
+  };
+  const sameRole = (before, now) => {
+    const pairs = new Map();
+    for (const ref of new Set([...before.values()].map((pin) => pin.ref))) {
+      const was = [...before].filter(([, pin]) => pin.ref === ref), is = [...now].filter(([, pin]) => pin.ref === ref);
+      const only = (rows, role, unit) => {
+        const found = rows.filter(([, pin]) => pin.role === role && (unit === undefined || pin.unit === unit));
+        return role && found.length === 1 ? found[0][0] : undefined;
+      };
+      let moves = false;
+      for (const [key, { role, unit }] of is) {
+        const old = only(is, role) && (only(was, role, unit) ?? only(was, role));
+        if (!old) continue;
+        pairs.set(old, key);
+        moves ||= old !== key;
+      }
+      for (const [key] of was) if (!pairs.has(key)) pairs.set(key, !moves && now.has(key) ? key : undefined);
+    }
+    return pairs;
+  };
+
   const rowsOf = (found, plural) => found[plural] ?? Array.from(found);
   const find = (filter, plural, warnings) => {
     try {
-      return rowsOf(k.find(filter), plural);
+      return rowsOf(k.find({ ...filter, quiet: true }), plural);
     } catch (error) {
       if (!(error instanceof KelvinError)) throw error;
       warnings.push(error.cause);
@@ -159,11 +220,11 @@
     const add = (kind, row, name) => {
       if (seen.has(row.id)) return;
       seen.add(row.id);
-      out.push({ kind, id: row.id, name });
+      out.push({ kind, id: row.id, name, unit: Number(row.unit) || 1 });
     };
     const hits = [];
     if (plain.length) {
-      for (const row of find({ kind: "symbol", ref: plain, fields: ["ref", "id"] }, "symbols", warnings)) add("symbol", row, row.ref), hits.push(row.ref);
+      for (const row of find({ kind: "symbol", ref: plain, fields: ["ref", "id", "unit"] }, "symbols", warnings)) add("symbol", row, row.ref), hits.push(row.ref);
       for (const row of find({ kind: "part", ref: plain, fields: ["ref", "id"] }, "parts", warnings)) add("part", row, row.ref), hits.push(row.ref);
     }
     if (pads.length) {
@@ -253,7 +314,7 @@
         const held = known.get(row.id);
         if (row.set.symbol) {
           try {
-            k.lib.symbol(row.set.symbol);
+            row.extra = row.unit > k.lib.symbol(row.set.symbol).units;
             (swaps.get(row.set.symbol) ?? swaps.set(row.set.symbol, []).get(row.set.symbol)).push(row);
           } catch (error) {
             if (!(error instanceof KelvinError)) throw error;
@@ -261,6 +322,7 @@
           }
         }
         for (const [number, wired] of Object.entries(pins ?? {})) wires[`${row.name}.${number}`] = wired;
+        if (row.extra) continue;
         for (const [name, t] of Object.entries(fields ?? {})) {
           if (t === null) {
             if (held && own(held, name)) singles.push({ command: "symbol.field_delete", args: { id: row.id, field: name } });
@@ -370,20 +432,24 @@
     }
     if (problems.length) throw refuse(problems);
     const { reroute = true, ...how } = options ?? {};
-    const lost = {};
+    const lost = {}, moved = {};
     if (swaps.size) {
       const refs = [...new Set([...swaps.values()].flat().map((row) => row.name))];
-      const pinsOf = () => new Map(k.find({ kind: "pin", ref: refs, fields: ["ref", "number", "net", "sheet", "x", "y"], limit: 1000000 }).pins.map((pin) => [`${pin.ref}.${pin.number}`, { net: pin.net ?? null, seat: seatOf(pin) }]));
+      const pinsOf = () => new Map(k.find({ kind: "pin", ref: refs, fields: ["ref", "number", "name", "type", "unit", "net", "sheet", "x", "y"], limit: 1000000 }).pins.map((pin) => [`${pin.ref}.${pin.number}`, { ref: pin.ref, unit: Number(pin.unit) || 1, role: roleOf(pin), net: pin.net ?? null, seat: seatOf(pin) }]));
       const before = pinsOf();
-      const change = [...swaps].map(([lib, rows]) => ({ command: "symbol.update", args: { new_lib_id: lib, ids: rows.map((row) => row.id), fields: ["Description"], reset_visibility: false, reset_effects: false, reset_positions: false, reset_attributes: false } }));
+      const change = [...swaps].map(([lib, rows]) => ({ command: "symbol.update", args: { new_lib_id: lib, ids: rows.filter((row) => !row.extra).map((row) => row.id), fields: ["Description"], reset_visibility: false, reset_effects: false, reset_positions: false, reset_attributes: false } }));
       if (how.preview) singles.push(...change);
       else {
+        const extra = [...swaps.values()].flat().filter((row) => row.extra);
+        if (extra.length) k.apply("item.delete", { ids: extra.map((row) => row.id) });
         k.apply(change);
         const now = pinsOf();
-        for (const [pin, { net }] of before) {
-          if (own(wires, pin) || !net || /^unconnected-\(/.test(net) || now.get(pin)?.net === net) continue;
-          if (now.has(pin)) wires[pin] = net;
-          else lost[pin] = net;
+        for (const [pin, from] of sameRole(before, now)) {
+          const net = before.get(pin).net;
+          if (!net || /^unconnected-\(/.test(net)) continue;
+          if (!from) lost[pin] = net;
+          else if (!own(wires, from) && (now.get(from).net !== net || pin !== from)) wires[from] = net;
+          if (from && pin !== from) moved[pin] = from;
         }
         const met = new Set([...k.find({ kind: "pin", fields: ["ref", "sheet", "x", "y"], limit: 1000000 }).pins].filter((pin) => !pin.ref.startsWith("#")).map(seatOf));
         for (const wire of k.find({ kind: "wire", fields: ["sheet", "x1", "y1", "x2", "y2"], limit: 1000000 })) met.add(seatOf({ sheet: wire.sheet, x: wire.x1, y: wire.y1 })).add(seatOf({ sheet: wire.sheet, x: wire.x2, y: wire.y2 }));
@@ -396,6 +462,7 @@
     const calls = [...singles];
     const listed = { "symbol.set_fields": "edits", "item.set_attribute": "ids" };
     for (const { command, args, ids } of groups.values()) calls.push({ command, args: { [listed[command] ?? "selection"]: ids, ...args } });
+    const apart = Object.keys(wires).length && !how.preview ? separate(wires) : [];
     if (Object.keys(wires).length) calls.push({ command: "pin.connect", args: { pins: wires } });
     const twins = [];
     if (symbols.length) {
@@ -413,8 +480,8 @@
     const reply = calls.length && k.apply(calls, options === undefined ? undefined : how);
     const routes = shifted.length ? layouts().follow(shifted, seats) : undefined;
     const names = [...new Set([...plan.values()].map((row) => row.name))];
-    return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(twins.length ? { same_symbol_also: twins } : {}), ...(routes ? { routes } : {}), ...(Object.keys(lost).length ? { pins_gone: lost } : {}), ...(options?.preview ? { preview: reply } : {}) };
+    return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(twins.length ? { same_symbol_also: twins } : {}), ...(apart.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}), ...(Object.keys(moved).length ? { pins_moved: moved } : {}), ...(Object.keys(lost).length ? { pins_gone: lost } : {}), ...(options?.preview ? { preview: reply } : {}) };
   };
 
-  return { patch };
+  return { patch, separate };
 })
