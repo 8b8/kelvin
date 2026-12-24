@@ -42,9 +42,9 @@ ${i === 2 ? '<path d="M54 40V85L103 134V139M103 40V74L152 123V139M152 40V64L201 
 );
 export const figures: Record<string, string> = {
   manual: `<button class="find-doc">Search the manual</button><nav class="start-path" aria-label="Design workflow">
-  <a href="/manual/schematic/"><img src="/docs/schematic.svg" alt=""><span>Draw a schematic</span></a>
-  <a href="/manual/board/"><img src="/docs/layout.svg" alt=""><span>Route a board</span></a>
-  <a href="/manual/fabrication/"><img src="/docs/fabrication.svg" alt=""><span>Send to fab</span></a></nav>
+  <a href="/manual/schematic/" aria-labelledby="draw-label" aria-describedby="divider"><img id="divider" src="/docs/schematic.svg" alt="A 3.3 V voltage divider with OUT between R1 and R2"><span id="draw-label">Draw a schematic</span></a>
+  <a href="/manual/board/" aria-labelledby="route-label" aria-describedby="traces"><img id="traces" src="/docs/layout.svg" alt="Copper traces connecting R1 and R2 to the board connectors"><span id="route-label">Route a board</span></a>
+  <a href="/manual/fabrication/" aria-labelledby="fab-label" aria-describedby="layers"><img id="layers" src="/docs/fabrication.svg" alt="Copper, silkscreen and drill holes shown as separate layers"><span id="fab-label">Send to fab</span></a></nav>
   <nav class="key-steps" aria-label="More guides"><a href="/manual/keyboard-shortcuts/">Keyboard shortcuts</a><a href="/manual/ai/">Work with an agent</a><a href="/manual/command-line/">Command line</a></nav>`,
   window: keys([
     ['Alt + L', 'Layers'],
