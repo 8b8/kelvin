@@ -316,6 +316,18 @@ impl Sheetwork {
         let mut movable: Vec<Movable> = Vec::new();
         let mut unmoved = Vec::new();
         let mut known = BTreeSet::new();
+        let attached: BTreeSet<(i32, i32)> = screen
+            .items
+            .iter()
+            .flat_map(|item| match item {
+                SchItem::NoConnect(flag) => vec![flag.position],
+                SchItem::Label(label) => vec![label.text.pos],
+                SchItem::Line(line) if line.layer == LineLayer::Wire => vec![line.start, line.end],
+                SchItem::Symbol(symbol) if power_lib(screen, symbol).is_some() => wires::connection_points(item, &screen.lib_symbols),
+                _ => Vec::new(),
+            })
+            .map(|at| (at.x, at.y))
+            .collect();
         for item in &screen.items {
             let SchItem::Symbol(symbol) = item else { continue };
             if power_lib(screen, symbol).is_some() {
@@ -343,7 +355,7 @@ impl Sheetwork {
                 .iter()
                 .filter(|pin| {
                     let index = symbol.pins.iter().find(|one| one.uuid == pin.uuid).and_then(|one| one.lib_pin);
-                    !matches!(index.and_then(|index| lib.items.get(index)), Some(crate::sch::lib_symbol::LibItem::Pin(lib_pin)) if !lib_pin.visible)
+                    !matches!(index.and_then(|index| lib.items.get(index)), Some(crate::sch::lib_symbol::LibItem::Pin(lib_pin)) if !lib_pin.visible && !attached.contains(&(pin.position.x, pin.position.y)))
                 })
                 .map(|pin| {
                     let net = net_of.get(&(symbol.uuid, pin.number.as_str())).filter(|net| !net.contains("unconnected-(")).map(|net| (*net).to_owned());

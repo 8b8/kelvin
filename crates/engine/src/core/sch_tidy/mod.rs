@@ -42,7 +42,7 @@ pub(super) const SCHEMATIC_TIDY: CommandDef = CommandDef {
                   not be drawn so are left as they were (kept_as_drawn says which), and the command refuses, \
                   changing nothing, when none could. With refs, only those symbols move and the rest of the sheet stays as it is. When the other \
                   symbols stay, the named ones go to free room near the pins they connect to, inside the drawing frame. \
-                  Texts move below the circuit when the whole sheet is drawn.",
+                  Texts move below the circuit when the whole sheet is drawn. With refs as an empty list, no part moves: only the labels and texts of the added items are spaced apart.",
     args: &[
         ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("refs", ArgKind::Json, "References of the symbols to arrange, such as [\"U1\", \"C3\"]. Left out: every symbol of the sheet."),
@@ -133,6 +133,11 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn draw(commit: &mut Commit, doc: DocId, refs: Option<&BTreeSet<String>>, added: &BTreeSet<Kiid>, grow: bool) -> Result<Value, CommandError> {
+    if refs.is_some_and(BTreeSet::is_empty) {
+        declutter(commit, doc, &added.iter().copied().collect())?;
+        clean_up(commit, doc)?;
+        return Ok(json!({ "arranged": 0 }));
+    }
     let sheet = Sheetwork::read(commit, doc, refs, added)?;
     if sheet.parts.is_empty() {
         return Ok(json!({ "arranged": 0, "left": sheet.left }));
