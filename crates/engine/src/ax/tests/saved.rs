@@ -46,22 +46,64 @@ fn the_saved_checks_of_a_project_leave_its_folder_as_it_was() {
     assert!(everything_in(project.parent().unwrap()) == before, "a check of the saved files adds, removes and changes no file");
 }
 
+fn runs(engine: &Engine) -> (usize, serde_json::Value) {
+    let before = crate::ax::check::ENGINE_RUNS.get();
+    let mut report = serde_json::to_value(checked(engine, identities(false, true))).unwrap();
+    report.as_object_mut().unwrap().remove("took_ms");
+    (crate::ax::check::ENGINE_RUNS.get() - before, report)
+}
+
+fn append(file: &std::path::Path, text: &str) {
+    let mut bytes = std::fs::read(file).unwrap_or_default();
+    bytes.extend_from_slice(text.as_bytes());
+    std::fs::write(file, bytes).unwrap();
+}
+
 #[test]
-fn the_saved_check_keys_on_what_the_files_say_and_not_on_their_size_or_time() {
-    let board = copied("pic_programmer", "pic_programmer");
-    let engine = Engine::open(&board).unwrap();
-    let first = checked(&engine, identities(false, true));
+fn the_saved_check_answers_again_only_while_every_file_it_reads_says_what_it_said() {
+    let project = project();
+    let board = project.with_extension("kicad_pcb");
+    let folder = project.parent().unwrap().to_path_buf();
+    let mut settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
+    settings["pcbnew"]["page_layout_descr_file"] = "kept.kicad_wks".into();
+    std::fs::write(&project, serde_json::to_string_pretty(&settings).unwrap()).unwrap();
+    std::fs::write(folder.join("kept.kicad_wks"), "(kicad_wks (version 20231118) (generator \"pl_editor\"))\n").unwrap();
     let text = std::fs::read_to_string(&board).unwrap();
-    let modified = std::fs::metadata(&board).unwrap().modified().unwrap();
-    let at = text.find("(segment").expect("a track");
-    let layer = at + text[at..].find(".Cu\")").unwrap() - 1;
-    let other = if &text[layer..=layer] == "F" { "B" } else { "F" };
-    let flipped = format!("{}{other}{}", &text[..layer], &text[layer + 1..]);
-    assert_eq!(flipped.len(), text.len());
-    std::fs::write(&board, flipped).unwrap();
-    std::fs::File::options().write(true).open(&board).unwrap().set_modified(modified).unwrap();
-    let second = checked(&engine, identities(false, true));
-    assert_ne!((second.errors, second.warnings), (first.errors, first.warnings), "one track went to the other side of the board");
+    let at = text.find("(footprint \"").unwrap() + "(footprint \"".len();
+    let end = at + text[at..].find('"').unwrap();
+    std::fs::write(&board, format!("{}kept:R{}", &text[..at], &text[end..])).unwrap();
+    let table = |rows: &str| format!("(fp_lib_table\n\t(version 7)\n\t(lib (name \"kept\") (type \"KiCad\") (uri \"${{KIPRJMOD}}/kept.pretty\") (options \"\") (descr \"\"))\n{rows})\n");
+    std::fs::write(folder.join("fp-lib-table"), table("")).unwrap();
+    std::fs::create_dir(folder.join("kept.pretty")).unwrap();
+    std::fs::write(folder.join("kept.pretty/R.kicad_mod"), "(footprint \"R\" (layer \"F.Cu\"))\n").unwrap();
+    let engine = Engine::open(&project).unwrap();
+    let (ran, first) = runs(&engine);
+    assert_eq!(ran, 1);
+    assert_eq!(runs(&engine), (0, first), "nothing changed, so the saved check answers what it found");
+    let flip_a_track = || {
+        let text = std::fs::read_to_string(&board).unwrap();
+        let modified = std::fs::metadata(&board).unwrap().modified().unwrap();
+        let at = text.find("(segment").unwrap();
+        let layer = at + text[at..].find(".Cu\")").unwrap() - 1;
+        let other = if &text[layer..=layer] == "F" { "B" } else { "F" };
+        std::fs::write(&board, format!("{}{other}{}", &text[..layer], &text[layer + 1..])).unwrap();
+        std::fs::File::options().write(true).open(&board).unwrap().set_modified(modified).unwrap();
+    };
+    let changes: [(&str, Box<dyn Fn()>); 8] = [
+        ("the board, at the same size and time", Box::new(flip_a_track)),
+        ("a sheet of the schematic", Box::new(|| append(&folder.join("pic_sockets.kicad_sch"), "\n"))),
+        ("the project file", Box::new(|| append(&project, "\n"))),
+        ("local settings that appear", Box::new(|| std::fs::write(project.with_extension("kicad_prl"), "{}\n").unwrap())),
+        ("a custom rules file that appears", Box::new(|| std::fs::write(project.with_extension("kicad_dru"), "(version 1)\n").unwrap())),
+        ("the library table", Box::new(|| std::fs::write(folder.join("fp-lib-table"), table("\t(lib (name \"more\") (type \"KiCad\") (uri \"${KIPRJMOD}/more.pretty\") (options \"\") (descr \"\"))\n")).unwrap())),
+        ("a footprint of a linked library", Box::new(|| append(&folder.join("kept.pretty/R.kicad_mod"), "\n"))),
+        ("the drawing sheet", Box::new(|| append(&folder.join("kept.kicad_wks"), "\n"))),
+    ];
+    for (input, change) in changes {
+        change();
+        assert_eq!(runs(&engine).0, 1, "{input} changed, so the saved check reads the files again");
+        assert_eq!(runs(&engine).0, 0, "{input} is as it was at the last read");
+    }
 }
 
 fn rules_changed(engine: &Engine, erc: bool) -> Vec<String> {

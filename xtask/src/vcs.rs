@@ -280,7 +280,7 @@ fn branches(dir: &Path) -> Result<(), String> {
         commit_at(dir, name, [10, 30, 20][index])?;
     }
     git(dir, &["checkout", "-q", "middle"])?;
-    let mut reference: Vec<String> = git(dir, &["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"])?.lines().map(str::to_string).collect();
+    let mut reference: Vec<String> = git(dir, &["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"])?.lines().map(str::to_owned).collect();
     reference.retain(|name| name != "middle");
     reference.insert(0, "middle".to_string());
     expect("the branch menu", repo.branch_names(), reference)
@@ -293,15 +293,15 @@ fn commit_and_amend(dir: &Path) -> Result<(), String> {
     write(dir, "b.txt", "b\n")?;
     repo.commit(&["b.txt".to_string()], "title\nbody line", "Writer", "writer@example.com").map_err(|error| error.to_string())?;
     let raw = git(dir, &["cat-file", "commit", "HEAD"])?;
-    expect("the stored message", raw.split_once("\n\n").map(|(_, message)| message.to_string()), Some("title\nbody line".to_string()))?;
+    expect("the stored message", raw.split_once("\n\n").map(|(_, message)| message), Some("title\nbody line"))?;
     check(raw.contains("author Writer <writer@example.com>"), "the author line is missing")?;
     expect("the tree of the commit", git(dir, &["rev-parse", "HEAD^{tree}"])?, git(dir, &["write-tree"])?)?;
     expect("the status after the commit", git(dir, &["status", "--porcelain"])?, String::new())?;
     let parent = git(dir, &["rev-parse", "HEAD^"])?;
     repo.amend(&[], "amended", "Writer", "writer@example.com").map_err(|error| error.to_string())?;
     expect("the parent after an amend", git(dir, &["rev-parse", "HEAD^"])?, parent)?;
-    expect("the commits after an amend", git(dir, &["rev-list", "--count", "HEAD"])?.trim().to_string(), "2".to_string())?;
-    expect("the message after an amend", git(dir, &["log", "-1", "--format=%B"])?.trim().to_string(), "amended".to_string())
+    expect("the commits after an amend", git(dir, &["rev-list", "--count", "HEAD"])?.trim(), "2")?;
+    expect("the message after an amend", git(dir, &["log", "-1", "--format=%B"])?.trim(), "amended")
 }
 
 fn branched(dir: &Path) -> Result<Repo, String> {
@@ -570,7 +570,7 @@ fn history_snapshot_and_restore(dir: &Path) -> Result<(), String> {
     project(dir)?;
     let history = LocalHistory::new(dir);
     check(history.commit_full_project_snapshot("Manual"), "the first snapshot was not committed")?;
-    expect("the files of a snapshot", history_git(dir, &["ls-tree", "-r", "--name-only", "HEAD"])?.lines().map(str::to_string).collect::<Vec<_>>(), vec!["board.kicad_pro".to_string(), "board.kicad_sch".to_string(), "sym-lib-table".to_string()])?;
+    expect("the files of a snapshot", history_git(dir, &["ls-tree", "-r", "--name-only", "HEAD"])?.lines().map(str::to_owned).collect::<Vec<_>>(), vec!["board.kicad_pro".to_string(), "board.kicad_sch".to_string(), "sym-lib-table".to_string()])?;
     let first = history.head_hash();
     expect("the hash of HEAD", history_git(dir, &["rev-parse", "HEAD"])?.trim().to_string(), first.clone())?;
     write(dir, "board.kicad_sch", "(kicad_sch changed)\n")?;
@@ -620,7 +620,7 @@ fn history_size_limit(dir: &Path) -> Result<(), String> {
     let head_tree = history_git(dir, &["rev-parse", "HEAD^{tree}"])?;
     let tagged_tree = history_git(dir, &["rev-parse", "Save_pcb_1^{tree}"])?;
     check(history.enforce_size_limit(400_000), "the size limit was not enforced")?;
-    expect("the commits that stay", history_git(dir, &["rev-list", "--count", "HEAD"])?.trim().to_string(), "2".to_string())?;
+    expect("the commits that stay", history_git(dir, &["rev-list", "--count", "HEAD"])?.trim(), "2")?;
     expect("the tree of HEAD", history_git(dir, &["rev-parse", "HEAD^{tree}"])?, head_tree)?;
     expect("the tree of the tagged commit", history_git(dir, &["rev-parse", "Save_pcb_1^{tree}"])?, tagged_tree)?;
     history_git(dir, &["fsck", "--strict"]).map(drop)

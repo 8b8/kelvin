@@ -41,6 +41,7 @@ use super::run::run_tests;
 use super::solder_mask::memo::MaskMemo;
 
 pub use diff::same_frame;
+pub use outside::{Outside, hash_bytes, hash_file};
 use diff::{Changes, changes, duplicated_uuids, duplicates_any, same_copper_but_tracks};
 use merge::Plan;
 

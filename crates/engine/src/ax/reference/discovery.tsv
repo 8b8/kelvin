@@ -15,6 +15,7 @@ variant.set_field	different resistance value only in one build|per assembly opti
 zone.fill	repour all copper|recalculate every ground plane after edits
 zone.merge_filled	commit fills computed in the background
 symbol.place	drop a component from the library onto the sheet|insert a ground or supply symbol
+schematic.tidy	draw the schematic so people can read it|wire the symbols instead of rows of labels
 symbol.add_power_flag	fix input power pin not driven error|tell ERC this rail has a source
 wire.add	draw electrical connection through corner points|run a line between schematic points
 bus.add	draw a thick multi signal bundle
@@ -55,6 +56,9 @@ item.autoplace_fields	tidy messy reference and value text around symbols
 item.set_attribute	mark parts DNP do not populate|exclude from BOM board or simulation
 field.set	change a resistor value or footprint property on a symbol|hide or move a symbol's text
 sheet.set_page_number	change which page number a child sheet shows
+board.footprint_pins	list footprints with the pads, pin functions and nets of each|read what a schematic for the board needs
+board.link_symbols	connect each footprint to the symbol with the same reference|write symbol links only, keep the copper
+schematic.create	start an empty root sheet for a board that has none|lost schematic, add one beside the pcb
 schematic.set_page_settings	paper size A4 and title block revision date company on the schematic
 sheet.cleanup_pins	remove stale ports that have no matching hierarchical label
 sheet.autoplace_pins	generate all missing ports on a child page block from its labels

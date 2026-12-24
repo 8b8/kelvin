@@ -293,7 +293,7 @@ fn input(at: usize, field: &Field, c: &Colors) -> El {
 }
 
 fn described(e: El, description: &str) -> El {
-    if description.is_empty() { e } else { e.help(description.to_string()) }
+    if description.is_empty() { e } else { e.help(description) }
 }
 
 fn segments(at: usize, field: &Field, c: &Colors) -> El {

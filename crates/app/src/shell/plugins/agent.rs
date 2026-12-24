@@ -124,7 +124,7 @@ impl State {
                 let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external };
                 let run = Runner::stopped_by(Caller::Attached(level), reply.ending.stopper()).start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
                 let reach = plugin.manifest.runtime == kelvin_plugins::Runtime::Python || plugin.manifest.permissions.iter().any(|permission| matches!(permission, kelvin_plugins::Permission::FilesWrite | kelvin_plugins::Permission::Network | kelvin_plugins::Permission::ProgramsOpen));
-                self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, plugin.manifest.name.clone(), author);
+                self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, plugin.manifest.name, author);
             }
             Action::Test => {
                 if self.native.tests.len() >= TESTS_AT_ONCE {

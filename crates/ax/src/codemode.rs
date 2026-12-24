@@ -54,8 +54,9 @@ pub fn plugin_schema() -> Value {
     })
 }
 
-const SYNONYMS: [(&str, &str); 20] = [
-    ("kelvin.patch", "bulk many batch edit set change values resistors capacitors width diameter net lock move rotate several at once"),
+const SYNONYMS: [(&str, &str); 21] = [
+    ("kelvin.patch", "bulk many batch edit set change values resistors capacitors width diameter net lock move rotate several at once layer size text label pad pin shape zone via track sheet library delete remove"),
+    ("kelvin.add", "add new text label shape line circle zone keepout via hole sheet wire junction pad pin"),
     ("board.place_footprint", "add put place part component capacitor resistor decoupling bypass flip bottom back side"),
     ("board.route", "route connect wire trace track pad to pad"),
     ("board.route_diff_pair", "route differential pair usb diff pair length match"),
@@ -273,7 +274,7 @@ pub fn scaffold(project: Option<&Path>, args: &PluginArgs, out: Out) -> Result<S
     if Plugin::load(&made.dir, scope_of(&made.dir)).is_ok_and(|plugin| kelvin_plugins::needs_trust(&plugin)) {
         next.insert(1, format!("the user reads it and runs `kelvin plugin trust {}`; until then test and run refuse it", made.dir.display()));
     }
-    let content: Map<String, Value> = made.files.iter().take(2).filter_map(|name| Some(((*name).to_string(), json!(std::fs::read_to_string(made.dir.join(name)).ok()?)))).collect();
+    let content: Map<String, Value> = made.files.iter().take(2).filter_map(|name| Some(((*name).to_owned(), json!(std::fs::read_to_string(made.dir.join(name)).ok()?)))).collect();
     Ok(out.text(&json!({ "dir": made.dir.display().to_string(), "files": made.files, "content": content, "next": next }), &[]))
 }
 

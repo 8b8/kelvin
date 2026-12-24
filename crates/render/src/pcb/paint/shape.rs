@@ -141,8 +141,8 @@ pub fn effective_parts(shape: &EdaShape, max_error: i32) -> Vec<Part> {
         }
         ShapeType::Bezier => {
             let pts = bezier_points(shape, max_error);
-            for p in pts.windows(2) {
-                out.push(Part::Segment { a: p[0], b: p[1], w });
+            for &[from, to] in pts.array_windows() {
+                out.push(Part::Segment { a: from, b: to, w });
             }
         }
     }
@@ -244,8 +244,8 @@ pub fn dashed_outline(shape: &EdaShape, style: LineStyle, width: i32, max_error:
         }
         ShapeType::Bezier => {
             let pts = bezier_points(shape, max_error);
-            for p in pts.windows(2) {
-                stroke_segment(p[0], p[1], &pattern, &mut out);
+            for &[a, b] in pts.array_windows() {
+                stroke_segment(a, b, &pattern, &mut out);
             }
         }
     }

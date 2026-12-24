@@ -195,7 +195,7 @@ mod incremental {
         let triangles = |board: &mut Board, with: bool| {
             board.zone_triangulations = ZoneTriangulations::default();
             if with {
-                board.zone_triangulations.fill_memo = std::sync::Arc::downgrade(&memo);
+                board.zone_triangulations.set_fill_memo(std::sync::Arc::downgrade(&memo));
             }
             let poly = zone_fill_poly_set(board, zone, layer);
             (0..poly.triangulated_poly_count()).map(|at| format!("{:?}", poly.triangulated_polygon(at as i32))).collect::<Vec<_>>()

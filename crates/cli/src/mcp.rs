@@ -199,10 +199,10 @@ fn progress_note(job: &Job, called: Instant, token: &Value, next_tick: &mut Dura
     }
     *next_tick += PROGRESS_TICK;
     let (done, total) = job.progress();
-    let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
+    let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_owned() };
     let message = format!("{base} ({} s)", elapsed.as_secs());
     let millis = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
-    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))
+    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token, "progress": millis, "message": message } }))
 }
 
 fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
@@ -380,7 +380,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                 if output_error.is_some() {
                     gone.iter().for_each(|gone| gone());
                 }
-                let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
+                let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_owned()));
                 (answer, input_error, output_error)
             });
             if job.discarded() {

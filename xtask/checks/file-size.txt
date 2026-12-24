@@ -18,4 +18,4 @@ crates/engine/src/sim/ngspice_data/b4soi.rs	1005
 crates/engine/src/sim/ngspice_data/hsim.rs	2073
 crates/engine/src/specctra/reader.rs	1140
 crates/engine/src/specctra/tokens.rs	1609
-crates/render/src/scene.rs	1038
+crates/render/src/scene.rs	1026

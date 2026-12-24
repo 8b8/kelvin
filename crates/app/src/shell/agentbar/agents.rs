@@ -165,7 +165,7 @@ pub fn configured(file: &Path, dirs: &[PathBuf], lookup: impl Fn(&str) -> Option
         if agents.iter().any(|known| known.name == agent.name) {
             return Err(ConfigError::SameName { file: file.to_path_buf(), agent: agent.name });
         }
-        let program = find_program(&agent.program, dirs).ok_or_else(|| ConfigError::NoProgram { file: file.to_path_buf(), agent: agent.name.clone(), program: agent.program.clone() })?;
+        let program = find_program(&agent.program, dirs).ok_or_else(|| ConfigError::NoProgram { file: file.to_path_buf(), agent: agent.name.clone(), program: agent.program })?;
         let env = agent.env.into_iter().map(|(key, value)| value_of(file, &agent.name, key, value, &lookup)).collect::<Result<_, _>>()?;
         agents.push(Agent { name: agent.name, like: agent.like, program, env, configured: true });
     }
@@ -313,7 +313,7 @@ impl Agent {
                 args
             }
             Like::Droid => {
-                files.push((ask.work.join(".factory").join("mcp.json"), mcp_config.clone()));
+                files.push((ask.work.join(".factory").join("mcp.json"), mcp_config));
                 let mut args = words(&["exec", "-o", "stream-json", "--cwd", &work, "--only-tools", if ask.search { "MCP:kelvin,WebSearch" } else { "MCP:kelvin" }, "--auto", "high", "--append-system-prompt", BRIEF]);
                 if let Some(session) = session {
                     args.extend(words(&["-s", session]));

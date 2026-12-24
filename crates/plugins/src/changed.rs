@@ -100,7 +100,7 @@ pub(crate) fn properties(was: &Board, now: &Board) -> Vec<String> {
         }
     }
     let tracks: HashMap<_, &BoardTrack> = was.tracks.iter().map(|track| (track.uuid(), track)).collect();
-    for track in now.tracks.iter() {
+    for track in &now.tracks {
         let Some(old) = tracks.get(&track.uuid()) else { continue };
         match (old, track) {
             (BoardTrack::Track(old), BoardTrack::Track(new)) => tally.add("track", named(&[(old.width != new.width, "width"), ((old.start, old.mid, old.end) != (new.start, new.mid, new.end), "ends"), (old.layer != new.layer, "layer"), (old.net != new.net, "net")])),
@@ -109,7 +109,7 @@ pub(crate) fn properties(was: &Board, now: &Board) -> Vec<String> {
         }
     }
     let texts: HashMap<_, &Text> = was.drawings.iter().filter_map(|drawing| match drawing { Drawing::Text(text) => Some((text.uuid, &**text)), _ => None }).collect();
-    for drawing in now.drawings.iter() {
+    for drawing in &now.drawings {
         if let Drawing::Text(text) = drawing
             && let Some(old) = texts.get(&text.uuid)
         {

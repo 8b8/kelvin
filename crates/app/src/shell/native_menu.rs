@@ -28,7 +28,7 @@ pub(crate) fn connect(handle: &AppHandle<State>) {
     let stored = handle.clone();
     handle.update_if(move |s, _| {
         if s.native_menu.handle.is_none() {
-            s.native_menu.handle = Some(stored.clone());
+            s.native_menu.handle = Some(stored);
         }
         false
     });
@@ -165,7 +165,7 @@ fn signature(s: &State, rows: &[Row]) -> u64 {
 }
 
 pub(crate) fn refresh(s: &mut State) {
-    let Some(handle) = s.native_menu.handle.clone() else { return };
+    let Some(handle) = &s.native_menu.handle else { return };
     if !cfg!(target_os = "macos") && !rune::is_headless() {
         return;
     }

@@ -609,7 +609,7 @@ impl State {
     pub fn vcs_prepare_remote(&mut self) {
         let info = self.vcs.info.clone().unwrap_or_default();
         self.vcs.remote_url = TextEdit::new(kelvin_engine::vcs::address_without_user(&info.remote_url));
-        self.vcs.remote_user = TextEdit::new(info.remote_user.clone());
+        self.vcs.remote_user = TextEdit::new(info.remote_user);
         self.vcs.remote_kind = None;
         self.vcs.remote_password = TextEdit::new("");
         self.vcs.remote_key_password = TextEdit::new("");

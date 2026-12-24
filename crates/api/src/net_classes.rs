@@ -65,7 +65,7 @@ pub fn serialize(class: &NetClass) -> cp::NetClass {
     }
     let constituents = class.constituent_names();
     cp::NetClass {
-        name: class.raw_name().to_string(),
+        name: class.raw_name().to_owned(),
         priority: Some(class.priority),
         board: Some(board),
         schematic: Some(schematic),
@@ -134,7 +134,7 @@ fn entry(class: &cp::NetClass) -> serde_json::Value {
 
 pub fn handle_set_net_classes(engine: &mut Engine, client: &str, request: &cmd::SetNetClasses) -> Result<(), ApiResponseStatus> {
     if engine.project.is_none() {
-        return Err(status(ApiStatusCode::AsNotReady, "no valid project is loaded, cannot set net classes".to_string()));
+        return Err(status(ApiStatusCode::AsNotReady, "no valid project is loaded, cannot set net classes"));
     }
     let replace = request.merge_mode() == ct::MapMergeMode::MmmReplace;
     let existing: BTreeSet<String> = if replace { BTreeSet::new() } else { settings(engine).net_classes.keys().cloned().collect() };
@@ -145,7 +145,7 @@ pub fn handle_set_net_classes(engine: &mut Engine, client: &str, request: &cmd::
         .filter(|class| rejected.is_none() || class.name == DEFAULT || existing.contains(&class.name))
         .map(entry)
         .collect();
-    let call = Call { command: "net_classes.merge".to_string(), args: serde_json::json!({ "classes": kept, "replace": replace }) };
+    let call = Call { command: "net_classes.merge".to_owned(), args: serde_json::json!({ "classes": kept, "replace": replace }) };
     apply_as(engine, client, &[call]).map_err(|error| bad_request(error.to_string()))?;
     match rejected {
         Some(at) => Err(bad_request(format!("could not unpack netclass '{}'", request.net_classes[at].name))),

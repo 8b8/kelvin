@@ -52,7 +52,7 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
         crate::shell::design_blocks::reload(s);
         return match applied {
             Ok(applied) => {
-                let name = call.command.clone();
+                let name = call.command;
                 s.say_applied(&[name.as_str()], Ok(applied));
                 then_ok(s)
             }

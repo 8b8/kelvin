@@ -5,6 +5,7 @@ use kelvin_engine::sch::eeschema_helpers::LoadedSchematic;
 use kelvin_engine::sim::simulator::queries::{WORKER_QUERIES, worker_query};
 use kelvin_engine::sim::strict;
 use kelvin_engine::sim::worker::{self, Limits, Request, Stop, Worker, longest_wait};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
@@ -22,7 +23,7 @@ pub fn sim_worker(words: &[String]) -> i32 {
 fn answer(loaded: Option<LoadedSchematic>, folder: &Path, name: &str, args: &Value) -> Result<Value, Value> {
     let missing = || json!({ "refused": "the project has no schematic" });
     if name == TARGET {
-        let args: SimRun = serde_json::from_value(args.clone()).map_err(|error| json!(sim::failure(error.to_string())))?;
+        let args = SimRun::deserialize(args).map_err(|error| json!(sim::failure(error.to_string())))?;
         return sim::run_on(|| loaded.ok_or_else(|| sim::failure(missing().to_string())), folder, args, || false).map_err(|failure| json!(failure));
     }
     let loaded = loaded.ok_or_else(missing)?;

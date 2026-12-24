@@ -32,7 +32,7 @@ fn parse(args: &[&str]) -> Result<Options, String> {
     let mut options = Options { row: None, board: None, out_dir: env::temp_dir().join("router-vs-freerouting"), timeout: None };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let mut value = |name: &str| iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{name} needs a value"));
+        let mut value = |name: &str| iter.next().map(std::string::ToString::to_string).ok_or_else(|| format!("{name} needs a value"));
         match *arg {
             "--row" => options.row = Some(value("--row")?),
             "--board" => options.board = Some(value("--board")?),
@@ -525,7 +525,7 @@ fn compare_row(row: &Row, options: &Options, jar: &Path) -> Result<BoardReport, 
     let kicad_limit = limit.max(Duration::from_secs(900));
     let stripped_report = work.join("stripped.json");
     let stripped_counts = strip::counts(&strip::drc(&pair.kelvin, &stripped_report, kicad_limit)?);
-    let designer_engine_note = prepared.designer.clone();
+    let designer_engine_note = prepared.designer;
     let kept_result = freerouting_variant(&pair.freerouting_board, &stripped_counts, &designer_engine_note, &work.join("freerouting-kept"), jar, limit, prepared.seconds);
     let (kept, mut flag_notes, mut default_differs) = match &kept_result {
         Ok(result) => (Some(result.axes.clone()), result.flag_notes.clone(), result.default_thread_ses_differs),

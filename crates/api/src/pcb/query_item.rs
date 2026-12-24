@@ -237,7 +237,7 @@ fn text_polygons(board: &Board, arguments: &Arguments) -> Result<Value, ApiRespo
     let footprint = item.parent_footprint().map(|index| &*board.footprints[index]);
     match item.view(board) {
         ItemRef::PcbText(text) => transform_text_to_poly_set(board, footprint, text, &mut buffer, clearance, error, error_loc),
-        _ => return Err(bad_request("item is not a text".to_string())),
+        _ => return Err(bad_request("item is not a text")),
     }
     Ok(json!({ "polygons": poly_json(&buffer) }))
 }
@@ -245,7 +245,7 @@ fn text_polygons(board: &Board, arguments: &Arguments) -> Result<Value, ApiRespo
 fn shape_fill(board: &Board, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {
     let item = item_of(board, arguments)?;
     let ItemRef::PcbShape(shape) = item.view(board) else {
-        return Err(bad_request("item is not a shape".to_string()));
+        return Err(bad_request("item is not a shape"));
     };
     Ok(json!({ "fill": shape.base.fill as i32 }))
 }
@@ -255,7 +255,7 @@ fn text_line_box(board: &Board, arguments: &Arguments) -> Result<Value, ApiRespo
     let item = item_of(board, arguments)?;
     let footprint = item.parent_footprint().map(|index| &*board.footprints[index]);
     let ItemRef::PcbText(text) = item.view(board) else {
-        return Err(bad_request("item is not a text".to_string()));
+        return Err(bad_request("item is not a text"));
     };
     let bounds = text_line_box(board, footprint, text, arguments.integer("line") as i32);
     Ok(json!({ "box": [bounds.x(), bounds.y(), bounds.width(), bounds.height()] }))
@@ -279,7 +279,7 @@ fn bezier_points(arguments: &Arguments) -> Value {
 fn shape_polygon(board: &Board, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {
     let item = item_of(board, arguments)?;
     let ItemRef::PcbShape(shape) = item.view(board) else {
-        return Err(bad_request("item is not a shape".to_string()));
+        return Err(bad_request("item is not a shape"));
     };
     let mut base = shape.base.clone();
     if arguments.flag("ignore_line_width") {
@@ -296,7 +296,7 @@ fn textbox_attributes(board: &Board, arguments: &Arguments) -> Result<Value, Api
     let item = item_of(board, arguments)?;
     let footprint = item.parent_footprint().map(|index| &*board.footprints[index]);
     let ItemRef::PcbTextBox(original) = item.view(board) else {
-        return Err(bad_request("item is not a text box".to_string()));
+        return Err(bad_request("item is not a text box"));
     };
     let mut textbox = original.clone();
     if let [left, top, right, bottom] = arguments.integers("margins")[..] {
@@ -317,7 +317,7 @@ fn dimension_update(board: &Board, arguments: &Arguments) -> Result<Value, ApiRe
     let item = item_of(board, arguments)?;
     let footprint = item.parent_footprint().map(|index| &*board.footprints[index]);
     let ItemRef::Dimension(original) = item.view(board) else {
-        return Err(bad_request("item is not a dimension".to_string()));
+        return Err(bad_request("item is not a dimension"));
     };
     let mut dimension = original.clone();
     dimension.update();
@@ -354,14 +354,14 @@ fn dimension_update(board: &Board, arguments: &Arguments) -> Result<Value, ApiRe
 }
 
 fn footprint_component_class(engine: &Engine, board: &Board, connectivity: &ConnectivityData, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {
-    let uuid = Kiid::parse(arguments.text("footprint")).ok_or_else(|| bad_request("the footprint id is not valid".to_string()))?;
-    let index = board.footprints.iter().position(|footprint| footprint.uuid == uuid).ok_or_else(|| bad_request("the item is not a footprint of the board".to_string()))?;
+    let uuid = Kiid::parse(arguments.text("footprint")).ok_or_else(|| bad_request("the footprint id is not valid"))?;
+    let index = board.footprints.iter().position(|footprint| footprint.uuid == uuid).ok_or_else(|| bad_request("the item is not a footprint of the board"))?;
     Ok(with_expr(engine, board, connectivity, |expr| json!({ "name": expr.component_class(index).name() })))
 }
 
 fn footprint_stackup(board: &Board, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {
-    let uuid = Kiid::parse(arguments.text("footprint")).ok_or_else(|| bad_request("the footprint id is not valid".to_string()))?;
-    let footprint = board.footprints.iter().find(|footprint| footprint.uuid == uuid).ok_or_else(|| bad_request("the item is not a footprint of the board".to_string()))?;
+    let uuid = Kiid::parse(arguments.text("footprint")).ok_or_else(|| bad_request("the footprint id is not valid"))?;
+    let footprint = board.footprints.iter().find(|footprint| footprint.uuid == uuid).ok_or_else(|| bad_request("the item is not a footprint of the board"))?;
     let mode = match footprint.stackup_mode {
         StackupMode::ExpandInnerLayers => 0,
         StackupMode::CustomLayers => 1,

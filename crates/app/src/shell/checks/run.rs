@@ -915,11 +915,11 @@ impl State {
         }
         let canvas = &self.canvases[self.ui.view.canvas()];
         let (centre, scale) = canvas.destination();
-        let vp = canvas.viewport();
-        if vp[0] > 0.0 && vp[1] > 0.0 {
+        let [vp_x, vp_y] = canvas.viewport();
+        if vp_x > 0.0 && vp_y > 0.0 {
             let mirror = if canvas.scene.mirror { -1.0 } else { 1.0 };
-            let xy = [vp[0] / 2.0 + mirror * (f64::from(at.x) - centre[0]) * scale, vp[1] / 2.0 + (f64::from(at.y) - centre[1]) * scale];
-            self.ui.ring = Some(([xy[0] as f32, xy[1] as f32], self.ui.now));
+            let [ring_x, ring_y] = [vp_x / 2.0 + mirror * (f64::from(at.x) - centre[0]) * scale, vp_y / 2.0 + (f64::from(at.y) - centre[1]) * scale];
+            self.ui.ring = Some(([ring_x as f32, ring_y as f32], self.ui.now));
         }
     }
 }

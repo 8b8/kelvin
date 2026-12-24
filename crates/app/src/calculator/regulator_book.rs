@@ -32,7 +32,7 @@ impl RegulatorForm {
     }
 
     pub fn from_data(item: &RegulatorData) -> RegulatorForm {
-        let shown = |value: f64| TextEdit::new(&format_g(value, 3));
+        let shown = |value: f64| TextEdit::new(format_g(value, 3));
         RegulatorForm {
             editing: true,
             name: TextEdit::new(&item.name),

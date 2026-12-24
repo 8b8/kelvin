@@ -544,7 +544,7 @@ impl Painter<'_> {
                 bbox.offset(self.schematic_text_offset(TextKind::Label(LabelKind::Global), &label.text, label.shape));
             }
         }
-        let mut attrs = item_text.attributes.clone();
+        let mut attrs = item_text.attributes;
         let face = self.font(&field.text);
         let mut gal = self.gal(out, layer, item);
         gal.stroke_color = color.clone();

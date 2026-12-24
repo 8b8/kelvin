@@ -64,16 +64,30 @@ No claim is made about speed.
 
 One fault of the proof itself: an earlier `imp.py` ran the VRML export on the files in the reference corpus of box `kelvin-1`, and Kelvin wrote 305 `.kicad_prl` files beside them. One test failed because of them. They are deleted, `imp.py` works on copies now, and nothing else in `~/ref` changed.
 
+## Damaged files (2026-12-24)
+
+The orchestrator decided that a damaged file must never end Kelvin. Fixed, with four entries in `docs/deviations.md` under "Lane 024-rust-io":
+
+- A count or size that the file cannot hold is an error: `claimed::check` for Altium, DXF, legacy boards and libraries, Gerber and drill repeats, images and raw files. PADS has a limit of 250 layers, KiCad's own (`pads_parser.h:103`).
+- An Altium library symbol without a display mode is an error, and a polygon without points is left out.
+- The DXF spline code ends for close or decreasing knots. It also read past its lists for such knots.
+- Angles such as 1e30 are reduced in one step. The loops ran forever in PADS, Altium and DXF.
+- The copper reader of a Gerber set (Kelvin's own, no port) refuses copper beyond 2.1 m. One such zip kept the polygon clipper busy for more than 80 s.
+
+Proof, on box `kelvin-1`, scripts in `~/kelvin-build/024/rust-io` on the MacBook:
+
+- `replay.py`: every saved damaged file, all of which ended or hung an earlier build, now ends with an error or a result.
+- `crash.py`: random damage to every foreign file, 4 GB and 20 s for each run. The unfixed build failed in 25 of 38,657 runs. The last round of the fixed build: 36,958 runs over PADS, Altium, CADSTAR, Eagle, legacy, EasyEDA, Allegro, DXF, Gerber, drill, zip, image and raw files, no abort, panic or hang. The corpus has no raw file, no GIF and no spline with close knots, so `seeds.py` makes them.
+- `spl2`: 289 million random splines, old code against new. The same bits where the old code ended.
+- `angles.rs`: 111,748 angles over 360,000 degrees, KiCad's loops against the new code. The same bits.
+- `same.py`: the 463 undamaged foreign files through the build before and after, UUIDs and times masked and lines sorted. No difference.
+
+No test was added: the count is capped, and each fault needs a damaged file that no weaker test stands in for.
+
 ## Findings, not changed
 
-These behave the same before and after. A fix would change behaviour, so the orchestrator decides.
-
-1. `import_gfx/tinyspline.rs`, `to_beziers`: a spline whose knots lie about 1e-4 apart makes the loop run forever. KiCad's tinyspline has the same fault.
-2. `import/altium/sch_loader.rs:167`: a damaged `.SchLib` panics with "a sheet is being loaded" (`imp.py`, `mounting_holes.SchLib`, copies 19, 22, 31, 38).
-3. Two importers trust a size that a damaged file names, and the process dies. The released 0.2.3 dies in the same way on the same two files.
-   - PADS, `import/pads/parser_misc2.rs`, `get_layer_infos`: it makes one layer record for each number up to `MAXIMUMLAYER`. Copy 4 of `synthetic_testpoint.asc` names 99999999999, so memory grows until the system stops the process. This is the run that used 32 GB. KiCad's `PARSER::GetLayerInfos` has the same loop.
-   - Altium, `import/altium/compound_file_reader.rs`, `read_file`: it reserves the size that the directory entry of a stream names. Copy 17 of `mounting_holes.SchLib` names about 24.8 PB, so the process aborts at once and uses no memory.
-4. PADS shortcut pin tokens that hold both non-ASCII bytes and `{}`: the old code read each byte as one character, the new code keeps the text, as KiCad does. No corpus file and no fuzz case has one.
+1. PADS shortcut pin tokens that hold both non-ASCII bytes and `{}`: the old code read each byte as one character, the new code keeps the text, as KiCad does. No corpus file and no fuzz case has one.
+2. The Gerber zip reader loads an entry whose checksum is wrong (`GERBER-RoyalBlue54L-NFC-Antenna.zip` with one damaged byte), without a message.
 
 ## Not touched
 

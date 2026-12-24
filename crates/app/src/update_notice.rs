@@ -463,7 +463,7 @@ pub fn card(s: &State) -> Option<El> {
     let notes: Vec<El> = if release.notes.is_empty() {
         vec![text("The release page lists what changed in this version.").font(ty::LABEL).color(c.ink).wrap()]
     } else {
-        release.notes.iter().map(|line| text(line.clone()).font(ty::LABEL).color(c.ink).wrap()).collect()
+        release.notes.iter().map(|line| text(line).font(ty::LABEL).color(c.ink).wrap()).collect()
     };
     let (title, line) = match &mode {
         Mode::Ready => (format!("Kelvin {} is ready", release.version), if cfg!(target_os = "macos") { "Restart to finish the update. Unsaved changes get the usual save prompt first. Kelvin keeps this version in ~/Library/Application Support/Kelvin/previous until the next update, in case the new one does not open.".to_owned() } else { "Restart to finish the update. Unsaved changes get the usual save prompt first.".to_owned() }),

@@ -167,7 +167,7 @@ fn function_after(source: &str, at: usize) -> Option<(String, String, String)> {
             let name = word_text(source, name_at)?;
             let open = body_open(source, name_at)?;
             let close = matching_brace(source, open)?;
-            return Some((name.0.to_string(), source[at..word.0].to_string(), source[open + 1..close].to_string()));
+            return Some((name.0, source[at..word.0].to_string(), source[open + 1..close].to_string()));
         }
         cursor = word.1;
         if cursor >= source.len() {

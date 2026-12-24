@@ -155,7 +155,7 @@ impl RemotePanel {
     fn registrar(&self) -> LibraryRegistrar {
         let (settings, project_dir, settings_dir) = (self.settings.clone(), self.project_dir.clone(), self.settings_dir.clone());
         Box::new(move |table_type, path, nickname| {
-            let table = table_path(&settings, project_dir.as_ref(), settings_dir.as_ref(), table_type).ok_or_else(|| "Unable to access the library table.".to_owned())?;
+            let table = table_path(&settings, project_dir.as_ref(), settings_dir.as_ref(), table_type).ok_or("Unable to access the library table.")?;
             ensure_remote_library_entry(&table, table_type, nickname, &path.to_string_lossy())
         })
     }

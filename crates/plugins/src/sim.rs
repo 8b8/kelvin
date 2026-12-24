@@ -69,7 +69,7 @@ pub struct SimRun {
 }
 
 fn bad(cause: String, hint: &str) -> Failure {
-    Failure::new("bad arguments", TARGET, cause, hint.to_string())
+    Failure::new("bad arguments", TARGET, cause, hint)
 }
 
 fn texts(values: &Option<Vec<String>>) -> Vec<String> {
@@ -138,7 +138,7 @@ fn fourier(values: &Option<Vec<String>>) -> Result<Vec<Fourier>, Failure> {
         let Some(hz) = fundamental_hz(fundamental) else {
             return Err(bad(format!("the fundamental of '{text}' is not a positive frequency"), "fourier entries look like \"V(/out)=1k\""));
         };
-        out.push(Fourier { signal: signal.trim().to_string(), fundamental: fundamental.trim().to_string(), hz });
+        out.push(Fourier { signal: signal.trim().to_owned(), fundamental: fundamental.trim().to_owned(), hz });
     }
     Ok(out)
 }
@@ -280,7 +280,7 @@ fn nearest(wanted: &str, known: &[String]) -> Vec<String> {
 
 fn short(text: &str) -> String {
     if text.chars().count() <= 300 {
-        text.to_string()
+        text.to_owned()
     } else {
         let cut: String = text.chars().take(297).collect();
         format!("{cut}...")
@@ -300,7 +300,7 @@ fn unit_of(signal: &str, key: &str) -> &'static str {
 }
 
 fn names_of(value: &Value) -> Vec<String> {
-    value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
+    value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
 fn problems_of(reply: &Value, missing: &[String], known: &[String], extra: &[String]) -> Vec<String> {
@@ -333,18 +333,18 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
     if known.is_empty() {
         for point in rows(reply, "operating_points") {
             if let Some(name) = point["signal"].as_str().filter(|name| !known.iter().any(|item| item.as_str() == *name)) {
-                known.push(name.to_string());
+                known.push(name.to_owned());
             }
         }
     }
-    let traced: Vec<String> = rows(reply, "traces").filter_map(|trace| trace["signal"].as_str().map(str::to_string)).collect();
+    let traced: Vec<String> = rows(reply, "traces").filter_map(|trace| trace["signal"].as_str().map(str::to_owned)).collect();
     let command = reply["command"].as_str().unwrap_or_default();
     let sim_type = command_to_sim_type(command);
     let x_unit = axis_unit(sim_type, command);
     let current_source = sim_type == SimType::Noise && noise_source(command).to_ascii_uppercase().starts_with('I');
     let op = sim_type == SimType::Op;
     let mut operating: Vec<&Value> = rows(reply, "operating_points").collect();
-    let operated: Vec<String> = operating.iter().filter_map(|point| point["signal"].as_str().map(str::to_string)).collect();
+    let operated: Vec<String> = operating.iter().filter_map(|point| point["signal"].as_str().map(str::to_owned)).collect();
     let answered = |signal: &String| {
         let among = |names: &[String]| names.iter().any(|name| name.eq_ignore_ascii_case(signal));
         traced.contains(signal) || if op { among(&operated) } else { (cancelled || !is_plottable(sim_type)) && among(&known) }
@@ -381,9 +381,9 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
                 unanalyzed = true;
                 let why = unfit.unwrap_or_else(|| {
                     if cancelled {
-                        "the run was cancelled".to_string()
+                        "the run was cancelled".to_owned()
                     } else if known.iter().any(|name| base_name(name).eq_ignore_ascii_case(base_name(signal))) {
-                        "ngspice returned no table for it".to_string()
+                        "ngspice returned no table for it".to_owned()
                     } else {
                         format!("ngspice returned no table for it; nearest signals: {}", nearest(signal, &known).join(", "))
                     }
@@ -534,7 +534,7 @@ enum Source {
 
 fn analysis_command(source: &Source, explicit: Option<&str>) -> Result<String, Failure> {
     let command = match (explicit, source) {
-        (Some(given), _) if given.trim().is_empty() => return Err(bad("command is blank".to_string(), "omit command to use the schematic's analysis")),
+        (Some(given), _) if given.trim().is_empty() => return Err(bad("command is blank".to_owned(), "omit command to use the schematic's analysis")),
         (Some(given), Source::Schematic(_)) => given.to_owned(),
         (given, Source::Netlist(netlist)) => text_run::analysis_of(netlist, given.unwrap_or_default()).map_err(|error| failure(error.into()))?,
         (None, Source::Schematic(loaded)) => with_loaded(loaded, |netlist| Ok(sch_text_sim_command(&mut SpiceExporter::new(netlist, false))))
@@ -719,14 +719,14 @@ fn run_loaded(load: impl FnOnce() -> Result<LoadedSchematic, Failure>, folder: &
     let capture = {
         let live_last = live_last.clone();
         Live(Some(Arc::new(move |reply: Value| {
-            *live_last.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(reply);
+            *live_last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reply);
         })))
     };
     let result = std::thread::scope(|scope| {
         let watch = scope.spawn(|| {
             while !done.load(Ordering::Relaxed) {
                 if !flag.load(Ordering::Relaxed) && stop() {
-                    *stopped_at.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(Instant::now());
+                    *stopped_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
                     flag.store(true, Ordering::Relaxed);
                 }
                 std::thread::sleep(Duration::from_millis(2));
@@ -756,7 +756,7 @@ fn run_loaded(load: impl FnOnce() -> Result<LoadedSchematic, Failure>, folder: &
                 tuners: tuners(&args.tune)?,
                 measurements: measured.iter().map(|text| text.replace(" (gain)", "")).collect(),
                 fourier: analyses.iter().map(|asked| (fourier_vector(&asked.signal), asked.fundamental.clone())).collect(),
-                ngspice: args.ngspice.clone(),
+                ngspice: args.ngspice,
                 cancel: CancelFlag(Some(flag.clone())),
                 live: capture,
                 ..RunRequest::default()
@@ -777,12 +777,12 @@ fn run_loaded(load: impl FnOnce() -> Result<LoadedSchematic, Failure>, folder: &
     let (source, result) = result?;
     let text = result.as_ref().err().map_or_else(String::new, ToString::to_string);
     if text.contains(CANCELLED) {
-        let halted = stopped_at.lock().unwrap_or_else(|poison| poison.into_inner()).map(|at| at.elapsed());
-        let mut notes = vec!["cancelled".to_string()];
+        let halted = stopped_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner).map(|at| at.elapsed());
+        let mut notes = vec!["cancelled".to_owned()];
         if let Some(took) = halted.filter(|took| *took > Duration::from_secs(2)) {
             notes.push(format!("stopped; ngspice took {} s to end", took.as_secs()));
         }
-        let partial = live_last.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+        let partial = live_last.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         return Ok(match partial {
             Some(reply) => bounded(&reply, &requested, &analyses, points, cap, brief, true, &notes),
             None => cancelled(args.command.as_deref(), &notes),

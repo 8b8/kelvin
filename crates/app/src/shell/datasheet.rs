@@ -113,7 +113,7 @@ fn document(text: &str, stack: &[PathBuf], variables: &BTreeMap<String, String>,
     if named.is_absolute() && is_wild(&separated) {
         return Ok(Document::Choose(named));
     }
-    let file = if named.is_absolute() || named.is_file() { Some(named.clone()) } else { stack.iter().map(|directory| directory.join(&named)).find(|candidate| candidate.is_file()) };
+    let file = if named.is_absolute() || named.is_file() { Some(named) } else { stack.iter().map(|directory| directory.join(&named)).find(|candidate| candidate.is_file()) };
     match file.filter(|file| file.is_file()) {
         Some(file) => Ok(Document::File(file)),
         None => Err(format!("Documentation file '{separated}' not found.")),

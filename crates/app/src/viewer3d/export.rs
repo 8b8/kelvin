@@ -58,7 +58,7 @@ impl State {
                 return Err("The ray traced picture needs at least 148 by 148 pixels.");
             }
             let mut camera = viewer.camera.clone();
-            camera.set_cur_window_size([size[0] as i32, size[1] as i32]);
+            camera.set_cur_window_size(size.map(|v| v as i32));
             let input = super::raytrace::TraceInput { scene: built.raytrace.scene.clone(), settings: built.raytrace.settings.clone(), background: built.kicad_background };
             viewer.export_tracing.advance(&input, &camera, size, viewer.generation, waker);
             let picture = viewer.export_tracing.finished().map(|(rgba, size)| (rgba.to_vec(), size));
@@ -71,14 +71,14 @@ impl State {
         let mut camera = viewer.camera.clone();
         if viewer.studio_shown() {
             let Some(gpu) = &viewer.studio_gpu else { return Ok(None) };
-            camera.set_cur_window_size([size[0] as i32, size[1] as i32]);
+            camera.set_cur_window_size(size.map(|v| v as i32));
             let (key, instances) = viewer.studio_instances(built, &highlighted);
             let view = kelvin_render::model3d::pbr::View { camera: &camera, preset: viewer.look.preset, key, backdrop: kelvin_render::model3d::pbr::Backdrop::Studio, selection: viewer.selection_color() };
             let mut headless = gpu.offscreen((size[0], size[1]));
             headless.draw(&built.studio, &view, &|| instances.clone());
             return Ok(Some((headless.rgba(), size)));
         }
-        camera.set_cur_window_size([size[0] as i32, size[1] as i32]);
+        camera.set_cur_window_size(size.map(|v| v as i32));
         let mut headless = Headless3d::from_lists(built.lists.clone(), (size[0], size[1]));
         let built = viewer.built.as_mut().expect("checked above");
         let screen = [built.adapter.bg_color_top, built.adapter.bg_color_bot];
@@ -139,8 +139,8 @@ impl State {
         true
     }
 
-    fn copy_3d_image(&mut self, tx: &mut Tx, rgba: &[u8], size: [u32; 2]) {
-        match ClipboardImage::from_png(encode_png(rgba, (size[0], size[1]))) {
+    fn copy_3d_image(&mut self, tx: &mut Tx, rgba: &[u8], [width, height]: [u32; 2]) {
+        match ClipboardImage::from_png(encode_png(rgba, (width, height))) {
             Some(image) => {
                 tx.copy_rich(ClipboardContent::default().with_image(image));
                 self.say(Kind::Info, "3D image", "The image is on the clipboard.");
@@ -149,7 +149,7 @@ impl State {
         }
     }
 
-    fn save_3d_image(&mut self, path: PathBuf, rgba: &[u8], size: [u32; 2]) {
+    fn save_3d_image(&mut self, path: PathBuf, rgba: &[u8], [width, height]: [u32; 2]) {
         let Some(format) = Format::of(&path) else {
             self.say(Kind::Refusal { near: None }, "3D image not saved", "Use a .png, .jpg or .jpeg filename.");
             return;
@@ -158,8 +158,8 @@ impl State {
         let (rgba, target) = (rgba.to_vec(), path.clone());
         let encode = move || {
             let bytes = match format {
-                Format::Png => encode_png(&rgba, (size[0], size[1])),
-                Format::Jpeg => encode_jpeg(&rgba, (size[0], size[1]), JPEG_QUALITY),
+                Format::Png => encode_png(&rgba, (width, height)),
+                Format::Jpeg => encode_jpeg(&rgba, (width, height), JPEG_QUALITY),
             };
             atomic_file::write(&target, &bytes)
         };

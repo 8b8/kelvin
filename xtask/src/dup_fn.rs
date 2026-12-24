@@ -126,7 +126,7 @@ fn functions_of(source: &str) -> Vec<Function> {
                 continue;
             }
         }
-        at += source[at..].chars().next().map_or(1, |c| c.len_utf8());
+        at += source[at..].chars().next().map_or(1, char::len_utf8);
     }
     found
 }
@@ -226,7 +226,7 @@ fn following_word(source: &str, at: usize) -> Option<(&str, usize)> {
 fn skip_spaces_and_comments(source: &str, mut at: usize) -> usize {
     loop {
         while source.get(at..).is_some_and(|rest| rest.starts_with(char::is_whitespace)) {
-            at += source[at..].chars().next().map_or(1, |c| c.len_utf8());
+            at += source[at..].chars().next().map_or(1, char::len_utf8);
         }
         if source[at..].starts_with("//") {
             at = source[at..].find('\n').map_or(source.len(), |offset| at + offset);
@@ -256,7 +256,7 @@ fn matching_delimiter(source: &str, open: usize, opening: char, closing: char) -
             }
             _ => {}
         }
-        at += source[at..].chars().next().map_or(1, |c| c.len_utf8());
+        at += source[at..].chars().next().map_or(1, char::len_utf8);
     }
     None
 }

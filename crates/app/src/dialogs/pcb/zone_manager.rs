@@ -183,7 +183,7 @@ pub fn facts(s: &State, uuid: &str) -> Option<Facts> {
     let layers = s.doc.layers.iter().filter(|layer| zone.layers.contains(PcbLayerId(i32::from(layer.id.0)))).map(|layer| (layer.name.clone(), s.layer_color(layer.id))).collect();
     let outline = zone.outline.first();
     let points = outline.map_or(&[][..], |chain| chain.points.as_slice());
-    let shoelace = |points: &[kelvin_engine::geom::V2]| (0..points.len()).map(|i| points[i].x as f64 * points[(i + 1) % points.len()].y as f64 - points[(i + 1) % points.len()].x as f64 * points[i].y as f64).sum::<f64>().abs() / 2.0;
+    let shoelace = |points: &[kelvin_engine::geom::V2]| (0..points.len()).map(|i| f64::from(points[i].x) * f64::from(points[(i + 1) % points.len()].y) - f64::from(points[(i + 1) % points.len()].x) * f64::from(points[i].y)).sum::<f64>().abs() / 2.0;
     let holes: f64 = zone.outline.iter().skip(1).map(|chain| shoelace(&chain.points)).sum();
     let (min_x, max_x) = points.iter().fold((i32::MAX, i32::MIN), |(lo, hi), p| (lo.min(p.x), hi.max(p.x)));
     let (min_y, max_y) = points.iter().fold((i32::MAX, i32::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));

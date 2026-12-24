@@ -152,7 +152,7 @@ fn collect(root: &Path) -> Groups {
             roots.push((src.join("lib.rs"), vec!["--lib".to_string()]));
         }
         if src.join("main.rs").is_file() {
-            let bin_name = package.bin_names.iter().find(|(path, _)| path == "src/main.rs").map(|(_, name)| name.clone()).unwrap_or_else(|| package.name.clone());
+            let bin_name = package.bin_names.iter().find(|(path, _)| path == "src/main.rs").map_or_else(|| package.name.clone(), |(_, name)| name.clone());
             roots.push((src.join("main.rs"), vec!["--bin".to_string(), bin_name]));
         }
         if let Ok(entries) = std::fs::read_dir(src.join("bin")) {
@@ -290,7 +290,7 @@ fn mod_declaration(code_line: &str) -> Option<ModKind> {
 fn function_name(code_line: &str) -> Option<String> {
     let words: Vec<&str> = code_line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|word| !word.is_empty()).collect();
     let at = words.iter().position(|word| *word == "fn")?;
-    words.get(at + 1).map(|name| name.to_string())
+    words.get(at + 1).map(std::string::ToString::to_string)
 }
 
 fn release_ignore_attr(trimmed: &str) -> bool {

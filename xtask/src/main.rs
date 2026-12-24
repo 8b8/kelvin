@@ -131,11 +131,13 @@ mod vcs;
 mod text_vars;
 mod sync;
 mod kernel_fuzz;
+mod refill_diff;
 mod zones;
 mod zones_attack;
 mod api;
 mod cache_compare;
 mod weird;
+mod tidy;
 
 const DESIGN_EXTENSIONS: [&str; 4] = ["kicad_pcb", "kicad_sch", "kicad_sym", "kicad_mod"];
 
@@ -263,6 +265,7 @@ fn run() -> ExitCode {
         ["netlist-write", format, file] => netlist::write_one(format, file.as_ref()),
         ["netlist-read"] => netlist_read::compare(),
         ["sch-build"] => sch_edit::build(),
+        ["tidy-gate", rest @ ..] => tidy::gate(rest),
         ["fp-assign-gate", rest @ ..] => fp_assign::gate(rest),
         ["fp-edit-oracle", rest @ ..] if rest.len() <= 2 => fp_edit::oracle(rest),
         ["symbol-edit"] => symbol_edit::gate(),
@@ -355,6 +358,7 @@ fn run() -> ExitCode {
         ["zones-digest", rest @ ..] if rest.len() <= 1 => zones::digest(rest),
         ["zones-incremental", rest @ ..] if rest.len() <= 1 => zones::incremental(rest),
         ["zones-attack", rest @ ..] => zones_attack::run(rest),
+        ["refill-diff", rest @ ..] => refill_diff::run(rest),
         ["kernel-diff", rest @ ..] if rest.len() <= 1 => zones::kernel_diff(rest),
         ["kernel-fuzz", rest @ ..] if rest.len() <= 3 => kernel_fuzz::run(rest),
         ["sync-compare", rest @ ..] if rest.len() <= 1 => sync::compare(rest),
