@@ -1,0 +1,171 @@
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+const HEAD: &str = "| Board | Layers | To join | Done | Open | New errors | New warnings | Vias, same nets | Length, same nets | Wall s | CPU s | Peak MB | Notes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
+
+pub(super) fn name(record: &Value) -> String {
+    let identity = &record["identity"];
+    let text = |key: &str| identity[key].as_str().unwrap_or("?");
+    match text("variant") {
+        "all" => text("board").to_string(),
+        variant => format!("{} ({variant})", text("board")),
+    }
+}
+
+fn sum(counts: &Value) -> u64 {
+    counts.as_object().into_iter().flatten().filter_map(|(_, count)| count.as_u64()).sum()
+}
+
+fn kinds(counts: &Value) -> String {
+    let mut list: Vec<(u64, &str)> = counts.as_object().into_iter().flatten().filter_map(|(kind, count)| Some((count.as_u64()?, kind.as_str()))).collect();
+    list.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    list.iter().map(|(count, kind)| format!("{count} {}", kind.replace('_', " "))).collect::<Vec<_>>().join(", ")
+}
+
+fn ratio(record: &Value, ours: &str, theirs: &str) -> Option<f64> {
+    let matched = &record["matched"];
+    let whole = matched[theirs].as_f64().filter(|whole| *whole > 0.0)?;
+    Some(matched[ours].as_f64()? / whole)
+}
+
+fn times(value: Option<f64>) -> String {
+    value.map_or("-".to_string(), |value| format!("{value:.2}×"))
+}
+
+fn notes(record: &Value) -> String {
+    let mut notes = Vec::new();
+    for key in ["judge_error", "router_error"] {
+        if let Some(message) = record[key].as_str() {
+            notes.push(format!("{}: {}", key.replace('_', " "), message.replace('|', "/")));
+        }
+    }
+    if record["cost"]["hit_limit"] == true {
+        notes.push("stopped by the time limit".to_string());
+    }
+    if record["input"]["open_is_a_floor"] == true || record["open_is_a_floor"] == true {
+        notes.push("KiCad stopped counting opens".to_string());
+    }
+    for (key, words) in [("joins_broken", "joined pad groups broken"), ("locked_copper_lost", "locked tracks changed")] {
+        if let Some(count) = record[key].as_u64().filter(|count| *count > 0) {
+            notes.push(format!("{count} {words}"));
+        }
+    }
+    if let Some(cut) = record["count_cut_short"].as_array().filter(|cut| !cut.is_empty()) {
+        notes.push(format!("KiCad stopped counting {}", cut.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")));
+    }
+    if let Some(open) = record["original"]["open"].as_u64().filter(|open| *open > 0) {
+        notes.push(format!("the original leaves {open} open"));
+    }
+    if record["repeats"]["same_copper"] == false {
+        notes.push("copper differs between repeats".to_string());
+    }
+    notes.join("; ")
+}
+
+pub(super) fn line(record: &Value) -> String {
+    let done = record["completion"].as_f64().map_or("no score".to_string(), |done| format!("{:.1} % done, {} open, {} new errors, {:.0} s", done * 100.0, record["result"]["open"], sum(&record["new_errors"]), record["cost"]["wall_s"].as_f64().unwrap_or(0.0)));
+    [done, notes(record)].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("; ")
+}
+
+pub(super) fn finished(record: &Value) -> bool {
+    record["finished"] == true && sum(&record["new_errors"]) == 0 && record["joins_broken"] == 0 && record["locked_copper_lost"] == 0
+}
+
+fn causes(records: &[Value]) -> String {
+    let mut all: BTreeMap<&str, u64> = BTreeMap::new();
+    for (cause, count) in records.iter().filter_map(|record| record["causes"].as_object()).flatten() {
+        *all.entry(cause).or_default() += count.as_u64().unwrap_or(0);
+    }
+    let mut out = String::from("\n| Why the router left a connection open | Connections |\n| --- | --- |\n");
+    let mut rows: Vec<_> = all.into_iter().collect();
+    rows.sort_by_key(|row| std::cmp::Reverse(row.1));
+    for (cause, count) in rows {
+        out.push_str(&format!("| {cause} | {count} |\n"));
+    }
+    out
+}
+
+fn mean(values: impl Iterator<Item = f64>) -> f64 {
+    let (sum, count) = values.fold((0.0, 0_u32), |(sum, count), value| (sum + value, count + 1));
+    sum / f64::from(count.max(1))
+}
+
+fn mean_done(records: &[&Value]) -> f64 {
+    100.0 * mean(records.iter().map(|record| record["completion"].as_f64().unwrap_or(0.0)))
+}
+
+pub(super) fn table(records: &[Value]) -> String {
+    let mut out = String::from(HEAD);
+    for record in records {
+        let whole = |value: &Value| value.as_f64().map_or("-".to_string(), |value| format!("{value:.0}"));
+        let errors = sum(&record["new_errors"]);
+        let cells = [
+            name(record),
+            whole(&record["input"]["layers"]),
+            whole(&record["input"]["open"]),
+            record["completion"].as_f64().map_or("-".to_string(), |done| format!("{:.1} %", (done * 1000.0).floor() / 10.0)),
+            whole(&record["result"]["open"]),
+            if errors == 0 { "0".to_string() } else { format!("{errors}: {}", kinds(&record["new_errors"])) },
+            kinds(&record["new_warnings"]),
+            times(ratio(record, "vias", "original_vias")),
+            times(ratio(record, "mm", "original_mm")),
+            whole(&record["cost"]["wall_s"]),
+            whole(&record["cost"]["cpu_s"]),
+            whole(&record["cost"]["peak_mb"]),
+            notes(record),
+        ];
+        out.push_str(&format!("| {} |\n", cells.join(" | ")));
+    }
+    let all: Vec<&Value> = records.iter().collect();
+    let total = |of: &dyn Fn(&Value) -> u64| records.iter().map(of).sum::<u64>();
+    out.push_str(&format!(
+        "\n{} of {} boards finished (nothing open, no new error). Mean done {:.1} %. Open {}. New errors {}. No result on {}.\n",
+        records.iter().filter(|record| finished(record)).count(),
+        records.len(),
+        mean_done(&all),
+        total(&|record| record["result"]["open"].as_u64().unwrap_or(0)),
+        total(&|record| sum(&record["new_errors"])),
+        total(&|record| u64::from(record["result"].is_null() || !record["router_error"].is_null())),
+    ));
+    out.push_str(&causes(records));
+    out
+}
+
+pub(super) fn compare(before: &[Value], after: &[Value]) -> String {
+    let mut out = String::from("| Board | Done | Open | New errors | Vias, same nets | Length, same nets | Wall s |\n| --- | --- | --- | --- | --- | --- | --- |\n");
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let mut left_out = Vec::new();
+    for old in before {
+        let key = name(old);
+        let Some(new) = after.iter().find(|new| name(new) == key) else {
+            left_out.push(format!("{key}: only in the first run"));
+            continue;
+        };
+        let inputs = [old, new].map(|record| record["input"]["input_sha256"].as_str());
+        if inputs[0].is_none() || inputs[0] != inputs[1] {
+            left_out.push(format!("{key}: the two runs did not start from the same board"));
+            continue;
+        }
+        let pair = |of: &dyn Fn(&Value) -> String| format!("{} → {}", of(old), of(new));
+        out.push_str(&format!(
+            "| {key} | {} | {} | {} | {} | {} | {} |\n",
+            pair(&|record| format!("{:.1} %", (record["completion"].as_f64().unwrap_or(0.0) * 1000.0).floor() / 10.0)),
+            pair(&|record| record["result"]["open"].to_string()),
+            pair(&|record| sum(&record["new_errors"]).to_string()),
+            pair(&|record| times(ratio(record, "vias", "original_vias"))),
+            pair(&|record| times(ratio(record, "mm", "original_mm"))),
+            pair(&|record| format!("{:.0}", record["cost"]["wall_s"].as_f64().unwrap_or(0.0))),
+        ));
+        a.push(old);
+        b.push(new);
+    }
+    left_out.extend(after.iter().map(name).filter(|key| !before.iter().any(|old| name(old) == *key)).map(|key| format!("{key}: only in the second run")));
+    let finished = |records: &[&Value]| records.iter().filter(|record| finished(record)).count();
+    let speed = mean(a.iter().zip(&b).filter_map(|(old, new)| Some((new["cost"]["wall_s"].as_f64()? / old["cost"]["wall_s"].as_f64()?).ln()))).exp();
+    out.push_str(&format!("\n{} boards in both. Finished {} → {}. Mean done {:.1} % → {:.1} %. Wall time × {speed:.2} (geometric mean).\n", a.len(), finished(&a), finished(&b), mean_done(&a), mean_done(&b)));
+    for line in left_out {
+        out.push_str(&format!("- {line}\n"));
+    }
+    out
+}
