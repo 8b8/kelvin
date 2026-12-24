@@ -46,6 +46,8 @@ pub(crate) struct Solution {
     pub(crate) crossings: usize,
     /// The pairs that leave side by side, of all pairs that leave.
     pub(crate) pairs: (usize, usize),
+    field: Field,
+    paths: Vec<Option<Path>>,
 }
 
 struct Round {
@@ -144,7 +146,20 @@ pub(crate) fn solve(problem: &Problem, seats: &[Option<V2>]) -> Solution {
         room: best.most.cut.len(),
         cut: best.most.cut.iter().map(|&node| (best.field.layer_of(node), best.field.at(node))).collect(),
     });
-    Solution { ways, full, crossings: best.crossings, pairs: best.pairs }
+    Solution { ways, full, crossings: best.crossings, pairs: best.pairs, field: best.field, paths: best.most.paths }
+}
+
+impl Solution {
+    /// The best way of a pin on each other layer while all other pins keep theirs, the best first.
+    pub(crate) fn others(&self, problem: &Problem, seats: &[Option<V2>], pins: &[usize]) -> Vec<Vec<Way>> {
+        let starts: Vec<Vec<usize>> = (0..problem.pins.len()).map(|pin| self.field.starts(problem, pin, seats[pin])).collect();
+        let mut search = Search::new(problem, &self.field, &starts, self.paths.clone());
+        let on = |path: &Path, pin: usize| {
+            let layer = self.field.layer_of(path[0] as usize);
+            Way::Out { layer, via: seats[pin].filter(|_| layer != SURFACE), path: path.iter().map(|&node| self.field.at(node as usize)).collect() }
+        };
+        pins.iter().map(|&pin| search.elsewhere(pin).iter().map(|path| on(path, pin)).collect()).collect()
+    }
 }
 
 fn way(round: &Round, want: Want, seat: Option<V2>, pin: usize) -> Way {

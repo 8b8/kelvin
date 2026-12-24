@@ -99,10 +99,9 @@ impl Problem {
         V2::new(low.x + (high.x - low.x) / 2, low.y + (high.y - low.y) / 2)
     }
 
-    /// Whether pads lie inside the outer rows, as the balls of a ball grid do. One pad in the middle does not count as many.
     pub(crate) fn is_array(&self) -> bool {
-        let rows = self.pads().grown(-self.pitch / 2);
-        5 * self.pins.iter().filter(|pin| rows.holds(pin.at)).count() >= self.pins.len()
+        let places: Vec<V2> = self.pins.iter().map(|pin| pin.at).collect();
+        is_array(&places, self.pitch)
     }
 
     pub(crate) fn gap(&self, pin: &Pin) -> i32 {
@@ -131,6 +130,11 @@ impl Problem {
     pub(crate) fn slack(&self) -> i32 {
         self.rules.width / 4
     }
+}
+
+pub(crate) fn is_array(places: &[V2], pitch: i32) -> bool {
+    let inner = Bounds::of(places.iter().copied()).map(|all| all.grown(-pitch / 2));
+    inner.is_some_and(|inner| 5 * places.iter().filter(|&&at| inner.holds(at)).count() >= places.len())
 }
 
 pub(crate) fn apart(a: V2, b: V2) -> f64 {

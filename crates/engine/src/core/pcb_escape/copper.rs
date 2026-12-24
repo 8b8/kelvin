@@ -15,7 +15,8 @@ struct Layer {
     tracks: Cells,
 }
 
-struct Bench<'a> {
+/// The lines of all pins as copper with exact gaps.
+pub(crate) struct Bench<'a> {
     problem: &'a Problem,
     layers: Vec<Layer>,
     lines: Vec<Option<(usize, Vec<V2>)>>,
@@ -26,7 +27,7 @@ fn span(a: V2, b: V2) -> Bounds {
 }
 
 impl Bench<'_> {
-    fn new<'a>(problem: &'a Problem, ways: &[Way]) -> Bench<'a> {
+    pub(crate) fn new<'a>(problem: &'a Problem, ways: &[Way], lines: Vec<Option<(usize, Vec<V2>)>>) -> Bench<'a> {
         let cells = || Cells::new(problem.pitch);
         let mut layers: Vec<Layer> = (0..problem.layers()).map(|_| Layer { blocks: Vec::new(), fixed: cells(), tracks: cells() }).collect();
         let mut add = |layer: usize, block: Block| {
@@ -44,7 +45,6 @@ impl Bench<'_> {
                 add(SURFACE, problem.stub_block(pin, at));
             }
         }
-        let lines = ways.iter().map(|way| if let Way::Out { layer, path, .. } = way { Some((*layer, straight(path))) } else { None }).collect();
         let mut bench = Bench { problem, layers, lines };
         (0..ways.len()).for_each(|pin| bench.index(pin));
         bench
@@ -70,9 +70,14 @@ impl Bench<'_> {
             let block = &here.blocks[block as usize];
             block.net == own.net || block.outline.distance(a, b) >= f64::from(block.gap.max(own.gap)) + half
         });
-        solid && here.tracks.near(span(a, b).grown(width + rules.clearance + self.problem.slack())).all(|other| {
-            let other = other as usize;
-            other == pin || self.lines[other].as_ref().is_none_or(|(_, line)| line.windows(2).all(|pair| segment_to_segment(a, b, pair[0], pair[1]) >= step(other)))
+        let reach = span(a, b).grown(width + rules.clearance + self.problem.slack());
+        solid && self.tracks_keep(pin, layer, a, b, reach, |other, far| far >= step(other))
+    }
+
+    fn tracks_keep(&self, pin: usize, layer: usize, a: V2, b: V2, reach: Bounds, enough: impl Fn(usize, f64) -> bool) -> bool {
+        self.layers[layer].tracks.near(reach).map(|other| other as usize).filter(|&other| other != pin).all(|other| {
+            let line = self.lines[other].as_ref().filter(|(on, _)| *on == layer);
+            line.is_none_or(|(_, line)| line.windows(2).all(|pair| enough(other, segment_to_segment(a, b, pair[0], pair[1]))))
         })
     }
 
@@ -150,12 +155,73 @@ impl Bench<'_> {
     }
 }
 
+impl Bench<'_> {
+    fn round_off(&mut self, pin: usize) -> bool {
+        let mut changed = false;
+        let mut index = 1;
+        while self.lines[pin].as_ref().is_some_and(|(_, line)| index + 1 < line.len()) {
+            let corner = self.lines[pin].as_ref().is_some_and(|(_, line)| square(line, index));
+            let cut = corner && self.cut(pin, index);
+            changed |= cut;
+            index += if cut { 2 } else { 1 };
+        }
+        changed
+    }
+
+    fn pull_tight(&mut self, pin: usize) -> bool {
+        let mut changed = false;
+        while self.pull(pin) {
+            changed = true;
+        }
+        changed
+    }
+
+    /// Cuts the square corners of these pins at 45 degrees and takes out what is longer than needed.
+    pub(crate) fn smooth(&mut self, pins: std::ops::Range<usize>) {
+        pins.clone().for_each(|pin| self.nudge(pin));
+        for _ in 0..PASSES {
+            let cut = pins.clone().fold(false, |changed, pin| self.round_off(pin) || changed);
+            let pulled = pins.clone().fold(false, |changed, pin| self.pull_tight(pin) || changed);
+            if !cut && !pulled {
+                break;
+            }
+        }
+    }
+
+    pub(crate) fn line(&self, pin: usize) -> Option<Vec<V2>> {
+        self.lines[pin].as_ref().map(|(_, line)| straight(line))
+    }
+
+    /// Whether the seat of a pin that has no via yet is still clear of the tracks of the others.
+    fn holds_via(&self, pin: usize, at: V2) -> bool {
+        let own = &self.problem.pins[pin];
+        let ring = self.problem.via_block(own, at);
+        let reach = ring.outline.bounds().grown(self.problem.rules.via_step());
+        let enough = |layer: usize| move |other: usize, far: f64| far >= f64::from(self.problem.rules.via / 2 + ring.gap.max(self.problem.pins[other].gap) + self.problem.widths[layer] / 2);
+        (0..self.problem.layers()).all(|layer| self.tracks_keep(pin, layer, at, at, reach, enough(layer))) && self.clear(pin, SURFACE, own.at, at)
+    }
+
+    /// The line that this path gives while all other copper stays. None when it comes too close to something.
+    pub(crate) fn instead(&mut self, pin: usize, way: &Way) -> Option<Vec<V2>> {
+        let Way::Out { layer, via, path } = way else { return None };
+        if via.is_some_and(|at| !self.holds_via(pin, at)) {
+            return None;
+        }
+        let held = self.lines[pin].replace((*layer, straight(path)));
+        self.index(pin);
+        self.smooth(pin..pin + 1);
+        let line = self.line(pin).filter(|line| line.windows(2).all(|pair| self.clear(pin, *layer, pair[0], pair[1])));
+        self.lines[pin] = held;
+        line
+    }
+}
+
 fn length(line: &[V2]) -> f64 {
     line.windows(2).map(|pair| apart(pair[0], pair[1])).sum()
 }
 
 /// The ways from `a` to `b` with one bend of 45 degrees.
-fn one_bend(a: V2, b: V2) -> [Vec<V2>; 2] {
+pub(crate) fn one_bend(a: V2, b: V2) -> [Vec<V2>; 2] {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let slant = dx.abs().min(dy.abs());
     let lean = V2::new(slant * dx.signum(), slant * dy.signum());
@@ -168,7 +234,7 @@ fn square(line: &[V2], index: usize) -> bool {
 }
 
 /// Leaves out each point between two others on one line.
-fn straight(path: &[V2]) -> Vec<V2> {
+pub(crate) fn straight(path: &[V2]) -> Vec<V2> {
     let mut line: Vec<V2> = Vec::with_capacity(path.len());
     for &at in path {
         while let [.., a, b] = line[..]
@@ -184,28 +250,9 @@ fn straight(path: &[V2]) -> Vec<V2> {
 }
 
 /// The line of each pin that leaves, with its square corners cut at 45 degrees.
-pub(crate) fn lines(problem: &Problem, ways: &[Way]) -> Vec<Option<Vec<V2>>> {
-    let mut bench = Bench::new(problem, ways);
-    (0..ways.len()).for_each(|pin| bench.nudge(pin));
-    for _ in 0..PASSES {
-        let mut changed = false;
-        for pin in 0..ways.len() {
-            let mut index = 1;
-            while bench.lines[pin].as_ref().is_some_and(|(_, line)| index + 1 < line.len()) {
-                let corner = bench.lines[pin].as_ref().is_some_and(|(_, line)| square(line, index));
-                let cut = corner && bench.cut(pin, index);
-                changed |= cut;
-                index += if cut { 2 } else { 1 };
-            }
-        }
-        for pin in 0..ways.len() {
-            while bench.pull(pin) {
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    bench.lines.into_iter().map(|line| line.map(|(_, line)| straight(&line))).collect()
+pub(crate) fn lines(problem: &Problem, ways: &[Way]) -> Vec<Option<(usize, Vec<V2>)>> {
+    let drafts = ways.iter().map(|way| if let Way::Out { layer, path, .. } = way { Some((*layer, straight(path))) } else { None }).collect();
+    let mut bench = Bench::new(problem, ways, drafts);
+    bench.smooth(0..ways.len());
+    bench.lines.into_iter().map(|line| line.map(|(layer, line)| (layer, straight(&line)))).collect()
 }

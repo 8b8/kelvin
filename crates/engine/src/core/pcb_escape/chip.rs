@@ -59,11 +59,16 @@ pub(in crate::core) fn dense(board: &Board) -> Vec<usize> {
 
 /// The layers that take tracks, from the side of the chip to the other side.
 pub(super) fn signal_layers(board: &Board, footprint: &Footprint) -> Vec<PcbLayerId> {
-    let planes = planes::classify(board);
-    let mut stack = board.enabled_layers.cu_stack();
+    let mut stack = signal_stack(board);
     if footprint.is_flipped() {
         stack.reverse();
     }
+    stack
+}
+
+pub(in crate::core) fn signal_stack(board: &Board) -> Vec<PcbLayerId> {
+    let planes = planes::classify(board);
+    let mut stack = board.enabled_layers.cu_stack();
     let is_plane = |layer: PcbLayerId| planes.contains(&layer) || board.layer_type(layer) == LayerType::Power;
     stack.retain(|&layer| layer.is_external_copper() || !is_plane(layer));
     stack

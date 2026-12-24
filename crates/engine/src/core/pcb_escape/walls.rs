@@ -25,7 +25,7 @@ pub(super) fn pad_outline(pad: &Pad, layer: PcbLayerId, frame: &Frame) -> Option
 }
 
 /// Collects what is in the way around one chip.
-pub(super) struct Walls<'a> {
+pub(in crate::core) struct Walls<'a> {
     board: &'a Board,
     design: &'a BoardDesignSettings,
     frame: Frame,
@@ -36,12 +36,12 @@ pub(super) struct Walls<'a> {
 }
 
 impl<'a> Walls<'a> {
-    pub(super) fn new(board: &'a Board, design: &'a BoardDesignSettings, frame: Frame, area: Bounds, layers: &'a [PcbLayerId], rules: Rules) -> Walls<'a> {
+    pub(in crate::core) fn new(board: &'a Board, design: &'a BoardDesignSettings, frame: Frame, area: Bounds, layers: &'a [PcbLayerId], rules: Rules) -> Walls<'a> {
         Walls { board, design, frame, area, layers, rules, found: Vec::new() }
     }
 
     /// `own` tells the pads that are pins of the chip. `gap` gives the clearance of a net.
-    pub(super) fn collect(mut self, own: impl Fn(usize, usize) -> bool, mut gap: impl FnMut(i32) -> i32) -> Vec<Wall> {
+    pub(in crate::core) fn collect(mut self, own: impl Fn(usize, usize) -> bool, mut gap: impl FnMut(i32) -> i32) -> Vec<Wall> {
         for (footprint, owner) in self.board.footprints.iter().enumerate() {
             for (index, pad) in owner.pads.iter().enumerate() {
                 if !own(footprint, index) {

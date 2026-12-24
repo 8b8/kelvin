@@ -313,6 +313,24 @@ impl<'a> Search<'a> {
         false
     }
 
+    /// The best path of a pin on each layer that it does not use now, the cheapest first. All paths stay as they are.
+    pub(crate) fn elsewhere(&mut self, pin: usize) -> Vec<Path> {
+        let Some(held) = self.paths[pin].clone() else { return Vec::new() };
+        let now = self.field.layer_of(held[0] as usize);
+        self.lift(pin);
+        let mut found: Vec<(i64, Path)> = Vec::new();
+        for layer in (0..self.legs.len()).filter(|&layer| layer != now) {
+            if self.route(pin, i64::MAX, Some(layer)) {
+                let price = self.price_of(pin);
+                found.push((price, self.paths[pin].clone().expect("the pin was routed")));
+                self.lift(pin);
+            }
+        }
+        self.lay(pin, held);
+        found.sort_by_key(|&(price, _)| price);
+        found.into_iter().map(|(_, path)| path).collect()
+    }
+
     fn place_of(&self, pin: usize) -> Option<(usize, Leg)> {
         let exit = self.exits[pin]?;
         Some((self.field.layer_of(exit), self.ring.leg(self.field.at(exit), self.toward(pin))))

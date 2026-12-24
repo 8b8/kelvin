@@ -14,6 +14,10 @@ impl Frame {
         Frame { origin: footprint.pos, angle: footprint.orient }
     }
 
+    pub(crate) fn whole_board() -> Frame {
+        Frame { origin: V2::default(), angle: EdaAngle::default() }
+    }
+
     pub(crate) fn local(&self, at: V2) -> V2 {
         rotate_point(at - self.origin, -self.angle)
     }
