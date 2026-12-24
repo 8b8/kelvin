@@ -254,7 +254,7 @@ impl AelBlocks {
     #[inline]
     pub(super) fn order_key(&self, e: u32) -> u32 {
         let (bid, pos) = self.edge_loc[e as usize];
-        (self.blocks[bid as usize].order_key << 6) | (pos as u32)
+        (self.blocks[bid as usize].order_key << 6) | u32::from(pos)
     }
 
     #[inline]

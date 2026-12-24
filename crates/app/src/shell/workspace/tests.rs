@@ -83,6 +83,9 @@ fn closing_a_tab_with_unsaved_work_asks_and_a_clean_tab_closes_at_once() {
     assert_eq!(tabs(&s).len(), 1);
     assert_eq!(tab_of(&s, &second), Some(0));
     assert_eq!(s.workspace.active(), 0);
+    s.run(Action::CloseProject);
+    crate::shell::confirm::answer(&mut s, crate::shell::confirm::Reply::No);
+    assert!(s.engine.is_none() && s.manager.shown, "closing the last project shows the start screen, it does not quit");
 }
 
 #[test]

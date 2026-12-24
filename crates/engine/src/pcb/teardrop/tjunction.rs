@@ -1,5 +1,6 @@
 // Port of Backplane_KiCad pcbnew/teardrop/teardrop_tjunction.cpp (pull request 47, bp.13.7; not in KiCad 10.0.8).
 
+use crate::pcb::board::indices;
 use std::collections::HashSet;
 
 use crate::geom::box2::Box2I;
@@ -173,12 +174,12 @@ fn fillet_uuid(stem: &crate::pcb::track::Track, stem_at_start: bool, cross: &cra
 }
 
 fn is_straight(board: &Board, index: u32) -> bool {
-    matches!(&board.tracks[index as usize], BoardTrack::Track(track) if track.mid.is_none() && track.start != track.end)
+    matches!(board.track(index), BoardTrack::Track(track) if track.mid.is_none() && track.start != track.end)
 }
 
 impl TeardropManager<'_> {
     fn t_junction_stems(&self, board: &Board) -> Vec<u32> {
-        let mut stems: Vec<u32> = (0..board.tracks.len() as u32).filter(|&index| is_straight(board, index)).collect();
+        let mut stems: Vec<u32> = indices(&board.tracks).filter(|&index| is_straight(board, index)).collect();
         stems.sort_by_key(|&index| {
             let track = track_at(board, index);
             (idx_from_lay_net(track.layer, track.net), track.uuid)

@@ -319,7 +319,7 @@ fn raw_string_start(bytes: &[u8], at: usize) -> Option<usize> {
         return None;
     }
     let mut end = at;
-    while bytes.get(end).is_some_and(|byte| byte.is_ascii_alphabetic()) {
+    while bytes.get(end).is_some_and(u8::is_ascii_alphabetic) {
         end += 1;
     }
     if !matches!(&bytes[at..end], b"r" | b"br" | b"cr") {

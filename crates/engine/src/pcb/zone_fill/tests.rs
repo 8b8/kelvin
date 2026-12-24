@@ -195,7 +195,7 @@ mod incremental {
         let triangles = |board: &mut Board, with: bool| {
             board.zone_triangulations = ZoneTriangulations::default();
             if with {
-                board.zone_triangulations.fill_memo = std::sync::Arc::downgrade(&memo);
+                board.zone_triangulations.set_fill_memo(std::sync::Arc::downgrade(&memo));
             }
             let poly = zone_fill_poly_set(board, zone, layer);
             (0..poly.triangulated_poly_count()).map(|at| format!("{:?}", poly.triangulated_polygon(at as i32))).collect::<Vec<_>>()
@@ -235,7 +235,7 @@ fn a_fill_that_runs_on_the_only_global_rayon_worker_finishes_instead_of_hanging(
     if std::env::var_os(FILL_ON_ONE_RAYON_THREAD).is_some() {
         let path = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/demos/pic_programmer/pic_programmer.kicad_pcb");
         let mut board = crate::pcb::parse_board(&std::fs::read_to_string(&path).expect("the board exists")).expect("the board parses");
-        rayon::join(|| with_board_rules(&mut board, &path, |board, rules| fill_all_zones(board, rules)), || ());
+        rayon::join(|| with_board_rules(&mut board, &path, fill_all_zones), || ());
         assert!(board.zones.iter().any(|zone| zone.is_filled));
         return;
     }

@@ -121,7 +121,7 @@ pub fn unseen(origin: &Option<std::sync::Arc<Origin>>) -> &[Unseen] {
     origin.as_deref().map_or(&[], Origin::unseen)
 }
 
-pub fn unread<'a>(origin: &'a Option<std::sync::Arc<Origin>>, written: impl FnOnce() -> String) -> Cow<'a, [Unseen]> {
+pub fn unread(origin: &Option<std::sync::Arc<Origin>>, written: impl FnOnce() -> String) -> Cow<'_, [Unseen]> {
     let Some(origin) = origin.as_deref().filter(|origin| !origin.unseen.is_empty()) else { return Cow::Borrowed(&[]) };
     match View::of(&written(), origin.kind) {
         Ok(Some(view)) => Cow::Owned(view.unseen),

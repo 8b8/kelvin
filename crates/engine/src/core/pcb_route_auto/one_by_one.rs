@@ -30,20 +30,30 @@ pub(super) struct Search<'a> {
 
 impl Search<'_> {
     pub(super) fn after_mesh(&mut self, meshed: &[Entry]) -> Laid {
-        let (count, held) = (self.plan.connections.len(), joined(meshed));
-        if held.len() < count && self.job.stop() == Stop::Run {
-            let more = catch_unwind(AssertUnwindSafe(|| self.run(None, Some(Laid::of(meshed.to_vec())))));
+        let count = self.plan.connections.len();
+        let failed = (0..count).filter(|index| !joined(meshed).contains(index)).map(|index| (index, NO_ROOM.to_string())).collect();
+        let mut best = Laid { failed, ..Laid::of(meshed.to_vec()) };
+        let mut closed = BTreeSet::new();
+        for seed in [Some(meshed), None] {
+            let held = joined(&best.log).len();
+            if held == count || self.job.stop() != Stop::Run {
+                break;
+            }
+            self.closed.clear();
+            let more = catch_unwind(AssertUnwindSafe(|| self.run(None, seed.map(|log| Laid::of(log.to_vec())))));
             if let Ok(Ok(more)) = more
                 && self.job.stop() == Stop::Run
-                && joined(&more.log).len() > held.len()
+                && joined(&more.log).len() > held
             {
-                return more;
+                best = more;
+                closed = std::mem::take(self.closed);
             }
         }
-        self.closed.clear();
-        self.checkpoints.clean = meshed.to_vec();
-        let failed = (0..count).filter(|index| !held.contains(index)).map(|index| (index, NO_ROOM.to_string())).collect();
-        Laid { failed, ..Laid::of(meshed.to_vec()) }
+        *self.closed = closed;
+        if self.job.stop() == Stop::Run && best.log == meshed {
+            self.checkpoints.clean = best.log.clone();
+        }
+        best
     }
 
     pub(super) fn run(&mut self, tool: Option<RouterTool>, seeded: Option<Laid>) -> Result<Laid, CommandError> {

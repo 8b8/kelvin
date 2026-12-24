@@ -106,7 +106,7 @@ fn holes(house: House, board: &Board) -> Vec<Cliff> {
         House::Jlcpcb => {
             let why = "JLCPCB quotes via holes under 0.2 mm, and 0.2 to 0.3 mm holes with a pad under 0.45 mm, at its small-via price. Plated holes under 0.3 mm cost more than standard holes";
             let back = "a drill of 0.3 mm or more, or a drill of 0.2 mm or more with a via pad of 0.45 mm or more";
-            for item in board.tracks.iter() {
+            for item in &board.tracks {
                 let BoardTrack::Via(via) = item else { continue };
                 let (drill, pad) = (via.drill_value(&board.legacy, board.net_name(via.net)), via.width(F_CU));
                 if drill > 0 && drill < JLC_SMALL_HOLE && (drill < JLC_SMALL_HOLE_WITH_PAD || pad < JLC_SMALL_VIA_PAD) {
@@ -125,7 +125,7 @@ fn holes(house: House, board: &Board) -> Vec<Cliff> {
         House::Pcbway => {
             let why = "PCBWay charges extra for holes under 0.2 mm";
             let back = "a drill of 0.2 mm or more";
-            for item in board.tracks.iter() {
+            for item in &board.tracks {
                 let BoardTrack::Via(via) = item else { continue };
                 let drill = via.drill_value(&board.legacy, board.net_name(via.net));
                 if drill > 0 && drill < PCBWAY_SMALL_HOLE {
@@ -164,7 +164,7 @@ fn weight_text(thickness: i32) -> String {
 
 fn widths(house: House, board: &Board, copper: Copper) -> Vec<Cliff> {
     let mut found = Vec::new();
-    for item in board.tracks.iter() {
+    for item in &board.tracks {
         let BoardTrack::Track(track) = item else { continue };
         if !track.layer.is_copper() {
             continue;
@@ -528,7 +528,7 @@ mod tests {
                 if let Drawing::Shape(shape) = drawing
                     && shape.layer.name() == "Edge.Cuts"
                 {
-                    shape.base.end = V2::new((width * 1e6) as i32, (height * 1e6) as i32);
+                    shape.base.end = crate::geom::V2D::new(width * 1e6, height * 1e6).to_v2();
                 }
             }
             assert_eq!(of(House::Jlcpcb, Kind::BoardSize, &board).len(), count, "{width} x {height}");

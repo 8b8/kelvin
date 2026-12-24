@@ -645,7 +645,7 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
 fn witness(field: &mut Field<'_>, probe: FieldProbe, at: V2) -> Option<Blocker> {
     let mut worst: Option<(i32, Blocker)> = None;
     let radius = field.request.width.max(field.request.diameter) + CAP;
-    field.tool.visit_obstacle_items(field.request.net, field.request.partner, None, probe, at, radius, &mut |shape, reach, net, uuid| {
+    field.tool.visit_obstacle_items(field.request.net, field.request.partner, None, None, probe, at, radius, &mut |shape, reach, net, uuid| {
         let mut gap = 0;
         if shape.collide_seg(&Seg::new(at, at), reach + CAP, Some(&mut gap), None) && worst.is_none_or(|(slack, _)| gap - reach < slack) {
             worst = Some((gap - reach, Blocker { uuid, net, gap, needed: reach }));

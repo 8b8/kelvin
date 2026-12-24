@@ -21,7 +21,7 @@ pub enum Severity {
     Debug = 0x80,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DrcConstraintType {
     Null,
     Clearance,
@@ -259,6 +259,10 @@ impl<F: EnvFamily> DrcRuleCondition<F> {
 
     pub fn reads_only_item_classes(&self) -> bool {
         self.ucode.as_ref().is_some_and(|ucode| ucode.resolver().reads_only_item_classes())
+    }
+
+    pub fn reads_only_places(&self) -> bool {
+        self.ucode.as_ref().is_some_and(|ucode| ucode.resolver().reads_only_places())
     }
 }
 

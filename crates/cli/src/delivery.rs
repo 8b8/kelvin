@@ -127,7 +127,7 @@ fn attempt(session: &Session, mut args: Map<String, Value>) -> Value {
         Ok(_) => Err("the saved files changed during delivery".to_owned()),
         Err(why) => Err(why),
     };
-    let saved = match Engine::open(path) {
+    let saved = match open.open_again(path) {
         Ok(mut saved) => {
             saved.set_run_job(open.run_job());
             saved

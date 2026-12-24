@@ -21,7 +21,7 @@ Use `--stage A` to check or record stage A.
 
 Options of the three run commands: `--row NAME` (one row of the table in `xtask/src/router_bench/rows.rs`), `--board SUBSTRING`, `--repeat N`, `--timeout SECONDS`, `--args JSON` (merged over the row's router arguments), `--cancel-after S`, `--discard-after S`, `--determinism` (at least two fresh runs, compared), `--threads N` (with `--determinism`, the second run uses N threads), `--keep DIR` (keeps the routed and the designer's board), `--out-dir DIR`, `--no-kicad-drc`, `--require-release`.
 
-Records go to `run.jsonl` and `summary.tsv` in the output folder (default: `router-bench` in the temporary folder). The runs need `KELVIN_REF`, `KICAD_CLI` and `KELVIN_KICAD_CONFIG`, as every `xtask` run does. A published number comes from an optimised build:
+Records go to `run.jsonl` and `summary.tsv` in the output folder (default: `router-bench` in the temporary folder). The runs need `KELVIN_REF`, `KICAD_CLI` and `KELVIN_KICAD_CONFIG`, as every `xtask` run does; `router-arena` also needs `KELVIN_ARENA`, a folder for its boards, prepared inputs and runs. A published number comes from an optimised build:
 
 ```
 cargo run -q --profile perf --bin xtask -- route-bench whole --set small --set medium --repeat 3 --require-release

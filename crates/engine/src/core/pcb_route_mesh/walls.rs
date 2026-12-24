@@ -9,10 +9,13 @@ use crate::pcb::item::Drawing;
 use crate::router::pns_kicad_iface::net_handle;
 use crate::router::router_tool::{FieldProbe, RouterTool};
 
+use super::super::job::Job;
 use super::super::pcb_route_field::{CAP, TILE, stamp};
 use super::super::pcb_route_limits::ViaBan;
 use super::super::pcb_route_spec::Spec;
+use super::crew::Crew;
 use super::lattice::{Lattice, SIDE};
+use super::setup::Styles;
 use super::style::Style;
 
 pub(super) const OPEN: u16 = 0;
@@ -25,7 +28,7 @@ pub(super) struct Walls {
     pub(super) small: Option<Vec<u16>>,
 }
 
-fn block(cell: &mut u16, owner: u16) {
+pub(super) fn block(cell: &mut u16, owner: u16) {
     *cell = if *cell == OPEN || *cell == owner { owner } else { SHUT };
 }
 
@@ -68,70 +71,93 @@ impl Walls {
 pub(super) struct Mason<'a> {
     pub(super) ties: Ties,
     pub(super) lattice: &'a Lattice,
-    pub(super) tool: &'a mut RouterTool,
     pub(super) board: &'a Board,
-    pub(super) spec: &'a RefCell<Spec>,
+    pub(super) styles: &'a Styles,
+    pub(super) job: &'a Job,
 }
 
+#[derive(Clone, Copy)]
+enum Course {
+    Track(usize),
+    Via((i32, i32)),
+}
+
+type Laid = [Vec<u16>; 2];
+
 impl Mason<'_> {
-    pub(super) fn build(&mut self, style: &Style, nets: &[i32]) -> Walls {
-        let mut track = vec![OPEN; self.lattice.nodes()];
-        let mut neck = style.necks().then(|| vec![OPEN; self.lattice.nodes()]);
-        for (index, &layer) in self.lattice.layers.iter().enumerate() {
-            let range = index * self.lattice.flat..(index + 1) * self.lattice.flat;
-            self.shapes(FieldProbe::Track { layer, width: style.width[index] }, style.width[index] / 2, nets, &mut track[range.clone()]);
-            if let Some(neck) = &mut neck {
-                self.shapes(FieldProbe::Track { layer, width: style.neck[index] }, style.neck[index] / 2, nets, &mut neck[range]);
+    pub(super) fn build(&self, crew: &mut Crew, spec: &RefCell<Spec>) -> Vec<Walls> {
+        let mut courses: Vec<(usize, Course)> = Vec::new();
+        for (index, style) in self.styles.all.iter().enumerate() {
+            let vias = std::iter::once(style.via).chain((style.small != style.via).then_some(style.small));
+            courses.extend((0..self.lattice.layers.len()).map(Course::Track).chain(vias.map(Course::Via)).map(|course| (index, course)));
+        }
+        let mut laid = crew.each(courses.len(), |tool, at| self.course(tool, courses[at].0, courses[at].1)).into_iter();
+        let mut walls = Vec::new();
+        for (style, nets) in self.styles.all.iter().zip(&self.styles.members) {
+            let sheets: Vec<Laid> = laid.by_ref().take(self.lattice.layers.len()).collect();
+            let [track, neck] = [0, 1].map(|side| sheets.iter().flat_map(|sheet| sheet[side].iter().copied()).collect::<Vec<u16>>());
+            let mut via = laid.next().map(|[via, _]| via).unwrap_or_default();
+            let mut small = (style.small != style.via).then(|| laid.next().map(|[small, _]| small).unwrap_or_default());
+            let (mut track, mut neck) = (track, style.necks().then_some(neck));
+            if spec.borrow().has_disallows() && !self.job.cancelled() {
+                self.disallow(&mut spec.borrow_mut(), style, nets[0], &mut track, neck.as_deref_mut(), &mut via, small.as_deref_mut());
             }
+            walls.push(Walls { track, neck, via, small });
         }
-        let mut via = self.holes(style.via, nets);
-        let mut small = (style.small != style.via).then(|| self.holes(style.small, nets));
-        if self.spec.borrow().has_disallows() {
-            self.disallow(nets[0], &mut track, neck.as_deref_mut(), &mut via, small.as_deref_mut());
-        }
-        Walls { track, neck, via, small }
+        walls
     }
 
-    fn holes(&mut self, size: (i32, i32), nets: &[i32]) -> Vec<u16> {
-        let mut via = vec![OPEN; self.lattice.flat];
-        self.shapes(FieldProbe::Via { diameter: size.0, drill: size.1 }, size.0 / 2, nets, &mut via);
-        self.ban(size, &mut via);
-        via
-    }
-
-    fn shapes(&mut self, probe: FieldProbe, reach: i32, nets: &[i32], out: &mut [u16]) {
-        self.shapes_seen_by(probe, reach, nets[0], None, out);
+    fn course(&self, tool: &mut RouterTool, style: usize, course: Course) -> Laid {
+        let nets = &self.styles.members[style];
+        let style = &self.styles.all[style];
+        let mut out = [vec![OPEN; self.lattice.flat], Vec::new()];
+        let (probe, reach, thinner) = match course {
+            Course::Track(index) => {
+                if style.necks() {
+                    out[1] = vec![OPEN; self.lattice.flat];
+                }
+                (FieldProbe::Track { layer: self.lattice.layers[index], width: style.width[index] }, style.width[index] / 2, style.width[index] / 2 - style.neck[index] / 2)
+            }
+            Course::Via((diameter, drill)) => (FieldProbe::Via { diameter, drill }, diameter / 2, 0),
+        };
+        self.shapes_seen_by(tool, probe, (reach, thinner), nets[0], None, &mut out);
         if let Some(&second) = nets.get(1) {
-            self.shapes_seen_by(probe, reach, second, Some(nets[0]), out);
+            self.shapes_seen_by(tool, probe, (reach, thinner), second, Some(nets[0]), &mut out);
         }
+        if let Course::Via(size) = course {
+            self.ban(tool, size, &mut out[0]);
+        }
+        out
     }
 
-    fn shapes_seen_by(&mut self, probe: FieldProbe, reach: i32, net: i32, only: Option<i32>, out: &mut [u16]) {
+    fn shapes_seen_by(&self, tool: &mut RouterTool, probe: FieldProbe, (reach, thinner): (i32, i32), net: i32, only: Option<i32>, out: &mut Laid) {
         let Lattice { pitch, nx, ny, .. } = *self.lattice;
         let half = TILE * pitch / 2;
         let radius = (f64::from(half) * std::f64::consts::SQRT_2).ceil() as i32 + reach + CAP;
         let tracks = matches!(probe, FieldProbe::Track { .. });
         let mut cells = [CAP; SIDE * SIDE];
         for ty in 0..ny / SIDE {
+            if self.job.cancelled() {
+                return;
+            }
             for tx in 0..nx / SIDE {
                 let corner = self.lattice.place((tx * SIDE) as i32, (ty * SIDE) as i32);
                 let centre = V2::new(corner.x + half, corner.y + half);
-                self.tool.visit_obstacle_items(net_handle(net), None, None, probe, centre, radius, &mut |shape, reach, owner, id| {
-                    if only.is_some_and(|only| only != owner) {
-                        return;
-                    }
-                    cells.fill(CAP);
-                    if stamp(&mut cells, corner, pitch, &shape, reach) == 0 {
-                        return;
-                    }
-                    let sag = if tracks { (i64::from(pitch).pow(2) / (4 * i64::from(reach.max(pitch)))) as i32 } else { 0 };
+                tool.visit_obstacle_items(net_handle(net), None, only.map(net_handle), None, probe, centre, radius, &mut |shape, reach, owner, id| {
                     let owner = u16::try_from(owner).ok().filter(|&owner| owner != OPEN).unwrap_or(SHUT);
                     let tie = id.and_then(|id| self.ties.0.get(&id));
-                    for (row, slack) in cells.chunks_exact(SIDE).enumerate() {
-                        let start = (ty * (nx / SIDE) + tx) * SIDE * SIDE + row * SIDE;
-                        for (at, (cell, &slack)) in out[start..start + SIDE].iter_mut().zip(slack).enumerate() {
-                            if slack < sag {
-                                block(cell, tie.map_or(owner, |tie| tie.owner(V2::new(corner.x + at as i32 * pitch, corner.y + row as i32 * pitch))));
+                    for (out, reach) in out.iter_mut().zip([reach, reach - thinner]).filter(|(out, _)| !out.is_empty()) {
+                        cells.fill(CAP);
+                        if stamp(&mut cells, corner, pitch, &shape, reach) == 0 {
+                            continue;
+                        }
+                        let sag = if tracks { (i64::from(pitch).pow(2) / (4 * i64::from(reach.max(pitch)))) as i32 } else { 0 };
+                        for (row, slack) in cells.chunks_exact(SIDE).enumerate() {
+                            let start = (ty * (nx / SIDE) + tx) * SIDE * SIDE + row * SIDE;
+                            for (at, (cell, &slack)) in out[start..start + SIDE].iter_mut().zip(slack).enumerate() {
+                                if slack < sag {
+                                    block(cell, tie.map_or(owner, |tie| tie.owner(V2::new(corner.x + at as i32 * pitch, corner.y + row as i32 * pitch))));
+                                }
                             }
                         }
                     }
@@ -140,8 +166,8 @@ impl Mason<'_> {
         }
     }
 
-    fn ban(&mut self, (diameter, drill): (i32, i32), via: &mut [u16]) {
-        let ban = ViaBan::of(self.board, &[], diameter, drill, self.tool.hole_to_hole_min());
+    fn ban(&self, tool: &mut RouterTool, (diameter, drill): (i32, i32), via: &mut [u16]) {
+        let ban = ViaBan::of(self.board, &[], diameter, drill, tool.hole_to_hole_min());
         for (index, cell) in via.iter_mut().enumerate().filter(|(_, cell)| **cell != SHUT) {
             if !ban.clear(self.lattice.at(index as u32)) {
                 *cell = SHUT;
@@ -149,9 +175,8 @@ impl Mason<'_> {
         }
     }
 
-    fn disallow(&mut self, net: i32, track: &mut [u16], mut neck: Option<&mut [u16]>, via: &mut [u16], small: Option<&mut [u16]>) {
+    fn disallow(&self, spec: &mut Spec, style: &Style, net: i32, track: &mut [u16], mut neck: Option<&mut [u16]>, via: &mut [u16], small: Option<&mut [u16]>) {
         let lattice = self.lattice;
-        let mut spec = self.spec.borrow_mut();
         let shut = |cells: &mut [&mut [u16]], base: usize, allows: &mut dyn FnMut(V2) -> bool| {
             for ty in (0..lattice.ny as i32).step_by(SIDE) {
                 for tx in (0..lattice.nx as i32).step_by(SIDE) {
@@ -175,9 +200,9 @@ impl Mason<'_> {
         };
         for (index, &layer) in lattice.layers.iter().enumerate() {
             let mut cells: Vec<&mut [u16]> = std::iter::once(&mut *track).chain(neck.as_deref_mut()).collect();
-            shut(&mut cells, index * lattice.flat, &mut |at| spec.allows_track(net, layer, at));
+            shut(&mut cells, index * lattice.flat, &mut |at| spec.permits_track(net, layer, at, style.width[index]));
         }
         let mut cells: Vec<&mut [u16]> = std::iter::once(via).chain(small).collect();
-        shut(&mut cells, 0, &mut |at| spec.allows_via(net, at));
+        shut(&mut cells, 0, &mut |at| spec.permits_via(net, at, style.via.0, style.via.1));
     }
 }

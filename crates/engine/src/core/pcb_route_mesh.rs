@@ -13,6 +13,7 @@ use super::pcb_route_auto::{Checked, Checkpoints, Plan};
 use super::pcb_route_spec::Spec;
 
 mod couples;
+mod crew;
 mod distance;
 mod ground;
 mod halo;
@@ -263,10 +264,14 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let base = &couples::with_couples(before, couples);
     let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job);
     let survey = setup::Survey { plan, base, inputs, starts, recipe, coupled: base.tracks.len() - before.tracks.len(), job };
-    let (mut tool, styles) = survey.styles(&mut spec.borrow_mut())?;
+    let (tool, styles) = survey.styles(&mut spec.borrow_mut())?;
+    let mut crew = crew::Crew::of(tool, &plan.world_board(base), inputs)?;
     let lattice = survey.lattice(&styles);
-    let mut mesh = survey.mesh(&lattice, styles, &mut tool, spec, &judge.bridged);
-    drop(tool);
+    let mut mesh = survey.mesh(&lattice, styles, &mut crew, spec, &judge.bridged);
+    drop(crew);
+    if job.cancelled() {
+        return Ok(Tried::Done { effort: 0 });
+    }
     retie(&mut mesh, base, base.tracks.len());
     eprintln!("MESH lattice {}x{}x{} pitch {} nets {} couples {} set up in {:?}", lattice.nx, lattice.ny, lattice.layers.len(), lattice.pitch, mesh.nets.len(), couples.len(), clock.elapsed());
     let mut order: Vec<usize> = (0..mesh.nets.len()).collect();

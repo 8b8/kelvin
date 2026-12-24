@@ -33,7 +33,7 @@ impl VertexConnector {
             distances.push(0.0);
             for j in 0..outline.point_count() {
                 let last = *distances.last().expect("the distances start with zero");
-                distances.push(last + (outline.cpoint(j + 1) - outline.cpoint(j)).euclidean_norm() as f64);
+                distances.push(last + f64::from((outline.cpoint(j + 1) - outline.cpoint(j)).euclidean_norm()));
             }
             outline_distances.push(distances);
             tail = set.create_list_after(outline, tail, i as usize);
@@ -47,10 +47,10 @@ impl VertexConnector {
     fn get_point(&self, pt: usize) -> Option<usize> {
         let set = &self.set;
         let a = set.v(pt);
-        let dist = self.dist as f64;
+        let dist = f64::from(self.dist);
         let max_z = set.z_order(a.x + dist, a.y + dist);
         let min_z = set.z_order(a.x - dist, a.y - dist);
-        let limit2 = self.dist as i64 * self.dist as i64;
+        let limit2 = i64::from(self.dist) * i64::from(self.dist);
         let mut min_dist = i64::MAX;
         let mut retval = None;
         let mut check_pt = |p: usize| {

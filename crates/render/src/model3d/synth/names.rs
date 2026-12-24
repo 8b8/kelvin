@@ -150,6 +150,13 @@ pub fn resistor_code(value: &str) -> Option<String> {
 }
 
 pub fn ohms(value: &str) -> Option<f64> {
+    let decimal;
+    let value = if value.split_once(',').is_some_and(|(a, b)| a.ends_with(|c: char| c.is_ascii_digit()) && b.starts_with(|c: char| c.is_ascii_digit())) {
+        decimal = value.replacen(',', ".", 1);
+        &decimal
+    } else {
+        value
+    };
     let token: &str = value.trim().split(['/', ' ', '_', ',', '(']).next()?;
     let token = token.trim_end_matches(['Ω', '%']).trim_end_matches("ohm").trim_end_matches("Ohm").trim_end_matches("OHM");
     if token.is_empty() || !token.starts_with(|c: char| c.is_ascii_digit()) {
@@ -170,11 +177,11 @@ pub fn ohms(value: &str) -> Option<f64> {
     };
     let after = after.trim_end_matches(['R', 'Ω']);
     if after.is_empty() {
-        return Some(number * multiplier);
+        return Some(number * multiplier).filter(|v| v.is_finite());
     }
     if after.bytes().all(|b| b.is_ascii_digit()) && !token[..end].contains('.') {
         let fraction: f64 = after.parse::<f64>().ok()? / 10f64.powi(after.len() as i32);
-        return Some((number + fraction) * multiplier);
+        return Some((number + fraction) * multiplier).filter(|v| v.is_finite());
     }
     None
 }

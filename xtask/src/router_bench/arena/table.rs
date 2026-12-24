@@ -57,6 +57,10 @@ fn notes(record: &Value) -> String {
     if let Some(open) = record["original"]["open"].as_u64().filter(|open| *open > 0) {
         notes.push(format!("the original leaves {open} open"));
     }
+    if let Some(lost) = record["shapes_lost"].as_object().filter(|lost| !lost.is_empty()) {
+        let nets: Vec<String> = lost.iter().map(|(net, mm)| format!("{net} {:.0} to {:.0} mm", mm[0].as_f64().unwrap_or(0.0), mm[1].as_f64().unwrap_or(0.0))).collect();
+        notes.push(format!("shapes drawn as tracks, such as coils, are gone: {}", nets.join(", ")));
+    }
     if let Some(at) = record["last_gain_s"].as_f64() {
         notes.push(format!("fewest open after {at:.0} s"));
     }

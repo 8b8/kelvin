@@ -685,7 +685,7 @@
             cameras.push(Camera { center: [at.center[0] + pan[0] / at.pixels_per_nm, at.center[1] + pan[1] / at.pixels_per_nm], pixels_per_nm: at.pixels_per_nm });
         }
         let unchecked = wgpu::InstanceDescriptor::new_without_display_handle().flags - wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL;
-        let (device, queue) = super::request_device_flagged(unchecked).expect("a device made as Rune makes it, without indirect-call validation");
+        let (device, queue) = super::request_device_flagged(unchecked, false).expect("a device made as Rune makes it, without indirect-call validation");
         let draw = |redraw_all| {
             let mut renderer = Renderer::new(&device);
             renderer.set_full_draw_ms(0.0);

@@ -91,6 +91,13 @@ mod tests {
                 scopes.pop();
                 continue;
             }
+            if let Some((from, to)) = line.strip_prefix("export { ").and_then(|pair| pair.strip_suffix(" };")?.split_once(" as "))
+                && let Some(Some(scope)) = scopes.last()
+                && helpers.remove(&format!("{scope}.{from}"))
+            {
+                helpers.insert(format!("{scope}.{to}"));
+                continue;
+            }
             let bare = line.strip_prefix("declare ").unwrap_or(line);
             let function = bare.strip_prefix("function ");
             let text = function.unwrap_or(bare);

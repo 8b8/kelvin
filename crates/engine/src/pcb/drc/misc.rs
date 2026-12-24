@@ -100,7 +100,7 @@ fn test_disabled_layers(run: &mut DrcRun) {
                 }
             }
             ItemRef::Zone(_) => UNDEFINED_LAYER,
-            _ => disabled.and(item.layer_set(pcb)).seq().first().copied().unwrap_or(UNDEFINED_LAYER),
+            _ => disabled.and(item.layer_set(pcb)).seq().next().unwrap_or(UNDEFINED_LAYER),
         };
         if bad_layer != UNDEFINED_LAYER {
             let mut violation = run.item(DrcCode::DisabledLayerItem, &[item], item_position(run.board, item), UNDEFINED_LAYER);

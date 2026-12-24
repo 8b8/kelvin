@@ -14,7 +14,7 @@ pub(crate) fn failed(target: &str, error: AxError) -> Failure {
     let fault = serde_json::to_value(error.error).ok().and_then(|value| value.as_str().map(|name| name.replace('_', " "))).unwrap_or_default();
     let target = match error.target {
         Some(own) => format!("{target} {own}"),
-        None => target.to_string(),
+        None => target.to_owned(),
     };
     let hint = if error.choices.is_empty() { error.hint } else { format!("{}; choices: {}", error.hint, error.choices.join(", ")) };
     Failure::new(&fault, target, error.cause, hint).with(detail)
@@ -194,7 +194,7 @@ pub(crate) struct LibSymbolOf {
 }
 
 pub(crate) fn lib_symbol(engine: &Engine, args: LibSymbolOf) -> Result<Value, Failure> {
-    kelvin_engine::ax::symbol_card(engine.libraries(), &args.id, args.pins.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.symbol", error))
+    kelvin_engine::ax::symbol_card_from(engine.libraries(), |nickname| engine.design().listed_or_open_library(nickname), &args.id, args.pins.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.symbol", error))
 }
 
 #[derive(Deserialize)]

@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::Engine;
+use kelvin_engine::geom::V2;
+use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::design_settings::BoardDesignSettings;
 use kelvin_engine::project::backup::sha256_hex;
@@ -19,6 +21,9 @@ use super::picture::{Frame, Painter};
 use super::referee::{self, Finding, Report, count};
 use super::return_path::References;
 use crate::router_bench::{child, score};
+
+const SHAPE_MM: f64 = 100.0;
+const SHAPE_TIMES: f64 = 10.0;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Trial {
@@ -68,6 +73,18 @@ pub(super) fn completion(before: usize, after: usize) -> f64 {
         (0, _) => 0.0,
         _ => 1.0 - after as f64 / before as f64,
     }
+}
+
+fn shapes_lost(board: &Board, drawn: &Amounts, laid: &Amounts) -> BTreeMap<String, (f64, f64)> {
+    let mut boxes: BTreeMap<&str, Box2I> = BTreeMap::new();
+    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net > 0) {
+        boxes.entry(&board.nets[pad.net as usize]).and_modify(|area| _ = area.merge_point(pad.pos)).or_insert_with(|| Box2I::from_size(pad.pos, V2::new(0, 0)));
+    }
+    let reach = |area: &Box2I| (area.width() + area.height()) as f64 / 1e6;
+    boxes.iter().filter_map(|(net, area)| {
+        let (before, after) = (*drawn.lengths.get(*net)?, laid.lengths.get(*net).copied().unwrap_or(0.0));
+        (before > SHAPE_MM && before > SHAPE_TIMES * reach(area) && after < before / 2.0).then(|| (net.to_string(), (before, after)))
+    }).collect()
 }
 
 struct Matched {
@@ -211,6 +228,7 @@ impl Trial {
             "open_is_a_floor": report.open_is_a_floor,
             "open_by_second_count": { "input": before.open, "result": after.open },
             "joins_broken": before.broken_in(&after),
+            "shapes_lost": shapes_lost(original.design().pcb(), &drawn, &laid),
             "matched": matched.amounts,
             "quality": quality,
             "new_errors": count(new.iter().copied(), "error"),

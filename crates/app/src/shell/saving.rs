@@ -196,7 +196,7 @@ impl State {
                     super::workspace::shared::ask(self);
                     false
                 } else {
-                    self.show_save_failed(&error.to_string());
+                    self.show_save_failed(&error);
                     false
                 }
             }

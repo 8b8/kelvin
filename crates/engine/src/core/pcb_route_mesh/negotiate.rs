@@ -25,7 +25,6 @@ const BATCH: usize = 8;
 const THREADS: usize = 16;
 const APART: i32 = 12;
 const LOOKAHEAD: usize = 64;
-const NEARBY: i32 = 60;
 const VIA_KEEPS: u32 = 95;
 const VIA_FALLS: u32 = 60;
 
@@ -122,14 +121,14 @@ impl<'a> Mesh<'a> {
         self.scratch.iter().map(|scratch| scratch.lock().expect("no search runs").expanded).sum()
     }
 
-    pub(super) fn closest(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32)) -> Option<(usize, usize)> {
+    pub(super) fn closest(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Option<(usize, usize)> {
         let nets = self.nets.iter().enumerate().filter(|(_, net)| net.code != but);
         let nodes = nets.flat_map(|(index, net)| net.paths.iter().enumerate().flat_map(move |(slot, path)| path.nodes.iter().map(move |&node| (node, index, slot))));
         let away = nodes.filter_map(|(node, index, slot)| {
             let (layer, x, y) = self.lattice.split(node);
             layers.contains(&layer).then(|| ((x - cx).pow(2) + (y - cy).pow(2), index, slot))
         });
-        away.min().filter(|&(away, ..)| away <= NEARBY.pow(2)).map(|(_, index, slot)| (index, slot))
+        away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(_, index, slot)| (index, slot))
     }
 
     pub(super) fn passing(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Vec<(usize, usize)> {

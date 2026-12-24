@@ -25,7 +25,10 @@ pub(super) struct Couple {
 
 pub(super) fn couples(base: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, job: &Job) -> Result<Vec<Couple>, CommandError> {
     let mut ids = CopperIds::new(base, []);
-    let joined = pcb_pair::plan(base, inputs, Some(nets), (job, SHARE))?;
+    let joined = match pcb_pair::plan(base, inputs, Some(nets), (job, SHARE)) {
+        Err(_) if job.cancelled() => return Ok(Vec::new()),
+        joined => joined?,
+    };
     Ok(joined.into_iter().filter_map(|joined| {
         let mut copper = joined.laid.ok()?.copper;
         copper.iter_mut().for_each(|item| ids.assign(item));

@@ -514,7 +514,7 @@ fn the_pin_table_writes_the_rows_of_the_dialog_and_reads_a_table_without_changin
 fn fields_of(engine: &Engine, symbol: &str) -> Vec<(String, String)> {
     let design = engine.design();
     let lib = design.lib(design.library("Lib").unwrap());
-    lib.symbol(symbol).unwrap().ordered_fields().into_iter().map(|field| (field.display_name(), field.text.text.clone())).collect()
+    lib.symbol(symbol).unwrap().ordered_fields().into_iter().map(|field| (field.display_name().into_owned(), field.text.text.clone())).collect()
 }
 
 #[test]

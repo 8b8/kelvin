@@ -2,7 +2,7 @@ use spade::{AngleLimit, ConstrainedDelaunayTriangulation, Point2, RefinementPara
 
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_poly_set::ShapePolySet;
-use crate::geom::vector2d::V2;
+use crate::geom::vector2d::{V2, V2D};
 
 use super::setup::MeshOptions;
 
@@ -13,8 +13,22 @@ const MOST_SKIPPED: usize = 24;
 
 #[derive(Debug, Clone, Default)]
 pub struct Mesh {
-    pub points: Vec<(f64, f64)>,
+    pub points: Vec<V2D>,
     pub triangles: Vec<[u32; 3]>,
+}
+
+impl Mesh {
+    pub fn corners(&self, triangle: [u32; 3]) -> [V2D; 3] {
+        corners_of(&self.points, triangle)
+    }
+}
+
+pub fn corners_of<T: Copy>(points: &[T], triangle: [u32; 3]) -> [T; 3] {
+    triangle.map(|index| points[index as usize])
+}
+
+pub fn rounded(at: V2D) -> V2 {
+    V2D::new(at.x.round(), at.y.round()).to_v2()
 }
 
 fn thinned(chain: &[V2]) -> Vec<V2> {
@@ -25,18 +39,20 @@ fn thinned(chain: &[V2]) -> Vec<V2> {
             kept.push(point);
         }
     }
-    while kept.len() > 1 && close(kept[0], kept[kept.len() - 1]) {
+    while let [first, .., last] = kept[..]
+        && close(first, last)
+    {
         kept.pop();
     }
     straightened(kept)
 }
 
 fn off_chord(point: V2, from: V2, to: V2) -> f64 {
-    let (dx, dy) = (f64::from(to.x) - f64::from(from.x), f64::from(to.y) - f64::from(from.y));
-    let (px, py) = (f64::from(point.x) - f64::from(from.x), f64::from(point.y) - f64::from(from.y));
-    let length = dx * dx + dy * dy;
-    let along = if length > 0.0 { ((px * dx + py * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
-    (px - along * dx).hypot(py - along * dy)
+    let (chord, away) = (to.to_v2d() - from.to_v2d(), point.to_v2d() - from.to_v2d());
+    let length = chord.dot(chord);
+    let along = if length > 0.0 { (away.dot(chord) / length).clamp(0.0, 1.0) } else { 0.0 };
+    let off = away - chord * along;
+    off.x.hypot(off.y)
 }
 
 fn straightened(chain: Vec<V2>) -> Vec<V2> {
@@ -92,8 +108,7 @@ pub fn triangulate(copper: &ShapePolySet, seeds: &[V2], options: &MeshOptions) -
             for &at in &points {
                 handles.push(cdt.insert(point(at)).map_err(|error| error.to_string())?);
             }
-            for index in 0..handles.len() {
-                let (from, to) = (handles[index], handles[(index + 1) % handles.len()]);
+            for (&from, &to) in handles.iter().zip(handles.iter().cycle().skip(1)) {
                 if from != to {
                     cdt.add_constraint_and_split(from, to, |at| at);
                 }
@@ -134,7 +149,7 @@ pub fn triangulate(copper: &ShapePolySet, seeds: &[V2], options: &MeshOptions) -
             if *slot == u32::MAX {
                 *slot = mesh.points.len() as u32;
                 let at = vertex.position();
-                mesh.points.push((at.x / MM, at.y / MM));
+                mesh.points.push(V2D::new(at.x / MM, at.y / MM));
             }
             *slot
         });

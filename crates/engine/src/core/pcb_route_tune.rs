@@ -86,7 +86,7 @@ impl<'a> Sheet<'a> {
 
     fn load(&self, board: &Board) -> DrcBoard {
         let mut board = board.clone();
-        text_vars::set_project(&mut board, self.file);
+        text_vars::set_project_from(&mut board, self.file, self.project);
         board.synchronize_properties();
         DrcBoard::new(self.file, board, self.project.cloned())
     }

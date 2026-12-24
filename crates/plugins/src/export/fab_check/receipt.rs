@@ -33,7 +33,7 @@ impl Proof {
             "preflight_incomplete" => "make every preflight check able to run, then deliver to a new folder",
             _ => "deliver to a new folder from the saved design",
         };
-        (self.status != "passed").then(|| problem(self.check, self.why.clone(), fix.to_owned()))
+        (self.status != "passed").then(|| problem(self.check, &self.why, fix))
     }
 
     pub(super) fn drc_run(&self) -> Option<bool> {
@@ -147,7 +147,7 @@ pub(in super::super) fn prove(engine: &Engine, folder: &Path) -> Option<Proof> {
 }
 
 fn matches_saved(engine: &Engine, board_path: &Path) -> bool {
-    let Ok(saved) = Engine::open(board_path) else { return false };
+    let Ok(saved) = engine.open_again(board_path) else { return false };
     let (open, read) = (engine.design(), saved.design());
     saved.load_errors().is_empty()
         && saved.modified().is_empty()
@@ -163,9 +163,9 @@ pub(super) fn unsaved_problem(engine: &Engine, board_path: &Path, sources: &[std
     let pending = engine.modified().contains(&kelvin_engine::core::DocId::Board) || engine.settings_modified();
     let changed = !pending || engine.disk_changes().iter().any(|path| sources.contains(path));
     Some(if changed {
-        problem("changed_on_disk", "the board, project or rules file on disk changed and differs from the open design".to_string(), "open the project again, then run the fab export again".to_string())
+        problem("changed_on_disk", "the board, project or rules file on disk changed and differs from the open design", "open the project again, then run the fab export again")
     } else {
-        problem("unsaved_design", "the open board or its settings have unsaved changes; the package was compared with the design in memory".to_string(), "save the design, then run the fab export again".to_string())
+        problem("unsaved_design", "the open board or its settings have unsaved changes; the package was compared with the design in memory", "save the design, then run the fab export again")
     })
 }
 
@@ -283,9 +283,13 @@ mod tests {
     fn a_record_beside_a_failing_or_unverifiable_design_is_not_an_approval() {
         for (name, board, schematic, status, check) in [
             ("receipt-short", with(SHORT), true, "failed", "board_preflight"),
-            ("receipt-board-only", BOARD.to_owned(), false, "unchecked", "preflight_incomplete"),
+            ("receipt-sheet-missing", BOARD.to_owned(), false, "unchecked", "preflight_incomplete"),
         ] {
             let (mut engine, dir) = project(name, &board, schematic);
+            if !schematic {
+                std::fs::write(dir.join("t.kicad_pro"), r#"{"schematic":{"top_level_sheets":[{"filename":"main.kicad_sch","name":"main","uuid":"22222222-2222-2222-2222-222222222222"}]}}"#).unwrap();
+                engine = Engine::open(&dir.join("t.kicad_pcb")).unwrap();
+            }
             value(go(&mut engine, "return kelvin.fab({folder: 'fab', refill: false})", Mode::Apply));
             recorded(&dir.join("fab"));
             let reply = checked(&mut engine);

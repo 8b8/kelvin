@@ -9,7 +9,7 @@ use crate::pcb::shape::ShapeType;
 fn import(text: &str, unit: DxfImportUnits) -> PcbImporter {
     let mut importer = PcbImporter::new(DWGS_USER);
     importer.line_width_mm = 0.2;
-    import_dxf(text.as_bytes(), 1.0, &mut importer, unit);
+    import_dxf(text.as_bytes(), 1.0, &mut importer, unit, None).unwrap();
     importer
 }
 

@@ -76,9 +76,9 @@ impl TriangleIndex {
     fn new(mut entries: Vec<([i32; 4], u32)>) -> TriangleIndex {
         let leaves = entries.len().div_ceil(INDEX_FANOUT);
         let slice = (leaves as f64).sqrt().ceil().max(1.0) as usize * INDEX_FANOUT;
-        entries.sort_unstable_by_key(|(b, id)| (b[0] as i64 + b[2] as i64, *id));
+        entries.sort_unstable_by_key(|(b, id)| (i64::from(b[0]) + i64::from(b[2]), *id));
         for part in entries.chunks_mut(slice) {
-            part.sort_unstable_by_key(|(b, id)| (b[1] as i64 + b[3] as i64, *id));
+            part.sort_unstable_by_key(|(b, id)| (i64::from(b[1]) + i64::from(b[3]), *id));
         }
         let ids = entries.iter().map(|(_, id)| *id).collect();
         let mut levels = vec![entries.into_iter().map(|(b, _)| b).collect::<Vec<_>>()];

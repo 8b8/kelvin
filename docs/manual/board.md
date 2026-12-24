@@ -88,6 +88,25 @@ You can also switch router modes directly with **Router Shove Mode**, **Router W
 
 To route a selected connection directly, press `Shift+X` (**Route Selected**), or press `Shift+E` to route it from the other end. To adjust an existing track, select it and press `D` (**Drag 45 Degree Mode**) or `G` (**Drag Free Angle**). To remove copper from a selected track, press `Backspace` (**Unroute Segment**) or `Shift+Delete` (**Delete Full Track**).
 
+### Route several traces at once
+
+Select pads, or the loose ends of tracks, on two or more nets and press `X`. The traces leave together as one ribbon of 2 to 64 traces, in an order in which none of them cross, and follow the pointer with the spacing your rules ask for.
+
+- **Draw the path:** Each click fixes a point of the path. `Backspace` takes the last point back.
+- **Change layer:** Press `V`. Every trace gets its via in a staggered bank, and the click that places the bank carries the ribbon on to the other layer.
+- **Finish:** While you hold still, Kelvin draws the rest of the way as a dashed path. Press `F` to lay exactly what is shown, or bring the ribbon to its pads and click.
+
+A ribbon is laid as a whole or not at all, and one undo removes it. When it cannot reach its pads, the readout says why: there is no room, the pads are on another layer, or they are in another order and traces would cross. In shove mode the ribbon pushes other tracks aside once you hold still.
+
+The dashed path also appears for a single track, and `F` takes it there too. Scripts and agents route a ribbon with the command `board.route_ribbon`.
+
+### Drag parts and pairs with their tracks
+
+- **A part:** Select a footprint and press `D`. Its tracks follow, and tracks and vias in the way move aside. Hold `Alt` to push other parts aside as well. Locked items stay where they are.
+- **A differential pair:** Press `D` on one of its tracks. Both tracks move together and keep their gap. To drag only one of them, press `G`.
+
+If there is no room, the drag stops at the last position that keeps your rules.
+
 ### Tune length
 
 Run **Route > Tune Length of a Single Track** (`7`), **Tune Length of a Differential Pair** (`8`), or **Tune Skew of a Differential Pair** (`9`) to add meanders to a track. Press `1` and `2` to increase and decrease meander spacing, and `3` and `4` to increase and decrease amplitude. Run **Length Tuning Settings** (`Ctrl+L`) to open the tuner settings.

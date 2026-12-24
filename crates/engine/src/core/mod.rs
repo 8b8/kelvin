@@ -4,7 +4,7 @@ pub mod checks;
 mod zone_fill_job;
 pub use zone_fill_job::ZoneFillInput;
 mod pcb_route_auto_job;
-pub use self::{pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
+pub use self::{item_properties::Positions, pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, Autorouted}};
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
@@ -21,6 +21,7 @@ pub mod commands;
 pub mod commit;
 pub mod typed_items;
 mod design_block;
+mod part_limits;
 mod parts_library;
 pub mod design;
 mod draft;
@@ -44,6 +45,8 @@ mod board_project;
 mod board_save_as;
 mod embedded_sheets;
 mod sch_embedded;
+mod pcb_from_board;
+mod sch_new;
 mod sch_project;
 mod sch_save_as;
 mod pcb_align;
@@ -112,6 +115,7 @@ mod pcb_delete;
 mod pcb_fillet_tracks;
 pub mod ar_autoplacer;
 mod ar_matrix;
+mod pcb_arrange;
 mod pcb_autoplace;
 pub use pcb_autoplace::{AutoplaceJob, AutoplaceOutcome};
 pub use pcb_route_couple::share_of;
@@ -120,6 +124,8 @@ mod pcb_autoplace_tests;
 #[cfg(test)]
 mod pcb_autoroute_tests;
 mod pcb_courtyard_conflicts;
+mod pcb_paste;
+pub(crate) use pcb_paste::land_paste;
 mod board_facts;
 pub use board_facts::CourtyardFacts;
 #[cfg(test)]
@@ -237,8 +243,7 @@ mod pcb_position_relative;
 mod pcb_tidy_silk;
 pub use pcb_position_relative::selection_anchor;
 pub use pcb_select_point::{Coverage, Flashes, PickGeometry, coverage, coverage_ratios, pad_flashes, text_box_hits, text_hits};
-pub use pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items};
-pub use pcb_via::ViaMagnetic;
+pub use self::{pcb_carry::{carry_connectivity, carry_connectivity_of_unique_items}, pcb_via::ViaMagnetic};
 mod pcb_zone_manager;
 mod pcb_zone_priorities;
 mod pcb_zone_damage;
@@ -250,6 +255,7 @@ mod engine_lookups;
 mod engine_open;
 pub use engine_open::BoardItems;
 mod engine_route;
+mod error;
 pub(crate) use engine_open::board_item_map;
 use engine_open::{drawing_sheet_engine, no_libraries, read_project_settings, reload_drawing_sheet};
 mod pcb_route_auto;
@@ -284,6 +290,7 @@ pub mod pcb_item;
 mod pcb_generators;
 mod pcb_route;
 mod pcb_route_pair;
+mod pcb_route_ribbon;
 mod route_loans;
 mod route_steps;
 mod runs;
@@ -291,6 +298,8 @@ mod save;
 pub use save::{Editor, LaterWrites, TextKind};
 pub mod pcb_transform;
 pub mod project;
+mod import_any;
+pub use import_any::{import_any, import_stays_inside};
 mod project_import;
 mod project_import_board;
 mod project_import_geda;
@@ -301,6 +310,7 @@ mod project_import_sch;
 mod project_pcm;
 pub mod queries;
 pub mod sch_align;
+mod reference_rename;
 pub mod sch_annotate;
 pub mod sch_bus;
 pub mod sch_change_symbols;
@@ -348,12 +358,14 @@ pub mod sch_point_editor;
 pub mod sch_properties;
 pub mod sch_repeat;
 pub mod sch_sheet;
+mod sch_sheet_pin;
 mod sch_table_cells;
 mod sch_table_edit;
 mod sch_wire_label;
 mod sch_page;
 pub mod sch_swap;
 pub mod sch_swap_labels;
+mod sch_pin_connect;
 mod sch_pin_helper;
 pub mod sch_swap_pins;
 mod sch_remap;
@@ -364,6 +376,7 @@ mod sch_rescue_tests;
 #[cfg(test)]
 mod sch_remap_tests;
 pub mod sch_symbol;
+mod sch_tidy;
 pub mod sch_wire;
 pub mod setup;
 mod sim_model_editor;
@@ -533,7 +546,6 @@ mod variant_tests;
 mod vcs_tests;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -555,6 +567,8 @@ pub use commands::{COMMANDS, CommandDef, find_command};
 pub use commit::Commit;
 pub use board_save_as::ensure_board_extension;
 pub use design::{Design, DocId, Item};
+pub use error::{BatchError, CommandError};
+use error::{bad, bad_rows, refused};
 pub use draft::{Draft, DraftMark, Parked, Refill, Stale};
 pub(crate) use draft::holds_pour;
 pub use runs::{Checkpoint, RunUndoError, RunUndone};
@@ -620,112 +634,6 @@ pub struct Applied {
     pub output: Vec<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum CommandError {
-    UnknownCommand(String),
-    Argument { name: String, reason: String },
-    Arguments(Vec<Problem>),
-    UnknownDocument(String),
-    UnknownItem(Kiid),
-    InsideItem { id: Kiid, parent: Kiid },
-    AmbiguousItem(Kiid),
-    DuplicateItem(Kiid),
-    Text(String),
-    Refused(String),
-    UnknownProperty(String),
-    ReadOnlyProperty(String),
-    PropertyNotAvailable(String),
-    PropertyOutOfRange { name: String, reason: String },
-    Interrupted,
-    Internal(String),
-}
-
-impl CommandError {
-    pub fn argument(name: &str, reason: String) -> CommandError {
-        CommandError::Argument { name: name.to_string(), reason }
-    }
-
-    pub fn from_problems(mut problems: Vec<Problem>) -> CommandError {
-        if problems.len() > 1 {
-            return CommandError::Arguments(problems);
-        }
-        let problem = problems.pop().expect("a refusal names a problem");
-        CommandError::Argument { name: problem.argument, reason: problem.said }
-    }
-
-    pub fn problems(&self) -> Vec<Problem> {
-        match self {
-            CommandError::Argument { name, reason } => vec![Problem::new(name, ProblemKind::InvalidValue, reason.clone())],
-            CommandError::Arguments(problems) => problems.clone(),
-            _ => Vec::new(),
-        }
-    }
-
-    pub fn leading(self) -> CommandError {
-        match self {
-            CommandError::Arguments(mut problems) => {
-                problems.truncate(1);
-                CommandError::from_problems(problems)
-            }
-            other => other,
-        }
-    }
-}
-
-fn refused(error: impl std::fmt::Display) -> CommandError {
-    CommandError::Refused(error.to_string())
-}
-
-fn bad(name: &str, message: &str) -> CommandError {
-    CommandError::argument(name, message.to_string())
-}
-
-fn bad_rows(reason: impl Into<String>) -> CommandError {
-    CommandError::argument("rows", reason.into())
-}
-
-impl fmt::Display for CommandError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'.{}", instead_of(name)),
-            CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
-            CommandError::Arguments(problems) => f.write_str(&problem_sentences(problems)),
-            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
-            CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
-            CommandError::InsideItem { id, parent } => {
-                write!(f, "The item {id} is inside the item {parent}, so it cannot be changed on its own. Select {parent} to change what is inside it.")
-            }
-            CommandError::AmbiguousItem(id) => write!(f, "More than one item has the same id ({id}). Run Repair Board."),
-            CommandError::DuplicateItem(id) => write!(f, "The id {id} is already in use. Choose another id."),
-            CommandError::Text(message) => write!(f, "The item text is not valid: {message}. Fix the text, then try again."),
-            CommandError::Refused(message) => f.write_str(message),
-            CommandError::UnknownProperty(name) => write!(f, "This item has no property '{name}'. List its properties first."),
-            CommandError::ReadOnlyProperty(name) => write!(f, "The property '{name}' cannot be changed."),
-            CommandError::PropertyNotAvailable(name) => write!(f, "The property '{name}' does not apply to this item now."),
-            CommandError::PropertyOutOfRange { name, reason } => write!(f, "The property '{name}': {reason}"),
-            CommandError::Interrupted => f.write_str("The run was stopped, so the batch did not finish."),
-            CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
-        }
-    }
-}
-
-impl std::error::Error for CommandError {}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BatchError {
-    pub index: usize,
-    pub command: String,
-    pub error: CommandError,
-}
-
-impl fmt::Display for BatchError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Step {} ({}) failed: {}", self.index + 1, self.command, self.error)
-    }
-}
-
-impl std::error::Error for BatchError {}
-
 const EMPTY_DRAWING_SHEET_FILE: &str = "empty.kicad_wks";
 
 #[derive(Debug)]
@@ -774,7 +682,9 @@ pub struct Engine {
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
-    disk: DiskStamps,
+    pub(crate) disk: DiskStamps,
+    own_parts: crate::parts::OwnParts,
+    before_run: runs::BeforeRun,
     identity: Arc<()>,
     interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
@@ -805,7 +715,11 @@ impl Engine {
     }
 
     pub fn empty() -> Engine {
-        Engine::around(Design::new(PathBuf::new(), None, None, no_libraries()))
+        Engine::in_folder(PathBuf::new())
+    }
+
+    pub fn in_folder(dir: PathBuf) -> Engine {
+        Engine::around(Design::new(dir, None, None, no_libraries()))
     }
 
     fn around(design: Design) -> Engine {
@@ -855,6 +769,8 @@ impl Engine {
             ax_cache: Default::default(),
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
+            own_parts: Default::default(),
+            before_run: Default::default(),
             _fill_memo_owner: None,
             interrupt: None,
         }

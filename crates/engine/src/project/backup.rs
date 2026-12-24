@@ -155,7 +155,7 @@ pub fn trigger_backup_if_needed(project_file: &Path, settings: &AutoBackup, now:
         }
     }
     if settings.limit_total_size > 0 {
-        let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
         let mut total: u64 = files.iter().map(|(f, _)| size(f)).sum();
         while total > settings.limit_total_size {
             let Some((file, _)) = files.pop() else { break };
