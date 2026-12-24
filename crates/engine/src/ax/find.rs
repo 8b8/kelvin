@@ -291,6 +291,7 @@ impl Target {
     }
 }
 
+#[derive(Default)]
 pub(super) struct Filter<'a> {
     pub(super) reference: Option<Glob<'a>>,
     pub(super) value: Option<Glob<'a>>,
@@ -523,11 +524,11 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
             let board = engine.design().board.as_ref().map(|(_, board)| &**board).ok_or_else(AxError::no_board)?;
             let filter = filter(engine, board, names, query, kind)?;
             let mut found = match kind {
-                Kind::Part => parts(board, names, &filter, query.fields.iter().any(|field| field == "courtyard")),
-                Kind::Pad => pads(board, &filter),
+                Kind::Part => parts(board, names, &filter, query.fields.iter().any(|field| field == "courtyard"), None),
+                Kind::Pad => pads(board, &filter, None),
                 Kind::Hole => holes::holes(board, &filter),
                 Kind::Net => nets(board, &filter),
-                Kind::Track | Kind::Via => tracks(board, &filter, kind),
+                Kind::Track | Kind::Via => tracks(board, &filter, kind, &board.tracks),
                 Kind::Zone => zones(board, &filter),
                 Kind::Shape => shapes::shapes(board, &filter),
                 _ => unreachable!("schematic kinds are listed above"),
@@ -634,18 +635,20 @@ fn courtyard_cell(footprint: &Footprint) -> Cell {
     Cell::Text([bbox.left(), bbox.top(), bbox.right(), bbox.bottom()].map(|value| mm(value.into()).to_string()).join(","))
 }
 
-fn parts(board: &Board, names: &Names, filter: &Filter, with_courtyard: bool) -> Vec<Candidate> {
-    let boxes = names.part_boxes(board);
-    board
-        .footprints
-        .iter()
-        .enumerate()
+fn indexed<T>(items: &[T], only: Option<usize>) -> impl Iterator<Item = (usize, &T)> {
+    let range = only.map_or(0..items.len(), |i| i..i + 1);
+    range.map(move |i| (i, &items[i]))
+}
+
+fn parts(board: &Board, names: &Names, filter: &Filter, with_courtyard: bool, only: Option<usize>) -> Vec<Candidate> {
+    let boxes = only.is_none().then(|| names.part_boxes(board));
+    indexed(&board.footprints, only)
         .filter(|(_, footprint)| filter.reference.as_ref().is_none_or(|glob| glob.matches(footprint.reference())))
         .filter(|(_, footprint)| filter.value.as_ref().is_none_or(|glob| glob.matches(footprint.value())))
         .filter(|(_, footprint)| filter.layer.is_none_or(|layer| footprint.layer == layer))
         .filter(|(_, footprint)| filter.net.as_ref().is_none_or(|glob| footprint.pads.iter().any(|pad| net_matches(glob, board.net_name(pad.net)))))
         .filter_map(|(index, footprint)| {
-            let bbox = boxes[index];
+            let bbox = boxes.map_or_else(|| super::names::part_box(board, footprint), |boxes| boxes[index]);
             let distance = filter.keep(&bbox, |target| target.distance_box(&bbox))?;
             let mut row = vec![
                 ("ref", Cell::Text(footprint.reference().to_owned())),
@@ -688,14 +691,14 @@ fn open_sides(pad: &Pad, front: PcbLayerId, back: PcbLayerId) -> &'static str {
     }
 }
 
-fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
+fn pads(board: &Board, filter: &Filter, only: Option<(usize, usize)>) -> Vec<Candidate> {
     let mut found = Vec::new();
     let max_error = board.design.max_error;
-    for (f, footprint) in board.footprints.iter().enumerate() {
+    for (f, footprint) in indexed(&board.footprints, only.map(|(f, _)| f)) {
         if filter.value.as_ref().is_some_and(|glob| !glob.matches(footprint.value())) {
             continue;
         }
-        for (index, pad) in footprint.pads.iter().enumerate() {
+        for (index, pad) in indexed(&footprint.pads, only.map(|(_, p)| p)) {
             let name = pad_label(footprint, index);
             let referenced = filter.reference.as_ref().is_none_or(|glob| glob.names_pad(footprint, &name));
             let net = board.net_name(pad.net);
@@ -816,11 +819,10 @@ fn attached(board: &Board, glob: &Glob) -> HashMap<i32, Vec<Box2I>> {
     pads
 }
 
-fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
+fn tracks(board: &Board, filter: &Filter, kind: Kind, items: &[BoardTrack]) -> Vec<Candidate> {
     let ends = filter.reference.as_ref().map(|glob| attached(board, glob));
     let on_pad = |net: i32, points: &[V2]| ends.as_ref().is_none_or(|ends| ends.get(&net).is_some_and(|boxes| boxes.iter().any(|bbox| points.iter().any(|&p| bbox.contains(p)))));
-    board
-        .tracks
+    items
         .iter()
         .filter(|track| matches!((kind, track), (Kind::Track, BoardTrack::Track(_)) | (Kind::Via, BoardTrack::Via(_))))
         .filter(|track| filter.net.as_ref().is_none_or(|glob| net_matches(glob, board.net_name(net_of(track)))))
@@ -876,15 +878,21 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
 pub fn row_of(engine: &Engine, names: &Names, uuid: Kiid) -> Result<Option<(Kind, Row)>, AxError> {
     let Some(item) = engine.design().board.as_ref().and_then(|_| engine.board_item(&uuid)) else { return Ok(None) };
     let board = &engine.design().board.as_ref().expect("the item is on the board").1;
+    let filter = Filter::default();
+    let first = |kind, rows: Vec<Candidate>| Ok(rows.into_iter().next().map(|candidate| (kind, Row(candidate.row))));
     let kind = match item {
-        ItemId::Footprint(_) => Kind::Part,
-        ItemId::Pad { .. } => Kind::Pad,
+        ItemId::Footprint(index) => return first(Kind::Part, parts(board, names, &filter, false, Some(index as usize))),
+        ItemId::Pad { footprint, pad } => return first(Kind::Pad, pads(board, &filter, Some((footprint as usize, pad as usize)))),
+        ItemId::Track(index) => {
+            let track = &board.tracks[index as usize];
+            let kind = match track {
+                BoardTrack::Via(_) => Kind::Via,
+                BoardTrack::Track(_) => Kind::Track,
+            };
+            return first(kind, tracks(board, &filter, kind, std::slice::from_ref(track)));
+        }
         ItemId::Zone(_) => Kind::Zone,
         ItemId::Drawing(_) => Kind::Shape,
-        ItemId::Track(index) => match &board.tracks[index as usize] {
-            BoardTrack::Via(_) => Kind::Via,
-            BoardTrack::Track(_) => Kind::Track,
-        },
         _ => return Ok(None),
     };
     for kind in [kind].into_iter().chain((kind == Kind::Shape).then_some(Kind::Text)) {
