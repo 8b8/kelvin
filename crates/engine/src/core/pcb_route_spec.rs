@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
+use crate::ax::review::{interface_of, limit_of};
 use crate::geom::box2::Box2I;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::V2;
@@ -61,6 +62,7 @@ pub(super) struct NetSpec {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Sizes {
     pub(super) explicit_width: bool,
+    pub(super) single: bool,
     pub(super) width: i32,
     pub(super) clearance: i32,
     pub(super) via_diameter: i32,
@@ -327,7 +329,7 @@ fn size(engine: &DrcEngine, constraint: &Constraint, fallback: i32, floor: i32) 
         return fallback.max(floor);
     }
     let value = constraint.value;
-    let mut size = if value.has_opt() { value.opt() } else { fallback }.max(floor);
+    let mut size = if value.has_opt() && value.opt() > 0 { value.opt() } else { fallback }.max(floor);
     if value.has_min() {
         size = size.max(value.min());
     }
@@ -468,13 +470,14 @@ impl Spec {
         use DrcConstraintType::*;
         self.evaluations += 1;
         let partner = self.partner_of(net);
+        let default = &self.rules.net_settings.default_net_class;
+        let single = usize::try_from(net).ok().filter(|&net| net < self.classes.len()).is_some_and(|net| self.classes[net].sets_track_width_only(default) && limit_of(interface_of(&self.names[net])).is_none());
         if !self.fallbacks.contains_key(&net) {
-            let default = &self.rules.net_settings.default_net_class;
             let class = usize::try_from(net).ok().and_then(|net| self.classes.get(net)).unwrap_or(default);
             let pick = |value: Option<i32>, otherwise: Option<i32>| value.or(otherwise).unwrap_or(0);
             let width = pick(class.track_width.value, default.track_width.value);
             let fallback = Fallback {
-                width: if partner.is_some() { pick(class.diff_pair_width.value, Some(width)) } else { width },
+                width: if partner.is_some() && !single { pick(class.diff_pair_width.value.filter(|&width| width > 0), Some(width)) } else { width },
                 via_diameter: pick(class.via_diameter.value, default.via_diameter.value),
                 via_drill: pick(class.via_drill.value, default.via_drill.value),
                 pair_gap: pick(class.diff_pair_gap.value, class.clearance.value),
@@ -495,9 +498,12 @@ impl Spec {
             let eval = |ty, item, other| engine.eval_rules(expr, ty, Some(item), other, layer);
             let clearance = eval(Clearance, a, None);
             let width = eval(TrackWidth, a, b);
+            let explicit_width = found(engine, &width) && width.parent_rule.is_some_and(|key| !engine.rules[key].is_implicit());
+            let single = single && !explicit_width;
             Sizes {
-                explicit_width: found(engine, &width) && width.parent_rule.is_some_and(|key| !engine.rules[key].is_implicit()),
-                width: size(engine, &width, fallback.width, min_width),
+                explicit_width,
+                single,
+                width: if single { fallback.width.max(min_width) } else { size(engine, &width, fallback.width, min_width) },
                 clearance: if found(engine, &clearance) && clearance.value.has_min() { clearance.value.min() } else { min_clearance },
                 via_diameter: size(engine, &eval(ViaDiameter, via, None), fallback.via_diameter, min_via),
                 via_drill: size(engine, &eval(HoleSize, via, None), fallback.via_drill, min_drill),
