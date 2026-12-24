@@ -1,5 +1,6 @@
 use std::borrow::Borrow;
 use std::cmp;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -11,7 +12,9 @@ use kelvin_engine::sch::netlist::with_loaded;
 use kelvin_engine::sim::simulator::circuit_model::{command_to_sim_type, sch_text_sim_command};
 use kelvin_engine::sim::simulator::frame::noise_source;
 use kelvin_engine::sim::simulator::ngspice::{CANCELLED, CancelFlag, Live, NOT_FOUND};
-use kelvin_engine::sim::simulator::queries::{RunRequest, run_request, simulation_input};
+use kelvin_engine::sim::simulator::queries::{RunRequest, run_request, run_text, simulation_input};
+use kelvin_engine::sim::simulator::text_run;
+use kelvin_engine::sim::strict;
 use kelvin_engine::sim::simulator::{SimType, is_plottable};
 use kelvin_engine::sim::types::Type;
 use serde::Deserialize;
@@ -35,10 +38,13 @@ const MAX_FOURIER: usize = 8;
 const KEEP_HARMONICS: usize = 4;
 const MAX_TEXT: usize = 256;
 const MAX_COMMAND: usize = 4096;
+const MAX_NETLIST: usize = 256 << 10;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SimRun {
+    #[serde(default)]
+    pub netlist: Option<String>,
     #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]
@@ -72,6 +78,14 @@ fn texts(values: &Option<Vec<String>>) -> Vec<String> {
 fn within_limits(args: &SimRun) -> Result<(), Failure> {
     if args.command.as_ref().is_some_and(|command| command.len() > MAX_COMMAND) {
         return Err(bad(format!("command is longer than {MAX_COMMAND} bytes"), "keep one analysis in command"));
+    }
+    if let Some(netlist) = &args.netlist {
+        if netlist.len() > MAX_NETLIST {
+            return Err(bad(format!("netlist is longer than {MAX_NETLIST} bytes"), "keep model files in the project and .include them"));
+        }
+        if args.tune.is_some() {
+            return Err(bad("tune works on the open schematic, not on netlist".to_string(), "edit the value in the netlist"));
+        }
     }
     let plain = |text: &str| text.len() <= MAX_TEXT && !text.chars().any(|c| c.is_control() && c != '\t');
     let references: Vec<String> = args.tune.iter().flat_map(|tune| tune.keys().cloned()).collect();
@@ -512,12 +526,18 @@ fn bounded(reply: &Value, requested: &[String], fourier: &[Fourier], points: usi
     }
 }
 
-fn analysis_command(loaded: &LoadedSchematic, explicit: Option<&str>) -> Result<String, Failure> {
-    let command = match explicit {
-        Some(given) if given.trim().is_empty() => return Err(bad("command is blank".to_string(), "omit command to use the schematic's analysis")),
-        Some(given) => given.to_owned(),
-        None => with_loaded(loaded, |netlist| Ok(sch_text_sim_command(&mut SpiceExporter::new(netlist, false))))
-            .map_err(|why| failed(why, loaded))?,
+enum Source<L> {
+    Schematic(L),
+    Netlist(String),
+}
+
+fn analysis_command<L: Borrow<LoadedSchematic>>(source: &Source<L>, explicit: Option<&str>) -> Result<String, Failure> {
+    let command = match (explicit, source) {
+        (Some(given), _) if given.trim().is_empty() => return Err(bad("command is blank".to_string(), "omit command to use the schematic's analysis")),
+        (Some(given), Source::Schematic(_)) => given.to_owned(),
+        (given, Source::Netlist(netlist)) => text_run::analysis_of(netlist, given.unwrap_or_default()).map_err(|error| failure(error.0))?,
+        (None, Source::Schematic(loaded)) => with_loaded(loaded.borrow(), |netlist| Ok(sch_text_sim_command(&mut SpiceExporter::new(netlist, false))))
+            .map_err(|why| failed(why, Some(loaded.borrow())))?,
     };
     if let Err((_, problem)) = crate::sim_summary::single_analysis(&command) {
         return Err(bad(problem, "choose one analysis in command, for example {command: '.op'}"));
@@ -551,8 +571,11 @@ fn missing_models(loaded: &LoadedSchematic) -> Vec<String> {
     found.unwrap_or_default()
 }
 
-fn failed(cause: String, loaded: &LoadedSchematic) -> Failure {
-    let lacking = missing_models(loaded);
+fn failed(cause: String, loaded: Option<&LoadedSchematic>) -> Failure {
+    if cause.contains(strict::REFUSED) {
+        return Failure::new("needs level all", TARGET, cause, "use R, C, L, V, I, D, Q, M and X lines with .model and .subckt, or ask the user to start the server with `kelvin mcp --level all`");
+    }
+    let lacking = loaded.map(missing_models).unwrap_or_default();
     let cause = if lacking.is_empty() {
         cause
     } else {
@@ -580,10 +603,11 @@ pub(crate) fn cancelled(command: Option<&str>, notes: &[String]) -> Value {
 }
 
 pub fn run(engine: &Engine, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
-    run_on(|| simulation_input(engine).map_err(|error| Failure::new("simulation failed", TARGET, error.to_string(), "open a schematic first; kelvin.summary() shows what is open")), args, stop)
+    let folder = engine.design().dir.clone();
+    run_on(|| simulation_input(engine).map_err(|error| Failure::new("simulation failed", TARGET, error.to_string(), "open a schematic first, or pass netlist: the SPICE text")), &folder, args, stop)
 }
 
-pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L, Failure>, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
+pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L, Failure>, folder: &Path, args: SimRun, stop: impl Fn() -> bool + Sync) -> Result<Value, Failure> {
     let points = args.points.unwrap_or(DEFAULT_POINTS).clamp(1, MAX_POINTS);
     within_limits(&args)?;
     let cap = if args.detail.unwrap_or(false) { DETAIL_CAP_BYTES } else { CAP_BYTES };
@@ -612,9 +636,12 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
             }
         });
         let result = (|| {
-            let loaded = load()?;
-            let command = analysis_command(loaded.borrow(), args.command.as_deref())?;
-            if brief && !requested.is_empty() {
+            let source = match &args.netlist {
+                Some(netlist) => Source::Netlist(netlist.clone()),
+                None => Source::Schematic(load()?),
+            };
+            let command = analysis_command(&source, args.command.as_deref())?;
+            if (brief || args.netlist.is_some()) && !requested.is_empty() {
                 gain_by_default(&command, &mut requested);
             }
             let request = RunRequest {
@@ -630,14 +657,17 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
                 live: capture,
                 ..RunRequest::default()
             };
-            let reply = run_request(loaded.borrow(), &request);
-            Ok::<_, Failure>((loaded, reply))
+            let reply = match &source {
+                Source::Schematic(loaded) => run_request(loaded.borrow(), &request),
+                Source::Netlist(netlist) => run_text(netlist, folder, &request),
+            };
+            Ok::<_, Failure>((source, reply))
         })();
         done.store(true, Ordering::Relaxed);
         let _ = watch.join();
         result
     });
-    let (loaded, result) = result?;
+    let (source, result) = result?;
     let text = result.as_ref().err().map_or_else(String::new, ToString::to_string);
     if text.contains(CANCELLED) {
         let halted = stopped_at.lock().unwrap_or_else(|poison| poison.into_inner()).map(|at| at.elapsed());
@@ -660,7 +690,14 @@ pub(crate) fn run_on<L: Borrow<LoadedSchematic>>(load: impl FnOnce() -> Result<L
             } else if cause.contains("no simulation command") {
                 Err(Failure::new("simulation failed", TARGET, cause, "pass command, such as \".tran 1u 5m\", or add a simulation directive to the schematic"))
             } else {
-                Err(failed(cause, loaded.borrow()))
+                let loaded = match &source {
+                    Source::Schematic(loaded) => Some(loaded.borrow()),
+                    Source::Netlist(_) => None,
+                };
+                Err(match loaded {
+                    None if !cause.contains(strict::REFUSED) => Failure { hint: "fix the netlist, then run again; its first line is the title".to_string(), ..failed(cause, None) },
+                    loaded => failed(cause, loaded),
+                })
             }
         }
     }

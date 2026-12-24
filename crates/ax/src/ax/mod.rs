@@ -533,7 +533,7 @@ fn signature(doc: &Doc) -> String {
 
 fn access_hint(doc: &Doc) -> &'static str {
     if doc.name == "kelvin.sim.run" {
-        return "Requires level all. Shell alternative for trusted input: kelvin sch sim --command '.tran 1u 5m' --signal 'V(/out)' --brief FILE.kicad_sch. ";
+        return "Level project runs plain parts, .model and .subckt; files outside the project and commands need level all. ";
     }
     if matches!(doc.via, "plan" | "edit" | "query")
         && kelvin_plugins::operation(&doc.name).is_some_and(|op| kelvin_plugins::level_for(&op, &Value::Null) == kelvin_plugins::Level::All)
@@ -598,7 +598,7 @@ fn best_of(need: &Need, short: bool) -> String {
     }
     let Some(best) = need.hits.first() else { return format!("{text}: no match") };
     if best.name == "kelvin.sim.run" && text.to_lowercase().split_whitespace().any(|word| word == "netlist" || word.ends_with(".cir")) {
-        return format!("{text}: run kelvin sim netlist FILE --signal 'V(out)' in the shell. kelvin.sim.run uses the open schematic and takes no netlist file.");
+        return format!("{text}: kelvin.sim.run({{netlist: 'title\\nV1 in 0 AC 1\\n...', command: '.ac dec 20 10 1meg', signals: ['V(out)']}}) [query]; netlist is the SPICE text, not a file name");
     }
     let read_as = need.read_as.as_ref().map(|meant| format!(" (read {meant})")).unwrap_or_default();
     if !need.choices.is_empty() {

@@ -112,7 +112,7 @@ impl HostState {
     }
 
     pub(crate) fn simulates_apart(&self, op: &str) -> bool {
-        self.attached && op == "sim_run"
+        op == "sim_run" && (self.attached || self.permissions.simulates_strictly())
     }
 
     pub(crate) fn for_agent(&self) -> bool {
@@ -255,6 +255,7 @@ fn writes_or_starts(op: &str) -> Option<&'static str> {
     })
 }
 
+#[derive(PartialEq)]
 enum Need {
     AnyRead,
     Of(Permission),
@@ -446,6 +447,9 @@ impl Host<'_> {
         let permissions = &self.state.permissions;
         if let Some((_, target, needed)) = NEEDS.iter().find(|(name, ..)| *name == op) {
             for needed in *needed {
+                if op == "sim_run" && *needed == OPENS_PROGRAMS && permissions.simulates_strictly() {
+                    continue;
+                }
                 match needed {
                     Need::AnyRead => permissions.require_any_read(target)?,
                     Need::Of(permission) => permissions.require(*permission, target)?,

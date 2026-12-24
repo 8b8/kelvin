@@ -168,6 +168,10 @@ impl Permissions {
         self.level
     }
 
+    pub(crate) fn simulates_strictly(&self) -> bool {
+        self.level == Some(Level::Project) && !self.has(Permission::ProgramsOpen)
+    }
+
     pub fn within(&self, outer: &Permissions) -> Permissions {
         Permissions { list: self.list.iter().copied().filter(|permission| outer.has(*permission)).collect(), level: outer.level.or(self.level) }
     }
