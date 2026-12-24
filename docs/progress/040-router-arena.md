@@ -43,6 +43,7 @@ Severities: a copper fault that the project ignores is raised to KiCad's default
 - **Two routers were compared on different nets.** `compare` now counts vias and length only on the nets that both runs closed.
 - qa8909 had no Kelvin result because the command line could not answer the question about high voltage. `kelvin pcb autoroute` has `--confirm-hv` and `--not-hv`; the arena answers `--not-hv`, so both routers work by the project's rules.
 - Design rules that Freerouting cannot read are listed in the record (`rules_unread`) and counted in the notes. It applies a clearance rule wherever it may match, so such a rule can only make it stricter.
+- A coil drawn as tracks disappeared without a word. On qa22475 the human drew 5.7 m of track on `/A2_OUT`, `/B1_OUT` and `/G2_OUT`; each router joins the pads with about 7 mm, and KiCad finds nothing open. These nets also have zones, so the comparison by net left them out. The table now names a net whose drawn track is over 100 mm and over ten times the size of the box round its pads, when less than half of it is left (`shapes_lost`). A blind pack leaves such a board out, because the coil gives the human away. The board still counts as finished: no router is told what a coil is. Of the 40 boards of `core` and `open` with copper to compare, it is the only one (found with a wider search, less than a quarter of the length left).
 
 ## Board sets
 
@@ -79,6 +80,17 @@ Tables in `~/kelvin-build/040/arena/results/`. Limits: `core` 1200 s with 4 core
 - `router-arena` needs `KELVIN_ARENA`, the folder that holds boards, tools and runs.
 - Merge: this branch goes clean into `main`, `040-router` and `040-router-core`. For `024-main` take `040-router-arena-024` (6472578df2), which has the conflicts resolved. Both also bring the router changes of `040-router` up to 44464a067b.
 - Blind pack 1: `results/blind/core1/`, 8 boards; its key is in `~/kelvin-build/040/arena/keys/`.
+
+Rehearsals of the new router (no commit is named for 0.2.4 yet), tables in `results/rehearsal-HASH/`:
+
+| Commit | core finished | core done | open finished | open done | New errors, core and open |
+| --- | --- | --- | --- | --- | --- |
+| d33358375e | 15 of 21 | 95.0 % | 11 of 20 | 93.2 % | 4, 4 |
+| 18b7013ac8 | 16 | 95.2 % | 11 | 93.7 % | 1, 0 |
+| 28d644b556 | 17 | 99.3 % | 10 | 93.7 % | 13, 4 |
+
+- zynq7035 ends without a board on all three: pair planning and wall building do not look at the clock. vme did on the first two.
+- 28d644b556 lays the same copper on 1, 4 and 16 cores on twelve boards that stay far from their limit.
 
 Next: judge the commit that the core lane names in `requests.md` on `core`, `open` and `loop`, then blind pack 2 from that run. The box has `~/arena/tools/judge.sh HASH` for the three runs; the binary must stand at `~/arena/routers/kelvin-HASH`. `sealed` belongs to the orchestrator.
 
