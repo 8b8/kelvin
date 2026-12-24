@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use crate::geom::V2;
+use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::connectivity::ConnectivityData;
 
@@ -74,6 +75,7 @@ struct Tried {
     effort: usize,
     open: Option<usize>,
     bad: BTreeSet<usize>,
+    stray: BTreeSet<Kiid>,
     state: Option<(Board, Warm)>,
 }
 
@@ -278,7 +280,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let mut mesh = survey.mesh(&lattice, styles, &mut crew, spec, &judge.bridged);
     drop(crew);
     if job.cancelled() {
-        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), state: None });
+        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), stray: BTreeSet::new(), state: None });
     }
     retie(&mut mesh, base, base.tracks.len());
     eprintln!("MESH lattice {}x{}x{} pitch {} nets {} couples {} set up in {:?}", lattice.nx, lattice.ny, lattice.layers.len(), lattice.pitch, mesh.nets.len(), couples.len(), clock.elapsed());
@@ -287,12 +289,14 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let desk = Desk { request, base, couples, judge };
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
     let mut next = FIRST_HARVEST;
-    let mut clean = false;
+    let (mut clean, mut halved) = (false, false);
     let first = usize::from(warm.is_some_and(|warm| warm.into(&mut mesh)));
-    let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
+    let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, stray: BTreeSet::new(), state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
     for check in first..CHECKS {
         let mut between = |mesh: &mut Mesh<'_>| {
-            if mesh.effort() >= next {
+            let half_time = !halved && !couples.is_empty() && !desk.has_time();
+            halved |= half_time;
+            if half_time || mesh.effort() >= next {
                 desk.harvest(mesh, checkpoints);
                 next = mesh.effort() + (mesh.effort() / 2).max(FIRST_HARVEST);
                 eprintln!("MESH harvest at effort {} held {:?} at {:?}", mesh.effort(), checkpoints.held_open(), job.elapsed());
@@ -305,8 +309,8 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         }
         let looked = Instant::now();
         let Some(verdict) = desk.look(&mut mesh) else { break };
-        if !verdict.couples.is_empty() {
-            return Ok(ended(mesh, None, verdict.couples));
+        if !verdict.couples.is_empty() || !verdict.stray.is_empty() {
+            return Ok(Tried { stray: verdict.stray, ..ended(mesh, None, verdict.couples) });
         }
         let (open, faults) = (mesh.open(), verdict.faults());
         eprintln!("MESH check {check} pruned {left} open {open} faults {faults} judged in {:?} at {:?}", looked.elapsed(), job.elapsed());

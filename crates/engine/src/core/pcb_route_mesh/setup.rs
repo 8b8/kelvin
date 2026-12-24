@@ -104,6 +104,7 @@ impl Survey<'_> {
         let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_costs, &Gaps::of(base, inputs.project_file()), job);
         openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
         mesh.calm = mesh.history.clone();
+        mesh.coupled = coupled > 0;
         mesh
     }
 

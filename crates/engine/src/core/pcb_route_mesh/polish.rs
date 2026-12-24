@@ -1,10 +1,12 @@
-use super::lattice::Lattice;
+use super::lattice::{DX, DY};
 use super::negotiate::Mesh;
 use super::nets::{Net, Path};
-use super::search::{DIAGONAL, STEP};
+use super::search::{DIAGONAL, STEP, alone};
 use super::web::Web;
 
 const FIRM: u32 = 60_000;
+const LONE: u32 = 40;
+const DEAR_TURN: u32 = 300;
 
 pub(super) struct Change {
     pub(super) net: usize,
@@ -14,19 +16,32 @@ pub(super) struct Change {
 
 type Score = (usize, usize, u32);
 
-impl Path {
-    fn length(&self, lattice: &Lattice) -> u32 {
-        self.nodes.windows(2).filter(|pair| !lattice.stacked(pair[0], pair[1])).map(|pair| {
-            let ((_, ax, ay), (_, bx, by)) = (lattice.split(pair[0]), lattice.split(pair[1]));
-            if ax != bx && ay != by { DIAGONAL } else { STEP }
-        }).sum()
-    }
-}
-
 impl Mesh<'_> {
+    fn worth(&self, crowd: &[u8], path: &Path) -> u32 {
+        let lattice = self.lattice;
+        let mut worth = 0;
+        let mut heading = None;
+        for pair in path.nodes.windows(2) {
+            if lattice.stacked(pair[0], pair[1]) {
+                heading = None;
+                continue;
+            }
+            let ((_, ax, ay), (_, bx, by)) = (lattice.split(pair[0]), lattice.split(pair[1]));
+            let direction = (0..8).find(|&way| (DX[way], DY[way]) == (bx - ax, by - ay));
+            let step = if ax != bx && ay != by { DIAGONAL } else { STEP };
+            worth += step + if heading.is_some_and(|heading| Some(heading) != direction) { self.soft_turn } else { 0 };
+            if direction.is_some_and(|direction| alone(lattice, crowd, pair[1], direction)) {
+                worth += step * self.lone / STEP;
+            }
+            heading = direction;
+        }
+        worth
+    }
+
     fn score(&self, net: &Net, paths: &[Path]) -> Score {
         let vias = paths.iter().map(|path| path.vias(self.lattice).count()).sum();
-        let length = paths.iter().map(|path| path.length(self.lattice)).sum();
+        let crowd = self.seen_by(net.style)[0];
+        let length = paths.iter().map(|path| self.worth(crowd, path)).sum();
         (Web::of(net, self.lattice, paths).open(), vias, length)
     }
 
@@ -57,6 +72,7 @@ impl Mesh<'_> {
 
     pub(super) fn polish(&mut self, via_cost: u32) -> Vec<Change> {
         let usual = std::mem::replace(&mut self.via_cost, via_cost);
+        (self.lone, self.soft_turn) = (LONE, DEAR_TURN);
         let grudges = std::mem::replace(&mut self.history, self.calm.clone());
         let mut queue: Vec<usize> = (0..self.nets.len()).filter(|&index| !self.nets[index].paths.is_empty()).collect();
         queue.sort_by_key(|&index| (std::cmp::Reverse(self.score(&self.nets[index], &self.nets[index].paths).1), index));

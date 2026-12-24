@@ -22,6 +22,7 @@ const GRUDGE_SHARE: u32 = 15;
 const NEAR_WINDOW: i32 = 60;
 const ROUNDS: usize = 60;
 const STALE: usize = 8;
+const SOFT_TURN: u32 = 60;
 const BATCH: usize = 8;
 const THREADS: usize = 16;
 const APART: i32 = 12;
@@ -50,6 +51,9 @@ pub(super) struct Mesh<'a> {
     pub(super) via_cost: u32,
     first_via_cost: u32,
     pub(super) hole_to_hole: i32,
+    pub(super) coupled: bool,
+    pub(super) lone: u32,
+    pub(super) soft_turn: u32,
     pub(super) unreachable: BTreeSet<(usize, usize)>,
     pub(super) job: &'a Job,
     workers: rayon::ThreadPool,
@@ -77,6 +81,7 @@ impl<'a> Mesh<'a> {
             unreachable: BTreeSet::new(),
             hole_to_hole: gaps.hole_to_hole,
             lattice, styles, walls, reaches, layer_cost, nets, via_cost, first_via_cost, job, workers,
+            lone: 0, soft_turn: SOFT_TURN, coupled: false,
         }
     }
 
@@ -158,7 +163,7 @@ impl<'a> Mesh<'a> {
         flat.chain(vias).chain(stubs).collect()
     }
 
-    fn seen_by(&self, style: usize) -> [&[u8]; 2] {
+    pub(super) fn seen_by(&self, style: usize) -> [&[u8]; 2] {
         self.seen_as[style].map(|grade| self.crowds[grade].counts())
     }
 
@@ -225,6 +230,8 @@ impl<'a> Mesh<'a> {
             net: u16::try_from(net.code).unwrap_or(SHUT),
             present,
             via_cost: self.via_price(net),
+            lone: self.lone,
+            soft: self.soft_turn,
             haste: super::knob("HASTE", 0),
         };
         let ways = |stubs: &mut dyn Iterator<Item = usize>| {
@@ -365,6 +372,7 @@ impl<'a> Mesh<'a> {
 
     pub(super) fn negotiate(&mut self, order: &[usize], first: bool, mut present: u32, between: &mut dyn FnMut(&mut Self)) -> usize {
         let mut best: Option<(usize, usize, Vec<Vec<Path>>)> = None;
+        let mut steady = (usize::MAX / 10, 0);
         for round in 0..ROUNDS {
             let mut moved = 0;
             let (clock, mut batches) = (std::time::Instant::now(), 0);
@@ -383,7 +391,10 @@ impl<'a> Mesh<'a> {
             if best.as_ref().is_none_or(|(count, ..)| left < *count) {
                 best = Some((left, round, self.nets.iter().map(|net| net.paths.clone()).collect()));
             }
-            if left == 0 || self.job.cancelled() || best.as_ref().is_some_and(|&(_, at, _)| round > at + STALE) {
+            if 10 * left < 9 * steady.0 {
+                steady = (left, round);
+            }
+            if left == 0 || self.job.cancelled() || best.as_ref().is_some_and(|&(_, at, _)| round > at + STALE) || self.coupled && round > steady.1 + STALE {
                 break;
             }
             present = (present * 3 / 2).min(LAST_PRESSURE);

@@ -106,6 +106,10 @@ pub(super) fn blockers(couples: &[&Couple], mesh: &Mesh<'_>) -> BTreeSet<usize> 
 }
 
 impl Couple {
+    pub(super) fn drop_stray(&mut self, stray: &BTreeSet<Kiid>) {
+        self.copper.retain(|item| !stray.contains(&item.uuid()));
+    }
+
     fn distance_to(&self, spots: &[V2]) -> Option<i32> {
         let reach = |item: &BoardTrack, at: V2| match item {
             BoardTrack::Track(track) => Seg::new(track.start, track.end).distance(at),
@@ -115,8 +119,14 @@ impl Couple {
     }
 }
 
-pub(super) fn owners(couples: &[&Couple]) -> BTreeMap<Kiid, usize> {
-    couples.iter().enumerate().flat_map(|(index, couple)| couple.copper.iter().map(move |item| (item.uuid(), index))).collect()
+pub(super) struct Owner {
+    pub(super) couple: usize,
+    pub(super) is_return: bool,
+}
+
+pub(super) fn owners(couples: &[&Couple]) -> BTreeMap<Kiid, Owner> {
+    let owned = |(index, couple): (usize, &&Couple)| couple.copper.iter().map(|item| (item.uuid(), Owner { couple: index, is_return: !couple.nets.contains(&item.net()) })).collect::<Vec<_>>();
+    couples.iter().enumerate().flat_map(owned).collect()
 }
 
 pub(super) fn entries(couples: &[&Couple], board: &Board, connections: &[Connection]) -> Vec<Entry> {

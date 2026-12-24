@@ -16,6 +16,7 @@ use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::{Plan, planes};
 use super::super::pcb_route_limits::{apply_to_board, written};
 use super::super::pcb_route_verify::{PLACEMENT, SIZES, violations};
+use super::couples::Owner;
 use super::lay::Laid;
 use super::negotiate::Mesh;
 
@@ -39,6 +40,7 @@ pub(super) struct Scar {
 pub(super) struct Verdict {
     pub(super) bad: BTreeSet<(usize, usize)>,
     pub(super) couples: BTreeSet<usize>,
+    pub(super) stray: BTreeSet<Kiid>,
     pub(super) scars: Vec<Scar>,
     pub(super) detached: Vec<(i32, PcbLayerId, V2)>,
     pub(super) unowned: usize,
@@ -46,7 +48,7 @@ pub(super) struct Verdict {
 
 impl Verdict {
     pub(super) fn faults(&self) -> usize {
-        self.bad.len() + self.couples.len() + self.detached.len() + self.unowned
+        self.bad.len() + self.couples.len() + self.stray.len() + self.detached.len() + self.unowned
     }
 }
 
@@ -70,13 +72,13 @@ pub(super) struct Judge<'a> {
     inputs: &'a RouterInputs,
     job: &'a Job,
     design: BoardDesignSettings,
-    couple_of: BTreeMap<Kiid, usize>,
+    couple_of: BTreeMap<Kiid, Owner>,
     before: BTreeSet<Issue>,
     pub(super) bridged: BTreeSet<Kiid>,
 }
 
 impl<'a> Judge<'a> {
-    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
+    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, Owner>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
         let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: BTreeSet::new(), bridged: BTreeSet::new() };
         let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
         let found = judge.pour(&[]).map(|board| judge.check(board, &POURED, &zones)).unwrap_or_default();
@@ -139,15 +141,17 @@ impl<'a> Judge<'a> {
             let every = mesh.lattice.layers.len();
             let layers = index.map_or(0..every + 1, |index| index..index + 1);
             let at = mesh.lattice.nearest(violation.position);
-            let ends_open = violation.code == DrcCode::DanglingTrack && self.base.tracks.iter().any(|item| self.couple_of.contains_key(&item.uuid()) && violation.items.contains(&item.uuid()) && mesh.is_open(item.net()));
+            let ends_open = matches!(violation.code, DrcCode::DanglingTrack | DrcCode::DanglingVia) && self.base.tracks.iter().any(|item| self.couple_of.contains_key(&item.uuid()) && violation.items.contains(&item.uuid()) && mesh.is_open(item.net()));
             if ends_open {
                 continue;
             }
             if let Some(&own) = violation.items.iter().filter_map(|id| owner.get(id)).max() {
                 verdict.bad.insert(own);
                 verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
-            } else if let Some(&couple) = violation.items.iter().find_map(|id| self.couple_of.get(id)) {
-                verdict.couples.insert(couple);
+            } else if let Some(id) = violation.items.iter().find(|id| violation.code == DrcCode::DanglingVia && self.couple_of.get(id).is_some_and(|owner| owner.is_return)) {
+                verdict.stray.insert(*id);
+            } else if let Some(owner) = violation.items.iter().find_map(|id| self.couple_of.get(id)) {
+                verdict.couples.insert(owner.couple);
             } else if violation.code == DrcCode::StarvedThermal
                 && let Some(pad) = self.base.footprints.iter().flat_map(|footprint| &footprint.pads).find(|pad| violation.items.contains(&pad.uuid))
             {

@@ -8,7 +8,6 @@ use super::walls::{OPEN, Walls};
 
 pub(super) const STEP: u32 = 100;
 pub(super) const DIAGONAL: u32 = 141;
-const SOFT_TURN: u32 = 60;
 const HARD_TURN: u32 = 400;
 const NECK: u32 = 200;
 const SMALL: u32 = 800;
@@ -16,6 +15,7 @@ const START: u8 = 255;
 const MANY: u32 = 4;
 const LOOK_BACK: [usize; 2] = [3_000, 300_000];
 const LONG: usize = 1_000_000;
+const BESIDE: i32 = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bounds {
@@ -67,6 +67,8 @@ pub(super) struct Terrain<'a> {
     pub(super) net: u16,
     pub(super) present: u32,
     pub(super) via_cost: u32,
+    pub(super) lone: u32,
+    pub(super) soft: u32,
     pub(super) haste: u32,
 }
 
@@ -229,7 +231,7 @@ impl Scratch {
                         let bend = (direction + 8 - from) % 8;
                         match bend.min(8 - bend) {
                             0 => 0,
-                            1 => SOFT_TURN,
+                            1 => terrain.soft,
                             2 => HARD_TURN,
                             _ => continue,
                         }
@@ -247,7 +249,8 @@ impl Scratch {
                         continue;
                     }
                     let Some(ground) = terrain.ground(next) else { continue };
-                    self.improve(next, reached.saturating_add(ground), direction, left(layer, tx, ty));
+                    let alone = if alone(lattice, terrain.crowd[0], next, usize::from(direction)) { base * terrain.lone / STEP } else { 0 };
+                    self.improve(next, reached.saturating_add(ground + alone), direction, left(layer, tx, ty));
                 }
             }
             if from < 8 || from == START {
@@ -358,6 +361,15 @@ fn home(lattice: &Lattice, errand: &Errand<'_>) -> Option<usize> {
     let mut layers = errand.goals.iter().chain(errand.doors.keys()).chain(errand.pool).map(|&node| lattice.split(node).0);
     let first = layers.next()?;
     layers.all(|layer| layer == first).then_some(first)
+}
+
+pub(super) fn alone(lattice: &Lattice, crowd: &[u8], node: u32, direction: usize) -> bool {
+    let (layer, x, y) = lattice.split(node);
+    let (dx, dy) = (DX[(direction + 2) % 8], DY[(direction + 2) % 8]);
+    (1..=BESIDE).flat_map(|far| [far, -far]).all(|far| {
+        let (x, y) = (x + dx * far, y + dy * far);
+        !lattice.holds(x, y) || crowd[lattice.node(layer, x, y) as usize] == 0
+    })
 }
 
 impl Terrain<'_> {

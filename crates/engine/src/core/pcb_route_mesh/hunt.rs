@@ -40,14 +40,15 @@ impl<'a> Hunt<'a> {
         let before = self.fewest;
         let mut now = self.kept.clone();
         let (mut warm, mut least, mut clean, mut puts) = (None, usize::MAX, None, 0);
-        while !self.request.job.cancelled() && (clean.is_some() || self.spent <= EFFORT) {
-            let couples: Vec<&Couple> = now.iter().map(|&couple| &self.all[couple]).collect();
+        while !self.request.job.cancelled() {
+            let couples = self.laid(&now);
             let missing = self.missing(&now);
             let last = missing.is_empty() || puts == PUT_BACKS;
             let tried = attempt(self.request, recipe, self.starts, &couples, warm.take(), last, checkpoints)?;
             eprintln!("MESH held {:?} at {:?}", checkpoints.held_open(), self.request.job.elapsed());
             self.spent += tried.effort;
-            let Tried { open, bad, state: Some((finished, state)), .. } = tried else { break };
+            let Tried { open, bad, stray, state: Some((finished, state)), .. } = tried else { break };
+            self.all.iter_mut().for_each(|couple| couple.drop_stray(&stray));
             let bad: BTreeSet<usize> = bad.iter().map(|&couple| now[couple]).collect();
             if open == Some(0) {
                 if last {
@@ -55,7 +56,7 @@ impl<'a> Hunt<'a> {
                 }
                 puts += 1;
                 least = usize::MAX;
-                let found = couples::again(self.request, &finished, &couples, &missing)?;
+                let found = couples::again(self.request, &finished, &self.laid(&now), &missing)?;
                 clean = Some(Clean { couples: now.clone(), warm: state.clone() });
                 if found.is_empty() {
                     (warm, puts) = (Some(state), PUT_BACKS);
@@ -73,7 +74,7 @@ impl<'a> Hunt<'a> {
             if open.is_none() {
                 self.kept.retain(|couple| !bad.contains(couple));
             }
-            if bad.is_empty() || open.is_some_and(|open| open >= least) {
+            if bad.is_empty() && stray.is_empty() || open.is_some_and(|open| open >= least) {
                 let Some(Clean { couples, warm: state }) = clean.take() else { break };
                 (now, warm, puts) = (couples, Some(state), PUT_BACKS);
                 continue;
@@ -88,6 +89,10 @@ impl<'a> Hunt<'a> {
 
     pub(super) fn alone(&mut self, recipe: Recipe, checkpoints: &mut Checkpoints) -> Result<(), CommandError> {
         attempt(self.request, recipe, self.starts, &[], None, true, checkpoints).map(|_| ())
+    }
+
+    fn laid(&self, now: &[usize]) -> Vec<&Couple> {
+        now.iter().map(|&couple| &self.all[couple]).collect()
     }
 
     fn missing(&self, now: &[usize]) -> BTreeSet<i32> {
