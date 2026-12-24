@@ -67,7 +67,7 @@ pub(super) struct Goal {
     pub(super) within: i64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Changed {
     added: Vec<BoardTrack>,
     removed: BTreeSet<Kiid>,
@@ -91,6 +91,7 @@ impl Changed {
 
 struct Matcher<'a> {
     inputs: &'a RouterInputs,
+    job: &'a Job,
     chains: Chains,
     spec: Spec,
     layers: Vec<PcbLayerId>,
@@ -100,12 +101,17 @@ struct Matcher<'a> {
 }
 
 impl Matcher<'_> {
-    fn length(&self, whole: &Board, nets: &[i32], window: Option<&Window>) -> (i64, Option<HashSet<Kiid>>) {
+    fn part(&self, whole: &Board, nets: &[i32]) -> Board {
         let mut board = self.empty.clone();
         let known: BTreeSet<i32> = nets.iter().flat_map(|&net| [Some(net), self.spec.net(net).and_then(|spec| spec.partner)]).flatten().collect();
         board.nets.iter_mut().enumerate().filter(|(code, _)| !known.contains(&(*code as i32))).for_each(|(_, name)| name.clear());
         board.footprints = whole.footprints.iter().filter(|footprint| footprint.pads.iter().any(|pad| nets.contains(&pad.net))).cloned().collect();
         board.tracks = whole.tracks.iter().filter(|item| nets.contains(&item.net())).cloned().collect::<Vec<_>>().into();
+        board
+    }
+
+    fn length(&self, whole: &Board, nets: &[i32], window: Option<&Window>) -> (i64, Option<HashSet<Kiid>>) {
+        let board = self.part(whole, nets);
         match window {
             Some(window) => measured(&board, self.inputs, nets[0], window).map_or((0, None), |found| (found.length, Some(found.items))),
             None => (nets.iter().map(|&net| whole_length(&board, self.inputs, net)).sum::<i64>() + self.chains.bridged(nets), None),
@@ -125,10 +131,12 @@ impl Matcher<'_> {
         let mut changed = Changed::default();
         for _ in 0..SHORTCUTS {
             let (length, measured) = self.length(&self.work, &[net], window);
-            if length <= most {
+            if length <= most || self.job.cancelled() {
                 break;
             }
-            let choices = shortcuts::best(&self.work, &self.room, &mut self.spec, &self.layers, net, measured.as_ref(), (length - most) as f64);
+            let choices = shortcuts::best(&self.work, &self.room, &mut self.spec, &self.layers, (net, measured.as_ref()), (length - most) as f64, self.job);
+            let apart = |board: &Board| unjoined(&self.part(board, &[net])).len();
+            let before = apart(&self.work);
             let tried = choices.into_iter().map(|shortcut| {
                 let track = &shortcut.replaced[0];
                 let mut next = Changed { added: Vec::new(), removed: shortcut.replaced.iter().map(|track| track.uuid).collect() };
@@ -136,7 +144,7 @@ impl Matcher<'_> {
                 let shorter = next.on(&self.work);
                 (shortcut, next, shorter)
             });
-            let as_planned = |(shortcut, _, shorter): &(Shortcut, Changed, Board)| (length - self.length(shorter, &[net], window).0 - shortcut.saved as i64).abs() <= SKEW;
+            let as_planned = |(shortcut, _, shorter): &(Shortcut, Changed, Board)| (length - self.length(shorter, &[net], window).0 - shortcut.saved as i64).abs() <= SKEW && apart(shorter) <= before;
             let Some((shortcut, next, shorter)) = tried.into_iter().find(as_planned) else { break };
             let track = &shortcut.replaced[0];
             let layer = self.layers.iter().position(|&layer| layer == track.layer).expect("a signal layer");
@@ -166,14 +174,14 @@ impl Matcher<'_> {
         let mut asked = target - before;
         let mut best = (asked.abs(), Vec::new(), Changed::default());
         for _ in 0..TRIES {
-            let bumps = choose(&hosts, &self.room, asked as f64, tallest);
+            let bumps = choose(&hosts, &self.room, asked as f64, tallest, self.job);
             let changed = drawn(&hosts, &bumps);
             let missing = target - self.length(&changed.on(&self.work), &nets, window).0;
             if missing.abs() < best.0 {
                 best = (missing.abs(), bumps, changed);
             }
             asked += missing;
-            if missing.abs() <= within / CLOSER || missing == target - before || asked <= 0 {
+            if missing.abs() <= within / CLOSER || missing == target - before || asked <= 0 || self.job.cancelled() {
                 break;
             }
         }
@@ -211,13 +219,13 @@ impl Matcher<'_> {
 }
 
 impl Matcher<'_> {
-    fn in_order(&mut self, signals: &[Signal], order: &[usize], job: &Job) -> Vec<(usize, Changed)> {
+    fn in_order(&mut self, signals: &[Signal], order: &[usize]) -> Vec<(usize, Changed)> {
         let mut changes = Vec::new();
         for _ in 0..PASSES {
             let sides = self.every_side(&self.work, signals);
             let off = |&index: &usize| sides[index].iter().any(|length| (length - signals[index].target).abs() > signals[index].within);
             for index in order.iter().copied().filter(off) {
-                if job.cancelled() {
+                if self.job.cancelled() {
                     break;
                 }
                 let changed = self.bring(&signals[index]);
@@ -227,11 +235,11 @@ impl Matcher<'_> {
         changes
     }
 
-    fn best_of_orders(&mut self, signals: &[Signal], mut order: Vec<usize>, job: &Job) -> Vec<(usize, Changed)> {
+    fn best_of_orders(&mut self, signals: &[Signal], mut order: Vec<usize>) -> Vec<(usize, Changed)> {
         let start = (self.room.clone(), self.work.clone());
         let mut best = (i64::MAX, Vec::new());
         for _ in 0..ORDERS {
-            let changes = self.in_order(signals, &order, job);
+            let changes = self.in_order(signals, &order);
             let sides = self.every_side(&self.work, signals);
             let missing = |index: usize| sides[index].iter().map(|length| (signals[index].target - signals[index].within - length).max(0)).max().unwrap_or(0);
             let all: i64 = order.iter().map(|&index| missing(index)).sum();
@@ -241,7 +249,7 @@ impl Matcher<'_> {
             best = (all, changes);
             let (mut next, rest): (Vec<usize>, Vec<usize>) = order.iter().partition(|&&index| missing(index) > 0);
             next.extend(rest);
-            if all == 0 || next == order || job.cancelled() {
+            if all == 0 || next == order || self.job.cancelled() {
                 break;
             }
             order = next;
@@ -249,6 +257,10 @@ impl Matcher<'_> {
         }
         best.1
     }
+}
+
+fn joined(changes: &[(usize, Changed)]) -> Changed {
+    changes.iter().fold(Changed::default(), |all, (_, next)| all.then(next.clone()))
 }
 
 fn drawn(hosts: &[Host], bumps: &[Vec<Bump>]) -> Changed {
@@ -268,8 +280,12 @@ fn windows(spec: &Spec, net: i32) -> Vec<Window> {
     net.length.iter().cloned().chain(skew).collect()
 }
 
+fn unjoined(board: &Board) -> Vec<i32> {
+    ConnectivityData::build(&mut board.clone()).unconnected_edges().iter().map(|edge| edge.net).collect()
+}
+
 fn signals(board: &Board, spec: &Spec, chains: &Chains, nets: &BTreeSet<i32>, by_rule: bool) -> Vec<Signal> {
-    let unjoined: BTreeSet<i32> = ConnectivityData::build(&mut board.clone()).unconnected_edges().iter().map(|edge| edge.net).collect();
+    let unjoined: BTreeSet<i32> = unjoined(board).into_iter().collect();
     let mut seen = BTreeSet::new();
     let mut found = Vec::new();
     for &net in nets {
@@ -321,11 +337,16 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     let mut signals = signals(board, &spec, &chains, nets, goal.target.is_none());
     let mut bare = board.clone();
     bare.zones.retain(|zone| zone.is_rule_area || zone.is_teardrop_area());
+    let held = board.group_locked_items();
+    bare.tracks.iter_mut().filter(|item| held.contains(&item.uuid())).for_each(|item| match item {
+        BoardTrack::Track(track) => track.locked = true,
+        BoardTrack::Via(via) => via.locked = true,
+    });
     let mut empty = bare.clone();
     empty.footprints.clear();
     empty.tracks.clear();
     empty.drawings.clear();
-    let mut matcher = Matcher { empty, inputs, chains, room: room(board, &design, &layers), layers, spec, work: bare.clone() };
+    let mut matcher = Matcher { empty, inputs, job, chains, room: room(board, &design, &layers), layers, spec, work: bare.clone() };
     let sides = matcher.every_side(&bare, &signals);
     for (signal, sides) in signals.iter_mut().zip(sides) {
         signal.before = sides.into_iter().max().unwrap_or_default();
@@ -333,16 +354,18 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     aim(&mut signals, goal);
     let mut order: Vec<usize> = (0..signals.len()).filter(|&index| signals[index].state != State::Open).collect();
     order.sort_by_key(|&index| (signals[index].before - signals[index].target, index));
-    let mut changes = matcher.best_of_orders(&signals, order, job);
+    let mut changes = matcher.best_of_orders(&signals, order);
     let every = |changes: &[(usize, Changed)]| changes.iter().flat_map(|(_, changed)| changed.removed.iter().copied()).collect::<BTreeSet<Kiid>>();
     let removed = every(&changes);
     let mut rest = bare.clone();
     rest.tracks.retain(|item| !removed.contains(&item.uuid()));
     let planned: Vec<(usize, &BoardTrack)> = changes.iter().flat_map(|(signal, changed)| changed.added.iter().map(move |item| (*signal, item))).filter(|(_, item)| !removed.contains(&item.uuid())).collect();
-    let bad: BTreeSet<usize> = refused(&rest, inputs, &planned, job)?.into_iter().map(|bad| bad.owner).collect();
+    let mut bad: BTreeSet<usize> = refused(&rest, inputs, &planned, job)?.into_iter().map(|bad| bad.owner).collect();
+    let cut = unjoined(&joined(&changes).on(board));
+    bad.extend(changes.iter().map(|(index, _)| *index).filter(|&index| signals[index].nets.iter().chain(&signals[index].partners).any(|net| cut.contains(net))));
     let spoiled: BTreeSet<i32> = bad.iter().flat_map(|&index| signals[index].nets.iter().chain(&signals[index].partners).copied()).collect();
     changes.retain(|(index, _)| signals[*index].nets.iter().chain(&signals[*index].partners).all(|net| !spoiled.contains(net)));
-    let whole = changes.into_iter().fold(Changed::default(), |all, (_, next)| all.then(next));
+    let whole = joined(&changes);
     let after = whole.on(&bare);
     let sides = matcher.every_side(&after, &signals);
     for ((index, signal), sides) in signals.iter_mut().enumerate().zip(sides).filter(|((_, signal), _)| signal.state != State::Open) {
