@@ -335,12 +335,12 @@ impl<'a> Parser<'a> {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write;
-    use std::hash::{DefaultHasher, Hasher};
+    
+    
     use std::path::PathBuf;
 
     use super::super::board::Board;
-    use super::super::{parse_board_from, write_board};
+    use super::super::parse_board_from;
     use super::PIECE_BYTES;
 
     const QA_BOARDS: [&str; 20] = [
@@ -365,58 +365,6 @@ mod tests {
         "connect/connect",
         "api_kitchen_sink",
     ];
-
-    struct Hashing {
-        hasher: DefaultHasher,
-        kiids: Vec<String>,
-        in_kiid: bool,
-    }
-
-    impl Write for Hashing {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            if self.in_kiid {
-                match text.strip_prefix(')') {
-                    Some(_) => self.in_kiid = false,
-                    None => self.kiids.last_mut().expect("a Kiid is open").push_str(text),
-                }
-                return Ok(());
-            }
-            self.hasher.write(text.as_bytes());
-            if text.ends_with("Kiid(") {
-                self.in_kiid = true;
-                self.kiids.push(String::new());
-            }
-            Ok(())
-        }
-    }
-
-    struct Digest {
-        text: String,
-        nets: Vec<String>,
-        items: u64,
-        kiids: Vec<String>,
-    }
-
-    fn mask_uuids(text: &str) -> String {
-        let mut masked = text.to_string();
-        let mut from = 0;
-        while let Some(found) = masked[from..].find("(uuid \"") {
-            let start = from + found + 7;
-            let end = (start + 36).min(masked.len());
-            if masked.is_char_boundary(end) {
-                masked.replace_range(start..end, &"x".repeat(end - start));
-            }
-            from = end;
-        }
-        masked
-    }
-
-    fn digest(board: &Board) -> Digest {
-        let items = (&board.footprints, &board.drawings, &board.tracks, &board.zones, &board.groups, &board.generators, &board.points, board.legacy_teardrops);
-        let mut hashing = Hashing { hasher: DefaultHasher::new(), kiids: Vec::new(), in_kiid: false };
-        write!(hashing, "{items:?}").expect("a hash takes every byte");
-        Digest { text: mask_uuids(&write_board(board)), nets: board.nets.clone(), items: hashing.hasher.finish(), kiids: hashing.kiids }
-    }
 
     fn corpus_boards() -> Vec<PathBuf> {
         let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set in .cargo/config.toml")).join("kicad/qa/data/pcbnew");
