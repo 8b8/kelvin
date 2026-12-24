@@ -223,6 +223,7 @@ impl Engine {
         if !self.modified.is_empty() || self.project_modified || self.drc_rules_modified {
             self.backup_before_first_save()?;
         }
+        self.keep_files_of_run();
         let mut written = Vec::new();
         while let Some(doc) = self.modified.iter().copied().find(|doc| !held.contains(doc)) {
             if let DocId::Footprint(_) = doc {

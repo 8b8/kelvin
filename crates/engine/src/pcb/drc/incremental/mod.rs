@@ -194,8 +194,8 @@ pub fn check<'a, T>(source: &Source, live: Arc<Board>, wanted: Wanted, base: Opt
     full(source, live, wanted, (key, outside), base, fallback, progress, &mut use_run)
 }
 
-fn prepare(board: &mut Board, path: &Path) {
-    text_vars::set_project(board, path);
+fn prepare(board: &mut Board, source: &Source) {
+    text_vars::set_project_from(board, source.path, source.project);
     board.synchronize_properties();
 }
 
@@ -217,7 +217,7 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, (key, outside): (K
             filled = Some((board.clone(), report));
         }
     }
-    prepare(&mut board, source.path);
+    prepare(&mut board, source);
     let mut checked = board.clone();
     let ran = run_checks(source, board, wanted, board_uuid, None, &caches, progress, use_run)?;
     let result = ran.result.expect("a full run is never merged");
@@ -283,7 +283,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
     let preparing = phase("incremental: clone and prepare");
     let mut board = Board::clone(live);
     board.zone_triangulations = base.live_triangulations.clone();
-    prepare(&mut board, source.path);
+    prepare(&mut board, source);
     drop(preparing);
     let mut live_triangulations = base.live_triangulations.clone();
     let mut refilled = 0;

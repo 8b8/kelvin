@@ -446,6 +446,13 @@ impl Sheetwork {
         let elsewhere: BTreeSet<&str> = pins.iter().filter(|pin| pin.sheet != sheet).map(|pin| pin.net.as_str()).collect();
         let driven: BTreeSet<&str> = pins.iter().filter(|pin| pin.output).map(|pin| pin.net.as_str()).collect();
 
+        let mut powered: BTreeSet<&str> = driven.clone();
+        for one in movable.iter().filter(|one| matches!(natural(&one.reference).0.as_str(), "L" | "F" | "FB" | "FL")) {
+            let held: Vec<&str> = one.pins.iter().filter_map(|pin| pin.net.as_deref()).collect();
+            if held.iter().any(|net| driven.contains(net)) {
+                powered.extend(pins.iter().filter(|pin| held.contains(&pin.net.as_str())).map(|pin| pin.net.as_str()));
+            }
+        }
         let turner = Turner { design, doc };
         let mut nets = Vec::new();
         let mut net_data = Vec::new();
@@ -509,7 +516,7 @@ impl Sheetwork {
             let tagged = power.is_some() || kind != NetKind::Signal || moving > WIRED_PINS;
             let named = external || !auto || carried.iter().any(|name| name.kind != LabelKind::Directive);
             let negative = net.rsplit('/').next().is_some_and(|name| name.starts_with('-'));
-            nets.push(Net { kind, tagged, named, negative, marks });
+            nets.push(Net { kind, tagged, named, negative, driven: powered.contains(net.as_str()), marks });
             index_of.insert(net, nets.len() - 1);
             net_data.push(NetData { name: primary, power, angles, extra });
         }
@@ -668,6 +675,10 @@ impl Sheetwork {
 
     pub(super) fn extra_names(&self) -> Vec<(usize, Name)> {
         self.net_data.iter().enumerate().flat_map(|(net, held)| held.extra.iter().map(move |name| (net, name.clone()))).collect()
+    }
+
+    pub(super) fn moved(&self) -> impl Iterator<Item = Kiid> + '_ {
+        self.data.iter().filter_map(|held| held.symbol)
     }
 
     pub(super) fn move_texts(&self, commit: &mut Commit, doc: DocId, from: i32) -> Result<(), CommandError> {

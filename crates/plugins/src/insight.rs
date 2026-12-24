@@ -33,7 +33,7 @@ pub(crate) struct XrayArgs {
 }
 
 fn source(engine: &Engine, root: &Path, given: &str) -> Result<String, Failure> {
-    let refused = |cause: &str| Failure::new("bad version", DIFF, format!("{given:?} {cause}"), "name a file or folder of the project, or a commit, branch or tag: kelvin.diff(\"v1/board.kicad_pcb\", \"v2/board.kicad_pcb\") or kelvin.diff(\"HEAD~1\")");
+    let refused = |cause: &str| Failure::new("bad version", DIFF, format!("{given:?} {cause}"), "kelvin.diff(\"opened\") compares with the files as this session found them; else name a file or folder of the project, or a commit, branch or tag: kelvin.diff(\"v1/board.kicad_pcb\", \"v2/board.kicad_pcb\") or kelvin.diff(\"HEAD~1\")");
     if given.is_empty() || given.starts_with('-') {
         return Err(refused("is not a version"));
     }
@@ -73,26 +73,41 @@ fn in_memory(engine: &Engine, kind: DocKind) -> Result<Option<Side>, DiffError> 
     }
 }
 
-fn unsaved(engine: &Engine, detail: bool) -> Result<Value, Failure> {
+fn since(engine: &Engine, detail: bool, opened: bool) -> Result<Value, Failure> {
     let failed = |error: DiffError| Failure::new("cannot compare", DIFF, error.to_string(), "kelvin.diff(\"HEAD~1\") or kelvin.diff(\"old.kicad_pcb\", \"new.kicad_pcb\") compares other versions");
-    let modified = engine.modified();
+    let design = engine.design();
+    let changed = |doc: &DocId| engine.modified().contains(doc) || (opened && engine.saved_in_run(design.file(*doc)));
     let mut out = Map::new();
     for kind in [DocKind::Board, DocKind::Schematic] {
-        if !modified.iter().any(|doc| if kind == DocKind::Board { matches!(doc, DocId::Board) } else { matches!(doc, DocId::Screen(_)) }) {
+        let documents: Vec<DocId> = design.documents().into_iter().filter(|doc| if kind == DocKind::Board { matches!(doc, DocId::Board) } else { matches!(doc, DocId::Screen(_)) }).collect();
+        if !documents.iter().any(changed) {
             continue;
         }
         let Some(after) = in_memory(engine, kind).map_err(failed)? else { continue };
-        if !after.shown.is_file() {
-            out.insert(name_of(kind).into(), json!("new, never saved"));
+        let text = |file: &Path| if opened { engine.text_before_run(file) } else { std::fs::read_to_string(file).ok() };
+        let Some(root) = text(&after.shown) else {
+            out.insert(name_of(kind).into(), json!(if opened { "new in this session" } else { "new, never saved" }));
             continue;
-        }
-        let mut before = Side::on_disk(after.shown.clone(), Version::File).map_err(failed)?;
-        if kind == DocKind::Board {
-            before = Side::from_text(after.shown.clone(), kelvin_engine::pcb::write_board(&before.board().map_err(failed)?));
-        }
+        };
+        let before = match kind {
+            DocKind::Board => {
+                let read = Side::from_text(after.shown.clone(), root).board().map_err(failed)?;
+                Side::from_text(after.shown.clone(), kelvin_engine::pcb::write_board(&read))
+            }
+            DocKind::Schematic => {
+                let sheets: Vec<_> = documents.iter().map(|doc| design.file(*doc)).filter_map(|file| Some((file.to_path_buf(), text(file)?))).collect();
+                Side::from_sheets(&design.dir, &after.shown, &sheets).map_err(failed)?
+            }
+        };
         out.insert(name_of(kind).into(), report(&Pair { kind, before, after }, detail).map_err(failed)?);
     }
-    out.insert("compared".into(), json!(if out.is_empty() { "the design equals its saved files" } else { "saved files \u{2192} the design now, unsaved edits included" }));
+    let compared = match (out.is_empty(), opened) {
+        (true, false) => "the design equals its saved files",
+        (true, true) => "this session changed nothing",
+        (false, false) => "saved files \u{2192} the design now, unsaved edits included",
+        (false, true) => "the files before this session's first save \u{2192} the design now",
+    };
+    out.insert("compared".into(), json!(compared));
     Ok(Value::Object(out))
 }
 
@@ -123,13 +138,18 @@ fn report(pair: &Pair, detail: bool) -> Result<Value, DiffError> {
 }
 
 pub(crate) fn diff(engine: &Engine, args: DiffArgs) -> Result<Value, Failure> {
-    let Some(from) = &args.from else { return unsaved(engine, args.detail) };
+    let unsaved = || engine.modified().iter().any(|doc| matches!(doc, DocId::Board | DocId::Screen(_)));
+    let from = match args.from.as_deref() {
+        None => return since(engine, args.detail, !unsaved()),
+        Some("opened") if args.to.is_none() => return since(engine, args.detail, true),
+        Some(from) => from,
+    };
     let root = outputs::project_dir(engine, DIFF)?;
     let mut sources = vec![source(engine, &root, from)?];
     if let Some(to) = &args.to {
         sources.push(source(engine, &root, to)?);
     }
-    let failed = |error: DiffError| Failure::new("cannot compare", DIFF, error.to_string(), "kelvin.files() lists the project's files; a commit, branch or tag needs a git repository");
+    let failed = |error: DiffError| Failure::new("cannot compare", DIFF, error.to_string(), "kelvin.diff(\"opened\") compares with the files as this session found them; kelvin.files() lists the project's files; a commit, branch or tag needs a git repository");
     if let Some(cross) = cross(&root, &sources).map_err(failed)? {
         return Ok(json!({ "schematic_against_board": cross }));
     }

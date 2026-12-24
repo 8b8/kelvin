@@ -1,8 +1,11 @@
 mod beside;
+mod declutter;
 mod layout;
 mod nets;
 mod shapes;
 mod world;
+
+pub use self::declutter::crowded_texts;
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -16,6 +19,7 @@ use crate::sch::items::{Junction, Line, LineLayer, NoConnect};
 use crate::sch::label::Label;
 use crate::sch::screen::SchItem;
 
+use self::declutter::declutter;
 use self::layout::Drawing;
 use self::nets::Sheetwork;
 use self::world::{Pt, Rect};
@@ -150,6 +154,7 @@ fn tidy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing]) -> Result<Value, CommandError> {
+    let had: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).collect();
     for id in &sheet.removed {
         commit.remove(doc, *id)?;
     }
@@ -220,6 +225,9 @@ fn apply(commit: &mut Commit, doc: DocId, sheet: &Sheetwork, drawings: &[Drawing
     }
     let bottom = drawings.iter().filter_map(|drawing| drawing.bounds).map(|rect| rect.y1.div_euclid(2)).max().unwrap_or(0);
     sheet.move_texts(commit, doc, (bottom + 4) * GRID)?;
+    let mut mine: HashSet<Kiid> = commit.design().screen(doc).items.iter().map(SchItem::uuid).filter(|id| !had.contains(id)).collect();
+    mine.extend(sheet.moved());
+    declutter(commit, doc, &mine)?;
     Ok(json!({
         "arranged": sheet.parts.len() - sheet.added_parts,
         "wires": wires,

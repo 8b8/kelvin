@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+mod flank;
+
+use self::flank::flanks;
 use super::beside::Surroundings;
 use super::world::{DIRS, DOWN, Extra, LEFT, Pt, RIGHT, Rect, UP, World, add, back, dir_index, distance, sub, times};
 
@@ -22,6 +25,7 @@ pub(super) struct Net {
     pub tagged: bool,
     pub named: bool,
     pub negative: bool,
+    pub driven: bool,
     pub marks: [Vec<Mark>; 4],
 }
 
@@ -759,7 +763,7 @@ pub(super) fn beside(parts: &[Part], nets: &[Net], around: &Surroundings) -> Opt
         }
         drawn.name_groups();
         tries += 1;
-        if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+        if tries > 8 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
             return Some(drawn.drawing());
         }
         labelled.extend(drawn.crowded.iter().copied());
@@ -812,7 +816,8 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
     for row in rows.values_mut() {
         row.sort_unstable();
     }
-    let in_rows: BTreeSet<usize> = rows.values().chain(loose.values()).flatten().map(|&(_, _, part)| part).collect();
+    let beside_chips = flanks(parts, nets, &mut rows);
+    let in_rows: BTreeSet<usize> = rows.values().chain(loose.values()).flatten().map(|&(_, _, part)| part).chain(beside_chips.values().flatten().copied()).collect();
     let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for index in 0..parts.len() {
         if !in_rows.contains(&index) {
@@ -832,9 +837,14 @@ pub(super) fn draw(parts: &[Part], nets: &[Net]) -> Vec<Drawing> {
                         drawn.row(row, Some(*chip));
                     }
                 }
+                for (&(chip, rightward), held) in &beside_chips {
+                    if members.contains(&chip) {
+                        drawn.flank(chip, held, rightward);
+                    }
+                }
                 drawn.name_groups();
                 tries += 1;
-                if tries > 3 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
+                if tries > 8 || drawn.crowded.iter().all(|pin| labelled.contains(pin)) {
                     return (members, drawn);
                 }
                 labelled.extend(drawn.crowded.iter().copied());

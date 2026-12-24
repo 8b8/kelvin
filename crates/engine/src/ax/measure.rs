@@ -451,9 +451,10 @@ fn offer(best: &mut Option<(i64, V2, PcbLayerId, Kiid)>, width: i64, at: V2, lay
 impl<'e> Ax<'e> {
     fn drc_board(&self, path: &std::path::Path, orig: &Board) -> DrcBoard {
         let mut board = orig.clone();
-        crate::pcb::text_vars::set_project(&mut board, path);
+        let project = self.engine.project.as_ref().map(|project| &project.file);
+        crate::pcb::text_vars::set_project_from(&mut board, path, project);
         board.synchronize_properties();
-        DrcBoard::new(path, board, self.engine.project.as_ref().map(|project| project.file.clone()))
+        DrcBoard::new(path, board, project.cloned())
     }
 
     pub fn measure(&self, a: &Place, b: &Place, layer: Option<&str>) -> Result<Gap, AxError> {

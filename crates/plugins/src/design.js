@@ -205,8 +205,10 @@
 
     const RENAME = 'kelvin.rename({SDA: "I2C_SDA", R14: "R1", R1: "R14"})';
     const last = (net) => net.slice(net.lastIndexOf("/") + 1);
-    const rename = (names, ...more) => {
+    const rename = (asked, ...given) => {
       const target = "kelvin.rename";
+      const pair = typeof asked === "string" && given.length === 1;
+      const [names, more] = pair ? [{ [asked]: given[0] }, []] : [asked, given];
       if (!isObject(names) || !Object.keys(names).length || more.length) throw bad(target, "give one object from old to new name, for nets, parts or both", RENAME);
       const { board, schematic } = call("summary");
       const read = (kind, fields) => k.find({ kind, fields, limit: 1000000 });
@@ -362,7 +364,9 @@
         const wires = Object.fromEntries(Object.entries(patch).flatMap(([ref, { pins }]) => Object.entries(pins).map(([pin, net]) => [`${ref}.${pin}`, net])));
         const goal = new Map(rows.map(({ ref, pin, net }) => [`${ref}.${pin}`, net]));
         apart = separate(wires);
-        for (const pin of Object.keys(wires)) if (goal.has(pin)) wires[pin] = goal.get(pin) || null;
+        const drawn = new Set(read("pin", "pins").map((row) => bare(row.net ?? "")));
+        const fresh = (net) => !net.includes("/") && !net.startsWith("Net-(") && !drawn.has(net);
+        for (const pin of Object.keys(wires)) if (goal.has(pin)) wires[pin] = !goal.get(pin) ? null : fresh(goal.get(pin)) ? { net: goal.get(pin), global: true } : goal.get(pin);
         k.apply("pin.connect", { pins: wires });
       } else ({ routes, symbols_moved_apart: apart } = k.patch(patch));
       const after = compare().report;

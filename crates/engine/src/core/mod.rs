@@ -32,6 +32,7 @@ pub use edit_log::{EditNote, EditsAfter};
 mod write_targets;
 mod effects;
 pub use effects::{Effect, FileArg, ReadScope};
+pub use sch_tidy::crowded_texts;
 pub mod drawing_sheet;
 pub mod footprint_edit;
 mod drc_rules;
@@ -788,6 +789,8 @@ pub struct Engine {
     pub(crate) ax_cache: crate::ax::Cache,
     run_job: std::sync::Arc<job::Job>,
     pub(crate) disk: DiskStamps,
+    own_parts: crate::parts::OwnParts,
+    before_run: runs::BeforeRun,
     identity: Arc<()>,
     interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
@@ -872,6 +875,8 @@ impl Engine {
             ax_cache: Default::default(),
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
+            own_parts: Default::default(),
+            before_run: Default::default(),
             _fill_memo_owner: None,
             interrupt: None,
         }
