@@ -12,7 +12,8 @@ use super::even::even;
 use super::far::{FINE, Far};
 use super::gate::{Gate, Link, arrivals, direct, gates};
 use super::grid::Window;
-use super::seek::{BARRED, Field, Price, Route, Scratch, Seeker, Shunned};
+use super::seek::{BARRED, Field, Price, Route, Seeker, Shunned};
+use super::seen::Scratch;
 use super::trace::{Duo, Strand, trace};
 use super::world::{Piece, World};
 
@@ -25,6 +26,10 @@ const SHORT: f64 = 2_500_000.0;
 const CELL: i32 = 1_000_000;
 const PATIENCE: usize = 6;
 const REPAIRS: usize = 12;
+/// Nodes to read before all searches for one link give up.
+const EFFORT: usize = 1_500_000;
+const PUSHES: [u64; 3] = [30_000, 10_000, 3_000];
+const MOST_MOVED: usize = 6;
 const BATCH: usize = 16;
 const MARGIN: f64 = 8_000_000.0;
 
@@ -47,6 +52,7 @@ pub(super) struct Weaver<'a> {
     laid: Vec<Option<Laid>>,
     gates: Vec<Gates>,
     index: Cells,
+    scratch: Vec<Scratch>,
 }
 
 fn read_gates(world: &World, link: &Link) -> Gates {
@@ -59,7 +65,7 @@ impl<'a> Weaver<'a> {
     pub(super) fn new(worlds: &'a mut [World], links: &'a [Link], style_of: Vec<usize>) -> Weaver<'a> {
         let past = worlds.iter().map(|world| vec![vec![0; world.grid.cells()]; world.layers()]).collect();
         let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link)).collect();
-        Weaver { worlds, laid: links.iter().map(|_| None).collect(), gates, links, style_of, past, index: Cells::new(CELL) }
+        Weaver { worlds, laid: links.iter().map(|_| None).collect(), gates, links, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
     }
 
     fn take(&mut self, link: usize) -> Option<Laid> {
@@ -99,7 +105,7 @@ impl<'a> Weaver<'a> {
         Some(Duo { strands: lines.map(|line| Strand { lines: vec![(layer, line)] }), coupled: 0.0, loose: [false; 2], uneven: [0.0; 2] })
     }
 
-    fn route(&self, link: usize, price: Price, scratch: &mut Scratch) -> Option<Duo> {
+    fn route(&self, link: usize, (price, loose): (Price, bool), scratch: &mut Scratch) -> Option<Duo> {
         if let Some(duo) = self.short(link) {
             return Some(duo);
         }
@@ -107,11 +113,18 @@ impl<'a> Weaver<'a> {
         let (world, nets) = (&self.worlds[style], self.links[link].nets);
         let Gates { from, to, window } = &self.gates[link];
         let mut tolls = [self.tolls(link, from, price), self.tolls(link, to, price)];
+        if !loose {
+            for (tolls, gates) in tolls.iter_mut().zip([from, to]) {
+                tolls.iter_mut().zip(gates).filter(|(_, gate)| gate.is_loose()).for_each(|(toll, _)| *toll = BARRED);
+            }
+        }
         let field = Field { world, past: &self.past[style], price };
         let far = Far::to(&field, *window, from, to, &tolls);
         let mut avoid = Vec::new();
+        let mut effort = if loose { EFFORT } else { EFFORT / 6 };
         for repair in 0..REPAIRS {
-            let route = Seeker::new(field, nets, (*window, &avoid), scratch).find(from, to, &tolls, &far)?;
+            let mut seeker = Seeker::new(field, nets, (*window, &avoid), scratch);
+            let route = seeker.find(from, to, &tolls, &far, &mut effort)?;
             let duo = trace(world, &route, &from[route.from], &to[route.to]);
             let Some((layer, at)) = fault(world, &duo, nets) else { return Some(duo) };
             match nearest(world, &route, at) {
@@ -153,7 +166,9 @@ impl<'a> Weaver<'a> {
         for &link in batch {
             self.take(link);
         }
-        let found: Vec<Option<Duo>> = batch.par_iter().map_init(Scratch::default, |scratch, &link| self.route(link, price, scratch)).collect();
+        let mut scratch = std::mem::take(&mut self.scratch);
+        let found: Vec<Option<Duo>> = batch.par_iter().zip(&mut scratch).map(|(&link, scratch)| self.route(link, (price, true), scratch)).collect();
+        self.scratch = scratch;
         for (&link, duo) in batch.iter().zip(found) {
             if let Some(duo) = duo {
                 self.lay(link, duo);
@@ -180,6 +195,7 @@ impl<'a> Weaver<'a> {
     }
 
     pub(super) fn weave(&mut self, job: &Job) {
+        let clock = std::time::Instant::now();
         let mut waiting: Vec<usize> = (0..self.links.len()).collect();
         let mut price = FIRST_PRICE;
         let (mut least, mut since) = (usize::MAX, 0);
@@ -191,6 +207,7 @@ impl<'a> Weaver<'a> {
                 self.redo(&batch, Price::Shared(price));
             }
             waiting = self.clashing();
+            eprintln!("DBG round {round} clash {} {:?}", waiting.len(), clock.elapsed());
             since = if waiting.len() < least { 0 } else { since + 1 };
             least = least.min(waiting.len());
             if waiting.is_empty() || since == PATIENCE {
@@ -199,7 +216,10 @@ impl<'a> Weaver<'a> {
             waiting.iter().for_each(|&link| self.remember(link));
             price = (price * 3 / 2).min(HIGHEST_PRICE);
         }
+        eprintln!("DBG woven open {} {:?}", self.laid.iter().filter(|l| l.is_none()).count(), clock.elapsed());
         self.settle();
+        self.gather();
+        eprintln!("DBG settled {:?}", clock.elapsed());
     }
 
     fn settle(&mut self) {
@@ -208,9 +228,50 @@ impl<'a> Weaver<'a> {
         }
         for link in (0..self.links.len()).filter(|&link| self.laid[link].is_none()).collect::<Vec<_>>() {
             self.redo(&[link], Price::Wall);
-            if !self.rivals(link).is_empty() {
+            if self.laid[link].is_none() || !self.rivals(link).is_empty() {
                 self.take(link);
+                self.push_in(link);
             }
+        }
+    }
+
+    /// Brings the pairs that stop short of their pads up to them, where the finished board has room.
+    fn gather(&mut self) {
+        let short: Vec<usize> = (0..self.links.len()).filter(|&link| self.laid[link].as_ref().is_some_and(|laid| laid.duo.loose != [false; 2])).collect();
+        for link in short {
+            let Some(before) = self.take(link) else { continue };
+            let mut scratch = std::mem::take(&mut self.scratch[0]);
+            let found = self.route(link, (Price::Wall, false), &mut scratch);
+            self.scratch[0] = scratch;
+            let better = found.is_some();
+            self.lay(link, found.unwrap_or_else(|| before.duo.clone()));
+            if better && !self.rivals(link).is_empty() {
+                self.take(link);
+                self.lay(link, before.duo);
+            }
+        }
+    }
+
+    /// Lays a link across others when each of them then finds another way.
+    fn push_in(&mut self, link: usize) {
+        for price in PUSHES {
+            self.redo(&[link], Price::Shared(price));
+            let moved = self.rivals(link);
+            if moved.is_empty() || moved.len() > MOST_MOVED {
+                self.take(link);
+                continue;
+            }
+            let before: Vec<Laid> = moved.iter().filter_map(|&other| self.take(other)).collect();
+            for &other in &moved {
+                self.redo(&[other], Price::Wall);
+            }
+            if moved.iter().chain([&link]).all(|&other| self.laid[other].is_some() && self.rivals(other).is_empty()) {
+                return;
+            }
+            for &other in moved.iter().chain([&link]) {
+                self.take(other);
+            }
+            moved.iter().zip(before).for_each(|(&other, laid)| self.lay(other, laid.duo));
         }
     }
 
@@ -256,5 +317,11 @@ fn tangled(world: &World, one: &Piece, other: &Piece) -> bool {
 
 fn clash(one: &Piece, other: &Piece) -> bool {
     let meet = one.layer.is_none() || other.layer.is_none() || one.layer == other.layer;
-    meet && one.net != other.net && one.outline().distance(other.a, other.b) < f64::from(other.radius + one.gap.max(other.gap)) - 2.0
+    let far = other.radius + one.gap.max(other.gap);
+    let reach = far + one.radius;
+    let beyond = |a: i32, b: i32, c: i32, d: i32| a.max(b) + reach < c.min(d) || c.max(d) + reach < a.min(b);
+    if !meet || one.net == other.net || beyond(one.a.x, one.b.x, other.a.x, other.b.x) || beyond(one.a.y, one.b.y, other.a.y, other.b.y) {
+        return false;
+    }
+    one.outline().distance(other.a, other.b) < f64::from(far) - 2.0
 }

@@ -7,6 +7,7 @@ mod gate;
 mod grid;
 mod plan;
 mod seek;
+mod seen;
 mod style;
 mod trace;
 mod weave;
