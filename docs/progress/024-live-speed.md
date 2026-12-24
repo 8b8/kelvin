@@ -1,6 +1,6 @@
 # Lane 024-live-speed: an attached agent's edit is instant
 
-Branch `024-live-speed` from `024-tokens` (`0c1ce19240`), box kelvin-c-6, `--profile perf`. Code commit `1452d73337` plus the observe change.
+Branch `024-live-speed` from `024-tokens` (`0c1ce19240`), box kelvin-c-6, `--profile perf`. Code commit `1452d73337`.
 
 **Target not met.** A checked move on `pic_programmer` went from 488 to 285 ms in Review (221 ms in Auto-apply), not to under 100 ms. The largest boards take 3.5 to 4.6 s, not under 1 s.
 
