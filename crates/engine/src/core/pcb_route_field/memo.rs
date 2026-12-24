@@ -129,6 +129,10 @@ pub(super) struct Memo {
 }
 
 impl Memo {
+    pub(super) fn holds(&self, key: &Key) -> bool {
+        self.records.contains_key(key)
+    }
+
     pub(super) fn take(&mut self, key: &Key) -> Option<Record> {
         let record = self.records.remove(key)?;
         self.bytes -= record.size();
