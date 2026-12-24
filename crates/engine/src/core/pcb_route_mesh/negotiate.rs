@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Mutex;
@@ -127,14 +128,14 @@ impl<'a> Mesh<'a> {
         self.scratch.iter().map(|scratch| scratch.lock().expect("no search runs").expanded).sum()
     }
 
-    pub(super) fn closest(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Option<(usize, usize)> {
+    pub(super) fn closest(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Option<(i32, (usize, usize))> {
         let nets = self.nets.iter().enumerate().filter(|(_, net)| net.code != but);
         let nodes = nets.flat_map(|(index, net)| net.paths.iter().enumerate().flat_map(move |(slot, path)| path.nodes.iter().map(move |&node| (node, index, slot))));
         let away = nodes.filter_map(|(node, index, slot)| {
             let (layer, x, y) = self.lattice.split(node);
             layers.contains(&layer).then(|| ((x - cx).pow(2) + (y - cy).pow(2), index, slot))
         });
-        away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(_, index, slot)| (index, slot))
+        away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(away, index, slot)| (away, (index, slot)))
     }
 
     pub(super) fn passing(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Vec<(usize, usize)> {
@@ -170,6 +171,7 @@ impl<'a> Mesh<'a> {
     pub(super) fn connect(&self, index: usize, mut paths: Vec<Path>, present: u32, scratch: &mut Scratch) -> Joined {
         let net = &self.nets[index];
         let mut lost: Vec<usize> = Vec::new();
+        let prices = vec![OnceCell::new(); net.stubs.len()];
         let mut web = Web::of(net, self.lattice, &paths);
         if web.parts().len() < 2 && web.open() > 0 {
             paths.clear();
@@ -182,7 +184,7 @@ impl<'a> Mesh<'a> {
             let Some(source) = source else {
                 return Joined { index, paths, lost };
             };
-            match self.leg(net, &paths, source, &parts, &web.roots(), present, scratch) {
+            match self.leg(net, &paths, source, &parts, &web.roots(), (present, &prices), scratch) {
                 Some(path) => {
                     web.add(&path);
                     paths.push(path);
@@ -208,7 +210,7 @@ impl<'a> Mesh<'a> {
         near.map(|(_, node)| spot(node))
     }
 
-    fn leg(&self, net: &Net, paths: &[Path], source: &Part, parts: &[&Part], roots: &[usize], present: u32, scratch: &mut Scratch) -> Option<Path> {
+    fn leg(&self, net: &Net, paths: &[Path], source: &Part, parts: &[&Part], roots: &[usize], (present, prices): (u32, &[OnceCell<u32>]), scratch: &mut Scratch) -> Option<Path> {
         let lattice = self.lattice;
         let others: Vec<&Part> = parts.iter().copied().filter(|part| part.root != source.root).collect();
         let grounded = others.iter().any(|part| part.grounded);
@@ -236,7 +238,8 @@ impl<'a> Mesh<'a> {
         let ways = |stubs: &mut dyn Iterator<Item = usize>| {
             let mut ways: FxHashMap<u32, (u32, usize)> = FxHashMap::default();
             for stub in stubs {
-                let way = (terrain.through(&net.stubs[stub], |thin, ends| self.astride(net, thin, ends)), stub);
+                let price = *prices[stub].get_or_init(|| terrain.through(&net.stubs[stub], |thin, ends| self.astride(net, thin, ends)));
+                let way = (price, stub);
                 ways.entry(net.stubs[stub].node).and_modify(|known| *known = way.min(*known)).or_insert(way);
             }
             ways

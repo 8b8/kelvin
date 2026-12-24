@@ -16,7 +16,8 @@ use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::{Plan, planes};
 use super::super::pcb_route_limits::{apply_to_board, written};
 use super::super::pcb_route_verify::{PLACEMENT, SIZES, violations};
-use super::couples::Owner;
+use super::couples::{self, Owner};
+use super::lattice::Lattice;
 use super::lay::Laid;
 use super::negotiate::Mesh;
 
@@ -133,6 +134,11 @@ impl<'a> Judge<'a> {
         laid.iter().flat_map(|laid| laid.changes.iter().filter_map(written).map(move |item| (item.uuid(), (laid.net, laid.path)))).collect()
     }
 
+    fn nearest_couple(&self, lattice: &Lattice, but: i32, layer: Option<PcbLayerId>, at: V2) -> Option<(i32, usize)> {
+        let coupled = self.base.tracks.iter().filter(|item| item.net() != but).filter_map(|item| Some((item, self.couple_of.get(&item.uuid())?.couple)));
+        coupled.filter_map(|(item, couple)| Some((couples::reach(item, layer, at)? / lattice.pitch, couple))).min()
+    }
+
     fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation]) -> Verdict {
         let mut verdict = Verdict::default();
         for violation in found {
@@ -163,7 +169,7 @@ impl<'a> Judge<'a> {
                 let at = mesh.lattice.nearest(pad.pos);
                 let mut near = mesh.passing(pad.net, layers.clone(), at, reach);
                 if near.is_empty() {
-                    near.extend(mesh.closest(pad.net, layers.clone(), at, NEARBY));
+                    near.extend(mesh.closest(pad.net, layers.clone(), at, NEARBY).map(|(_, path)| path));
                 }
                 verdict.unowned += usize::from(near.is_empty());
                 verdict.bad.extend(near);
@@ -171,8 +177,11 @@ impl<'a> Judge<'a> {
             } else {
                 let net = self.base.zones.iter().find(|zone| violation.items.contains(&zone.uuid)).map_or(0, |zone| zone.net);
                 let reach = if violation.code == DrcCode::IsolatedCopper { i32::MAX } else { NEARBY };
-                match mesh.closest(net, layers.clone(), at, reach) {
-                    Some(path) => {
+                let path = mesh.closest(net, layers.clone(), at, reach);
+                let couple = self.nearest_couple(mesh.lattice, net, layer_of(violation), violation.position).filter(|&(away, _)| away <= reach);
+                match path {
+                    _ if couple.is_some_and(|(away, _)| path.is_none_or(|(square, _)| away.saturating_pow(2) < square)) => verdict.couples.extend(couple.map(|(_, couple)| couple)),
+                    Some((_, path)) => {
                         verdict.bad.insert(path);
                         verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
                     }
