@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::geom::V2;
+use crate::geom::shape::ErrorLoc;
+use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::seg::Seg;
 use crate::kiid::Kiid;
 use crate::libeval::drc_rule::Severity;
@@ -11,7 +13,7 @@ use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::code::DrcCode;
 use crate::pcb::drc::report::{MarkerLayer, Violation};
 use crate::pcb::item::Drawing;
-use crate::pcb::layer::PcbLayerId;
+use crate::pcb::layer::{B_CU, B_MASK, F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
 
 use super::job::{Job, Stop};
@@ -19,8 +21,11 @@ use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::planes;
 use super::pcb_route_check::Joins;
 use super::pcb_route_verify::violations;
+use super::pcb_teardrops::teardrops_possible;
 
 const ROUNDS: usize = 8;
+const STEP: f64 = 20_000.0;
+const WAY_IN: f64 = 1.5;
 
 type Fault = (DrcCode, Vec<Kiid>, Option<PcbLayerId>);
 
@@ -30,9 +35,13 @@ pub(super) enum Harm {
 }
 
 #[derive(Default)]
-pub(super) struct Openings(BTreeMap<Kiid, BTreeSet<i32>>);
+pub(super) struct Openings {
+    bared: BTreeMap<Kiid, BTreeSet<i32>>,
+    old: BTreeSet<Kiid>,
+}
 
 struct View {
+    rebuild: bool,
     inputs: RouterInputs,
     design: BoardDesignSettings,
     joins: Joins,
@@ -73,28 +82,77 @@ impl Openings {
         }).collect();
         let nets = nets_of(before);
         let mut bared: BTreeMap<Kiid, BTreeSet<i32>> = BTreeMap::new();
-        for violation in found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge) {
+        for violation in found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge && !violation.excluded) {
             for shape in violation.items.iter().filter(|id| shapes.contains(id)) {
                 bared.entry(*shape).or_default().extend(violation.items.iter().filter_map(|id| nets.get(id)));
             }
         }
-        Openings(bared)
+        Openings { bared, old: before.tracks.iter().map(BoardTrack::uuid).collect() }
     }
 
     pub(super) fn shapes(&self) -> BTreeSet<Kiid> {
-        self.0.keys().copied().collect()
+        self.bared.keys().copied().collect()
     }
 
     pub(super) fn keep_new(&self, board: &Board, found: &mut Vec<Violation>) {
-        if self.0.is_empty() || !found.iter().any(|violation| violation.code == DrcCode::SoldermaskBridge) {
+        if self.bared.is_empty() || !found.iter().any(|violation| violation.code == DrcCode::SoldermaskBridge) {
             return;
         }
         let nets = nets_of(board);
+        let fresh: BTreeSet<Kiid> = board.tracks.iter().map(BoardTrack::uuid).filter(|id| !self.old.contains(id)).collect();
+        let mut runs_on: BTreeMap<(Kiid, i32), bool> = BTreeMap::new();
         found.retain(|violation| {
-            let bared = violation.items.iter().find_map(|id| self.0.get(id)).filter(|_| violation.code == DrcCode::SoldermaskBridge);
-            bared.is_none_or(|bared| violation.items.iter().filter_map(|id| nets.get(id)).any(|net| !bared.contains(net)))
+            let opening = violation.items.iter().find_map(|id| self.bared.get_key_value(id)).filter(|_| violation.code == DrcCode::SoldermaskBridge);
+            opening.is_none_or(|(&shape, bared)| {
+                violation.items.iter().filter_map(|id| Some((id, *nets.get(id)?))).any(|(id, net)| {
+                    !bared.contains(&net) || fresh.contains(id) && *runs_on.entry((shape, net)).or_insert_with(|| self.runs_on(board, shape, net))
+                })
+            })
         });
     }
+
+    fn runs_on(&self, board: &Board, id: Kiid, net: i32) -> bool {
+        let drawings = board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| &footprint.drawings));
+        let Some(shape) = drawings.filter_map(|drawing| match drawing {
+            Drawing::Shape(shape) => Some(shape),
+            _ => None,
+        }).find(|shape| shape.uuid == id) else { return true };
+        let copper = if shape.layer == B_MASK { B_CU } else { F_CU };
+        let error = board.design.max_error;
+        let mut open = ShapePolySet::new();
+        shape.base.transform_shape_to_polygon(&mut open, 0, error, ErrorLoc::Outside, false);
+        let mut pads = ShapePolySet::new();
+        let mut way_in = 0.0;
+        for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == net && pad.is_on_layer(copper)) {
+            pad.transform_shape_to_polygon(&mut pads, copper, 0, error, ErrorLoc::Outside, error);
+            if open.contains(pad.pos, -1, 0, false) {
+                let edges = (0..open.outline_count()).flat_map(|index| {
+                    let points = open.coutline(index).cpoints();
+                    points.iter().zip(points.iter().cycle().skip(1)).map(|(&a, &b)| Seg::new(a, b).squared_distance(pad.pos))
+                });
+                way_in += WAY_IN * edges.min().map_or(0.0, |away| (away as f64).sqrt());
+            }
+        }
+        let bare = |at: V2| open.contains(at, -1, 0, false) && !pads.contains(at, -1, 0, false);
+        let new = board.tracks.iter().filter(|item| item.net() == net && !self.old.contains(&item.uuid()));
+        let lies_bare = new.map(|item| match item {
+            BoardTrack::Track(track) if track.layer == copper => {
+                let (across, down) = (f64::from(track.end.x - track.start.x), f64::from(track.end.y - track.start.y));
+                let steps = (across.hypot(down) / STEP).ceil().max(1.0);
+                let at = |step: usize| V2::new(track.start.x + (across * step as f64 / steps) as i32, track.start.y + (down * step as f64 / steps) as i32);
+                (0..steps as usize).filter(|&step| bare(at(step))).count() as f64 * across.hypot(down) / steps
+            }
+            BoardTrack::Via(via) if bare(via.pos) => f64::from(via.width(copper)),
+            _ => 0.0,
+        });
+        lies_bare.sum::<f64>() > way_in + STEP
+    }
+}
+
+fn rebuilds_teardrops(inputs: &RouterInputs, board: &Board) -> bool {
+    let design = BoardDesignSettings::load(inputs.project_file(), board);
+    let made = || board.zones.iter().any(|zone| zone.is_teardrop_area());
+    inputs.rebuild_teardrops && !board.legacy_teardrops && (made() || design.teardrop_t_junction.enabled || teardrops_possible(board, false, &design))
 }
 
 fn errors(file: &Path, inputs: &RouterInputs, design: &BoardDesignSettings, poured: &Board, job: &Job) -> Option<Vec<Violation>> {
@@ -105,13 +163,13 @@ fn errors(file: &Path, inputs: &RouterInputs, design: &BoardDesignSettings, pour
 }
 
 impl View {
-    fn of(file: &Path, inputs: RouterInputs, mut before: Board, job: &Job) -> Option<View> {
-        planes::refill_until(&mut before, &inputs, job, false, || job.stop() != Stop::Run).ok()?;
+    fn of(file: &Path, inputs: RouterInputs, rebuild: bool, mut before: Board, job: &Job) -> Option<View> {
+        planes::refill_until(&mut before, &inputs, job, rebuild, || job.stop() != Stop::Run).ok()?;
         let design = BoardDesignSettings::load(inputs.project_file(), &before);
         let mut known = BTreeMap::new();
         let found = errors(file, &inputs, &design, &before, job)?;
         found.iter().for_each(|violation| *known.entry(fault(violation)).or_default() += 1);
-        Some(View { joins: Joins::new(&before), openings: Openings::of(&before, &found), inputs, design, known })
+        Some(View { rebuild, joins: Joins::new(&before), openings: Openings::of(&before, &found), inputs, design, known })
     }
 
     fn harms(&self, file: &Path, poured: &Board, now: &Joins, job: &Job) -> Option<Vec<Harm>> {
@@ -141,7 +199,12 @@ impl View {
 impl Guard {
     pub(super) fn new(file: &Path, inputs: &RouterInputs, before: &Board, job: &Job) -> Option<Guard> {
         let own = inputs.original_rules.is_some().then(|| inputs.with_board_rules());
-        let views = std::iter::once(inputs.clone()).chain(own).map(|inputs| View::of(file, inputs, before.clone(), job)).collect::<Option<Vec<_>>>()?;
+        let rebuild = rebuilds_teardrops(inputs, before);
+        let mut kinds = vec![(inputs.clone(), false)];
+        if own.is_some() || rebuild {
+            kinds.push((own.unwrap_or_else(|| inputs.clone()), rebuild));
+        }
+        let views = kinds.into_iter().map(|(inputs, rebuild)| View::of(file, inputs, rebuild, before.clone(), job)).collect::<Option<Vec<_>>>()?;
         Some(Guard { file: file.to_path_buf(), views })
     }
 
@@ -159,7 +222,7 @@ impl Guard {
         let harms = self.views[0].harms(&self.file, poured, now, job)?;
         let Some(own) = self.views.get(1).filter(|_| harms.is_empty()) else { return Some(harms) };
         let mut board = poured.clone();
-        planes::refill_until(&mut board, &own.inputs, job, false, || job.stop() != Stop::Run).ok()?;
+        planes::refill_until(&mut board, &own.inputs, job, own.rebuild, || job.stop() != Stop::Run).ok()?;
         own.harms(&self.file, &board, &Joins::new(&board), job)
     }
 
