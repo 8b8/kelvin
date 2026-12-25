@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>The Kelvin PCB workspace | Views and split screen</title>
-    <link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/hridaya423/kelvin/main/docs/manual/window.md" title="Read this chapter in Markdown" />
+    <link rel="alternate" type="text/markdown" href="/manual/window/index.md" title="Read this chapter in Markdown" />
     <meta name="description" content="Switch between schematic, board, 3D, Gerber, footprint and symbol views. Learn how selection, split view, search and the command palette work in Kelvin." />
     <style>html { background: #ededee; }</style>
     <script type="module" src="/src/docs/main.ts"></script>
@@ -105,6 +105,15 @@
 <p>Kelvin installs a release only when its checksums carry a valid signature that the app can verify, and it checks the download against them before it unpacks anything. On Windows and Linux it unpacks the new version into its own folder next to the old one, so the old version stays until the new one has opened. If the new version does not open, the next start uses the previous one. On macOS it keeps the previous app in <code>~/Library/Application Support/Kelvin/previous</code> until the next update. Open that app yourself if the new version does not start. Updating a copy of 0.2.0 is not supported, because 0.2.0 has no launcher: the first automatic update starts from 0.2.1.</p>
 <p>An AppImage on Linux is a single file that Kelvin does not replace. The update card says that a new version exists and links to the release page. Download the new AppImage and use it in place of the old one.</p>
 <p>From a terminal, <code>kelvin update --check</code> only looks for a newer release. See <a href="/manual/command-line/#update-kelvin">Command line</a>.</p>
+<h3 id="usage-data">Usage data</h3>
+<p>Kelvin sends a few anonymous numbers so that its developers can see how many people use it and what to fix. Nothing it sends carries an ID.</p>
+<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">Setting</th><th scope="col">What is sent</th><th scope="col">Default</th></tr></thead><tbody>
+<tr><th scope="row">None: this count is always sent</th><td>Once a day, that a copy of Kelvin is in use: the date, the Kelvin version (and the one before it, after an update), the operating system and processor type, whether the app or an agent started it, and whether it is new or the first use this week or month</td><td>On</td></tr>
+<tr><th scope="row"><strong>Share anonymous usage data</strong></th><td>Days since you first used Kelvin. Totals for the day: saves, checks, exports and autoroutes. For each agent, such as Claude Code or Codex: that it connected, its tool calls and errors, and the edits you accepted or rejected. An agent that Kelvin does not know counts as &quot;other&quot;</td><td>On</td></tr>
+<tr><th scope="row"><strong>Help improve Kelvin</strong></th><td>The slowest start, board opening and design rules check of the day, with a rough board size. How many crashes, failed saves and failed updates there were. How many connections the autorouter finished. Which setup steps you reached and after how many minutes, such as opening your first board</td><td>On. You can untick it on the last step of the first-run setup</td></tr>
+</tbody></table></div>
+<p>Both switches are in <strong>Preferences</strong>, on the <strong>Packages and Updates</strong> page. When you turn one off, Kelvin also drops what it had counted but not sent.</p>
+<p>Kelvin never sends file names, folder names, designs, prompts, error messages or anything you type. The numbers go to <code>trykelvin.app</code>, which passes them without your network address to PostHog, the service that adds them up. Without a network Kelvin keeps the numbers and sends them later. What it has kept is in <code>kelvin-usage.json</code> in Kelvin&#39;s settings folder.</p>
 <h3 id="whats-new">What&#39;s new</h3>
 <p>After an update, choose <strong>See what&#39;s new</strong> above the canvas. The notice appears once and goes away when you start working. You can reopen it from <strong>Help &gt; What&#39;s new</strong> or <a href="#search-and-the-command-palette">Search</a>.</p>
 <p>The buttons take you to each new feature. Which ones are available depends on your editor and selection: in 0.2.5, for example, <strong>Crosstalk</strong> needs an open board. Press <code>Esc</code> or click the close button to dismiss the panel.</p>
