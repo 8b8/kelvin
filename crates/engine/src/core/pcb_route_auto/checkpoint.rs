@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,6 +12,7 @@ pub(in crate::core) struct Checked {
     pub(in crate::core) open: usize,
     pub(in crate::core) pairs: usize,
     pub(in crate::core) log: Vec<Entry>,
+    pub(in crate::core) tried: BTreeSet<i32>,
 }
 
 impl Checked {
@@ -25,13 +26,14 @@ pub(in crate::core) struct Checkpoints {
     pub(super) fills: BaseFills,
     pub(super) clean: Vec<Entry>,
     held: Option<Score>,
+    pub(super) tried: BTreeSet<i32>,
     next: usize,
     last: Duration,
 }
 
 impl Default for Checkpoints {
     fn default() -> Self {
-        Self { fills: BaseFills::default(), clean: Vec::new(), held: None, next: 1, last: Duration::ZERO }
+        Self { fills: BaseFills::default(), clean: Vec::new(), held: None, tried: BTreeSet::new(), next: 1, last: Duration::ZERO }
     }
 }
 
@@ -47,6 +49,7 @@ impl Checkpoints {
         }
         self.held = Some(score);
         self.publish(board, checked.log, job);
+        self.tried.extend(checked.tried);
         true
     }
 

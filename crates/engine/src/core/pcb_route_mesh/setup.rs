@@ -109,7 +109,7 @@ impl Survey<'_> {
         let via_costs = [recipe.first_via_length, recipe.via_length].map(|length| (length / lattice.pitch) as u32 * search::STEP);
         let room = [|style: &Style| style.width[0], |style: &Style| style.via.0].map(|size| styles.all.iter().map(size).max().unwrap_or(0) / 2);
         let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_costs, &Gaps::of(base, inputs.project_file()), job);
-        openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
+        openings::price_openings(base, lattice, room, OPENING, &mut mesh.history);
         mesh.calm = mesh.history.clone();
         mesh.coupled = coupled > 0;
         mesh

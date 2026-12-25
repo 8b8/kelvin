@@ -110,11 +110,11 @@ fn assigned(mesh: &Mesh<'_>, net: &Net, connections: &[(usize, &Connection)]) ->
     of
 }
 
-pub(super) fn entries(mesh: &Mesh<'_>, board: &Board, connections: &[Connection]) -> Vec<Entry> {
+pub(super) fn entries(mesh: &Mesh<'_>, laid: &[Laid], connections: &[Connection]) -> Vec<Entry> {
     let mut by_net: BTreeMap<i32, Vec<(usize, &Connection)>> = BTreeMap::new();
     for (index, connection) in connections.iter().enumerate() {
         by_net.entry(connection.net).or_default().push((index, connection));
     }
     let of: Vec<Vec<Vec<usize>>> = mesh.nets.iter().map(|net| assigned(mesh, net, by_net.get(&net.code).map_or(&[], Vec::as_slice))).collect();
-    lay(mesh, board).into_iter().map(|laid| Entry { of: of[laid.net][laid.path].clone(), changes: laid.changes, narrowed: None }).collect()
+    laid.iter().map(|laid| Entry { of: of[laid.net][laid.path].clone(), changes: laid.changes.clone(), narrowed: None }).collect()
 }

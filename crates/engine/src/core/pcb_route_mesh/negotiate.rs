@@ -138,6 +138,18 @@ impl<'a> Mesh<'a> {
         away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(_, index, slot)| (index, slot))
     }
 
+    pub(super) fn nearby(&self, but: i32, at: V2, layers: &[bool], count: usize) -> Vec<(usize, usize)> {
+        let (cx, cy) = self.lattice.nearest(at);
+        let away = |path: &Path| {
+            let flat = path.nodes.iter().map(|&node| self.lattice.split(node)).filter(|&(layer, ..)| layers[layer]).map(|(_, x, y)| (x, y));
+            flat.chain(path.vias(self.lattice)).map(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2)).min()
+        };
+        let others = self.nets.iter().enumerate().filter(|(_, net)| net.code != but);
+        let mut near: Vec<(i32, usize, usize)> = others.flat_map(|(index, net)| net.paths.iter().enumerate().filter_map(move |(slot, path)| Some((away(path)?, index, slot)))).collect();
+        near.sort_unstable();
+        near.into_iter().take(count).map(|(_, index, slot)| (index, slot)).collect()
+    }
+
     pub(super) fn passing(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Vec<(usize, usize)> {
         let near = |node: u32| {
             let (layer, x, y) = self.lattice.split(node);
@@ -232,6 +244,7 @@ impl<'a> Mesh<'a> {
             net: u16::try_from(net.code).unwrap_or(SHUT),
             present,
             via_cost: self.via_price(net),
+            job: self.job,
             lone: self.lone,
             soft: self.soft_turn,
         };
@@ -244,7 +257,6 @@ impl<'a> Mesh<'a> {
             }
             ways
         };
-            job: self.job,
         let out = ways(&mut source.open_stubs(net));
         let into = ways(&mut others.iter().flat_map(|part| part.open_stubs(net)));
         let mut exits: Vec<(u32, u32)> = out.iter().map(|(&node, &(cost, _))| (node, cost)).collect();

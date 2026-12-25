@@ -44,15 +44,28 @@ impl Joins {
         })
     }
 
-    pub(super) fn lost_pad(&self, next: &Self) -> Option<ItemRef> {
+    fn pads(&self) -> impl Iterator<Item = Vec<ItemRef>> + '_ {
         let algo = &self.data.algo;
-        for group in &algo.ratsnest_clusters {
-            let mut pads = group.items().iter().map(|&id| algo.list.items[id].parent).filter(|item| matches!(item, ItemRef::Pad { .. }));
-            if let Some(first) = pads.next() && pads.any(|pad| !next.joined(first, pad)) {
-                return Some(first);
+        algo.ratsnest_clusters.iter().map(|group| group.items().iter().map(|&id| algo.list.items[id].parent).filter(|item| matches!(item, ItemRef::Pad { .. })).collect())
+    }
+
+    pub(super) fn lost_pad(&self, next: &Self) -> Option<ItemRef> {
+        self.pads().find_map(|pads| pads.iter().any(|&pad| !next.joined(pads[0], pad)).then(|| pads[0]))
+    }
+
+    pub(super) fn split_off(&self, next: &Self) -> Vec<ItemRef> {
+        let apart = |pads: Vec<ItemRef>| {
+            let mut pieces: Vec<Vec<ItemRef>> = Vec::new();
+            for pad in pads {
+                match pieces.iter_mut().find(|piece| next.joined(piece[0], pad)) {
+                    Some(piece) => piece.push(pad),
+                    None => pieces.push(vec![pad]),
+                }
             }
-        }
-        None
+            pieces.sort_by_key(|piece| std::cmp::Reverse(piece.len()));
+            pieces.into_iter().skip(1).map(|piece| piece[0]).collect::<Vec<_>>()
+        };
+        self.pads().flat_map(apart).collect()
     }
 
     pub(super) fn unconnected_nets(&self) -> impl Iterator<Item = i32> {

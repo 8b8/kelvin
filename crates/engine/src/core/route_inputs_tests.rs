@@ -458,3 +458,48 @@ fn a_pad_under_the_bow_of_an_arc_is_not_joined_until_copper_reaches_it() {
     assert_eq!(output["routed"], 2, "{output}");
     assert!(rejoined(&mut engine, (110, 110), (115, 110)), "{output}");
 }
+
+fn errors(engine: &mut Engine, file: &std::path::Path, code: &str) -> usize {
+    engine.save().unwrap();
+    super::route_critic_tests::drc(file).get(code).copied().unwrap_or(0)
+}
+
+#[test]
+fn a_signal_never_cuts_the_neck_that_joins_two_ground_pads() {
+    let under = |index: u32, at: (f64, f64)| smd(index, at, (1.0, 1.0), "GND").replace("F.Cu", "B.Cu");
+    let neck = format!("(zone (net \"GND\") (layer \"F.Cu\") (uuid \"{}\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 108 100) (xy 108 104.75) (xy 112 104.75) (xy 112 100) (xy 120 100) (xy 120 110) (xy 112 110) (xy 112 105.25) (xy 108 105.25) (xy 108 110) (xy 100 110)))) ", id(4, 1));
+    let items = [outline((99.9, 99.9), (120.1, 110.1)), neck, smd(1, (103.0, 105.0), (1.0, 1.0), "GND"), smd(2, (117.0, 105.0), (1.0, 1.0), "GND"), under(3, (102.0, 108.0)), under(6, (105.0, 108.0)), smd(4, (110.0, 101.0), (1.0, 1.0), "S"), smd(5, (110.0, 109.0), (1.0, 1.0), "S")].concat();
+    let (mut engine, _) = on_disk("mesh-neck", &items, "(version 1)\n(rule \"v\" (condition \"A.NetName == 'GND'\") (constraint via_count (max 0)))", "{}");
+    assert!(rejoined(&mut engine, (103, 105), (117, 105)));
+    let output = run(&mut engine, json!({}));
+    assert!(rejoined(&mut engine, (103, 105), (117, 105)), "{output}");
+}
+
+#[test]
+fn a_lone_leg_of_a_pair_breaks_no_pair_rule() {
+    let items = [outline((96.0, 96.0), (124.0, 114.0)), smd(1, (100.0, 105.0), (1.0, 1.0), "D+"), smd(2, (120.0, 105.0), (1.0, 1.0), "D+"), smd(3, (110.0, 108.0), (1.0, 1.0), "D-")].concat();
+    let (mut engine, file) = on_disk("mesh-lone-leg", &items, "(version 1)\n(rule \"u\" (constraint diff_pair_uncoupled (max 1mm)))", "{}");
+    let output = run(&mut engine, json!({}));
+    assert_eq!(errors(&mut engine, &file, "DiffPairUncoupledLengthTooLong"), 0, "{output}");
+}
+
+#[test]
+fn a_pair_keeps_the_via_count_of_each_leg() {
+    let under = |index: u32, at: (f64, f64), net: &str| smd(index, at, (0.5, 0.5), net).replace("F.Cu", "B.Cu");
+    let items = [outline((96.0, 96.0), (124.0, 114.0)), smd(1, (100.0, 105.0), (0.5, 0.5), "D+"), smd(2, (100.0, 106.0), (0.5, 0.5), "D-"), under(3, (120.0, 105.0), "D+"), under(4, (120.0, 106.0), "D-")].concat();
+    let (mut engine, file) = on_disk("mesh-via-count", &items, "(version 1)\n(rule \"z\" (condition \"A.NetName == 'D+'\") (constraint via_count (max 0)))", "{}");
+    let output = run(&mut engine, json!({}));
+    assert_eq!(errors(&mut engine, &file, "ViaCountOutOfRange"), 0, "{output}");
+}
+
+#[test]
+fn an_old_mask_bridge_does_not_hide_a_new_one_on_the_same_opening() {
+    let opening = format!("(gr_rect (start 110 110) (end 120 120) (stroke (width 0.05) (type default)) (fill yes) (layer \"F.Mask\") (uuid \"{}\")) ", id(3, 2));
+    let items = [outline((100.0, 104.0), (130.0, 126.0)), opening, smd(1, (112.0, 112.0), (0.5, 0.5), "X"), smd(2, (118.0, 112.0), (0.5, 0.5), "Y"), smd(3, (105.0, 117.0), (0.5, 0.5), "T"), smd(4, (125.0, 117.0), (0.5, 0.5), "T")].concat();
+    let (mut engine, file) = on_disk("mesh-mask", &items, "", "{}");
+    let before = errors(&mut engine, &file, "SoldermaskBridge");
+    assert!(before > 0);
+    let output = run(&mut engine, json!({}));
+    assert_eq!(output["routed"], 1, "{output}");
+    assert_eq!(errors(&mut engine, &file, "SoldermaskBridge"), before, "{output}");
+}

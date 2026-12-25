@@ -11,9 +11,9 @@ use crate::pcb::layer::{B_CU, B_MASK, F_CU, F_MASK, PcbLayerId};
 use super::ground::fill_rows;
 use super::lattice::Lattice;
 use super::style::Style;
-use super::walls::{Walls, block};
+use super::walls::{SHUT, Walls, block};
 
-pub(in crate::core) fn bare_openings(board: &Board, bridged: &BTreeSet<Kiid>, mask: PcbLayerId, copper: PcbLayerId, room: i32) -> ShapePolySet {
+pub(in crate::core) fn bare_openings(board: &Board, mask: PcbLayerId, copper: PcbLayerId, room: i32) -> ShapePolySet {
     let error = board.design.max_error;
     let mut open = ShapePolySet::new();
     let drawings = board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| &footprint.drawings));
@@ -21,12 +21,7 @@ pub(in crate::core) fn bare_openings(board: &Board, bridged: &BTreeSet<Kiid>, ma
         Drawing::Shape(shape) if shape.layer == mask => Some(shape),
         _ => None,
     }) {
-        let mut own = ShapePolySet::new();
-        shape.base.transform_shape_to_polygon(&mut own, room, error, ErrorLoc::Outside, false);
-        own.fracture(true);
-        if !bridged.contains(&shape.uuid) || !bares_a_pad(board, copper, &own, None) {
-            open.append_set(&own);
-        }
+        shape.base.transform_shape_to_polygon(&mut open, room, error, ErrorLoc::Outside, false);
     }
     for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.is_on_layer(mask) && !pad.is_on_layer(copper)) {
         pad.transform_shape_to_polygon(&mut open, mask, room, error, ErrorLoc::Outside, error);
@@ -34,9 +29,9 @@ pub(in crate::core) fn bare_openings(board: &Board, bridged: &BTreeSet<Kiid>, ma
     open
 }
 
-fn bares_a_pad(board: &Board, copper: PcbLayerId, open: &ShapePolySet, but: Option<i32>) -> bool {
+fn bares_a_pad(board: &Board, copper: PcbLayerId, open: &ShapePolySet, but: i32) -> bool {
     let mut pads = board.footprints.iter().flat_map(|footprint| &footprint.pads);
-    pads.any(|pad| but != Some(pad.net) && pad.is_on_layer(copper) && open.contains(pad.pos, -1, 0, false))
+    pads.any(|pad| but != pad.net && pad.is_on_layer(copper) && open.contains(pad.pos, -1, 0, false))
 }
 
 fn poured_net(board: &Board, copper: PcbLayerId, open: &ShapePolySet) -> Option<i32> {
@@ -53,7 +48,7 @@ pub(super) fn give_openings(board: &Board, bridged: &BTreeSet<Kiid>, lattice: &L
     let error = board.design.max_error;
     let drawings = board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| &footprint.drawings));
     for shape in drawings.filter_map(|drawing| match drawing {
-        Drawing::Shape(shape) if !bridged.contains(&shape.uuid) => Some(shape),
+        Drawing::Shape(shape) => Some(shape),
         _ => None,
     }) {
         let Some(&(_, copper)) = [(F_MASK, F_CU), (B_MASK, B_CU)].iter().find(|(mask, _)| *mask == shape.layer) else { continue };
@@ -64,12 +59,14 @@ pub(super) fn give_openings(board: &Board, bridged: &BTreeSet<Kiid>, lattice: &L
             open.fracture(true);
             open
         };
-        let bare = grown(0);
-        let Some(net) = poured_net(board, copper, &bare) else { continue };
-        if bares_a_pad(board, copper, &bare, Some(net)) {
-            continue;
-        }
-        let Ok(owner) = u16::try_from(net) else { continue };
+        let owner = if bridged.contains(&shape.uuid) {
+            SHUT
+        } else {
+            let bare = grown(0);
+            let Some(net) = poured_net(board, copper, &bare).filter(|&net| !bares_a_pad(board, copper, &bare, net)) else { continue };
+            let Ok(owner) = u16::try_from(net) else { continue };
+            owner
+        };
         let give = |cells: &mut [u16], room: i32| {
             let open = grown(room);
             for outline in 0..open.outline_count() {
@@ -88,14 +85,14 @@ pub(super) fn give_openings(board: &Board, bridged: &BTreeSet<Kiid>, lattice: &L
     }
 }
 
-pub(super) fn price_openings(board: &Board, bridged: &BTreeSet<Kiid>, lattice: &Lattice, [room, via]: [i32; 2], price: u16, history: &mut [u16]) {
+pub(super) fn price_openings(board: &Board, lattice: &Lattice, [room, via]: [i32; 2], price: u16, history: &mut [u16]) {
     for (mask, copper) in [(F_MASK, F_CU), (B_MASK, B_CU)] {
         let Some(layer) = lattice.layer_index(copper) else { continue };
-        let open = bare_openings(board, bridged, mask, copper, room);
+        let open = bare_openings(board, mask, copper, room);
         for outline in 0..open.outline_count() {
             fill_rows(lattice, open.coutline(outline).cpoints(), |cells| history[layer * lattice.flat..][cells].fill(price));
         }
-        let open = bare_openings(board, bridged, mask, copper, via);
+        let open = bare_openings(board, mask, copper, via);
         for outline in 0..open.outline_count() {
             fill_rows(lattice, open.coutline(outline).cpoints(), |cells| history[lattice.nodes()..][cells].fill(price));
         }
