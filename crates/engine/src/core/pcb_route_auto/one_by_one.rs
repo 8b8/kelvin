@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::*;
 
 const NO_ROOM: &str = "no path: every way to the end is taken by other nets";
+const QUICK: usize = 50;
 
 impl Laid {
     pub(super) fn of(log: Vec<Entry>) -> Laid {
@@ -43,7 +44,8 @@ impl Search<'_> {
         }
         for seed in [Some(best.log.clone()), None] {
             let held = joined(&best.log).len();
-            if held == count || self.job.stop() != Stop::Run {
+            let far_ahead = seed.is_none() && count > QUICK && held * 2 >= count;
+            if held == count || far_ahead || self.job.stop() != Stop::Run {
                 break;
             }
             if let Some(more) = self.again(seed.as_deref()).filter(|more| joined(&more.log).len() > held) {
