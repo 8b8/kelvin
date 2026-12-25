@@ -9,3 +9,6 @@ publish = false
 name = "source-checks"
 path = "main.rs"
 test = false
+
+[lints]
+workspace = true
