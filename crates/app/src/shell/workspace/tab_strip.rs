@@ -15,6 +15,7 @@ const WIDEST: f32 = 200.0;
 const NARROWEST: f32 = 104.0;
 const MORE_W: f32 = 72.0;
 const CLOSE: f32 = 20.0;
+const MORE: &str = "tabs-more";
 
 pub(crate) fn height(s: &State) -> f32 {
     if s.workspace.count() > 1 && s.tour.is_none() { ROW } else { 0.0 }
@@ -107,8 +108,9 @@ pub(in crate::shell) fn view(s: &State, frame: &Frame) -> Option<El> {
     let for_tabs = if hidden > 0 { room - MORE_W } else { room };
     let width = (for_tabs / shown.len() as f32 - space::STRIP_GAP).min(WIDEST);
     let more = (hidden > 0).then(|| {
+        let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(MORE));
         row()
-            .key("tabs-more")
+            .key(MORE)
             .h(space::ROW_H)
             .px(space::ROW_PAD)
             .items_center()
@@ -117,11 +119,12 @@ pub(in crate::shell) fn view(s: &State, frame: &Frame) -> Option<El> {
             .label(format!("{hidden} more open projects"))
             .help("Show all open projects")
             .cursor(Cursor::Pointer)
+            .fill(if open { c.selected_wash } else { rune::Color::TRANSPARENT })
             .hover(c.hover)
             .press(c.pressed)
             .on_press_tx(|s: &mut State, tx: &mut Tx| {
                 tx.instant();
-                project_menu::toggle(s);
+                project_menu::toggle_at(s, MORE);
             })
             .child(text(format!("{hidden} more")).font(ty::LABEL).color(c.ink))
     });

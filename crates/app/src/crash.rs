@@ -1,8 +1,7 @@
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind, resume_unwind, set_hook, take_hook};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rune::{El, row, spacer, text};
 use rune_kit::glyphs;
@@ -18,7 +17,7 @@ const SHOWN_CHARS: usize = 160;
 const TITLE_CHARS: usize = 80;
 
 static LAST: Mutex<Option<Crash>> = Mutex::new(None);
-static WRITTEN: AtomicBool = AtomicBool::new(false);
+static RECORDED: Mutex<Option<Crash>> = Mutex::new(None);
 
 thread_local! {
     static CONTAINED: Cell<bool> = const { Cell::new(false) };
@@ -54,15 +53,15 @@ impl Crash {
     }
 }
 
-fn last() -> std::sync::MutexGuard<'static, Option<Crash>> {
-    LAST.lock().unwrap_or_else(PoisonError::into_inner)
+fn held(crash: &'static Mutex<Option<Crash>>) -> MutexGuard<'static, Option<Crash>> {
+    crash.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn write(dir: &Path, crash: &Crash) {
     let kept = json!({ "version": crash.version, "message": crash.message, "place": crash.place });
     let written = std::fs::create_dir_all(dir).and_then(|()| kelvin_engine::atomic_file::write(&dir.join(FILE), kept.to_string().as_bytes()));
     match written {
-        Ok(()) => WRITTEN.store(true, Ordering::Relaxed),
+        Ok(()) => *held(&RECORDED) = Some(crash.clone()),
         Err(error) => eprintln!("kelvin: the error could not be saved to {FILE}: {error}"),
     }
 }
@@ -94,7 +93,7 @@ pub fn watched(dir: Option<PathBuf>, run: impl FnOnce()) {
         {
             write(dir, &crash);
         }
-        *last() = Some(crash);
+        *held(&LAST) = Some(crash);
     }));
     let ended = catch_unwind(AssertUnwindSafe(run));
     let Some(dir) = dir else {
@@ -103,7 +102,7 @@ pub fn watched(dir: Option<PathBuf>, run: impl FnOnce()) {
     match ended {
         Ok(()) => closed_normally(),
         Err(panic) => {
-            let crash = last().take().unwrap_or_else(|| Crash::new(kelvin_engine::threads::panic_message(&panic), String::new()));
+            let crash = held(&LAST).take().unwrap_or_else(|| Crash::new(kelvin_engine::threads::panic_message(&panic), String::new()));
             write(&dir, &crash);
             resume_unwind(panic);
         }
@@ -111,8 +110,9 @@ pub fn watched(dir: Option<PathBuf>, run: impl FnOnce()) {
 }
 
 pub fn closed_normally() {
-    if WRITTEN.load(Ordering::Relaxed)
+    if let Some(crash) = held(&RECORDED).take()
         && let Some(dir) = settings()
+        && read(&dir) == Some(crash)
     {
         forget(&dir);
     }
@@ -122,7 +122,7 @@ pub fn contained<T>(work: impl FnOnce() -> T) -> Result<T, Crash> {
     let before = CONTAINED.replace(true);
     let done = catch_unwind(AssertUnwindSafe(work));
     CONTAINED.set(before);
-    done.map_err(|panic| last().take().unwrap_or_else(|| Crash::new(kelvin_engine::threads::panic_message(&panic), String::new())))
+    done.map_err(|panic| held(&LAST).take().unwrap_or_else(|| Crash::new(kelvin_engine::threads::panic_message(&panic), String::new())))
 }
 
 fn settings() -> Option<PathBuf> {
@@ -134,7 +134,9 @@ pub fn record_dir(own_window: bool) -> Option<PathBuf> {
 }
 
 pub fn left_behind() -> Option<Crash> {
-    read(&settings()?)
+    let crash = read(&settings()?)?;
+    *held(&RECORDED) = Some(crash.clone());
+    Some(crash)
 }
 
 fn dismiss(s: &mut State) {

@@ -74,13 +74,17 @@ pub fn rows(s: &State) -> Vec<Row> {
 }
 
 pub fn toggle(s: &mut State) {
-    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(ANCHOR)) {
+    toggle_at(s, ANCHOR);
+}
+
+pub fn toggle_at(s: &mut State, anchor: &'static str) {
+    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(anchor)) {
         s.palette.menu = None;
         return;
     }
     s.manager.load_recent();
     s.pcb_layouts = super::layouts::siblings(s).into();
-    s.palette.menu = Some(Menu { at: [0.0, 0.0], rows: rows(s), open: None, open_sub: None, clear: None, anchor: Some(ANCHOR) });
+    s.palette.menu = Some(Menu { at: [0.0, 0.0], rows: rows(s), open: None, open_sub: None, clear: None, anchor: Some(anchor) });
 }
 
 pub fn entry(s: &State, project: &Project, key: String, height: f32) -> El {
