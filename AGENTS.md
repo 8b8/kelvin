@@ -102,6 +102,8 @@ No test of these kinds: one that restates the code (a setter then its getter, a 
 
 The release tests (`#[ignore = "release: ..."]`) run before each release with `cargo xtask release-tests`.
 
+Name `-p kelvin-app` beside every other `-p`, as in `cargo test -p kelvin-ax -p kelvin-app --lib`: a crate selected without it gets other dependency features and builds the engine a second time.
+
 Each change in `crates/app` or in a render scene must meet `docs/design-bar.md`, and its report lists the snapshot files that the agent judged.
 
 The corpus is `D:/kelvin/ref/kicad/demos` and `D:/kelvin/ref/kicad/qa/data`.
