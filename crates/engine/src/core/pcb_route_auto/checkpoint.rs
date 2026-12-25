@@ -47,8 +47,10 @@ impl Checkpoints {
         if self.held.is_some_and(|held| held <= score) || crate::core::pcb_route_verify::high_voltage::check(plan, board, &checked.log, inputs, job).is_err() {
             return false;
         }
+        if !self.publish(board, checked.log, job) {
+            return false;
+        }
         self.held = Some(score);
-        self.publish(board, checked.log, job);
         self.tried.extend(checked.tried);
         true
     }
@@ -61,7 +63,7 @@ impl Checkpoints {
         if self.held.is_some() { routed(log) > routed(&self.clean) } else { log.len() > self.clean.len() }
     }
 
-    fn publish(&mut self, board: &Board, checked: Vec<Entry>, job: &Job) {
+    fn publish(&mut self, board: &Board, checked: Vec<Entry>, job: &Job) -> bool {
         let changes: Vec<_> = checked.iter().flat_map(|entry| entry.changes.iter().cloned()).collect();
         let snapshot = Arc::new(Checkpoint {
             unfilled: false,
@@ -72,10 +74,12 @@ impl Checkpoints {
             elapsed_ms: job.elapsed().as_millis() as u64,
             changes: Arc::new(changes),
         });
-        if job.publish(snapshot.clone()) {
-            job.keep_draft(board, &snapshot.changes, snapshot.routed);
+        if !job.publish(snapshot.clone()) {
+            return false;
         }
+        job.keep_draft(board, &snapshot.changes, snapshot.routed);
         self.clean = checked;
+        true
     }
 
     pub(super) fn consider(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) {

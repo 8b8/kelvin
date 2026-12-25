@@ -503,3 +503,18 @@ fn an_old_mask_bridge_does_not_hide_a_new_one_on_the_same_opening() {
     assert_eq!(output["routed"], 1, "{output}");
     assert_eq!(errors(&mut engine, &file, "SoldermaskBridge"), before, "{output}");
 }
+
+#[test]
+fn an_offer_that_the_job_turned_down_leaves_the_held_board() {
+    use super::job::Job;
+    use super::pcb_route_auto::{Checked, Checkpoints};
+    let (engine, file) = on_disk("mesh-late-offer", &[outline((96.0, 96.0), (120.0, 112.0)), smd(1, (100.0, 104.0), (1.0, 1.0), "A"), smd(2, (116.0, 104.0), (1.0, 1.0), "A")].concat(), "", "{}");
+    let board = engine.design().pcb();
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let plan = Plan::read(board, &file, &Args::parse(AUTOROUTE.args, &json!({})).unwrap()).unwrap();
+    let job = Job::default();
+    let mut checkpoints = Checkpoints::default();
+    job.cancel();
+    assert!(!checkpoints.offer(&plan, board, &inputs, Checked { open: 0, pairs: 0, log: Vec::new(), tried: Default::default() }, &job));
+    assert_eq!(checkpoints.held_open(), None);
+}
