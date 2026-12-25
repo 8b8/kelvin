@@ -168,7 +168,7 @@ impl State {
         self.start_preview(lib_id, footprint);
     }
 
-    pub(super) fn start_preview(&mut self, key: &str, footprint: Option<Result<Footprint, String>>) {
+    pub(crate) fn start_preview(&mut self, key: &str, footprint: Option<Result<Footprint, String>>) {
         let viewer = &mut self.viewer3d;
         viewer.preview.running = None;
         viewer.preview.built = None;
@@ -217,6 +217,7 @@ impl State {
     pub fn take_footprint_3d(&mut self, now: f64) -> bool {
         let received = self.take_preview_result(now);
         self.refresh_models_preview();
+        self.refresh_footprint_editor_3d();
         received
     }
 

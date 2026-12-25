@@ -1288,9 +1288,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("sch-table-properties-syntax-help", |s| stage::sch_table_properties(s, true)),
     ("sch-table-properties", |s| stage::sch_table_properties(s, false)),
-    ("table-cell-selected-notes", |s| {
-        sheets::scene_inside(s, true);
-    }),
+    ("table-cell-selected-notes", |s| sheets::scene_inside(s, true)),
     ("sheet-pin-form-none", |s| tools::sheet_pin_scene(s, false, "")),
     ("sheet-pin-form-new", |s| tools::sheet_pin_scene(s, true, "CLK")),
     ("sheet-net-navigator", |s| net_navigator::scene(s, false)),
@@ -1985,6 +1983,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("footprint-empty", |s| footprint_editor::scene(s, "empty")),
     ("footprint-open", |s| footprint_editor::scene(s, "open")),
+    ("footprint-3d", |s| footprint_editor::scene(s, "3d")),
     ("footprint-filter", |s| footprint_editor::scene(s, "filter")),
     ("footprint-no-match", |s| footprint_editor::scene(s, "no-match")),
     ("footprint-edited", |s| footprint_editor::scene(s, "edited")),

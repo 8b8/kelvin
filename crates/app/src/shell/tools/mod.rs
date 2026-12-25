@@ -93,8 +93,8 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
-use lifecycle::{cancel_variant, end_active, same_tool, take_over};
-pub(crate) use lifecycle::close_cards;
+use lifecycle::{cancel_variant, same_tool, take_over};
+pub(crate) use lifecycle::{close_cards, end_active};
 use super::{State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
@@ -1072,6 +1072,7 @@ pub fn board_tool(s: &State) -> Option<Action> {
         Some(Active::Measure(_)) => Some(Action::Measure),
         Some(Active::Route(r)) if !r.dragging() && r.diff_pair() => Some(Action::RouteDiffPair),
         Some(Active::Route(r)) if !r.dragging() => Some(Action::RouteSingleTrack),
+        Some(Active::Pad(tool)) => tool.action(),
         _ => None,
     }
 }
@@ -1085,7 +1086,6 @@ pub fn steppable_selection(s: &State) -> bool {
 pub use pad_tool::scene as pad_scene;
 
 pub use pad_tool::action as pad_action;
-
 pub use pad_tool::entered_pad;
 
 pub use pad_tool::editable_pad;
