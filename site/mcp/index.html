@@ -110,7 +110,8 @@
       <p>For the HiFive1 example, give your agent the full path to <code>review.kicad_pcb</code> and ask it to open the board, report the part count, net count and copper layers, and make no edits.</p>
       <p>Kelvin’s <code>open</code> tool returned <strong>116 parts, 78 nets and two copper layers</strong> on our Mac. The board file had the same SHA-256 checksum before and after the call. For a different file type, <a href="/compare/">check the source editor</a> first.</p>
 
-      <h2 id="modes">File mode and live attach</h2>
+      <h2 id="modes">Can I approve each change the agent makes?</h2>
+      <p>Yes, in live attach. The agent works on the board you have open, and each proposal waits for you to accept or reject it. File mode can save to disk without asking you first.</p>
       <div class="split">
         <div>
           <h3>File mode</h3>
@@ -119,7 +120,7 @@
         </div>
         <div>
           <h3>Live attach</h3>
-          <p>Choose <a href="/manual/ai/#review-accept-reject-and-undo">Review</a> to see the proposed edit and DRC changes before you accept or reject it.</p>
+          <p>Choose <a href="/manual/ai/#review-accept-reject-and-undo">Review</a> to preview the edit on the board, with the DRC changes near it. You can also have the agent <a href="/design-review/">check the design against its datasheets</a>.</p>
           <span class="run">kelvin mcp --attach · Cmd+J</span>
         </div>
       </div>
