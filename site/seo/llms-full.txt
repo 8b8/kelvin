@@ -1,6 +1,6 @@
 # Kelvin: PCB design, reimagined
 
-> PCB design, reimagined. Kelvin is a free, open-source PCB design tool written in Rust. It is an independent port of KiCad 10: it opens KiCad 10 projects, saves them in KiCad's format, and includes an MCP server so that AI agents can edit a board.
+> PCB design, reimagined. Kelvin is the most agentic PCB design suite: a free, open-source PCB design tool written in Rust. It is an independent port of KiCad 10: it opens KiCad 10 projects, saves them in KiCad's format, and includes an MCP server so that AI agents can edit a board.
 
 Version described: {{VERSION}}. Last updated: {{DATE}}. Source: https://github.com/hridaya423/kelvin. Licence: GPL-3.0-or-later.
 

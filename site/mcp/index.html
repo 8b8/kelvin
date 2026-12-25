@@ -3,16 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>KiCad MCP server for Claude Code, Codex and Cursor | Kelvin</title>
-    <meta name="description" content="Use Kelvin’s free MCP server to edit KiCad 10 files without installing KiCad. Connect Claude Code, Codex or Cursor, review changes and run board checks." />
+    <title>The most agentic PCB design suite | KiCad MCP server | Kelvin</title>
+    <meta name="description" content="Claude used 78.4% fewer tokens with Kelvin than with KiCad and finished 6.5× faster. Free MCP server for KiCad files with Claude Code, Codex and Cursor." />
     <style>html { background: #ededee; }</style>
     <script type="module" src="/src/docs/main.ts"></script>
   </head>
   <body>
     <main id="doc" class="doc">
-      <h1>MCP server for KiCad files</h1>
+      <h1>The most agentic PCB design suite</h1>
       <h2 id="connect" class="sr-only">Connect an MCP client</h2>
-      <p class="doc-lead">Kelvin lets Claude Code, Codex and Cursor read and edit KiCad 10 boards and schematics. The MCP server runs locally without KiCad installed. Use file mode for scripts or review proposed edits in Kelvin.</p>
+      <p class="doc-lead">Give Claude Code, Codex or Cursor the whole board. Across eight PCB tasks, Claude used <strong>78.4% fewer tokens</strong> with Kelvin than with KiCad, finished <strong>6.5× faster</strong> and cost a fifth as much.</p>
+      <p>Kelvin’s built-in MCP server lets agents place parts, route, run checks and export KiCad 10 files. It runs locally without KiCad installed. Let the agent work on project files, or approve each edit on the board you have open.</p>
       <p><a href="/#download">Download Kelvin</a>, then choose your client. The examples use macOS. On Windows and Linux, <a href="#binary">substitute your executable path</a>.</p>
       <div class="doc-tabs">
         <div class="tab-list" role="tablist" aria-label="MCP client">
@@ -188,8 +189,8 @@ next[2]{call,why}:
       <p>Start <code>kelvin mcp</code> in a project folder and <code>do {path:"."}</code> opens that project.</p>
       <p>In live attach, the desktop app listens on <code>127.0.0.1</code> port 47913, only while AI is on. It writes a fresh 64-hex-digit token each time it starts listening. <code>kelvin mcp --attach</code> reads that token, or <code>KELVIN_ATTACH_TOKEN</code> when it is set.</p>
 
-      <h2 id="tokens">How many tokens did the agent use?</h2>
-      <p>Claude Sonnet 5.5 used <strong>78.4% fewer tokens in total</strong> with Kelvin across eight PCB tasks. It finished 6.5 times faster at a fifth of the cost. Both tools passed all eight tasks.</p>
+      <h2 id="tokens">Which PCB tool uses the fewest agent tokens?</h2>
+      <p>Kelvin beat KiCad by a wide margin. Claude Sonnet 5.5 used <strong>78.4% fewer tokens in total</strong> with Kelvin across eight PCB tasks. It finished 6.5 times faster at a fifth of the cost. Both tools passed all eight tasks.</p>
       <p>We ran each task once per tool: KiCad 10.0.7 on December 17, 2026, and Kelvin 0.2.5 with its four MCP tools on December 25. The totals include cache reads. The two board design tasks accounted for 81% of the savings. Your <a href="/pricing/#agents">model costs</a> depend on the provider and task.</p>
       <div class="race" style="--race-ms: 1400ms">
         <p class="race-key"><span>KiCad 10.0.7</span><span>Kelvin MCP</span></p>
