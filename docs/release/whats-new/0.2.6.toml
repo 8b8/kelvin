@@ -3,6 +3,6 @@ version = "0.2.6"
 [[item]]
 id = "usage-data"
 title = "Anonymous usage data"
-sentence = "Kelvin counts active copies and shares daily totals, never your designs, file names or prompts. You can turn the totals off, or help more by sharing what is slow and what fails."
+sentence = "Kelvin now shares anonymous counts of its use, its speed and what fails. Never your designs, file names or prompts. Choose what to share under Packages and Updates."
 button = "Open Preferences"
 action = "common.SuiteControl.openPreferences"

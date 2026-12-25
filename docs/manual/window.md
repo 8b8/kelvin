@@ -134,7 +134,7 @@ Kelvin sends a few anonymous numbers so that its developers can see how many peo
 | --- | --- | --- |
 | None: this count is always sent | Once a day, that a copy of Kelvin is in use: the date, the Kelvin version (and the one before it, after an update), the operating system and processor type, whether the app or an agent started it, and whether it is new or the first use this week or month | On |
 | **Share anonymous usage data** | Days since you first used Kelvin. Totals for the day: saves, checks, exports and autoroutes. For each agent, such as Claude Code or Codex: that it connected, its tool calls and errors, and the edits you accepted or rejected. An agent that Kelvin does not know counts as "other" | On |
-| **Help improve Kelvin** | The slowest start, board opening and design rules check of the day, with a rough board size. How many crashes, failed saves and failed updates there were. How many connections the autorouter finished. Which setup steps you reached and after how many minutes, such as opening your first board | On when you set up Kelvin, unless you untick it on the last step. Off if you set up Kelvin before version 0.2.6 or skipped that step |
+| **Help improve Kelvin** | The slowest start, board opening and design rules check of the day, with a rough board size. How many crashes, failed saves and failed updates there were. How many connections the autorouter finished. Which setup steps you reached and after how many minutes, such as opening your first board | On. You can untick it on the last step of the first-run setup |
 
 Both switches are in **Preferences**, on the **Packages and Updates** page. When you turn one off, Kelvin also drops what it had counted but not sent.
 

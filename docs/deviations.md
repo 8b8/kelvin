@@ -1895,7 +1895,7 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Reason class: cannot exist outside KiCad's own program (an ordered feature)
 - KiCad source: `common/app_monitor.cpp` (Sentry, off until the user agrees, with an ID for each user)
 - KiCad does: sends crash reports and events with a random user ID when the user turned data collection on.
-- Kelvin does: sends no crash report and no ID. One count a day says that a copy is in use and cannot be turned off. Usage totals and agent results are shared until the user turns off **Share anonymous usage data** (`usage.share` in `kelvin.json`). Speed, crash counts, autorouter results and setup steps are shared with **Help improve Kelvin** (`usage.improve`), which is ticked on the last first-run step and stays off for a user who never saw that step.
+- Kelvin does: sends no crash report and no ID. One count a day says that a copy is in use and cannot be turned off. Usage totals and agent results are shared until the user turns off **Share anonymous usage data** (`usage.share` in `kelvin.json`). Speed, crash counts, autorouter results and setup steps are shared with **Help improve Kelvin** (`usage.improve`), which is on until the user unticks it on the last first-run step or in Preferences.
 - Code: `crates/engine/src/usage.rs`, `crates/app/src/usage.rs`, `site/functions/usage.js`.
 - Outputs: none. No design file changes.
 - Decided: the owner, 2026-12-25.

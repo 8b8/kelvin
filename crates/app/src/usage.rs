@@ -12,11 +12,14 @@ pub struct Usage {
 }
 
 pub fn choices(dir: &Path) -> (bool, bool) {
-    crate::kelvin_json::try_read(dir).map_or((false, false), |settings| (settings["usage"]["share"] != false, settings["usage"]["improve"] == true))
+    crate::kelvin_json::try_read(dir).map_or((false, false), |settings| (settings["usage"]["share"] != false, settings["usage"]["improve"] != false))
 }
 
 pub fn save(dir: &Path, key: &str, on: bool) {
     crate::update_notice::remember_in(dir, "usage", key, json!(on));
+    if !on {
+        report(Seen::App(None));
+    }
 }
 
 pub fn save_choices(dir: &Path, now: (bool, bool), before: (bool, bool)) {
@@ -51,22 +54,6 @@ pub fn note(s: &mut State, action: Action) {
     let counter = match action {
         Action::Save | Action::SaveAll | Action::SaveAs | Action::SaveCopy => Some(Counter::Saves),
         Action::RunDrc | Action::RunErc => Some(Counter::Checks),
-        Action::RouteAutoroute => Some(Counter::Autoroutes),
-        Action::Plot
-        | Action::GenerateGerbers
-        | Action::GenerateDrill
-        | Action::GeneratePosition
-        | Action::GeneratePcbBom
-        | Action::GenerateBom
-        | Action::ExportStep
-        | Action::ExportIpc2581
-        | Action::ExportOdb
-        | Action::ExportNetlist
-        | Action::ExportIdf
-        | Action::ExportHyperlynx
-        | Action::ExportVrml
-        | Action::ExportSpecctraDsn
-        | Action::ExportGencad => Some(Counter::Exports),
         _ => None,
     };
     let now = today();

@@ -130,6 +130,7 @@ impl FirstRun {
         let missing = invalid_global_tables(&dir);
         let needs_settings = settings_need_user_input(&dir);
         let has_ledger = carry_over::read_ledger(&dir).is_ok_and(|ledger| ledger.is_some());
+        let improve = crate::usage::choices(&dir).1;
         FirstRun {
             dir,
             environment,
@@ -150,7 +151,7 @@ impl FirstRun {
             see_missing: false,
             folder_error: false,
             ai: true,
-            improve: true,
+            improve,
             agents,
             step: Step::Kicad,
             boards: Vec::new(),
@@ -736,8 +737,8 @@ impl State {
 
     fn close_first_run(&mut self) {
         let Some(open) = self.first_run.take() else { return };
-        if open.improve && !open.again && open.report.is_none() && (open.blocked.is_some() || open.step >= Step::Boards) {
-            crate::usage::save(&open.dir, "improve", true);
+        if open.improve != crate::usage::choices(&open.dir).1 {
+            crate::usage::save(&open.dir, "improve", open.improve);
         }
         self.agent_bar = if self.ui.ai { open.held_bar } else { Default::default() };
         self.start_agent_listener();

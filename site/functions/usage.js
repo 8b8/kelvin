@@ -36,9 +36,21 @@ function clean(sent, now) {
   return { event: sent.event, distinct_id: crypto.randomUUID(), timestamp: new Date(Math.min(noon, now)).toISOString(), properties };
 }
 
+async function limited(request) {
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > 65536) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export async function onRequestPost({ request }) {
-  const text = await request.text();
-  if (text.length > 65536) return new Response(null, { status: 413 });
+  const text = await limited(request);
+  if (text === null) return new Response(null, { status: 413 });
   let sent;
   try {
     sent = JSON.parse(text);

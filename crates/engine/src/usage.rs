@@ -37,7 +37,6 @@ pub enum Counter {
     Saves,
     Checks,
     Exports,
-    Autoroutes,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -118,17 +117,21 @@ pub fn agent_called(failed: bool) {
             held.kept.elapsed().as_secs() >= FLUSH
         })
     });
-    if due {
-        keep_agent_calls();
+    if due && let Some(seen) = take_agent_calls() {
+        report(seen);
     }
 }
 
-pub fn keep_agent_calls() {
-    let Ok(mut held) = CALLS.lock() else { return };
-    let Some(held) = held.as_mut().filter(|held| held.calls > 0) else { return };
-    let seen = Seen::AgentCalls { client: held.client.clone(), calls: std::mem::take(&mut held.calls), errors: std::mem::take(&mut held.errors) };
+fn take_agent_calls() -> Option<Seen> {
+    let mut held = CALLS.lock().ok()?;
+    let held = held.as_mut().filter(|held| held.calls > 0)?;
     held.kept = Instant::now();
-    if let Some(dir) = crate::project::user_settings_dir()
+    Some(Seen::AgentCalls { client: held.client.clone(), calls: std::mem::take(&mut held.calls), errors: std::mem::take(&mut held.errors) })
+}
+
+pub fn keep_agent_calls() {
+    if let Some(seen) = take_agent_calls()
+        && let Some(dir) = crate::project::user_settings_dir()
         && let Err(error) = keep(&dir, &seen, now(), false)
     {
         eprintln!("kelvin: the usage count was not kept: {error}");
@@ -178,7 +181,7 @@ fn settings(dir: &Path) -> Settings {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
         Err(_) => return Settings::default(),
     };
-    Settings { share: held["usage"]["share"] != false, improve: held["usage"]["improve"] == true, onboarding: held["onboarding"].clone() }
+    Settings { share: held["usage"]["share"] != false, improve: held["usage"]["improve"] != false, onboarding: held["onboarding"].clone() }
 }
 
 fn change<T>(dir: &Path, change: impl FnOnce(&mut Value) -> T) -> Result<T, String> {
@@ -312,7 +315,6 @@ fn note(state: &mut Value, seen: &Seen, day: u64, crashes: u64, settings: &Setti
                 Counter::Saves => "saves",
                 Counter::Checks => "checks",
                 Counter::Exports => "exports",
-                Counter::Autoroutes => "autoroutes",
             };
             add(state, "app_usage", name, 1);
         }
@@ -342,6 +344,7 @@ fn note(state: &mut Value, seen: &Seen, day: u64, crashes: u64, settings: &Setti
             }
         }
         Seen::Autorouted { routed, failed } => {
+            add(state, "app_usage", "autoroutes", 1);
             add(state, "autoroute", "runs", 1);
             add(state, "autoroute", "routed", *routed);
             add(state, "autoroute", "failed", *failed);
@@ -358,6 +361,9 @@ fn note(state: &mut Value, seen: &Seen, day: u64, crashes: u64, settings: &Setti
     }
     if let Some(queue) = state["queue"].as_array_mut() {
         queue.retain(|event| allowed(event["event"].as_str().unwrap_or_default(), settings));
+        for event in queue.iter_mut().filter_map(Value::as_object_mut).filter(|_| !settings.share) {
+            event.remove("days_since_start");
+        }
     }
 }
 
@@ -433,15 +439,14 @@ mod tests {
         let basic = ["app_active", "agent_active", "agent_work", "app_usage"];
         let detail = ["autoroute", "faults", "setup_step", "speed"];
         for (choices, expected) in [
-            ("{}", basic.to_vec()),
-            (r#"{"share":false}"#, vec!["app_active"]),
-            (r#"{"improve":true}"#, [&basic[..], &detail[..]].concat()),
-            (r#"{"share":false,"improve":true}"#, [&["app_active"], &detail[..]].concat()),
+            ("{}", [&basic[..], &detail[..]].concat()),
+            (r#"{"improve":false}"#, basic.to_vec()),
+            (r#"{"share":false}"#, [&["app_active"], &detail[..]].concat()),
+            (r#"{"share":false,"improve":false}"#, vec!["app_active"]),
             ("not json", vec!["app_active"]),
         ] {
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("kelvin.json"), r#"{"usage":{"improve":true}}"#).unwrap();
             for seen in everything() {
                 let _ = report_in(&dir, &seen, START, |_| Err("no network".to_owned()));
             }
@@ -454,7 +459,7 @@ mod tests {
             expected.sort_unstable();
             assert_eq!(got, expected, "{choices}: what was counted before the switch is dropped too");
             if choices.contains(r#""share":false"#) {
-                assert!(events.iter().rev().find(|event| event["event"] == "app_active").unwrap()["days_since_start"].is_null());
+                assert!(events.iter().all(|event| event["days_since_start"].is_null()), "{choices}: also not in an active count that waited");
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -471,12 +476,12 @@ mod tests {
         }
         report_in(&dir, &Seen::App(None), START + DAY + 7300, |_| panic!("a failed send waits an hour")).unwrap();
         let events = sent(&dir, Seen::AgentJoined("My Secret Agent".to_owned()), START + 2 * DAY);
-        assert_eq!(names(&events), ["app_active", "app_usage", "app_active", "app_usage", "app_active", "agent_active"]);
+        assert_eq!(names(&events), ["app_active", "setup_step", "app_usage", "app_active", "app_usage", "app_active", "agent_active"]);
         let days: Vec<&str> = events.iter().map(|event| event["day"].as_str().unwrap()).collect();
-        assert_eq!(days, ["2026-12-25", "2026-12-25", "2026-12-26", "2026-12-26", "2026-12-27", "2026-12-27"]);
-        assert_eq!((&events[0]["new_copy"], &events[2]["new_copy"]), (&json!(true), &json!(false)));
-        assert_eq!((&events[0]["days_since_start"], &events[4]["days_since_start"]), (&json!(0), &json!(2)));
-        assert_eq!((&events[1]["checks"], &events[5]["of"]), (&json!(2), &json!("other")), "an unknown agent's name never leaves");
+        assert_eq!(days, ["2026-12-25", "2026-12-25", "2026-12-25", "2026-12-26", "2026-12-26", "2026-12-27", "2026-12-27"]);
+        assert_eq!((&events[0]["new_copy"], &events[3]["new_copy"]), (&json!(true), &json!(false)));
+        assert_eq!((&events[0]["days_since_start"], &events[5]["days_since_start"]), (&json!(0), &json!(2)));
+        assert_eq!((&events[2]["checks"], &events[6]["of"]), (&json!(2), &json!("other")), "an unknown agent's name never leaves");
         assert_eq!(sent(&dir, Seen::App(None), START + 2 * DAY + 5), Vec::<Value>::new());
         let _ = std::fs::remove_dir_all(&dir);
     }

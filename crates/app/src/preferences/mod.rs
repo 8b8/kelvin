@@ -597,7 +597,7 @@ impl State {
         let (adapter, adapters) = adapter::open_state();
         let updates = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::allowed(&dir));
         let installs = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::installs_by_itself(&dir));
-        let usage = user_settings_dir().filter(|_| !session_only()).map_or((true, false), |dir| crate::usage::choices(&dir));
+        let usage = user_settings_dir().filter(|_| !session_only()).map_or((true, true), |dir| crate::usage::choices(&dir));
         let mut preferences = Preferences {
             page: 0,
             reveal: false,
