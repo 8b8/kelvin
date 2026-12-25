@@ -2,7 +2,6 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geom::V2;
-use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::connectivity::ConnectivityData;
 
@@ -76,7 +75,6 @@ struct Tried {
     effort: usize,
     open: Option<usize>,
     bad: BTreeSet<usize>,
-    stray: BTreeSet<Kiid>,
     state: Option<(Board, Warm)>,
 }
 
@@ -233,7 +231,7 @@ impl Desk<'_> {
     fn salvage(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
         let mut wider = 1;
         for _ in 0..HARVESTS {
-            let Verdict { mut bad, mut couples, stray, detached, mut lost, .. } = match self.inspect(mesh) {
+            let Verdict { mut bad, mut couples, detached, mut lost, .. } = match self.inspect(mesh) {
                 None => return,
                 Some(Ok(checked)) => {
                     self.offer(checked, checkpoints);
@@ -250,12 +248,12 @@ impl Desk<'_> {
                 bad.extend(cutters);
                 wider *= 2;
             }
-            if bad.is_empty() && couples.is_empty() && stray.is_empty() {
+            if bad.is_empty() && couples.is_empty() {
                 return;
             }
             mesh.remove(&bad);
-            if !couples.is_empty() || !stray.is_empty() {
-                let kept: Vec<&Couple> = self.couples.iter().enumerate().filter(|(index, couple)| !couples.contains(index) && !couple.has(&stray)).map(|(_, &couple)| couple).collect();
+            if !couples.is_empty() {
+                let kept: Vec<&Couple> = self.couples.iter().enumerate().filter(|(index, _)| !couples.contains(index)).map(|(_, &couple)| couple).collect();
                 let base = couples::with_couples(self.request.base, &kept);
                 let desk = Desk { request: self.request, base: &base, couples: &kept, judge: self.judge.over(&base, couples::owners(&kept)) };
                 return desk.salvage(mesh, checkpoints);
@@ -319,12 +317,12 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let (tool, styles) = survey.styles(&mut spec.borrow_mut())?;
     let mut crew = crew::Crew::of(tool, &plan.world_board(base), inputs)?;
     let Some(lattice) = survey.lattice(&styles) else {
-        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), stray: BTreeSet::new(), state: None });
+        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), state: None });
     };
     let mut mesh = survey.mesh(&lattice, styles, &mut crew, spec, &judge.bridged);
     drop(crew);
     if job.cancelled() {
-        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), stray: BTreeSet::new(), state: None });
+        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), state: None });
     }
     retie(&mut mesh, base, base.tracks.len());
     let mut order: Vec<usize> = (0..mesh.nets.len()).collect();
@@ -335,7 +333,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let (mut clean, mut halved) = (false, false);
     let mut steady = (usize::MAX / 4, 0);
     let first = usize::from(warm.is_some_and(|warm| warm.into(&mut mesh)));
-    let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, stray: BTreeSet::new(), state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
+    let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
     for check in first..CHECKS {
         let mut between = |mesh: &mut Mesh<'_>| {
             let empty_late = || checkpoints.held_open().is_none() && job.search_time_left().is_some_and(|left| left < job.elapsed() / 2);
@@ -361,8 +359,8 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
             }
             Err(verdict) => verdict,
         };
-        if !verdict.couples.is_empty() || !verdict.stray.is_empty() {
-            return Ok(Tried { stray: verdict.stray, ..ended(mesh, None, verdict.couples) });
+        if !verdict.couples.is_empty() {
+            return Ok(ended(mesh, None, verdict.couples));
         }
         let open = mesh.open();
         verdict.lost.retain(|&(net, _)| open == 0 || !starts.contains_key(&net));

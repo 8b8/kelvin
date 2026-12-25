@@ -54,8 +54,7 @@ impl<'a> Hunt<'a> {
             let last = missing.is_empty() || puts == PUT_BACKS;
             let tried = attempt(self.request, recipe, self.starts, &couples, warm.take(), last, checkpoints)?;
             self.spent += tried.effort;
-            let Tried { open, bad, stray, state: Some((finished, state)), .. } = tried else { break };
-            self.all.iter_mut().for_each(|couple| couple.drop_stray(&stray));
+            let Tried { open, bad, state: Some((finished, state)), .. } = tried else { break };
             let bad: BTreeSet<usize> = bad.iter().map(|&couple| now[couple]).collect();
             if open == Some(0) {
                 if last {
@@ -81,7 +80,7 @@ impl<'a> Hunt<'a> {
             if open.is_none() {
                 self.kept.retain(|couple| !bad.contains(couple));
             }
-            if bad.is_empty() && stray.is_empty() || open.is_some_and(|open| open >= least) {
+            if bad.is_empty() || open.is_some_and(|open| open >= least) {
                 let Some(Clean { couples, warm: state }) = clean.take() else { break };
                 (now, warm, puts) = (couples, Some(state), PUT_BACKS);
                 continue;

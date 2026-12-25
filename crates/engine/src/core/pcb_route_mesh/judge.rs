@@ -20,7 +20,7 @@ use super::super::pcb_route_auto::{Checked, Entry, Plan, planes};
 use super::super::pcb_route_check::Joins;
 use super::super::pcb_route_limits::{apply_to_board, written};
 use super::super::pcb_route_verify::{MEASURED, PAIRED, PLACEMENT, SIZES, violations};
-use super::couples::{self, Couple, Owner};
+use super::couples::{self, Couple};
 use super::lay::{self, Laid};
 use super::negotiate::Mesh;
 
@@ -44,7 +44,6 @@ pub(super) struct Scar {
 pub(super) struct Verdict {
     pub(super) bad: BTreeSet<(usize, usize)>,
     pub(super) couples: BTreeSet<usize>,
-    pub(super) stray: BTreeSet<Kiid>,
     pub(super) scars: Vec<Scar>,
     pub(super) detached: Vec<(i32, PcbLayerId, V2)>,
     pub(super) lost: Vec<(i32, V2)>,
@@ -53,7 +52,7 @@ pub(super) struct Verdict {
 
 impl Verdict {
     pub(super) fn faults(&self) -> usize {
-        self.bad.len() + self.couples.len() + self.stray.len() + self.detached.len() + self.lost.len() + self.unowned
+        self.bad.len() + self.couples.len() + self.detached.len() + self.lost.len() + self.unowned
     }
 }
 
@@ -90,7 +89,7 @@ pub(super) struct Judge<'a> {
     inputs: &'a RouterInputs,
     job: &'a Job,
     design: BoardDesignSettings,
-    couple_of: BTreeMap<Kiid, Owner>,
+    couple_of: BTreeMap<Kiid, usize>,
     before: Arc<BTreeMap<Issue, usize>>,
     joins: Arc<Joins>,
     bare: Arc<Board>,
@@ -98,7 +97,7 @@ pub(super) struct Judge<'a> {
 }
 
 impl<'a> Judge<'a> {
-    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, Owner>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
+    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
         let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), joins: Arc::new(Joins::new(before)), bare: Arc::default(), bridged: Arc::default() };
         let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
         let mut found = Vec::new();
@@ -121,7 +120,7 @@ impl<'a> Judge<'a> {
         judge
     }
 
-    pub(super) fn over<'b>(&'b self, base: &'b Board, couple_of: BTreeMap<Kiid, Owner>) -> Judge<'b> {
+    pub(super) fn over<'b>(&'b self, base: &'b Board, couple_of: BTreeMap<Kiid, usize>) -> Judge<'b> {
         Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), joins: self.joins.clone(), bare: self.bare.clone(), bridged: self.bridged.clone(), ..*self }
     }
 
@@ -212,7 +211,7 @@ impl<'a> Judge<'a> {
             BoardTrack::Via(via) => Some(Seg::new(via.pos, via.pos)),
             BoardTrack::Track(track) => layer.is_none_or(|layer| track.layer == layer).then(|| Seg::new(track.start, track.end)),
         };
-        let couples = self.base.tracks.iter().filter_map(|item| Some((item, self.couple_of.get(&item.uuid())?.couple)));
+        let couples = self.base.tracks.iter().filter_map(|item| Some((item, *self.couple_of.get(&item.uuid())?)));
         let nearest = couples.filter_map(|(item, couple)| Some((away(item)?.squared_distance(at), couple))).min()?;
         Some(((nearest.0 as f64).sqrt() as i32, nearest.1))
     }
@@ -231,10 +230,8 @@ impl<'a> Judge<'a> {
             if let Some(&own) = violation.items.iter().filter_map(|id| owner.get(id)).max() {
                 verdict.bad.insert(own);
                 verdict.scars.push(Scar { layers, at, reach: SCAR_REACH, depth: SCAR });
-            } else if let Some(id) = violation.items.iter().find(|id| violation.code == DrcCode::DanglingVia && self.couple_of.get(id).is_some_and(|owner| owner.is_return)) {
-                verdict.stray.insert(*id);
-            } else if let Some(owner) = violation.items.iter().find_map(|id| self.couple_of.get(id)) {
-                verdict.couples.insert(owner.couple);
+            } else if let Some(&couple) = violation.items.iter().find_map(|id| self.couple_of.get(id)) {
+                verdict.couples.insert(couple);
             } else if violation.code == DrcCode::StarvedThermal
                 && let Some(pad) = self.base.footprints.iter().flat_map(|footprint| &footprint.pads).find(|pad| violation.items.contains(&pad.uuid))
             {
