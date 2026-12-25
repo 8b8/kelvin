@@ -50,6 +50,7 @@ const REPAIR_PRESSURE: u32 = 6_000;
 const PATIENCE: usize = 4;
 const HARVESTS: usize = 30;
 const FIRST_HARVEST: usize = 40_000_000;
+const EARLY_HARVEST: usize = 4_000_000;
 const POLISHES: usize = 8;
 const LOOKS: usize = 40;
 const POLISHED_VIA_LENGTH: i32 = 6_000_000;
@@ -109,7 +110,8 @@ pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Res
     }
     let crowded = plan.connections.len() > CROWDED;
     let recipes = RECIPES.map(|recipe| if crowded { Recipe { first_via_length: recipe.via_length, ..recipe } } else { recipe });
-    let mut hunt = Hunt::of(request, &starts, couples::couples(base, inputs, &starts.keys().copied().collect(), job)?);
+    let couples = couples::couples(base, inputs, &starts.keys().copied().collect(), job)?;
+    let mut hunt = Hunt::of(request, &starts, couples);
     let mut best = recipes[0];
     for recipe in recipes {
         if hunt.is_over(checkpoints) {
@@ -330,7 +332,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     order.sort_by_key(|&index| (mesh.nets[index].bounds(&lattice).map_or(0, |bounds| bounds.span()), index));
     let desk = Desk { request, base, couples, judge };
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
-    let mut next = FIRST_HARVEST;
+    let mut next = EARLY_HARVEST;
     let (mut clean, mut halved) = (false, false);
     let mut steady = (usize::MAX / 4, 0);
     let first = usize::from(warm.is_some_and(|warm| warm.into(&mut mesh)));
@@ -364,6 +366,8 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         let open = mesh.open();
         verdict.lost.retain(|&(net, _)| open == 0 || !starts.contains_key(&net));
         let faults = verdict.faults();
+        let meshed = plan.connections.iter().filter(|connection| starts.contains_key(&connection.net)).count();
+        job.reach(meshed.saturating_sub(open + faults));
         desk.shun(&mesh, &mut verdict, 1 << check);
         mesh.learn(verdict);
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {

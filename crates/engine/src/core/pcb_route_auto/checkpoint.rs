@@ -51,6 +51,7 @@ impl Checkpoints {
             return false;
         }
         self.held = Some(score);
+        job.reach(routed(&self.clean));
         self.tried.extend(checked.tried);
         true
     }
