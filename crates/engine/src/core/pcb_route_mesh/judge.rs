@@ -10,7 +10,6 @@ use crate::pcb::drc::code::DrcCode;
 use crate::libeval::drc_rule::Severity;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::report::Violation;
-use crate::pcb::item::Drawing;
 use crate::pcb::layer::{F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
 
@@ -18,7 +17,7 @@ use super::super::job::Job;
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::{Checked, Entry, Plan, planes};
 use super::super::pcb_route_check::Joins;
-use super::super::pcb_route_guard::{Guard, Harm, layer_of};
+use super::super::pcb_route_guard::{Guard, Harm, Openings, layer_of};
 use super::super::pcb_route_limits::{apply_to_board, written};
 use super::super::pcb_route_verify::{PAIRED, PLACEMENT, SIZES, violations};
 use super::couples::{self, Couple};
@@ -70,12 +69,6 @@ impl Verdict {
     }
 }
 
-fn nets_of(board: &Board) -> BTreeMap<Kiid, i32> {
-    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| (pad.uuid, pad.net));
-    let zones = board.zones.iter().map(|zone| (zone.uuid, zone.net));
-    board.tracks.iter().map(|item| (item.uuid(), item.net())).chain(pads).chain(zones).collect()
-}
-
 fn issue(violation: &Violation) -> Issue {
     let mut items = violation.items.clone();
     items.sort_unstable();
@@ -106,13 +99,13 @@ pub(super) struct Judge<'a> {
     before: Arc<BTreeMap<Issue, usize>>,
     guard: Option<Arc<Guard>>,
     bare: Arc<Board>,
-    bared: Arc<BTreeMap<Kiid, BTreeSet<i32>>>,
+    openings: Arc<Openings>,
     pub(super) bridged: Arc<BTreeSet<Kiid>>,
 }
 
 impl<'a> Judge<'a> {
     pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job, guard: Option<Arc<Guard>>) -> Judge<'a> {
-        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), guard, bare: Arc::default(), bared: Arc::default(), bridged: Arc::default() };
+        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), guard, bare: Arc::default(), openings: Arc::default(), bridged: Arc::default() };
         let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
         let mut found = Vec::new();
         if let Some(poured) = judge.pour(&[]) {
@@ -122,26 +115,14 @@ impl<'a> Judge<'a> {
         let mut known = BTreeMap::new();
         found.iter().map(issue).for_each(|issue| *known.entry(issue).or_default() += 1);
         judge.before = Arc::new(known);
-        let drawings = before.drawings.iter().chain(before.footprints.iter().flat_map(|footprint| &footprint.drawings));
-        let shapes: BTreeSet<Kiid> = drawings.filter_map(|drawing| match drawing {
-            Drawing::Shape(shape) => Some(shape.uuid),
-            _ => None,
-        }).collect();
-        let nets = nets_of(before);
-        let mut bared: BTreeMap<Kiid, BTreeSet<i32>> = BTreeMap::new();
-        for violation in found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge) {
-            for shape in violation.items.iter().filter(|id| shapes.contains(id)) {
-                bared.entry(*shape).or_default().extend(violation.items.iter().filter_map(|id| nets.get(id)));
-            }
-        }
-        judge.bridged = Arc::new(bared.keys().copied().collect());
-        judge.bared = Arc::new(bared);
+        judge.openings = Arc::new(Openings::of(before, &found));
+        judge.bridged = Arc::new(judge.openings.shapes());
         judge.base = base;
         judge
     }
 
     pub(super) fn over<'b>(&'b self, base: &'b Board, couple_of: BTreeMap<Kiid, usize>) -> Judge<'b> {
-        Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), guard: self.guard.clone(), bare: self.bare.clone(), bared: self.bared.clone(), bridged: self.bridged.clone(), ..*self }
+        Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), guard: self.guard.clone(), bare: self.bare.clone(), openings: self.openings.clone(), bridged: self.bridged.clone(), ..*self }
     }
 
     pub(super) fn with_copper(&self, laid: &[Laid]) -> Board {
@@ -161,17 +142,6 @@ impl<'a> Judge<'a> {
         fills.into_iter().flat_map(|fill| &fill.outlines).any(|edge| ShapeLineChain::from_points(&edge.points, true).point_inside(at, 0, false))
     }
 
-    fn newly_bared(&self, board: &Board, found: &mut Vec<Violation>) {
-        if self.bared.is_empty() || !found.iter().any(|violation| violation.code == DrcCode::SoldermaskBridge) {
-            return;
-        }
-        let nets = nets_of(board);
-        found.retain(|violation| {
-            let bared = violation.items.iter().find_map(|id| self.bared.get(id)).filter(|_| violation.code == DrcCode::SoldermaskBridge);
-            bared.is_none_or(|bared| violation.items.iter().filter_map(|id| nets.get(id)).any(|net| !bared.contains(net)))
-        });
-    }
-
     fn is_ours(&self, owner: &BTreeMap<Kiid, (usize, usize)>, violation: &Violation) -> bool {
         violation.items.iter().any(|id| owner.contains_key(id) || self.couple_of.contains_key(id))
     }
@@ -180,7 +150,7 @@ impl<'a> Judge<'a> {
         let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).copied().collect();
         let board = self.with_copper(laid);
         let mut found = self.check(board.clone(), &codes, &[]);
-        self.newly_bared(&board, &mut found);
+        self.openings.keep_new(&board, &mut found);
         let owner = self.owners(laid);
         let ours: Vec<Violation> = found.into_iter().filter(|violation| self.is_ours(&owner, violation)).collect();
         self.blame(mesh, &owner, &ours, true)
@@ -195,7 +165,7 @@ impl<'a> Judge<'a> {
     pub(super) fn poured(&self, mesh: &Mesh<'_>, laid: &[Laid], board: &Board) -> Verdict {
         let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
         let mut found = self.check(board.clone(), &POURED, &zones);
-        self.newly_bared(board, &mut found);
+        self.openings.keep_new(board, &mut found);
         let owner = self.owners(laid);
         found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || self.is_ours(&owner, violation));
         let mut known = (*self.before).clone();
