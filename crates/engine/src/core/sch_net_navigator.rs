@@ -23,7 +23,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::queries::QueryDef;
 use super::sch_connection::{recalculate, resolve, sheet_of};
 use super::sch_netclass_assign::graph_id;
-use super::sch_edit::Work;
+use super::sch_edit::{Work, label_bbox};
 use super::design::{Design, DocId};
 use super::{CommandError, Engine};
 
@@ -214,11 +214,10 @@ fn distance(units: EdaUnits, value: i32) -> String {
 
 fn leaf_of(resolver: &Resolver, design: &super::design::Design, item: &GraphItem, sheet: usize, units: EdaUnits) -> Option<Leaf> {
     let screen = resolver.screen(item.screen);
-    let doc = DocId::Screen(item.screen);
-    let work = Work::new(design, doc);
     let at = |x: V2| format!("({}, {})", distance(units, x.x), distance(units, x.y));
     match (item.ty, &screen.items[item.index]) {
         (ItemType::Label(kind), SchItem::Label(label)) => {
+            let first_sheet = resolver.schematic.hierarchy.iter().position(|path| path.screen == item.screen);
             let name = match kind {
                 LabelKind::Local => "Label",
                 LabelKind::Global => "Global label",
@@ -230,11 +229,11 @@ fn leaf_of(resolver: &Resolver, design: &super::design::Design, item: &GraphItem
                 id: label.uuid,
                 parent: None,
                 sheet,
-                at: work.bbox(&screen.items[item.index]).centre(),
+                at: label_bbox(resolver, first_sheet, label, &design.drawing).centre(),
             })
         }
         (ItemType::NoConnect, SchItem::NoConnect(no_connect)) => {
-            Some(Leaf { text: format!("No-Connect at {}", at(no_connect.position)), id: no_connect.uuid, parent: None, sheet, at: work.bbox(&screen.items[item.index]).centre() })
+            Some(Leaf { text: format!("No-Connect at {}", at(no_connect.position)), id: no_connect.uuid, parent: None, sheet, at: bbox::no_connect_bbox(no_connect, &design.drawing).centre() })
         }
         (ItemType::SheetPin, SchItem::Sheet(sch_sheet)) => {
             let pin = &sch_sheet.pins[item.sub];

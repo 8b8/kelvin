@@ -157,6 +157,19 @@ pub fn group_boxes(design: &Design, sheet: usize) -> Vec<(Kiid, Box2I)> {
     work.screen().items.iter().filter(|item| matches!(item, SchItem::Group(_))).map(|group| (group.uuid(), work.bbox(group))).collect()
 }
 
+fn resolved_text(texts: &TextResolver, sheet: Option<usize>, text: &str) -> String {
+    let text = unescape_string(text);
+    match sheet {
+        Some(sheet) => texts.field_shown_text(&text, sheet),
+        None => text,
+    }
+}
+
+pub(super) fn label_bbox(texts: &TextResolver, sheet: Option<usize>, label: &Label, settings: &DrawingSettings) -> Box2I {
+    let text = |value: &str| resolved_text(texts, sheet, value);
+    bbox::label_bbox(label, &text(&label.text.text), settings, &|field| bbox::field_shown_text(field, &text(&field.text.text)))
+}
+
 pub(super) struct Work<'a> {
     design: &'a Design,
     doc: DocId,
@@ -207,11 +220,7 @@ impl<'a> Work<'a> {
     }
 
     pub(super) fn text(&self, text: &str) -> String {
-        let text = unescape_string(text);
-        match self.sheet {
-            Some(sheet) => self.texts.field_shown_text(&text, sheet),
-            None => text,
-        }
+        resolved_text(&self.texts, self.sheet, text)
     }
 
     fn field(&self, field: &Field) -> String {
@@ -240,7 +249,7 @@ impl<'a> Work<'a> {
             SchItem::Shape(shape) => bbox::shape_bbox(shape, max_error),
             SchItem::RuleArea(area) => bbox::shape_bbox(&area.polyline, max_error),
             SchItem::Text(text) => bbox::text_bbox(&text.text, &self.text(&text.text.text)),
-            SchItem::Label(label) => bbox::label_bbox(label, &self.text(&label.text.text), settings, &|field| self.field(field)),
+            SchItem::Label(label) => label_bbox(&self.texts, self.sheet, label, settings),
             SchItem::TextBox(text_box) => bbox::text_box_bbox(text_box, max_error),
             SchItem::Table(table) => bbox::table_bbox(table, max_error),
             SchItem::Group(group) => {
