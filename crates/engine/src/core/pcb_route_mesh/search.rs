@@ -1,5 +1,6 @@
 use rustc_hash::FxHashMap;
 
+use super::super::job::Job;
 use super::distance::Distance;
 use super::heap::RadixHeap;
 use super::lattice::{DX, DY, Lattice, TILE_NODES};
@@ -66,6 +67,7 @@ pub(super) struct Terrain<'a> {
     pub(super) allowed: u32,
     pub(super) net: u16,
     pub(super) present: u32,
+    pub(super) job: &'a Job,
     pub(super) via_cost: u32,
     pub(super) lone: u32,
     pub(super) soft: u32,
@@ -86,9 +88,10 @@ const GOAL: u8 = 1;
 const DOOR: u8 = 2;
 const SETTLED: u8 = 4;
 const THROUGH: u32 = 1 << 31;
+pub(super) const MOST_NODES: usize = THROUGH as usize;
+const LOOK_UP: usize = 1 << 14;
 
 #[derive(Clone, Copy)]
-pub(super) const MOST_NODES: usize = THROUGH as usize;
 struct Cell {
     cost: u32,
     from: u8,
@@ -220,6 +223,9 @@ impl Scratch {
                 self.heap.push(cost.saturating_add(errand.doors[&node]), node | THROUGH);
             }
             self.expanded += 1;
+            if self.expanded.is_multiple_of(LOOK_UP) && terrain.job.cancelled() {
+                return Ok(None);
+            }
             if self.expanded > last {
                 return Err(TooLong);
             }
@@ -271,6 +277,9 @@ impl Scratch {
         }
         let mut settled: Vec<(u32, u32)> = Vec::new();
         while settled.len() < most {
+            if settled.len() % LOOK_UP == LOOK_UP - 1 && terrain.job.cancelled() {
+                return false;
+            }
             let Some((cost, node)) = self.heap.pop() else { break };
             let cell = self.back.at(node);
             if cost > cell.cost {

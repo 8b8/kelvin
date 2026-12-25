@@ -244,6 +244,7 @@ impl<'a> Mesh<'a> {
             }
             ways
         };
+            job: self.job,
         let out = ways(&mut source.open_stubs(net));
         let into = ways(&mut others.iter().flat_map(|part| part.open_stubs(net)));
         let mut exits: Vec<(u32, u32)> = out.iter().map(|(&node, &(cost, _))| (node, cost)).collect();
@@ -253,7 +254,7 @@ impl<'a> Mesh<'a> {
         let both = hub.with(nearest);
         let whole = Bounds { low: (0, 0), high: (lattice.nx as i32 - 1, lattice.ny as i32 - 1) };
         let windows = [both.grown(NEAR_WINDOW.max(both.span() / 3)), both.grown((4 * NEAR_WINDOW).max(both.span())), whole];
-        windows.into_iter().map(|window| window.within(lattice)).find_map(|window| {
+        windows.into_iter().map(|window| window.within(lattice)).take_while(|_| !self.job.cancelled()).find_map(|window| {
             let held = |&node: &u32| {
                 let (_, x, y) = lattice.split(node);
                 window.holds(x, y)
