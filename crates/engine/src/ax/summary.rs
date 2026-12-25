@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::Serialize;
 
 use crate::core::Engine;
@@ -382,16 +384,16 @@ pub(super) struct NetStats {
     vias: Vec<usize>,
     length: Vec<f64>,
     unrouted: Vec<usize>,
-    classes: Option<NetClasses>,
+    classes: Option<Arc<NetClasses>>,
     with_class: bool,
 }
 
 impl NetStats {
-    pub(super) fn new(engine: &Engine, board: &Board, fields: &[&str]) -> Self {
+    pub(super) fn new(engine: &Engine, names: &Names, board: &Board, fields: &[&str]) -> Self {
         let count = board.nets.len();
         let size = |field| if fields.contains(&field) { count } else { 0 };
         let with_class = fields.contains(&"class");
-        let classes = engine.project.as_ref().filter(|_| with_class).map(|project| NetClasses::new(&project.file.net_settings(), Default::default()));
+        let classes = engine.project.as_ref().filter(|_| with_class).map(|project| names.net_classes(&project.file.net_settings()));
         let mut stats = Self {
             pads: vec![0; size("pads")],
             tracks: vec![0; size("tracks")],
@@ -495,7 +497,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
     }
     if names.is_net(target) {
         let code = names.net(target)?;
-        let stats = NetStats::new(engine, board, &["class", "tracks", "vias", "length", "unrouted"]);
+        let stats = NetStats::new(engine, names, board, &["class", "tracks", "vias", "length", "unrouted"]);
         let slot = code as usize;
         let mut pads = Vec::new();
         let net = shown_net(board.net_name(code)).into_owned();

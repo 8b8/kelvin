@@ -411,7 +411,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     if kind == Kind::Net && !shown.is_empty()
         && let Some((_, board)) = &engine.design().board
     {
-        let stats = super::summary::NetStats::new(engine, board, &wanted);
+        let stats = super::summary::NetStats::new(engine, names, board, &wanted);
         for candidate in shown.iter_mut() {
             let code = candidate.net.expect("net candidate") as usize;
             stats.append(board, code, &mut candidate.row);
