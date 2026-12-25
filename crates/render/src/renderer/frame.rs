@@ -155,8 +155,8 @@ impl Renderer {
         }
         let fresh = lane_masks(fresh.into_iter());
         for &mask in &fresh {
-            if mask != 0 && self.clear_masked[mask as usize].is_none() {
-                self.clear_masked[mask as usize] = Some(self.masked_clear_pipeline(device, mask));
+            if mask != 0 && self.pipelines.clear_masked[mask as usize].is_none() {
+                self.pipelines.clear_masked[mask as usize] = Some(self.masked_clear_pipeline(device, mask));
             }
         }
         self.clear_lanes(encoder, &fresh);
@@ -202,7 +202,7 @@ impl Renderer {
         if self.shared.is_none() {
             self.shared = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("kelvin shared"),
-                layout: &self.shared_layout,
+                layout: &self.pipelines.shared_layout,
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,

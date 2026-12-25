@@ -22,8 +22,8 @@ impl Renderer {
         let base = lane_masks(visible.iter().enumerate().filter(|(_, v)| changed[v.0]).map(|(k, _)| k as u32));
         let lit_changed = lane_masks(lit.iter().filter(|l| changed[l.layer]).map(|l| l.slot));
         for mask in base.into_iter().chain(lit_changed) {
-            if mask != 0 && self.clear_masked[mask as usize].is_none() {
-                self.clear_masked[mask as usize] = Some(self.masked_clear_pipeline(device, mask));
+            if mask != 0 && self.pipelines.clear_masked[mask as usize].is_none() {
+                self.pipelines.clear_masked[mask as usize] = Some(self.masked_clear_pipeline(device, mask));
             }
         }
         let base = *bytemuck::from_bytes::<View>(&self.key[..std::mem::size_of::<View>()]);
@@ -64,13 +64,13 @@ impl Renderer {
     pub(super) fn masked_clear_pipeline(&self, device: &wgpu::Device, mask: u32) -> wgpu::RenderPipeline {
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("kelvin masked clear"),
-            layout: Some(&self.clear_layout),
-            vertex: wgpu::VertexState { module: &self.coverage_shader, entry_point: Some("clear_vertex"), compilation_options: Default::default(), buffers: &[] },
+            layout: Some(&self.pipelines.clear_layout),
+            vertex: wgpu::VertexState { module: &self.pipelines.coverage_shader, entry_point: Some("clear_vertex"), compilation_options: Default::default(), buffers: &[] },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {
-                module: &self.coverage_shader,
+                module: &self.pipelines.coverage_shader,
                 entry_point: Some("clear_fragment"),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState { format: COVERAGE_FORMAT, blend: None, write_mask: wgpu::ColorWrites::from_bits_truncate(mask) })],
@@ -127,16 +127,16 @@ impl Renderer {
         let target = CompositeTarget { format, linear: overview.linear, size: [overview.size.0, overview.size.1] };
         let rect = [0.0, 0.0, overview.size.0 as f32, overview.size.1 as f32];
         let used = board.used;
-        if !self.board_pipelines.iter().any(|(f, _)| *f == format) {
+        if !self.pipelines.board_pipelines.iter().any(|(f, _)| *f == format) {
             let pipeline = self.board_pipeline(device, format);
-            self.board_pipelines.push((format, pipeline));
+            self.pipelines.board_pipelines.push((format, pipeline));
         }
         let offset = self.place_warped(queue, target, rect, to_board, used, None, 0);
         let board = self.board.as_ref().expect("checked above");
         let overview = self.overview.as_ref().expect("checked above");
         let mut pass = color_pass(encoder, "kelvin overview patch", &overview.view, wgpu::LoadOp::Load, self.render_stamps());
         pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
-        pass.set_pipeline(&self.board_pipelines.iter().find(|(f, _)| *f == format).expect("pipeline made above").1);
+        pass.set_pipeline(&self.pipelines.board_pipelines.iter().find(|(f, _)| *f == format).expect("pipeline made above").1);
         pass.set_bind_group(0, &board.bind, &[offset]);
         pass.draw(0..4, 0..1);
     }

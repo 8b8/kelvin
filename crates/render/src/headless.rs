@@ -80,7 +80,7 @@ impl Headless {
         let mut renderer = match self.renderers.iter().position(|(id, _)| *id == scene.id) {
             Some(k) => self.renderers.remove(k).1,
             None => {
-                let mut renderer = Renderer::new(&self.device);
+                let mut renderer = self.renderers.last().map_or_else(|| Renderer::new(&self.device), |(_, cached)| cached.fresh_on_same_device());
                 renderer.set_full_draw_ms(0.0);
                 renderer
             }
