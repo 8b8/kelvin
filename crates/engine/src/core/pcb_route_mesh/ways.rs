@@ -45,6 +45,9 @@ pub(super) fn in_the_way(bare: &Survey<'_>, spec: &RefCell<Spec>, bridged: &BTre
     let mut scratch = Scratch::new(lattice);
     let held: BTreeMap<i32, usize> = mesh.nets.iter().enumerate().map(|(index, net)| (net.code, index)).collect();
     for index in 0..open.nets.len() {
+        if bare.job.cancelled() {
+            break;
+        }
         let code = open.nets[index].code;
         let held = &mesh.nets[held[&code]];
         let walls = &mesh.walls[held.style];

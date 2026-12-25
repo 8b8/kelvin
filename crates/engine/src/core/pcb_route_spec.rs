@@ -26,7 +26,7 @@ use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::project::project_file::ProjectFile;
 
 use super::design::RulesText;
-use super::job::Job;
+use super::job::{Job, Phase};
 use super::pcb_route_auto::Connection;
 
 const DUMMY_WIDTH: i32 = 200_000;
@@ -254,7 +254,7 @@ fn read_nets(planned: &Board, design: &BoardDesignSettings, net_settings: &NetSe
         let pads: Vec<ItemId> = pads_of(planned, net).map(|(item, _)| item).collect();
         let (existing, dummies) = tracks.get(&net).map_or((&[][..], &[][..]), |(existing, dummies)| (existing.as_slice(), dummies.as_slice()));
         specs.insert(net, net_spec(engine, &expr, net, &pads, existing, dummies));
-        if let Some(job) = job {
+        if let Some(job) = job.filter(|job| job.phase() == Phase::Reading) {
             job.step();
         }
     }

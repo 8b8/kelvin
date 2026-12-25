@@ -41,6 +41,7 @@ pub(in crate::core) enum Stuck {
     Shut,
     OwnRules,
     Refused,
+    Harmful,
 }
 
 impl Stuck {
@@ -50,6 +51,7 @@ impl Stuck {
             Stuck::Shut => "every way out is taken by the pins around it",
             Stuck::OwnRules => "its net needs more clearance than the other pins of the chip",
             Stuck::Refused => "the board's rules refuse the copper that was planned",
+            Stuck::Harmful => "its way out would cut a pad off its zone or break a rule of the board",
         }
     }
 }

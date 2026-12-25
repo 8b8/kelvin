@@ -52,6 +52,7 @@ struct Laid {
 pub(super) struct Weaver<'a> {
     worlds: &'a mut [World],
     links: &'a [Link],
+    pace: &'a Pace<'a>,
     style_of: Vec<usize>,
     past: Vec<Vec<Vec<u16>>>,
     laid: Vec<Option<Laid>>,
@@ -62,17 +63,17 @@ pub(super) struct Weaver<'a> {
     scratch: Vec<Scratch>,
 }
 
-fn read_gates(world: &World, link: &Link) -> Gates {
+fn read_gates(world: &World, link: &Link, pace: &Pace) -> Gates {
     let area = Bounds::of(link.ends.iter().flat_map(|end| end.at)).expect("four points").grown((MARGIN + link.length / 4.0) as i32);
-    let [from, to] = [0, 1].map(|end| gates(world, link.nets, &link.ends[end]));
+    let [from, to] = [0, 1].map(|end| gates(world, link.nets, &link.ends[end], pace));
     Gates { ways: ways(from, to), window: Window::over(&world.grid, area, FINE) }
 }
 
 impl<'a> Weaver<'a> {
-    pub(super) fn new(worlds: &'a mut [World], links: &'a [Link], style_of: Vec<usize>) -> Weaver<'a> {
+    pub(super) fn new(worlds: &'a mut [World], links: &'a [Link], style_of: Vec<usize>, pace: &'a Pace<'a>) -> Weaver<'a> {
         let past = worlds.iter().map(|world| vec![vec![0; world.grid.cells()]; world.layers()]).collect();
-        let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link)).collect();
-        Weaver { worlds, laid: links.iter().map(|_| None).collect(), fixed: vec![false; links.len()], counted: vec![0.0; links.len()], gates, links, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
+        let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link, pace)).collect();
+        Weaver { worlds, laid: links.iter().map(|_| None).collect(), fixed: vec![false; links.len()], counted: vec![0.0; links.len()], gates, links, pace, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
     }
 
     fn take(&mut self, link: usize) -> Option<Laid> {
@@ -141,7 +142,7 @@ impl<'a> Weaver<'a> {
                 tolls.iter_mut().zip(gates).filter(|(_, gate)| gate.is_loose()).for_each(|(toll, _)| *toll = BARRED);
             }
         }
-        let field = Field { world, past: &self.past[style], price };
+        let field = Field { world, past: &self.past[style], price, pace: self.pace };
         let mut both = Both::new(field, nets, *window, ways, if loose { 1 } else { HASTY });
         let mut avoid: Vec<Shunned> = around.into_iter().collect();
         for repair in 0..REPAIRS {
@@ -216,13 +217,13 @@ impl<'a> Weaver<'a> {
         (0..self.links.len()).filter(|&link| !self.rivals(link).is_empty()).collect()
     }
 
-    pub(super) fn weave(&mut self, pace: &Pace) {
+    pub(super) fn weave(&mut self) {
         let mut waiting: Vec<usize> = (0..self.links.len()).collect();
         let mut price = FIRST_PRICE;
         let (mut least, mut since) = (usize::MAX, 0);
         for round in 0..ROUNDS {
             waiting.sort_by_key(|&link| (self.links[link].length as i64, link));
-            while !waiting.is_empty() && !pace.is_over() {
+            while !waiting.is_empty() && !self.pace.is_over() {
                 let mut batch = self.batch(&mut waiting);
                 batch.retain(|&link| round == 0 || !self.rivals(link).is_empty());
                 self.redo(&batch, Price::Shared(price));
@@ -230,26 +231,26 @@ impl<'a> Weaver<'a> {
             waiting = self.clashing();
             since = if waiting.len() < least { 0 } else { since + 1 };
             least = least.min(waiting.len());
-            if waiting.is_empty() || since == PATIENCE || pace.is_over() {
+            if waiting.is_empty() || since == PATIENCE || self.pace.is_over() {
                 break;
             }
             waiting.iter().for_each(|&link| self.remember(link));
             price = (price * 3 / 2).min(HIGHEST_PRICE);
         }
-        self.settle(pace);
-        self.gather(pace);
+        self.settle();
+        self.gather();
     }
 
-    fn settle(&mut self, pace: &Pace) {
+    fn settle(&mut self) {
         while let Some((_, worst)) = (0..self.links.len()).map(|link| (self.rivals(link).len(), Reverse(link))).max().filter(|&(count, _)| count > 0) {
             self.take(worst.0);
         }
-        self.join(pace);
+        self.join();
     }
 
-    fn join(&mut self, pace: &Pace) {
+    fn join(&mut self) {
         for link in (0..self.links.len()).filter(|&link| self.laid[link].is_none()).collect::<Vec<_>>() {
-            if pace.is_over() {
+            if self.pace.is_over() {
                 return;
             }
             self.redo(&[link], Price::Wall);
@@ -260,19 +261,19 @@ impl<'a> Weaver<'a> {
         }
     }
 
-    pub(super) fn repair(&mut self, bad: &BTreeSet<usize>, walls: &[Wall], pace: &Pace) {
+    pub(super) fn repair(&mut self, bad: &BTreeSet<usize>, walls: &[Wall]) {
         for wall in walls {
             self.worlds.iter_mut().for_each(|world| world.build(wall.clone()));
         }
         for &link in bad {
             self.take(link);
         }
-        self.join(pace);
+        self.join();
     }
 
-    fn gather(&mut self, pace: &Pace) {
+    fn gather(&mut self) {
         let short: Vec<usize> = (0..self.links.len()).filter(|&link| self.laid[link].as_ref().is_some_and(|laid| laid.duo.loose != [false; 2])).collect();
-        for link in short.into_iter().take_while(|_| !pace.is_over()) {
+        for link in short.into_iter().take_while(|_| !self.pace.is_over()) {
             let Some(before) = self.take(link) else { continue };
             let mut scratch = std::mem::take(&mut self.scratch[0]);
             let found = self.route(link, (Price::Wall, false), None, &mut scratch);
@@ -371,7 +372,7 @@ impl<'a> Weaver<'a> {
     fn longer(&self, link: usize, duo: &Duo, missing: f64, price: Price) -> Option<Duo> {
         let style = self.style_of[link];
         let world = &self.worlds[style];
-        let field = Field { world, past: &self.past[style], price };
+        let field = Field { world, past: &self.past[style], price, pace: self.pace };
         let [from, to] = &self.gates[link].ways[0];
         let route = duo.route.as_ref()?;
         let leads = self.leads(link);

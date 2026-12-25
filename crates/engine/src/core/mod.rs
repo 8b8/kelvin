@@ -279,6 +279,7 @@ mod pcb_route_repair;
 #[cfg(test)]
 mod repair_tests;
 mod pcb_route_check;
+mod pcb_route_guard;
 mod pcb_route_report;
 pub use pcb_route_report::{board_copper, digest as autoroute_digest};
 mod pcb_route_limits;

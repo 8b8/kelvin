@@ -10,6 +10,7 @@ use super::super::pcb_escape::problem::apart;
 use super::far::Far;
 use super::gate::{Gate, Spot};
 use super::grid::{WAYS, Window, aside};
+use super::pace::{POLLED, Pace};
 use super::seen::{Record, Scratch, Seen, UNSEEN, Waiting};
 use super::world::World;
 
@@ -88,6 +89,7 @@ pub(super) struct Field<'a> {
     pub(super) world: &'a World,
     pub(super) past: &'a [Vec<u16>],
     pub(super) price: Price,
+    pub(super) pace: &'a Pace<'a>,
 }
 
 impl Field<'_> {
@@ -255,6 +257,9 @@ impl<'a> Seeker<'a> {
             }
             let cost = u64::from(self.seen.get(slot).cost);
             *effort = effort.checked_sub(1)?;
+            if effort.is_multiple_of(POLLED) && field.pace.is_over() {
+                return None;
+            }
             if let Some(&gate) = targets.get(&spot) {
                 let total = cost + self.units(to[gate].cost) + tolls[1][gate];
                 open.push(entry(total, slot, true));

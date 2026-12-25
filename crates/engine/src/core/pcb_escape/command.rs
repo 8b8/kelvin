@@ -5,16 +5,19 @@ use serde_json::{Value, json};
 
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
+use crate::pcb::track::BoardTrack;
 
 use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::design::{DocId, Item};
+use super::super::job::Job;
 use super::super::pcb_item::BoardItem;
 use super::super::pcb_route::RouterInputs;
 use super::chip::dense;
 use super::plan::{ChipPlan, Planner, Stuck};
+use super::whole::Whole;
 
 const LISTED: usize = 40;
 
@@ -60,20 +63,35 @@ fn escape(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let job = commit.run_job_arc();
     let mut planner = Planner::new(board, &inputs, &chips, &job);
     let mut plans = Vec::new();
-    let mut rows = Vec::new();
+    let mut took = Vec::new();
     for chip in chips {
         let start = Instant::now();
         if let Some(plan) = planner.plan(chip)? {
-            rows.push(row(board, &plan, start.elapsed().as_millis() as u64));
+            took.push(start.elapsed().as_millis() as u64);
             plans.push(plan);
         }
     }
+    drop_harmful(board, &inputs, &mut plans, &job)?;
+    let rows: Vec<Value> = plans.iter().zip(took).map(|(plan, took)| row(board, plan, took)).collect();
     if !preview {
         for item in plans.iter().flat_map(ChipPlan::copper) {
             commit.add(DocId::Board, Item::Board(BoardItem::Track(item.clone())))?;
         }
     }
     commit.output(json!({ "preview": preview, "chips": rows }));
+    Ok(())
+}
+
+fn drop_harmful(board: &Board, inputs: &RouterInputs, plans: &mut [ChipPlan], job: &Job) -> Result<(), CommandError> {
+    let ways = plans.iter().flat_map(|plan| &plan.pins).enumerate();
+    let planned: Vec<(usize, &BoardTrack)> = ways.flat_map(|(way, pin)| pin.end.iter().flat_map(move |exit| exit.copper.iter().map(move |item| (way, item)))).collect();
+    if planned.is_empty() {
+        return Ok(());
+    }
+    let harmful = Whole::of(board, inputs, job)?.harmful(&planned)?;
+    for (_, pin) in plans.iter_mut().flat_map(|plan| &mut plan.pins).enumerate().filter(|(way, _)| harmful.contains(way)) {
+        pin.end = Err(Stuck::Harmful);
+    }
     Ok(())
 }
 

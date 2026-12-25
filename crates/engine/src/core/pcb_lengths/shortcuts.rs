@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 
 use crate::geom::V2;
@@ -7,14 +8,18 @@ use crate::pcb::drc::describe::track_length;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::{BoardTrack, Track};
 
+use super::super::job::Job;
 use super::super::pcb_escape::problem::apart;
 use super::super::pcb_route_spec::Spec;
+use super::contacts::Contacts;
 use super::room::{Piece, Room};
 
 const PARTS: usize = 8;
 const LEAST: f64 = 1_000.0;
 const CHOICES: usize = 8;
 const SQUARE: f64 = -0.01;
+const WAITING: usize = 65_536;
+const POLLED: usize = 1_024;
 
 struct Run {
     tracks: Vec<Track>,
@@ -31,14 +36,18 @@ fn key(at: V2) -> (i32, i32) {
     (at.x, at.y)
 }
 
-fn runs(board: &Board, net: i32, measured: Option<&HashSet<Kiid>>) -> Vec<Run> {
+fn runs(board: &Board, net: i32, measured: Option<&HashSet<Kiid>>, contacts: &Contacts, job: &Job) -> Vec<Run> {
     let mut tracks = Vec::new();
     let mut joints: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
     let mut closed = HashSet::new();
     for item in board.tracks.iter().filter(|item| item.net() == net) {
+        if job.cancelled() {
+            return Vec::new();
+        }
         match item {
-            BoardTrack::Track(track) if !track.locked && measured.is_none_or(|measured| measured.contains(&track.uuid)) => {
+            BoardTrack::Track(track) if !track.locked && measured.is_none_or(|measured| measured.contains(&track.uuid)) && contacts.between(track).next().is_none() => {
                 [track.start, track.end].iter().for_each(|&end| joints.entry(key(end)).or_default().push(tracks.len()));
+                closed.extend([track.start, track.end].into_iter().filter(|&end| contacts.holds_pad(track, end)).map(key));
                 tracks.push(track.clone());
             }
             BoardTrack::Track(track) => closed.extend([key(track.start), key(track.end)]),
@@ -81,6 +90,11 @@ fn ways(a: V2, b: V2) -> [Vec<V2>; 2] {
     })
 }
 
+fn way_length(a: V2, b: V2) -> f64 {
+    let (dx, dy) = (f64::from(b.x - a.x).abs(), f64::from(b.y - a.y).abs());
+    dx.max(dy) + dx.min(dy) * (std::f64::consts::SQRT_2 - 1.0)
+}
+
 fn toward(a: V2, b: V2) -> (f64, f64) {
     let long = apart(a, b).max(1.0);
     (f64::from(b.x - a.x) / long, f64::from(b.y - a.y) / long)
@@ -119,38 +133,106 @@ impl Run {
         stops
     }
 
-    fn between(&self, from: &Stop, to: &Stop) -> impl Iterator<Item = Shortcut> + '_ {
-        let last = to.track + usize::from(to.part > 0);
+    fn lines(&self, from: &Stop, to: &Stop) -> impl Iterator<Item = Vec<V2>> + use<> {
         let head = (from.part > 0).then(|| self.points[from.track]);
-        let tail = (to.part > 0).then(|| self.points[last]);
-        let (first, old) = (from.track, to.far - from.far);
-        let lines = if to.track > from.track { Vec::from(ways(from.at, to.at)) } else { Vec::new() };
-        lines.into_iter().filter_map(move |way| {
-            let saved = old - way.windows(2).map(|pair| apart(pair[0], pair[1])).sum::<f64>();
-            let line: Vec<V2> = head.into_iter().chain(way).chain(tail).collect();
-            (saved > LEAST && blunt(&line)).then(|| Shortcut { saved, replaced: self.tracks[first..last].to_vec(), line })
-        })
+        let tail = (to.part > 0).then(|| self.points[to.track + 1]);
+        ways(from.at, to.at).into_iter().map(move |way| head.into_iter().chain(way).chain(tail).collect::<Vec<V2>>()).filter(|line| blunt(line))
     }
 }
 
-pub(super) fn best(board: &Board, room: &Room, spec: &mut Spec, layers: &[PcbLayerId], net: i32, measured: Option<&HashSet<Kiid>>, excess: f64) -> Vec<Shortcut> {
-    let mut found: Vec<Shortcut> = Vec::new();
-    for run in runs(board, net, measured) {
-        let stops = run.stops();
-        for (index, from) in stops.iter().enumerate() {
-            stops[index + 1..].iter().for_each(|to| found.extend(run.between(from, to)));
+#[derive(Clone, Copy)]
+struct Choice {
+    saved: f64,
+    run: usize,
+    from: usize,
+    to: usize,
+}
+
+struct Finder<'a, F> {
+    runs: Vec<(Run, Vec<Stop>)>,
+    excess: f64,
+    fits: F,
+    job: &'a Job,
+    waiting: Vec<Choice>,
+    kept: Vec<(Choice, Vec<V2>)>,
+}
+
+impl<F: FnMut(&Track, &[V2]) -> bool> Finder<'_, F> {
+    fn rank(&self, one: &Choice, other: &Choice) -> Ordering {
+        let misses = |choice: &Choice| choice.saved < self.excess;
+        let by_length = if misses(one) { other.saved.total_cmp(&one.saved) } else { one.saved.total_cmp(&other.saved) };
+        misses(one).cmp(&misses(other)).then(by_length).then((one.run, one.from, one.to).cmp(&(other.run, other.from, other.to)))
+    }
+
+    fn may_win(&self, choice: &Choice) -> bool {
+        self.kept.len() < CHOICES || self.rank(choice, &self.kept[CHOICES - 1].0).is_lt()
+    }
+
+    fn settle(&mut self) {
+        let mut waiting = std::mem::take(&mut self.waiting);
+        waiting.sort_unstable_by(|one, other| self.rank(one, other));
+        for (index, choice) in waiting.drain(..).enumerate() {
+            if !self.may_win(&choice) || index.is_multiple_of(POLLED) && self.job.cancelled() {
+                break;
+            }
+            let (run, stops) = &self.runs[choice.run];
+            let (from, to) = (&stops[choice.from], &stops[choice.to]);
+            let track = &run.tracks[from.track];
+            for line in run.lines(from, to).filter(|line| (self.fits)(track, line)).collect::<Vec<_>>() {
+                let at = self.kept.partition_point(|(kept, _)| self.rank(kept, &choice).is_le());
+                self.kept.insert(at, (choice, line));
+                self.kept.truncate(CHOICES);
+            }
+        }
+        self.waiting = waiting;
+    }
+
+    fn look(&mut self, run: usize, from: usize) {
+        for to in from + 1..self.runs[run].1.len() {
+            let stops = &self.runs[run].1;
+            let (one, other) = (&stops[from], &stops[to]);
+            let choice = Choice { saved: other.far - one.far - way_length(one.at, other.at), run, from, to };
+            if other.track > one.track && choice.saved > LEAST && self.may_win(&choice) {
+                self.waiting.push(choice);
+                if self.waiting.len() == WAITING {
+                    self.settle();
+                }
+            }
         }
     }
-    found.sort_by(|a, b| (a.saved < excess).cmp(&(b.saved < excess)).then(if a.saved < excess { b.saved.total_cmp(&a.saved) } else { a.saved.total_cmp(&b.saved) }));
-    let mut fits = |shortcut: &Shortcut| {
-        let track = &shortcut.replaced[0];
+
+    fn best(mut self) -> Vec<Shortcut> {
+        for run in 0..self.runs.len() {
+            for from in 0..self.runs[run].1.len() {
+                if self.job.cancelled() {
+                    return Vec::new();
+                }
+                self.look(run, from);
+            }
+        }
+        self.settle();
+        let shortcut = |(choice, line): (Choice, Vec<V2>)| {
+            let (run, stops) = &self.runs[choice.run];
+            let (from, to) = (&stops[choice.from], &stops[choice.to]);
+            Shortcut { saved: choice.saved, replaced: run.tracks[from.track..to.track + usize::from(to.part > 0)].to_vec(), line }
+        };
+        self.kept.into_iter().map(shortcut).collect()
+    }
+}
+
+pub(super) fn best(board: &Board, room: &Room, spec: &mut Spec, layers: &[PcbLayerId], (net, measured): (i32, Option<&HashSet<Kiid>>), excess: f64, job: &Job) -> Vec<Shortcut> {
+    let runs = runs(board, net, measured, &Contacts::of(board, net, layers), job).into_iter().map(|run| {
+        let stops = run.stops();
+        (run, stops)
+    });
+    let fits = |track: &Track, line: &[V2]| {
         let Some(layer) = layers.iter().position(|&layer| layer == track.layer) else { return false };
-        shortcut.line.windows(2).all(|pair| {
+        line.windows(2).all(|pair| {
             let piece = Piece { layer, a: pair[0], b: pair[1], radius: track.width / 2 };
             let gaps: BTreeMap<i32, i32> = room.beside(&piece).into_iter().map(|other| (other, if other > 0 { spec.sizes(other, track.layer, pair[0]).clearance } else { 0 })).collect();
             let own = spec.sizes(net, track.layer, pair[0]).clearance;
             room.clear(&piece, |other| (other != net).then(|| gaps[&other].max(own)), &[])
         })
     };
-    found.into_iter().filter(|shortcut| fits(shortcut)).take(CHOICES).collect()
+    Finder { runs: runs.collect(), excess, fits, job, waiting: Vec::new(), kept: Vec::new() }.best()
 }

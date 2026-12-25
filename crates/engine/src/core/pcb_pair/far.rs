@@ -3,6 +3,7 @@ use std::collections::BinaryHeap;
 
 use super::gate::{Gate, Spot};
 use super::grid::{WAYS, Window};
+use super::pace::POLLED;
 use super::seek::{BARRED, Field, SLANT, STRAIGHT, dive_price};
 
 pub(super) const FINE: i32 = 4;
@@ -47,7 +48,12 @@ impl Far {
             (*held < NOWHERE - 1).then_some(u64::from(*held))
         };
         let mut via_at: Vec<Option<bool>> = vec![None; cells];
+        let mut popped = 0_usize;
         while let Some(Reverse((cost, node))) = open.pop() {
+            popped += 1;
+            if popped.is_multiple_of(POLLED) && field.pace.is_over() {
+                break;
+            }
             if cost > far.costs[node] {
                 continue;
             }

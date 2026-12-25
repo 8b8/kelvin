@@ -11,7 +11,7 @@ use super::form_footer::{footer, primary_of};
 use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
-use super::form_export;
+use super::{form_apply, form_export};
 pub use super::form_job::*;
 pub use super::form_report::Details;
 use super::form_report::with_report;
@@ -444,6 +444,7 @@ impl Form {
             }));
         }
         apply_editing_options(s, command.name, &mut fields);
+        form_apply::write_on_apply(command.name, &mut fields);
         Form { import: form_import::ImportDraft::for_command(s, command.name), ..Form::with_fields(command.name, command.title, command.description, fields, units) }
     }
 
@@ -856,11 +857,8 @@ pub fn check(s: &mut State) {
     }
     form.changed = None;
     form.effect = true;
-    if form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste" || kelvin_engine::core::find_query(dialog.command).is_some()) {
-        form.outcome = Outcome::Preview(Diff::default());
-        return;
-    }
-    if form.creating.as_ref().is_some_and(|creating| creating.command.starts_with("route.") || creating.command == "board.place_tuning_pattern") {
+    let untried = form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste" || kelvin_engine::core::find_query(dialog.command).is_some());
+    if untried || form_apply::searches_long(form.name) || form.creating.as_ref().is_some_and(|creating| creating.command.starts_with("route.") || creating.command == "board.place_tuning_pattern") {
         form.outcome = Outcome::Preview(Diff::default());
         return;
     }

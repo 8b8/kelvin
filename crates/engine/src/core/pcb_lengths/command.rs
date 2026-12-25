@@ -73,7 +73,7 @@ fn row(board: &Board, signal: &Signal) -> Value {
         "nets": signal.nets.iter().chain(&signal.partners).map(|&net| board.net_name(net)).collect::<Vec<_>>(),
         "before_mm": millimetres(signal.before),
         "after_mm": millimetres(signal.after),
-        "target_mm": millimetres(signal.target),
+        "target_mm": millimetres(signal.asked),
     });
     if let Some(window) = &signal.window {
         row["rule"] = json!(window.rule);
@@ -82,8 +82,8 @@ fn row(board: &Board, signal: &Signal) -> Value {
         State::Matched => ("matched", ""),
         State::Open => ("left_out", "it is not fully routed"),
         State::TooLong => ("too_long", "it is longer than the target"),
-        State::Short => ("short", "its straight tracks have no room for more"),
-        State::Refused => ("refused", "the longer track would break a rule of the board"),
+        State::Short => ("short", "its straight tracks have no room for more, or its own length limit stops it"),
+        State::Refused => ("refused", "the changed track would break a rule or a connection of the board"),
     };
     row["state"] = json!(state);
     if !why.is_empty() {

@@ -11,6 +11,7 @@ mod lengths;
 mod pace;
 mod plan;
 mod returns;
+mod rules;
 mod seek;
 mod seen;
 mod stretch;
@@ -20,4 +21,5 @@ mod weave;
 mod world;
 
 pub(super) use command::ROUTE_PAIRS;
+pub(super) use lengths::windows;
 pub(super) use plan::plan;

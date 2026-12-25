@@ -23,6 +23,7 @@ use super::ends::Points;
 use super::gate::Link;
 use super::lengths::needs;
 use super::pace::Pace;
+use super::rules::breaking;
 use super::grid::Grid;
 use super::style::Style;
 use super::trace::Duo;
@@ -36,6 +37,7 @@ const REPAIRS: usize = 6;
 const FARTHER: i32 = 50_000;
 const WIDEST_HALF: i32 = 1_000_000;
 const CELLS_ACROSS: i32 = 3;
+const MOST_BYTES: usize = 3_000_000_000;
 
 pub(in crate::core) struct Joined {
     pub(in crate::core) nets: [i32; 2],
@@ -108,9 +110,11 @@ fn read(board: &Board, spec: &mut Spec, design: &BoardDesignSettings, layers: &[
     }
     let area = Bounds::whole(board);
     let finest = styles.iter().map(|(style, _)| style.pitch(0) / CELLS_ACROSS).min().unwrap_or(COARSEST).clamp(FINEST, COARSEST);
-    let grid = Grid::over(area, finest);
+    let fits = |step: i32| Grid::over(area, step).cells() * (layers.len() * 3 + 6) * styles.len() <= MOST_BYTES;
+    let grid = [finest, COARSEST].into_iter().find(|&step| fits(step)).map(|step| Grid::over(area, step));
     let mut worlds = Vec::new();
     for (style, net) in styles {
+        let Some(grid) = grid else { break };
         let gap = |near: Near| clearance_near(spec, layers, net, near);
         let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
         worlds.push(World::new(grid, style, walls, couples));
@@ -143,9 +147,12 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
     let mut board = board.clone();
     board.tracks.extend(exits.copper.values().flatten().cloned());
     let Planned { links, style_of, mut worlds } = read(&board, &mut spec, &design, &layers, &couples, &exits);
+    if worlds.is_empty() {
+        return Ok(links.iter().map(|link| Joined { nets: link.nets, between: [link.ends[0].at[0], link.ends[1].at[0]], laid: Err("the board is too large for the search of pairs") }).collect());
+    }
     let shapes: Vec<Style> = worlds.iter().map(|world| world.style.clone()).collect();
-    let mut weaver = Weaver::new(&mut worlds, &links, style_of.clone());
-    weaver.weave(&pace);
+    let mut weaver = Weaver::new(&mut worlds, &links, style_of.clone(), &pace);
+    weaver.weave();
     if job.cancelled() {
         return Err(CommandError::Refused("the pairs were stopped: nothing changed".to_string()));
     }
@@ -159,7 +166,7 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
             break;
         }
         let walls: Vec<Wall> = bad.iter().map(|bad| wall_at(bad, &shapes[style_of[bad.owner]], &layers)).collect();
-        weaver.repair(&bad.iter().map(|bad| bad.owner).collect(), &walls, &pace);
+        weaver.repair(&bad.iter().map(|bad| bad.owner).collect(), &walls);
     }
     for _ in 0..PASSES {
         let needs = needs(&board, &drawn_all(&weaver), inputs, &spec, &links);
@@ -191,9 +198,12 @@ pub(in crate::core) fn plan(board: &Board, inputs: &RouterInputs, wanted: Option
         Ok(Laid { loose, copper, lengths, coupled: duo.coupled, vias: duo.strands[0].vias().count() })
     };
     let mut found: Vec<Result<Laid, &'static str>> = (0..links.len()).map(laid).collect();
-    let kept: Vec<Vec<BoardTrack>> = found.iter().map(|laid| laid.as_ref().map_or_else(|_| Vec::new(), |laid| laid.copper.clone())).collect();
-    for link in refused_of(&kept)? {
+    let kept_of = |found: &[Result<Laid, &'static str>]| -> Vec<Vec<BoardTrack>> { found.iter().map(|laid| laid.as_ref().map_or_else(|_| Vec::new(), |laid| laid.copper.clone())).collect() };
+    for link in refused_of(&kept_of(&found))? {
         found[link] = Err("the copper would break a rule of the board");
+    }
+    for link in breaking(&board, inputs, &design, (&spec, &links), &kept_of(&found), job) {
+        found[link] = Err("no way was found that meets the pair rules of its nets");
     }
     let mut copper = exits.copper;
     for (link, laid) in links.iter().zip(&mut found) {

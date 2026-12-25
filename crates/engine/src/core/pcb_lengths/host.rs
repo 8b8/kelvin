@@ -9,6 +9,7 @@ use crate::pcb::track::{BoardTrack, Track};
 use super::super::pcb_escape::outline::{Bounds, Outline};
 use super::super::pcb_escape::problem::apart;
 use super::super::pcb_route_spec::Spec;
+use super::contacts::Contacts;
 use super::room::{Piece, Room};
 
 const PARALLEL: f64 = 1e-3;
@@ -31,6 +32,7 @@ pub(super) struct Host {
     pub(super) lanes: Vec<Lane>,
     gaps: BTreeMap<i32, i32>,
     replaced: Vec<Outline>,
+    contacts: Vec<f64>,
 }
 
 #[derive(Clone, Copy)]
@@ -70,18 +72,19 @@ impl Host {
             BoardTrack::Track(track) if track.net == net && track.mid.is_none() && !track.locked => Some(track),
             _ => None,
         });
+        let contacts = [Some(net), partner].map(|net| net.map(|net| Contacts::of(board, net, layers)));
         let mates: Vec<&Track> = partner.into_iter().flat_map(straight).collect();
         let bundle = |track: &Track| match partner {
             Some(_) => mate(&mates, track).map(|mate| vec![track.clone(), mate.clone()]),
             None => Some(vec![track.clone()]),
         };
         let bundles: Vec<Vec<Track>> = straight(net).filter_map(bundle).collect();
-        let mut hosts: Vec<Host> = bundles.into_iter().filter_map(|tracks| Host::new(tracks, room, spec, layers)).collect();
+        let mut hosts: Vec<Host> = bundles.into_iter().filter_map(|tracks| Host::new(tracks, &contacts, room, spec, layers)).collect();
         hosts.sort_by(|a, b| b.length.total_cmp(&a.length).then((a.a.x, a.a.y).cmp(&(b.a.x, b.a.y))));
         hosts
     }
 
-    fn new(tracks: Vec<Track>, room: &Room, spec: &mut Spec, layers: &[PcbLayerId]) -> Option<Host> {
+    fn new(tracks: Vec<Track>, contacts: &[Option<Contacts>; 2], room: &Room, spec: &mut Spec, layers: &[PcbLayerId]) -> Option<Host> {
         let layer = layers.iter().position(|&layer| layer == tracks[0].layer)?;
         let start = tracks[0].start;
         let along = toward(start, tracks[0].end);
@@ -91,6 +94,7 @@ impl Host {
         let to = ends.iter().map(|[a, b]| a.max(*b)).fold(f64::MAX, f64::min);
         let middle = tracks.iter().map(|track| shift(track.start).1).sum::<f64>() / tracks.len() as f64;
         let place = |x: f64, y: f64| V2::new(start.x + (along.0 * x - along.1 * y).round() as i32, start.y + (along.1 * x + along.0 * y).round() as i32);
+        let contacts = tracks.iter().zip(contacts.iter().flatten()).flat_map(|(track, held)| held.between(track)).map(|at| shift(at).0 - from).collect();
         let lanes: Vec<Lane> = tracks.into_iter().zip(&ends).map(|(track, [a, b])| {
             let (from, to) = if a < b { (track.start, track.end) } else { (track.end, track.start) };
             Lane { offset: shift(track.start).1 - middle, from, to, track }
@@ -99,7 +103,7 @@ impl Host {
         let area = Bounds::of([place(from, middle), place(to, middle)])?;
         let gaps = room.nets(area.grown(TALLEST as i32)).into_iter().chain(lanes.iter().map(|lane| lane.track.net)).map(|net| (net, if net > 0 { spec.sizes(net, layers[layer], center).clearance } else { 0 })).collect();
         let replaced = lanes.iter().map(|lane| Outline::Capsule { a: lane.track.start, b: lane.track.end, radius: lane.track.width / 2 }).collect();
-        (to > from).then(|| Host { layer, a: place(from, middle), along, length: to - from, lanes, gaps, replaced })
+        (to > from).then(|| Host { layer, a: place(from, middle), along, length: to - from, lanes, gaps, replaced, contacts })
     }
 
     pub(super) fn width(&self) -> f64 {
@@ -178,7 +182,8 @@ impl Host {
 
     pub(super) fn fits(&self, room: &Room, bump: Bump) -> bool {
         let own = self.own_gap();
-        self.pieces(bump).all(|piece| room.clear(&piece, |net| Some(self.gaps.get(&net).map_or(own, |&gap| gap.max(own))), &self.replaced))
+        let lifted = bump.at - self.width()..bump.at + self.foot() + self.width();
+        !self.contacts.iter().any(|at| lifted.contains(at)) && self.pieces(bump).all(|piece| room.clear(&piece, |net| Some(self.gaps.get(&net).map_or(own, |&gap| gap.max(own))), &self.replaced))
     }
 
     pub(super) fn bumps(&self, room: &Room, heights: &[f64]) -> Vec<Bump> {

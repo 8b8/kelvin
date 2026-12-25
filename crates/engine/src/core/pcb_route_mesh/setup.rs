@@ -14,8 +14,8 @@ use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::Plan;
 use super::super::pcb_route_spec::Spec;
 use super::crew::Crew;
-use super::lattice::{self, Lattice};
-use super::negotiate::Mesh;
+use super::lattice::{self, Lattice, SIDE, TILE_NODES};
+use super::negotiate::{Mesh, THREADS};
 use super::nets::Net;
 use super::style::{self, Gaps, Style};
 use super::walls::{Mason, Ties};
@@ -23,6 +23,12 @@ use super::{Recipe, couples, openings, search, stubs};
 
 const FEW_CELLS: i32 = 2;
 const MOST_NODES: i64 = 10_000_000;
+const STYLE_BYTES: usize = 10;
+const SHARED_BYTES: usize = 8;
+const COVER_BYTES: usize = 6;
+const TILE_BYTES: usize = 12;
+const SEARCH_BYTES: usize = 16;
+const MOST_BYTES: usize = 16 << 30;
 const FINEST: i32 = 25_000;
 const COARSEST: i32 = 200_000;
 const PLANE_COST: u32 = 6 * search::STEP;
@@ -67,7 +73,7 @@ impl Survey<'_> {
         Ok((tool, styles))
     }
 
-    pub(super) fn lattice(&self, styles: &Styles) -> Lattice {
+    pub(super) fn lattice(&self, styles: &Styles) -> Option<Lattice> {
         let layers = self.base.enabled_layers.cu_stack();
         let mut area = update_board_outline(self.base).bbox(0);
         for pad in self.base.footprints.iter().flat_map(|footprint| &footprint.pads) {
@@ -78,7 +84,16 @@ impl Survey<'_> {
         let pitch_at = |cells: i32| (unit / cells.max((unit + COARSEST - 1) / COARSEST)).max(FINEST);
         let nodes = |pitch: i32| area.width() / i64::from(pitch) * (area.height() / i64::from(pitch)) * layers.len() as i64;
         let pitch = Some(pitch_at(self.recipe.cells)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
-        Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers)
+        let lattice = Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers);
+        let held = styles.all.len() * STYLE_BYTES + SHARED_BYTES + THREADS * SEARCH_BYTES;
+        let poured = self.base.zones.iter().filter(|zone| self.starts.contains_key(&zone.net)).flat_map(|zone| zone.fills.values());
+        let covers: usize = poured.map(|fill| {
+            let spots = || fill.outlines.iter().flat_map(|edge| &edge.points).map(|&point| lattice.nearest(point));
+            let across = |along: fn((i32, i32)) -> i32| spots().map(along).max().zip(spots().map(along).min()).map_or(0, |(most, least)| (most - least) as usize + 2 * SIDE);
+            lattice.flat / TILE_NODES * TILE_BYTES + (across(|spot| spot.0) * across(|spot| spot.1)).min(lattice.flat) * COVER_BYTES
+        }).sum();
+        let fits = lattice.nodes() + lattice.flat < search::MOST_NODES && (lattice.nodes() + lattice.flat).saturating_mul(held).saturating_add(covers) < MOST_BYTES;
+        fits.then_some(lattice)
     }
 
     pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, crew: &mut Crew, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
@@ -102,7 +117,7 @@ impl Survey<'_> {
         let via_costs = [recipe.first_via_length, recipe.via_length].map(|length| (length / lattice.pitch) as u32 * search::STEP);
         let room = [|style: &Style| style.width[0], |style: &Style| style.via.0].map(|size| styles.all.iter().map(size).max().unwrap_or(0) / 2);
         let mut mesh = Mesh::new(lattice, styles.all, walls, nets, self.layer_costs(lattice), via_costs, &Gaps::of(base, inputs.project_file()), job);
-        openings::price_openings(base, bridged, lattice, room, OPENING, &mut mesh.history);
+        openings::price_openings(base, lattice, room, OPENING, &mut mesh.history);
         mesh.calm = mesh.history.clone();
         mesh.coupled = coupled > 0;
         mesh

@@ -38,7 +38,7 @@ use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Entry, Plan};
 use super::pcb_route_limits::{apart, apply_to_board, written};
 
-const PAIRED: [DrcCode; 2] = [DrcCode::DiffPairGapOutOfRange, DrcCode::DiffPairUncoupledLengthTooLong];
+pub(super) const PAIRED: [DrcCode; 2] = [DrcCode::DiffPairGapOutOfRange, DrcCode::DiffPairUncoupledLengthTooLong];
 pub(super) const PLACEMENT: [DrcCode; 9] = [
     DrcCode::AllowedItems,
     DrcCode::Clearance,
@@ -52,7 +52,7 @@ pub(super) const PLACEMENT: [DrcCode; 9] = [
 ];
 pub(super) const SIZES: [DrcCode; 5] = [DrcCode::TrackWidth, DrcCode::ViaDiameter, DrcCode::DrillOutOfRange, DrcCode::AnnularWidth, DrcCode::TrackSegmentLength];
 const VIA_SIZES: [DrcCode; 3] = [DrcCode::ViaDiameter, DrcCode::DrillOutOfRange, DrcCode::AnnularWidth];
-const MEASURED: [DrcCode; 3] = [DrcCode::LengthOutOfRange, DrcCode::SkewOutOfRange, DrcCode::ViaCountOutOfRange];
+pub(super) const MEASURED: [DrcCode; 3] = [DrcCode::LengthOutOfRange, DrcCode::SkewOutOfRange, DrcCode::ViaCountOutOfRange];
 const FILL_REACH: i32 = 5_000_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

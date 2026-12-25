@@ -189,6 +189,9 @@ impl Mason<'_> {
     fn ban(&self, tool: &mut RouterTool, (diameter, drill): (i32, i32), via: &mut [u16]) {
         let ban = ViaBan::of(self.board, &[], diameter, drill, tool.hole_to_hole_min());
         for (index, cell) in via.iter_mut().enumerate().filter(|(_, cell)| **cell != SHUT) {
+            if index.is_multiple_of(SIDE * SIDE) && self.job.cancelled() {
+                return;
+            }
             if !ban.clear(self.lattice.at(index as u32)) {
                 *cell = SHUT;
             }
@@ -229,6 +232,9 @@ impl Mason<'_> {
         let lattice = self.lattice;
         let tiles = lattice.flat / (SIDE * SIDE);
         for (index, &ban) in bans.iter().enumerate().filter(|&(_, &ban)| ban != Ban::Nothing) {
+            if self.job.cancelled() {
+                return;
+            }
             let (layer, tile) = (index / tiles, index % tiles);
             let (tx, ty) = ((tile % (lattice.nx / SIDE) * SIDE) as i32, (tile / (lattice.nx / SIDE) * SIDE) as i32);
             for (x, y) in (0..(SIDE * SIDE) as i32).map(|cell| (tx + cell % SIDE as i32, ty + cell / SIDE as i32)) {

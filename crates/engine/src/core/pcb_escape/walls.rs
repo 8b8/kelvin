@@ -180,7 +180,7 @@ impl<'a> Walls<'a> {
 
     fn openings(&mut self) {
         for (mask, copper) in [(F_MASK, F_CU), (B_MASK, B_CU)] {
-            let open = bare_openings(self.board, &BTreeSet::new(), mask, copper, 0);
+            let open = bare_openings(self.board, mask, copper, 0);
             let pads: Vec<&Pad> = self.board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.is_on_layer(copper)).collect();
             for index in 0..open.outline_count() {
                 let nets: BTreeSet<i32> = pads.iter().filter(|pad| open.contains(pad.pos, index, 0, false)).map(|pad| pad.net).collect();
