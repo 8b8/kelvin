@@ -9,6 +9,7 @@ mod embedded_files;
 mod generators_dialog;
 mod syntax_help;
 mod update_notice;
+mod usage;
 mod bom_dialog;
 mod database_settings;
 mod image_converter;
@@ -118,6 +119,7 @@ impl Compositor<State> for ShellCompositor {
             if let Some(started) = shell::STARTED.get() {
                 eprintln!("kelvin: first frame {:.0} ms after start", started.elapsed().as_secs_f64() * 1000.0);
                 kelvin_engine::trace::mark("first frame");
+                crate::usage::took(&f.rt.state, kelvin_engine::usage::Timed::Start, started.elapsed().as_millis() as u64);
             }
         }
         let key = f.device_key();
@@ -191,6 +193,9 @@ fn main() {
         kelvin_engine::offline::forbid_network();
     } else if std::env::args().any(|argument| argument == "--snap") {
         kelvin_engine::cache::turn_off();
+    }
+    if smoke.is_none() {
+        kelvin_engine::usage::count_crashes();
     }
     let scripted = smoke.is_some() || std::env::args().any(|argument| argument == "--scene" || argument == "--snap");
     let arguments: Vec<String> = std::env::args().collect();

@@ -282,6 +282,7 @@ fn poll_work(updates: &mut Updates, agreed: impl Fn() -> bool) -> bool {
         Ok(_) => {}
         Err(Failure::Manual(reason)) => updates.manual = Some(reason),
         Err(Failure::Rejected(reason)) => {
+            kelvin_engine::usage::report(kelvin_engine::usage::Seen::Failed(kelvin_engine::usage::Fault::Update));
             let version = updates.found.take().map_or_else(String::new, |release| release.version);
             updates.card = false;
             updates.news = Some(("Kelvin did not update".to_owned(), format!("Kelvin {version} was not installed: {reason}. The download was deleted and this copy stays on version {RUNNING}.")));

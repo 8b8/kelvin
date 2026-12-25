@@ -260,7 +260,10 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                         queue.reopen();
                         match lines.recv() {
                             Ok(incoming) => incoming,
-                            Err(_) => return Ok(()),
+                            Err(_) => {
+                                kelvin_engine::usage::keep_agent_calls();
+                                return Ok(());
+                            }
                         }
                     }
                 };
@@ -421,6 +424,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
 }
 
 fn call_response(id: &Value, reply: Result<ToolOutput, String>) -> Value {
+    kelvin_engine::usage::agent_called(reply.is_err());
     let result = match reply {
         Ok(out) => tool_result(out),
         Err(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": true }),
@@ -475,6 +479,7 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
     let id = request.get("id").cloned()?;
     let result = match method {
         "initialize" => {
+            kelvin_engine::usage::agent_joined(params["clientInfo"]["name"].as_str().unwrap_or_default());
             let requested = params["protocolVersion"].as_str().unwrap_or_default();
             let version = PROTOCOL_VERSIONS.iter().find(|v| **v == requested).unwrap_or(&PROTOCOL_VERSIONS[0]);
             let mut reply = json!({

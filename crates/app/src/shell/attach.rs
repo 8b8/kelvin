@@ -895,6 +895,9 @@ impl State {
             return;
         }
         let Pending { session, author, revision, change, asked, named, reply, .. } = pending;
+        if self.tour.is_none() {
+            crate::usage::seen(self, kelvin_engine::usage::Seen::AgentEdit { client: self.agent_name(session), accepted: accept });
+        }
         let calls = match change {
             Change::Calls(calls) => calls,
             Change::Parked(change) => return self.settle_parked(*change, reply, named, accept, session),

@@ -5,7 +5,7 @@ use kelvin_engine::project::env_vars::{Environment, versioned_env_var_name};
 use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::start_wizard::invalid_global_tables;
 
-use super::FirstRun;
+use super::{FirstRun, Step};
 use crate::connect_agents::Agents;
 use crate::shell::State;
 use crate::shell::keymap::Preset;
@@ -37,7 +37,12 @@ fn start_fresh_leaves_a_valid_settings_folder_so_the_screen_does_not_return() {
     s.first_run_start_fresh();
     assert!(s.first_run.is_none(), "Start fresh closes the screen");
     assert_eq!(invalid_global_tables(&dir), Vec::<LibraryTableType>::new());
+    assert!(!crate::usage::choices(&dir).1, "a user who left before the last step never saw the box and shares nothing with it");
     assert!(FirstRun::new(dir, environment, Agents::default()).is_none(), "the next launch does not ask again");
+    let (mut s, dir, _) = open("first-run-last-step");
+    s.first_run.as_mut().unwrap().step = Step::Boards;
+    s.first_run_start_fresh();
+    assert!(crate::usage::choices(&dir).1, "the box on the last step starts ticked and is kept");
 }
 
 #[test]

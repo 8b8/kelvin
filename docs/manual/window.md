@@ -126,6 +126,20 @@ An AppImage on Linux is a single file that Kelvin does not replace. The update c
 
 From a terminal, `kelvin update --check` only looks for a newer release. See [Command line](command-line.md#update-kelvin).
 
+### Usage data
+
+Kelvin sends a few anonymous numbers so that its developers can see how many people use it and what to fix. Nothing it sends carries an ID.
+
+| Setting | What is sent | Default |
+| --- | --- | --- |
+| None: this count is always sent | Once a day, that a copy of Kelvin is in use: the date, the Kelvin version (and the one before it, after an update), the operating system and processor type, whether the app or an agent started it, and whether it is new or the first use this week or month | On |
+| **Share anonymous usage data** | Days since you first used Kelvin. Totals for the day: saves, checks, exports and autoroutes. For each agent, such as Claude Code or Codex: that it connected, its tool calls and errors, and the edits you accepted or rejected. An agent that Kelvin does not know counts as "other" | On |
+| **Help improve Kelvin** | The slowest start, board opening and design rules check of the day, with a rough board size. How many crashes, failed saves and failed updates there were. How many connections the autorouter finished. Which setup steps you reached and after how many minutes, such as opening your first board | On when you set up Kelvin, unless you untick it on the last step. Off if you set up Kelvin before version 0.2.6 or skipped that step |
+
+Both switches are in **Preferences**, on the **Packages and Updates** page. When you turn one off, Kelvin also drops what it had counted but not sent.
+
+Kelvin never sends file names, folder names, designs, prompts, error messages or anything you type. The numbers go to `trykelvin.app`, which passes them without your network address to PostHog, the service that adds them up. Without a network Kelvin keeps the numbers and sends them later. What it has kept is in `kelvin-usage.json` in Kelvin's settings folder.
+
 ### What's new
 
 After an update, choose **See what's new** above the canvas. The notice appears once and goes away when you start working. You can reopen it from **Help > What's new** or [Search](#search-and-the-command-palette).

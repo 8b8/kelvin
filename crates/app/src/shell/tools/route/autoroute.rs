@@ -109,6 +109,8 @@ pub fn take(s: &mut State) -> bool {
     match done {
         Ok(done) => {
             let routed = done.output()["routed"].as_u64().unwrap_or(0);
+            let failed = done.output()["failed"].as_array().map_or(0, |failed| failed.len() as u64);
+            crate::usage::seen(s, kelvin_engine::usage::Seen::Autorouted { routed, failed });
             if let Some(reference) = run.args["moved"][0].as_str() {
                 super::super::autoroute_repair::finish(s, done, reference);
             } else if s.tools.autoroute.options.preview && (routed > 0 || done.output()["failed"].as_array().is_some_and(|v| !v.is_empty())) {
