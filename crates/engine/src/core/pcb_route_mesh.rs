@@ -55,6 +55,7 @@ const POLISHES: usize = 8;
 const LOOKS: usize = 40;
 const POLISHED_VIA_LENGTH: i32 = 6_000_000;
 const CROWDED: usize = 3_000;
+const PAIRED_CONNECTIONS: usize = 2_500;
 const EFFORT: usize = 400_000_000;
 
 #[derive(Clone, Copy)]
@@ -110,7 +111,8 @@ pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Res
     }
     let crowded = plan.connections.len() > CROWDED;
     let recipes = RECIPES.map(|recipe| if crowded { Recipe { first_via_length: recipe.via_length, ..recipe } } else { recipe });
-    let couples = couples::couples(base, inputs, &starts.keys().copied().collect(), job)?;
+    let finish_first = plan.connections.len() > PAIRED_CONNECTIONS && job.search_time_left().is_some();
+    let couples = if finish_first { Vec::new() } else { couples::couples(base, inputs, &starts.keys().copied().collect(), job)? };
     let mut hunt = Hunt::of(request, &starts, couples);
     let mut best = recipes[0];
     for recipe in recipes {
