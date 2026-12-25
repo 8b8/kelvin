@@ -16,5 +16,6 @@ mod search;
 mod sites;
 mod solve;
 pub(super) mod walls;
+pub(super) mod whole;
 
 pub(super) use command::ESCAPE;
