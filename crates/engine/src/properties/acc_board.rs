@@ -281,6 +281,11 @@ fn net_of(item: &ItemRef) -> Option<i32> {
     })
 }
 
+pub(crate) fn item_net_class(item: &ItemRef, cx: &Cx, settings: &crate::project::project_file::NetSettings) -> Option<String> {
+    let net = cx.nets.get(usize::try_from(net_of(item)?).ok()?)?;
+    Some(super::net_classes(settings).effective_name(net))
+}
+
 fn is_on_copper(item: &ItemMut) -> bool {
     match item {
         ItemMut::PcbShape(s) => s.layer.is_copper(),
@@ -346,12 +351,11 @@ fn board_connected_item(name: &str) -> Option<Accessor> {
             },
         ),
         "Net Class" | "NetClass" => read_only(|cx, i| {
-            let code = net_of(i).and_then(|code| usize::try_from(code).ok());
-            let name = code.and_then(|code| match cx.net_settings {
-                Some(settings) => cx.nets.get(code).map(|net| super::net_classes(settings).effective_name(net)),
-                None => cx.net_classes.get(code).cloned(),
+            let name = cx.item_net_class.or_else(|| {
+                let code = usize::try_from(net_of(i)?).ok()?;
+                cx.net_classes.get(code).map(String::as_str)
             });
-            Ok(Value::Str(name.unwrap_or_else(|| "Default".to_string())))
+            Ok(Value::Str(name.unwrap_or("Default").to_string()))
         }),
         "NetName" => read_only(|cx, i| {
             let code = net_of(i).unwrap_or(0);

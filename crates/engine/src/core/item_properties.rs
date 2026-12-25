@@ -323,7 +323,8 @@ pub fn describe(design: &Design, project: Option<&ProjectFile>, doc: DocId, item
     let around = around.with_component_class(component_class(design, project, doc, item));
     let mut item = item.clone();
     with_target(&mut item, target, &around, &Sink::default(), |item, cx| {
-        let cx = Cx { net_settings, ..*cx };
+        let name = net_settings.and_then(|settings| properties::acc_board::item_net_class(&item.as_ref(), cx, settings));
+        let cx = Cx { item_net_class: name.as_deref(), ..*cx };
         (item.as_ref().variant_name(), describe_view(doc, item, &cx))
     })
 }
