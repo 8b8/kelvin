@@ -34,6 +34,21 @@ fn unquoted(expression: &str) -> impl Iterator<Item = &str> {
     expression.split(['\'', '"']).step_by(2)
 }
 
+fn quotes_a_quote(expression: &str) -> bool {
+    let mut open = None;
+    expression.chars().filter(|sign| ['\'', '"'].contains(sign)).any(|sign| match open {
+        Some(started) if started != sign => true,
+        Some(_) => {
+            open = None;
+            false
+        }
+        None => {
+            open = Some(sign);
+            false
+        }
+    })
+}
+
 fn last_word(text: &str) -> &str {
     text.rsplit(|sign: char| !(sign.is_alphanumeric() || "._".contains(sign))).next().unwrap_or_default()
 }
@@ -63,7 +78,7 @@ impl Places {
         let names_an_item = |text: &str| text == "A" || text == "B" || sniff_kiid(text);
         let counts = |code: &str| code.contains(|sign: char| sign.is_ascii_digit() || "<>+*/".contains(sign));
         let expression = condition.expression();
-        condition.reads_only_places() && !quoted(expression).any(names_an_item) && !unquoted(expression).any(counts) && reads_only_quoted_names(expression)
+        condition.reads_only_places() && !quotes_a_quote(expression) && !quoted(expression).any(names_an_item) && !unquoted(expression).any(counts) && reads_only_quoted_names(expression)
     }
 
     pub(super) fn of<'c>(board: &ExprBoard, conditions: impl Iterator<Item = &'c DrcRuleCondition<PcbExpr>>) -> Places {
