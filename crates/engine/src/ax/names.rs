@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::core::{Design, Engine};
 use crate::geom::V2;
@@ -13,8 +13,10 @@ use crate::pcb::footprint_bbox::{BoardVisibility, footprint_bbox as shown_footpr
 use crate::pcb::item_bbox::{drawing_bbox, footprint_bbox, pad_bbox, text_bbox, track_bbox};
 use crate::pcb::layer::{EDGE_CUTS, MARGIN, PcbLayerId};
 use crate::pcb::track::BoardTrack;
+use crate::project::project_file::NetSettings;
 use crate::sch::Schematic;
 use crate::sch::common::unescape_string;
+use crate::sch::connectivity::netclass::NetClasses;
 use crate::sch::field::FieldId;
 use crate::sch::screen::SchItem;
 
@@ -38,6 +40,7 @@ pub struct Names {
     doubled_symbols: HashSet<String>,
     nets: HashMap<String, i32>,
     net_aliases: HashMap<String, Option<i32>>,
+    net_classes: OnceLock<(NetSettings, Arc<NetClasses>)>,
     sheets: Vec<String>,
     part_boxes: OnceLock<Vec<Box2I>>,
     whole_boxes: OnceLock<Vec<Box2I>>,
@@ -113,6 +116,15 @@ pub fn id_of(text: &str) -> Option<Kiid> {
 }
 
 impl Names {
+    pub(super) fn net_classes(&self, settings: &NetSettings) -> Arc<NetClasses> {
+        let build = || Arc::new(NetClasses::new(settings, Default::default()));
+        if settings.netclass_patterns.is_empty() {
+            return build();
+        }
+        let (cached, classes) = self.net_classes.get_or_init(|| (settings.clone(), build()));
+        if cached == settings { Arc::clone(classes) } else { build() }
+    }
+
     pub fn build(engine: &Engine) -> Names {
         Self::for_design(engine.design())
     }
