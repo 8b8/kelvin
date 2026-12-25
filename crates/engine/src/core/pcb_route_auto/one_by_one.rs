@@ -30,11 +30,14 @@ pub(super) struct Search<'a> {
 
 impl Search<'_> {
     pub(super) fn after_mesh(&mut self, meshed: &[Entry]) -> Laid {
-        let count = self.plan.connections.len();
-        let failed = (0..count).filter(|index| !joined(meshed).contains(index)).map(|index| (index, NO_ROOM.to_string())).collect();
+        let connections = &self.plan.connections;
+        let count = connections.len();
+        let done = joined(meshed);
+        let searched = |index: &usize| self.checkpoints.tried.contains(&connections[*index].net);
+        let failed = (0..count).filter(|index| !done.contains(index)).filter(searched).map(|index| (index, NO_ROOM.to_string())).collect();
         let mut best = Laid { failed, ..Laid::of(meshed.to_vec()) };
         let mut closed = BTreeSet::new();
-        if let Some(more) = self.guarded(meshed).and_then(|kept| self.again(Some(&kept))).filter(|more| joined(&more.log).len() >= joined(meshed).len()) {
+        if let Some(more) = self.guarded(meshed).and_then(|kept| self.again(Some(&kept))).filter(|more| self.finished(more).is_some_and(|finished| finished >= done.len())) {
             best = more;
             closed = std::mem::take(self.closed);
         }
@@ -43,7 +46,7 @@ impl Search<'_> {
             if held == count || self.job.stop() != Stop::Run {
                 break;
             }
-            if let Some(more) = self.again(seed.as_deref()).filter(|more| joined(&more.log).len() > held) {
+            if let Some(more) = self.again(seed.as_deref()).filter(|more| self.finished(more).is_some_and(|finished| finished > held)) {
                 best = more;
                 closed = std::mem::take(self.closed);
             }
@@ -53,6 +56,13 @@ impl Search<'_> {
             self.checkpoints.clean = best.log.clone();
         }
         best
+    }
+
+    fn finished(&self, laid: &Laid) -> Option<usize> {
+        let mut log = laid.log.clone();
+        settle(self.plan, self.base_board, self.inputs, &mut log, &mut BTreeMap::new(), self.job);
+        let finished = joined(&log).len();
+        (!harms(self.plan, self.inputs, self.base_board.clone(), &log, self.job)).then_some(finished)
     }
 
     fn guarded(&self, meshed: &[Entry]) -> Option<Vec<Entry>> {

@@ -49,7 +49,7 @@ use super::pcb_route_plan::{Skipped, end_name, skipped};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_explain::explain;
 use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse};
-use super::pcb_route_verify::{BaseFills, Breach, Remedy, breaches, warnings};
+use super::pcb_route_verify::{BaseFills, Breach, Remedy, breaches, harms, warnings};
 use super::pcb_route::RouterInputs;
 use super::CommandError;
 
