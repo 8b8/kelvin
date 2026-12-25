@@ -588,6 +588,9 @@ pub fn poll(s: &mut State) -> bool {
 }
 
 fn settle(s: &mut State, running: Running, result: Result<Written, String>) {
+    if result.as_ref().is_ok_and(|(files, _)| !files.is_empty()) {
+        crate::usage::counted(s, crate::usage::Counter::Exports);
+    }
     if let Some(then) = running.then {
         return then(s, result);
     }

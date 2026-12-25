@@ -895,10 +895,18 @@ impl State {
             return;
         }
         let Pending { session, author, revision, change, asked, named, reply, .. } = pending;
+        if !accept && !matches!(change, Change::File(..)) {
+            crate::usage::settled(self, self.agent_name(session), false);
+        }
         let calls = match change {
             Change::Calls(calls) => calls,
             Change::Parked(change) => return self.settle_parked(*change, reply, named, accept, session),
-            Change::Write => return self.settle_write(accept),
+            Change::Write => {
+                if accept {
+                    crate::usage::settled(self, author, true);
+                }
+                return self.settle_write(accept);
+            }
             Change::File(tool, args) if accept && self.engine.as_ref().is_some_and(|engine| engine.revision() != revision) => {
                 self.say(Kind::Refusal { near: None }, "The design changed", "Review the current design before continuing.");
                 return self.propose_file_call(session, &tool, args, reply.expect("a file call carries its reply"));
@@ -926,6 +934,7 @@ impl State {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
+                crate::usage::settled(self, author.clone(), true);
                 if self.tour.is_none() {
                     crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
                     self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));

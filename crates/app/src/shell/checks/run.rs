@@ -696,6 +696,9 @@ impl State {
                 self.checks.erc_drawn = drawn;
                 self.checks.done_at = self.ui.now;
                 self.checks.ran_for[Checker::Electrical.index()] = running.of.map(|(stamp, _)| stamp).filter(|_| !cancelled);
+                if !cancelled {
+                    crate::usage::counted(self, crate::usage::Counter::Checks);
+                }
             }
             Ok(Outcome::Failed(failure)) => {
                 self.checks.problem = Some(Problem { checker, text: failure.text, rules: failure.rules });

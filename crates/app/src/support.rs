@@ -44,6 +44,7 @@ impl State {
         self.start_whats_new();
         if self.first_run.is_none() {
             crate::update_notice::start(&mut self.updates, waker);
+            crate::usage::start(&mut self.usage);
         }
         self.count_start_for_support();
     }

@@ -259,6 +259,7 @@ impl State {
             self.written(written);
         }
         eprintln!("kelvin: save failed: {error}");
+        crate::usage::seen(self, kelvin_engine::usage::Seen::Failed(kelvin_engine::usage::Fault::Save));
         super::confirm::display_save_error(self, &failure_message(&error, written));
     }
 

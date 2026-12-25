@@ -252,6 +252,9 @@ impl State {
         let work = move || write_bom(&engine, args, shown, &target);
         let file = path.clone();
         let then = move |s: &mut State, written: Result<(), String>| {
+            if written.is_ok() {
+                crate::usage::counted(s, crate::usage::Counter::Exports);
+            }
             let done = written.map(|()| format!("Wrote BOM output to '{}'", file.display()));
             match (s.fields_table.as_mut(), done) {
                 (Some(t), Ok(message)) => t.say(message, false),

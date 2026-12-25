@@ -317,6 +317,9 @@ impl State {
                 if auto {
                     self.record_run_step(session, &author_name, &changes, &applied.diff);
                 } else {
+                    if !author_name.is_empty() {
+                        crate::usage::settled(self, author_name, true);
+                    }
                     self.say(Kind::HiddenEdit { undo: true }, "Proposal accepted", format!("{label}. Undo takes it back."));
                 }
                 self.refresh_after(&applied.diff);

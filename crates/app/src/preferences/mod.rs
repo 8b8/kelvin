@@ -82,6 +82,8 @@ pub struct Preferences {
     pub updates_before: bool,
     pub installs: bool,
     pub installs_before: bool,
+    pub usage: (bool, bool),
+    pub usage_before: (bool, bool),
     pub stock_models: u64,
     pub stock_absent: usize,
     pub appearance_before: appearance::Choice,
@@ -595,6 +597,7 @@ impl State {
         let (adapter, adapters) = adapter::open_state();
         let updates = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::allowed(&dir));
         let installs = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::installs_by_itself(&dir));
+        let usage = user_settings_dir().filter(|_| !session_only()).map_or((true, true), |dir| crate::usage::choices(&dir));
         let mut preferences = Preferences {
             page: 0,
             reveal: false,
@@ -614,6 +617,7 @@ impl State {
             adapter_before: adapter,
             updates,
             installs, installs_before: installs,
+            usage, usage_before: usage,
             hints_on: self.ui.hints_on,
             can_remove_import: !session_only() && user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").is_file()),
             updates_before: updates,
@@ -759,6 +763,8 @@ impl State {
             Row::PointerHints => preferences.hints_on = !preferences.hints_on,
             Row::KelvinUpdates => preferences.updates = !preferences.updates,
             Row::KelvinInstall => preferences.installs = !preferences.installs,
+            Row::KelvinUsage => preferences.usage.0 = !preferences.usage.0,
+            Row::KelvinImprove => preferences.usage.1 = !preferences.usage.1,
             Row::Habit(_, key) => {
                 let on = !preferences.flag(item, file);
                 preferences.habits.set_value(*key, on);
@@ -901,6 +907,7 @@ impl State {
             crate::update_notice::save_choices(dir, (preferences.updates, preferences.updates_before), (preferences.installs, preferences.installs_before));
             crate::update_notice::remember_choices(&mut self.updates, preferences.updates, preferences.installs);
             crate::update_notice::stop_if_switched_off(&mut self.updates, dir);
+            crate::usage::save_choices(dir, preferences.usage, preferences.usage_before);
             if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
                 self.say(Kind::Info, "Preferences", "The appearance could not be saved to kelvin.json.");
             }

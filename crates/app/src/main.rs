@@ -10,6 +10,7 @@ mod embedded_files;
 mod generators_dialog;
 mod syntax_help;
 mod update_notice;
+mod usage;
 mod bom_dialog;
 mod database_settings;
 mod image_converter;
@@ -119,6 +120,7 @@ impl Compositor<State> for ShellCompositor {
             if let Some(started) = shell::STARTED.get() {
                 eprintln!("kelvin: first frame {:.0} ms after start", started.elapsed().as_secs_f64() * 1000.0);
                 kelvin_engine::trace::mark("first frame");
+                crate::usage::took(&f.rt.state, kelvin_engine::usage::Timed::Start, started.elapsed().as_millis() as u64);
             }
         }
         let key = f.device_key();

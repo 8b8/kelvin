@@ -87,6 +87,7 @@ pub struct FirstRun {
     pub see_missing: bool,
     pub folder_error: bool,
     pub ai: bool,
+    pub improve: bool,
     pub agents: Agents,
     pub step: Step,
     pub boards: Vec<Board>,
@@ -129,6 +130,7 @@ impl FirstRun {
         let missing = invalid_global_tables(&dir);
         let needs_settings = settings_need_user_input(&dir);
         let has_ledger = carry_over::read_ledger(&dir).is_ok_and(|ledger| ledger.is_some());
+        let improve = crate::usage::choices(&dir).1;
         FirstRun {
             dir,
             environment,
@@ -149,6 +151,7 @@ impl FirstRun {
             see_missing: false,
             folder_error: false,
             ai: true,
+            improve,
             agents,
             step: Step::Kicad,
             boards: Vec::new(),
@@ -418,6 +421,11 @@ impl State {
     pub fn first_run_ai(&mut self, on: bool) {
         run(self).ai = on;
         sample_agents(self);
+    }
+
+    pub fn first_run_improve(&mut self) {
+        let open = run(self);
+        open.improve = !open.improve;
     }
 
     pub fn first_run_pick_board(&mut self, at: usize) {
@@ -729,6 +737,9 @@ impl State {
 
     fn close_first_run(&mut self) {
         let Some(open) = self.first_run.take() else { return };
+        if open.improve != crate::usage::choices(&open.dir).1 {
+            crate::usage::save(&open.dir, "improve", open.improve);
+        }
         self.agent_bar = if self.ui.ai { open.held_bar } else { Default::default() };
         self.start_agent_listener();
         if crate::project_manager::welcome_shown(self) {
@@ -737,6 +748,7 @@ impl State {
         if let Some(waker) = self.waker.clone() {
             crate::update_notice::start(&mut self.updates, waker);
         }
+        crate::usage::start(&mut self.usage);
     }
 }
 

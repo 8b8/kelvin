@@ -176,3 +176,7 @@ A call that carries `params._meta.progressToken` gets `notifications/progress` a
 The attached surface marks its `open` read-only instead: it only reads the digest of the design the app has open, and has no `discard`. The legacy surface carries titles. In `--full-tools`, queries with no declared effects or output paths have a read-only hint. Clients should treat annotations as untrusted.
 
 In `--full-tools`, `tools/list` returns 32 tools by default. Send the returned `nextCursor` as `cursor` until the server omits it. The first request can supply `_meta["dev.trykelvin/tools"]` with a name `prefix` or a `limit` from 1 to 500. Clients that fetch all pages still load the entire catalogue.
+
+## Usage data
+
+When a client connects, `kelvin mcp` reads the `name` in `clientInfo` and maps it to a known agent, or to `other`. It sends that agent's name once a day and a daily total of its tool calls and tool errors, without an ID, unless **Share anonymous usage data** is off in Preferences. One anonymous count a day that a copy is in use is always sent. Tool calls, prompts and designs are never sent. `KELVIN_OFFLINE=1` and `CI` stop both. The [manual](../manual/window.md#usage-data) lists every field.

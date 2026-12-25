@@ -5,6 +5,7 @@ impl State {
         if !crate::ai_switch::visible(self, a) || self.tour_refuses(a) {
             return;
         }
+        crate::usage::in_use(self);
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
         self.ui.feedback.command = keymap::action_id(a); self.run_unflashed(a);
         if let Some(before) = before {

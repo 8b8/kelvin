@@ -61,6 +61,7 @@ pub mod threads;
 pub mod trace;
 pub mod update;
 pub mod update_check;
+pub mod usage;
 pub mod vcs;
 pub mod xray;
 pub mod zint;

@@ -4,7 +4,7 @@ use kelvin_engine::project::carry_over::{Failed, Ledger, Missing, Part, Problem}
 use kelvin_engine::project::platform::LocalTime;
 use kelvin_engine::text_eval::date;
 use rune::{Cursor, Drag, El, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::glyphs;
+use rune_kit::{Checkbox, glyphs};
 
 use super::boards::{self, Board, Plate, Source};
 use super::{Blocked, FirstRun, Step, rows};
@@ -252,6 +252,7 @@ fn gate_footer(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
     col().key("first-run-footer")
         .pt(step::S3)
         .gap(step::S2)
+        .children(improve(s, open))
         .child(face)
         .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().children(left).child(spacer()).children(right))
 }
@@ -378,6 +379,17 @@ fn primary(c: &Colors, label: String, enabled: bool) -> El {
     }
 }
 
+fn improve(s: &State, open: &FirstRun) -> Option<El> {
+    let c = &s.theme.c;
+    let label = "Help improve Kelvin";
+    let toggle = Checkbox::new(open.improve).on_toggle(|s: &mut State| s.first_run_improve()).build(&s.theme.kit).key("first-run-improve").label(label);
+    let words = col().grow(1.0).min_w(0.0)
+        .child(text(label).font(ty::LABEL_STRONG).color(c.ink))
+        .child(text("Share only how fast Kelvin runs, what fails and how setup went. Never your designs, file names or prompts.").font(ty::LABEL).color(c.ink_muted).wrap().mt(space::STRIP_GAP))
+        .child(text("Basic anonymous counts are on. See Preferences.").font(ty::LABEL).color(c.ink_muted).wrap().mt(step::S2));
+    (!open.again).then(|| row().gap(step::S2H).items_start().pb(step::S2).child(toggle).child(words))
+}
+
 fn footer(s: &State, open: &FirstRun) -> El {
     if open.report.is_some() {
         return report_footer(s, open);
@@ -411,6 +423,7 @@ fn footer(s: &State, open: &FirstRun) -> El {
     col().key("first-run-footer")
         .pt(step::S3)
         .gap(step::S2)
+        .children((open.step == Step::Boards).then(|| improve(s, open)).flatten())
         .child(primary(c, label, !open.busy()).on_press(|s: &mut State| s.first_run_primary(true)))
         .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().children(left).child(spacer()).children(right))
 }
