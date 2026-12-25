@@ -57,6 +57,13 @@ impl Preview3d {
         self.running.is_some()
     }
 
+    pub(super) fn stop_drawing(&mut self) {
+        self.running = None;
+        self.built = None;
+        self.moving = false;
+        self.failed = Some("An error stopped the 3D preview.".to_owned());
+    }
+
     pub(super) fn forget_models(&mut self) {
         self.cache = None;
         self.running = None;
