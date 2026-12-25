@@ -76,7 +76,7 @@ function crawlFiles(): Plugin {
         if (group === 'Comparisons') continue;
         const page = bundle[`${href.slice(1)}index.html`];
         if (page?.type !== 'asset') throw new Error(`Missing page: ${href}`);
-        this.emitFile({ type: 'asset', fileName: `${href.slice(1)}index.md`, source: pageMarkdown(String(page.source), env.VITE_SITE_URL) });
+        this.emitFile({ type: 'asset', fileName: `${href.slice(1)}index.md`, source: pageMarkdown(String(page.source), env.VITE_SITE_URL, href) });
       }
       const pages = Object.entries(modified).map(([path, date]) => {
         const page = bundle[path.slice(1) + 'index.html'];
