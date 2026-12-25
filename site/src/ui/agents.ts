@@ -81,7 +81,7 @@ export function buildAgents(): HTMLElement {
   footer.append(details, link('btn btn--primary', '/mcp/', 'Connect an agent'));
   sec.append(
     heading,
-    el('p', 'lead', 'Claude Sonnet 5.5 completed all eight PCB tasks with both Kelvin and KiCad.'),
+    el('p', 'lead', 'Kelvin is the most agentic PCB design suite. Claude Sonnet 5.5 completed the same eight PCB tasks with Kelvin and KiCad, and Kelvin needed about a fifth of the tokens.'),
     measures,
     footer,
   );

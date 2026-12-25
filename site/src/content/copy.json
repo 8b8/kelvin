@@ -99,7 +99,7 @@
     ]
   },
   "agents": {
-    "h2": "Your agent edits the open board.",
+    "h2": "The most agentic PCB design suite.",
     "sub": "Run kelvin mcp --attach to let Claude Code, Codex, Cursor or another MCP client edit your board, run checks and render the result.",
     "scene": {
       "prompt": "Route the DDR bus and match the lengths.",
@@ -393,7 +393,7 @@
       },
       {
         "q": "Does Kelvin have a built-in autorouter?",
-        "a": "Yes. Kelvin routes a whole board in the background, including boards with four to eight layers, BGA chips and differential pairs. You can preview changes, keep or discard each net, and undo the result. Very dense boards can leave some connections for you to finish by hand."
+        "a": "Yes. Kelvin routes a whole board in the background, including multilayer boards, BGA chips and differential pairs. It routed 99.9% of a 10-layer board with 2,347 connections, where Freerouting managed 11.7%. You can preview changes, keep or discard each net, and undo the result. Very dense boards can leave some connections for you to finish by hand."
       },
       {
         "q": "How do I connect Claude Code, Codex, or Cursor?",
