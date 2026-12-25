@@ -285,7 +285,9 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let survey = setup::Survey { plan, base, inputs, starts, recipe, coupled: base.tracks.len() - before.tracks.len(), job };
     let (tool, styles) = survey.styles(&mut spec.borrow_mut())?;
     let mut crew = crew::Crew::of(tool, &plan.world_board(base), inputs)?;
-    let lattice = survey.lattice(&styles);
+    let Some(lattice) = survey.lattice(&styles) else {
+        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), stray: BTreeSet::new(), state: None });
+    };
     let mut mesh = survey.mesh(&lattice, styles, &mut crew, spec, &judge.bridged);
     drop(crew);
     if job.cancelled() {

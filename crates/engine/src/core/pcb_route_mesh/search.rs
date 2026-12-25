@@ -88,6 +88,7 @@ const SETTLED: u8 = 4;
 const THROUGH: u32 = 1 << 31;
 
 #[derive(Clone, Copy)]
+pub(super) const MOST_NODES: usize = THROUGH as usize;
 struct Cell {
     cost: u32,
     from: u8,

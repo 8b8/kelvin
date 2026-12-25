@@ -15,7 +15,7 @@ use super::super::pcb_route_auto::Plan;
 use super::super::pcb_route_spec::Spec;
 use super::crew::Crew;
 use super::lattice::{self, Lattice};
-use super::negotiate::Mesh;
+use super::negotiate::{Mesh, THREADS};
 use super::nets::Net;
 use super::style::{self, Gaps, Style};
 use super::walls::{Mason, Ties};
@@ -23,6 +23,10 @@ use super::{Recipe, couples, openings, search, stubs};
 
 const FEW_CELLS: i32 = 2;
 const MOST_NODES: i64 = 10_000_000;
+const STYLE_BYTES: usize = 10;
+const SHARED_BYTES: usize = 8;
+const SEARCH_BYTES: usize = 16;
+const MOST_BYTES: usize = 16 << 30;
 const FINEST: i32 = 25_000;
 const COARSEST: i32 = 200_000;
 const PLANE_COST: u32 = 6 * search::STEP;
@@ -67,7 +71,7 @@ impl Survey<'_> {
         Ok((tool, styles))
     }
 
-    pub(super) fn lattice(&self, styles: &Styles) -> Lattice {
+    pub(super) fn lattice(&self, styles: &Styles) -> Option<Lattice> {
         let layers = self.base.enabled_layers.cu_stack();
         let mut area = update_board_outline(self.base).bbox(0);
         for pad in self.base.footprints.iter().flat_map(|footprint| &footprint.pads) {
@@ -78,7 +82,10 @@ impl Survey<'_> {
         let pitch_at = |cells: i32| (unit / cells.max((unit + COARSEST - 1) / COARSEST)).max(FINEST);
         let nodes = |pitch: i32| area.width() / i64::from(pitch) * (area.height() / i64::from(pitch)) * layers.len() as i64;
         let pitch = Some(pitch_at(self.recipe.cells)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
-        Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers)
+        let lattice = Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers);
+        let held = styles.all.len() * STYLE_BYTES + SHARED_BYTES + THREADS * SEARCH_BYTES;
+        let fits = lattice.nodes() + lattice.flat < search::MOST_NODES && (lattice.nodes() + lattice.flat).saturating_mul(held) < MOST_BYTES;
+        fits.then_some(lattice)
     }
 
     pub(super) fn mesh<'l>(&'l self, lattice: &'l Lattice, styles: Styles, crew: &mut Crew, spec: &RefCell<Spec>, bridged: &BTreeSet<Kiid>) -> Mesh<'l> {
