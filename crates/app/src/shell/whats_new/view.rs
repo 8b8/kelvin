@@ -4,7 +4,7 @@ use rune_kit::glyphs;
 use super::{BODY, Item, Notice, ROW, Resolved, close, open_list, resolve, settle};
 use crate::shell::chrome::{self, Weight, caps, icon_button, surface};
 use crate::shell::feedback::Kind;
-use crate::shell::frame::{ABOVE_PALETTE, BAR_H, Frame};
+use crate::shell::frame::{ABOVE_PALETTE, Frame};
 use crate::shell::{View, icons};
 use crate::shell::keymap::{Action, Scope, command_scope};
 use crate::shell::palette::{self, Target};
@@ -32,7 +32,7 @@ pub(in crate::shell) fn line(s: &State, frame: &Frame) -> Option<El> {
         settle(s, Notice::Idle, Some(tx));
     });
     let strip = row().key("whats-new-row").role("status").h(ROW).px(MARGIN_LEFT).gap(12.0).items_center().fill(canvas_ground(s)).child(sentence).child(see).child(dismiss);
-    Some(strip.pin(Some(frame.sidebar), Some(BAR_H), Some(frame.inspector), None))
+    Some(strip.pin(Some(frame.sidebar), Some(frame.below_tabs()), Some(frame.inspector), None))
 }
 
 fn canvas_ground(s: &State) -> Color {

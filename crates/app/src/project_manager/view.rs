@@ -393,7 +393,7 @@ fn scrim(card: El, c: &Colors) -> El {
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
     let e = space::EDGE;
-    let top = frame::BAR_H;
+    let top = frame::BAR_H + crate::shell::workspace::tab_strip::height(s);
     let height = (window[1] - top - space::STATUS_H - e * 2.0).clamp(360.0, 720.0);
     let mut layer = Vec::new();
     let body = row().w_full().max_w(MAX_W).gap(12.0).items_start().child(side(s, height)).child(main_pane(s, height, &mut layer));

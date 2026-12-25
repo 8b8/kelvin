@@ -1770,7 +1770,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("first-run-too-new", crate::first_run::scenes::too_new),
     ("first-run-again", crate::first_run::scenes::again),
     ("first-run-report", crate::first_run::scenes::report),
-    ("support-prompt", crate::support::scene),
+    ("support-prompt", crate::support::scene), ("crash-notice", crate::crash::scene), ("viewer3d-stopped", crate::crash::scene_3d), ("workspace-tabs-many", workspace::scenes::many_tabs), ("workspace-tabs-start", workspace::scenes::tabs_start),
     ("remote-symbols", crate::remote_symbols::scenes::open),
     ("remote-symbols-empty", crate::remote_symbols::scenes::empty),
     ("remote-symbols-invalid", crate::remote_symbols::scenes::invalid),

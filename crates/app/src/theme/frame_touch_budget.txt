@@ -11,6 +11,8 @@ calculator/mod.rs	settings	1
 calculator/regulator_book.rs	file	1
 configure_paths/mod.rs	settings	1
 connect_agents/mod.rs	file	3
+crash.rs	file	4
+crash.rs	wait	1
 database_settings/mod.rs	settings	1
 database_settings/scenes.rs	file	2
 dialogs/mod.rs	settings	4
