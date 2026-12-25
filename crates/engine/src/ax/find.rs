@@ -24,9 +24,12 @@ use super::geometry::{point_box_distance, track_box_distance};
 use super::names::{Names, id_of, layer, natural, pad_label, shown_net};
 use super::{Hint, mm, nm};
 
+mod glob;
 mod holes;
 mod shapes;
 mod track_targets;
+
+pub use glob::Glob;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -489,7 +492,21 @@ fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Option<
     ].into_iter().filter(|(_, trial)| trial != query));
     trials
         .into_iter()
-        .find(|(_, trial)| candidates(engine, names, trial, kind).is_ok_and(|found| !found.is_empty()))
+        .find(|(_, trial)| {
+            if let Some((_, board)) = &engine.design().board
+                && trial.near.is_none() && trial.radius.is_none() && trial.area.is_none() && trial.layer.is_none()
+                && trial.net.is_none() && trial.value.is_none() && trial.reference.is_none() {
+                match kind {
+                    Kind::Part => return !board.footprints.is_empty(),
+                    Kind::Pad => return board.footprints.iter().any(|part| !part.pads.is_empty()),
+                    Kind::Track => return board.tracks.iter().any(|track| matches!(track, BoardTrack::Track(_))),
+                    Kind::Via => return board.tracks.iter().any(|track| matches!(track, BoardTrack::Via(_))),
+                    Kind::Zone => return !board.zones.is_empty(),
+                    _ => {}
+                }
+            }
+            candidates(engine, names, trial, kind).is_ok_and(|found| !found.is_empty())
+        })
         .map(|(note, trial)| Hint::new("find", note).args_of(&Query { from: None, kind: Some(kind), limit: None, ..trial }))
 }
 
@@ -732,7 +749,7 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
 }
 
 pub(super) fn net_matches(glob: &Glob, raw: &str) -> bool {
-    glob.matches(raw) || glob.matches(&shown_net(raw))
+    glob.matches(raw) || raw.contains('{') && glob.matches(&shown_net(raw))
 }
 
 fn part_nets(board: &Board, glob: &Glob) -> HashSet<i32> {
@@ -944,38 +961,6 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
             Some(Candidate { distance, uuid: zone.uuid, part: None, net: Some(zone.net), row })
         })
         .collect()
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct Glob<'a>(pub &'a str);
-
-impl Glob<'_> {
-    pub(super) fn names_pad(&self, footprint: &Footprint, pad: &str) -> bool {
-        self.matches(if self.0.contains('.') { pad } else { footprint.reference() })
-    }
-
-    pub fn matches(&self, text: &str) -> bool {
-        let pattern: Vec<char> = self.0.to_lowercase().chars().collect();
-        let text: Vec<char> = text.to_lowercase().chars().collect();
-        let (mut p, mut t, mut star, mut mark) = (0, 0, None, 0);
-        while t < text.len() {
-            if p < pattern.len() && (pattern[p] == '?' || pattern[p] == text[t]) {
-                p += 1;
-                t += 1;
-            } else if p < pattern.len() && pattern[p] == '*' {
-                star = Some(p);
-                mark = t;
-                p += 1;
-            } else if let Some(s) = star {
-                p = s + 1;
-                mark += 1;
-                t = mark;
-            } else {
-                return false;
-            }
-        }
-        pattern[p..].iter().all(|&c| c == '*')
-    }
 }
 
 #[cfg(test)]
