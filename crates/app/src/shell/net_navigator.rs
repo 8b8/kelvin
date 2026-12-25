@@ -155,11 +155,31 @@ pub fn refresh(s: &mut State) {
 
 pub fn follow(s: &mut State) {
     let Some(navigator) = s.net_navigator.as_mut() else { return };
-    let hits: Vec<Kiid> = s.selected.iter().copied().filter(|id| navigator.leaves().iter().any(|leaf| leaf.id == *id || leaf.parent == Some(*id))).collect();
-    let [only] = hits.as_slice() else { return };
-    let only = *only;
+    let leaves = || navigator.nets.iter().flat_map(|net| &net.sheets).flat_map(|sheet| &sheet.leaves);
+    let only = if s.selected.len() <= 4 {
+        let mut hits = s.selected.iter().copied().filter(|id| leaves().any(|leaf| leaf.id == *id || leaf.parent == Some(*id)));
+        let Some(id) = hits.next() else { return };
+        if hits.next().is_some() {
+            return;
+        }
+        id
+    } else {
+        let mut hit = None;
+        for leaf in leaves() {
+            for id in [Some(leaf.id), leaf.parent].into_iter().flatten() {
+                if s.selected.contains(&id) {
+                    if hit.is_some_and(|previous| previous != id) {
+                        return;
+                    }
+                    hit = Some(id);
+                }
+            }
+        }
+        let Some(id) = hit else { return };
+        id
+    };
     let maps_to = |leaf: &Leaf| leaf.id == only || leaf.parent == Some(only);
-    if navigator.selected.is_some_and(|id| navigator.leaves().into_iter().any(|leaf| leaf.id == id && maps_to(leaf))) {
+    if navigator.selected.is_some_and(|id| leaves().any(|leaf| leaf.id == id && maps_to(leaf))) {
         return;
     }
     let mut found: Option<(usize, usize, Kiid)> = None;
