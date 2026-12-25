@@ -378,21 +378,23 @@ fn long_known(board: &Board, inputs: &RouterInputs, job: &Job) -> Known {
 
 fn harmed(whole: &Whole, known: &Known, after: &Board, changes: &[(usize, Changed)]) -> Result<BTreeSet<usize>, CommandError> {
     let net_of: BTreeMap<Kiid, i32> = after.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
-    let mut harms = whole.harms(after)?;
     let mut old: BTreeMap<&Mark, usize> = BTreeMap::new();
     for (mark, _) in known.iter().filter(|(_, items)| changes.iter().any(|(_, changed)| items.iter().any(|id| changed.removed.contains(id)))) {
         *old.entry(mark).or_default() += 1;
     }
-    harms.retain(|harm| match harm {
-        Harm::Rule(violation) => match old.get_mut(&mark(violation, &net_of)).filter(|left| **left > 0) {
-            Some(left) => {
-                *left -= 1;
-                false
-            }
-            None => true,
-        },
-        Harm::Split { .. } => true,
-    });
+    let harms = whole.harms_but(after, |harms| {
+        let mut old = old.clone();
+        harms.retain(|harm| match harm {
+            Harm::Rule(violation) => match old.get_mut(&mark(violation, &net_of)).filter(|left| **left > 0) {
+                Some(left) => {
+                    *left -= 1;
+                    false
+                }
+                None => true,
+            },
+            Harm::Split { .. } => true,
+        });
+    })?;
     if harms.is_empty() {
         return Ok(BTreeSet::new());
     }

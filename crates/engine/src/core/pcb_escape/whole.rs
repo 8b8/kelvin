@@ -140,7 +140,11 @@ impl<'a> Whole<'a> {
     }
 
     pub(in crate::core) fn harms(&self, after: &Board) -> Result<Vec<Harm>, CommandError> {
-        self.guard.harms(after, self.job).ok_or_else(unfinished)
+        self.harms_but(after, |_| {})
+    }
+
+    pub(in crate::core) fn harms_but(&self, after: &Board, allow: impl Fn(&mut Vec<Harm>)) -> Result<Vec<Harm>, CommandError> {
+        self.guard.harms_but(after, self.job, allow).ok_or_else(unfinished)
     }
 
     pub(in crate::core) fn harmful(&self, planned: &[(usize, &BoardTrack)]) -> Result<BTreeSet<usize>, CommandError> {

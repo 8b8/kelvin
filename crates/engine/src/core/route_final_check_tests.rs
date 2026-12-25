@@ -130,3 +130,24 @@ fn a_skew_rule_is_matched_against_its_longest_signal_whether_asked_for_or_not() 
     let claimed = output["signals"].as_array().unwrap().iter().filter(|row| row["rule"] == "BUS" && row["state"] == "matched").count();
     assert!(claimed == 0 || after == 0, "{before} then {after}: {output}");
 }
+
+#[test]
+fn an_old_length_error_does_not_skip_the_check_with_new_teardrops() {
+    let teardrops = "(teardrops (best_length_ratio 1) (max_length 2) (best_width_ratio 1) (max_width 2) (curved_edges no) (filter_ratio 0.9) (enabled yes) (allow_two_segments no) (prefer_zone_connections no))";
+    let ring = format!(
+        "(zone (net \"GND\") (layer \"F.Cu\") (uuid \"{}\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.1) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 111.3 110.4) (xy 115.3 110.4) (xy 115.3 113.5) (xy 115 113.5) (xy 115 110.56) (xy 111.6 110.56) (xy 111.6 113.5) (xy 111.3 113.5)))) ",
+        id(4, 1)
+    );
+    let items = [
+        outline(140.0, 124.0), ring, pad(1, (110.0, 110.0), "circle", 2.0, "SIG", teardrops), pad(2, (130.0, 110.0), "circle", 1.0, "SIG", ""),
+        pad(3, (111.45, 113.0), "rect", 0.25, "GND", ""), pad(4, (115.15, 113.0), "rect", 0.25, "GND", ""),
+        track(1, (110.0, 110.0), (110.0, 106.0), "SIG"), track(2, (110.0, 106.0), (130.0, 106.0), "SIG"), track(3, (130.0, 106.0), (130.0, 110.0), "SIG"),
+    ].concat();
+    let (mut engine, _) = on_disk("teardrop-waived", &items, "(version 1)\n(rule \"SHORT\" (condition \"A.NetName == 'SIG'\") (constraint length (max 19mm)))", &project(&[]));
+    run(&mut engine, "zone.fill", json!({}));
+    let output = run(&mut engine, "board.match_lengths", json!({ "nets": ["SIG"], "preview": false }));
+    run(&mut engine, "zone.fill", json!({}));
+    let board = engine.design().pcb();
+    let open: Vec<&str> = Joins::new(board).unconnected_nets().map(|net| board.net_name(net)).collect();
+    assert!(!open.contains(&"GND"), "{open:?} {output}");
+}

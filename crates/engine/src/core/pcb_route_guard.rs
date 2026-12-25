@@ -213,17 +213,28 @@ impl Guard {
     }
 
     pub(super) fn harms(&self, after: &Board, job: &Job) -> Option<Vec<Harm>> {
+        self.harms_but(after, job, |_| {})
+    }
+
+    pub(super) fn harms_but(&self, after: &Board, job: &Job, allow: impl Fn(&mut Vec<Harm>)) -> Option<Vec<Harm>> {
         let mut poured = after.clone();
         planes::refill_until(&mut poured, &self.views[0].inputs, job, false, || job.stop() != Stop::Run).ok()?;
-        self.harms_poured(&poured, &Joins::new(&poured), job)
+        self.in_each_view(&poured, &Joins::new(&poured), job, allow)
     }
 
     pub(super) fn harms_poured(&self, poured: &Board, now: &Joins, job: &Job) -> Option<Vec<Harm>> {
-        let harms = self.views[0].harms(&self.file, poured, now, job)?;
+        self.in_each_view(poured, now, job, |_| {})
+    }
+
+    fn in_each_view(&self, poured: &Board, now: &Joins, job: &Job, allow: impl Fn(&mut Vec<Harm>)) -> Option<Vec<Harm>> {
+        let mut harms = self.views[0].harms(&self.file, poured, now, job)?;
+        allow(&mut harms);
         let Some(own) = self.views.get(1).filter(|_| harms.is_empty()) else { return Some(harms) };
         let mut board = poured.clone();
         planes::refill_until(&mut board, &own.inputs, job, own.rebuild, || job.stop() != Stop::Run).ok()?;
-        own.harms(&self.file, &board, &Joins::new(&board), job)
+        harms = own.harms(&self.file, &board, &Joins::new(&board), job)?;
+        allow(&mut harms);
+        Some(harms)
     }
 
     pub(super) fn passes(&self, after: &Board, job: &Job) -> bool {
