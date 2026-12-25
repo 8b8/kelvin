@@ -1,7 +1,7 @@
 use std::path::Path;
 
 pub use kelvin_engine::usage::Counter;
-use kelvin_engine::usage::{Seen, Timed, report, today};
+use kelvin_engine::usage::{Seen, Timed, opted_out, report, today};
 use serde_json::json;
 
 use crate::shell::State;
@@ -18,7 +18,7 @@ pub fn choices(dir: &Path) -> (bool, bool) {
 pub fn save(dir: &Path, key: &str, on: bool) {
     crate::update_notice::remember_in(dir, "usage", key, json!(on));
     if !on {
-        report(Seen::App(None));
+        opted_out(dir);
     }
 }
 

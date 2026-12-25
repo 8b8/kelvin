@@ -144,6 +144,14 @@ pub fn count_crash(dir: &Path) {
     }
 }
 
+pub fn opted_out(dir: &Path) {
+    if counts()
+        && let Err(error) = keep(dir, &Seen::App(None), now(), false)
+    {
+        eprintln!("kelvin: the usage data that waited was not dropped: {error}");
+    }
+}
+
 fn counts() -> bool {
     !cfg!(debug_assertions) && !crate::offline::network_is_forbidden() && std::env::var_os("CI").is_none()
 }
@@ -364,9 +372,8 @@ fn crashes_since(dir: &Path) -> u64 {
 }
 
 fn keep(dir: &Path, seen: &Seen, now: u64, send: bool) -> Result<Vec<Value>, String> {
-    let settings = settings(dir);
     change(dir, |state| {
-        note(state, seen, now / DAY, crashes_since(dir), &settings);
+        note(state, seen, now / DAY, crashes_since(dir), &settings(dir));
         let waits = state["tried"].as_u64().is_some_and(|tried| (tried..tried.saturating_add(RETRY)).contains(&now));
         let queue = state["queue"].as_array().cloned().unwrap_or_default();
         if !send || waits || queue.is_empty() {
