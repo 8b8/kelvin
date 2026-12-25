@@ -207,6 +207,13 @@ impl<'a> Judge<'a> {
         Ok(Checked { open, pairs: couples.len(), log, tried })
     }
 
+    pub(super) fn splits(&self, mesh: &Mesh<'_>, poured: &Board) -> Vec<Lost> {
+        let Some(guard) = &self.guard else { return Vec::new() };
+        let now = Joins::new(poured);
+        let lost = guard.joins().split_off(&now).into_iter().collect();
+        self.cuts_of(mesh, &now, lost)
+    }
+
     fn cuts_of(&self, mesh: &Mesh<'_>, now: &Joins, lost: Vec<ItemRef>) -> Vec<Lost> {
         let lattice = mesh.lattice;
         let mut covers: BTreeMap<i32, Option<Cover>> = BTreeMap::new();
