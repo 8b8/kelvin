@@ -28,18 +28,26 @@ pub(super) fn index(filter: &Filter) -> Option<Index> {
 }
 
 impl Index {
-    pub(super) fn keep(&self, filter: &Filter, bbox: &Box2I, [a, b]: [V2; 2], width: i32, measure: impl Fn(&Box2I) -> i64) -> Option<Option<i64>> {
-        if ![a.x, a.y, b.x, b.y].into_iter().all(safe_for_cross_products) {
-            return filter.keep(bbox, measure);
-        }
+    pub(super) fn keep(&self, filter: &Filter, bbox: &Box2I, points: &[V2], width: i32, measure: impl Fn(&Box2I) -> i64) -> Option<Option<i64>> {
         if filter.area.is_some_and(|area| !area.intersects(bbox)) {
             return None;
         }
-        let reach = self.radius.saturating_add(i64::from(width.max(0) / 2));
-        let low = |x: i32| i64::from(x).saturating_sub(reach).max(i64::from(i32::MIN)) as i32;
-        let high = |x: i32| i64::from(x).saturating_add(reach).min(i64::from(i32::MAX)) as i32;
-        let min = [low(a.x.min(b.x)), low(a.y.min(b.y))];
-        let max = [high(a.x.max(b.x)), high(a.y.max(b.y))];
+        let Some(&first) = points.first() else { return filter.keep(bbox, measure) };
+        let (mut lo, mut hi) = (first, first);
+        for point in points {
+            lo.x = lo.x.min(point.x);
+            lo.y = lo.y.min(point.y);
+            hi.x = hi.x.max(point.x);
+            hi.y = hi.y.max(point.y);
+        }
+        if ![lo.x, lo.y, hi.x, hi.y].into_iter().all(safe_for_cross_products) {
+            return filter.keep(bbox, measure);
+        }
+        let reach = self.radius + i64::from(width.max(0) / 2);
+        let low = |x: i32| (i64::from(x) - reach).max(i64::from(i32::MIN)) as i32;
+        let high = |x: i32| (i64::from(x) + reach).min(i64::from(i32::MAX)) as i32;
+        let min = [low(lo.x), low(lo.y)];
+        let max = [high(hi.x), high(hi.y)];
         let mut nearest = i64::MAX;
         self.boxes.search(min, max, |target| {
             nearest = nearest.min(measure(&target));

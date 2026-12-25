@@ -835,8 +835,12 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                     }
                     let measure = |target: &Box2I| track_box_distance(segment, target);
                     let distance = match &targets {
-                        Some(index) if segment.mid.is_none() => index.keep(filter, &bbox, [segment.start, segment.end], segment.width, measure),
-                        _ => filter.keep(&bbox, measure),
+                        Some(index) => {
+                            let arc = segment.mid.map(|mid| super::geometry::arc_points(segment.start, mid, segment.end));
+                            let ends = [segment.start, segment.end];
+                            index.keep(filter, &bbox, arc.as_deref().unwrap_or(&ends), segment.width, measure)
+                        }
+                        None => filter.keep(&bbox, measure),
                     }?;
                     let mid = |pick: fn(V2) -> i32| segment.mid.map_or(Cell::Empty, |mid| Cell::Number(mm(pick(mid).into())));
                     let row = vec![
@@ -862,7 +866,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                     let size = via.width(F_CU);
                     let measure = |target: &Box2I| (point_box_distance(via.pos, target) - i64::from(size / 2)).max(0);
                     let distance = match &targets {
-                        Some(index) => index.keep(filter, &bbox, [via.pos; 2], size, measure),
+                        Some(index) => index.keep(filter, &bbox, &[via.pos], size, measure),
                         None => filter.keep(&bbox, measure),
                     }?;
                     let layers = crate::pcb::layer::Lset::all_cu().cu_stack().into_iter().filter(|&layer| via.is_on_layer(layer, board));
