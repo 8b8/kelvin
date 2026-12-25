@@ -81,6 +81,13 @@ jobs:
             ${{ matrix.kind }}-${{ matrix.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
             ${{ matrix.kind }}-${{ matrix.os }}-${{ steps.rust.outputs.version }}-
       - run: python3 .github/unchanged_files.py apply target/built-from.json
+      # A new Cargo.lock brings new workspace builds; the old ones would stay in the cache for good.
+      - if: steps.cache.outputs.cache-matched-key != '' && !contains(steps.cache.outputs.cache-matched-key, hashFiles('Cargo.lock'))
+        run: |
+          cargo +stable clean --workspace
+          for built in target/*-*-*/; do
+            [ ! -d "$built" ] || cargo +stable clean --workspace --target "$(basename "$built")"
+          done
       - if: matrix.kind == 'check'
         run: cargo +stable check --locked --workspace --all-targets
       - name: Lints that stay at zero
