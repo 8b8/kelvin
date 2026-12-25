@@ -89,11 +89,8 @@ pub(super) enum StopCondition {
     StopNever,
 }
 
-fn connected_items(data: &ConnectivityData, item: ItemRef) -> Result<Vec<ItemRef>, CommandError> {
+fn connected_items(data: &ConnectivityData, entries: &[ItemId]) -> Vec<ItemId> {
     let list = &data.algo.list;
-    if list.is_dirty() {
-        return Err(CommandError::Refused("the board connectivity is not up to date".to_string()));
-    }
     let items = &list.items;
     let usable = |id: ItemId| items[id].valid() && items[id].kicad_type != PCB_ZONE_T;
     let cluster = |root: ItemId| {
@@ -111,12 +108,48 @@ fn connected_items(data: &ConnectivityData, item: ItemRef) -> Result<Vec<ItemRef
         order
     };
     let mut roots = BTreeSet::new();
-    for &entry in data.algo.item_entry(item) {
+    for &entry in entries {
         if usable(entry) {
             roots.insert(*cluster(entry).iter().min().expect("a cluster holds its root"));
         }
     }
-    Ok(roots.into_iter().flat_map(cluster).map(|id| items[id].parent).collect())
+    roots.into_iter().flat_map(cluster).collect()
+}
+
+struct ConnectionMaps {
+    track_map: BTreeMap<(i32, i32), Vec<ItemRef>>,
+    via_map: BTreeMap<(i32, i32), ItemRef>,
+    pad_map: BTreeMap<(i32, i32), ItemRef>,
+    shape_map: BTreeMap<(i32, i32), Vec<ItemRef>>,
+}
+
+fn connection_maps(board: &Board, ids: &[ItemId], data: &ConnectivityData) -> ConnectionMaps {
+    let mut track_map: BTreeMap<(i32, i32), Vec<ItemRef>> = BTreeMap::new();
+    let mut via_map: BTreeMap<(i32, i32), ItemRef> = BTreeMap::new();
+    let mut pad_map: BTreeMap<(i32, i32), ItemRef> = BTreeMap::new();
+    let mut shape_map: BTreeMap<(i32, i32), Vec<ItemRef>> = BTreeMap::new();
+    for &id in ids {
+        let item = data.algo.list.items[id].parent;
+        match board.item(item) {
+            Item::Track(track) => {
+                track_map.entry(key(track.start)).or_default().push(item);
+                track_map.entry(key(track.end)).or_default().push(item);
+            }
+            Item::Via(via) => {
+                via_map.insert(key(via.pos), item);
+            }
+            Item::Pad(pad) => {
+                pad_map.insert(key(pad.pos), item);
+            }
+            Item::Shape(shape) => {
+                for point in shape.connection_points(board.design.max_error) {
+                    shape_map.entry(key(point)).or_default().push(item);
+                }
+            }
+            Item::Zone(_) => {}
+        }
+    }
+    ConnectionMaps { track_map, via_map, pad_map, shape_map }
 }
 
 fn key(point: V2) -> (i32, i32) {
@@ -160,34 +193,35 @@ pub(super) fn select_all_connected_tracks(
         }
     }
     let mut visited: BTreeSet<ItemRef> = BTreeSet::new();
-    for &start in start_items {
+    let mut members = HashSet::new();
+    let mut saved = None;
+    for (index, &start) in start_items.iter().enumerate() {
         if visited.contains(&start) {
             continue;
         }
-        let mut track_map: BTreeMap<(i32, i32), Vec<ItemRef>> = BTreeMap::new();
-        let mut via_map: BTreeMap<(i32, i32), ItemRef> = BTreeMap::new();
-        let mut pad_map: BTreeMap<(i32, i32), ItemRef> = BTreeMap::new();
-        let mut shape_map: BTreeMap<(i32, i32), Vec<ItemRef>> = BTreeMap::new();
-        for item in connected_items(scope.connectivity(), start)? {
-            match board.item(item) {
-                Item::Track(track) => {
-                    track_map.entry(key(track.start)).or_default().push(item);
-                    track_map.entry(key(track.end)).or_default().push(item);
-                }
-                Item::Via(via) => {
-                    via_map.insert(key(via.pos), item);
-                }
-                Item::Pad(pad) => {
-                    pad_map.insert(key(pad.pos), item);
-                }
-                Item::Shape(shape) => {
-                    for point in shape.connection_points(max_error) {
-                        shape_map.entry(key(point)).or_default().push(item);
-                    }
-                }
-                Item::Zone(_) => {}
-            }
+        let data = scope.connectivity();
+        if data.algo.list.is_dirty() {
+            return Err(CommandError::Refused("the board connectivity is not up to date".to_string()));
         }
+        let entries = data.algo.item_entry(start);
+        let local;
+        let maps: &ConnectionMaps = if let [id] = entries
+            && members.contains(id)
+        {
+            saved.as_ref().expect("cached members have connection maps")
+        } else {
+            let ids = connected_items(data, entries);
+            let maps = connection_maps(board, &ids, data);
+            if entries.len() == 1 && ids.len() >= 512 && ids.len() > members.len() && index + 1 < start_items.len() {
+                members.clear();
+                members.extend(ids);
+                saved.insert(maps)
+            } else {
+                local = maps;
+                &local
+            }
+        };
+        let ConnectionMaps { track_map, via_map, pad_map, shape_map } = maps;
         let start_layers = board.item_layer_set(start);
         let mut active: Vec<(V2, Lset)> = match board.item(start) {
             Item::Track(track) => vec![(track.start, start_layers), (track.end, start_layers)],
@@ -293,7 +327,7 @@ pub(super) fn select_all_connected_tracks(
                         let via_layers = board.item_layer_set(via);
                         let max_radius = via_layers.cu_stack().into_iter().map(|layer| item.width(layer) / 2).max().unwrap_or(0).max(0);
                         let max_radius = i64::from(max_radius) * i64::from(max_radius);
-                        for (&(x, y), tracks) in &track_map {
+                        for (&(x, y), tracks) in track_map {
                             let track_point = V2::new(x, y);
                             let distance = squared_distance(track_point, item.pos);
                             if distance > max_radius {
