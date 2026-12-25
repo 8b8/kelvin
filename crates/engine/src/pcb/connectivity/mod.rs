@@ -413,8 +413,20 @@ impl ConnectivityData {
         self.clean_edges(nets).into_iter().filter(|e| set.contains(&e.source) && set.contains(&e.target)).collect()
     }
 
-    pub fn ratsnest_for_pad(&self, board: &Board, pad: ItemRef) -> Vec<UnconnectedEdge> {
-        self.clean_edges([board.item_net(pad)]).into_iter().filter(|e| e.source == pad || e.target == pad).collect()
+    pub fn ratsnest_for_pads(&self, board: &Board, pads: &[ItemRef]) -> Vec<Vec<UnconnectedEdge>> {
+        let mut nets: BTreeMap<i32, Vec<UnconnectedEdge>> = BTreeMap::new();
+        for &pad in pads {
+            let code = board.item_net(pad);
+            if !nets.contains_key(&code) {
+                nets.insert(code, self.clean_edges([code]));
+            }
+        }
+        pads.iter()
+            .map(|&pad| {
+                let edges = &nets[&board.item_net(pad)];
+                edges.iter().filter(|e| e.source == pad || e.target == pad).copied().collect()
+            })
+            .collect()
     }
 
     pub fn ratsnest_for_component(&self, board: &Board, footprint: usize) -> Vec<UnconnectedEdge> {
