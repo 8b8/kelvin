@@ -7,6 +7,7 @@ use crate::pcb::board::Board;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::code::DrcCode;
+use crate::pcb::drc::report::Violation;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
 
@@ -320,11 +321,11 @@ fn aim(signals: &mut [Signal], goal: &Goal) {
         let held = longest.entry(group(signal)).or_default();
         *held = (*held).max(signal.before);
     }
-    let mut most_of: BTreeMap<i32, i64> = BTreeMap::new();
+    let mut most_of: BTreeMap<(i32, i64), i64> = BTreeMap::new();
     for signal in signals.iter().filter(|signal| !signal.skew) {
         if let Some(most) = signal.window.as_ref().and_then(|window| window.max) {
             for &net in signal.nets.iter().chain(&signal.partners) {
-                most_of.entry(net).and_modify(|held| *held = most.min(*held)).or_insert(most);
+                most_of.entry((net, signal.before)).and_modify(|held| *held = most.min(*held)).or_insert(most);
             }
         }
     }
@@ -338,7 +339,7 @@ fn aim(signals: &mut [Signal], goal: &Goal) {
             Some((None, Some(most))) => (most - goal.within.min(most / 2), goal.within.min(most / 2)),
             _ => (goal.target.unwrap_or(longest), goal.within),
         };
-        let most = signal.nets.iter().chain(&signal.partners).filter_map(|net| most_of.get(net)).min();
+        let most = signal.nets.iter().chain(&signal.partners).filter_map(|&net| most_of.get(&(net, signal.before))).min();
         signal.asked = signal.target;
         signal.target = most.map_or(signal.target, |&most| signal.target.min(most - signal.within));
     }
@@ -350,16 +351,23 @@ fn room(board: &Board, design: &BoardDesignSettings, layers: &[PcbLayerId]) -> R
     Room::new(Walls::new(board, design, Frame::whole_board(), area, layers, rules).collect(|_, _| false, |_| 0))
 }
 
-fn long_known(board: &Board, inputs: &RouterInputs, job: &Job) -> BTreeSet<(DrcCode, i32)> {
-    let net_of: BTreeMap<Kiid, i32> = board.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
-    let found = violations(inputs.board_file(), inputs.project_file(), inputs.rules(), board.clone(), Some(&OF_NETS), &[], job);
-    found.iter().flat_map(|violation| violation.items.iter().filter_map(|id| Some((violation.code, *net_of.get(id)?))).collect::<Vec<_>>()).collect()
+type Known = BTreeSet<(DrcCode, Option<String>, i32)>;
+
+fn nets_named(violation: &Violation, net_of: &BTreeMap<Kiid, i32>) -> Known {
+    let rule = violation.rule.as_ref().map(|rule| rule.name.clone());
+    violation.items.iter().filter_map(|id| net_of.get(id)).map(|&net| (violation.code, rule.clone(), net)).collect()
 }
 
-fn harmed(whole: &Whole, known: &BTreeSet<(DrcCode, i32)>, after: &Board, changes: &[(usize, Changed)]) -> Result<BTreeSet<usize>, CommandError> {
+fn long_known(board: &Board, inputs: &RouterInputs, job: &Job) -> Known {
+    let net_of: BTreeMap<Kiid, i32> = board.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
+    let found = violations(inputs.board_file(), inputs.project_file(), inputs.rules(), board.clone(), Some(&OF_NETS), &[], job);
+    found.iter().flat_map(|violation| nets_named(violation, &net_of)).collect()
+}
+
+fn harmed(whole: &Whole, known: &Known, after: &Board, changes: &[(usize, Changed)]) -> Result<BTreeSet<usize>, CommandError> {
     let net_of: BTreeMap<Kiid, i32> = after.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
     let mut harms = whole.harms(after)?;
-    harms.retain(|harm| !matches!(harm, Harm::Rule(violation) if violation.items.iter().filter_map(|id| net_of.get(id)).any(|&net| known.contains(&(violation.code, net)))));
+    harms.retain(|harm| !matches!(harm, Harm::Rule(violation) if !nets_named(violation, &net_of).is_disjoint(known)));
     if harms.is_empty() {
         return Ok(BTreeSet::new());
     }
