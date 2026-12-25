@@ -280,7 +280,8 @@ impl SchConnections {
         let mut graph = recalculate(design, &resolver);
         let mut nets = rustc_hash::FxHashMap::default();
         for id in 0..graph.table.items.len() {
-            for sheet in 0..schematic.hierarchy.len() {
+            let screen = graph.table.items[id].screen;
+            for sheet in (0..schematic.hierarchy.len()).filter(|&sheet| schematic.hierarchy[sheet].screen == screen) {
                 let name = graph.connection(id, sheet).map(|conn| graph.conns.name(conn, false));
                 if let Some(name) = name.filter(|name| !name.is_empty()) {
                     nets.insert((id, sheet), name.to_string());
