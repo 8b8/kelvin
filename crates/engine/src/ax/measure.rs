@@ -5,6 +5,7 @@ use crate::geom::rtree::RTree;
 use crate::geom::seg::Seg;
 use crate::geom::shape::{ErrorLoc, Shape};
 use crate::geom::shape_arc::ShapeArc;
+use crate::geom::shape_compound::ShapeCompound;
 use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::shape_segment::ShapeSegment;
@@ -22,6 +23,8 @@ use super::error::{AxError, Fault};
 use super::find::Place;
 use super::names::item_name;
 use super::{Ax, mm, nm};
+
+const ARC_ERROR_NM: i32 = 500;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Named {
@@ -345,8 +348,27 @@ fn primitive_gap(a: &Shape, b: &Shape) -> Option<i64> {
     }
 }
 
+fn without_arcs(shape: &Shape) -> Option<Shape> {
+    let pieces = match shape {
+        Shape::Arc(arc) => {
+            let line = arc.convert_to_polyline(ARC_ERROR_NM, None);
+            line.cpoints().windows(2).map(|pair| Shape::Segment(ShapeSegment::new(pair[0], pair[1], arc.width()))).collect()
+        }
+        Shape::Compound(compound) if compound.shapes().iter().any(|shape| matches!(shape, Shape::Arc(_))) => {
+            let split = |shape: &Shape| match without_arcs(shape) {
+                Some(Shape::Compound(pieces)) => pieces.shapes().to_vec(),
+                _ => vec![shape.clone()],
+            };
+            compound.shapes().iter().flat_map(split).collect()
+        }
+        _ => return None,
+    };
+    Some(Shape::Compound(ShapeCompound::from_shapes(pieces)))
+}
+
 fn shape_gap(a: &Shape, b: &Shape) -> (i64, V2, V2) {
-    let (ra, rb) = (a.as_ref(), b.as_ref());
+    let (split_a, split_b) = (without_arcs(a), without_arcs(b));
+    let (ra, rb) = (split_a.as_ref().unwrap_or(a).as_ref(), split_b.as_ref().unwrap_or(b).as_ref());
     let (ba, bb) = (ra.bbox(0), rb.bbox(0));
     let delta = ba.centre() - bb.centre();
     let bound = (((delta.squared_euclidean_norm() as f64).sqrt() as i64) + ba.width() + ba.height() + bb.width() + bb.height()).clamp(1, i64::from(i32::MAX) / 4) as i32;
@@ -941,9 +963,14 @@ mod tests {
                 (property "Reference" "C1" (at 0 -3 0) (layer "F.SilkS") (uuid "00000051-0000-4000-8000-000000000051") (effects (font (size 1 1))))
                 (pad "1" smd oval (at 0 0 45) (size 2 1) (layers "F.Cu") (net "NETA") (uuid "00000052-0000-4000-8000-000000000052"))
                 (pad "2" smd circle (at 0.9 0.8) (size 1.2 1.2) (layers "F.Cu") (net "NETB") (uuid "00000053-0000-4000-8000-000000000053")))
-            (segment (start 9.91 11.18) (end 12.61 9.03) (width 0.25) (layer "F.Cu") (net "NETB") (uuid "00000044-0000-4000-8000-000000000044")))"#).expect("the board text");
+            (segment (start 9.91 11.18) (end 12.61 9.03) (width 0.25) (layer "F.Cu") (net "NETB") (uuid "00000044-0000-4000-8000-000000000044"))
+            (segment (start 39 23) (end 41 23) (width 0.2) (layer "F.Cu") (net "NETA") (uuid "00000045-0000-4000-8000-000000000045"))
+            (arc (start 52 10) (mid 51.414214 11.414214) (end 50 12) (width 0.2) (layer "F.Cu") (net "NETA") (uuid "00000046-0000-4000-8000-000000000046"))
+            (segment (start 51.873832 11.873832) (end 54.873832 14.873832) (width 0.2) (layer "F.Cu") (net "NETB") (uuid "00000047-0000-4000-8000-000000000047"))
+            (gr_rect (start 0 0) (end 60 40) (stroke (width 0.001) (type default)) (fill no) (layer "Edge.Cuts") (uuid "00000060-0000-4000-8000-000000000060"))
+            (gr_circle (center 40 20) (end 40 22) (stroke (width 0.001) (type default)) (fill no) (layer "Edge.Cuts") (uuid "00000061-0000-4000-8000-000000000061")))"#).expect("the board text");
         let (engine, _dir) = opened("measure-kicad", board);
-        let actual_of_kicad_10 = [("R1.1", "00000044-0000-4000-8000-000000000044", 0.1335), ("C1.1", "C1.2", 0.1021)];
+        let actual_of_kicad_10 = [("R1.1", "00000044-0000-4000-8000-000000000044", 0.1335), ("C1.1", "C1.2", 0.1021), ("00000045-0000-4000-8000-000000000045", "outline", 0.9), ("00000046-0000-4000-8000-000000000046", "00000047-0000-4000-8000-000000000047", 0.45)];
         for (a, b, actual) in actual_of_kicad_10 {
             let gap = engine.ax().measure(&Place::Name(a.to_owned()), &Place::Name(b.to_owned()), None).unwrap();
             assert!((gap.gap_mm - actual).abs() < 0.0006, "{a} to {b}: kicad prints {actual}, measured {gap:?}");
