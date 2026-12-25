@@ -36,7 +36,7 @@ mod web;
 
 use couples::Couple;
 use hunt::Hunt;
-use judge::{Judge, Scar, Verdict};
+use judge::{Cut, Judge, Lost, Scar, Verdict};
 use lay::Laid;
 use negotiate::Mesh;
 use nets::Net;
@@ -48,6 +48,7 @@ const FIRST_PRESSURE: u32 = 300;
 const REPAIR_PRESSURE: u32 = 6_000;
 const PATIENCE: usize = 4;
 const HARVESTS: usize = 30;
+const SURE_CUTS: usize = 15;
 const FIRST_HARVEST: usize = 40_000_000;
 const EARLY_HARVEST: usize = 4_000_000;
 const POLISHES: usize = 8;
@@ -194,8 +195,13 @@ impl Desk<'_> {
         Some(found).filter(|_| !self.request.job.cancelled())
     }
 
-    fn cutters(&self, mesh: &Mesh<'_>, lost: &[(i32, V2)], count: usize) -> BTreeSet<(usize, usize)> {
-        lost.iter().flat_map(|&(net, at)| {
+    fn cutters(&self, mesh: &Mesh<'_>, lost: &[Lost], count: usize) -> BTreeSet<(usize, usize)> {
+        lost.iter().flat_map(|&Lost { net, at, cut }| {
+            match cut {
+                Some(Cut::Path(path)) => return vec![path],
+                Some(Cut::Couple(_)) => return Vec::new(),
+                None => {}
+            }
             let pours: Vec<bool> = mesh.lattice.layers.iter().map(|&layer| self.base.zones.iter().any(|zone| zone.net == net && !zone.is_rule_area && zone.layers.contains(layer))).collect();
             mesh.nearby(net, at, &pours, count)
         }).collect()
@@ -207,8 +213,9 @@ impl Desk<'_> {
     }
 
     fn shun(&self, mesh: &Mesh<'_>, verdict: &mut Verdict, count: usize) {
-        for &(net, at) in &verdict.lost {
-            for (index, slot) in self.cutters(mesh, &[(net, at)], count) {
+        for lost in &verdict.lost {
+            let net = lost.net;
+            for (index, slot) in self.cutters(mesh, std::slice::from_ref(lost), count) {
                 let over = mesh.nets[index].paths[slot].nodes.iter().copied().filter(|&node| self.judge.cuts(net, mesh.lattice.layers[mesh.lattice.split(node).0], mesh.lattice.at(node)));
                 verdict.scars.extend(over.map(|node| {
                     let (layer, x, y) = mesh.lattice.split(node);
@@ -230,7 +237,7 @@ impl Desk<'_> {
 
     fn salvage(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
         let mut wider = 1;
-        for _ in 0..HARVESTS {
+        for turn in 0..HARVESTS {
             let Verdict { mut bad, mut couples, detached, mut lost, .. } = match self.inspect(mesh) {
                 None => return,
                 Some(Ok(checked)) => {
@@ -239,14 +246,22 @@ impl Desk<'_> {
                 }
                 Some(Err(verdict)) => verdict,
             };
-            lost.extend(detached.into_iter().map(|(net, _, at)| (net, at)));
+            lost.extend(detached.into_iter().map(|(net, _, at)| Lost { net, at, cut: None }));
             if !lost.is_empty() {
+                if turn > SURE_CUTS {
+                    lost.iter_mut().for_each(|lost| lost.cut = None);
+                }
+                let named: Vec<usize> = lost.iter().filter_map(|lost| if let Some(Cut::Couple(couple)) = lost.cut { Some(couple) } else { None }).collect();
                 let cutters = self.cutters(mesh, &lost, wider);
-                if cutters.is_empty() {
+                if !named.is_empty() {
+                    couples.extend(named);
+                } else if cutters.is_empty() {
                     couples.extend(0..self.couples.len());
                 }
                 bad.extend(cutters);
-                wider *= 2;
+                if lost.iter().any(|lost| lost.cut.is_none()) {
+                    wider *= 2;
+                }
             }
             if bad.is_empty() && couples.is_empty() {
                 return;
@@ -363,7 +378,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
             return Ok(ended(mesh, None, verdict.couples));
         }
         let open = mesh.open();
-        verdict.lost.retain(|&(net, _)| open == 0 || !starts.contains_key(&net));
+        verdict.lost.retain(|lost| open == 0 || !starts.contains_key(&lost.net));
         let faults = verdict.faults();
         let meshed = plan.connections.iter().filter(|connection| starts.contains_key(&connection.net)).count();
         job.reach(meshed.saturating_sub(open + faults));

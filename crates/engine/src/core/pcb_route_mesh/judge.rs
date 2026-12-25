@@ -11,7 +11,7 @@ use crate::libeval::drc_rule::Severity;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::report::{MarkerLayer, Violation};
 use crate::pcb::item::Drawing;
-use crate::pcb::layer::PcbLayerId;
+use crate::pcb::layer::{F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
 
 use super::super::job::Job;
@@ -21,6 +21,7 @@ use super::super::pcb_route_check::Joins;
 use super::super::pcb_route_limits::{apply_to_board, written};
 use super::super::pcb_route_verify::{MEASURED, PAIRED, PLACEMENT, SIZES, violations};
 use super::couples::{self, Couple};
+use super::ground::Cover;
 use super::lay::{self, Laid};
 use super::negotiate::Mesh;
 
@@ -40,13 +41,25 @@ pub(super) struct Scar {
     pub(super) depth: u16,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Cut {
+    Path((usize, usize)),
+    Couple(usize),
+}
+
+pub(super) struct Lost {
+    pub(super) net: i32,
+    pub(super) at: V2,
+    pub(super) cut: Option<Cut>,
+}
+
 #[derive(Default)]
 pub(super) struct Verdict {
     pub(super) bad: BTreeSet<(usize, usize)>,
     pub(super) couples: BTreeSet<usize>,
     pub(super) scars: Vec<Scar>,
     pub(super) detached: Vec<(i32, PcbLayerId, V2)>,
-    pub(super) lost: Vec<(i32, V2)>,
+    pub(super) lost: Vec<Lost>,
     pub(super) unowned: usize,
 }
 
@@ -61,6 +74,12 @@ fn layer_of(violation: &Violation) -> Option<PcbLayerId> {
         MarkerLayer::Board(layer) => Some(layer),
         MarkerLayer::DrawingSheet => None,
     }
+}
+
+fn nets_of(board: &Board) -> BTreeMap<Kiid, i32> {
+    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| (pad.uuid, pad.net));
+    let zones = board.zones.iter().map(|zone| (zone.uuid, zone.net));
+    board.tracks.iter().map(|item| (item.uuid(), item.net())).chain(pads).chain(zones).collect()
 }
 
 fn issue(violation: &Violation) -> Issue {
@@ -93,12 +112,13 @@ pub(super) struct Judge<'a> {
     before: Arc<BTreeMap<Issue, usize>>,
     joins: Arc<Joins>,
     bare: Arc<Board>,
+    bared: Arc<BTreeMap<Kiid, BTreeSet<i32>>>,
     pub(super) bridged: Arc<BTreeSet<Kiid>>,
 }
 
 impl<'a> Judge<'a> {
     pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
-        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), joins: Arc::new(Joins::new(before)), bare: Arc::default(), bridged: Arc::default() };
+        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), joins: Arc::new(Joins::new(before)), bare: Arc::default(), bared: Arc::default(), bridged: Arc::default() };
         let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
         let mut found = Vec::new();
         if let Some(poured) = judge.pour(&[]) {
@@ -114,14 +134,21 @@ impl<'a> Judge<'a> {
             Drawing::Shape(shape) => Some(shape.uuid),
             _ => None,
         }).collect();
-        let bridged = found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge).flat_map(|violation| &violation.items).filter(|id| shapes.contains(id)).copied().collect();
-        judge.bridged = Arc::new(bridged);
+        let nets = nets_of(before);
+        let mut bared: BTreeMap<Kiid, BTreeSet<i32>> = BTreeMap::new();
+        for violation in found.iter().filter(|violation| violation.code == DrcCode::SoldermaskBridge) {
+            for shape in violation.items.iter().filter(|id| shapes.contains(id)) {
+                bared.entry(*shape).or_default().extend(violation.items.iter().filter_map(|id| nets.get(id)));
+            }
+        }
+        judge.bridged = Arc::new(bared.keys().copied().collect());
+        judge.bared = Arc::new(bared);
         judge.base = base;
         judge
     }
 
     pub(super) fn over<'b>(&'b self, base: &'b Board, couple_of: BTreeMap<Kiid, usize>) -> Judge<'b> {
-        Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), joins: self.joins.clone(), bare: self.bare.clone(), bridged: self.bridged.clone(), ..*self }
+        Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), joins: self.joins.clone(), bare: self.bare.clone(), bared: self.bared.clone(), bridged: self.bridged.clone(), ..*self }
     }
 
     pub(super) fn with_copper(&self, laid: &[Laid]) -> Board {
@@ -141,13 +168,26 @@ impl<'a> Judge<'a> {
         fills.into_iter().flat_map(|fill| &fill.outlines).any(|edge| ShapeLineChain::from_points(&edge.points, true).point_inside(at, 0, false))
     }
 
+    fn newly_bared(&self, board: &Board, found: &mut Vec<Violation>) {
+        if self.bared.is_empty() || !found.iter().any(|violation| violation.code == DrcCode::SoldermaskBridge) {
+            return;
+        }
+        let nets = nets_of(board);
+        found.retain(|violation| {
+            let bared = violation.items.iter().find_map(|id| self.bared.get(id)).filter(|_| violation.code == DrcCode::SoldermaskBridge);
+            bared.is_none_or(|bared| violation.items.iter().filter_map(|id| nets.get(id)).any(|net| !bared.contains(net)))
+        });
+    }
+
     fn is_ours(&self, owner: &BTreeMap<Kiid, (usize, usize)>, violation: &Violation) -> bool {
         violation.items.iter().any(|id| owner.contains_key(id) || self.couple_of.contains_key(id))
     }
 
     pub(super) fn placed(&self, mesh: &Mesh<'_>, laid: &[Laid]) -> Verdict {
         let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).copied().collect();
-        let found = self.check(self.with_copper(laid), &codes, &[]);
+        let board = self.with_copper(laid);
+        let mut found = self.check(board.clone(), &codes, &[]);
+        self.newly_bared(&board, &mut found);
         let owner = self.owners(laid);
         let ours: Vec<Violation> = found.into_iter().filter(|violation| self.is_ours(&owner, violation)).collect();
         self.blame(mesh, &owner, &ours)
@@ -162,6 +202,7 @@ impl<'a> Judge<'a> {
     pub(super) fn poured(&self, mesh: &Mesh<'_>, laid: &[Laid], board: &Board) -> Verdict {
         let zones: Vec<u32> = (0..board.zones.len() as u32).collect();
         let mut found = self.check(board.clone(), &POURED, &zones);
+        self.newly_bared(board, &mut found);
         let owner = self.owners(laid);
         found.retain(|violation| violation.code != DrcCode::SoldermaskBridge || self.is_ours(&owner, violation));
         let mut known = (*self.before).clone();
@@ -179,11 +220,7 @@ impl<'a> Judge<'a> {
         let now = Joins::new(poured);
         let lost = self.joins.split_off(&now);
         if !lost.is_empty() {
-            let pads = lost.into_iter().filter_map(|item| match item {
-                ItemRef::Pad { footprint, pad } => Some(&self.base.footprints[footprint as usize].pads[pad as usize]),
-                _ => None,
-            });
-            return Err(Verdict { lost: pads.map(|pad| (pad.net, pad.pos)).collect(), ..Verdict::default() });
+            return Err(Verdict { lost: self.cuts_of(mesh, &now, lost), ..Verdict::default() });
         }
         let owner = self.owners(laid);
         let measured = self.check(poured.clone(), &MEASURED, &[]);
@@ -200,6 +237,65 @@ impl<'a> Judge<'a> {
         credit(&mut log, &joined, |index| connections[index].net);
         let tried = mesh.nets.iter().filter(|net| net.tries > 0).map(|net| net.code).collect();
         Ok(Checked { open, pairs: couples.len(), log, tried })
+    }
+
+    fn cuts_of(&self, mesh: &Mesh<'_>, now: &Joins, lost: Vec<ItemRef>) -> Vec<Lost> {
+        let lattice = mesh.lattice;
+        let mut covers: BTreeMap<i32, Option<Cover>> = BTreeMap::new();
+        lost.into_iter().filter_map(|item| {
+            let ItemRef::Pad { footprint, pad } = item else { return None };
+            let pad = &self.base.footprints[footprint as usize].pads[pad as usize];
+            let islands = now.fills(pad.net).filter_map(|(group, layer, fill)| Some((group, lattice.layer_index(layer)?, fill)));
+            let cover = covers.entry(pad.net).or_insert_with(|| Cover::of(lattice, islands));
+            let cut = cover.as_ref().zip(now.group_of(item)).and_then(|(cover, own)| self.between(mesh, cover, pad.net, own));
+            Some(Lost { net: pad.net, at: pad.pos, cut })
+        }).collect()
+    }
+
+    fn between(&self, mesh: &Mesh<'_>, cover: &Cover, net: i32, own: usize) -> Option<Cut> {
+        let lattice = mesh.lattice;
+        let room = self.base.zones.iter().filter(|zone| zone.net == net).map(|zone| zone.clearance + zone.min_thickness).max().unwrap_or(0);
+        let reach = |size: i32| (room + size / 2) / lattice.pitch + 2;
+        let parts = |spots: &mut dyn Iterator<Item = (usize, i32, i32)>, reach: i32| {
+            let (mut touches_own, mut touches_other) = (false, false);
+            for (layer, x, y) in spots {
+                for (step, (dx, dy)) in (1..=reach).flat_map(|step| [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)].map(|way| (step, way))) {
+                    let (x, y) = (x + step * dx, y + step * dy);
+                    match lattice.holds(x, y).then(|| cover.group(lattice, lattice.node(layer, x, y))).flatten() {
+                        Some(group) if group == own => touches_own = true,
+                        Some(_) => touches_other = true,
+                        None => {}
+                    }
+                }
+            }
+            touches_own && touches_other
+        };
+        let every = 0..lattice.layers.len();
+        let paths = mesh.nets.iter().enumerate().filter(|(_, other)| other.code != net).flat_map(|(index, other)| other.paths.iter().enumerate().map(move |(slot, path)| (index, slot, path)));
+        let cutting = paths.filter(|&(index, _, path)| {
+            let style = &mesh.styles[mesh.nets[index].style];
+            let vias: Vec<(i32, i32)> = path.vias(lattice).collect();
+            parts(&mut path.nodes.iter().map(|&node| lattice.split(node)), reach(style.width[0])) || parts(&mut every.clone().flat_map(|layer| vias.iter().map(move |&(x, y)| (layer, x, y))), reach(style.via.0))
+        });
+        if let Some((_, index, slot)) = cutting.map(|(index, slot, path)| (path.nodes.len(), index, slot)).min() {
+            return Some(Cut::Path((index, slot)));
+        }
+        self.base.tracks.iter().filter(|item| item.net() != net).find_map(|item| {
+            let couple = *self.couple_of.get(&item.uuid())?;
+            let cuts = match item {
+                BoardTrack::Track(track) => {
+                    let layer = lattice.layer_index(track.layer)?;
+                    let ((x, y), (to_x, to_y)) = (lattice.nearest(track.start), lattice.nearest(track.end));
+                    let steps = (to_x - x).abs().max((to_y - y).abs()).max(1);
+                    parts(&mut (0..=steps).map(|step| (layer, x + (to_x - x) * step / steps, y + (to_y - y) * step / steps)), reach(track.width))
+                }
+                BoardTrack::Via(via) => {
+                    let (x, y) = lattice.nearest(via.pos);
+                    parts(&mut every.clone().map(|layer| (layer, x, y)), reach(via.width(F_CU)))
+                }
+            };
+            cuts.then_some(Cut::Couple(couple))
+        })
     }
 
     fn owners(&self, laid: &[Laid]) -> BTreeMap<Kiid, (usize, usize)> {
@@ -247,7 +343,7 @@ impl<'a> Judge<'a> {
                     near.extend(mesh.closest(pad.net, layers.clone(), at, NEARBY));
                 }
                 if near.is_empty() {
-                    verdict.lost.push((pad.net, pad.pos));
+                    verdict.lost.push(Lost { net: pad.net, at: pad.pos, cut: None });
                 }
                 verdict.bad.extend(near);
                 verdict.scars.extend([layers, every..every + 1].map(|layers| Scar { layers, at, reach, depth: SPOKE_SCAR }));
@@ -262,7 +358,7 @@ impl<'a> Judge<'a> {
                     }
                     None => match couple {
                         Some((_, couple)) => _ = verdict.couples.insert(couple),
-                        None => verdict.lost.push((net, violation.position)),
+                        None => verdict.lost.push(Lost { net, at: violation.position, cut: None }),
                     },
                 }
             }

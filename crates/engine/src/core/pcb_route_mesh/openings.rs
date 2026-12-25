@@ -11,7 +11,7 @@ use crate::pcb::layer::{B_CU, B_MASK, F_CU, F_MASK, PcbLayerId};
 use super::ground::fill_rows;
 use super::lattice::Lattice;
 use super::style::Style;
-use super::walls::{SHUT, Walls, block};
+use super::walls::{Walls, block};
 
 pub(in crate::core) fn bare_openings(board: &Board, mask: PcbLayerId, copper: PcbLayerId, room: i32) -> ShapePolySet {
     let error = board.design.max_error;
@@ -48,7 +48,7 @@ pub(super) fn give_openings(board: &Board, bridged: &BTreeSet<Kiid>, lattice: &L
     let error = board.design.max_error;
     let drawings = board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| &footprint.drawings));
     for shape in drawings.filter_map(|drawing| match drawing {
-        Drawing::Shape(shape) => Some(shape),
+        Drawing::Shape(shape) if !bridged.contains(&shape.uuid) => Some(shape),
         _ => None,
     }) {
         let Some(&(_, copper)) = [(F_MASK, F_CU), (B_MASK, B_CU)].iter().find(|(mask, _)| *mask == shape.layer) else { continue };
@@ -59,14 +59,9 @@ pub(super) fn give_openings(board: &Board, bridged: &BTreeSet<Kiid>, lattice: &L
             open.fracture(true);
             open
         };
-        let owner = if bridged.contains(&shape.uuid) {
-            SHUT
-        } else {
-            let bare = grown(0);
-            let Some(net) = poured_net(board, copper, &bare).filter(|&net| !bares_a_pad(board, copper, &bare, net)) else { continue };
-            let Ok(owner) = u16::try_from(net) else { continue };
-            owner
-        };
+        let bare = grown(0);
+        let Some(net) = poured_net(board, copper, &bare).filter(|&net| !bares_a_pad(board, copper, &bare, net)) else { continue };
+        let Ok(owner) = u16::try_from(net) else { continue };
         let give = |cells: &mut [u16], room: i32| {
             let open = grown(room);
             for outline in 0..open.outline_count() {

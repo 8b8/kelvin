@@ -7,7 +7,9 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::connectivity::ConnectivityData;
+use crate::pcb::connectivity::items::ZoneLayer;
 use crate::pcb::drc::code::DrcCode;
+use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
 
@@ -66,6 +68,15 @@ impl Joins {
             pieces.into_iter().skip(1).map(|piece| piece[0]).collect::<Vec<_>>()
         };
         self.pads().flat_map(apart).collect()
+    }
+
+    pub(super) fn group_of(&self, item: ItemRef) -> Option<usize> {
+        self.data.algo.item_entry(item).first().map(|&id| self.cluster[id])
+    }
+
+    pub(super) fn fills(&self, net: i32) -> impl Iterator<Item = (usize, PcbLayerId, &ZoneLayer)> {
+        let items = self.data.algo.list.items.iter().zip(&self.cluster).filter(move |(item, _)| item.valid() && item.net() == net);
+        items.filter_map(|(item, &group)| Some((group, item.board_layer(), item.zone.as_deref()?)))
     }
 
     pub(super) fn unconnected_nets(&self) -> impl Iterator<Item = i32> {
