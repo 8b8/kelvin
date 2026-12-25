@@ -2660,7 +2660,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-api"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "kelvin-engine",
  "prost",
@@ -2674,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-app"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "getrandom 0.3.4",
@@ -2700,7 +2700,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-ax"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "kelvin-api",
  "kelvin-engine",
@@ -2715,7 +2715,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-cli"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "kelvin-ax",
  "kelvin-engine",
@@ -2727,7 +2727,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-engine"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blake3",
  "ed25519-compact",
@@ -2766,11 +2766,11 @@ dependencies = [
 
 [[package]]
 name = "kelvin-launcher"
-version = "0.2.4"
+version = "0.2.5"
 
 [[package]]
 name = "kelvin-plugins"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "kelvin-engine",
  "kelvin-render",
@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "kelvin-render"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "earcut",
@@ -5507,7 +5507,7 @@ dependencies = [
 
 [[package]]
 name = "source-checks"
-version = "0.2.4"
+version = "0.2.5"
 
 [[package]]
 name = "spade"
@@ -7461,7 +7461,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "kelvin-api",
  "kelvin-ax",

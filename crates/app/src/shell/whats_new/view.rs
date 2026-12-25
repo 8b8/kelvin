@@ -168,6 +168,9 @@ fn item_row(s: &State, item: &'static Item, width: f32) -> El {
         "work-together" => &icons::POINTER,
         "studio-stills" => &icons::CAMERA,
         "close-project" => &icons::CROSS_SMALL,
+        "crosstalk" => &icons::BEZIER,
+        "footprint-3d" => &icons::PART,
+        "net-navigator" => &icons::ROUTE,
         _ => &icons::MARK,
     };
     let title = row().gap(step::S2).items_center().flex_wrap()

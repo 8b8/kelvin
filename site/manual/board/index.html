@@ -139,6 +139,14 @@
 <li><strong>Footprints and libraries:</strong> Run <strong>Inspect &gt; Compare Footprint with Library</strong> to check a placed footprint against its library, or <strong>Tools &gt; Update Footprints from Library...</strong> to refresh footprints. Press <code>Ctrl+E</code> (<strong>Open in Footprint Editor</strong>) to open the selected footprint in the footprint editor.</li>
 <li><strong>Ratsnest:</strong> The ratsnest shows unrouted connections as thin lines. Control it with <strong>Show Ratsnest</strong>, <strong>Curved Ratsnest Lines</strong>, and <strong>Local Ratsnest</strong> (for one footprint). Run <strong>Hide Net in Ratsnest</strong> and <strong>Show Net in Ratsnest</strong> to hide or restore one net&#39;s lines.</li>
 </ul>
+<h2 id="crosstalk-between-two-traces">Crosstalk between two traces</h2>
+<p>Select a trace that switches, <code>Shift</code>-click a quiet one, and press <strong>Estimate Crosstalk</strong> in the inspector. Kelvin finds where the two run side by side, marks those stretches on the board, and estimates the noise that arrives at the quiet trace&#39;s input. <strong>Swap</strong> estimates the other direction.</p>
+<ul class="dots">
+<li><strong>Your circuit:</strong> The voltage step, rise time, drivers and input capacitance start as guesses. Type the values from your datasheets and the estimate follows. A slower edge or a wider gap lowers the noise.</li>
+<li><strong>SPICE model:</strong> <strong>Save SPICE Model...</strong> writes the coupled traces as a subcircuit for ngspice. <code>A1</code> and <code>A2</code> are the ends of the switching trace, <code>B1</code> and <code>B2</code> the ends of the quiet one, and <code>REF</code> is the plane.</li>
+<li><strong>What it covers:</strong> Straight tracks on the top or bottom layer over one poured plane. Vias, arcs, inner layers and stretches with other copper between the traces are left out, and the inspector says how much. Solder mask and pours beside the traces are left out too.</li>
+</ul>
+<p>An agent or script asks for the same numbers with <code>kelvin.query(&quot;board.crosstalk&quot;, {aggressor: &quot;CLK&quot;, victim: &quot;ADC_IN&quot;})</code>.</p>
 <h2 id="x-ray-voltage-loss-current-and-heat">X-ray: voltage loss, current and heat</h2>
 <p>Run <strong>X-ray</strong> from the command palette on a routed board to see how much voltage each part loses on its way from the supply, where the copper is crowded, and where the board gets warm. <code>Esc</code> closes it.</p>
 <ul class="dots">

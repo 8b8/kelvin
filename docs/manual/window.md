@@ -130,7 +130,7 @@ From a terminal, `kelvin update --check` only looks for a newer release. See [Co
 
 After an update, choose **See what's new** above the canvas. The notice appears once and goes away when you start working. You can reopen it from **Help > What's new** or [Search](#search-and-the-command-palette).
 
-The buttons take you to each new feature. Which ones are available depends on your editor and selection: in 0.2.4, for example, **X-ray** needs an open board. Press `Esc` or click the close button to dismiss the panel.
+The buttons take you to each new feature. Which ones are available depends on your editor and selection: in 0.2.5, for example, **Crosstalk** needs an open board. Press `Esc` or click the close button to dismiss the panel.
 
 ## View controls
 
