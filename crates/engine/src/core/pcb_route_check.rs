@@ -15,7 +15,7 @@ use crate::router::pns_kicad_iface::BoardChange;
 
 use super::job::Job;
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{Connection, Entry, Plan};
+use super::pcb_route_auto::{Connection, Entry, Plan, planes};
 use super::pcb_route_limits::{replaced, written};
 use super::pcb_route_verify::{board_with, new_items, violations};
 
@@ -68,6 +68,17 @@ impl Joins {
             pieces.into_iter().skip(1).map(|piece| piece[0]).collect::<Vec<_>>()
         };
         self.pads().flat_map(apart).collect()
+    }
+
+    pub(super) fn met(&self, before: &Joins, board: &Board, connection: &Connection) -> bool {
+        let (source, target) = (connection.source, connection.target);
+        let Some((pad, zone)) = planes::drop_ends(board, source, target).filter(|_| before.joined(source, target)) else {
+            return self.joined(source, target);
+        };
+        let held = board.item_layer_set(pad);
+        let items = self.data.algo.list.items.iter().zip(&self.cluster);
+        let mut below = items.filter(|(item, _)| item.valid() && item.parent == ItemRef::Zone(zone) && !held.contains(item.board_layer()));
+        self.group_of(pad).is_some_and(|own| own != 0 && below.any(|(_, &group)| group == own))
     }
 
     pub(super) fn group_of(&self, item: ItemRef) -> Option<usize> {
@@ -144,15 +155,19 @@ fn unjoined(plan: &Plan, base_board: &Board, log: &[Entry]) -> Vec<usize> {
     }
     let board = board_with(base_board, log);
     let connectivity = Joins::new(&board);
+    let before = Joins::new(base_board);
     log.iter()
         .flat_map(|entry| entry.of.iter().copied())
-        .filter(|&index| !joined(base_board, &board, &connectivity, &plan.connections[index]))
+        .filter(|&index| !joined(base_board, &board, [&before, &connectivity], &plan.connections[index]))
         .collect()
 }
 
-fn joined(base_board: &Board, board: &Board, connectivity: &Joins, connection: &Connection) -> bool {
+fn joined(base_board: &Board, board: &Board, [before, now]: [&Joins; 2], connection: &Connection) -> bool {
     let (Some(source), Some(target)) = (end_in(base_board, board, connection.source, connection.from, connection.net), end_in(base_board, board, connection.target, connection.to, connection.net)) else { return false };
-    connectivity.joined(source, target)
+    if planes::is_drop(connection) {
+        return now.met(before, board, connection);
+    }
+    now.joined(source, target)
 }
 
 fn end_in(base_board: &Board, board: &Board, item: ItemRef, at: V2, net: i32) -> Option<ItemRef> {

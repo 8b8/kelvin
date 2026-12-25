@@ -9,7 +9,7 @@ use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::drc::code::DrcCode;
 use crate::libeval::drc_rule::Severity;
 use crate::pcb::design_settings::BoardDesignSettings;
-use crate::pcb::drc::report::{MarkerLayer, Violation};
+use crate::pcb::drc::report::Violation;
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::{F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
@@ -18,8 +18,9 @@ use super::super::job::Job;
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::{Checked, Entry, Plan, planes};
 use super::super::pcb_route_check::Joins;
+use super::super::pcb_route_guard::{Guard, Harm, layer_of};
 use super::super::pcb_route_limits::{apply_to_board, written};
-use super::super::pcb_route_verify::{MEASURED, PAIRED, PLACEMENT, SIZES, violations};
+use super::super::pcb_route_verify::{PAIRED, PLACEMENT, SIZES, violations};
 use super::couples::{self, Couple};
 use super::ground::Cover;
 use super::lay::{self, Laid};
@@ -69,13 +70,6 @@ impl Verdict {
     }
 }
 
-fn layer_of(violation: &Violation) -> Option<PcbLayerId> {
-    match violation.layer {
-        MarkerLayer::Board(layer) => Some(layer),
-        MarkerLayer::DrawingSheet => None,
-    }
-}
-
 fn nets_of(board: &Board) -> BTreeMap<Kiid, i32> {
     let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).map(|pad| (pad.uuid, pad.net));
     let zones = board.zones.iter().map(|zone| (zone.uuid, zone.net));
@@ -110,19 +104,18 @@ pub(super) struct Judge<'a> {
     design: BoardDesignSettings,
     couple_of: BTreeMap<Kiid, usize>,
     before: Arc<BTreeMap<Issue, usize>>,
-    joins: Arc<Joins>,
+    guard: Option<Arc<Guard>>,
     bare: Arc<Board>,
     bared: Arc<BTreeMap<Kiid, BTreeSet<i32>>>,
     pub(super) bridged: Arc<BTreeSet<Kiid>>,
 }
 
 impl<'a> Judge<'a> {
-    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job) -> Judge<'a> {
-        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), joins: Arc::new(Joins::new(before)), bare: Arc::default(), bared: Arc::default(), bridged: Arc::default() };
+    pub(super) fn new(plan: &'a Plan, before: &'a Board, base: &'a Board, couple_of: BTreeMap<Kiid, usize>, inputs: &'a RouterInputs, job: &'a Job, guard: Option<Arc<Guard>>) -> Judge<'a> {
+        let mut judge = Judge { plan, base: before, inputs, job, design: BoardDesignSettings::load(inputs.project_file(), before), couple_of, before: Arc::default(), guard, bare: Arc::default(), bared: Arc::default(), bridged: Arc::default() };
         let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
         let mut found = Vec::new();
         if let Some(poured) = judge.pour(&[]) {
-            judge.joins = Arc::new(Joins::new(&poured));
             found = judge.check(poured.clone(), &POURED, &zones);
             judge.bare = Arc::new(poured);
         }
@@ -148,7 +141,7 @@ impl<'a> Judge<'a> {
     }
 
     pub(super) fn over<'b>(&'b self, base: &'b Board, couple_of: BTreeMap<Kiid, usize>) -> Judge<'b> {
-        Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), joins: self.joins.clone(), bare: self.bare.clone(), bared: self.bared.clone(), bridged: self.bridged.clone(), ..*self }
+        Judge { base, couple_of, design: self.design.clone(), before: self.before.clone(), guard: self.guard.clone(), bare: self.bare.clone(), bared: self.bared.clone(), bridged: self.bridged.clone(), ..*self }
     }
 
     pub(super) fn with_copper(&self, laid: &[Laid]) -> Board {
@@ -190,7 +183,7 @@ impl<'a> Judge<'a> {
         self.newly_bared(&board, &mut found);
         let owner = self.owners(laid);
         let ours: Vec<Violation> = found.into_iter().filter(|violation| self.is_ours(&owner, violation)).collect();
-        self.blame(mesh, &owner, &ours)
+        self.blame(mesh, &owner, &ours, true)
     }
 
     pub(super) fn pour(&self, laid: &[Laid]) -> Option<Board> {
@@ -213,24 +206,29 @@ impl<'a> Judge<'a> {
             }
             None => true,
         });
-        self.blame(mesh, &owner, &found)
+        self.blame(mesh, &owner, &found, true)
     }
 
     pub(super) fn checked(&self, laid: &[Laid], couples: &[&Couple], poured: &Board, mesh: &Mesh<'_>) -> Result<Checked, Verdict> {
         let now = Joins::new(poured);
-        let lost = self.joins.split_off(&now);
-        if !lost.is_empty() {
-            return Err(Verdict { lost: self.cuts_of(mesh, &now, lost), ..Verdict::default() });
-        }
-        let owner = self.owners(laid);
-        let measured = self.check(poured.clone(), &MEASURED, &[]);
-        let ours: Vec<Violation> = measured.into_iter().filter(|violation| self.is_ours(&owner, violation)).collect();
-        if !ours.is_empty() {
-            return Err(self.blame(mesh, &owner, &ours));
+        let harms = self.guard.as_ref().and_then(|guard| guard.harms_poured(poured, &now, self.job));
+        let Some((guard, harms)) = self.guard.as_ref().zip(harms) else { return Err(Verdict { unowned: 1, ..Verdict::default() }) };
+        if !harms.is_empty() {
+            let mut found = Vec::new();
+            let mut lost = Vec::new();
+            for harm in harms {
+                match harm {
+                    Harm::Split { pad, .. } => lost.push(pad),
+                    Harm::Rule(violation) => found.push(violation),
+                }
+            }
+            let mut verdict = self.blame(mesh, &self.owners(laid), &found, false);
+            verdict.lost.extend(self.cuts_of(mesh, &now, lost));
+            return Err(verdict);
         }
         let connections = &self.plan.connections;
         let meshed: BTreeSet<i32> = mesh.nets.iter().map(|net| net.code).collect();
-        let joined: Vec<bool> = connections.iter().map(|connection| now.joined(connection.source, connection.target)).collect();
+        let joined: Vec<bool> = connections.iter().map(|connection| now.met(guard.joins(), poured, connection)).collect();
         let open = (0..joined.len()).filter(|&index| !joined[index] && meshed.contains(&connections[index].net)).count();
         let mut log = lay::entries(mesh, laid, connections);
         log.extend(couples::entries(couples, connections));
@@ -312,14 +310,14 @@ impl<'a> Judge<'a> {
         Some(((nearest.0 as f64).sqrt() as i32, nearest.1))
     }
 
-    fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation]) -> Verdict {
+    fn blame(&self, mesh: &Mesh<'_>, owner: &BTreeMap<Kiid, (usize, usize)>, found: &[Violation], may_wait: bool) -> Verdict {
         let mut verdict = Verdict::default();
         for violation in found {
             let index = layer_of(violation).and_then(|layer| mesh.lattice.layer_index(layer));
             let every = mesh.lattice.layers.len();
             let layers = index.map_or(0..every + 1, |index| index..index + 1);
             let at = mesh.lattice.nearest(violation.position);
-            let ends_open = matches!(violation.code, DrcCode::DanglingTrack | DrcCode::DanglingVia) && self.base.tracks.iter().any(|item| self.couple_of.contains_key(&item.uuid()) && violation.items.contains(&item.uuid()) && mesh.is_open(item.net()));
+            let ends_open = may_wait && matches!(violation.code, DrcCode::DanglingTrack | DrcCode::DanglingVia) && self.base.tracks.iter().any(|item| self.couple_of.contains_key(&item.uuid()) && violation.items.contains(&item.uuid()) && mesh.is_open(item.net()));
             if ends_open {
                 continue;
             }

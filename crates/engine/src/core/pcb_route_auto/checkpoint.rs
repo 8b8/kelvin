@@ -3,8 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{BaseFills, Board, Entry, Job, Plan, RouterInputs, added_length, settle, vias_in};
+use super::{BaseFills, Board, Entry, Job, Plan, RouterInputs, added_length, joined, settle, vias_in, written};
 use crate::core::job::{Checkpoint, Stop};
+use crate::core::pcb_route_guard::Guard;
+use crate::core::pcb_route_verify::board_with;
+
+const BREAKS: &str = "the finished board would break a design rule or split a pad group";
 
 type Score = (usize, Reverse<usize>, usize, i64);
 
@@ -27,13 +31,15 @@ pub(in crate::core) struct Checkpoints {
     pub(super) clean: Vec<Entry>,
     held: Option<Score>,
     pub(super) tried: BTreeSet<i32>,
+    pub(super) strict: bool,
+    guard: Option<Option<Arc<Guard>>>,
     next: usize,
     last: Duration,
 }
 
 impl Default for Checkpoints {
     fn default() -> Self {
-        Self { fills: BaseFills::default(), clean: Vec::new(), held: None, tried: BTreeSet::new(), next: 1, last: Duration::ZERO }
+        Self { fills: BaseFills::default(), clean: Vec::new(), held: None, tried: BTreeSet::new(), strict: false, guard: None, next: 1, last: Duration::ZERO }
     }
 }
 
@@ -42,6 +48,14 @@ fn routed(log: &[Entry]) -> usize {
 }
 
 impl Checkpoints {
+    pub(in crate::core) fn guard(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, job: &Job) -> Option<Arc<Guard>> {
+        self.guard.get_or_insert_with(|| Guard::new(&plan.file, inputs, board, job).map(Arc::new)).clone()
+    }
+
+    pub(super) fn holds(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) -> bool {
+        self.guard(plan, board, inputs, job).is_some_and(|guard| guard.passes(&board_with(board, log), job))
+    }
+
     pub(in crate::core) fn offer(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, checked: Checked, job: &Job) -> bool {
         let score = checked.score();
         if self.held.is_some_and(|held| held <= score) || crate::core::pcb_route_verify::high_voltage::check(plan, board, &checked.log, inputs, job).is_err() {
@@ -54,6 +68,24 @@ impl Checkpoints {
         job.reach(routed(&self.clean));
         self.tried.extend(checked.tried);
         true
+    }
+
+    pub(super) fn finish(&mut self, plan: &Plan, board: &Board, inputs: &RouterInputs, log: Vec<Entry>, failed: &mut BTreeMap<usize, String>, job: &Job) -> Vec<Entry> {
+        if log == self.clean {
+            return log;
+        }
+        let was = joined(&log);
+        let copper = |entry: &Entry| entry.changes.iter().filter_map(written).cloned().collect();
+        let kept = self.guard(plan, board, inputs, job).and_then(|guard| guard.keep(log, |log| board_with(board, log), copper, job));
+        let kept = kept.and_then(|mut kept| {
+            let read = settle(plan, board, inputs, &mut kept, failed, job);
+            (read.unjoined + read.dangling_removed == 0 || self.holds(plan, board, inputs, &kept, job)).then_some(kept)
+        });
+        let log = kept.filter(|kept| joined(kept).len() >= joined(&self.clean).len()).unwrap_or_else(|| self.clean.clone());
+        let now = joined(&log);
+        failed.retain(|index, _| !now.contains(index));
+        was.difference(&now).for_each(|&index| _ = failed.entry(index).or_insert_with(|| BREAKS.to_string()));
+        log
     }
 
     pub(in crate::core) fn held_open(&self) -> Option<usize> {
@@ -103,6 +135,7 @@ impl Checkpoints {
             let read = settle(plan, board, inputs, &mut checked, &mut BTreeMap::new(), job);
             if read.unjoined == 0 && read.dangling_removed == 0
                 && crate::core::pcb_route_verify::high_voltage::check(plan, board, &checked, inputs, job).is_ok()
+                && (!self.strict || self.holds(plan, board, inputs, &checked, job))
                 && job.stop() == Stop::Run
             {
                 self.publish(board, checked, job);

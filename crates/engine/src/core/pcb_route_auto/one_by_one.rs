@@ -14,7 +14,7 @@ impl Laid {
     }
 }
 
-fn joined(log: &[Entry]) -> BTreeSet<usize> {
+pub(super) fn joined(log: &[Entry]) -> BTreeSet<usize> {
     log.iter().flat_map(|entry| &entry.of).copied().collect()
 }
 
@@ -37,7 +37,7 @@ impl Search<'_> {
         let failed = (0..count).filter(|index| !done.contains(index)).filter(searched).map(|index| (index, NO_ROOM.to_string())).collect();
         let mut best = Laid { failed, ..Laid::of(meshed.to_vec()) };
         let mut closed = BTreeSet::new();
-        if let Some(more) = self.guarded(meshed).and_then(|kept| self.again(Some(&kept))).filter(|more| self.finished(more).is_some_and(|finished| finished >= done.len())) {
+        if let Some(more) = self.guarded(meshed).and_then(|kept| self.again(Some(&kept))).filter(|more| joined(&more.log).len() >= done.len()) {
             best = more;
             closed = std::mem::take(self.closed);
         }
@@ -46,23 +46,26 @@ impl Search<'_> {
             if held == count || self.job.stop() != Stop::Run {
                 break;
             }
-            if let Some(more) = self.again(seed.as_deref()).filter(|more| self.finished(more).is_some_and(|finished| finished > held)) {
+            if let Some(more) = self.again(seed.as_deref()).filter(|more| joined(&more.log).len() > held) {
                 best = more;
                 closed = std::mem::take(self.closed);
             }
         }
         *self.closed = closed;
-        if self.job.stop() == Stop::Run && best.log == meshed {
-            self.checkpoints.clean = best.log.clone();
+        if joined(&self.checkpoints.clean).len() > joined(&best.log).len() {
+            let done = joined(&self.checkpoints.clean);
+            best.failed.retain(|index, _| !done.contains(index));
+            best.log = self.checkpoints.clean.clone();
         }
         best
     }
 
-    fn finished(&self, laid: &Laid) -> Option<usize> {
-        let mut log = laid.log.clone();
-        settle(self.plan, self.base_board, self.inputs, &mut log, &mut BTreeMap::new(), self.job);
-        let finished = joined(&log).len();
-        (!harms(self.plan, self.inputs, self.base_board.clone(), &log, self.job)).then_some(finished)
+    fn settled(&mut self, mut laid: Laid) -> Option<Laid> {
+        let read = settle(self.plan, self.base_board, self.inputs, &mut laid.log, &mut laid.failed, self.job);
+        if read.unjoined + read.dangling_removed > 0 {
+            laid.tool = None;
+        }
+        self.checkpoints.holds(self.plan, self.base_board, self.inputs, &laid.log, self.job).then_some(laid)
     }
 
     fn guarded(&self, meshed: &[Entry]) -> Option<Vec<Entry>> {
@@ -75,7 +78,8 @@ impl Search<'_> {
     fn again(&mut self, seed: Option<&[Entry]>) -> Option<Laid> {
         self.closed.clear();
         let more = catch_unwind(AssertUnwindSafe(|| self.run(None, seed.map(|log| Laid::of(log.to_vec())))));
-        more.ok()?.ok().filter(|_| self.job.stop() == Stop::Run)
+        let laid = more.ok()?.ok().filter(|_| self.job.stop() == Stop::Run)?;
+        self.settled(laid)
     }
 
     pub(super) fn run(&mut self, tool: Option<RouterTool>, seeded: Option<Laid>) -> Result<Laid, CommandError> {

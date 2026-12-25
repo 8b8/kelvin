@@ -17,7 +17,6 @@ use crate::pcb::pad::PadAttrib;
 use crate::router::pns_kicad_iface::BoardChange;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::{cache::RunCaches, code::DrcCode, job::DrcBoard, run::run_tests};
 use crate::pcb::drc::{dp_suffix::match_dp_suffix, matched_length::matched_rules};
 use crate::pcb::drc::{provider::{for_each_geometry_item, RunOptions}, report::{MarkerLayer, MeasuredBound, Violation}};
@@ -531,30 +530,6 @@ pub(super) fn check_retained(file: &Path, inputs: &RouterInputs, mut before: Boa
         return Err(super::CommandError::Refused(format!("Keeping this selection would disconnect {}", before.net_name(before.item_net(pad)))));
     }
     check_refilled(file, inputs, before, after, was, now, &job)
-}
-
-pub(super) fn harms(plan: &Plan, inputs: &RouterInputs, mut before: Board, log: &[Entry], job: &Job) -> bool {
-    let mut after = board_with(&before, log);
-    let refilled = [&mut before, &mut after].into_iter().all(|board| super::pcb_route_auto::planes::refill(board, inputs, job, false).is_ok());
-    if !refilled || Joins::new(&before).lost_pad(&Joins::new(&after)).is_some() {
-        return true;
-    }
-    let zones: Vec<u32> = (0..before.zones.len() as u32).collect();
-    let design = BoardDesignSettings::load(inputs.project_file(), &before);
-    let errors = |board| {
-        let found = violations(&plan.file, inputs.project_file(), inputs.rules(), board, None, &zones, job);
-        found.into_iter().filter(|violation| violation.code != DrcCode::UnconnectedItems && violation.severity(&design) == Severity::Error)
-    };
-    let mut allowed = BTreeMap::<FillIssue, usize>::new();
-    errors(before).for_each(|issue| *allowed.entry(fill_issue(&issue)).or_default() += 1);
-    let added = errors(after).any(|issue| match allowed.get_mut(&fill_issue(&issue)).filter(|left| **left > 0) {
-        Some(left) => {
-            *left -= 1;
-            false
-        }
-        None => true,
-    });
-    added || job.stop() != Stop::Run
 }
 
 pub(super) fn check_refilled(file: &Path, inputs: &RouterInputs, before: Board, after: &Board, was: Joins, now: Joins, job: &Job) -> Result<usize, super::CommandError> {

@@ -327,7 +327,7 @@ impl Desk<'_> {
 fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, couples: &[&Couple], warm: Option<Warm>, last: bool, checkpoints: &mut Checkpoints) -> Result<Tried, CommandError> {
     let Request { plan, base: before, inputs, spec, job } = *request;
     let base = &couples::with_couples(before, couples);
-    let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job);
+    let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job, checkpoints.guard(plan, before, inputs, job));
     let survey = setup::Survey { plan, base, inputs, starts, recipe, coupled: base.tracks.len() - before.tracks.len(), job };
     let (tool, styles) = survey.styles(&mut spec.borrow_mut())?;
     let mut crew = crew::Crew::of(tool, &plan.world_board(base), inputs)?;
