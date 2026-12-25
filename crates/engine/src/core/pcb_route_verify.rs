@@ -11,21 +11,19 @@ use serde::Serialize;
 use crate::kiid::Kiid;
 use crate::libeval::drc_rule::{ConstraintOption, DrcConstraintType, Severity};
 use crate::libeval::units::EdaUnits;
-use crate::pcb::board::Board;
-use crate::pcb::board_connected_item::Item;
-use crate::pcb::pad::PadAttrib;
+use crate::pcb::{board::Board, design_settings::BoardDesignSettings};
+use crate::pcb::{board_connected_item::Item, pad::PadAttrib};
 use crate::router::pns_kicad_iface::BoardChange;
 use crate::pcb::board_bbox::zone_bbox;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::drc::{cache::RunCaches, code::DrcCode, job::DrcBoard, run::run_tests};
 use crate::pcb::drc::{dp_suffix::match_dp_suffix, matched_length::matched_rules};
-use crate::pcb::drc::{provider::{for_each_geometry_item, RunOptions}, report::{MarkerLayer, MeasuredBound, Violation}};
+use crate::pcb::drc::{provider::{for_each_geometry_item, RunOptions}, report::{MarkerLayer, MeasuredBound, Violation, effective_exclusions, resolve_exclusions}};
 use crate::pcb::item::{PCB_ARC_T, PCB_PAD_T, PCB_TRACE_T, PCB_VIA_T};
 use crate::pcb::item_bbox::track_bbox;
 use crate::geom::V2;
 use crate::pcb::layer::{Lset, PcbLayerId};
-use crate::pcb::shared::Shared;
-use crate::pcb::text_vars;
+use crate::pcb::{shared::Shared, text_vars};
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::{TeardropType, Zone};
 use crate::pcb::zone_fill::fill_board_zones_subset_with_progress;
@@ -117,6 +115,7 @@ fn run_violations(mut drc: DrcBoard, rules: Option<&RulesText>, codes: Option<&[
     if job.stop() != Stop::Run {
         return Vec::new();
     }
+    resolve_exclusions(&mut found, &effective_exclusions(&expr));
     let board_marker = drc.state.board_uuid;
     for violation in &mut found {
         violation.items.retain(|&item| item != board_marker);
@@ -815,9 +814,10 @@ pub(super) fn warnings(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
         *excess.entry(identity(&violation)).or_insert(0) += 1;
     }
     let guaranteed = guaranteed_codes();
+    let design = BoardDesignSettings::load(project, base_board);
     let mut found: BTreeMap<DrcCode, Warning> = BTreeMap::new();
     for violation in current {
-        if violation.code == DrcCode::UnconnectedItems || guaranteed.contains(&violation.code) {
+        if violation.code == DrcCode::UnconnectedItems || guaranteed.contains(&violation.code) && violation.severity(&design) != Severity::Warning {
             continue;
         }
         if let Some(left) = excess.get_mut(&identity(&violation)).filter(|left| **left > 0) {

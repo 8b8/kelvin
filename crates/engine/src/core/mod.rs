@@ -887,6 +887,8 @@ pub fn describe(calls: &[Call]) -> String {
 #[cfg(test)]
 mod route_critic_tests;
 #[cfg(test)]
+mod route_final_check_tests;
+#[cfg(test)]
 mod route_inputs_tests;
 #[cfg(test)]
 mod route_report_tests;

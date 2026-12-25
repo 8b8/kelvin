@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 use crate::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
 use crate::libeval::units::EdaUnits;
 use crate::pcb::connectivity::ConnectivityData;
+use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::job::DrcBoard;
 use crate::pcb::drc::provider::RunOptions;
-use crate::pcb::drc::report::{Providers, effective_exclusions, resolve_exclusions};
+use crate::pcb::drc::report::{Providers, Violation, effective_exclusions, resolve_exclusions};
 use crate::pcb::drc::run::run_tests;
 use crate::pcb::track::BoardTrack;
 
@@ -73,17 +74,23 @@ pub(super) fn on_disk(name: &str, items: &str, rules: &str, project: &str) -> (E
     (Engine::open(&file).unwrap(), file)
 }
 
-pub(super) fn drc(path: &Path) -> BTreeMap<String, usize> {
+pub(super) fn checked(path: &Path, report_all_track_errors: bool) -> (Vec<Violation>, BoardDesignSettings) {
     let mut drc = DrcBoard::load(path).unwrap();
     drc.refill_zones();
     drc.rebuild_connectivity();
     let expr = drc.expr_board();
     let engine = drc.engine(&expr);
     let exclusions = effective_exclusions(&expr);
-    let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
+    let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors, test_footprints: false };
     let mut violations = run_tests(&engine, &expr, &drc.state, options, None);
     resolve_exclusions(&mut violations, &exclusions);
-    let providers = Providers::new(&violations, &drc.design, RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING | RPT_SEVERITY_EXCLUSION);
+    let design = drc.design.clone();
+    (violations, design)
+}
+
+pub(super) fn drc(path: &Path) -> BTreeMap<String, usize> {
+    let (violations, design) = checked(path, false);
+    let providers = Providers::new(&violations, &design, RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING | RPT_SEVERITY_EXCLUSION);
     let mut found = BTreeMap::new();
     for index in providers.markers.iter().chain(&providers.ratsnest) {
         *found.entry(format!("{:?}", violations[*index].code)).or_insert(0) += 1;
