@@ -92,6 +92,7 @@ pub fn watched(dir: Option<PathBuf>, run: impl FnOnce()) {
             && !CONTAINED.get()
         {
             write(dir, &crash);
+            kelvin_engine::usage::count_crash(dir);
         }
         *held(&LAST) = Some(crash);
     }));
