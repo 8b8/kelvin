@@ -13,6 +13,9 @@ fn main() {
         println!("cargo:rustc-env=KELVIN_COMMIT_HASH={hash}");
         return;
     }
+    if std::env::var("PROFILE").as_deref() == Ok("debug") {
+        return;
+    }
     if let Some(hash) = git(&["rev-parse", "HEAD"]) {
         println!("cargo:rustc-env=KELVIN_COMMIT_HASH={hash}");
     }
