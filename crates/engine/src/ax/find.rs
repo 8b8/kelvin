@@ -26,6 +26,7 @@ use super::{Hint, mm, nm};
 
 mod holes;
 mod shapes;
+mod track_targets;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -817,6 +818,7 @@ fn attached(board: &Board, glob: &Glob) -> HashMap<i32, Vec<Box2I>> {
 }
 
 fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
+    let targets = track_targets::index(filter);
     let ends = filter.reference.as_ref().map(|glob| attached(board, glob));
     let on_pad = |net: i32, points: &[V2]| ends.as_ref().is_none_or(|ends| ends.get(&net).is_some_and(|boxes| boxes.iter().any(|bbox| points.iter().any(|&p| bbox.contains(p)))));
     board
@@ -831,7 +833,15 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                     if filter.layer.is_some_and(|layer| segment.layer != layer) || !on_pad(segment.net, &[segment.start, segment.end]) || !filter.keeps_area(|area| track_box_distance(segment, area)) {
                         return None;
                     }
-                    let distance = filter.keep(&bbox, |target| track_box_distance(segment, target))?;
+                    let measure = |target: &Box2I| track_box_distance(segment, target);
+                    let distance = match &targets {
+                        Some(index) => {
+                            let arc = segment.mid.map(|mid| super::geometry::arc_points(segment.start, mid, segment.end));
+                            let ends = [segment.start, segment.end];
+                            index.keep(filter, &bbox, arc.as_deref().unwrap_or(&ends), segment.width, measure)
+                        }
+                        None => filter.keep(&bbox, measure),
+                    }?;
                     let mid = |pick: fn(V2) -> i32| segment.mid.map_or(Cell::Empty, |mid| Cell::Number(mm(pick(mid).into())));
                     let row = vec![
                         ("id", Cell::Text(segment.uuid.to_string())),
@@ -854,7 +864,11 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                         return None;
                     }
                     let size = via.width(F_CU);
-                    let distance = filter.keep(&bbox, |target| (point_box_distance(via.pos, target) - i64::from(size / 2)).max(0))?;
+                    let measure = |target: &Box2I| (point_box_distance(via.pos, target) - i64::from(size / 2)).max(0);
+                    let distance = match &targets {
+                        Some(index) => index.keep(filter, &bbox, &[via.pos], size, measure),
+                        None => filter.keep(&bbox, measure),
+                    }?;
                     let layers = crate::pcb::layer::Lset::all_cu().cu_stack().into_iter().filter(|&layer| via.is_on_layer(layer, board));
                     let row = vec![
                         ("id", Cell::Text(via.uuid.to_string())),
