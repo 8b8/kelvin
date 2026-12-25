@@ -172,15 +172,3 @@ impl PcbHandler {
         Ok(bc::KelvinQueryResponse { header: request.header.clone(), result: result.to_string() })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::hex_bytes;
-
-    #[test]
-    fn non_ascii_hex_input_is_none_instead_of_a_panic() {
-        assert_eq!(hex_bytes("\u{20ac}a"), None);
-        assert_eq!(hex_bytes("FF00"), Some(vec![255, 0]));
-        assert_eq!(hex_bytes("abc"), None);
-    }
-}

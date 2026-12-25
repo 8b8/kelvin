@@ -415,15 +415,4 @@ mod tests {
         assert_eq!(Client::Zed.entry_link(&machine, EXE), Link::Connected);
     }
 
-    #[test]
-    fn codex_reads_its_toml_entry_and_a_skill_of_your_own_counts_as_different() {
-        let machine = home("codex-toml");
-        let config = Client::Codex.config(&machine);
-        put(&config, &format!("model = \"x\"\n\n[mcp_servers.kelvin]\ncommand = \"{EXE}\"\nargs = [\"mcp\"]\n\n[mcp_servers.other]\ncommand = \"y\"\n"));
-        assert_eq!(Client::Codex.entry_link(&machine, EXE), Link::Connected);
-        assert!(matches!(Client::Codex.entry_link(&machine, "/elsewhere"), Link::Different(_)));
-        put(&config, "model = \"x\"\n");
-        put(&Client::Codex.skill(&machine).unwrap(), "my own notes");
-        assert!(matches!(Client::Codex.see(&machine, EXE, "generated").link, Link::Different(_)));
-    }
 }

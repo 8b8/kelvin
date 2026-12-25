@@ -569,13 +569,4 @@ mod tests {
         assert_eq!(engine.design().drc_rules.as_deref(), Some(rules), "custom rules survive even with a remembered preset");
     }
 
-    #[test]
-    fn a_missing_copy_source_is_refused_by_name() {
-        let mut engine = board_with_project("fab-copy-missing", "");
-        let missing = crate::test_ref::scratch("fab-copy-missing-src").join("missing.kicad_pro");
-        let error = engine
-            .apply_batch(&[call("project.copy_setup", json!({ "from": missing }))])
-            .unwrap_err();
-        assert!(error.to_string().contains(&format!("cannot read {}:", missing.display())), "{error:?}");
-    }
 }

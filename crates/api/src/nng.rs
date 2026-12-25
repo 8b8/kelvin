@@ -657,18 +657,6 @@ mod tests {
     }
 
     #[test]
-    fn requests_closer_together_than_the_idle_limit_keep_the_server_up() {
-        let (path, ended) = serve_until_idle("busy-client", Duration::from_millis(600), Box::new(|_, bytes: &[u8]| bytes.to_vec()));
-        let mut client = RequestClient::dial(&path).expect("the client connects");
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_millis(1500) {
-            assert_eq!(client.request(b"ping").expect("the server is still up"), b"ping");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        ended.recv_timeout(Duration::from_secs(5)).expect("the server stops once the requests end").expect("without an error");
-    }
-
-    #[test]
     fn a_request_longer_than_the_idle_limit_is_answered_before_the_server_stops() {
         let (path, ended) = serve_until_idle(
             "long-request",

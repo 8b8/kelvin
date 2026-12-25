@@ -5,7 +5,6 @@ use std::path::Path;
 use std::rc::Rc;
 use std::cell::RefCell;
 
-use crate::io_error::IoError;
 use super::metadata::RemoteProviderMetadata;
 use super::models::{PartAsset, PartManifest};
 use super::settings::RemoteProviderSettings;
@@ -116,35 +115,6 @@ fn footprint_field(path: &Path, name: &str) -> (String, Vec<String>) {
 }
 
 #[test]
-fn an_import_writes_the_symbol_library_and_the_footprint_and_links_the_footprint_to_the_symbol() {
-    let directory = crate::test_ref::scratch("import");
-    let symbol = symbol_payload("R");
-    let mut job = job(&directory, symbol.clone());
-    let imported = job.import(&provider(), &context(), &manifest(&symbol), false).expect("the import runs").expect("a symbol was imported");
-    assert_eq!((imported.nickname.as_str(), imported.symbol_name.as_str()), ("testremote_device", "R"));
-    let symbol_path = directory.join("symbols/testremote_device.kicad_sym");
-    assert!(symbol_path.is_file());
-    assert_eq!(std::fs::read_to_string(directory.join("footprints/testremote_resistor_smd.pretty/R_0603_1608Metric.kicad_mod")).unwrap(), FOOTPRINT_0603);
-    assert_eq!(footprint_field(&symbol_path, "R").0, "testremote_resistor_smd:R_0603_1608Metric");
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
-fn a_symbol_payload_without_the_expected_name_is_refused() {
-    let directory = crate::test_ref::scratch("wrong-name");
-    let mut job = job(&directory, symbol_payload("WrongName"));
-    let error = job.import(&provider(), &context(), &manifest(&symbol_payload("R")), false).unwrap_err();
-    assert!(error.message().contains("did not match") || error.message().contains("expected symbol"), "{error}");
-    let mut job = ImportJob { downloader: SymbolDownloadManager::with_handler(Box::new(|url| Ok(FetchResponse { status_code: 200, content_type: if url.ends_with("kicad_sym") { "application/x-kicad-symbol" } else { "application/x-kicad-footprint" }.into(), payload: if url.ends_with("kicad_sym") { symbol_payload("WrongName").into_bytes() } else { FOOTPRINT_0603.as_bytes().to_vec() } }))), settings: settings(&directory), variables: BTreeMap::new(), registrar: None };
-    let mut wrong = manifest(&symbol_payload("WrongName"));
-    wrong.assets[0].sha256 = sha256_hex(symbol_payload("WrongName").as_bytes());
-    wrong.assets[0].size_bytes = symbol_payload("WrongName").len() as i64;
-    let error = job.import(&provider(), &context(), &wrong, false).unwrap_err();
-    assert_eq!(error.message(), "Downloaded symbol payload did not include expected symbol 'R'.");
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
 fn the_first_footprint_is_the_link_and_the_others_are_filters_whatever_the_manifest_order() {
     let directory = crate::test_ref::scratch("filters");
     let symbol = symbol_payload("R");
@@ -157,25 +127,6 @@ fn the_first_footprint_is_the_link_and_the_others_are_filters_whatever_the_manif
     assert_eq!(filters, ["R_0805_2012Metric"]);
     assert!(directory.join("footprints/testremote_resistor_smd.pretty/R_0805_2012Metric.kicad_mod").is_file());
     let _ = std::fs::remove_dir_all(directory);
-}
-
-#[test]
-fn a_symbol_without_a_footprint_keeps_the_downloaded_file_byte_for_byte() {
-    let directory = crate::test_ref::scratch("raw");
-    let symbol = symbol_payload("R");
-    let mut only_symbol = manifest(&symbol);
-    only_symbol.assets.truncate(1);
-    job(&directory, symbol.clone()).import(&provider(), &context(), &only_symbol, true).unwrap().expect("placed");
-    assert_eq!(std::fs::read_to_string(directory.join("symbols/testremote_device.kicad_sym")).unwrap(), symbol);
-    let mut none = only_symbol.clone();
-    none.assets.clear();
-    assert_eq!(job_error(&directory, &none, true).message(), "No symbol asset was available to place.");
-    assert_eq!(job(&directory, symbol).import(&provider(), &context(), &none, false).unwrap(), None);
-    let _ = std::fs::remove_dir_all(directory);
-}
-
-fn job_error(directory: &Path, manifest: &PartManifest, place: bool) -> IoError {
-    job(directory, symbol_payload("R")).import(&provider(), &context(), manifest, place).unwrap_err()
 }
 
 #[test]

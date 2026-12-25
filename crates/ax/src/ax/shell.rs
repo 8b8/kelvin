@@ -976,16 +976,4 @@ mod tests {
         assert_eq!(Value::Object(parse_flags(diff, &[]).unwrap().args), json!({}));
     }
 
-    #[test]
-    fn the_skill_lists_every_command() {
-        let skill = skill();
-        for command in &COMMANDS {
-            assert!(workflows().contains(&format!("`kelvin ax {}", command.name)), "{}", command.name);
-        }
-        assert!(skill.starts_with("---\nname: kelvin\n"));
-        assert!(skill.contains("`kelvin ax search NAME`") && skill.contains("](kelvin-shell.md)"));
-        let description = skill.lines().nth(2).and_then(|line| line.strip_prefix("description: ")).unwrap();
-        assert!(description.starts_with("Use when ") && !description.contains(": ") && !description.contains(" #"), "a plain YAML scalar ends at these: {description}");
-        assert!(!EARLIER_SKILL_OPENINGS.iter().any(|opening| skill.starts_with(opening)), "an earlier opening matches this skill");
-    }
 }

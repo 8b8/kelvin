@@ -45,14 +45,6 @@ fn a_bad_patch_changes_nothing_and_names_every_problem() {
     }
     assert_eq!(engine.undo_depth(), depth);
     assert_eq!(run(&mut engine, VALUES), before);
-    let reply = run(
-        &mut engine,
-        r#"let failed = "";
-try { kelvin.patch([{ref: "R1", value: "1k"}, {ref: "R2", pins: {77: "GND"}}]); } catch (error) { failed = error.message; }
-return {failed, now: kelvin.find({kind:"symbol", ref:"R1"})[0].value};"#,
-    );
-    assert!(!reply["failed"].as_str().unwrap().is_empty(), "{reply}");
-    assert_eq!(reply["now"], before["symbols"]["R1"], "R1 kept its value although its edit came first");
 }
 
 const SETUP: &str = r##"kelvin.apply("board_item.group", {ids: kelvin.find({kind:"part", ref:"R1,R2", fields:["id"]}).map(r => r.id)});

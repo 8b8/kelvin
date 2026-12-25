@@ -19,7 +19,7 @@ const ISSUE_9_BOARD: &str = r#"(kicad_pcb (version 20241229) (generator "pcbnew"
 
 const ISSUE_9_PROJECT: &str = r#"{"meta":{"filename":"boardonly.kicad_pro","version":3}}"#;
 
-const CORPUS_BOARDS: &[&str] = &["kicad/demos/pic_programmer/pic_programmer.kicad_pcb", "kicad/demos/microwave/microwave.kicad_pcb"];
+const CORPUS_BOARD: &str = "kicad/demos/ecc83/ecc83-pp.kicad_pcb";
 
 fn filler(def: &ArgDef, id: &str, scratch: &Path) -> Value {
     if def.file.is_some() {
@@ -70,13 +70,11 @@ fn fixtures() -> Vec<Fixture> {
     let modern = crate::test_ref::scratch("board-only-modern");
     fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/board-project/modern.kicad_pcb"), modern.join("modern.kicad_pcb")).unwrap();
     found.push(Fixture { name: "modern.kicad_pcb".to_string(), board: modern.join("modern.kicad_pcb"), open: modern.join("modern.kicad_pcb") });
-    for relative in CORPUS_BOARDS {
-        let source = crate::test_ref::reference(relative);
-        let folder = crate::test_ref::scratch("board-only-corpus");
-        let name = source.file_name().unwrap().to_string_lossy().into_owned();
-        fs::copy(&source, folder.join(&name)).unwrap();
-        found.push(Fixture { name: name.clone(), board: folder.join(&name), open: folder.join(&name) });
-    }
+    let source = crate::test_ref::reference(CORPUS_BOARD);
+    let folder = crate::test_ref::scratch("board-only-corpus");
+    let name = source.file_name().unwrap().to_string_lossy().into_owned();
+    fs::copy(&source, folder.join(&name)).unwrap();
+    found.push(Fixture { name: name.clone(), board: folder.join(&name), open: folder.join(&name) });
     found
 }
 
@@ -167,15 +165,15 @@ fn no_query_or_command_panics_on_a_project_without_a_schematic_issue_9() {
 
 fn schematic_only_fixtures() -> Vec<Fixture> {
     let folder = crate::test_ref::scratch("schematic-only-issue-17");
-    let from = crate::test_ref::reference("kicad/demos/pic_programmer");
-    for name in ["pic_programmer.kicad_pro", "pic_programmer.kicad_sch", "pic_sockets.kicad_sch", "sym-lib-table"] {
+    let from = crate::test_ref::reference("kicad/demos/ecc83");
+    for name in ["ecc83-pp.kicad_pro", "ecc83-pp.kicad_sch"] {
         fs::copy(from.join(name), folder.join(name)).unwrap();
     }
-    let open = folder.join("pic_programmer.kicad_pro");
+    let open = folder.join("ecc83-pp.kicad_pro");
     let alone = crate::test_ref::scratch("schematic-only-issue-17-alone");
-    fs::copy(from.join("pic_sockets.kicad_sch"), alone.join("pic_sockets.kicad_sch")).unwrap();
+    fs::copy(crate::test_ref::reference("kicad/demos/pic_programmer/pic_sockets.kicad_sch"), alone.join("pic_sockets.kicad_sch")).unwrap();
     vec![
-        Fixture { name: "pic_programmer without its board".to_string(), board: open.clone(), open },
+        Fixture { name: "ecc83 without its board".to_string(), board: open.clone(), open },
         Fixture { name: "a schematic file alone".to_string(), board: alone.join("pic_sockets.kicad_sch"), open: alone.join("pic_sockets.kicad_sch") },
     ]
 }

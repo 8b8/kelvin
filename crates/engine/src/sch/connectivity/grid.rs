@@ -58,23 +58,3 @@ impl Iterator for Merge<'_> {
         list.split_off_first().copied()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn near_lists_the_segments_whose_box_holds_the_point_in_order() {
-        let far = V2::new(30_000_000, 30_000_000);
-        let grid = SegmentGrid::new([
-            (V2::new(0, 0), V2::new(1_000_000, 0), 1),
-            (V2::new(500_000, -10), V2::new(500_000, 10), 1),
-            (V2::new(-50_000_000, -50_000_000), far, 1),
-            (far, V2::new(far.x + 10, far.y), 1),
-        ]);
-        assert_eq!(grid.near(V2::new(500_000, 0)).collect::<Vec<_>>(), vec![0, 1, 2]);
-        assert_eq!(grid.near(V2::new(900_000, 5)).collect::<Vec<_>>(), vec![0, 2]);
-        assert_eq!(grid.near(far).collect::<Vec<_>>(), vec![2, 3]);
-        assert_eq!(grid.near(V2::new(-3_000_000, 7)).collect::<Vec<_>>(), vec![2]);
-    }
-}

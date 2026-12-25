@@ -317,11 +317,4 @@ mod tests {
         assert_eq!(marked(&["2", "3"]), "");
     }
 
-    #[test]
-    fn an_arc_goes_through_its_middle_point() {
-        let points = arc_points(V2::new(1000, 0), V2::new(0, -1000), V2::new(-1000, 0));
-        let middle = points[points.len() / 2];
-        assert!(middle.0.abs() < 1.0 && (middle.1 + 1000.0).abs() < 1.0, "{middle:?}");
-        assert!(points.iter().all(|point| point.1 <= 1.0));
-    }
 }

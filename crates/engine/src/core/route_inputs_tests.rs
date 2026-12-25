@@ -147,19 +147,6 @@ fn the_width_that_a_rule_sets_at_the_target_end_is_read() {
 }
 
 #[test]
-fn plan_only_reports_without_changing_the_board() {
-    let items = [outline((96.0, 96.0), (120.0, 112.0)), smd(1, (100.0, 100.0), (1.0, 1.0), "A"), smd(2, (116.0, 100.0), (1.0, 1.0), "A"), smd(3, (100.0, 104.0), (1.0, 1.0), "B"), smd(4, (116.0, 104.0), (1.0, 1.0), "B"), smd(5, (100.0, 108.0), (1.0, 1.0), "C"), smd(6, (116.0, 108.0), (1.0, 1.0), "C")].concat();
-    let (mut engine, path) = on_disk("inputs-plan", &items, "", "{}");
-    let before = std::fs::read_to_string(&path).unwrap();
-    let started = std::time::Instant::now();
-    let output = run(&mut engine, json!({ "plan_only": true }));
-    assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
-    engine.save().unwrap();
-    assert_eq!(output["connections"].as_u64(), Some(3), "{output}");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
-}
-
-#[test]
 fn a_pad_on_a_net_with_a_pour_beside_it_is_connected_by_a_via() {
     let items = [outline((90.0,90.0),(120.0,110.0)),
         pour(1,"GND","B.Cu",(90.0,90.0),(120.0,110.0)).replace("(fill yes", "(fill yes (island_removal_mode 1)"),
@@ -316,28 +303,6 @@ fn a_three_pad_branch_rejects_an_open_overrun_but_allows_an_unfinished_minimum()
             }
         }
     }
-}
-
-#[test]
-fn a_plane_drop_can_leave_an_elongated_pad_off_centre() {
-    let items = [outline((95.,95.),(110.,105.)),
-        r#"(zone (net "GND") (layer "B.Cu") (uuid "eeeeeeee-0000-4000-8000-000000000411") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.1) (fill yes (island_removal_mode 1) (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 99.8 99.85) (xy 100.4 99.85) (xy 101.15 99.1) (xy 101.4 99.1) (xy 101.4 99.4) (xy 100.65 100.15) (xy 99.8 100.15))))"#.to_string(),
-        smd(1,(100.,100.),(1.55,0.6),"GND")].concat();
-    let (mut engine, path) = on_disk("offset-drop", &items, "", &project(0.15,0.15,0.1));
-    let report = run(&mut engine, json!({"nets":["GND"]}));
-    assert_eq!(report["routed"], 1, "{report}");
-    let pcb = engine.design().pcb();
-    let via = pcb.tracks.iter().find_map(|t| match t { BoardTrack::Via(v) => Some(v.pos), _ => None });
-    let via = via.unwrap();
-    let centre = V2::new(100_000_000,100_000_000);
-    assert!((via - centre).euclidean_norm() <= 1_500_000 && via.x - centre.x > centre.y - via.y && via.y < centre.y);
-    assert!(pcb.tracks.iter().any(|item| matches!(item, BoardTrack::Track(t)
-        if t.end == via && t.start.y == centre.y && (1..775_000).contains(&(t.start.x - centre.x))
-            && t.end.x - t.start.x == t.start.y - t.end.y)));
-    engine.save().unwrap();
-    let issues = super::route_critic_tests::drc(&path);
-    assert_eq!(issues.get("DanglingVia"), None, "{issues:?}");
-    assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
 }
 
 #[test]

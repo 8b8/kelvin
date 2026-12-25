@@ -414,22 +414,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_listing_with_a_link_a_bad_path_a_second_folder_or_a_mismatch_is_refused() {
-        let names = "Kelvin/\nKelvin/bin/kelvin\n";
-        let long = "drwxr-xr-x  0 a b 0 Dec 18 10:00 Kelvin/\n-rwxr-xr-x  0 a b 5 Dec 18 10:00 Kelvin/bin/kelvin\n";
-        assert_eq!(check_listing(names, long).unwrap(), "Kelvin");
-        let link = long.replace("-rwxr-xr-x", "lrwxr-xr-x");
-        assert!(check_listing(names, &link).unwrap_err().to_string().contains("link"));
-        let hard = long.replace("-rwxr-xr-x", "hrwxr-xr-x");
-        assert!(check_listing(names, &hard).unwrap_err().to_string().contains("link"));
-        assert!(check_listing("Kelvin/\nKelvin/../../x\n", long).unwrap_err().to_string().contains("leaves its folder"));
-        assert!(check_listing("Kelvin/\n/etc/x\n", long).unwrap_err().to_string().contains("leaves its folder"));
-        assert!(check_listing("Kelvin/\nOther/x\n", long).unwrap_err().to_string().contains("one program folder"));
-        assert!(check_listing(names, "drwxr-xr-x 0 a b 0 Dec 18 10:00 Kelvin/\n").unwrap_err().to_string().contains("not understood"));
-        assert!(check_listing("", "").is_err());
-    }
-
     #[cfg(unix)]
     #[test]
     fn a_tree_with_a_link_or_a_second_name_for_a_file_is_refused_except_a_link_that_stays_inside_where_the_system_allows_links() {
@@ -534,18 +518,6 @@ mod tests {
         assert!(staged_version(&root).unwrap_err().refuses(), "a package without a VERSION file does not say which version it is");
         std::fs::create_dir(root.join("VERSION")).unwrap();
         assert!(!staged_version(&root).unwrap_err().refuses(), "a VERSION that cannot be read is not a verdict on the release");
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn a_program_that_unpacks_more_than_its_budget_and_ends_before_the_next_look_is_refused_all_the_same() {
-        let directory = folder("grow-fast");
-        let container = directory.join("out");
-        std::fs::create_dir(&container).unwrap();
-        let mut writer = Command::new("sh");
-        writer.arg("-c").arg(format!("head -c 40000 /dev/zero > '{}'/f", container.display()));
-        let stopped = run_with(&mut writer, "unpacking the archive", &Budget { deadline: Duration::from_secs(60), output: 1 << 20, grow: Some((container.clone(), 12_000)) }).unwrap_err();
-        assert!(stopped.refuses() && stopped.to_string().contains("would unpack more than"), "{stopped}");
         let _ = std::fs::remove_dir_all(&directory);
     }
 

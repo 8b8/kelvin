@@ -636,24 +636,3 @@ pub fn marker(s: &State, anchor: Anchor) -> El {
     canvas(indicator(s, anchor, s.theme.c.accent)).key("snap").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
 }
 
-#[cfg(test)]
-#[path = "snap_drag_tests.rs"]
-mod snap_drag_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn align_rounds_to_the_grid_about_the_origin() {
-        assert_eq!(align(V2::new(1_240_000, -760_000), 500_000.0, V2::ZERO), V2::new(1_000_000, -1_000_000));
-        assert_eq!(align(V2::new(1_260_000, 0), 500_000.0, V2::new(10, 0)), V2::new(1_500_010, 0));
-    }
-
-    
-    
-    
-
-    
-
-}

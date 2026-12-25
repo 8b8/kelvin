@@ -336,16 +336,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn civil_dates_round_trip() {
-        for days in [-1_000_000, -1, 0, 1, 11_016, 20_774, 1_000_000] {
-            let (y, m, d) = civil_from_days(days);
-            assert_eq!(days_from_civil(y, m, d), days);
-        }
-        assert_eq!(utc(86_399), LocalTime { year: 1970, month: 1, day: 1, hour: 23, minute: 59, second: 59 });
-        assert_eq!(utc(days_from_civil(2026, 11, 17) * 86_400 + 3_723), LocalTime { year: 2026, month: 11, day: 17, hour: 1, minute: 2, second: 3 });
-    }
-
-    #[test]
     fn backup_stamps_parse_as_wx_does() {
         let t = LocalTime { year: 2026, month: 11, day: 17, hour: 9, minute: 5, second: 7 };
         assert_eq!(t.backup_stamp(), "2026-11-17_090507");

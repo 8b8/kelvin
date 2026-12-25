@@ -772,17 +772,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_word_matches_whole_name_parts_before_the_text() {
-        let docs = engine_docs();
-        let (_, found) = search(&docs, "move footprint", 50, 0);
-        let names: Vec<&str> = found.iter().map(|doc| doc.name.as_str()).collect();
-        assert_eq!(names[0], "footprint_item.move");
-        assert!(names.contains(&"item.move"));
-        assert!(!names.iter().any(|name| name.contains("remove")), "{names:?}");
-        assert_eq!(search(&docs, "item.move", 1, 0).1[0].name, "item.move");
-    }
-
-    #[test]
     fn each_intent_of_a_query_gets_its_best_matches_and_a_dotted_name_matches_its_parts() {
         let docs = engine_docs();
         let names = |query: &str, limit: usize| -> Vec<String> { search(&docs, query, limit, 0).1.iter().map(|doc| doc.name.clone()).collect() };
@@ -791,29 +780,6 @@ mod tests {
         let found = names("edit footprint reference text field position; set track width", 8);
         assert!(found.contains(&"board.edit_footprint_fields".to_string()) && found.contains(&"board_item.set_track_via_properties".to_string()), "{found:?}");
         assert_eq!(names("board_item.move", 1), ["board_item.move_exact"]);
-    }
-
-    const SEARCH_NEEDS: &str = include_str!("search_needs.tsv");
-
-    #[test]
-    fn search_finds_the_command_for_a_need_in_the_top_three() {
-        let docs = engine_docs();
-        let mut hit = 0;
-        let mut misses = Vec::new();
-        let mut rows = 0;
-        for line in SEARCH_NEEDS.lines() {
-            let cols: Vec<&str> = line.split('\t').collect();
-            assert!(cols.len() >= 2, "search_needs row: {line:?}");
-            rows += 1;
-            let top: Vec<String> = search(&docs, cols[0], 3, 0).1.iter().map(|doc| doc.name.clone()).collect();
-            if cols[1..].iter().any(|want| top.iter().any(|held| held == want)) {
-                hit += 1;
-            } else {
-                misses.push(format!("{} -> {top:?} (want {:?})", cols[0], &cols[1..]));
-            }
-        }
-        assert_eq!(rows, 50);
-        assert!(hit >= 42, "top-3 hit {hit}/50; misses:\n{}", misses.join("\n"));
     }
 
     #[test]

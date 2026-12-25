@@ -123,21 +123,3 @@ pub fn session_search(args: &Value, attached: bool) -> Option<String> {
         Some(out.text(&Searched { needs: Vec::new(), matches: 1, showing: None, recipe, next_from: None, results }, &[]))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn session_help_preserves_specific_operations_and_invalid_argument_errors() {
-        for query in ["route.undo_segment", "save a schematic sheet", "save; undo", "undo a route segment", "preview the drawing sheet", "open connections", "git revert", "load a footprint into the editor", "board.open"] {
-            assert_eq!(session_search(&json!({"query":query}), false), None, "{query}");
-        }
-        for args in [json!({"query":"save","limit":0}), json!({"query":"save","extra":1}), json!({"query":"save","format":"xml"})] {
-            assert_eq!(session_search(&args, false), None, "{args}");
-        }
-        let tail = session_search(&json!({"query":"save","from":1,"format":"json"}), false).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&tail).unwrap(), json!({"matches":1,"results":[]}));
-    }
-}

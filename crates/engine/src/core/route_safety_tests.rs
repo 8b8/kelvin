@@ -558,18 +558,6 @@ fn the_autorouter_drills_no_hole_too_close_to_another() {
 }
 
 #[test]
-#[ignore = "release: strips and autoroutes a corpus board twice for determinism; costly"]
-fn the_same_autoroute_after_an_undo_gives_the_same_copper() {
-    let (mut engine, _, names) = stripped("kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb", "undo", 7, 12);
-    let route = call("board.autoroute", json!({ "nets": names }));
-    engine.apply_batch(&[route.clone()]).unwrap();
-    let first = copper(&engine);
-    engine.undo().unwrap();
-    engine.apply_batch(&[route]).unwrap();
-    assert_eq!(copper(&engine), first);
-}
-
-#[test]
 #[ignore = "the whole matrix: cargo test --profile perf -p kelvin-engine --lib -- --ignored the_safety_matrix --nocapture"]
 fn the_safety_matrix_of_the_default_autoroute() {
     let mut broken = Vec::new();

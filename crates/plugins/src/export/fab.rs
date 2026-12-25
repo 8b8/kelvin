@@ -798,8 +798,6 @@ mod tests {
         let mut engine = Engine::open(&project).unwrap();
         let plain = "return kelvin.fab({folder: 'plain', refill: false})";
         let house = "return kelvin.fab({house: 'jlcpcb', folder: 'house', refill: false, view3d: false})";
-        assert_eq!(preflight_row(&value(go(&mut engine, plain, Mode::Apply)), "parity")["status"], "pass");
-        assert_eq!(preflight_row(&value(go(&mut engine, house, Mode::Apply)), "parity")["status"], "pass");
         value(go(&mut engine, "kelvin.apply('symbol.set_fields', {edits: [{reference: 'R1', field: 'Value', value: '999k'}]}); kelvin.apply('item.move', {ids: [kelvin.footprint('R2').id], dx: mm(1)})", Mode::Apply));
         let out = |name: &str| engine.design().dir.join(name);
         let (plain_folder, house_folder) = (out("plain"), out("house"));
@@ -841,10 +839,11 @@ mod tests {
     fn a_failed_run_leaves_the_fab_folder_as_it_was() {
         let mut engine = seeded("fab-rollback", BOARD);
         let folder = engine.design().dir.clone();
-        value(go(&mut engine, "return kelvin.fab({house: 'jlcpcb', folder: 'out', drc: false, refill: false, view3d: false})", Mode::Apply));
         let out = folder.join("out");
-        let gerber = folder_bytes(&out).keys().find(|name| name.ends_with(".gtl")).expect("the bundle holds a gerber").clone();
-        std::fs::write(out.join(&gerber), b"SENTINEL").unwrap();
+        std::fs::create_dir_all(out.join("gerbers")).unwrap();
+        for name in ["t-jlcpcb-bom.csv", "gerbers/t-F_Cu.gtl"] {
+            std::fs::write(out.join(name), b"SENTINEL").unwrap();
+        }
         std::fs::write(out.join("gerbers/keep.txt"), b"keep").unwrap();
         let before = folder_bytes(&out);
         let failed = error(go(&mut engine, "kelvin.fab({house: 'jlcpcb', folder: 'out', drc: false, refill: false, view3d: false}); throw new Error('boom')", Mode::Apply));

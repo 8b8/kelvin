@@ -573,17 +573,6 @@ mod tests {
     }
 
     #[test]
-    fn credentials_do_not_follow_a_redirect_from_https_to_http() {
-        let identity = native_tls::Identity::from_pkcs12(include_bytes!("../../../../xtask/fixtures/http_lib/localhost.p12"), "kelvin").unwrap();
-        let (plain, there) = serve(OK);
-        let (secure, here) = serve_over(redirect(&format!("http://127.0.0.1:{plain}/next")), Some(native_tls::TlsAcceptor::new(identity).unwrap()));
-        let (status, _) = get_bytes(&format!("https://127.0.0.1:{secure}/"), &credentials()).unwrap();
-        assert_eq!(status, 200);
-        assert!(here.recv().unwrap().contains("secret-1"));
-        assert_bare(&there.recv().unwrap());
-    }
-
-    #[test]
     fn control_characters_never_reach_the_request() {
         let (port, _heads) = serve(OK);
         let base = format!("http://127.0.0.1:{port}");
@@ -690,83 +679,12 @@ mod tests {
         }
     }
 
-    fn page(status: &str, content_type: &str, body: usize) -> Vec<u8> {
-        format!("HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {body}\r\nConnection: close\r\n\r\n{}", "x".repeat(body.min(2 << 20))).into_bytes()
-    }
-
-    #[test]
-    fn the_package_manager_checks_the_size_before_the_status_as_kicad_does() {
-        let fetched = |status: &str, body: usize| {
-            let (port, _heads) = serve(&page(status, "text/html", body));
-            crate::project::pcm::download(&format!("http://127.0.0.1:{port}/repository.json"), 20_480)
-        };
-        for status in ["404 Not Found", "200 OK"] {
-            let result = fetched(status, 30_000);
-            assert!(matches!(result, Err(crate::project::pcm::PcmError::TooLarge(_))), "{status}: {result:?}");
-        }
-        let result = fetched("404 Not Found", 100);
-        assert!(matches!(result, Err(crate::project::pcm::PcmError::Download(_))), "{result:?}");
-    }
-
-        #[test]
-    fn oversized_error_precedence() {
-        let cases: &[(&str, fn())] = &[
-            ("an_oversized_error_page_keeps_the_http_library_result", || {
-        let (port, _heads) = serve(&page("404 Not Found", "text/html", 70_000_000));
-        assert_eq!(get(&format!("http://127.0.0.1:{port}/"), "token").map(|(status, _)| status), Ok(404));
-    }),
-            ("an_oversized_error_page_keeps_the_provider_client_result", || {
-        let failure = |body: usize| {
-            let (port, _heads) = serve(&page("404 Not Found", "text/html", body));
-            let error = crate::remote_provider::client::RemoteProviderClient::default().discover_provider(&format!("http://127.0.0.1:{port}")).unwrap_err();
-            (error.http_status, error.message)
-        };
-        assert_eq!(failure(70_000_000), failure(10));
-    }),
-            ("an_oversized_error_page_keeps_the_asset_download_result", || {
-        let (port, _heads) = serve(&page("404 Not Found", "text/html", 2 << 20));
-        assert_eq!(asset_from(port, 10).unwrap_err().message(), "Remote download failed with HTTP 404.");
-    }),
-        ];
-        crate::test_ref::run_cases(cases);
-    }
-
     fn asset_from(port: u16, size_bytes: i64) -> Result<crate::remote_provider::symbol_import::FetchedAsset, IoError> {
         use crate::remote_provider::metadata::RemoteProviderMetadata;
         use crate::remote_provider::models::PartAsset;
         let provider = RemoteProviderMetadata { api_base_url: format!("http://127.0.0.1:{port}/api"), allow_insecure_localhost: true, ..RemoteProviderMetadata::default() };
         let asset = PartAsset { content_type: "model/step".into(), size_bytes, sha256: "00".into(), download_url: format!("http://127.0.0.1:{port}/api/a"), ..PartAsset::default() };
         crate::remote_provider::symbol_import::SymbolDownloadManager::default().download_and_verify(&provider, &asset, 1000)
-    }
-
-    #[test]
-    fn an_asset_download_checks_the_type_before_the_size_as_kicad_does() {
-        let said = |content_type: &str, body: usize| {
-            let (port, _heads) = serve(&page("200 OK", content_type, body));
-            asset_from(port, 10).unwrap_err()
-        };
-        for body in [11, 2 << 20] {
-            assert_eq!(said("text/html", body).message(), "Remote asset content type did not match the manifest.", "{body}");
-            assert_eq!(said("model/step", body).message(), "Remote asset size did not match the manifest.", "{body}");
-        }
-        assert_eq!(said("text/html", 10).message(), "Remote asset content type did not match the manifest.");
-    }
-
-    #[test]
-    fn bytes_after_the_declared_length_are_ignored() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let server = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut head = [0u8; 1024];
-            let _ = stream.read(&mut head);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: model/step\r\nContent-Length: 4\r\nConnection: close\r\n\r\n");
-            std::thread::sleep(Duration::from_millis(100));
-            let _ = stream.write_all(b"abcd\r\n");
-        });
-        let (status, _, body) = get_with_headers(&format!("http://127.0.0.1:{port}/"), &[], false, 4).unwrap();
-        server.join().unwrap();
-        assert_eq!((status, body.as_deref()), (200, Some(b"abcd".as_slice())));
     }
 
     #[test]

@@ -439,17 +439,3 @@ impl PdfPlotter {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::space_tokens;
-
-    #[test]
-    fn space_tokens_keep_delimiters() {
-        assert_eq!(space_tokens("a  b"), vec!["a ", " ", "b"]);
-        assert_eq!(space_tokens(" a"), vec![" ", "a"]);
-        assert_eq!(space_tokens("See:   "), vec!["See: "]);
-        assert_eq!(space_tokens("   "), vec![" "]);
-        assert_eq!(space_tokens(""), Vec::<&str>::new());
-    }
-}

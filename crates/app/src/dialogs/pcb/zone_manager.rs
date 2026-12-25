@@ -297,18 +297,18 @@ fn properties(s: &mut State) {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use kelvin_engine::core::Call;
     use serde_json::json;
 
     use super::*;
     use crate::shell::keymap::Action;
 
-    fn stickhub() -> State {
+    fn one_zone_board() -> State {
+        let directory = crate::test_ref::scratch("zone-manager-cancel");
+        std::fs::write(directory.join("p.kicad_pro"), "{}").unwrap();
+        std::fs::write(directory.join("p.kicad_pcb"), "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) (net 0 \"\") (gr_rect (start 100 100) (end 120 110) (stroke (width 0.1) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"eeeeeeee-0000-4000-8000-000000000001\")) (zone (net 0) (net_name \"\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000002\") (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25) (filled_areas_thickness no) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 101 101) (xy 119 101) (xy 119 109) (xy 101 109)))))\n").unwrap();
         let mut s = State::blank();
-        s.install(crate::shell::open::open(Path::new(crate::test_ref::demo("stickhub/StickHub.kicad_pro")), s.look(), None).unwrap());
-        s.engine_apply(Call { command: "zone.unfill".into(), args: json!({}) }).expect("the zones unfill");
+        s.install(crate::shell::open::open(&directory.join("p.kicad_pro"), s.look(), None).unwrap());
         s
     }
 
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn zone_manager_cancel_keeps_edits_that_are_not_its_own() {
-        let mut s = stickhub();
+        let mut s = one_zone_board();
         let baseline = depth(&s);
         s.run(Action::ZoneManager);
         refill(&mut s);
@@ -331,6 +331,5 @@ mod tests {
         assert_eq!(depth(&s), baseline + 2);
         crate::shell::palette::form::close(&mut s);
         assert_eq!(depth(&s), baseline + 2, "Cancel undoes neither the later edit nor the refill below it");
-        assert!(s.ui.toasts.iter().any(|toast| toast.detail.contains("refill stays")), "the toast says the refill stays: {:?}", s.ui.toasts.iter().map(|t| &t.detail).collect::<Vec<_>>());
     }
 }

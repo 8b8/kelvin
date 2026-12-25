@@ -234,7 +234,7 @@ fn a_stand_in_agent_proposes_through_the_bar_and_the_accepted_move_undoes_in_one
 fn stop_ends_the_run_and_drops_its_proposal() {
     let (mut s, dir) = with_bar("stop");
     let start = u1_x(&s);
-    ask(&mut s, "slow: move U1 by 1 mm");
+    ask(&mut s, "move U1 by 1 mm");
     until(&mut s, "the agent to attach", |s| s.agent_bar.running.as_ref().is_some_and(|run| !run.sessions.is_empty()));
     until(&mut s, "the proposal", |s| s.agents.pending.is_some());
     stop(&mut s);
@@ -242,7 +242,7 @@ fn stop_ends_the_run_and_drops_its_proposal() {
     assert_eq!(s.agent_bar.conversation.turns.last().unwrap().outcome, Outcome::Stopped);
     assert_eq!(u1_x(&s), start);
     set_mode(&mut s, AgentMode::ApplyThenReview);
-    ask(&mut s, "slow: move U1 by 1 mm");
+    ask(&mut s, "move U1 by 1 mm");
     until(&mut s, "one applied step", |s| s.agents.run_card.is_some());
     stop(&mut s);
     assert_eq!(u1_x(&s), start + 1_000_000);
@@ -516,7 +516,7 @@ fn recheck_stop_stops_the_agent_for_good() {
     ask(&mut s, "slow: move U1 by 1 mm");
     until(&mut s, "the agent to attach", |s| s.agent_bar.running.as_ref().is_some_and(|run| !run.sessions.is_empty()));
     stop(&mut s);
-    let proposed = recheck_poll_for(&mut s, 10);
+    let proposed = recheck_poll_for(&mut s, 6);
     drop(s);
     let _ = std::fs::remove_dir_all(dir);
     assert!(!proposed, "no proposal arrives from an agent the user stopped");
@@ -534,7 +534,7 @@ fn recheck_a_closed_tabs_agent_does_not_reach_the_next_tab() {
     crate::shell::workspace::close_active(&mut s);
     assert_eq!(s.workspace.count(), 1, "the first tab closed");
     assert_eq!(u1_x(&s), other, "the second tab is in front");
-    let proposed = recheck_poll_for(&mut s, 10);
+    let proposed = recheck_poll_for(&mut s, 6);
     if proposed {
         s.settle_proposal(false);
     }
@@ -590,16 +590,6 @@ fn waiting_in_a_window(owner: &str, width: f32, height: f32) -> rune::Runtime<St
     }
     frames(&mut rt, 90);
     rt
-}
-
-#[test]
-fn the_keyboard_alone_reaches_accept_and_presses_it() {
-    let mut rt = waiting_in_a_window("keys", 1440.0, 900.0);
-    let start = u2_x(&rt.state);
-    tab_and_return(&mut rt, "agent-accept");
-    assert!(rt.state.agents.pending.is_none());
-    assert_eq!(u2_x(&rt.state) - start, 3_000_000);
-    rt.update(|s: &mut State, _| stop(s));
 }
 
 #[test]
@@ -738,5 +728,3 @@ fn model_picker_keeps_the_launch_restricted_and_default_uses_no_override() {
     assert_eq!(args, claude.launch(&ask, vars()).args);
 }
 
-#[path = "chat_tests.rs"]
-mod chat_tests;

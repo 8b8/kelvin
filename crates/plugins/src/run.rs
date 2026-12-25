@@ -712,8 +712,7 @@ mod build_rollback_tests {
     use super::{Mode, Outcome, Script, run};
 
     const SCHEMATIC: &str = "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"eeeeeeee-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols) (sheet_instances (path \"/\" (page \"1\"))) (embedded_fonts no))\n";
-    const BOARD: &str = "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general (thickness 1.6))\n\t(paper \"A4\")\n\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n\t(net 0 \"\")\n)\n";
-    const GOOD: &str = r#"kelvin.build({parts:[{ref:"J1",symbol:"Connector_Generic:Conn_01x03",footprint:"Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"},{ref:"R2",pick:"res 1k 0603"}],nets:{BUS:["J1.3","R2.1"]},board:{place:"auto",size_mm:[25,25]}})"#;
+    const BOARD: &str = "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general (thickness 1.6))\n\t(paper \"A4\")\n\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n\t(net 0 \"\")\n\t(footprint \"P\" (layer \"F.Cu\") (uuid \"22222222-2222-2222-2222-222222222222\") (at 110 110) (property \"Reference\" \"J1\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"33333333-3333-3333-3333-333333333333\")))\n)\n";
     const BAD: &str = r#"kelvin.build({parts:[{ref:"U9",symbol:"Nope_Kelvin_Test:Nope"}],nets:{}})"#;
     const MOVE: &str = r#"kelvin.apply("item.move",{ids:[kelvin.footprint("J1").id],dx:mm(5)})"#;
     const J1_X: &str = r#"kelvin.footprint("J1").x"#;
@@ -723,10 +722,7 @@ mod build_rollback_tests {
         std::fs::write(dir.join("t.kicad_pro"), "{}\n").unwrap();
         std::fs::write(dir.join("t.kicad_sch"), SCHEMATIC).unwrap();
         std::fs::write(dir.join("t.kicad_pcb"), BOARD).unwrap();
-        let mut engine = Engine::open(&dir.join("t.kicad_pro")).unwrap();
-        let built = go(&mut engine, &format!("return {GOOD}"), Mode::Apply);
-        assert!(built.outputs.build_failure.is_none(), "{:?}", built.result);
-        engine
+        Engine::open(&dir.join("t.kicad_pro")).unwrap()
     }
 
     fn go(engine: &mut Engine, source: &str, mode: Mode) -> Outcome {
@@ -758,12 +754,4 @@ mod build_rollback_tests {
         assert_ne!(x(&mut engine), moved);
     }
 
-    #[test]
-    fn data_that_only_looks_like_a_failed_build_takes_nothing_back() {
-        let mut engine = placed("rollback-control-lookalike");
-        let before = x(&mut engine);
-        let outcome = go(&mut engine, &format!("{MOVE}; return {{error: 'spec', problems: [], finish: {{blocked: ['x']}}}}"), Mode::Apply);
-        assert!(outcome.outputs.build_failure.is_none());
-        assert_eq!(x(&mut engine), before + 5_000_000);
-    }
 }

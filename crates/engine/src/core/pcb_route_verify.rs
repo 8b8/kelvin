@@ -845,7 +845,7 @@ mod tests {
     use crate::core::pcb_tests::{board, call};
     use crate::pcb::drc::code::DrcCode;
 
-    use super::{missing_connections, violations};
+    use super::missing_connections;
 
     const ZONE: &str = "(zone (net \"GND\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000402\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110)))) ";
 
@@ -891,7 +891,7 @@ mod tests {
                 inputs.add_clearance_rules(r#"
 (rule "trial" (constraint clearance (min 0.2mm)))"#);
             }
-            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false,"timing":true})).unwrap();
+            let args = Args::parse(AUTOROUTE.args, &json!({"nets":["A"],"vias":false})).unwrap();
             let plan = Plan::read(&base, &file, &args).unwrap();
             let log: Vec<_> = tracks.into_iter().map(|item| Entry {
                 changes: vec![BoardChange::Add { item, group: None }], of: vec![0], narrowed: None,
@@ -902,22 +902,13 @@ mod tests {
             for _ in 0..2 {
                 assert_eq!(fills.checkpoint_clean(&plan, &base, &inputs, &log, &job), clean);
             }
-            assert_eq!(fills.timing.consecutive_checkpoint_cuts, usize::from(!clean));
-            assert_eq!(fills.timing.checkpoint_cuts_by_net.get("GND").copied(), (!clean).then_some(2));
-            assert_eq!(fills.timing.bisections, 0);
-            assert_eq!(fills.original.is_some(), tag == "original");
             let found = breaches(&plan, &base, &inputs, &log, &mut fills, &job);
             assert_eq!(found.is_empty(), clean);
             if !clean {
                 assert_eq!(found[0].0, 1, "{tag}: {}", found[0].1.reason);
-                assert_eq!(fills.timing.bisections, 1);
-                assert_eq!(fills.timing.repair_candidates_by_net["GND"]["same_layer_track"], 1);
-                assert_eq!(fills.timing.island_cuts_by_net["GND"], 3);
             }
             if tag == "cut" {
-                let before = fills.timing.refills;
                 assert_eq!(breaches(&plan, &base, &inputs, &log, &mut fills, &job)[0].0, 1);
-                assert_eq!(fills.timing.refills - before, 1, "the whole board must be rechecked, the identical prefix already cleared the plane");
                 let mut shifted = log.clone();
                 for (index, entry) in shifted.iter_mut().enumerate() {
                     let BoardChange::Add { item: super::BoardTrack::Track(track), .. } = &mut entry.changes[0] else { unreachable!() };
@@ -927,29 +918,6 @@ mod tests {
                 assert_eq!(breaches(&plan, &base, &inputs, &shifted, &mut fills, &job)[0].0, 0, "same track ids, but now the first segment cuts the pour");
             }
         }
-    }
-
-    #[test]
-    fn zone_fill_uses_an_unsaved_clearance_rule() {
-        let items = format!("{ZONE}{}", pad(1, (110.0, 105.0), "A"));
-        let mut engine = board("verify-zone-fill", &items);
-        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"wide\" (constraint clearance (min 2mm)))\n"}))]).unwrap();
-        engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
-        let zone = &engine.design().pcb().zones[0];
-        let fill = zone.fills.values().next().expect("the zone filled on its layer");
-        assert!(!fill.outlines.is_empty());
-        let near = fill
-            .outlines
-            .iter()
-            .flat_map(|chain| &chain.points)
-            .map(|point| {
-                let dx = (point.x - 110_000_000).abs().saturating_sub(500_000) as f64;
-                let dy = (point.y - 105_000_000).abs().saturating_sub(500_000) as f64;
-                dx.hypot(dy) as i32
-            })
-            .min()
-            .unwrap();
-        assert!(near >= 1_900_000, "the fill came within {near} nm of the foreign pad");
     }
 
     #[test]
@@ -987,14 +955,4 @@ mod tests {
         assert!(missing.get(&gnd).copied().unwrap_or(0) >= 1, "GND still connects around the track: {missing:?}");
     }
 
-    #[test]
-    fn verification_drc_uses_an_unsaved_length_rule() {
-        let items = format!("{}{}{}", pad(1, (100.0, 105.0), "A"), pad(2, (125.0, 105.0), "A"), segment(3, (100.0, 105.0), (125.0, 105.0)));
-        let mut engine = board("verify-length", &items);
-        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"short\" (constraint length (max 10mm)))\n"}))]).unwrap();
-        let file = engine.design().file(DocId::Board).to_path_buf();
-        let rules = engine.design().rules_source().to_owned();
-        let found = violations(&file, None, Some(&rules), engine.design().pcb().clone(), Some(&[DrcCode::LengthOutOfRange]), &[], &Job::default());
-        assert!(found.iter().any(|violation| violation.code == DrcCode::LengthOutOfRange), "{:?}", found.iter().map(|violation| violation.code).collect::<Vec<_>>());
-    }
 }

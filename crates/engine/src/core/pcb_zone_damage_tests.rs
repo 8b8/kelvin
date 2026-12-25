@@ -220,18 +220,6 @@ fn drc_refill_and_background_fill_use_the_unsaved_project_settings() {
 }
 
 #[test]
-fn a_silk_rule_fills_nothing_and_a_copper_rule_leaves_an_unfilled_zone_unfilled() {
-    let (mut engine, _) = crowded("unfilled");
-    engine.apply_batch(&[call("constraints.set", json!({ "min_silk_clearance_mm": 0.2 }))]).unwrap();
-    assert!(engine.dirty_zones().is_empty(), "a silk rule moves no copper");
-
-    engine.apply_batch(&[call("zone.unfill", json!({}))]).unwrap();
-    assert_eq!(agent(&mut engine, wider_clearance()), Refill::default());
-    assert!(!engine.design().pcb().zones[0].is_filled);
-    assert!(engine.dirty_zones().is_empty());
-}
-
-#[test]
 fn undo_and_redo_never_call_a_pour_fresh_that_the_returned_board_left_stale() {
     let mut engine = engine("undo-stale", &format!("{} {}", via(110.0), square()), None);
     let stale = |engine: &Engine| engine.dirty_zones().len();

@@ -12,8 +12,6 @@ mod own_files;
 mod panel;
 mod reload;
 mod roles;
-#[cfg(test)]
-mod tests;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

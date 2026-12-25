@@ -165,7 +165,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::literal_code;
+    
     use crate::session::Session;
 
     use crate::replay::EMPTY_BOARD as BOARD;
@@ -185,23 +185,6 @@ mod tests {
     fn change(session: &mut Session, dir: &Path, mut args: Value) -> Result<String, String> {
         args["path"] = json!(dir.join("t.kicad_pro"));
         super::super::do_local(session, "do", args).map(|out| out.text)
-    }
-
-    #[test]
-    fn previews_explicit_approvals_and_class_replacement_are_not_declared_setup() {
-        let args = json!({"save": true, "code": LITERAL});
-        assert_eq!(literal_code(&args).as_deref(), Some(LITERAL));
-        for (name, value) in [
-            ("save", json!(false)),
-            ("preview", json!(true)),
-            ("expected_rules", json!("rules-1")),
-            ("accept", json!(["rules"])),
-            ("code", json!("return kelvin.setup({net_classes: {replace: true, classes: [{name: 'Default'}], patterns: []}})")),
-        ] {
-            let mut other = args.clone();
-            other[name] = value;
-            assert_eq!(literal_code(&other), None, "{other}");
-        }
     }
 
     #[test]

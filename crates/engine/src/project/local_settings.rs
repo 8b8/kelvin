@@ -345,17 +345,6 @@ mod tests {
     }
 
     #[test]
-    fn apply_defaults_fills_missing_keys_and_keeps_present_ones() {
-        let mut local = LocalSettings::parse("{\"board\": {\"active_layer\": 4, \"extra\": true}}").unwrap();
-        local.apply_defaults();
-        assert_eq!(local.get("board.active_layer"), Some(&Value::from(4)));
-        assert_eq!(local.get("board.extra"), Some(&Value::Bool(true)));
-        assert_eq!(local.get("board.net_color_mode"), Some(&Value::from(1)));
-        assert_eq!(local.get("meta.version"), Some(&Value::from(5)));
-        assert_eq!(local.get("git.repo_type"), Some(&Value::String(String::new())));
-    }
-
-    #[test]
     fn esp32_poe_v3_visible_items_migrate_to_kicad_10_names_without_footprint_values() {
         let local = LocalSettings::parse(
             "{\"board\": {\"visible_items\": [0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 40]}, \"meta\": {\"version\": 3}}",

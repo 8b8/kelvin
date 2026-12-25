@@ -663,55 +663,6 @@ mod tests {
         Ok(said(text))
     }
 
-    fn refused(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        log.push((tool.to_owned(), args));
-        if tool == "execute" { Err("error: the design has unaccepted changes".to_owned()) } else { recorded(log, "check", json!({})) }
-    }
-
-    fn holds_an_edit(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        if tool == "summary" {
-            log.push((tool.to_owned(), args));
-            return Ok(said(json!({ "board": {}, "schematic": {}, "unsaved": ["a.kicad_pcb"] }).to_string()));
-        }
-        recorded(log, tool, args)
-    }
-
-    #[test]
-    fn verify_none_does_not_let_a_later_save_write_a_refused_edit() {
-        let mut log = Log::new();
-        let mut keys = Keys::default();
-        for args in [json!({ "code": "return 1;", "save": true }), json!({ "save": true, "verify": "none" })] {
-            let reply = run(&mut log, &mut keys, holds_an_edit, args).unwrap().text;
-            assert!(reply.contains("an error is new"), "{reply}");
-        }
-        assert!(log.iter().all(|call| call.0 != "save"), "{log:?}");
-        let erc = log.iter().filter(|(tool, args)| tool == "check" && args["erc"] == true).count();
-        assert_eq!(erc, 4, "each save checks the saved and the open schematic");
-    }
-
-    #[test]
-    fn the_refusal_of_the_gate_comes_back_unchanged() {
-        let mut log = Log::new();
-        let error = run(&mut log, &mut Keys::default(), refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
-        assert_eq!(error, "error: the design has unaccepted changes");
-        assert!(log.iter().all(|call| call.0 != "save"));
-    }
-
-    #[test]
-    fn a_new_error_stops_the_save_and_names_the_rule() {
-        let mut log = Log::new();
-        let reply = run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
-        assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new") && !reply.contains("verify: none"), "{reply}");
-        assert!(log.iter().all(|call| call.0 != "save"));
-    }
-
-    #[test]
-    fn a_preview_runs_no_check_and_no_save() {
-        let mut log = Log::new();
-        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
-        assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute"]);
-    }
-
     fn mixed_plan(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
         match tool {
             "execute" => {

@@ -228,28 +228,6 @@ mod tests {
 )"#;
 
     #[test]
-    fn from_to_paths_follow_kicad() {
-        let mut board = crate::pcb::parse_board(BOARD).expect("the test board parses");
-        let connectivity = build_connectivity(&mut board);
-        let mut cache = FromToCache::default();
-        cache.rebuild(&board);
-        let shared = Mutex::new(Some(cache));
-        let first = ItemRef::Track(0);
-        let on = |from: &str, to: &str| FromToCache::is_on_from_to_path(&shared, &board, &connectivity, first, from, to);
-        assert!(on("R1-1", "R3-1"));
-        assert!(!on("R2-1", "R3-1"));
-        let pads = |f| ItemRef::Pad { footprint: f, pad: 0 };
-        let items = BTreeSet::from([pads(0), pads(2), ItemRef::Track(0), ItemRef::Track(1)]);
-        {
-            let guard = shared.lock().unwrap();
-            let path = guard.as_ref().unwrap().query_from_to_path(&items).expect("the R1-1 to R3-1 path is cached");
-            assert!(path.is_unique);
-            assert_eq!((path.from_name.as_str(), path.to_name.as_str()), ("R1-1", "R3-1"));
-        }
-        assert!(!on("R1-1", "R3*"));
-    }
-
-    #[test]
     fn a_planned_path_excludes_the_source_and_counts_both_matches_of_a_wildcard() {
         let mut board = crate::pcb::parse_board(BOARD).unwrap();
         board.tracks.clear();

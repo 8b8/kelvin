@@ -282,11 +282,6 @@ pub fn solve(s: &State, smart: &Smart, raw: V2, grid: V2, magnet: [bool; 2], alt
     guides::solve_slanted(&request, &Slanting { parts: &targets[..targets.len() - outlined], pins: smart.pins })
 }
 
-#[cfg(test)]
-pub fn pins(smart: &Smart) -> [Option<V2>; 2] {
-    smart.pins
-}
-
 pub fn unpin(smart: &mut Smart) {
     smart.pins = [None; 2];
 }
@@ -513,7 +508,3 @@ fn gap_ends(s: &State, gap: &Gap) -> ([f32; 2], [f32; 2]) {
     let at = |along: i32| screen(s, if gap.axis == 0 { V2::new(along, gap.cross) } else { V2::new(gap.cross, along) });
     (at(gap.from), at(gap.to))
 }
-
-#[cfg(test)]
-#[path = "smart_guides_tests.rs"]
-pub(super) mod tests;

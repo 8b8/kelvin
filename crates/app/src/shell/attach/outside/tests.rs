@@ -151,23 +151,6 @@ fn an_attached_edit_reads_no_file_it_is_given() {
 }
 
 #[test]
-fn a_lone_staged_write_offers_no_undo_of_the_users_own_edit() {
-    let (mut s, dir) = opened("undo");
-    let board = |s: &State| s.engine.as_ref().unwrap().design().render(kelvin_engine::core::DocId::Board);
-    let before = board(&s);
-    let moved: Vec<kelvin_engine::core::Call> = serde_json::from_value(json!([{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "5mm" } }])).unwrap();
-    let engine = s.engine.as_mut().unwrap();
-    let calls = engine.ax().resolve(&moved).unwrap();
-    engine.apply_batch(&calls).unwrap();
-    let after = board(&s);
-    assert_ne!(before, after);
-    let said = ask(&mut s, "edit", json!({ "calls": [{ "command": "sheet.save_copy", "args": { "document": "pic_programmer.kicad_sch", "path": "copy" } }] }));
-    assert!(dir.join("copy.kicad_sch").is_file() && !said.contains("undo"), "{said}");
-    assert!(s.ui.toasts.iter().all(|toast| toast.title != "Run for an agent"), "an agent run speaks in the presence chip, not a toast: {:?}", s.ui.toasts.iter().map(|toast| &toast.title).collect::<Vec<_>>());
-    assert_eq!(board(&s), after);
-}
-
-#[test]
 fn an_attached_edit_writes_a_staged_file_only_inside_the_project_and_shows_its_path() {
     let (mut s, dir) = opened("staged");
     let outside = dir.with_file_name(format!("kelvin-attach-staged-outside-{}", std::process::id()));

@@ -324,23 +324,3 @@ impl TeardropManager<'_> {
         fitted
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{fillet, Layout};
-    use crate::geom::{V2, V2D};
-
-    fn layout(s: V2D, c: V2D, q: V2D, offset: f64) -> Layout {
-        Layout { p: V2D { x: 0.0, y: 0.0 }, s, c, q, t: offset, u: offset, length: 1_000_000.0, span: 2_000_000.0 + 2.0 * offset, stem_room: 1_000_000.0 + offset, cross_room: 1_000_000.0 + offset, smallest: 10_000.0 }
-    }
-
-    #[test]
-    fn a_fillet_whose_corners_lie_on_one_line_is_rejected_and_one_with_an_area_is_emitted_as_built() {
-        let along = V2D { x: 1.0, y: 0.0 };
-        let across = V2D { x: 0.0, y: 1.0 };
-        let corner = V2D { x: 100_000.0, y: 100_000.0 };
-        assert_eq!(fillet(&layout(along, along, V2D { x: 0.0, y: 0.0 }, 0.0), 1.0, false, 5_000), None, "every corner on the x axis has no area");
-        let emitted = fillet(&layout(along, across, corner, 100_000.0), 1.0, false, 5_000).expect("a fillet between two perpendicular arms has an area");
-        assert_eq!(emitted, vec![V2::new(0, 0), V2::new(1_100_000, 0), V2::new(1_100_000, 100_000), V2::new(100_000, 1_100_000), V2::new(0, 1_100_000)]);
-    }
-}

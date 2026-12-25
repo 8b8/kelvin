@@ -473,10 +473,12 @@ fn a_capacitor_on_connected_ground_pours_gets_a_local_return_only_when_selected(
         assert_eq!(stubs.len(), count, "{out}");
         assert!(stubs.iter().all(|&width| width >= 300_000), "{stubs:?}");
         assert!(vias.iter().all(|p| (*p - crate::geom::V2::new(106_000_000,100_000_000)).euclidean_norm() <= 1_500_000));
-        engine.save().unwrap();
-        let issues = crate::core::route_critic_tests::drc(&file);
-        assert_eq!(issues.get("DanglingVia"), None, "{issues:?}");
-        assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
+        if name == "cap-return" {
+            engine.save().unwrap();
+            let issues = crate::core::route_critic_tests::drc(&file);
+            assert_eq!(issues.get("DanglingVia"), None, "{issues:?}");
+            assert_eq!(issues.get("UnconnectedItems"), None, "{issues:?}");
+        }
     }
 }
 

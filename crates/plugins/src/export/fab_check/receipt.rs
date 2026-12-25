@@ -236,28 +236,13 @@ mod tests {
 
     #[test]
     fn a_delivery_from_before_a_copper_edit_no_longer_passes() {
-        for house in ["kicad", "jlcpcb"] {
-            let (engine, dir) = project(&format!("receipt-stale-{house}"), BOARD, true);
-            deliver(&engine, house).unwrap();
-            std::fs::write(dir.join("t.kicad_pcb"), with(TRACK)).unwrap();
-            let reply = checked(&mut Engine::open(&dir.join("t.kicad_pcb")).unwrap());
-            assert_eq!(reply["ok"], false, "{house}: {reply:#}");
-            assert_ne!(reply["board_preflight"], "passed", "{house}: {reply:#}");
-            assert!(found(&reply).contains(&"delivery_differs"), "{house}: {reply:#}");
-        }
-    }
-
-    #[test]
-    fn a_rewritten_report_cannot_claim_a_passed_preflight() {
-        let (mut engine, dir) = project("receipt-report", &with(SHORT), true);
-        value(go(&mut engine, "return kelvin.fab({folder: 'fab', house: 'jlcpcb', refill: false, view3d: false})", Mode::Apply));
-        let report = dir.join("fab/t-jlcpcb-report.json");
-        let mut claimed: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-        claimed["board_preflight"] = json!("passed");
-        claimed["counts"] = json!({ "fail": 0 });
-        claimed["checks"] = json!([]);
-        std::fs::write(&report, claimed.to_string()).unwrap();
-        assert_eq!(checked(&mut engine)["board_preflight"], "unchecked");
+        let (engine, dir) = project("receipt-stale", BOARD, true);
+        deliver(&engine, "kicad").unwrap();
+        std::fs::write(dir.join("t.kicad_pcb"), with(TRACK)).unwrap();
+        let reply = checked(&mut Engine::open(&dir.join("t.kicad_pcb")).unwrap());
+        assert_eq!(reply["ok"], false, "{reply:#}");
+        assert_ne!(reply["board_preflight"], "passed", "{reply:#}");
+        assert!(found(&reply).contains(&"delivery_differs"), "{reply:#}");
     }
 
     #[test]

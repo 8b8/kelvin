@@ -245,20 +245,3 @@ fn a_local_stand_in_provider_runs_discovery_sign_in_with_pkce_refresh_download_a
     assert_eq!(token_calls.len(), 3, "the wrong state stops the first sign-in before the token call: one exchange, one refresh, one refresh after the revoke");
     assert!(token_calls.iter().all(|(_, head, _)| head.contains("Cache-Control: no-store")));
 }
-
-#[test]
-#[ignore = "opens the sign-in page of the provider named in KELVIN_REMOTE_PROVIDER_URL in the browser of the user and waits 5 minutes for the sign-in"]
-fn interactive_sign_in_against_a_real_provider() {
-    let address = std::env::var("KELVIN_REMOTE_PROVIDER_URL").expect("set KELVIN_REMOTE_PROVIDER_URL to the address of a remote provider");
-    let client = RemoteProviderClient::default();
-    let provider = client.discover_provider(&address).expect("the provider publishes its metadata");
-    let pending = start_interactive_login(&client, &provider).unwrap().expect("the provider asks for a sign-in");
-    let url = pending.authorization_url();
-    println!("open this address and sign in:\n{url}");
-    #[cfg(windows)]
-    let _ = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &format!("Start-Process '{url}'")]).status();
-    let signed_in = pending.wait_for_tokens(&client, Duration::from_secs(300)).expect("the sign-in ends with tokens");
-    assert!(!signed_in.access_token.is_empty());
-    let manifest_error = client.fetch_manifest(&provider, "no-such-part", &signed_in.access_token).unwrap_err();
-    assert_ne!(manifest_error.kind, ErrorKind::AuthRequired, "the provider accepts the new token");
-}

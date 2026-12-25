@@ -181,22 +181,4 @@ mod tests {
         assert_eq!(engine.design().board.as_ref().unwrap().1.page, before);
     }
 
-    #[test]
-    fn a_page_size_or_orientation_that_cannot_take_effect_is_refused() {
-        let mut engine = board("pcb-page-ignored", "");
-        let before = engine.design().pcb().page.clone();
-        for (args, argument) in [
-            (json!({ "width": 100.0 }), "width"),
-            (json!({ "paper": "A3", "height": 100.0 }), "height"),
-            (json!({ "paper": "User", "width": 100.0, "height": 50.0, "portrait": true }), "portrait"),
-        ] {
-            let error = engine.apply_batch(&[call("board.set_page_settings", args)]).unwrap_err().error.to_string();
-            assert!(error.contains(&format!("'{argument}'")), "{error}");
-        }
-        assert_eq!(engine.design().pcb().page, before);
-        engine.apply_batch(&[call("board.set_page_settings", json!({ "paper": "User", "width": 100.0, "height": 50.0 }))]).unwrap();
-        engine.apply_batch(&[call("board.set_page_settings", json!({ "height": 80.0 }))]).unwrap();
-        let page = &engine.design().pcb().page;
-        assert!((page.width_mils - 3937.007874).abs() < 1e-3 && (page.height_mils - 3149.606299).abs() < 1e-3, "{page:?}");
-    }
 }

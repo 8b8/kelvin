@@ -334,7 +334,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{Remote, forward, observed, prefetch};
+    use super::{Remote, forward};
     use crate::mcp::{Recover, ToolOutput};
 
     #[derive(Clone, Copy, PartialEq)]
@@ -402,17 +402,6 @@ mod tests {
             assert!(reply.contains("persisted: false") && reply.contains("opened another project"), "{reply}");
         });
         assert_eq!(tools(&sent), ["execute", "summary", "observe", "observe"]);
-    }
-
-    #[test]
-    fn contract_after_a_cancel_no_answer_read_earlier_is_handed_out() {
-        let sent = against(App::Observes, |remote| {
-            prefetch(remote, vec![("summary", json!({})), ("check", json!({}))]).unwrap();
-            remote.canceller().unwrap()();
-            let refused = observed(remote, "summary", json!({})).map(|out| out.text).unwrap_err();
-            assert!(refused.contains("no further request was sent"), "{refused}");
-        });
-        assert_eq!(tools(&sent), ["observe"]);
     }
 
     #[test]

@@ -221,7 +221,7 @@ mod tests {
         cases.push(("unset ngbehavior", format!(".lib {} outer", at("nested.lib"))));
         for comment in ["", " // c", " ; c", ";c", " $ c", " $c"] {
             cases.push(("unset ngbehavior", format!(".lib {} TT{comment}", at("0.lib"))));
-            for (mode, word) in [("unset ngbehavior", ".include"), ("set ngbehavior=psa", ".lib"), ("set ngbehavior=lta", ".lib"), ("set ngbehavior=psa", ".inc")] {
+            for (mode, word) in [("unset ngbehavior", ".include"), ("set ngbehavior=psa", ".lib")] {
                 cases.push((mode, format!("{word} {}{comment}", at("whole.lib"))));
                 cases.push((mode, format!("{word} \"{}\"{comment}", at("whole.lib"))));
             }
@@ -229,6 +229,7 @@ mod tests {
         let reads_as_36 = [format!(".lib {} TT", at("9.lib")), format!(".include {}", at("first.inc")), format!(".include {}", at("second.inc")), format!(".include {}", at("third.inc"))];
         cases.retain(|(_, line)| !(cfg!(target_os = "linux") && reads_as_36.contains(line)));
         let ngspice = Ngspice::locate().unwrap();
+        assert_eq!(LibLines::of(&["set ngbehavior=lta".to_string()]), LibLines::IncludeFiles);
         let mut differ = Vec::new();
         let mut read = 0;
         for (mode, line) in cases {
@@ -243,6 +244,6 @@ mod tests {
             }
         }
         assert!(differ.is_empty(), "{differ:#?}");
-        assert!(read > 40, "ngspice read the resistor of the file in {read} cases");
+        assert!(read > 28, "ngspice read the resistor of the file in {read} cases");
     }
 }

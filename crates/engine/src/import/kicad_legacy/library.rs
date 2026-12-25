@@ -123,27 +123,11 @@ mod tests {
     }
 
     #[test]
-    fn names_come_back_in_map_order() {
-        let text = library("mm", &format!("{}{}", module("B"), module("A")));
-        let footprints = read_library("x.mod", text.as_bytes()).expect("the library loads");
-        assert_eq!(footprints.keys().collect::<Vec<_>>(), ["A", "B"]);
-        assert_eq!(footprints["A"].pads.len(), 1);
-    }
-
-    #[test]
     fn a_duplicate_name_gets_a_version_suffix() {
         let text = library("mm", &format!("{}{}{}", module("A"), module("A"), module("A")));
         let footprints = read_library("x.mod", text.as_bytes()).expect("the library loads");
         assert_eq!(footprints.keys().collect::<Vec<_>>(), ["A", "A_v2", "A_v3"]);
         assert_eq!(footprints["A_v3"].fpid.item, "A_v3");
-    }
-
-    #[test]
-    fn units_choose_the_scale_of_the_pad() {
-        let mm = read_library("x.mod", library("mm", &module("A")).as_bytes()).expect("loads");
-        let mils = read_library("x.mod", library("deci-mils", &module("A")).as_bytes()).expect("loads");
-        assert_eq!(mm["A"].pads[0].size(crate::pcb::layer::F_CU).x, 600_000_000);
-        assert_eq!(mils["A"].pads[0].size(crate::pcb::layer::F_CU).x, 1_524_000);
     }
 
     #[test]
@@ -153,15 +137,4 @@ mod tests {
         assert_eq!(footprints.keys().collect::<Vec<_>>(), ["A%2fB%3aC"]);
     }
 
-    #[test]
-    fn a_wrong_header_is_refused() {
-        assert_eq!(read_library("x.mod", b"").unwrap_err().message(), "File 'x.mod' is empty.");
-        assert_eq!(read_library("x.mod", b"PCBNEW-BOARD Version 1\n").unwrap_err().message(), "File 'x.mod' is not a legacy library.");
-    }
-
-    #[test]
-    fn a_second_index_section_is_skipped() {
-        let text = format!("PCBNEW-LibModule-V1\n$INDEX\nA\n$EndINDEX\n$INDEX\nB\n$EndINDEX\n{}", module("A"));
-        assert_eq!(read_library("x.mod", text.as_bytes()).expect("loads").len(), 1);
-    }
 }

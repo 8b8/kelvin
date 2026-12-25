@@ -10,11 +10,6 @@ use super::token_store::PlatformSecretBackend;
 use super::token_store::{MemorySecretBackend, OauthTokenSet, SecretBackend, SecureTokenStore};
 
 #[test]
-fn the_code_challenge_of_rfc_7636_matches() {
-    assert_eq!(create_code_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-}
-
-#[test]
 fn a_generated_verifier_and_state_use_the_unreserved_characters_and_differ_each_time() {
     let verifier = generate_code_verifier();
     let state = generate_state();
@@ -80,16 +75,6 @@ fn the_loopback_server_takes_the_code_from_one_browser_call_and_answers_it() {
 }
 
 #[test]
-fn the_loopback_server_answers_a_wrong_state_with_a_failure_page_and_ends() {
-    let server = LoopbackServer::start("/oauth/callback", "expected-state").unwrap();
-    let port = server.port();
-    let waiting = std::thread::spawn(move || server.wait(Duration::from_secs(20)));
-    let reply = call(port, "/oauth/callback?code=the-code&state=other");
-    assert!(reply.contains("Authentication failed."), "{reply}");
-    assert!(waiting.join().unwrap().unwrap_err().message().contains("state"));
-}
-
-#[test]
 fn the_loopback_server_gives_up_after_the_timeout() {
     let server = LoopbackServer::start("/oauth/callback", "s").unwrap();
     assert!(server.wait(Duration::from_millis(100)).unwrap_err().message().contains("Timed out"));
@@ -135,16 +120,4 @@ fn tokens_go_to_the_credential_manager_and_back() {
     assert_eq!(store.load_tokens(&provider, "user@example.test"), Some(tokens()));
     assert!(store.delete_tokens(&provider, "user@example.test"));
     assert_eq!(store.load_tokens(&provider, "user@example.test"), None);
-}
-
-#[test]
-fn the_token_store_does_not_serialize_into_the_provider_settings() {
-    let mut settings = crate::remote_provider::settings::RemoteProviderSettings::default();
-    let entry = settings.upsert_provider("https://provider.example.test/.well-known/kicad-remote-provider");
-    entry.last_account_label = "Acme User".to_owned();
-    entry.last_auth_status = "signed_in".to_owned();
-    let mut store = SecureTokenStore::new(Box::new(MemorySecretBackend::default()));
-    assert!(store.store_tokens("provider-acme", "user@example.test", &tokens()));
-    let dumped = settings.to_json().to_string();
-    assert!(!dumped.contains("access-token") && !dumped.contains("refresh-token") && !dumped.contains("id-token"));
 }

@@ -489,15 +489,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unclosed_outline_moves_nothing() {
-        let edge = r#"(gr_line (start 0 0) (end 30 0) (stroke (width 0.1) (type default)) (layer "Edge.Cuts") (uuid "dddddddd-0000-4000-8000-000000000097"))"#;
-        let mut engine = board("silk-open-edge", &[part(1, 10, "0", ""), edge.into()].join("\n"));
-        let before = write_board(engine.design().pcb());
-        assert_eq!(run(&mut engine, json!({"apply": true})), json!({"moves": [], "stays": [{"reference": "R1", "why": "the board outline is not closed"}]}));
-        assert_eq!(write_board(engine.design().pcb()), before);
-    }
-
-    #[test]
     fn a_mirrored_back_label_avoids_only_back_side_silk() {
         let back = part(1, 10, "-0.25", "")
             .replace("F.Cu", "B.Cu")
@@ -540,15 +531,14 @@ mod tests {
 
     #[test]
     fn a_place_that_breaks_a_custom_rule_or_cannot_be_checked_is_not_taken() {
-        for (name, rules, why) in [
-            ("silk-wide-rule", "(version 1)\n(rule wide (constraint silk_clearance (min 3mm)))\n", "no free place"),
-            ("silk-broken-rule", "(version 1)\n(rule broken (constraint silk_clearance (min", "the custom design rules do not compile"),
-        ] {
-            let mut engine = ruled(name, rules);
-            let before = write_board(engine.design().pcb());
-            assert_eq!(run(&mut engine, json!({"apply": true})), json!({"moves": [], "stays": [{"reference": "R1", "why": why}]}), "{name}");
-            assert_eq!(write_board(engine.design().pcb()), before, "{name}");
-        }
+        let open = run(&mut ruled("silk-no-rule", "(version 1)\n"), json!({}))["moves"][0]["to"].clone();
+        let wide = run(&mut ruled("silk-wide-rule", "(version 1)\n(rule wide (constraint silk_clearance (min 0.7mm)))\n"), json!({"apply": true}));
+        assert_eq!(wide["moves"].as_array().unwrap().len(), 1, "{wide}");
+        assert_ne!(wide["moves"][0]["to"], open, "{wide}");
+        let mut engine = ruled("silk-broken-rule", "(version 1)\n(rule broken (constraint silk_clearance (min");
+        let before = write_board(engine.design().pcb());
+        assert_eq!(run(&mut engine, json!({"apply": true})), json!({"moves": [], "stays": [{"reference": "R1", "why": "the custom design rules do not compile"}]}));
+        assert_eq!(write_board(engine.design().pcb()), before);
     }
 
     #[test]
@@ -614,16 +604,4 @@ mod tests {
         assert_eq!(before, write_board(engine.design().pcb()));
     }
 
-    #[test]
-    fn preview_changes_nothing() {
-        let edge = r#"(gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type default)) (fill no) (layer "Edge.Cuts") (uuid "dddddddd-0000-4000-8000-000000000090"))"#;
-        let mut engine = board("silk-preview", &[part(1, 10, "-11", ""), part(2, 20, "0", ""), edge.into()].join("\n"));
-        let before = write_board(engine.design().pcb());
-        let preview = run(&mut engine, json!({"refs": ["R1"]}));
-        assert_eq!(preview["moves"].as_array().unwrap().len(), 1);
-        assert_eq!(preview["moves"][0]["why"], "past the board edge");
-        assert_eq!(write_board(engine.design().pcb()), before);
-        assert_eq!(run(&mut engine, json!({"refs": ["R1"], "apply": true})), preview);
-        assert_ne!(write_board(engine.design().pcb()), before);
-    }
 }

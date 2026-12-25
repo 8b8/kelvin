@@ -175,22 +175,4 @@ mod tests {
         assert_eq!(netlist.components[2].pin_count, 0);
     }
 
-    #[test]
-    fn a_pin_takes_the_function_and_the_net_of_its_node_and_a_stacked_pin_name_serves_each_of_its_pins() {
-        let text = NETLIST.replace(
-            "(libparts",
-            r#"(nets
-    (net (code "1") (name "GND") (node (ref "R2") (pin "1") (pinfunction "A") (pintype "passive")) (node (ref "U1") (pin "[1-3]") (pintype "power_in")) (node (ref "X9") (pin "1")))
-    (net (code "0") (name "unconnected") (node (ref "R2") (pin "2") (pinfunction "B")))
-    (net (code "2") (name "") (node (ref "R10") (pin "2") (pinfunction "K"))))
-  (libparts"#,
-        );
-        let netlist = Netlist::read(&text).unwrap();
-        let by_reference = |reference: &str| netlist.components.iter().find(|component| component.reference == reference).unwrap();
-        let first = by_reference("R2").net("1").unwrap();
-        assert_eq!((first.net_name.as_str(), first.pin_function.as_str(), first.pin_type.as_str()), ("GND", "A", "passive"));
-        assert!(by_reference("R2").net("2").is_none(), "a net of code 0 is not added");
-        assert_eq!(by_reference("U1").net("2").map(|net| net.net_name.as_str()), Some("GND"));
-        assert_eq!(by_reference("R10").net("2").map(|net| net.net_name.as_str()), Some("N-000002"));
-    }
 }

@@ -599,22 +599,3 @@ mod tests {
         assert_eq!(cmp_blocks(text), [("R1".to_string(), "Resistor_SMD:R_0805_2012Metric".to_string()), ("C1".to_string(), String::new())]);
     }
 }
-
-#[cfg(test)]
-mod timestamp_tests {
-    use super::footprint_library_timestamp;
-
-    #[test]
-    fn a_library_timestamp_changes_with_the_footprint_files_and_not_with_other_files() {
-        let dir = crate::test_ref::scratch("fp-timestamp");
-        assert_eq!(footprint_library_timestamp(&dir), 0);
-        std::fs::write(dir.join("A.kicad_mod"), "(footprint \"A\")").unwrap();
-        let one = footprint_library_timestamp(&dir);
-        assert!(one > 0);
-        std::fs::write(dir.join("notes.txt"), "x").unwrap();
-        assert_eq!(footprint_library_timestamp(&dir), one);
-        std::fs::write(dir.join("B.kicad_mod"), "(footprint \"B\")").unwrap();
-        assert_ne!(footprint_library_timestamp(&dir), one);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}

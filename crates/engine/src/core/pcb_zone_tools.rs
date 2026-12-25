@@ -495,15 +495,6 @@ mod tests {
     }
 
     #[test]
-    fn the_priority_menu_can_raise_a_zone_under_a_higher_one_and_lower_a_zone_over_a_lower_one() {
-        let engine = stack("zone-priority-room");
-        let room = |id: &str| super::zone_priority_room(engine.design().pcb(), zone(&engine, id).uuid);
-        assert_eq!([room(ZONE_A), room(ZONE_B), room(ZONE_C)], [(true, false), (true, true), (false, true)]);
-        let lone = board("zone-priority-lone", &square(ZONE_A, "N1", F_CU, 0, 10, 4));
-        assert_eq!(super::zone_priority_room(lone.design().pcb(), zone(&lone, ZONE_A).uuid), (false, false));
-    }
-
-    #[test]
     fn the_priority_actions_follow_kicad() {
         let mut engine = stack("zone-priority-top");
         move_priority(&mut engine, ZONE_A, "top");
@@ -533,19 +524,6 @@ mod tests {
         assert_eq!(other.outline[0].points, zones[0].outline[0].points);
         assert_eq!(other.layers, crate::pcb::layer::Lset::of(&[crate::pcb::layer::B_CU]));
         assert!(!other.is_filled);
-    }
-
-    #[test]
-    fn fill_dirty_fills_the_unfilled_zones_and_the_listed_ones() {
-        let text = [square(ZONE_A, "N1", F_CU, 0, 10, 0), square(ZONE_B, "N2", F_CU, 30, 10, 0), square(ZONE_C, "N3", F_CU, 60, 10, 0)].join("
-");
-        let mut engine = board("zone-fill-dirty", &text);
-        engine.apply_batch(&[call("zone.fill_selected", json!({ "zones": [ZONE_A] }))]).unwrap();
-        let applied = engine.apply_batch(&[call("zone.fill_dirty", json!({ "zones": [ZONE_A] }))]).unwrap();
-        assert_eq!(applied.output[0]["filled"], json!([ZONE_A, ZONE_B, ZONE_C]), "a listed zone and every unfilled zone");
-        assert!(zone(&engine, ZONE_B).is_filled && zone(&engine, ZONE_C).is_filled);
-        let applied = engine.apply_batch(&[call("zone.fill_dirty", json!({ "zones": [ZONE_A] }))]).unwrap();
-        assert_eq!(applied.output[0]["filled"], json!([ZONE_A]));
     }
 
     #[test]

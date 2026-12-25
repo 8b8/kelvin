@@ -8,8 +8,6 @@ mod page;
 pub mod paint;
 #[cfg(test)]
 mod run_tests;
-#[cfg(test)]
-mod track_border_tests;
 mod rebuild;
 
 pub use rebuild::footprint_items;

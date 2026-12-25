@@ -302,18 +302,6 @@ impl Placed {
 
 #[cfg(test)]
 impl Scene {
-    pub(crate) fn set_look_pred(&mut self, handle: Handle, pred: u32) {
-        let look = self.look_of[handle.0];
-        let mut entry = self.looks[look];
-        entry.spare = pred;
-        self.looks.write(look, entry);
-    }
-
-    pub(crate) fn force_visible(&mut self, handle: Handle) {
-        let word = handle.0 / 4;
-        let value = self.emphasis[word] | (0x40 << ((handle.0 % 4) * 8));
-        self.emphasis.write(word, value);
-    }
 }
 
 impl Scene {

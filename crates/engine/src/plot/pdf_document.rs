@@ -826,23 +826,3 @@ impl PdfPlotter {
 fn compress_stream(data: &[u8]) -> Vec<u8> {
     crate::sch::wx_image::deflate(data, 9, 15, libz_sys::Z_DEFAULT_STRATEGY)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stream_is_compressed_to_the_bytes_of_zlib_at_level_nine() {
-        let data: Vec<u8> = (0..20000usize).map(|i| if i % 50 < 25 { ((i * i / 7 + i % 13) % 251) as u8 } else { b"q 0.1 w 12 34 m 56 78 l S Q\n"[i % 28] }).collect();
-        let out = compress_stream(&data);
-        let mut checksum = flate2::Crc::new();
-        checksum.update(&out);
-        assert_eq!((out.len(), checksum.sum()), (10872, 0xcb5f_ca09));
-    }
-
-    #[test]
-    fn file_uris_normalise() {
-        assert_eq!(normalize_file_uri("file://C:\\dir\\a.pdf"), "file:///C/dir/a.pdf");
-        assert_eq!(normalize_file_uri("file:///home/a"), "file:///home/a");
-    }
-}

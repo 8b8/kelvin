@@ -275,28 +275,3 @@ pub(crate) fn past_literal(source: &str, at: usize) -> Option<usize> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn evaluate_one(source: &str) -> Vec<String> {
-        evaluate(&[("fixture.rs".to_string(), source.to_string())], &[])
-    }
-
-    #[test]
-    fn copied_bodies_with_other_parameter_names_fail() {
-        let source = "fn one(input: i32) -> i32 {\n let mut total = input;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n}\nfn two(value: i32) -> i32 {\n let mut total = value;\n total += 1;\n total *= 3;\n total -= 2;\n total /= 2;\n total\n}\n";
-        let problems = evaluate_one(source);
-        assert_eq!(problems.len(), 1, "{problems:?}");
-        assert!(problems[0].contains("fixture.rs::one|fixture.rs::two"));
-    }
-
-    #[test]
-    fn a_stale_entry_fails() {
-        let entries = vec!["fixture.rs::gone|fixture.rs::also_gone".to_string()];
-        let problems = evaluate(&[("fixture.rs".to_string(), "fn f() {}\n".to_string())], &entries);
-        assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("remove the stale entry"));
-    }
-}

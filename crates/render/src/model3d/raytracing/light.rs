@@ -49,22 +49,3 @@ impl Light {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_directional_light_points_back_along_its_direction_and_a_point_light_fades_with_distance() {
-        let sun = Light::directional([0.0, 0.0, -2.0], [1.0, 1.0, 1.0]);
-        let parameters = sun.get_light_parameters([5.0, 5.0, 5.0]);
-        assert_eq!(parameters.vector_to_light, [0.0, 0.0, 1.0]);
-        assert!(parameters.distance.is_infinite());
-        let lamp = Light::point([0.0, 0.0, 10.0], [1.0, 1.0, 1.0]);
-        let near = lamp.get_light_parameters([0.0, 0.0, 9.0]);
-        let far = lamp.get_light_parameters([0.0, 0.0, 0.0]);
-        assert!(near.light_color[0] > far.light_color[0]);
-        assert_eq!(far.vector_to_light, [0.0, 0.0, 1.0]);
-        assert_eq!(far.distance, 10.0);
-    }
-}

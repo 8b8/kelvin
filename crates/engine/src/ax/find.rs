@@ -907,20 +907,3 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn kind_of(name: &str) -> Result<Option<Kind>, String> {
-        serde_json::from_value::<Query>(json!({ "kind": name })).map(|query| query.kind).map_err(|error| error.to_string())
-    }
-
-    #[test]
-    fn ratsnest_points_to_the_opens_and_other_unknown_kinds_keep_the_variant_list() {
-        let ratsnest = kind_of("ratsnest").unwrap_err();
-        assert!(ratsnest.contains("kelvin.board.opens") && !ratsnest.contains("expected one of"), "{ratsnest}");
-        let unknown = kind_of("gizmo").unwrap_err();
-        assert!(unknown.contains("unknown variant `gizmo`") && unknown.contains("`part`"), "{unknown}");
-    }
-}

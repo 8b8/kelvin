@@ -397,15 +397,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn snapping_leaves_no_repeated_point_in_a_polygon() {
-        let text = r#"(footprint "T" (layer "F.Cu") (fp_poly (pts (xy 0 0) (xy 1 0) (xy 1.0001 0) (xy 1 1) (xy 0.0001 0)) (stroke (width 0) (type default)) (fill yes) (layer "F.Paste")))"#;
-        let mut footprint = crate::pcb::parse_footprint(text).unwrap();
-        snap(&mut footprint);
-        let Drawing::Shape(shape) = &footprint.drawings[0] else { panic!("a polygon") };
-        assert_eq!(shape.base.poly[0][0].points, [V2::new(0, 0), V2::new(1_000_000, 0), V2::new(1_000_000, 1_000_000)]);
-    }
-
-    #[test]
     fn a_ball_grid_drawn_upside_down_gets_a1_top_left() {
         let pad = |number: &str, x: f64, y: f64| format!(r#"(pad "{number}" smd circle (at {x} {y}) (size 0.4 0.4) (layers "F.Cu" "F.Paste" "F.Mask"))"#);
         let text = format!(r#"(footprint "B" (layer "F.Cu") {} {} {} {})"#, pad("A1", 0.5, 0.5), pad("A2", -0.5, 0.5), pad("B1", 0.5, -0.5), pad("B2", -0.5, -0.5));

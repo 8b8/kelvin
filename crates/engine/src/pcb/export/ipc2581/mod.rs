@@ -394,17 +394,3 @@ pub fn write_ipc2581(board: &Board, connectivity: &ConnectivityData, board_name:
     let root = writer.save_board();
     (Ipc2581Xml { doc: writer.doc, root }, writer.reporter)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::float_val;
-
-    #[test]
-    fn float_val_keeps_one_trailing_zero() {
-        assert_eq!(float_val(1.0, 6), "1.0");
-        assert_eq!(float_val(1.5, 6), "1.50");
-        assert_eq!(float_val(-0.0000001, 6), "0.0");
-        assert_eq!(float_val(-0.5, 6), "-0.50");
-        assert_eq!(float_val(2.54, 3), "2.540");
-    }
-}

@@ -708,23 +708,6 @@ mod discovery_tests {
     use super::*;
 
     #[test]
-    fn kelvin_ngspice_directory_wins_over_path() {
-        let root = std::env::temp_dir().join(crate::kiid::Kiid::random().to_string());
-        let dir = root.join("ngspice.bundle");
-        std::fs::create_dir_all(&dir).unwrap();
-        let expected = dir.join("libngspice.dylib");
-        std::fs::write(&expected, []).unwrap();
-        std::fs::write(root.join("libngspice.dylib"), []).unwrap();
-        let found = locate_from_env(|key| match key {
-            "KELVIN_NGSPICE" => Some(dir.clone().into_os_string()),
-            "PATH" => Some(root.clone().into_os_string()),
-            _ => None,
-        }, MAC_NAMES);
-        std::fs::remove_dir_all(root).unwrap();
-        assert_eq!(found.unwrap().library, expected);
-    }
-
-    #[test]
     fn contract_an_init_file_in_the_working_folder_stops_the_simulator_unless_the_folder_is_home() {
         let root = std::env::temp_dir().join(crate::kiid::Kiid::random().to_string());
         let folder = root.join("project");

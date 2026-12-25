@@ -135,30 +135,28 @@ fn check_rows(engine: &Engine, xs: [i32; 3]) {
 
 #[test]
 fn drag_moves_all_selected_vias_and_both_exits_in_either_order_with_one_undo() {
-    for mode in ["walkaround", "shove", "mark_obstacles"] {
-        for (index, ids) in [vec![SECOND, THIRD], vec![THIRD, SECOND], vec![SECOND]].into_iter().enumerate() {
+    for mode in ["mark_obstacles", "walkaround", "shove"] {
+        for (index, ids) in [[SECOND, THIRD], [THIRD, SECOND]].into_iter().enumerate() {
             let (mut engine, file) = drag_board(&format!("drag-group-{mode}-{index}"), &via_rows(), 2);
             let original = copper(&engine);
             let revision = engine.revision();
             step(&mut engine, "route.drag", json!({"at":mm(20.,20.),"items":ids,"mode":mode}));
             step(&mut engine, "route.move", json!({"at":mm(22.,20.)}));
-            if ids.len() == 2 {
-                let mut centers: Vec<_> = engine
-                    .route_preview()
-                    .unwrap()
-                    .items
-                    .into_iter()
-                    .filter_map(|item| match item.shape {
-                        PreviewShape::Via { center, .. } => Some((center.x, center.y)),
-                        _ => None,
-                    })
-                    .collect();
-                centers.sort_unstable();
-                assert_eq!(centers, [(22_000_000, 20_000_000), (22_000_000, 22_000_000)]);
-            }
+            let mut centers: Vec<_> = engine
+                .route_preview()
+                .unwrap()
+                .items
+                .into_iter()
+                .filter_map(|item| match item.shape {
+                    PreviewShape::Via { center, .. } => Some((center.x, center.y)),
+                    _ => None,
+                })
+                .collect();
+            centers.sort_unstable();
+            assert_eq!(centers, [(22_000_000, 20_000_000), (22_000_000, 22_000_000)]);
             assert_eq!(engine.revision(), revision);
             step(&mut engine, "route.drag_fix", json!({"at":mm(22.,20.)}));
-            let xs = if ids.len() == 2 { [20, 22, 22] } else { [20, 22, 20] };
+            let xs = [20, 22, 22];
             check_rows(&engine, xs);
             engine.save().unwrap();
             check_rows(&Engine::open(&file).unwrap(), xs);

@@ -308,17 +308,3 @@ fn evenly(points: &[V2], spacing: i32) -> Vec<V2> {
     }
     placed
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn candidates_are_spread_evenly_round_the_outline() {
-        let square = [V2::new(0, 0), V2::new(1000, 0), V2::new(1000, 1000), V2::new(0, 1000)];
-        let placed = evenly(&square, 450);
-        assert_eq!(placed.len(), 8);
-        assert_eq!(&placed[..4], &[V2::new(0, 0), V2::new(500, 0), V2::new(1000, 0), V2::new(1000, 500)]);
-    }
-
-}

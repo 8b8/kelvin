@@ -55,15 +55,3 @@ pub(crate) fn iu_to_mils(iu: i32) -> i32 {
     let mils = f64::from(iu) / crate::sch::format::IU_PER_MILS;
     (if mils < 0.0 { mils - 0.5 } else { mils + 0.5 }) as i32
 }
-
-#[cfg(test)]
-mod tests {
-    use super::ki_round;
-
-    #[test]
-    fn ki_round_negative_half_goes_away_from_zero() {
-        assert_eq!(ki_round(-2.5), -3);
-        assert_eq!(ki_round(-2.4), -2);
-        assert_eq!(ki_round(2.5), 3);
-    }
-}

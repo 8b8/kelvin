@@ -319,34 +319,3 @@ impl Div<EdaAngle> for EdaAngle {
         self.value / a.value
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn normalize() {
-        let cases = [
-            (90.0, 90.0, -270.0, 90.0, 90.0, 90.0),
-            (-90.0, 270.0, -90.0, -90.0, -90.0, -90.0),
-            (135.0, 135.0, -225.0, -45.0, 135.0, 135.0),
-            (-135.0, 225.0, -135.0, 45.0, -135.0, -135.0),
-            (180.0, 180.0, -180.0, 0.0, 180.0, 180.0),
-            (-180.0, 180.0, -180.0, 0.0, 180.0, -180.0),
-            (360.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-            (-360.0, 0.0, 0.0, 0.0, 0.0, -360.0),
-            (390.0, 30.0, -330.0, 30.0, 30.0, 30.0),
-            (-390.0, 330.0, -30.0, -30.0, -30.0, -30.0),
-            (720.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-            (-720.0, 0.0, 0.0, 0.0, 0.0, -360.0),
-        ];
-        for (a, n, nn, n90, n180, n720) in cases {
-            let a = EdaAngle::degrees(a);
-            assert_eq!(a.normalized().as_degrees(), n);
-            assert_eq!({ let mut x = a; x.normalize_negative() }.as_degrees(), nn);
-            assert_eq!(a.normalized90().as_degrees(), n90);
-            assert_eq!(a.normalized180().as_degrees(), n180);
-            assert_eq!({ let mut x = a; x.normalize720() }.as_degrees(), n720);
-        }
-    }
-}

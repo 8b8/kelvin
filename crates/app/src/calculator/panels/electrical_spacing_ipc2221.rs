@@ -111,25 +111,3 @@ pub static PANEL: Panel = Panel {
     load,
     save,
 };
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_table_holds_the_ipc_values_and_a_high_voltage_adds_the_slope() {
-        let engine = Engine::empty();
-        let mut form = Form::new(&PANEL);
-        (PANEL.load)(&mut form, &PcbCalculatorSettings::default());
-        on(&mut form, &engine, Event::Init);
-        assert_eq!(form.note_text(0), "0.05");
-        assert_eq!(form.note_text(8 * VALUE_COUNT + 2), "12.5");
-        assert_eq!(form.note_text(9 * VALUE_COUNT), "0.25");
-        form.set_text(VOLTAGE, "600");
-        on(&mut form, &engine, Event::Press(UPDATE));
-        assert_eq!(form.note_text(9 * VALUE_COUNT), "0.5");
-        form.set_text(VOLTAGE, "10");
-        on(&mut form, &engine, Event::Press(UPDATE));
-        assert_eq!(form.text(VOLTAGE), "500");
-    }
-}

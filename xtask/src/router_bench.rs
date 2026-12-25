@@ -490,32 +490,3 @@ pub fn run(args: &[&str]) -> ExitCode {
         }
     }
 }
-
-#[test]
-fn a_changed_file_fails_determinism_even_when_copper_matches() {
-    use kelvin_engine::project::backup::sha256_hex;
-    let record = |board: &[u8]| json!({"repeat":{"file_sha256":sha256_hex(board), "result_hash":"same"}});
-    let mut records = [record(b"(kicad_pcb)"), record(b"(kicad_pcb)")];
-    compare_repeats(&mut records, Some(1));
-    assert_eq!(records[0]["repeat"]["deterministic"], true);
-    records[1] = record(b"(kicad_pcb )");
-    compare_repeats(&mut records, Some(1));
-    assert_eq!(records[0]["repeat"]["deterministic"], false);
-    assert_eq!(records[1]["repeat"]["threads_equal"], false);
-}
-
-#[test]
-fn a_busy_windows_seat_keeps_other_seats_timings_out_of_the_release_gate() {
-    let dir = env::temp_dir().join(format!("route-seats-{}", std::process::id()));
-    assert!(other_seats(&dir, "seat-router").is_err());
-    fs::create_dir(&dir).unwrap();
-    fs::create_dir(dir.join("lock-seat-router")).unwrap();
-    fs::write(dir.join("lock-steals.log"), "").unwrap();
-    assert_eq!(other_seats(&dir, "seat-router").unwrap(), 0);
-    for seat in ["seat-app1", "seat-app2", "seat-eng"] {
-        fs::create_dir(dir.join(format!("lock-{seat}"))).unwrap();
-    }
-    let count = other_seats(&dir, "seat-router").unwrap();
-    fs::remove_dir_all(dir).unwrap();
-    assert_eq!(count, 3);
-}

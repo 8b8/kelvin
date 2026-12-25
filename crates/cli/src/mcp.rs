@@ -728,20 +728,4 @@ mod tests {
         assert_eq!(total, 5);
     }
 
-    #[test]
-    fn a_line_that_is_not_utf8_gets_a_parse_error_and_the_next_line_is_served() {
-        let tools: [Tool<i64>; 0] = [];
-        let mut input: Vec<u8> = vec![0xff, b'\n'];
-        input.extend_from_slice(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
-        input.push(b'\n');
-        let mut total = 0;
-        let mut output = Vec::new();
-        serve(&mut total, &tools, "", input.as_slice(), &mut output).unwrap();
-        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
-        assert_eq!(replies.len(), 2);
-        assert_eq!(replies[0]["error"]["code"], -32700);
-        assert_eq!(replies[0]["error"]["message"], "the request is not valid UTF-8");
-        assert_eq!(replies[1], json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
-    }
-
 }

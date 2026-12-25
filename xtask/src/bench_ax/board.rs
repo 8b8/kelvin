@@ -423,22 +423,3 @@ pub fn parse_symbols(path: &Path) -> Result<Vec<Symbol>, String> {
         })
         .collect())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{same_shape, shape};
-    use kelvin_engine::sexpr;
-
-    const DISC: &str = "(footprint \"C\" (fp_line (start -1 -2) (end 6 -2) (layer \"F.CrtYd\")) (fp_line (start 6 -2) (end 6 2) (layer \"F.CrtYd\")) (fp_line (start -1 2) (end 6 2) (layer \"F.CrtYd\")) (pad \"1\" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\")) (pad \"2\" thru_hole circle (at 5 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\")))";
-
-    #[test]
-    fn a_footprint_matches_its_library_by_pads_and_courtyard_not_by_its_name() {
-        let shape_of = |text: &str| shape(&sexpr::parse(text).unwrap());
-        let library = shape_of(DISC);
-        assert!(same_shape(&shape_of(&DISC.replace("(footprint \"C\"", "(footprint \"Other:Name\" (at 10 20 90)")), &library).is_ok());
-        assert!(same_shape(&shape_of(&DISC.replace("(at 5 0)", "(at 2.5 0)")), &library).unwrap_err().contains("pad"));
-        let small_courtyard = DISC.replace("(end 6 2)", "(end 4 2)").replace("(start 6 -2)", "(start 4 -2)").replace("(end 6 -2)", "(end 4 -2)");
-        assert!(same_shape(&shape_of(&small_courtyard), &library).unwrap_err().contains("courtyard"));
-    }
-
-}

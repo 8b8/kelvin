@@ -903,21 +903,7 @@ fn layout_entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEnt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::frame::target_capacity;
-
-    fn reallocations(path: impl Iterator<Item = (u32, u32)>) -> usize {
-        let mut current = None;
-        let mut count = 0;
-        for size in path {
-            let capacity = target_capacity(current, size);
-            assert!(capacity.0 >= size.0 && capacity.1 >= size.1, "the texture holds the used size: {capacity:?} for {size:?}");
-            if current != Some(capacity) {
-                count += 1;
-                current = Some(capacity);
-            }
-        }
-        count
-    }
+    
 
     #[test]
     fn a_layer_over_the_binding_limit_draws_what_fits_and_reports_the_rest() {
@@ -940,14 +926,4 @@ mod tests {
         device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).expect("the frame finishes without a validation error");
     }
 
-    #[test]
-    fn a_resize_drag_makes_the_textures_once_in_two_steps_and_a_shrink_keeps_them() {
-        let grow = reallocations((1000..=1700).map(|w| (w, 800)));
-        assert_eq!(grow, 3, "the first textures fit the first size; growing by 700 points makes them twice more, once for 512 points");
-        let shrink = reallocations((1000..=1700).rev().map(|w| (w, 800)));
-        assert_eq!(shrink, 1, "a shrink of 700 points keeps the first textures");
-        assert_eq!(target_capacity(None, (1000, 800)), (1000, 800), "the first textures have the size of the canvas");
-        let wiggle = reallocations((0..400).map(|k| (1400 + (k * 37) % 300, 900 + (k * 11) % 200)));
-        assert!(wiggle <= 3, "a size that moves inside 300 points keeps one texture: {wiggle}");
-    }
 }

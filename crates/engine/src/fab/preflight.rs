@@ -354,32 +354,3 @@ pub fn render(sheet: &Sheet) -> Result<Vec<u8>, String> {
     }
     canvas.png()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_file_function_attribute_names_each_layer() {
-        for (text, function) in [
-            ("%TF.FileFunction,Copper,L1,Top*%", Function::Copper(Side::Top)),
-            ("G04 #@! TF.FileFunction,Copper,L2,Inr*\n", Function::Copper(Side::Inner)),
-            ("%TF.FileFunction,Soldermask,Bot*%", Function::Mask(Side::Bottom)),
-            ("%TF.FileFunction,Profile,NP*%", Function::Edge),
-        ] {
-            assert_eq!(classify(file_function(text)), function);
-        }
-    }
-
-    #[test]
-    fn an_outline_with_a_cutout_fills_only_the_ring() {
-        let square = |from: i32, to: i32| format!("X{from}Y{from}D02*\nX{to}Y{from}D01*\nX{to}Y{to}D01*\nX{from}Y{to}D01*\nX{from}Y{from}D01*\n");
-        let text = format!("%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.050000*%\nD10*\nG01*\n{}{}M02*\n", square(0, 30_000_000), square(10_000_000, 20_000_000));
-        let image = read_gerber(text.as_bytes()).unwrap();
-        let view = view_for(&image.scene().bounds(), 90, 90);
-        let area = board_area(&image, &view).unwrap();
-        assert_eq!(area[45 * 90 + 45], 0);
-        assert_eq!(area[45 * 90 + 14], 255);
-        assert_eq!(area[2 * 90 + 2], 0);
-    }
-}

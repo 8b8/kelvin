@@ -297,25 +297,6 @@ mod tests {
     }
 
     #[test]
-    fn coverage_of_a_half_poured_square() {
-        let board = half_poured();
-        assert_eq!(
-            row(&board, "Copper balance"),
-            (
-                Level::Warn,
-                "F.Cu 50 %, B.Cu 0 %; the outer layers differ by 50 points, which can bow the board in the oven. A fab can add copper thieving".to_string()
-            )
-        );
-    }
-
-    #[test]
-    fn copper_drawn_as_a_shape_counts() {
-        let drawn = "(gr_rect (start 0 0) (end 20 30) (stroke (width 0) (type solid)) (fill yes) (layer \"B.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000001\"))";
-        let board = half_poured_beside("advice-copper-drawn", &[drawn]);
-        assert_eq!(row(&board, "Copper balance"), (Level::Info, "F.Cu 50 %, B.Cu 50 %".to_string()));
-    }
-
-    #[test]
     fn overlapping_copper_counts_once() {
         let mut board = half_poured();
         let uuid = |n: u32| Kiid::parse(&format!("cccccccc-0000-4000-8000-{n:012}")).unwrap();

@@ -584,8 +584,6 @@ pub fn table_normalize(table: &mut Table) {
     }
 }
 
-#[cfg(test)]
-mod tests;
 
 pub fn symbol_field_toggle_angle(symbol: &mut Symbol, index: usize) {
     let Some(field) = symbol.fields.get_mut(index) else { return };

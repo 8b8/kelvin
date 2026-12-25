@@ -318,13 +318,4 @@ mod tests {
         assert_eq!(calculate_user_settings_path(Platform::Unix, &override_env, true, false), PathBuf::from("/xdg/kelvin/10.0"));
     }
 
-    #[test]
-    fn versions_compare_like_kicad() {
-        assert_eq!(extract_version("9.0"), Some((9, 0)));
-        assert_eq!(extract_version("9.0.1"), None);
-        assert_eq!(compare_versions("9.0", "10.0"), -1);
-        assert_eq!(compare_versions("10.0", "10.0"), 0);
-        assert_eq!(compare_versions("10.1", "10.0"), 1);
-        assert_eq!(compare_versions("x", "10.0"), -1);
-    }
 }

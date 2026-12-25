@@ -17,8 +17,6 @@ pub mod sch_post;
 mod sch_symbols;
 pub(crate) mod wx;
 #[cfg(test)]
-mod picture_tests;
-#[cfg(test)]
 mod tests;
 
 pub use sch::can_read_schematic_file;

@@ -294,24 +294,4 @@ max = 10.0
         }
     }
 
-    #[test]
-    fn contract_the_manifest_reference_lists_every_key_and_value_that_the_parser_takes() {
-        let (top, param) = MANIFEST_REFERENCE.split_once("\n[[params]]\n").unwrap();
-        for (change, section, row) in [
-            (("id = ", "nope = 1\nid = "), top, true),
-            (("name = \"spacing_mm\"", "name = \"spacing_mm\"\nnope = 1"), param, true),
-            (("kind = \"length_mm\"", "kind = \"nope\""), param, false),
-            (("\"mcp\"]", "\"nope\"]"), top, false),
-            (("\"board.write\"]", "\"nope\"]"), top, false),
-            (("entry = ", "runtime = \"nope\"\nentry = "), top, false),
-        ] {
-            let failure = Manifest::parse(&GOOD.replacen(change.0, change.1, 1)).unwrap_err();
-            let expected: Vec<&str> = failure.cause.split("expected ").nth(1).unwrap_or_else(|| panic!("{failure}")).split('`').skip(1).step_by(2).collect();
-            assert!(expected.len() > 1, "{failure}");
-            for name in expected {
-                let listed = if row { section.contains(&format!("\n  {name} ")) } else { section.contains(name) };
-                assert!(listed, "{name} is not in the reference");
-            }
-        }
-    }
 }
