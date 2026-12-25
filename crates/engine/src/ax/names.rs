@@ -118,6 +118,9 @@ pub fn id_of(text: &str) -> Option<Kiid> {
 impl Names {
     pub(super) fn net_classes(&self, settings: &NetSettings) -> Arc<NetClasses> {
         let build = || Arc::new(NetClasses::new(settings, Default::default()));
+        if settings.netclass_patterns.is_empty() {
+            return build();
+        }
         let (cached, classes) = self.net_classes.get_or_init(|| (settings.clone(), build()));
         if cached == settings { Arc::clone(classes) } else { build() }
     }
