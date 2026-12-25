@@ -14,7 +14,7 @@ use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::Plan;
 use super::super::pcb_route_spec::Spec;
 use super::crew::Crew;
-use super::lattice::{self, Lattice};
+use super::lattice::{self, Lattice, SIDE, TILE_NODES};
 use super::negotiate::{Mesh, THREADS};
 use super::nets::Net;
 use super::style::{self, Gaps, Style};
@@ -26,6 +26,7 @@ const MOST_NODES: i64 = 10_000_000;
 const STYLE_BYTES: usize = 10;
 const SHARED_BYTES: usize = 8;
 const COVER_BYTES: usize = 6;
+const TILE_BYTES: usize = 12;
 const SEARCH_BYTES: usize = 16;
 const MOST_BYTES: usize = 16 << 30;
 const FINEST: i32 = 25_000;
@@ -85,8 +86,12 @@ impl Survey<'_> {
         let pitch = Some(pitch_at(self.recipe.cells)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
         let lattice = Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers);
         let held = styles.all.len() * STYLE_BYTES + SHARED_BYTES + THREADS * SEARCH_BYTES;
-        let sheets: BTreeSet<(i32, usize)> = self.base.zones.iter().filter(|zone| self.starts.contains_key(&zone.net)).flat_map(|zone| zone.fills.keys().filter_map(|&layer| Some((zone.net, lattice.layer_index(layer)?)))).collect();
-        let covers = sheets.len().saturating_mul(lattice.flat).saturating_mul(COVER_BYTES);
+        let poured = self.base.zones.iter().filter(|zone| self.starts.contains_key(&zone.net)).flat_map(|zone| zone.fills.values());
+        let covers: usize = poured.map(|fill| {
+            let spots = || fill.outlines.iter().flat_map(|edge| &edge.points).map(|&point| lattice.nearest(point));
+            let across = |along: fn((i32, i32)) -> i32| spots().map(along).max().zip(spots().map(along).min()).map_or(0, |(most, least)| (most - least) as usize + 2 * SIDE);
+            lattice.flat / TILE_NODES * TILE_BYTES + (across(|spot| spot.0) * across(|spot| spot.1)).min(lattice.flat) * COVER_BYTES
+        }).sum();
         let fits = lattice.nodes() + lattice.flat < search::MOST_NODES && (lattice.nodes() + lattice.flat).saturating_mul(held).saturating_add(covers) < MOST_BYTES;
         fits.then_some(lattice)
     }
