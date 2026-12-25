@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use kelvin_engine::core::Call;
 use kelvin_engine::geom::V2;
@@ -131,6 +132,12 @@ fn esc_during_a_held_route_drag_restores_the_track() {
     rt.update(|s: &mut State, _| assert!(matches!(&s.tools.active, Some(Active::Route(r)) if r.dragging()), "the drag started a router drag"));
     escape(&mut rt);
     rt.pointer_up(from.0, from.1 + 40.0);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while rt.state.engine.as_ref().is_some_and(|engine| engine.route_lent()) {
+        assert!(Instant::now() < deadline, "the router thread answers");
+        std::thread::sleep(Duration::from_millis(1));
+        rt.frame(1.0 / 60.0);
+    }
     rt.frame(1.0 / 60.0);
     rt.update(|s: &mut State, _| {
         assert!(s.tools.active.is_none(), "Esc ends the drag");
