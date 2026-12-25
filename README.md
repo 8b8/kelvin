@@ -155,7 +155,7 @@ For individual commands in file mode, run `kelvin mcp --full-tools`. The server 
 
 </details>
 
-Claude Sonnet 5.5 completed the [same eight PCB tasks](docs/ax/agent-tokens.md) with both Kelvin and KiCad. It used **56.3% fewer tokens in total** with Kelvin. Two board designs accounted for 75% of the savings. KiCad used fewer tokens on two tasks.
+Claude Sonnet 5.5 completed the [same eight PCB tasks](docs/ax/agent-tokens.md) with both Kelvin and KiCad. With Kelvin 0.2.5 it used **78.4% fewer tokens in total**, took 2m 3s instead of 13m 23s and cost $0.42 instead of $2.12. Two board designs accounted for 81% of the token savings. KiCad used fewer tokens on two tasks. Each tool ran each task once, KiCad on 17 December and Kelvin on 25 December 2026.
 
 ## Speed
 

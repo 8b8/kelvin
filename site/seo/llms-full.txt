@@ -81,7 +81,7 @@ Two modes:
 
 `open` returns a digest of the design. `do` changes it with a script, a list of commands, a plugin or undo, then runs DRC and ERC and reports what got worse or better. `render` returns a picture of the board or a sheet. `search` finds commands and their arguments. `kelvin mcp --full-tools` exposes individual commands.
 
-Claude Sonnet 5.5 completed all eight tasks with both tools. It used 1,020,715 tokens with Kelvin and 2,334,646 with KiCad, including cache reads. That’s 56.3% fewer tokens overall. [Results by task](https://github.com/hridaya423/kelvin/blob/main/docs/ax/agent-tokens.md)
+Claude Sonnet 5.5 completed all eight tasks with both tools. It used 504,316 tokens with Kelvin and 2,334,646 with KiCad, including cache reads. That’s 78.4% fewer tokens overall. Kelvin ran on 25 December 2026, KiCad on 17 December 2026. [Results by task](https://github.com/hridaya423/kelvin/blob/main/docs/ax/agent-tokens.md)
 
 Read-only questions also work from the shell: `kelvin ax summary`, `kelvin ax check`, `kelvin ax inspect U1`, `kelvin ax render`, `kelvin ax diff`.
 
