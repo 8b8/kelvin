@@ -44,6 +44,7 @@ Nm board.export_vrml origin
 Mm board.import_graphics line_width
 Nm board.import_graphics at origin tolerance
 Nm board.inject_marker point
+Nm board.match_lengths target within
 Nm board.measure from to
 Nm board.move_tuning_pattern dx dy
 Nm board.multichannel_areas after

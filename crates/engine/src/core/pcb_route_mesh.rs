@@ -48,6 +48,8 @@ const FIRST_PRESSURE: u32 = 300;
 const REPAIR_PRESSURE: u32 = 6_000;
 const PATIENCE: usize = 4;
 const HARVESTS: usize = 30;
+const WORTH_A_HARVEST: usize = 20;
+const LARGE: usize = 500;
 const SURE_CUTS: usize = 15;
 const FIRST_HARVEST: usize = 40_000_000;
 const EARLY_HARVEST: usize = 4_000_000;
@@ -226,13 +228,17 @@ impl Desk<'_> {
         }
     }
 
-    fn harvest(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
+    fn harvest(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints, most: usize) -> Option<usize> {
         let live = mesh.nets.clone();
         let unreachable = mesh.unreachable.clone();
         mesh.prune();
-        self.salvage(mesh, checkpoints);
+        let open = Some(mesh.open()).filter(|&open| open <= most);
+        if open.is_some() {
+            self.salvage(mesh, checkpoints);
+        }
         mesh.adopt(live);
         mesh.unreachable = unreachable;
+        open
     }
 
     fn salvage(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
@@ -345,6 +351,9 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
     let desk = Desk { request, base, couples, judge };
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
     let mut next = EARLY_HARVEST;
+    let whole = mesh.open();
+    let step = whole / WORTH_A_HARVEST;
+    let mut harvested = if whole > LARGE { whole / 2 } else { whole };
     let (mut clean, mut halved) = (false, false);
     let mut steady = (usize::MAX / 4, 0);
     let first = usize::from(warm.is_some_and(|warm| warm.into(&mut mesh)));
@@ -356,7 +365,8 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
             halved |= hurried;
             if hurried || mesh.effort() >= next {
                 if !desk.has_time() {
-                    desk.harvest(mesh, checkpoints);
+                    let most = if hurried { usize::MAX } else { harvested.saturating_sub(step) };
+                    harvested = desk.harvest(mesh, checkpoints, most).unwrap_or(harvested);
                 }
                 next = mesh.effort() + (mesh.effort() / 2).max(FIRST_HARVEST);
             }
@@ -387,7 +397,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
             best = Some((open + faults, check, mesh.nets.clone()));
             if open + faults > 0 && mesh.effort() > FIRST_HARVEST && !desk.has_time() {
-                desk.harvest(&mut mesh, checkpoints);
+                desk.harvest(&mut mesh, checkpoints, usize::MAX);
             }
         }
         if 4 * (open + faults) <= 3 * steady.0 {
@@ -408,7 +418,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         ways::in_the_way(&setup::Survey { base: before, starts, coupled: 0, ..survey }, spec, &desk.judge.bridged, couples, &mesh)
     })?;
     if !clean && (blockers.is_empty() || !desk.has_time()) {
-        desk.harvest(&mut mesh, checkpoints);
+        desk.harvest(&mut mesh, checkpoints, usize::MAX);
     }
     let open = mesh.open();
     Ok(ended(mesh, Some(open), blockers))

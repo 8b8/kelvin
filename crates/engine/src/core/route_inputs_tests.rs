@@ -426,20 +426,33 @@ fn pads_on_opposite_islands_of_one_pour_are_not_joined_by_the_zone_id() {
 
 #[test]
 fn a_shared_rule_answer_never_crosses_from_one_net_to_another() {
-    let items = [outline((96.0, 96.0), (120.0, 112.0)), rule_area("Bay", "allowed", (98.0, 98.0), (118.0, 110.0)), smd(1, (108.0, 104.0), (1.0, 1.0), "GND"), smd(2, (100.0, 100.0), (0.5, 0.5), "SIG"), smd(3, (100.0, 108.0), (0.5, 0.5), "Track")].concat();
-    let (engine, _) = on_disk("mesh-shared-answer", &items, "(version 1)\n(rule \"bay\" (condition \"A.intersectsArea('Bay') && A.NetName == A.Type\") (constraint clearance (min 1mm)))", "{}");
-    let board = engine.design().pcb();
-    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
-    let net = |name: &str| crate::router::pns_kicad_iface::net_handle(board.nets.iter().position(|net| net == name).unwrap() as i32);
-    for order in [["SIG", "Track"], ["Track", "SIG"]] {
-        let mut tool = inputs.build(board).unwrap();
-        for name in order {
-            let mut reached = 0;
-            let probe = crate::router::router_tool::FieldProbe::Track { layer: F_CU, width: 200_000 };
-            tool.visit_obstacle_items(net(name), None, None, None, probe, V2::new(108_000_000, 105_000_000), 2_000_000, &mut |_, reach, _, _| reached = reached.max(reach));
-            assert_eq!(reached >= 1_000_000, name == "Track", "{name} in {order:?}: {reached}");
+    for (test, wide) in [("A.NetName == A.Type", "Track"), ("A.NetName == 'P\\\"X'", "P\\\"X")] {
+        let items = [outline((96.0, 96.0), (120.0, 112.0)), rule_area("Bay", "allowed", (98.0, 98.0), (118.0, 110.0)), smd(1, (108.0, 104.0), (1.0, 1.0), "GND"), smd(2, (100.0, 100.0), (0.5, 0.5), "SIG"), smd(3, (100.0, 108.0), (0.5, 0.5), wide)].concat();
+        let (engine, _) = on_disk("mesh-shared-answer", &items, &format!("(version 1)\n(rule \"bay\" (condition \"A.intersectsArea('Bay') && {test}\") (constraint clearance (min 1mm)))"), "{}");
+        let board = engine.design().pcb();
+        let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+        let wide = wide.replace('\\', "");
+        let net = |name: &str| crate::router::pns_kicad_iface::net_handle(board.nets.iter().position(|net| net == name).unwrap() as i32);
+        for order in [["SIG", &wide], [&wide, "SIG"]] {
+            let mut tool = inputs.build(board).unwrap();
+            for name in order {
+                let mut reached = 0;
+                let probe = crate::router::router_tool::FieldProbe::Track { layer: F_CU, width: 200_000 };
+                tool.visit_obstacle_items(net(name), None, None, None, probe, V2::new(108_000_000, 105_000_000), 2_000_000, &mut |_, reach, _, _| reached = reached.max(reach));
+                assert_eq!(reached >= 1_000_000, name == wide, "{name} in {order:?}: {reached}");
+            }
         }
     }
+}
+
+#[test]
+fn a_pad_on_one_layer_of_a_zone_has_not_met_its_other_layer() {
+    let plane = format!("(zone (net \"GND\") (layers \"F.Cu\" \"B.Cu\") (uuid \"{}\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3) (island_removal_mode 1)) (polygon (pts (xy 98 98) (xy 106 98) (xy 106 110) (xy 98 110)))) ", id(4, 1));
+    let items = [outline((96.0, 96.0), (124.0, 112.0)), plane, smd(1, (102.0, 104.0), (1.0, 1.0), "GND"), smd(2, (110.0, 104.0), (1.0, 1.0), "S"), smd(3, (118.0, 104.0), (1.0, 1.0), "S")].concat();
+    let (mut engine, _) = on_disk("mesh-one-layer", &items, "(version 1)\n(rule \"v\" (condition \"A.NetName == 'GND'\") (constraint via_count (max 0)))", "{}");
+    engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+    let output = run(&mut engine, json!({}));
+    assert_eq!((&output["connections"], &output["routed"]), (&json!(2), &json!(1)), "{output}");
 }
 
 fn rejoined(engine: &mut Engine, a: (i32, i32), b: (i32, i32)) -> bool {
