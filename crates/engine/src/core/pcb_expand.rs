@@ -193,9 +193,9 @@ pub(super) fn select_all_connected_tracks(
         }
     }
     let mut visited: BTreeSet<ItemRef> = BTreeSet::new();
-    let mut components = HashMap::<ItemId, usize>::new();
-    let mut saved = Vec::new();
-    for &start in start_items {
+    let mut members = HashSet::new();
+    let mut saved = None;
+    for (index, &start) in start_items.iter().enumerate() {
         if visited.contains(&start) {
             continue;
         }
@@ -204,21 +204,18 @@ pub(super) fn select_all_connected_tracks(
             return Err(CommandError::Refused("the board connectivity is not up to date".to_string()));
         }
         let entries = data.algo.item_entry(start);
-        let cached = match entries {
-            [id] if !components.is_empty() => components.get(id).copied(),
-            _ => None,
-        };
         let local;
-        let maps = if let Some(index) = cached {
-            &saved[index]
+        let maps: &ConnectionMaps = if let [id] = entries
+            && members.contains(id)
+        {
+            saved.as_ref().expect("cached members have connection maps")
         } else {
             let ids = connected_items(data, entries);
             let maps = connection_maps(board, &ids, data);
-            if entries.len() == 1 && ids.len() >= 64 && start_items.len() > 1 {
-                let index = saved.len();
-                components.extend(ids.into_iter().map(|id| (id, index)));
-                saved.push(maps);
-                &saved[index]
+            if entries.len() == 1 && ids.len() >= 512 && ids.len() > members.len() && index + 1 < start_items.len() {
+                members.clear();
+                members.extend(ids);
+                saved.insert(maps)
             } else {
                 local = maps;
                 &local
