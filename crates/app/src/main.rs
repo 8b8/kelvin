@@ -194,9 +194,6 @@ fn main() {
     } else if std::env::args().any(|argument| argument == "--snap") {
         kelvin_engine::cache::turn_off();
     }
-    if smoke.is_none() {
-        kelvin_engine::usage::count_crashes();
-    }
     let scripted = smoke.is_some() || std::env::args().any(|argument| argument == "--scene" || argument == "--snap");
     let arguments: Vec<String> = std::env::args().collect();
     let paths: Vec<std::path::PathBuf> = arguments.iter().skip(1).filter(|argument| !argument.starts_with('-')).map(std::path::PathBuf::from).collect();

@@ -1,7 +1,6 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
-use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
@@ -70,14 +69,15 @@ struct Settings {
     onboarding: Value,
 }
 
+#[derive(Default)]
+pub struct AgentCalls(Option<Calls>);
+
 struct Calls {
     client: String,
     calls: u64,
     errors: u64,
     kept: Instant,
 }
-
-static CALLS: Mutex<Option<Calls>> = Mutex::new(None);
 
 pub fn today() -> u64 {
     now() / DAY
@@ -98,60 +98,50 @@ pub fn report(seen: Seen) {
     }
 }
 
-pub fn agent_joined(client: &str) {
-    if !counts() {
-        return;
-    }
-    keep_agent_calls();
-    if let Ok(mut held) = CALLS.lock() {
-        *held = Some(Calls { client: client.to_owned(), calls: 0, errors: 0, kept: Instant::now() });
-    }
-    report(Seen::AgentJoined(client.to_owned()));
-}
-
-pub fn agent_called(failed: bool) {
-    let due = CALLS.lock().is_ok_and(|mut held| {
-        held.as_mut().is_some_and(|held| {
-            held.calls += 1;
-            held.errors += u64::from(failed);
-            held.kept.elapsed().as_secs() >= FLUSH
-        })
-    });
-    if due && let Some(seen) = take_agent_calls() {
-        report(seen);
-    }
-}
-
-fn take_agent_calls() -> Option<Seen> {
-    let mut held = CALLS.lock().ok()?;
-    let held = held.as_mut().filter(|held| held.calls > 0)?;
-    held.kept = Instant::now();
-    Some(Seen::AgentCalls { client: held.client.clone(), calls: std::mem::take(&mut held.calls), errors: std::mem::take(&mut held.errors) })
-}
-
-pub fn keep_agent_calls() {
-    if let Some(seen) = take_agent_calls()
-        && let Some(dir) = crate::project::user_settings_dir()
-        && let Err(error) = keep(&dir, &seen, now(), false)
-    {
-        eprintln!("kelvin: the usage count was not kept: {error}");
-    }
-}
-
-pub fn count_crashes() {
-    if !counts() {
-        return;
-    }
-    let Some(dir) = crate::project::user_settings_dir() else { return };
-    let before = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |panic| {
-        if std::thread::current().name() == Some("main")
-            && let Err(error) = OpenOptions::new().create(true).append(true).open(dir.join(CRASHES)).and_then(|mut file| file.write_all(b"x"))
-        {
-            eprintln!("kelvin: the crash was not counted: {error}");
+impl AgentCalls {
+    pub fn joined(&mut self, client: &str) {
+        self.keep();
+        if counts() {
+            self.0 = Some(Calls { client: client.to_owned(), calls: 0, errors: 0, kept: Instant::now() });
+            report(Seen::AgentJoined(client.to_owned()));
         }
-        before(panic);
-    }));
+    }
+
+    pub fn answered(&mut self, failed: bool) {
+        let Some(held) = &mut self.0 else { return };
+        held.calls += 1;
+        held.errors += u64::from(failed);
+        if held.kept.elapsed().as_secs() >= FLUSH {
+            let client = held.client.clone();
+            self.keep();
+            report(Seen::AgentJoined(client));
+        }
+    }
+
+    fn keep(&mut self) {
+        let Some(held) = self.0.as_mut().filter(|held| held.calls > 0) else { return };
+        let seen = Seen::AgentCalls { client: held.client.clone(), calls: std::mem::take(&mut held.calls), errors: std::mem::take(&mut held.errors) };
+        held.kept = Instant::now();
+        if let Some(dir) = crate::project::user_settings_dir()
+            && let Err(error) = keep(&dir, &seen, now(), false)
+        {
+            eprintln!("kelvin: the usage count was not kept: {error}");
+        }
+    }
+}
+
+impl Drop for AgentCalls {
+    fn drop(&mut self) {
+        self.keep();
+    }
+}
+
+pub fn count_crash(dir: &Path) {
+    if counts()
+        && let Err(error) = OpenOptions::new().create(true).append(true).open(dir.join(CRASHES)).and_then(|mut file| file.write_all(b"x"))
+    {
+        eprintln!("kelvin: the crash was not counted: {error}");
+    }
 }
 
 fn counts() -> bool {

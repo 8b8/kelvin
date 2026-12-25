@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use kelvin_engine::core::job::Job;
+use kelvin_engine::usage::AgentCalls;
 use serde_json::{Value, json};
 
 use crate::jobs::{self, Jobs};
@@ -205,9 +206,17 @@ fn progress_note(job: &Job, called: Instant, token: &Value, next_tick: &mut Dura
     Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token, "progress": millis, "message": message } }))
 }
 
-fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
-    writeln!(output, "{value}")?;
-    output.flush()
+struct Output<W> {
+    client: W,
+    calls: AgentCalls,
+}
+
+fn write_line(output: &mut Output<impl Write>, value: &Value) -> std::io::Result<()> {
+    for failed in items(value).iter().filter_map(|reply| reply["result"]["isError"].as_bool()) {
+        output.calls.answered(failed);
+    }
+    writeln!(output.client, "{value}")?;
+    output.client.flush()
 }
 
 fn parsed(incoming: Incoming) -> Option<Result<Value, Value>> {
@@ -235,7 +244,8 @@ fn each(message: &Value, reply: impl FnMut(&Value) -> Option<Value>) -> Option<V
     (!replies.is_empty()).then_some(Value::Array(replies))
 }
 
-fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<Incoming>>, mut output: impl Write) -> std::io::Result<()> {
+fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<Incoming>>, client: impl Write) -> std::io::Result<()> {
+    let mut output = Output { client, calls: AgentCalls::default() };
     let mut queue = queue::Queue::default();
     let mut jobs = Jobs::new(session.stops_jobs());
     loop {
@@ -260,10 +270,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                         queue.reopen();
                         match lines.recv() {
                             Ok(incoming) => incoming,
-                            Err(_) => {
-                                kelvin_engine::usage::keep_agent_calls();
-                                return Ok(());
-                            }
+                            Err(_) => return Ok(()),
                         }
                     }
                 };
@@ -417,6 +424,9 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             }
             continue;
         }
+        if let Some(joined) = items(&request).iter().find(|item| item["method"] == "initialize") {
+            output.calls.joined(joined["params"]["clientInfo"]["name"].as_str().unwrap_or_default());
+        }
         if let Some(response) = handle_message(session, tools, instructions, &request) {
             write_line(&mut output, &response)?;
         }
@@ -424,7 +434,6 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
 }
 
 fn call_response(id: &Value, reply: Result<ToolOutput, String>) -> Value {
-    kelvin_engine::usage::agent_called(reply.is_err());
     let result = match reply {
         Ok(out) => tool_result(out),
         Err(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": true }),
@@ -479,7 +488,6 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
     let id = request.get("id").cloned()?;
     let result = match method {
         "initialize" => {
-            kelvin_engine::usage::agent_joined(params["clientInfo"]["name"].as_str().unwrap_or_default());
             let requested = params["protocolVersion"].as_str().unwrap_or_default();
             let version = PROTOCOL_VERSIONS.iter().find(|v| **v == requested).unwrap_or(&PROTOCOL_VERSIONS[0]);
             let mut reply = json!({
