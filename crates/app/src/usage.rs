@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use kelvin_engine::usage::{Counter, Seen, Timed, report, today};
+pub use kelvin_engine::usage::Counter;
+use kelvin_engine::usage::{Seen, Timed, report, today};
 use serde_json::json;
 
 use crate::shell::State;
-use crate::shell::keymap::Action;
 
 #[derive(Default)]
 pub struct Usage {
@@ -49,16 +49,20 @@ pub fn took(s: &State, what: Timed, ms: u64) {
     seen(s, Seen::Took { what, ms, parts });
 }
 
-pub fn note(s: &mut State, action: Action) {
-    let Some(day) = s.usage.day else { return };
-    let counter = match action {
-        Action::Save | Action::SaveAll | Action::SaveAs | Action::SaveCopy => Some(Counter::Saves),
-        Action::RunDrc | Action::RunErc => Some(Counter::Checks),
-        _ => None,
-    };
+pub fn counted(s: &State, counter: Counter) {
+    seen(s, Seen::App(Some(counter)));
+}
+
+pub fn settled(s: &State, client: String, accepted: bool) {
+    if s.tour.is_none() {
+        seen(s, Seen::AgentEdit { client, accepted });
+    }
+}
+
+pub fn in_use(s: &mut State) {
     let now = today();
-    if (counter.is_some() || now != day) && !crate::dialogs::practice() {
+    if s.usage.day.is_some_and(|day| day != now) && !crate::dialogs::practice() {
         s.usage.day = Some(now);
-        report(Seen::App(counter));
+        report(Seen::App(None));
     }
 }

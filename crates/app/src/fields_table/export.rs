@@ -14,7 +14,6 @@ use super::presets::Preset;
 use super::{FieldsTable, TITLE, table};
 use crate::shell::State;
 use crate::shell::palette::form_export;
-use kelvin_engine::usage::{Counter, Seen};
 use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -254,7 +253,7 @@ impl State {
         let file = path.clone();
         let then = move |s: &mut State, written: Result<(), String>| {
             if written.is_ok() {
-                crate::usage::seen(s, Seen::App(Some(Counter::Exports)));
+                crate::usage::counted(s, crate::usage::Counter::Exports);
             }
             let done = written.map(|()| format!("Wrote BOM output to '{}'", file.display()));
             match (s.fields_table.as_mut(), done) {

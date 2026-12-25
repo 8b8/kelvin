@@ -6,7 +6,6 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use kelvin_engine::atomic_file;
 use kelvin_engine::core::args::schema;
 use kelvin_engine::core::{Call, Engine, find_query};
-use kelvin_engine::usage::{Counter, Seen};
 use rune::{El, FileDialogOptions, Key, TextEdit, Tx, col, edit_access, row, text, text_input};
 use serde_json::{Map, Value};
 
@@ -590,7 +589,7 @@ pub fn poll(s: &mut State) -> bool {
 
 fn settle(s: &mut State, running: Running, result: Result<Written, String>) {
     if result.as_ref().is_ok_and(|(files, _)| !files.is_empty()) {
-        crate::usage::seen(s, Seen::App(Some(Counter::Exports)));
+        crate::usage::counted(s, crate::usage::Counter::Exports);
     }
     if let Some(then) = running.then {
         return then(s, result);

@@ -113,6 +113,7 @@ pub(crate) fn opened(s: &mut State, name: &str, ms: u64, footprints: usize, laye
 
 pub(crate) fn check_finished(s: &mut State, ms: u64, violations: usize) {
     crate::usage::took(s, kelvin_engine::usage::Timed::Check, ms);
+    crate::usage::counted(s, crate::usage::Counter::Checks);
     if let Some(Offer::Waiting(due)) = &mut s.receipt.offer {
         *due = s.ui.now;
     }
