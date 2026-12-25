@@ -158,18 +158,27 @@ fn mark(on: bool) -> String {
     if on { "X" } else { " " }.to_string()
 }
 
-fn symbols(pane: &Pane, netlist: &Netlist) -> (Vec<&'static str>, Vec<Json>) {
+fn symbols(pane: &Pane, netlist: Option<&Netlist>) -> (Vec<&'static str>, Vec<Json>) {
     let variant = pane.design.schematic().variants.get_current_variant();
-    let loaded = netlist.loaded;
     let rows = pane
         .symbols_of(false)
         .into_iter()
         .map(|(place, index, symbol)| {
-            let SchItem::Symbol(owner) = &loaded.schematic.screens[place.screen].screen.items[index] else { unreachable!("a hit is a symbol") };
-            let at = (place.screen, index, owner);
             let lib = pane.design.screen(DocId::Screen(place.screen)).lib_symbols.get(&symbol.sch_symbol_library_name());
             let description = lib.and_then(|lib| lib.fields.iter().find(|field| field.id == FieldId::Description).map(|field| pane.resolver.lib_text_shown(lib, &field.text.text, place.sheet)));
             let dnp_of_variant = if variant.is_empty() { symbol.dnp } else { symbol.instance(&place.entry.path).and_then(|instance| instance.variants.get(variant)).map_or(symbol.dnp, |found| found.dnp) };
+            let (sim, bom, board, dnp) = if let Some(netlist) = netlist {
+                let SchItem::Symbol(owner) = &netlist.loaded.schematic.screens[place.screen].screen.items[index] else { unreachable!("a hit is a symbol") };
+                let at = (place.screen, index, owner);
+                (
+                    netlist.resolve_excluded_from_sim(place.screen, owner, place.sheet),
+                    netlist.resolve_excluded_from_bom(at, place.sheet),
+                    netlist.resolve_excluded_from_board(at, place.sheet),
+                    dnp_of_variant || netlist.rule_area_flag(at, place.sheet, |area| area.dnp),
+                )
+            } else {
+                (symbol.excluded_from_sim, symbol.excluded_from_bom, symbol.excluded_from_board, dnp_of_variant)
+            };
             let [x, y] = pane.at(symbol.position);
             let cells = vec![
                 pane.resolver.symbol_ref(place.screen, symbol, place.sheet, true),
@@ -178,11 +187,11 @@ fn symbols(pane: &Pane, netlist: &Netlist) -> (Vec<&'static str>, Vec<Json>) {
                 place.entry.page_number.clone(),
                 x,
                 y,
-                mark(netlist.resolve_excluded_from_sim(place.screen, owner, place.sheet)),
-                mark(netlist.resolve_excluded_from_bom(at, place.sheet)),
-                mark(netlist.resolve_excluded_from_board(at, place.sheet)),
+                mark(sim),
+                mark(bom),
+                mark(board),
                 mark(symbol.excluded_from_pos_files),
-                mark(dnp_of_variant || netlist.rule_area_flag(at, place.sheet, |area| area.dnp)),
+                mark(dnp),
                 symbol.lib_id.format(),
                 description.unwrap_or_default(),
             ];
@@ -286,9 +295,10 @@ fn search(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         "text" => texts(&pane),
         "labels" => labels(&pane),
         "groups" => groups(&pane),
+        _ if !design.schematic().screens.iter().any(|s| s.screen.items.iter().any(|item| matches!(item, SchItem::RuleArea(_)))) => symbols(&pane, None),
         _ => {
             let loaded = loaded_schematic(design, engine.project.as_ref())?;
-            with_loaded(&loaded, |netlist| Ok(symbols(&pane, netlist))).map_err(CommandError::from)?
+            with_loaded(&loaded, |netlist| Ok(symbols(&pane, Some(netlist)))).map_err(CommandError::from)?
         }
     };
     Ok(json!({ "columns": columns, "rows": rows }))
