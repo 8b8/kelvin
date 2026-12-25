@@ -25,6 +25,7 @@ const FEW_CELLS: i32 = 2;
 const MOST_NODES: i64 = 10_000_000;
 const STYLE_BYTES: usize = 10;
 const SHARED_BYTES: usize = 8;
+const COVER_BYTES: usize = 6;
 const SEARCH_BYTES: usize = 16;
 const MOST_BYTES: usize = 16 << 30;
 const FINEST: i32 = 25_000;
@@ -84,7 +85,9 @@ impl Survey<'_> {
         let pitch = Some(pitch_at(self.recipe.cells)).filter(|&pitch| nodes(pitch) < MOST_NODES).unwrap_or(pitch_at(FEW_CELLS));
         let lattice = Lattice::over(&area, pitch, lattice::phase(self.base, pitch, unit), layers);
         let held = styles.all.len() * STYLE_BYTES + SHARED_BYTES + THREADS * SEARCH_BYTES;
-        let fits = lattice.nodes() + lattice.flat < search::MOST_NODES && (lattice.nodes() + lattice.flat).saturating_mul(held) < MOST_BYTES;
+        let sheets: BTreeSet<(i32, usize)> = self.base.zones.iter().filter(|zone| self.starts.contains_key(&zone.net)).flat_map(|zone| zone.fills.keys().filter_map(|&layer| Some((zone.net, lattice.layer_index(layer)?)))).collect();
+        let covers = sheets.len().saturating_mul(lattice.flat).saturating_mul(COVER_BYTES);
+        let fits = lattice.nodes() + lattice.flat < search::MOST_NODES && (lattice.nodes() + lattice.flat).saturating_mul(held).saturating_add(covers) < MOST_BYTES;
         fits.then_some(lattice)
     }
 
