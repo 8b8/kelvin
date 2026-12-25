@@ -17,7 +17,7 @@ use super::super::pcb_item::BoardItem;
 use super::super::pcb_route::RouterInputs;
 use super::chip::dense;
 use super::plan::{ChipPlan, Planner, Stuck};
-use super::whole::harmful;
+use super::whole::Whole;
 
 const LISTED: usize = 40;
 
@@ -85,7 +85,10 @@ fn escape(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 fn drop_harmful(board: &Board, inputs: &RouterInputs, plans: &mut [ChipPlan], job: &Job) -> Result<(), CommandError> {
     let ways = plans.iter().flat_map(|plan| &plan.pins).enumerate();
     let planned: Vec<(usize, &BoardTrack)> = ways.flat_map(|(way, pin)| pin.end.iter().flat_map(move |exit| exit.copper.iter().map(move |item| (way, item)))).collect();
-    let harmful = harmful(board, inputs, &planned, job)?;
+    if planned.is_empty() {
+        return Ok(());
+    }
+    let harmful = Whole::of(board, inputs, job)?.harmful(&planned)?;
     for (_, pin) in plans.iter_mut().flat_map(|plan| &mut plan.pins).enumerate().filter(|(way, _)| harmful.contains(way)) {
         pin.end = Err(Stuck::Harmful);
     }

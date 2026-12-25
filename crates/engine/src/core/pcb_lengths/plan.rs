@@ -6,6 +6,7 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::design_settings::BoardDesignSettings;
+use crate::pcb::drc::code::DrcCode;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
 
@@ -17,17 +18,20 @@ use super::super::pcb_escape::laid::{push_track, refused};
 use super::super::pcb_escape::outline::Bounds;
 use super::super::pcb_escape::problem::Rules;
 use super::super::pcb_escape::walls::Walls;
-use super::super::pcb_escape::whole::harmful;
+use super::super::pcb_escape::whole::Whole;
 use super::super::pcb_pair::windows;
 use super::super::pcb_route::RouterInputs;
+use super::super::pcb_route_guard::{Harm, blamed};
 use super::super::pcb_route_spec::{Spec, Window};
 use super::super::pcb_route_tune::{measured, whole_length};
+use super::super::pcb_route_verify::violations;
 use super::bumps::choose;
 use super::chain::Chains;
 use super::host::{Bump, Host};
 use super::room::{Piece, Room};
 use super::shortcuts::{self, Shortcut};
 
+const OF_NETS: [DrcCode; 4] = [DrcCode::LengthOutOfRange, DrcCode::SkewOutOfRange, DrcCode::DiffPairGapOutOfRange, DrcCode::DiffPairUncoupledLengthTooLong];
 const MOST_HOSTS: usize = 12;
 const TRIES: usize = 4;
 const SHORTCUTS: usize = 4;
@@ -54,7 +58,8 @@ pub(super) struct Signal {
     skew: bool,
     pub(super) before: i64,
     pub(super) after: i64,
-    pub(super) target: i64,
+    pub(super) asked: i64,
+    target: i64,
     within: i64,
     pub(super) state: State,
 }
@@ -300,10 +305,10 @@ fn signals(board: &Board, spec: &Spec, chains: &Chains, nets: &BTreeSet<i32>, by
         let of_net: BTreeSet<String> = windows.iter().map(|(window, _)| window.rule.clone()).collect();
         for (window, skew) in of_partner.into_iter().filter(|(window, _)| !of_net.contains(&window.rule)) {
             let state = if open { State::Open } else { State::Matched };
-            found.push(Signal { nets: partners.clone(), partners: Vec::new(), window: Some(window), skew, before: 0, after: 0, target: 0, within: 0, state });
+            found.push(Signal { nets: partners.clone(), partners: Vec::new(), window: Some(window), skew, before: 0, after: 0, asked: 0, target: 0, within: 0, state });
         }
         let kinds: Vec<(Option<Window>, bool)> = if windows.is_empty() { vec![(None, false)] } else { windows.into_iter().map(|(window, skew)| (Some(window), skew)).collect() };
-        found.extend(kinds.into_iter().map(|(window, skew)| Signal { nets: nets.clone(), partners: partners.clone(), window, skew, before: 0, after: 0, target: 0, within: 0, state: if open { State::Open } else { State::Matched } }));
+        found.extend(kinds.into_iter().map(|(window, skew)| Signal { nets: nets.clone(), partners: partners.clone(), window, skew, before: 0, after: 0, asked: 0, target: 0, within: 0, state: if open { State::Open } else { State::Matched } }));
     }
     found
 }
@@ -334,6 +339,7 @@ fn aim(signals: &mut [Signal], goal: &Goal) {
             _ => (goal.target.unwrap_or(longest), goal.within),
         };
         let most = signal.nets.iter().chain(&signal.partners).filter_map(|net| most_of.get(net)).min();
+        signal.asked = signal.target;
         signal.target = most.map_or(signal.target, |&most| signal.target.min(most - signal.within));
     }
 }
@@ -344,16 +350,30 @@ fn room(board: &Board, design: &BoardDesignSettings, layers: &[PcbLayerId]) -> R
     Room::new(Walls::new(board, design, Frame::whole_board(), area, layers, rules).collect(|_, _| false, |_| 0))
 }
 
+fn long_known(board: &Board, inputs: &RouterInputs, job: &Job) -> BTreeSet<(DrcCode, i32)> {
+    let net_of: BTreeMap<Kiid, i32> = board.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
+    let found = violations(inputs.board_file(), inputs.project_file(), inputs.rules(), board.clone(), Some(&OF_NETS), &[], job);
+    found.iter().flat_map(|violation| violation.items.iter().filter_map(|id| Some((violation.code, *net_of.get(id)?))).collect::<Vec<_>>()).collect()
+}
+
+fn harmed(whole: &Whole, known: &BTreeSet<(DrcCode, i32)>, after: &Board, changes: &[(usize, Changed)]) -> Result<BTreeSet<usize>, CommandError> {
+    let net_of: BTreeMap<Kiid, i32> = after.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
+    let mut harms = whole.harms(after)?;
+    harms.retain(|harm| !matches!(harm, Harm::Rule(violation) if violation.items.iter().filter_map(|id| net_of.get(id)).any(|&net| known.contains(&(violation.code, net)))));
+    if harms.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let laid: Vec<Vec<BoardTrack>> = changes.iter().map(|(_, changed)| changed.added.clone()).collect();
+    let found: BTreeSet<usize> = blamed(&harms, &laid).into_iter().map(|index| changes[index].0).collect();
+    Ok(if found.is_empty() { changes.iter().map(|(index, _)| *index).collect() } else { found })
+}
+
 fn faults(board: &Board, bare: &Board, inputs: &RouterInputs, (signals, changes): (&[Signal], &[(usize, Changed)]), job: &Job) -> Result<BTreeSet<usize>, CommandError> {
     let removed: BTreeSet<Kiid> = changes.iter().flat_map(|(_, changed)| changed.removed.iter().copied()).collect();
-    let without = |board: &Board| {
-        let mut rest = board.clone();
-        rest.tracks.retain(|item| !removed.contains(&item.uuid()));
-        rest
-    };
+    let mut without = bare.clone();
+    without.tracks.retain(|item| !removed.contains(&item.uuid()));
     let planned: Vec<(usize, &BoardTrack)> = changes.iter().flat_map(|(signal, changed)| changed.added.iter().map(move |item| (*signal, item))).filter(|(_, item)| !removed.contains(&item.uuid())).collect();
-    let mut bad: BTreeSet<usize> = refused(&without(bare), inputs, &planned, job)?.into_iter().map(|bad| bad.owner).collect();
-    bad.extend(harmful(&without(board), inputs, &planned, job)?);
+    let mut bad: BTreeSet<usize> = refused(&without, inputs, &planned, job)?.into_iter().map(|bad| bad.owner).collect();
     let cut = unjoined(&joined(changes).on(board));
     bad.extend(changes.iter().map(|(index, _)| *index).filter(|&index| signals[index].nets.iter().chain(&signals[index].partners).any(|net| cut.contains(net))));
     Ok(bad)
@@ -387,8 +407,12 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
     order.sort_by_key(|&index| (signals[index].before - signals[index].target, index));
     let mut changes = matcher.best_of_orders(&signals, order);
     let mut bad = BTreeSet::new();
-    loop {
-        let found = faults(board, &bare, inputs, (&signals, &changes), job)?;
+    let check = if changes.is_empty() { None } else { Some((Whole::of(board, inputs, job)?, long_known(board, inputs, job))) };
+    while let Some((whole, known)) = check.as_ref().filter(|_| !changes.is_empty()) {
+        let mut found = faults(board, &bare, inputs, (&signals, &changes), job)?;
+        if found.is_empty() {
+            found = harmed(whole, known, &joined(&changes).on(board), &changes)?;
+        }
         if found.is_empty() {
             break;
         }
@@ -404,7 +428,7 @@ pub(super) fn plan(board: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>, g
         signal.state = match signal.after - signal.target {
             _ if bad.contains(&index) => State::Refused,
             over if over > signal.within => State::TooLong,
-            over if over < -signal.within => State::Short,
+            _ if signal.after < signal.asked - signal.within => State::Short,
             _ => State::Matched,
         };
     }

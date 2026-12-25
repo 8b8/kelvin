@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::connectivity::ConnectivityData;
-use crate::pcb::drc::code::DrcCode;
+use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::pad::Pad;
 use crate::pcb::track::BoardTrack;
 
@@ -11,7 +9,8 @@ use super::super::CommandError;
 use super::super::job::Job;
 use super::super::pcb_route::RouterInputs;
 use super::super::pcb_route_auto::planes::refill;
-use super::super::pcb_route_verify::violations;
+use super::super::pcb_route_check::Joins;
+use super::super::pcb_route_guard::{Guard, Harm, blamed};
 use super::outline::point_to_segment;
 
 const PUT_BACK_TRIES: usize = 24;
@@ -22,6 +21,8 @@ type PadId = (u32, u32);
 
 type Groups = BTreeMap<PadId, usize>;
 
+type Poured = (Board, Joins);
+
 struct Trial<'a> {
     board: &'a Board,
     inputs: &'a RouterInputs,
@@ -30,29 +31,15 @@ struct Trial<'a> {
     job: &'a Job,
 }
 
-fn poured(mut board: Board, inputs: &RouterInputs, job: &Job) -> Result<Board, CommandError> {
-    refill(&mut board, inputs, job, false).map_err(CommandError::Refused)?;
-    Ok(board)
-}
-
-fn groups(mut filled: Board) -> Groups {
-    ConnectivityData::build_before_ratsnest(&mut filled).0.pad_clusters(&mut filled)
-}
-
-fn bridges(filled: Board, inputs: &RouterInputs, job: &Job) -> BTreeSet<Vec<Kiid>> {
-    let zones: Vec<u32> = (0..filled.zones.len() as u32).collect();
-    let found = violations(inputs.board_file(), inputs.project_file(), inputs.rules(), filled, Some(&[DrcCode::SoldermaskBridge]), &zones, job);
-    let bridges = found.into_iter().map(|mut violation| {
-        violation.items.sort_unstable();
-        violation.items
-    });
-    bridges.collect()
+fn groups(joins: &Joins) -> Groups {
+    let pads = joins.pads().enumerate().flat_map(|(group, pads)| pads.into_iter().map(move |pad| (pad, group)));
+    pads.filter_map(|(pad, group)| if let ItemRef::Pad { footprint, pad } = pad { Some(((footprint, pad), group)) } else { None }).collect()
 }
 
 fn torn(before: &Groups, after: &Groups) -> Vec<Vec<PadId>> {
-    let mut parts: BTreeMap<usize, BTreeMap<usize, Vec<PadId>>> = BTreeMap::new();
+    let mut parts: BTreeMap<usize, BTreeMap<Option<usize>, Vec<PadId>>> = BTreeMap::new();
     for (pad, &group) in before {
-        parts.entry(group).or_default().entry(after[pad]).or_default().push(*pad);
+        parts.entry(group).or_default().entry(after.get(pad).copied()).or_default().push(*pad);
     }
     let mut found = Vec::new();
     for parts in parts.into_values() {
@@ -72,14 +59,12 @@ fn away(item: &BoardTrack, pad: &Pad) -> (bool, i64) {
 }
 
 impl Trial<'_> {
-    fn laid(&self, dropped: &BTreeSet<usize>) -> Result<Board, CommandError> {
+    fn laid(&self, dropped: &BTreeSet<usize>) -> Result<Poured, CommandError> {
         let mut board = self.board.clone();
         board.tracks.extend(self.planned.iter().filter(|(owner, _)| !dropped.contains(owner)).map(|(_, item)| (*item).clone()));
-        poured(board, self.inputs, self.job)
-    }
-
-    fn torn(&self, dropped: &BTreeSet<usize>) -> Result<Vec<Vec<PadId>>, CommandError> {
-        Ok(torn(&self.before, &groups(self.laid(dropped)?)))
+        refill(&mut board, self.inputs, self.job, false).map_err(CommandError::Refused)?;
+        let joins = Joins::new(&board);
+        Ok((board, joins))
     }
 
     fn nearest(&self, dropped: &BTreeSet<usize>, part: &[PadId], count: usize) -> Vec<usize> {
@@ -96,8 +81,8 @@ impl Trial<'_> {
         owners
     }
 
-    fn put_back(&self, dropped: &mut BTreeSet<usize>, bridging: &BTreeSet<usize>) -> Result<(), CommandError> {
-        let all: Vec<usize> = dropped.difference(bridging).copied().collect();
+    fn put_back(&self, dropped: &mut BTreeSet<usize>, held: &mut Poured) -> Result<(), CommandError> {
+        let all: Vec<usize> = dropped.iter().copied().collect();
         let mut parts: Vec<Vec<usize>> = all.chunks(all.len().div_ceil(2)).map(<[usize]>::to_vec).collect();
         let owners: BTreeSet<usize> = self.planned.iter().map(|(owner, _)| *owner).collect();
         for _ in 0..if owners.len() > LARGE { PUT_BACK_TRIES_LARGE } else { PUT_BACK_TRIES } {
@@ -106,8 +91,10 @@ impl Trial<'_> {
             }
             let part = parts.remove(0);
             let without: BTreeSet<usize> = dropped.iter().filter(|owner| !part.contains(owner)).copied().collect();
-            if self.torn(&without)?.is_empty() {
+            let laid = self.laid(&without)?;
+            if torn(&self.before, &groups(&laid.1)).is_empty() {
                 *dropped = without;
+                *held = laid;
             } else if part.len() > 1 {
                 parts.extend(part.chunks(part.len().div_ceil(2)).map(<[usize]>::to_vec));
             }
@@ -116,32 +103,78 @@ impl Trial<'_> {
     }
 }
 
-pub(in crate::core) fn harmful(board: &Board, inputs: &RouterInputs, planned: &[(usize, &BoardTrack)], job: &Job) -> Result<BTreeSet<usize>, CommandError> {
-    if planned.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let start = poured(board.clone(), inputs, job)?;
-    let trial = Trial { board, inputs, planned, before: groups(start.clone()), job };
-    let owner: BTreeMap<Kiid, usize> = planned.iter().map(|&(owner, item)| (item.uuid(), owner)).collect();
-    let known = bridges(start, inputs, job);
-    let found = bridges(trial.laid(&BTreeSet::new())?, inputs, job);
-    if job.cancelled() {
-        return Err(CommandError::Refused("stopped while the solder mask was checked: nothing changed".to_string()));
-    }
-    let bridging: BTreeSet<usize> = found.difference(&known).filter_map(|items| items.iter().find_map(|id| owner.get(id)).copied()).collect();
-    let mut dropped = bridging.clone();
+fn tearing(trial: &Trial) -> Result<(BTreeSet<usize>, Poured), CommandError> {
+    let mut dropped = BTreeSet::new();
     let mut count = 1;
-    loop {
-        let torn = trial.torn(&dropped)?;
+    let mut held = loop {
+        let laid = trial.laid(&dropped)?;
+        let torn = torn(&trial.before, &groups(&laid.1));
         if torn.is_empty() {
-            break;
+            break laid;
         }
         let nearest: Vec<usize> = torn.iter().flat_map(|part| trial.nearest(&dropped, part, count)).collect();
         dropped.extend(nearest);
         count *= 2;
+    };
+    if dropped.len() > 1 {
+        trial.put_back(&mut dropped, &mut held)?;
     }
-    if dropped.len() > bridging.len() + 1 {
-        trial.put_back(&mut dropped, &bridging)?;
+    Ok((dropped, held))
+}
+
+fn unfinished() -> CommandError {
+    CommandError::Refused("the check of the board did not finish: nothing changed".to_string())
+}
+
+pub(in crate::core) struct Whole<'a> {
+    board: &'a Board,
+    inputs: &'a RouterInputs,
+    guard: Guard,
+    job: &'a Job,
+}
+
+impl<'a> Whole<'a> {
+    pub(in crate::core) fn of(board: &'a Board, inputs: &'a RouterInputs, job: &'a Job) -> Result<Whole<'a>, CommandError> {
+        let guard = Guard::new(inputs.board_file(), inputs, board, job);
+        Ok(Whole { board, inputs, guard: guard.ok_or_else(unfinished)?, job })
     }
-    Ok(dropped)
+
+    pub(in crate::core) fn harms(&self, after: &Board) -> Result<Vec<Harm>, CommandError> {
+        self.guard.harms(after, self.job).ok_or_else(unfinished)
+    }
+
+    pub(in crate::core) fn harmful(&self, planned: &[(usize, &BoardTrack)]) -> Result<BTreeSet<usize>, CommandError> {
+        let trial = Trial { board: self.board, inputs: self.inputs, planned, before: groups(self.guard.joins()), job: self.job };
+        let (mut dropped, (poured, joins)) = tearing(&trial)?;
+        if self.guard.harms_poured(&poured, &joins, self.job).ok_or_else(unfinished)?.is_empty() {
+            return Ok(dropped);
+        }
+        let kept: Vec<(usize, &BoardTrack)> = planned.iter().filter(|(owner, _)| !dropped.contains(owner)).copied().collect();
+        dropped.extend(self.breaking(self.board, &kept)?);
+        Ok(dropped)
+    }
+
+    pub(in crate::core) fn breaking(&self, board: &Board, planned: &[(usize, &BoardTrack)]) -> Result<BTreeSet<usize>, CommandError> {
+        let mut parts: BTreeMap<usize, Vec<BoardTrack>> = BTreeMap::new();
+        for &(owner, item) in planned {
+            parts.entry(owner).or_default().push(item.clone());
+        }
+        let mut dropped = BTreeSet::new();
+        loop {
+            let mut after = board.clone();
+            after.tracks.extend(parts.values().flatten().cloned());
+            let harms = if parts.is_empty() { Vec::new() } else { self.harms(&after)? };
+            if harms.is_empty() {
+                return Ok(dropped);
+            }
+            let owners: Vec<usize> = parts.keys().copied().collect();
+            let laid: Vec<Vec<BoardTrack>> = parts.values().cloned().collect();
+            let mut gone: Vec<usize> = blamed(&harms, &laid).into_iter().map(|index| owners[index]).collect();
+            if gone.is_empty() {
+                gone = owners;
+            }
+            gone.iter().for_each(|owner| _ = parts.remove(owner));
+            dropped.extend(gone);
+        }
+    }
 }
