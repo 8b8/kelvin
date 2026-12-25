@@ -264,6 +264,10 @@ impl State {
                     self.ui.inspect.display = prop.map(|p| p.display);
                     match (prop, self.front_value(name)) {
                         (Some(prop), Some(v)) if p.value != PropValue::Mixed => value::field_text(prop, &v, self.doc_kind()),
+                        (None, _) => match &p.value {
+                            PropValue::Text(text) => text.clone(),
+                            _ => String::new(),
+                        },
                         _ => String::new(),
                     }
                 };
