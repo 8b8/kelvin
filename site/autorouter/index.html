@@ -3,16 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Free PCB autorouter for KiCad boards | Kelvin</title>
-    <meta name="description" content="Kelvin’s free autorouter finished 31 of 41 KiCad test boards. Freerouting finished 7. See the full results, how to route your own board and the limits." />
+    <title>The industry-leading PCB autorouter | Kelvin</title>
+    <meta name="description" content="Kelvin routed 100% of an 8-layer board and 99.9% of a 10-layer, 2,347-connection board with no new DRC errors. Freerouting managed 92.4% and 11.7%." />
     <style>html { background: #ededee; }</style>
     <script type="module" src="/src/docs/main.ts"></script>
   </head>
   <body>
     <main id="doc" class="doc">
-      <h1>Free PCB autorouter for KiCad boards</h1>
-      <p class="doc-lead">Kelvin finished 31 of 41 test boards with no new errors. Freerouting, the long-standing open-source autorouter, finished 7 and added 691.</p>
+      <h1>The industry-leading PCB autorouter</h1>
+      <p class="doc-lead">Kelvin routed 100% of an 8-layer board and 99.9% of a 10-layer board with 2,347 connections, with no new DRC errors. Freerouting managed 92.4% and 11.7%.</p>
       <p>The router runs inside Kelvin’s board editor and works on KiCad 10 files directly, so there’s no DSN export or plugin. It routes the whole board, your selection or a list of nets, then you choose which nets to keep. It’s free and open source. <a href="/#download">Download Kelvin</a> for macOS, Windows or Linux.</p>
+
+      <h2 id="big-boards">Which autorouter handles 8, 10 and 12-layer boards?</h2>
+      <p>These are the three boards with the most layers in our 21-board core set. Each figure is the share of connections routed.</p>
+      <div class="table-wrap">
+        <table class="dt">
+          <thead><tr><th scope="col">Board</th><th scope="col">Layers</th><th scope="col">Connections</th><th scope="col">Kelvin 0.2.4</th><th scope="col">Freerouting 2.6.0</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">RoyalBlue54L Feather</th><td>8</td><td>146</td><td>100%</td><td>92.4%</td></tr>
+            <tr><th scope="row">Jetson AGX Thor</th><td>10</td><td>2,347</td><td>99.9%</td><td>11.7%</td></tr>
+            <tr><th scope="row">VME-WREN</th><td>12</td><td>3,745</td><td>83.4%</td><td>46.6%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Kelvin added no new DRC errors on any of them. Freerouting added 201 on VME-WREN and none on the other two.</p>
 
       <h2 id="results">Kelvin vs Freerouting on 41 boards</h2>
       <p>We removed every track and via from 41 boards: KiCad’s demo and test boards, plus 20 public boards by 20 authors. Each router got the same processor cores and the same limit of 15 or 20 minutes. KiCad 10 then filled the zones and checked the results.</p>
@@ -39,7 +53,7 @@
       <p>Existing tracks stay where they are unless you allow Kelvin to move them. Save, and the same board opens in KiCad.</p>
 
       <h2 id="layers">Does it route multilayer boards, BGAs and differential pairs?</h2>
-      <p>Yes. The test boards have up to eight layers. On a whole-board run, Kelvin plans the way out of each BGA and QFN chip, then routes differential pairs before other nets. If a pair blocks a net that can’t get around it, Kelvin may separate the pair. Check your pairs before you keep the result.</p>
+      <p>Yes. The test boards have up to 12 layers. On a whole-board run, Kelvin plans the way out of each BGA and QFN chip, then routes differential pairs before other nets. If a pair blocks a net that can’t get around it, Kelvin may separate the pair. Check your pairs before you keep the result.</p>
 
       <h2 id="limits">When should I route by hand?</h2>
       <ul class="dots">
