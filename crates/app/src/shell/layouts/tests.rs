@@ -64,7 +64,7 @@ fn layouts_share_sheets_and_keep_boards_and_rules_separate() {
     assert_eq!(source(&state).unwrap().0, dir.join("production.kicad_pro"));
     state.wait_for_the_history();
     drop(state);
-    fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn a_rename_or_delete_keeps_the_schematic_and_a_recoverable_board() {
     assert_eq!(siblings(&s), vec![next]);
     s.wait_for_the_history();
     drop(s);
-    fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn a_rename_of_a_board_with_unsaved_edits_saves_them_into_the_renamed_board() {
     assert_eq!(s.engine.as_ref().unwrap().design().pcb().footprints[0].pos, moved);
     s.wait_for_the_history();
     drop(s);
-    fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_copy_that_fails_half_way_leaves_no_file_behind() {
     assert_eq!(files_of(&dir), before);
     s.wait_for_the_history();
     drop(s);
-    fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn a_delete_that_fails_half_way_puts_every_file_back() {
     assert_eq!(files_of(&dir), before);
     s.wait_for_the_history();
     drop(s);
-    fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn layout_names_that_windows_or_another_file_would_refuse_are_refused() {
     for name in ["Console", "Rev.2", "Платa", "debug 2"] {
         assert_eq!(changes::target(&project, name).unwrap(), dir.join(format!("{name}.kicad_pcb")));
     }
-    fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
