@@ -4,7 +4,7 @@
 // TopLevelGroup, WithinScope), for the board editor with every layer that the board enables visible.
 
 use crate::core::ReadScope;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use serde_json::{Value as Json, json};
@@ -839,23 +839,38 @@ fn select_connections(scope: &Scope, selection: &mut Selection, footprints: &[us
 
 pub(super) fn select_pad_connections(scope: &Scope, selection: &mut Selection, mut pads: Vec<ItemRef>) -> Result<(), CommandError> {
     let board = scope.board;
-    let mut nets: Vec<i32> = pads.iter().map(|&pad| board.item_net(pad)).collect();
+    let mut nets: BTreeMap<_, Vec<ItemRef>> = pads.iter().map(|&pad| (board.item_net(pad), Vec::new())).collect();
     pads.sort();
-    nets.sort();
-    nets.dedup();
     select_all_connected_tracks(scope, selection, &pads, StopCondition::StopAtPad)?;
-    let data = scope.connectivity();
-    nets.retain(|&net| data.net_items(net, &[PCB_PAD_T]).iter().all(|pad| pads.binary_search(pad).is_ok()));
-    let mut local: Vec<ItemRef> = Vec::new();
-    for net in nets {
-        for item in data.net_items(net, &[PCB_TRACE_T, PCB_ARC_T, PCB_VIA_T, PCB_SHAPE_T]) {
-            if !local.contains(&item) {
-                local.push(item);
+    let list = &scope.connectivity().algo.list;
+    for &id in &list.order {
+        if nets.is_empty() {
+            break;
+        }
+        let item = &list.items[id];
+        if !item.valid() {
+            continue;
+        }
+        match item.kicad_type {
+            PCB_PAD_T if pads.binary_search(&item.parent).is_err() => {
+                nets.remove(&item.net());
             }
+            PCB_TRACE_T | PCB_ARC_T | PCB_VIA_T | PCB_SHAPE_T => {
+                if let Some(items) = nets.get_mut(&item.net()) {
+                    items.push(item.parent);
+                }
+            }
+            _ => {}
         }
     }
-    for item in local {
-        selection.select(scope, scope.connected(item));
+    let mut seen = HashSet::new();
+    for mut items in nets.into_values() {
+        items.sort_unstable();
+        for item in items {
+            if seen.insert(item) {
+                selection.select(scope, scope.connected(item));
+            }
+        }
     }
     Ok(())
 }
