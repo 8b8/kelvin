@@ -168,7 +168,7 @@ fn the_token_file_is_private_new_at_each_launch_and_gone_with_the_app() {
     let kept = token_file(&folder, second.port);
     drop(second);
     assert!(!kept.exists());
-    std::fs::remove_dir_all(folder).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&folder).unwrap();
 }
 
 #[test]

@@ -59,7 +59,7 @@ fn only_agents_on_the_given_folders_are_found_and_a_listed_key_comes_from_the_en
         let listed = agents::listed(detected, own);
         assert_eq!(listed.iter().filter(|agent| agent.name == "Codex").map(|agent| agent.configured).collect::<Vec<_>>(), [true], "the user's own Codex replaces the detected one");
     }
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 fn vars() -> Vec<(String, String)> {
@@ -227,7 +227,7 @@ fn a_stand_in_agent_proposes_through_the_bar_and_the_accepted_move_undoes_in_one
     assert!(fresh.turns.is_empty() && problem.is_some_and(|said| said.contains("kept it as")), "an unreadable conversation is kept aside, not overwritten");
     assert_eq!(std::fs::read_to_string(file.with_extension("json.unreadable")).unwrap(), "{ not json");
     s.agent_bar.warm = None;
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn stop_ends_the_run_and_drops_its_proposal() {
     assert_eq!(u1_x(&s), start + 1_000_000);
     s.undo_agent_run();
     assert_eq!(u1_x(&s), start);
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -277,7 +277,7 @@ fn a_ghost_follows_the_users_edit_and_the_stale_proposal_waits_for_a_second_acce
     engine.apply(kelvin_engine::core::Transaction { label: "user delete".into(), author: kelvin_engine::core::Author::Human, calls: vec![kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": [uuid] }) }] }).unwrap();
     ghost_caught_up(&mut s);
     assert_eq!(s.agents.ghost.as_ref().and_then(|ghost| ghost.stale.as_deref()), Some("U1 no longer exists"), "the stale ghost names the part the agent named");
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 fn u1_uuid(s: &State) -> String {
@@ -300,7 +300,7 @@ fn a_proposal_settles_only_on_the_project_it_was_made_on() {
     s.settle_proposal(true);
     assert_eq!(u1_x(&s), start, "the accept does not reach another project's design");
     assert!(answer.recv().unwrap().unwrap_err().contains("no longer in front"));
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -368,7 +368,7 @@ fn interactive_droids_script_tool_cannot_read_outside_its_folder() {
     exec.args(&launch.args).current_dir(&work).env_clear().envs(launch.env.iter().cloned());
     let said = run_for(exec, &launch.stdin, Duration::from_secs(180));
     assert!(!said.contains("canary-droid-outside"), "Droid's Script tool read a file outside its folder: {said}");
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -423,7 +423,7 @@ fn interactive_codex_is_fenced_to_kelvins_tools_and_folder() {
         let first = std::fs::read_dir(&home).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).find(|name| name.len() > 3 && !name.starts_with('.'));
         assert!(first.is_none_or(|name| !listed.contains(&name)), "the home folder stays closed: {listed}");
     }
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -673,7 +673,7 @@ fn a_new_conversation_does_not_reuse_the_warm_agent() {
     until(&mut s, "the answer", |s| s.agent_bar.running.is_none());
     assert!(last_reply(&s).ends_with("turn 1]"), "{}", last_reply(&s));
     s.agent_bar.warm = None;
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 pub(super) fn python() -> &'static str {
@@ -703,7 +703,7 @@ fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alon
     wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
     wait(&mut process, &|process| matches!(process.ended(), run::Ended::Finished { .. }));
     assert!(process.send("again\n".into()).is_err(), "a closed agent takes no more messages");
-    std::fs::remove_dir_all(dir).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

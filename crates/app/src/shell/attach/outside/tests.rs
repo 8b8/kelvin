@@ -97,7 +97,7 @@ fn an_attached_call_writes_outside_the_design_only_alone_and_inside_the_project(
         assert!(said.contains("copy_models writes model files"), "{tool}: {said}");
     }
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
-    std::fs::remove_dir_all(outside).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&outside).unwrap();
 }
 
 #[test]
@@ -186,5 +186,5 @@ fn an_attached_edit_writes_a_staged_file_only_inside_the_project_and_shows_its_p
     assert_eq!(proposal.commands.last().unwrap(), "and 1 more");
     s.settle_proposal(true);
     assert!(dir.join("inside-copy.kicad_sch").is_file());
-    std::fs::remove_dir_all(outside).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&outside).unwrap();
 }

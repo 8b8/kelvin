@@ -395,7 +395,7 @@ mod tests {
         let line = heard.recv_timeout(Duration::from_secs(20)).expect("the agent neither answered nor closed");
         child.kill().unwrap();
         child.wait().unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
+        kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
         assert!(wrote.is_err() || line.trim() == "got:hello", "write reported success but the prompt never reached the agent (it heard {line:?})");
     }
 }

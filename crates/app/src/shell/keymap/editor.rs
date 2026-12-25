@@ -379,7 +379,7 @@ mod tests {
         assert!(!reread.shown.contains(&Line::Hotkey(row.0, row.1)));
         editor.reset_all(false);
         assert!(!editor.columns(row)[0].ends_with(" *"));
-        std::fs::remove_dir_all(&dir).unwrap();
+        kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
     }
 
 }

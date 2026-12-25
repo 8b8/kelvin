@@ -56,5 +56,5 @@ fn a_changed_board_invalidates_both_answers_without_losing_the_schematic_draft()
     answer(&mut s, Reply::Yes);
     assert_eq!(ended.get(), Some(false));
     assert!(schematic(&directory).contains("Draft before crash"));
-    std::fs::remove_dir_all(directory).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&directory).unwrap();
 }

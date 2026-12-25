@@ -800,7 +800,7 @@ fn a_failed_timed_autosave_is_written_one_interval_later_without_another_edit() 
     tick(&mut s, 11.0);
     tick(&mut s, 12.0);
     assert!(s.ui.toasts.iter().any(|toast| toast.title == "Autosave failed"), "the first write failed");
-    std::fs::remove_dir_all(&copy).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(&copy).unwrap();
     for now in [13.0, 21.0, 24.0] {
         tick(&mut s, now);
     }

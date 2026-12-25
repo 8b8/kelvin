@@ -245,7 +245,7 @@
         settled(&mut s);
         let said = next.recv().unwrap();
         assert!(said.is_ok(), "{said:?}");
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+        kelvin_engine::fs_retry::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 
     fn opened(test: &str) -> (State, Kiid) {

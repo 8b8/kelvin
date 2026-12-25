@@ -123,7 +123,7 @@ mod tests {
         let replies: Vec<Value> = batch["replies"].as_array().unwrap().iter().map(|reply| report(&reply["ok"])).collect();
         assert_eq!(replies, singles);
         assert_eq!(replies[1]["revision"], s.engine.as_ref().unwrap().revision(), "{replies:?}");
-        std::fs::remove_dir_all(dir).unwrap();
+        kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -143,7 +143,7 @@ mod tests {
         assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
         assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
         assert_eq!(std::fs::read(project.with_extension("kicad_pcb")).unwrap(), board);
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+        kelvin_engine::fs_retry::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 
 }

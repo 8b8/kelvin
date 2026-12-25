@@ -53,7 +53,7 @@ fn a_person_edit_after_the_agents_read_refuses_its_write_names_the_change_and_lo
     let applied = nudge(&mut s, json!({})).recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
     assert!(applied["text"].as_str().unwrap().contains("applied: true"), "{applied}");
     assert_eq!(u1_x(&s), moved + 1_000_000, "after reading again the write lands on the person's position");
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 fn script_step(s: &mut State) {
@@ -71,7 +71,7 @@ fn an_agents_own_committed_runs_in_a_row_are_not_stale() {
     script_step(&mut s);
     move_step(&mut s);
     assert_eq!(u1_x(&s), start + 2_000_000);
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn a_drag_in_progress_refuses_a_trusted_write_and_the_write_lands_when_it_ends()
     s.tools.active = None;
     move_step(&mut s);
     assert_eq!(u1_x(&s), start + 1_000_000);
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -105,5 +105,5 @@ fn an_explicit_if_revision_is_enforced_in_review_mode_and_a_review_proposal_is_n
     the_user_moves_u1(&mut s);
     let proposal = nudge(&mut s, json!({}));
     assert!(proposal.try_recv().is_err(), "a proposal in review mode is shown to the person, not refused");
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    kelvin_engine::fs_retry::remove_dir_all(project.parent().unwrap()).unwrap();
 }
