@@ -95,7 +95,8 @@ fn spawn_mcp(kelvin: Option<&Path>, surface: Surface, root: &Path) -> Result<Ser
         let first = read_reply(&mut reader)?;
         let second = read_reply(&mut reader)?;
         let (init, listed) = if first["id"] == 1 { (first, second) } else { (second, first) };
-        let instructions = init["result"]["instructions"].as_str().ok_or("the kelvin server sent no instructions in its initialize reply")?.to_string();
+        let instructions = init["result"]["instructions"].as_str().ok_or("the kelvin server sent no instructions in its initialize reply")?;
+        let instructions = instructions.lines().filter(|line| !line.starts_with("The folder at the start")).collect::<Vec<_>>().join("\n");
         let mut tools = listed["result"].clone();
         let mut seen = std::collections::HashSet::new();
         let mut cursor = tools.as_object_mut().and_then(|object| object.remove("nextCursor"));
