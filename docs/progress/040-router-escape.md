@@ -56,7 +56,35 @@ The four of vme that stay open cannot meet the length rule of their nets. KiCad 
 | thor | 6 | 0.83 (0.91) | 1,200 s | before the merge |
 | vme | about 420 | 0.83 | 1,200 s | before the merge |
 
-The run of sisu also held an experiment in `nets.rs` that is not in the commit. cm5 drops more pairs since the merge; the cause is open.
+cm5 drops more pairs since the merge; the cause is open.
+
+### The three commands alone
+
+Each of `board.escape`, `board.route_pairs` and `board.match_lengths` was run on 14 arena boards with `kelvin do --save` and with a script through the server (`three.py` in `~/esc` on the box). KiCad compared the saved boards after a refill. One undo restores every track and via.
+
+The first sweep failed on seven boards (tiny, neo, scope, sisu, thor, vme, qa14559), and RoyalBlue's pairs split its ground zone without a rise in KiCad's total. New copper cut pads off their zones, and a pair with two open ends was laid as a strip that joins nothing. Now `pcb_escape/whole.rs` pours the board before and after, takes back the lanes nearest to a pad that lost its zone, and puts back each lane that does no harm.
+
+Pins or pairs done, and new errors by KiCad. A lower count than before is copper that did harm.
+
+| Board | Escape, before | Escape, now | Pairs, before | Pairs, now | New errors now |
+| --- | --- | --- | --- | --- | --- |
+| thor | 1640 of 1654, refused | 1629 | 193 of 193, refused | 188 | none |
+| vme | 2273 of 2288, refused | 2270 | 51 of 55 | see below | none |
+| scope | 200 of 201, refused | 198 | 15 of 15 | 15 | none |
+| sisu | 124 of 125, refused | 119 | 10 of 10, refused | 7 | none |
+| neo | 155 of 159, refused | 154 | 3 of 3 | 3 | none |
+| tiny | 66 of 73, 1 cut pad | 65 | 1 of 1 | 1 | none |
+| RoyalBlue | not noted | 129 of 141 | 3 of 3, zone split | 1 | none |
+| cm5 | 247 of 261 | 247 | 36 of 36 | 33 | none |
+| ColdFire, pcb-designs, qa11814, qa6039 | all | all | all | all | none |
+| onair | 94 of 94, refused | 90, refused | 6 of 6 | 6 | see below |
+| qa14559 | 76 of 76, refused | 76, refused | 2 of 2, refused | 1, refused | see below |
+
+- onair: a refill of the untouched board gives the same two mask bridges between its own zones and its own mask lines. The save is refused with or without an escape.
+- qa14559: the project sets `track_dangling` to error. An escape or a pair with an open end always leaves such an end until the rest is routed. No other error is new.
+- `match_lengths` adds no error on any board that has a bus.
+
+In the app the three forms open without a trial run, with `preview` off. Proof by a test that was not kept: opening takes 0.5 ms and Apply 2 ms on the interface thread, the search runs on the worker (tiny escape 8.8 s, cm5 pairs 27.8 s, tiny lengths 5.8 s in the debug build), and one undo restores the board text.
 
 ### Equal lengths
 

@@ -14,7 +14,9 @@ use super::super::pcb_route_auto::planes::refill;
 use super::super::pcb_route_verify::violations;
 use super::outline::point_to_segment;
 
-const PUT_BACK_TRIES: usize = 8;
+const PUT_BACK_TRIES: usize = 24;
+const PUT_BACK_TRIES_LARGE: usize = 8;
+const LARGE: usize = 1_000;
 
 type PadId = (u32, u32);
 
@@ -97,7 +99,8 @@ impl Trial<'_> {
     fn put_back(&self, dropped: &mut BTreeSet<usize>, bridging: &BTreeSet<usize>) -> Result<(), CommandError> {
         let all: Vec<usize> = dropped.difference(bridging).copied().collect();
         let mut parts: Vec<Vec<usize>> = all.chunks(all.len().div_ceil(2)).map(<[usize]>::to_vec).collect();
-        for _ in 0..PUT_BACK_TRIES {
+        let owners: BTreeSet<usize> = self.planned.iter().map(|(owner, _)| *owner).collect();
+        for _ in 0..if owners.len() > LARGE { PUT_BACK_TRIES_LARGE } else { PUT_BACK_TRIES } {
             if parts.is_empty() {
                 break;
             }

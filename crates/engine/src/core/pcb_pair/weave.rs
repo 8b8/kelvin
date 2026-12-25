@@ -63,16 +63,16 @@ pub(super) struct Weaver<'a> {
     scratch: Vec<Scratch>,
 }
 
-fn read_gates(world: &World, link: &Link) -> Gates {
+fn read_gates(world: &World, link: &Link, pace: &Pace) -> Gates {
     let area = Bounds::of(link.ends.iter().flat_map(|end| end.at)).expect("four points").grown((MARGIN + link.length / 4.0) as i32);
-    let [from, to] = [0, 1].map(|end| gates(world, link.nets, &link.ends[end]));
+    let [from, to] = [0, 1].map(|end| gates(world, link.nets, &link.ends[end], pace));
     Gates { ways: ways(from, to), window: Window::over(&world.grid, area, FINE) }
 }
 
 impl<'a> Weaver<'a> {
     pub(super) fn new(worlds: &'a mut [World], links: &'a [Link], style_of: Vec<usize>, pace: &'a Pace<'a>) -> Weaver<'a> {
         let past = worlds.iter().map(|world| vec![vec![0; world.grid.cells()]; world.layers()]).collect();
-        let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link)).collect();
+        let gates = links.par_iter().zip(&style_of).map(|(link, &style)| read_gates(&worlds[style], link, pace)).collect();
         Weaver { worlds, laid: links.iter().map(|_| None).collect(), fixed: vec![false; links.len()], counted: vec![0.0; links.len()], gates, links, pace, style_of, past, index: Cells::new(CELL), scratch: (0..BATCH).map(|_| Scratch::default()).collect() }
     }
 
