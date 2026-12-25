@@ -164,6 +164,16 @@ Open the **Layers** tab of the appearance panel (`Alt+L`) in the left sidebar to
 - **Footprints and libraries:** Run **Inspect > Compare Footprint with Library** to check a placed footprint against its library, or **Tools > Update Footprints from Library...** to refresh footprints. Press `Ctrl+E` (**Open in Footprint Editor**) to open the selected footprint in the footprint editor.
 - **Ratsnest:** The ratsnest shows unrouted connections as thin lines. Control it with **Show Ratsnest**, **Curved Ratsnest Lines**, and **Local Ratsnest** (for one footprint). Run **Hide Net in Ratsnest** and **Show Net in Ratsnest** to hide or restore one net's lines.
 
+## Crosstalk between two traces
+
+Select a trace that switches, `Shift`-click a quiet one, and press **Estimate Crosstalk** in the inspector. Kelvin finds where the two run side by side, marks those stretches on the board, and estimates the noise that arrives at the quiet trace's input. **Swap** estimates the other direction.
+
+- **Your circuit:** The voltage step, rise time, drivers and input capacitance start as guesses. Type the values from your datasheets and the estimate follows. A slower edge or a wider gap lowers the noise.
+- **SPICE model:** **Save SPICE Model...** writes the coupled traces as a subcircuit for ngspice. `A1` and `A2` are the ends of the switching trace, `B1` and `B2` the ends of the quiet one, and `REF` is the plane.
+- **What it covers:** Straight tracks on the top or bottom layer over one poured plane. Vias, arcs, inner layers and stretches with other copper between the traces are left out, and the inspector says how much. Solder mask and pours beside the traces are left out too.
+
+An agent or script asks for the same numbers with `kelvin.query("board.crosstalk", {aggressor: "CLK", victim: "ADC_IN"})`.
+
 ## X-ray: voltage loss, current and heat
 
 Run **X-ray** from the command palette on a routed board to see how much voltage each part loses on its way from the supply, where the copper is crowded, and where the board gets warm. `Esc` closes it.

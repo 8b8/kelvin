@@ -16,7 +16,7 @@ pub(super) enum Unit {
     Celsius,
 }
 
-pub(super) fn rounded(value: f64, places: i32) -> f64 {
+pub(in crate::shell) fn rounded(value: f64, places: i32) -> f64 {
     let scale = 10f64.powi(places);
     (value * scale).round() / scale
 }

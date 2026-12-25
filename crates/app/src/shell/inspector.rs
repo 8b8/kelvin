@@ -481,7 +481,7 @@ fn list_scroll(s: &State, sel: &Selection, tail: Vec<El>) -> El {
     let hidden = sel.groups.iter().flat_map(|group| &group.props).any(optional_empty);
     col().key("inspector-list").px(space::ROW_PAD).pb(space::ROW_PAD).grow(1.0).min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(space::FIELD_H)
-        .children(members::list(s, sel)).children(hidden.then(|| empty_fields(s))).children((count > 0).then_some(rows)).children(tail)
+        .children(super::crosstalk::section(s)).children(members::list(s, sel)).children(hidden.then(|| empty_fields(s))).children((count > 0).then_some(rows)).children(tail)
 }
 
 fn actions_block(s: &State, sel: &Selection, c: &Colors) -> Option<El> {

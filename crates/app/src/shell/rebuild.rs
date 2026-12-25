@@ -286,7 +286,7 @@ impl State {
             engine.prepare_board_lookups_later();
         }
         self.read_layer_alphas();
-        self.mark_board(); self.xray_paint();
+        self.mark_board(); self.xray_paint(); self.crosstalk_refresh();
         None
     }
 

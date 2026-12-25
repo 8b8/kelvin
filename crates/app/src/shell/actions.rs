@@ -94,7 +94,7 @@ impl State {
             Action::NextMarker => self.step_marker(true),
             Action::ExcludeMarker => checks::edit::exclude_selected(self),
             Action::HighlightNet => self.highlight_net_under_pointer(),
-            Action::ClearHighlight => self.clear_highlight(), Action::Focus(lens) => self.set_lens(lens), Action::ToggleXray => self.toggle_xray(),
+            Action::ClearHighlight => self.clear_highlight(), Action::Focus(lens) => self.set_lens(lens), Action::ToggleXray => self.toggle_xray(), Action::Crosstalk => self.show_crosstalk(),
             Action::HighlightNetSelection => self.highlight_net_selection(),
             Action::ToggleNetHighlight => self.toggle_net_highlight(),
             Action::ToggleLastNetHighlight => self.toggle_last_net_highlight(),

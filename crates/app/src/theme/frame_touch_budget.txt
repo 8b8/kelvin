@@ -136,6 +136,8 @@ shell/chooser_columns.rs	settings	2
 shell/chooser_online.rs	wait	1
 shell/clipboard.rs	whole design	1
 shell/console.rs	process	1
+shell/crosstalk.rs	file	1
+shell/crosstalk.rs	wait	1
 shell/datasheet.rs	file	2
 shell/datasheet.rs	process	1
 shell/design_blocks.rs	whole design	2

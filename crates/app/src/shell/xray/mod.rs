@@ -18,6 +18,7 @@ mod tests;
 
 pub(super) use overlay::overlay;
 pub(super) use panel::panel;
+pub(super) use picture::rounded;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;

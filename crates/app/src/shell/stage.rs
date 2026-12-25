@@ -130,6 +130,7 @@ impl State {
             pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.xray_paint();
+        self.crosstalk_refresh();
         self.sync_marker_path();
         let symbol = &self.symbol_editor;
         super::symbol_editor::emphasize(&symbol.parts, &symbol.backgrounds, &mut self.canvases[SYMBOL].scene, &self.selected);
@@ -872,6 +873,7 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     out.extend(s.tour_slip_ring());
     out.extend(super::checks::measurement_tag(s));
     out.extend(super::xray::overlay(s));
+    out.extend(super::crosstalk::overlay(s));
     out.extend(super::find_bar::match_ring(s));
     out.extend(super::autoplace::overlay(s));
     out.extend(super::plugins::overlay(s));

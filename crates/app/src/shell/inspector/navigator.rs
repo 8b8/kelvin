@@ -40,6 +40,7 @@ fn wanted(s: &State, sel: &Selection) -> f32 {
     height += if s.editing_object().is_some() { space::ROW_H } else { 0.0 };
     height += if sel.stand_in.is_some() { STAND_IN_H } else { 0.0 };
     height += if selected_group(s).is_some() { GROUP_SECTION_H } else { 0.0 };
+    height += super::super::crosstalk::height(s);
     height += if s.vertex_pane.is_some() { VERTEX_PANE_H } else { 0.0 };
     height
 }

@@ -578,6 +578,7 @@ board.search	table of parts zones nets or drill sizes matching a query
 board.nets	signals with number of unconnected pads each
 board.net_items	every pad track and via on one signal
 board.ratsnest	airwires still to be routed|missing connections
+board.crosstalk	noise a clock trace puts on an analog input|parasitic extraction of two parallel traces|mutual capacitance and inductance between tracks as a SPICE model
 board.select_unconnected	parts at the other end of airwires
 board.migrate_3d_models_missing	which package shapes cannot be found
 board.unresolved_wrl_references	how many vrml files are missing
