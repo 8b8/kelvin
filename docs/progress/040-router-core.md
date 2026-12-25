@@ -5,9 +5,9 @@ Branch `040-router-core`, box `kelvin-c-1`. Design: `docs/plans/040-router-core.
 ## State
 
 - `core/pcb_route_mesh.rs` and `core/pcb_route_mesh/` hold the whole-board router. It runs for a whole-board request with vias and no repair; every other request takes the old path. Merged: 024-tokens, `024-speed-route`, `040-router-hand`, `040-router-arena`, `040-router-escape`.
-- `core/pcb_route_guard.rs` is the one final check. It takes the board before the run and the exact copper that would be kept, refills the zones and compares: no pad group of the input may split on any net, and no rule may report a new error. A stop during the check counts as failed. Every board that the automatic router publishes or returns passes it: the mesh's checkpoints, the tries of `after_mesh`, the final board. The escape commands use the same function. Cost: thor 0.6 s to make and 0.3 to 0.7 s a check, vme 1.1 s and 0.44 to 1.2 s.
+- `core/pcb_route_guard.rs` is the one final check. It takes the board before the run and the exact copper that would be kept, refills the zones and compares: no pad group of the input may split on any net, and no rule may report a new error. A bridge of a mask opening is one error of the opening: it is new when a net is bare there that was not bare before (`Openings`), as the arena counts it. A stop during the check counts as failed. Every board that the automatic router publishes or returns passes it: the mesh's checkpoints, the tries of `after_mesh`, the final board. The escape commands use the same function. Cost: thor 0.6 s to make and 0.3 to 0.7 s a check, vme 1.1 s and 0.44 to 1.2 s.
 - `judge.rs` removes copper that splits a pour group by the exact cut between the two pieces (`cuts_of`), not by everything near it.
-- When the mesh leaves connections open and time is left, the old path runs from the mesh's copper, then from nothing (`one_by_one.rs::after_mesh`). The board with more joined connections wins, a tie goes to the mesh. It is a safety net: a board where it wins is an open bug of the mesh.
+- When the mesh leaves connections open and time is left, the old path runs from the mesh's copper (`one_by_one.rs::after_mesh`). It runs from nothing too when the board has at most 50 connections, or when the mesh joined less than half. The board with more joined connections wins, a tie goes to the mesh. It is a safety net: a board where it wins is an open bug of the mesh.
 - The mesh leaves nets with a length window, a skew rule or a via-count rule to the old path, which checks those rules.
 - With a time limit and more than 2,500 connections (thor, vme) the pair stage is left out. The mesh then finishes more connections, but the two halves of a pair run apart more often. The escape lane's thor with pairs: 32 open at 900 s, pairs beside each other on 0.94 of their length.
 - A salvage of a large board (over 500 connections) waits until half of it is joined, then until a twentieth more is joined.
@@ -56,6 +56,7 @@ The arena's judge, 757756ad25: 18 of 21 finished on `core`, 0 new KiCad errors o
 | Skew and via-count nets in the mesh | 31 new skew findings on zynq7035 at 900 s, two failing rule tests |
 | Widen the scar where a track cut a pour, so that no track goes under the neck again | the neck stays joined with or without it, no more connections |
 | Remove every track near a split pour group | cm5 lost 153 joins for one group; the exact cut replaced it |
+| Route a board from nothing by the old path when the mesh has nearly finished it | koppar: 164 of 167 after 70 s, then six minutes for nothing; no board of 41 gained |
 | Count every new mask bridge as an error | qa22826 lost 25 joins; a bridge counts when the net was not bare before |
 
 ## Advice
@@ -76,7 +77,7 @@ The arena's judge, 757756ad25: 18 of 21 finished on `core`, 0 new KiCad errors o
 ## Next
 
 1. zynq7035: 385 to 395 open, by cause. Its length error and its 946 s of 900 s.
-2. koppar, ocellus, openrx, radian: slower than 757756ad25 for the same result.
+2. openrx: 15 rounds of the hunt for its last open connections, each with a salvage of 6 s.
 3. Nets with length, skew and via-count rules in the mesh.
 4. The boards where `after_mesh` changes the result, with their cause.
 5. vme: about 600 open at 1,200 s.
