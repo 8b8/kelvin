@@ -98,6 +98,12 @@ impl Pane<'_> {
         json!({ "id": id, "sheet": place.entry.path.as_string(), "cells": cells })
     }
 
+    fn has_symbol_overrides(&self) -> bool {
+        self.design.schematic().screens.iter().flat_map(|screen| &screen.screen.items).any(|item| {
+            matches!(item, SchItem::RuleArea(area) if area.excluded_from_sim || area.excluded_from_bom || area.excluded_from_board || area.dnp)
+        })
+    }
+
     fn metadata_matches(&self, symbol: &Symbol, lib: Option<&LibSymbol>, place: &Placed) -> bool {
         if self.matches(&symbol.sch_symbol_library_name()) {
             return true;
@@ -295,7 +301,7 @@ fn search(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         "text" => texts(&pane),
         "labels" => labels(&pane),
         "groups" => groups(&pane),
-        _ if !design.schematic().screens.iter().any(|s| s.screen.items.iter().any(|item| matches!(item, SchItem::RuleArea(_)))) => symbols(&pane, None),
+        _ if !pane.has_symbol_overrides() => symbols(&pane, None),
         _ => {
             let loaded = loaded_schematic(design, engine.project.as_ref())?;
             with_loaded(&loaded, |netlist| Ok(symbols(&pane, Some(netlist)))).map_err(CommandError::from)?
