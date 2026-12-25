@@ -1,11 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geom::V2;
+use crate::geom::shape_arc::ShapeArc;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::pad::Pad;
+use crate::pcb::track::Track;
 
 use super::super::pcb_route_auto::{PAD_ERROR, layers_of};
 use super::ground::Cover;
@@ -150,6 +152,12 @@ fn pad_node(lattice: &Lattice, walls: &Walls, pad: &Pad, on: PcbLayerId, layer: 
     best.map(|(_, _, node)| node).or_else(|| lattice.holds(cx, cy).then(|| lattice.node(layer, cx, cy)))
 }
 
+fn along(lattice: &Lattice, layer: usize, track: &Track) -> Vec<u32> {
+    let Some(mid) = track.mid else { return track_nodes(lattice, layer, track.start, track.end) };
+    let curve = ShapeArc::new(track.start, mid, track.end, 0).convert_to_polyline(lattice.pitch / 4, None);
+    curve.cpoints().windows(2).flat_map(|ends| track_nodes(lattice, layer, ends[0], ends[1])).collect()
+}
+
 fn track_nodes(lattice: &Lattice, layer: usize, from: V2, to: V2) -> Vec<u32> {
     let steps = ((to - from).euclidean_norm() / lattice.pitch).max(1);
     let mut nodes: Vec<u32> = (0..=steps)
@@ -171,8 +179,21 @@ fn nodes_of(board: &Board, lattice: &Lattice, walls: &Walls, item: ItemRef) -> V
             let (x, y) = lattice.nearest(via.pos);
             on.into_iter().map(|(_, index)| lattice.node(index, x, y)).collect()
         }
-        Item::Track(track) => on.into_iter().flat_map(|(_, index)| track_nodes(lattice, index, track.start, track.end)).collect(),
+        Item::Track(track) => on.into_iter().flat_map(|(_, index)| along(lattice, index, track)).collect(),
         _ => Vec::new(),
+    }
+}
+
+fn part_by_group(terminals: &mut [Terminal]) {
+    let mut groups: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
+    for terminal in terminals.iter() {
+        terminal.nodes.iter().for_each(|&node| _ = groups.entry(node).or_default().insert(terminal.group));
+    }
+    for terminal in terminals {
+        let own: Vec<u32> = terminal.nodes.iter().copied().filter(|node| groups[node].len() == 1).collect();
+        if !own.is_empty() {
+            terminal.nodes = own;
+        }
     }
 }
 
@@ -217,6 +238,7 @@ pub(super) fn ties(board: &Board, data: &ConnectivityData, lattice: &Lattice, wa
         }
         groups += 1;
     }
+    part_by_group(&mut terminals);
     for (zone, layer, fill) in lone {
         let Some(layer) = lattice.layer_index(layer) else { continue };
         let own = Cover::of(lattice, std::iter::once((groups, layer, fill.as_ref())));

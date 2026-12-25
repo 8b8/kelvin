@@ -5,7 +5,6 @@ use crate::geom::seg::Seg;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
-use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::{BoardTrack, Track};
 use crate::router::pns_kicad_iface::BoardChange;
@@ -32,7 +31,7 @@ pub(super) fn couples(base: &Board, inputs: &RouterInputs, nets: &BTreeSet<i32>,
         Err(_) if job.cancelled() => return Ok(Vec::new()),
         joined => joined?,
     };
-    Ok(joined.into_iter().filter_map(|joined| {
+    Ok(joined.into_iter().filter(|joined| joined.nets.iter().all(|net| nets.contains(net))).filter_map(|joined| {
         let mut copper = joined.laid.ok()?.copper;
         copper.iter_mut().for_each(|item| ids.assign(item));
         Some(Couple { nets: joined.nets, copper })
@@ -104,10 +103,6 @@ pub(super) fn blockers(couples: &[&Couple], mesh: &Mesh<'_>, in_the_way: impl Fn
 }
 
 impl Couple {
-    pub(super) fn drop_stray(&mut self, stray: &BTreeSet<Kiid>) {
-        self.copper.retain(|item| !stray.contains(&item.uuid()));
-    }
-
     pub(super) fn distance_to(&self, layer: Option<PcbLayerId>, at: V2) -> Option<i32> {
         self.copper.iter().filter_map(|item| match item {
             BoardTrack::Track(track) => layer.is_none_or(|layer| layer == track.layer).then(|| Seg::new(track.start, track.end).distance(at)),
@@ -116,30 +111,14 @@ impl Couple {
     }
 }
 
-pub(super) struct Owner {
-    pub(super) couple: usize,
-    pub(super) is_return: bool,
-}
-
-pub(super) fn owners(couples: &[&Couple]) -> BTreeMap<Kiid, Owner> {
-    let owned = |(index, couple): (usize, &&Couple)| couple.copper.iter().map(|item| (item.uuid(), Owner { couple: index, is_return: !couple.nets.contains(&item.net()) })).collect::<Vec<_>>();
+pub(super) fn owners(couples: &[&Couple]) -> BTreeMap<Kiid, usize> {
+    let owned = |(index, couple): (usize, &&Couple)| couple.copper.iter().map(|item| (item.uuid(), index)).collect::<Vec<_>>();
     couples.iter().enumerate().flat_map(owned).collect()
 }
 
-pub(super) fn entries(couples: &[&Couple], board: &Board, connections: &[Connection]) -> Vec<Entry> {
-    let data = ConnectivityData::build(&mut board.clone());
-    let items = &data.algo.list.items;
-    let mut cluster_of: BTreeMap<ItemRef, usize> = BTreeMap::new();
-    for (index, cluster) in data.algo.ratsnest_clusters.iter().enumerate() {
-        cluster_of.extend(cluster.items().iter().map(|&id| &items[id]).filter(|item| item.valid() && item.zone.is_none()).map(|item| (item.parent, index)));
-    }
-    let joined = |connection: &Connection| cluster_of.get(&connection.source).is_some_and(|source| cluster_of.get(&connection.target) == Some(source));
-    let mut taken = BTreeSet::new();
+pub(super) fn entries(couples: &[&Couple], connections: &[Connection]) -> Vec<Entry> {
     couples.iter().map(|couple| {
-        let of: Vec<usize> = (0..connections.len()).filter(|&index| {
-            let connection = &connections[index];
-            couple.nets.contains(&connection.net) && joined(connection) && taken.insert(index)
-        }).collect();
+        let of = (0..connections.len()).filter(|&index| couple.nets.contains(&connections[index].net)).collect();
         Entry { of, changes: couple.copper.iter().cloned().map(|item| BoardChange::Add { item, group: None }).collect(), narrowed: None }
     }).collect()
 }

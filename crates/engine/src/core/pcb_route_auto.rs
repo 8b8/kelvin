@@ -37,6 +37,8 @@ pub(in crate::core) mod rejoin;
 mod stitch;
 pub(super) mod planes;
 pub(super) use checkpoint::{Checked, Checkpoints};
+use one_by_one::joined;
+use super::pcb_route_limits::written;
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
 use super::pcb_route_connect::{field_route, FieldStats, STOPPED};
@@ -752,13 +754,14 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             _ => {}
         }
     }
+    checkpoints.strict = by_mesh;
     let mesh_log = checkpoints.clean.clone();
     let mut closed = BTreeSet::new();
     let mut search = one_by_one::Search { plan, base_board, inputs, rules: &rules, job, checkpoints: &mut checkpoints, closed: &mut closed };
     let laid = if mesh_log.is_empty() { search.run(tool, None)? } else { search.after_mesh(&mesh_log) };
     let from_mesh = !mesh_log.is_empty() && laid.log == mesh_log;
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: mut field_stats, per_connection, rebuilt, cut, mut tool } = laid;
-    let mut fills = checkpoints.fills;
+    let mut fills = std::mem::take(&mut checkpoints.fills);
     let mut pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
         match_lengths(plan, base_board, inputs, &rules.borrow(), &mut log, &mut fills, job)
@@ -812,6 +815,14 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         }
         if !log.is_empty() && log != checkpoints.clean {
             super::pcb_route_verify::high_voltage::check(plan, base_board, &log, inputs, job)?;
+        }
+    }
+    if by_mesh && job.stop() == Stop::Run {
+        let before = log.len();
+        log = checkpoints.finish(plan, base_board, inputs, log, &mut failed, job);
+        if log.len() != before {
+            tool = None;
+            pairs.clear();
         }
     }
     let verified = job.stop();

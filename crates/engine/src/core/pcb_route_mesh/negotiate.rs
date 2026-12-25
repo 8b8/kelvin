@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
+use crate::geom::V2;
 use super::judge::{Scar, Verdict};
 use super::halo::{Crowd, Reach, covers, halo};
 use super::lattice::Lattice;
@@ -24,7 +25,7 @@ const ROUNDS: usize = 60;
 const STALE: usize = 8;
 const SOFT_TURN: u32 = 60;
 const BATCH: usize = 8;
-const THREADS: usize = 16;
+pub(super) const THREADS: usize = 16;
 const APART: i32 = 12;
 const LOOKAHEAD: usize = 64;
 const VIA_KEEPS: u32 = 95;
@@ -137,6 +138,18 @@ impl<'a> Mesh<'a> {
         away.min().filter(|&(away, ..)| away <= reach.saturating_pow(2)).map(|(_, index, slot)| (index, slot))
     }
 
+    pub(super) fn nearby(&self, but: i32, at: V2, layers: &[bool], count: usize) -> Vec<(usize, usize)> {
+        let (cx, cy) = self.lattice.nearest(at);
+        let away = |path: &Path| {
+            let flat = path.nodes.iter().map(|&node| self.lattice.split(node)).filter(|&(layer, ..)| layers[layer]).map(|(_, x, y)| (x, y));
+            flat.chain(path.vias(self.lattice)).map(|(x, y)| (x - cx).pow(2) + (y - cy).pow(2)).min()
+        };
+        let others = self.nets.iter().enumerate().filter(|(_, net)| net.code != but);
+        let mut near: Vec<(i32, usize, usize)> = others.flat_map(|(index, net)| net.paths.iter().enumerate().filter_map(move |(slot, path)| Some((away(path)?, index, slot)))).collect();
+        near.sort_unstable();
+        near.into_iter().take(count).map(|(_, index, slot)| (index, slot)).collect()
+    }
+
     pub(super) fn passing(&self, but: i32, layers: Range<usize>, (cx, cy): (i32, i32), reach: i32) -> Vec<(usize, usize)> {
         let near = |node: u32| {
             let (layer, x, y) = self.lattice.split(node);
@@ -231,6 +244,7 @@ impl<'a> Mesh<'a> {
             net: u16::try_from(net.code).unwrap_or(SHUT),
             present,
             via_cost: self.via_price(net),
+            job: self.job,
             lone: self.lone,
             soft: self.soft_turn,
         };
@@ -252,7 +266,7 @@ impl<'a> Mesh<'a> {
         let both = hub.with(nearest);
         let whole = Bounds { low: (0, 0), high: (lattice.nx as i32 - 1, lattice.ny as i32 - 1) };
         let windows = [both.grown(NEAR_WINDOW.max(both.span() / 3)), both.grown((4 * NEAR_WINDOW).max(both.span())), whole];
-        windows.into_iter().map(|window| window.within(lattice)).find_map(|window| {
+        windows.into_iter().map(|window| window.within(lattice)).take_while(|_| !self.job.cancelled()).find_map(|window| {
             let held = |&node: &u32| {
                 let (_, x, y) = lattice.split(node);
                 window.holds(x, y)

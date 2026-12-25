@@ -234,7 +234,11 @@ pub(in crate::core) fn prepare_plan(board: &Board, inputs: &RouterInputs, job: &
 }
 
 pub(in crate::core) fn refill(board: &mut Board, inputs: &RouterInputs, job: &Job, rebuild: bool) -> Result<usize, String> {
-    if job.cancelled() {
+    refill_until(board, inputs, job, rebuild, || job.cancelled())
+}
+
+pub(in crate::core) fn refill_until(board: &mut Board, inputs: &RouterInputs, job: &Job, rebuild: bool, stopped: impl Fn() -> bool) -> Result<usize, String> {
+    if stopped() {
         return Err("zone preparation stopped".into());
     }
     let indices: Vec<_> = board.zones.iter().enumerate()
@@ -256,7 +260,7 @@ pub(in crate::core) fn refill(board: &mut Board, inputs: &RouterInputs, job: &Jo
     if let Some(message) = report.rules_refusal("zone preparation stopped") {
         return Err(message);
     }
-    if job.cancelled() || progress.is_cancelled() || !report.refill_converged || !report.refused.is_empty()
+    if stopped() || progress.is_cancelled() || !report.refill_converged || !report.refused.is_empty()
         || board.zones.iter().any(|zone| needs_fill(zone, board.enabled_layers))
     {
         return Err("could not complete zone preparation".into());

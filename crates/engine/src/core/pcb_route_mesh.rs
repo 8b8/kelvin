@@ -2,10 +2,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geom::V2;
-use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::connectivity::ConnectivityData;
-use crate::router::pns_kicad_iface::BoardChange;
 
 use super::CommandError;
 use super::job::Job;
@@ -38,7 +36,8 @@ mod web;
 
 use couples::Couple;
 use hunt::Hunt;
-use judge::{Judge, Verdict};
+use judge::{Cut, Judge, Lost, Scar, Verdict};
+use lay::Laid;
 use negotiate::Mesh;
 use nets::Net;
 use warm::Warm;
@@ -49,11 +48,14 @@ const FIRST_PRESSURE: u32 = 300;
 const REPAIR_PRESSURE: u32 = 6_000;
 const PATIENCE: usize = 4;
 const HARVESTS: usize = 30;
+const SURE_CUTS: usize = 15;
 const FIRST_HARVEST: usize = 40_000_000;
+const EARLY_HARVEST: usize = 4_000_000;
 const POLISHES: usize = 8;
 const LOOKS: usize = 40;
 const POLISHED_VIA_LENGTH: i32 = 6_000_000;
 const CROWDED: usize = 3_000;
+const PAIRED_CONNECTIONS: usize = 2_500;
 const EFFORT: usize = 400_000_000;
 
 #[derive(Clone, Copy)]
@@ -74,7 +76,6 @@ struct Tried {
     effort: usize,
     open: Option<usize>,
     bad: BTreeSet<usize>,
-    stray: BTreeSet<Kiid>,
     state: Option<(Board, Warm)>,
 }
 
@@ -109,7 +110,9 @@ pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Res
     }
     let crowded = plan.connections.len() > CROWDED;
     let recipes = RECIPES.map(|recipe| if crowded { Recipe { first_via_length: recipe.via_length, ..recipe } } else { recipe });
-    let mut hunt = Hunt::of(request, &starts, couples::couples(base, inputs, &starts.keys().copied().collect(), job)?);
+    let finish_first = plan.connections.len() > PAIRED_CONNECTIONS && job.search_time_left().is_some();
+    let couples = if finish_first { Vec::new() } else { couples::couples(base, inputs, &starts.keys().copied().collect(), job)? };
+    let mut hunt = Hunt::of(request, &starts, couples);
     let mut best = recipes[0];
     for recipe in recipes {
         if hunt.is_over(checkpoints) {
@@ -148,39 +151,15 @@ struct Desk<'a> {
     judge: Judge<'a>,
 }
 
+type Found = Result<Checked, Verdict>;
+
 impl Desk<'_> {
-    fn without_couples(&self, mesh: &Mesh<'_>, faulty: &BTreeSet<usize>) -> Checked {
-        let mut checked = self.checked(mesh);
-        let nets: BTreeSet<i32> = faulty.iter().flat_map(|&couple| self.couples[couple].nets).collect();
-        let lies_on = |change: &BoardChange| matches!(change, BoardChange::Add { item, .. } if nets.contains(&item.net()));
-        checked.log.retain(|entry| !entry.changes.iter().any(lies_on));
-        checked.open += nets.len();
-        checked.pairs -= faulty.len();
-        checked
-    }
-
-    fn checked(&self, mesh: &Mesh<'_>) -> Checked {
-        let plan = self.request.plan;
-        let mut log = lay::entries(mesh, self.base, &plan.connections);
-        log.extend(couples::entries(self.couples, self.base, &plan.connections));
-        let open = mesh.open();
-        if open == 0 {
-            let joined: BTreeSet<usize> = log.iter().flat_map(|entry| &entry.of).copied().collect();
-            let meshed: BTreeSet<i32> = mesh.nets.iter().map(|net| net.code).collect();
-            let poured = (0..plan.connections.len()).filter(|index| !joined.contains(index) && meshed.contains(&plan.connections[*index].net));
-            if let Some(first) = log.first_mut() {
-                first.of.extend(poured);
-            }
-        }
-        Checked { open, pairs: self.couples.len(), log }
-    }
-
-    fn offer(&self, mesh: &Mesh<'_>, checkpoints: &mut Checkpoints) -> bool {
+    fn offer(&self, checked: Checked, checkpoints: &mut Checkpoints) -> bool {
         let Request { plan, base, inputs, job, .. } = *self.request;
-        checkpoints.offer(plan, base, inputs, self.checked(mesh), job)
+        checkpoints.offer(plan, base, inputs, checked, job)
     }
 
-    fn look(&self, mesh: &mut Mesh<'_>) -> Option<Verdict> {
+    fn look(&self, mesh: &mut Mesh<'_>) -> Option<Found> {
         let placed = self.judge.placed(mesh, &lay::lay(mesh, self.base));
         mesh.remove(&placed.bad);
         let laid = lay::lay(mesh, self.base);
@@ -189,21 +168,43 @@ impl Desk<'_> {
         retie(mesh, &board, self.base.tracks.len());
         placed.scars.iter().for_each(|scar| mesh.scar(scar));
         verdict.couples.extend(placed.couples);
+        verdict.lost.extend(placed.lost);
         verdict.unowned += placed.bad.len();
-        Some(verdict).filter(|_| !self.request.job.cancelled())
+        self.finish(mesh, &laid, &board, verdict)
     }
 
-    fn inspect(&self, mesh: &mut Mesh<'_>) -> Option<Verdict> {
+    fn inspect(&self, mesh: &mut Mesh<'_>) -> Option<Found> {
         let laid = lay::lay(mesh, self.base);
         let placed = self.judge.placed(mesh, &laid);
         if placed.faults() > placed.couples.len() {
-            return Some(placed).filter(|_| !self.request.job.cancelled());
+            return Some(Err(placed)).filter(|_| !self.request.job.cancelled());
         }
         let board = self.judge.pour(&laid)?;
         let mut poured = self.judge.poured(mesh, &laid, &board);
         poured.couples.extend(placed.couples);
         retie(mesh, &board, self.base.tracks.len());
-        Some(poured).filter(|_| !self.request.job.cancelled())
+        self.finish(mesh, &laid, &board, poured)
+    }
+
+    fn finish(&self, mesh: &Mesh<'_>, laid: &[Laid], board: &Board, verdict: Verdict) -> Option<Found> {
+        let found = if verdict.faults() > 0 {
+            Err(verdict)
+        } else {
+            self.judge.checked(laid, self.couples, board, mesh)
+        };
+        Some(found).filter(|_| !self.request.job.cancelled())
+    }
+
+    fn cutters(&self, mesh: &Mesh<'_>, lost: &[Lost], count: usize) -> BTreeSet<(usize, usize)> {
+        lost.iter().flat_map(|&Lost { net, at, cut }| {
+            match cut {
+                Some(Cut::Path(path)) => return vec![path],
+                Some(Cut::Couple(_)) => return Vec::new(),
+                None => {}
+            }
+            let pours: Vec<bool> = mesh.lattice.layers.iter().map(|&layer| self.base.zones.iter().any(|zone| zone.net == net && !zone.is_rule_area && zone.layers.contains(layer))).collect();
+            mesh.nearby(net, at, &pours, count)
+        }).collect()
     }
 
     fn has_time(&self) -> bool {
@@ -211,34 +212,82 @@ impl Desk<'_> {
         !self.couples.is_empty() && job.search_time_left().is_none_or(|left| left > job.elapsed())
     }
 
+    fn shun(&self, mesh: &Mesh<'_>, verdict: &mut Verdict, count: usize) {
+        for lost in &verdict.lost {
+            let net = lost.net;
+            for (index, slot) in self.cutters(mesh, std::slice::from_ref(lost), count) {
+                let over = mesh.nets[index].paths[slot].nodes.iter().copied().filter(|&node| self.judge.cuts(net, mesh.lattice.layers[mesh.lattice.split(node).0], mesh.lattice.at(node)));
+                verdict.scars.extend(over.map(|node| {
+                    let (layer, x, y) = mesh.lattice.split(node);
+                    Scar { layers: layer..layer + 1, at: (x, y), reach: judge::SCAR_REACH, depth: judge::SCAR }
+                }));
+                verdict.bad.insert((index, slot));
+            }
+        }
+    }
+
     fn harvest(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
         let live = mesh.nets.clone();
         let unreachable = mesh.unreachable.clone();
         mesh.prune();
-        for _ in 0..HARVESTS {
-            let Some(verdict) = self.inspect(mesh) else { break };
-            if verdict.bad.is_empty() {
-                let Request { plan, base, inputs, job, .. } = *self.request;
-                checkpoints.offer(plan, base, inputs, self.without_couples(mesh, &verdict.couples), job);
-                break;
-            }
-            mesh.remove(&verdict.bad);
-        }
+        self.salvage(mesh, checkpoints);
         mesh.adopt(live);
         mesh.unreachable = unreachable;
     }
 
+    fn salvage(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
+        let mut wider = 1;
+        for turn in 0..HARVESTS {
+            let Verdict { mut bad, mut couples, detached, mut lost, .. } = match self.inspect(mesh) {
+                None => return,
+                Some(Ok(checked)) => {
+                    self.offer(checked, checkpoints);
+                    return;
+                }
+                Some(Err(verdict)) => verdict,
+            };
+            lost.extend(detached.into_iter().map(|(net, _, at)| Lost { net, at, cut: None }));
+            if !lost.is_empty() {
+                if turn > SURE_CUTS {
+                    lost.iter_mut().for_each(|lost| lost.cut = None);
+                }
+                let named: Vec<usize> = lost.iter().filter_map(|lost| if let Some(Cut::Couple(couple)) = lost.cut { Some(couple) } else { None }).collect();
+                let cutters = self.cutters(mesh, &lost, wider);
+                if !named.is_empty() {
+                    couples.extend(named);
+                } else if cutters.is_empty() {
+                    couples.extend(0..self.couples.len());
+                }
+                bad.extend(cutters);
+                if lost.iter().any(|lost| lost.cut.is_none()) {
+                    wider *= 2;
+                }
+            }
+            if bad.is_empty() && couples.is_empty() {
+                return;
+            }
+            mesh.remove(&bad);
+            if !couples.is_empty() {
+                let kept: Vec<&Couple> = self.couples.iter().enumerate().filter(|(index, _)| !couples.contains(index)).map(|(_, &couple)| couple).collect();
+                let base = couples::with_couples(self.request.base, &kept);
+                let desk = Desk { request: self.request, base: &base, couples: &kept, judge: self.judge.over(&base, couples::owners(&kept)) };
+                return desk.salvage(mesh, checkpoints);
+            }
+        }
+    }
+
     fn settle(&self, mesh: &mut Mesh<'_>, mut changes: Vec<Change>, looks: &mut usize) -> usize {
         while !changes.is_empty() {
-            let verdict = if *looks > 0 { self.inspect(mesh) } else { None };
+            let found = if *looks > 0 { self.inspect(mesh) } else { None };
             *looks = looks.saturating_sub(1);
-            let Some(verdict) = verdict else {
-                mesh.revert(&changes, &mut Vec::new());
-                return 0;
+            let verdict = match found {
+                None => {
+                    mesh.revert(&changes, &mut Vec::new());
+                    return 0;
+                }
+                Some(Ok(_)) if mesh.open() == 0 => return changes.len(),
+                Some(found) => found.err().unwrap_or_default(),
             };
-            if verdict.faults() == 0 && mesh.open() == 0 {
-                return changes.len();
-            }
             let named: BTreeSet<usize> = verdict.bad.iter().map(|&(net, _)| net).collect();
             let (undone, mut kept): (Vec<Change>, Vec<Change>) = changes.into_iter().partition(|change| named.contains(&change.net));
             if undone.is_empty() && kept.len() > 1 {
@@ -264,8 +313,8 @@ impl Desk<'_> {
             let vias = mesh.vias();
             let changes = mesh.polish(via_cost);
             let settled = self.settle(mesh, changes, &mut LOOKS.clone());
-            if settled > 0 && self.inspect(mesh).is_some_and(|verdict| verdict.faults() == 0) {
-                self.offer(mesh, checkpoints);
+            if settled > 0 && let Some(Ok(checked)) = self.inspect(mesh) {
+                self.offer(checked, checkpoints);
             }
             let now = mesh.vias();
             if job.cancelled() || 100 * vias.saturating_sub(now) < vias {
@@ -278,26 +327,28 @@ impl Desk<'_> {
 fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, couples: &[&Couple], warm: Option<Warm>, last: bool, checkpoints: &mut Checkpoints) -> Result<Tried, CommandError> {
     let Request { plan, base: before, inputs, spec, job } = *request;
     let base = &couples::with_couples(before, couples);
-    let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job);
+    let judge = Judge::new(plan, before, base, couples::owners(couples), inputs, job, checkpoints.guard(plan, before, inputs, job));
     let survey = setup::Survey { plan, base, inputs, starts, recipe, coupled: base.tracks.len() - before.tracks.len(), job };
     let (tool, styles) = survey.styles(&mut spec.borrow_mut())?;
     let mut crew = crew::Crew::of(tool, &plan.world_board(base), inputs)?;
-    let lattice = survey.lattice(&styles);
+    let Some(lattice) = survey.lattice(&styles) else {
+        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), state: None });
+    };
     let mut mesh = survey.mesh(&lattice, styles, &mut crew, spec, &judge.bridged);
     drop(crew);
     if job.cancelled() {
-        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), stray: BTreeSet::new(), state: None });
+        return Ok(Tried { effort: 0, open: None, bad: BTreeSet::new(), state: None });
     }
     retie(&mut mesh, base, base.tracks.len());
     let mut order: Vec<usize> = (0..mesh.nets.len()).collect();
     order.sort_by_key(|&index| (mesh.nets[index].bounds(&lattice).map_or(0, |bounds| bounds.span()), index));
     let desk = Desk { request, base, couples, judge };
     let mut best: Option<(usize, usize, Vec<Net>)> = None;
-    let mut next = FIRST_HARVEST;
+    let mut next = EARLY_HARVEST;
     let (mut clean, mut halved) = (false, false);
     let mut steady = (usize::MAX / 4, 0);
     let first = usize::from(warm.is_some_and(|warm| warm.into(&mut mesh)));
-    let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, stray: BTreeSet::new(), state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
+    let ended = |mesh: Mesh<'_>, open: Option<usize>, bad: BTreeSet<usize>| Tried { effort: mesh.effort(), open, bad, state: Some((desk.judge.with_copper(&lay::lay(&mesh, base)), Warm::of(mesh))) };
     for check in first..CHECKS {
         let mut between = |mesh: &mut Mesh<'_>| {
             let empty_late = || checkpoints.held_open().is_none() && job.search_time_left().is_some_and(|left| left < job.elapsed() / 2);
@@ -315,14 +366,23 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         if best.as_ref().is_some_and(|&(_, at, _)| check > at + PATIENCE) {
             break;
         }
-        let Some(verdict) = desk.look(&mut mesh) else { break };
-        if !verdict.couples.is_empty() || !verdict.stray.is_empty() {
-            return Ok(Tried { stray: verdict.stray, ..ended(mesh, None, verdict.couples) });
+        let Some(found) = desk.look(&mut mesh) else { break };
+        let mut verdict = match found {
+            Ok(checked) => {
+                desk.offer(checked, checkpoints);
+                Verdict::default()
+            }
+            Err(verdict) => verdict,
+        };
+        if !verdict.couples.is_empty() {
+            return Ok(ended(mesh, None, verdict.couples));
         }
-        let (open, faults) = (mesh.open(), verdict.faults());
-        if faults == 0 {
-            desk.offer(&mesh, checkpoints);
-        }
+        let open = mesh.open();
+        verdict.lost.retain(|lost| open == 0 || !starts.contains_key(&lost.net));
+        let faults = verdict.faults();
+        let meshed = plan.connections.iter().filter(|connection| starts.contains_key(&connection.net)).count();
+        job.reach(meshed.saturating_sub(open + faults));
+        desk.shun(&mesh, &mut verdict, 1 << check);
         mesh.learn(verdict);
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
             best = Some((open + faults, check, mesh.nets.clone()));
