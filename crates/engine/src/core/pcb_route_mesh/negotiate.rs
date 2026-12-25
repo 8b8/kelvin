@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
+use crate::geom::V2;
 use super::judge::{Scar, Verdict};
 use super::halo::{Crowd, Reach, covers, halo};
 use super::lattice::Lattice;
@@ -15,7 +16,6 @@ use super::style::{Gaps, Grade, Style};
 use super::walls::{SHUT, Walls};
 use super::web::{Part, Web};
 use super::super::job::Job;
-use crate::geom::V2;
 
 const LAST_PRESSURE: u32 = 30_000;
 const GRUDGE: u32 = 60;

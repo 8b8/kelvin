@@ -83,7 +83,7 @@ fn row(board: &Board, signal: &Signal) -> Value {
         State::Open => ("left_out", "it is not fully routed"),
         State::TooLong => ("too_long", "it is longer than the target"),
         State::Short => ("short", "its straight tracks have no room for more"),
-        State::Refused => ("refused", "the longer track would break a rule of the board"),
+        State::Refused => ("refused", "the changed track would break a rule or a connection of the board"),
     };
     row["state"] = json!(state);
     if !why.is_empty() {

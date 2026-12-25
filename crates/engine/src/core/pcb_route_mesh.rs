@@ -126,7 +126,7 @@ pub(super) fn route(request: &Request<'_>, checkpoints: &mut Checkpoints) -> Res
     if hunt.kept.is_empty() || hunt.is_over(checkpoints) {
         return Ok(());
     }
-    hunt.alone(best, checkpoints)
+    hunt.without_pairs(best, checkpoints)
 }
 
 fn retie(mesh: &mut Mesh<'_>, board: &Board, base_tracks: usize) {
@@ -222,9 +222,6 @@ impl Desk<'_> {
     }
 
     fn harvest(&self, mesh: &mut Mesh<'_>, checkpoints: &mut Checkpoints) {
-        if self.has_time() {
-            return;
-        }
         let live = mesh.nets.clone();
         let unreachable = mesh.unreachable.clone();
         mesh.prune();
@@ -345,7 +342,9 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
             let hurried = !halved && if couples.is_empty() { empty_late() } else { !desk.has_time() };
             halved |= hurried;
             if hurried || mesh.effort() >= next {
-                desk.harvest(mesh, checkpoints);
+                if !desk.has_time() {
+                    desk.harvest(mesh, checkpoints);
+                }
                 next = mesh.effort() + (mesh.effort() / 2).max(FIRST_HARVEST);
             }
         };
@@ -374,7 +373,7 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         mesh.learn(verdict);
         if best.as_ref().is_none_or(|(least, ..)| open + faults < *least) {
             best = Some((open + faults, check, mesh.nets.clone()));
-            if open + faults > 0 && mesh.effort() > FIRST_HARVEST {
+            if open + faults > 0 && mesh.effort() > FIRST_HARVEST && !desk.has_time() {
                 desk.harvest(&mut mesh, checkpoints);
             }
         }
@@ -390,12 +389,14 @@ fn attempt(request: &Request<'_>, recipe: Recipe, starts: &BTreeMap<i32, V2>, co
         desk.polish(&mut mesh, (POLISHED_VIA_LENGTH / lattice.pitch) as u32 * search::STEP, checkpoints);
     } else if let Some((_, _, nets)) = best.filter(|_| !clean) {
         mesh.adopt(nets);
-        desk.harvest(&mut mesh, checkpoints);
     }
     let blockers = couples::blockers(couples, &mesh, |stuck| {
         let starts = &starts.iter().filter(|(net, _)| stuck.contains(net)).map(|(&net, &at)| (net, at)).collect();
         ways::in_the_way(&setup::Survey { base: before, starts, coupled: 0, ..survey }, spec, &desk.judge.bridged, couples, &mesh)
     })?;
+    if !clean && (blockers.is_empty() || !desk.has_time()) {
+        desk.harvest(&mut mesh, checkpoints);
+    }
     let open = mesh.open();
     Ok(ended(mesh, Some(open), blockers))
 }
