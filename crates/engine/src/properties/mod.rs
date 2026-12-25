@@ -154,7 +154,7 @@ pub fn find_for(cx: &Cx, item: &ItemRef, name: &str) -> Option<Listed> {
     find_in(cx, item, &named(item.kind(), name))
 }
 
-fn find_in(cx: &Cx, item: &ItemRef, named: &[Listed]) -> Option<Listed> {
+pub fn find_in(cx: &Cx, item: &ItemRef, named: &[Listed]) -> Option<Listed> {
     let class = class_of(item.kind())?;
     named.iter().copied().find(|l| core::is_available(class, l, cx, item)).or_else(|| named.first().copied())
 }
