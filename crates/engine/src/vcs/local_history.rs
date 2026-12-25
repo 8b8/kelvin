@@ -290,7 +290,7 @@ impl LocalHistory {
             return None;
         }
         let mut names = BTreeMap::new();
-        let mut args = vec!["status", "--porcelain", "--ignored", "--untracked-files=all", "--no-renames", "-z", "--"];
+        let mut args = vec!["status", "--porcelain", "--ignored", "-z", "--"];
         for path in paths {
             if path.split('/').any(|part| matches!(part, "" | "." | "..")) || path.contains('\u{fffd}') {
                 return None;
