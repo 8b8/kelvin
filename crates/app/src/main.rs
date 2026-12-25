@@ -1,6 +1,7 @@
 #[cfg(feature = "mem-probe")]
 mod kprobe;
 mod autosave;
+mod crash;
 mod smoke;
 mod navlib;
 mod report_dialog;
@@ -124,7 +125,8 @@ impl Compositor<State> for ShellCompositor {
         }
         let key = f.device_key();
         if f.rt.state.ui.feedback.graphics.is_none() {
-            f.rt.state.ui.feedback.graphics = Some(f.device.adapter_info().name);
+            let adapter = f.device.adapter_info();
+            f.rt.state.ui.feedback.graphics = Some([adapter.name, format!("{:?}", adapter.backend), adapter.driver, adapter.driver_info].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", "));
         }
         let adapter = match self.adapter {
             Some((held, adapter)) if held == key => adapter,
@@ -245,5 +247,6 @@ fn main() {
         app.on_window(shell::frame::window_hook(handle))
     };
     let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, seam_ack: seam && auxiliary, launch: shell::launch::Probe::start(), smoke, adapter: None });
-    rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]);
+    rune::fast_exit(crash::closed_normally);
+    crash::watched(crash::record_dir(!auxiliary), move || rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]));
 }

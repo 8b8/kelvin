@@ -428,6 +428,8 @@ fn footer(s: &State, c: &Colors, width: f32, centred: bool) -> El {
 pub fn view(s: &State, [window_w, window_h]: [f32; 2]) -> El {
     let c = &s.theme.c;
     let width = COLUMN.min(window_w - 2.0 * GUTTER);
+    let strip = crate::shell::workspace::tab_strip::height(s);
+    let window_h = window_h - strip;
     let roomy = window_h >= ROOMY_H;
     let tray_h = (window_h - FIXED_H).clamp(TRAY_MIN_H, TRAY_H);
     let shelf = shelf(s, c, width, tray_h);
@@ -438,6 +440,7 @@ pub fn view(s: &State, [window_w, window_h]: [f32; 2]) -> El {
         .items_center()
         .transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT))
         .child(row().w_full().h(frame::BAR_H).px(12.0).items_center().window_drag().child(spacer()).child(search(s, c)))
+        .child(el().h(strip))
         .child(el().grow(if shelf.is_some() { 0.72 } else { 0.8 }))
         .child(wordmark(MARK_W, c.ink))
         .child(el().h(if roomy { 40.0 } else { 28.0 }))

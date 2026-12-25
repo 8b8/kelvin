@@ -105,6 +105,8 @@ pub struct Viewer3d {
     pub camera: TrackBall,
     pub built: Option<Built>,
     pub failed: Option<String>,
+    pub drawing_error: Option<crate::crash::Crash>,
+    stopped: Option<(u32, crate::crash::Crash)>,
     running: Option<Running>,
     pub(crate) stale: bool,
     pub generation: u64,
@@ -166,6 +168,8 @@ impl Default for Viewer3d {
             camera: TrackBall::new(2.0 * RANGE_SCALE_3D),
             built: None,
             failed: None,
+            drawing_error: None,
+            stopped: None,
             running: None,
             stale: true,
             generation: 0,
@@ -503,6 +507,20 @@ impl Viewer3d {
     }
 }
 
+impl Viewer3d {
+    pub(crate) fn stop_drawing(&mut self, crash: crate::crash::Crash) {
+        self.running = None;
+        self.built = None;
+        self.studio_gpu = None;
+        self.capture = None;
+        self.export = None;
+        self.moving = None;
+        self.stale = true;
+        self.failed = Some("An error stopped it. The board and the schematic are not affected.".to_owned());
+        self.drawing_error = Some(crash);
+    }
+}
+
 impl State {
     pub fn start_3d_build(&mut self, force: bool) {
         let chrome = self.theme.c.ground.premul_srgb(1.0);
@@ -550,6 +568,7 @@ impl State {
         }
         viewer.stale = false;
         viewer.failed = None;
+        viewer.drawing_error = None;
         viewer.running = Some(Running { result, stage });
     }
 
@@ -642,6 +661,16 @@ impl State {
         self.set_selection(selected);
         self.probe_other = crate::shell::workspace::split::showing_both(self);
         self.show_3d_status();
+    }
+
+    pub fn take_3d_failure(&mut self) -> bool {
+        let Some((mark, crash)) = self.viewer3d.stopped.take() else { return false };
+        if mark == MARK {
+            self.viewer3d.stop_drawing(crash);
+        } else {
+            self.viewer3d.preview.stop_drawing();
+        }
+        true
     }
 
     pub fn take_3d_build(&mut self, now: f64) -> bool {

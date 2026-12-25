@@ -78,6 +78,11 @@ fn closing_a_tab_with_unsaved_work_asks_and_a_clean_tab_closes_at_once() {
     assert!(s.confirm.is_open(), "a dirty tab asks before it closes, as KiCad's close does");
     assert_eq!(tabs(&s).len(), 2);
     s.confirm = Default::default();
+    park_and_add(&mut s);
+    assert!(activate(&mut s, 0));
+    close_tab(&mut s, 2);
+    assert_eq!((tabs(&s).len(), s.workspace.active()), (2, 0), "closing another tab stays on the project in front");
+    assert!(activate(&mut s, 1));
     close_tab(&mut s, 0);
     assert!(!s.confirm.is_open());
     assert_eq!(tabs(&s).len(), 1);

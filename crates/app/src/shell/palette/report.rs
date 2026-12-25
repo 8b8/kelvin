@@ -194,6 +194,26 @@ pub fn open(s: &mut State) {
     begin(s, setup);
 }
 
+pub fn redacted(text: &str) -> String {
+    Identity::of_this_computer().redact(text)
+}
+
+pub fn open_about(s: &mut State, title: &str, body: &str) {
+    open(s);
+    with(s, |report| {
+        let body = report.identity.redact(body);
+        if report.titled() || !report.body.text.trim().is_empty() {
+            report.body = TextEdit::new(format!("{}\n\n{body}", report.body.text.trim_end()));
+        } else {
+            report.title = TextEdit::new(report.identity.redact(title));
+            report.body = TextEdit::new(body);
+        }
+        if report.stage == Stage::Ask {
+            report.stage = Stage::Draft;
+        }
+    });
+}
+
 fn begin(s: &mut State, setup: Setup) {
     s.ui.palette_open = true;
     s.palette.form = None;

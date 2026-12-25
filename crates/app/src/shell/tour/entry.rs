@@ -7,7 +7,7 @@ use rune::{El, row, text};
 
 use super::super::chrome::{self, Weight};
 use super::super::feedback::Kind;
-use super::super::frame::{BAR_H, Frame};
+use super::super::frame::Frame;
 use super::super::open::{self, Opened};
 use super::super::State;
 use super::lamp;
@@ -290,7 +290,7 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
     };
     let sentence = text(lead).font(ty::BODY).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(lead);
     let strip = row().key(key).h(ROW).gap(12.0).items_center().child(sentence).children(buttons);
-    Some(strip.pin(Some(frame.sidebar + crate::theme::step::S6), Some(BAR_H), Some(frame.inspector + crate::theme::step::S6), None))
+    Some(strip.pin(Some(frame.sidebar + crate::theme::step::S6), Some(frame.below_tabs()), Some(frame.inspector + crate::theme::step::S6), None))
 }
 
 pub(crate) fn arm_invitation(s: &mut State) {

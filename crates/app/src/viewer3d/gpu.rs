@@ -12,6 +12,7 @@ use rune::render::EffectSite;
 
 use super::MARK;
 use super::preview::PREVIEW_MARK;
+use crate::crash::{Crash, contained};
 use crate::shell::State;
 
 #[derive(Default)]
@@ -58,17 +59,27 @@ pub struct Viewer3dGpu {
     gpu: Option<Gpu>,
     preview: Option<Gpu>,
     camera_moving: bool,
+    stopped: Option<(u32, Crash)>,
 }
 
 impl Viewer3dGpu {
     pub fn animating(&self) -> bool {
-        self.camera_moving
+        self.camera_moving || self.stopped.is_some()
     }
 
     pub fn render(&mut self, f: &mut Frame<'_, State>) {
         self.camera_moving = f.rt.state.viewer3d.moving.is_some();
-        self.render_view(f);
-        self.render_preview(f);
+        let stopped = self.stopped.take().or_else(|| contained(|| self.render_view(f)).err().map(|crash| (MARK, crash))).or_else(|| contained(|| self.render_preview(f)).err().map(|crash| (PREVIEW_MARK, crash)));
+        let Some((mark, crash)) = stopped else { return };
+        if mark == MARK {
+            self.gpu = None;
+        } else {
+            self.preview = None;
+        }
+        f.rt.state.viewer3d.stopped = Some((mark, crash));
+        if let Some(wake) = &f.rt.state.waker {
+            wake();
+        }
     }
 
     fn render_preview(&mut self, f: &mut Frame<'_, State>) {
@@ -178,7 +189,9 @@ impl Viewer3dGpu {
         let Some(gpu) = gpu else { return true };
         let r = site.instance.rect;
         let rect = [r[0].round() - site.origin[0], r[1].round() - site.origin[1], r[2].round().max(1.0), r[3].round().max(1.0)];
-        gpu.canvas.composite(device, queue, pass, CompositeTarget { format: site.format, linear: !site.srgb_blend, size: site.size }, rect);
+        if let Err(crash) = contained(|| gpu.canvas.composite(device, queue, pass, CompositeTarget { format: site.format, linear: !site.srgb_blend, size: site.size }, rect)) {
+            self.stopped = Some((site.mark, crash));
+        }
         true
     }
 }

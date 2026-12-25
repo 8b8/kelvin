@@ -46,6 +46,18 @@ pub fn tabs(s: &mut State) {
     }
 }
 
+pub fn many_tabs(s: &mut State) {
+    tabs(s);
+    for name in ["pic_programmer", "interf_u", "complex_hierarchy", "stickhub", "video", "sonde xilinx", "test_pads_inside_pads"] {
+        add_tab(s, name);
+    }
+}
+
+pub fn tabs_start(s: &mut State) {
+    tabs(s);
+    super::new_tab(s);
+}
+
 pub fn project_menu(s: &mut State) {
     tabs(s);
     crate::shell::project_menu::toggle(s);
