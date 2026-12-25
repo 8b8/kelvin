@@ -130,8 +130,7 @@ impl Guard {
                 return Some(parts);
             }
             let laid: Vec<Vec<BoardTrack>> = parts.iter().map(&copper).collect();
-            let nearest = |harm: &Harm| laid.iter().enumerate().filter_map(|(index, copper)| Some((copper.iter().filter_map(|item| harm.away(item)).min()?, index))).min();
-            let gone: BTreeSet<usize> = harms.iter().filter_map(nearest).map(|(_, index)| index).collect();
+            let gone = blamed(&harms, &laid);
             if gone.is_empty() {
                 return None;
             }
@@ -143,6 +142,11 @@ impl Guard {
         }
         None
     }
+}
+
+pub(super) fn blamed(harms: &[Harm], laid: &[Vec<BoardTrack>]) -> BTreeSet<usize> {
+    let nearest = |harm: &Harm| laid.iter().enumerate().filter_map(|(index, copper)| Some((copper.iter().filter_map(|item| harm.away(item)).min()?, index))).min();
+    harms.iter().filter_map(nearest).map(|(_, index)| index).collect()
 }
 
 impl Harm {

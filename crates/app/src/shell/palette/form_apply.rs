@@ -2,8 +2,18 @@ use kelvin_engine::core::Call;
 
 use crate::shell::State;
 
-use super::form::Outcome;
+use super::form::{Field, Input, Outcome};
 use crate::shell::feedback::Kind;
+
+pub(super) fn searches_long(command: &str) -> bool {
+    matches!(command, "board.escape" | "board.match_lengths" | "board.route_pairs")
+}
+
+pub(super) fn write_on_apply(command: &str, fields: &mut [Field]) {
+    if searches_long(command) && let Some(preview) = fields.iter_mut().find(|field| field.def.name == "preview") {
+        preview.input = Input::Toggle(Some(false));
+    }
+}
 
 pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&mut State) + 'static) {
     let Some(form) = s.palette.form.as_mut() else { return };

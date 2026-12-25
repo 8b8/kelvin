@@ -73,29 +73,35 @@ fn around(at: V2, away: (f64, f64), eighths: i32, far: f64) -> V2 {
     V2::new(at.x + ((away.0 * cos - away.1 * sin) * far).round() as i32, at.y + ((away.0 * sin + away.1 * cos) * far).round() as i32)
 }
 
-fn beside(board: &Board, poured: &[Plane], spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], couples: &[[i32; 2]]) -> Vec<Via> {
+fn beside(board: &Board, poured: &[Plane], spec: &mut Spec, design: &BoardDesignSettings, layers: &[PcbLayerId], couples: &[[i32; 2]], job: &Job) -> Vec<Via> {
     let planes = planes(board);
     let vias: Vec<&Via> = board.tracks.iter().filter_map(|item| if let BoardTrack::Via(via) = item { Some(via) } else { None }).collect();
     let of = |net: i32| vias.iter().filter(move |via| via.net == net).map(|via| via.pos);
     let area = Bounds::whole(board);
     let wide = (STEP..).step_by(STEP as usize).find(|&wide| Grid::over(area, wide).cells() <= MOST_CELLS).unwrap_or(STEP);
-    let mut worlds: BTreeMap<i32, World> = BTreeMap::new();
-    let mut standing: Vec<(i32, V2)> = vias.iter().map(|via| (via.net, via.pos)).collect();
-    let mut found = Vec::new();
+    let mut places: BTreeMap<i32, Vec<(i32, V2, V2)>> = BTreeMap::new();
     for &[p, n] in couples {
         for a in of(p) {
             let Some(b) = of(n).min_by_key(|b| (b.x - a.x).unsigned_abs().max((b.y - a.y).unsigned_abs())) else { continue };
-            let Some(net) = ground(&planes, a) else { continue };
-            let world = worlds.entry(net).or_insert_with(|| {
-                let style = {
-                    let near = Near { net: p, at: a, beside: Beside::Track, layers: 1 };
-                    let apart = clearance_near(spec, layers, net, near);
-                    sizes_of(spec, design, layers, [net, p], [a, b], (0, vec![apart]))
-                };
-                let gap = |near: Near| clearance_near(spec, layers, net, near);
-                let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
-                World::new(Grid::over(area, wide), style, walls, &[])
-            });
+            if let Some(net) = ground(&planes, a) {
+                places.entry(net).or_default().push((p, a, b));
+            }
+        }
+    }
+    let mut standing: Vec<(i32, V2)> = vias.iter().map(|via| (via.net, via.pos)).collect();
+    let mut found = Vec::new();
+    for (net, places) in places {
+        if job.cancelled() {
+            break;
+        }
+        let (p, a, b) = places[0];
+        let near = Near { net: p, at: a, beside: Beside::Track, layers: 1 };
+        let apart_from = clearance_near(spec, layers, net, near);
+        let style = sizes_of(spec, design, layers, [net, p], [a, b], (0, vec![apart_from]));
+        let gap = |near: Near| clearance_near(spec, layers, net, near);
+        let walls = Walls::new(board, design, Frame::whole_board(), area, layers, style.rules).collect(|_, _| false, gap);
+        let world = World::new(Grid::over(area, wide), style, walls, &[]);
+        for (_, a, b) in places {
             let step = f64::from(world.style.rules.via_step());
             let span = apart(a, b);
             if span > FARTHEST_MATE * step {
@@ -133,7 +139,7 @@ pub(super) fn returns(board: &Board, inputs: &RouterInputs, wanted: Option<&BTre
     }
     let mut filled = board.clone();
     refill(&mut filled, inputs, job, false).map_err(CommandError::Refused)?;
-    let vias: Vec<BoardTrack> = beside(board, &poured(&filled), &mut spec, &design, &signal_stack(board), &couples).into_iter().map(BoardTrack::Via).collect();
+    let vias: Vec<BoardTrack> = beside(board, &poured(&filled), &mut spec, &design, &signal_stack(board), &couples, job).into_iter().map(BoardTrack::Via).collect();
     let bad: BTreeSet<usize> = refused(board, inputs, &vias.iter().enumerate().collect::<Vec<_>>(), job)?.into_iter().map(|bad| bad.owner).collect();
     let mut kept: Vec<BoardTrack> = vias.into_iter().enumerate().filter(|(via, _)| !bad.contains(via)).map(|(_, via)| via).collect();
     if !kept.is_empty() {

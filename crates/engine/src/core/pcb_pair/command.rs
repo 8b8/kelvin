@@ -11,6 +11,7 @@ use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 use super::super::design::{DocId, Item};
 use super::super::pcb_item::BoardItem;
+use super::super::pcb_escape::whole::Whole;
 use super::super::pcb_route::RouterInputs;
 use super::plan::{Joined, plan};
 use super::returns::returns;
@@ -54,12 +55,22 @@ fn route_pairs(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let project = commit.staged_project();
     let inputs = RouterInputs::of(design, project.as_deref(), None, None);
     let job = commit.run_job_arc();
-    let joined = plan(board, &inputs, nets.as_ref(), (&job, SHARE))?;
+    let mut joined = plan(board, &inputs, nets.as_ref(), (&job, SHARE))?;
+    for link in joined.iter_mut().filter(|link| link.laid.as_ref().is_ok_and(|laid| laid.loose.len() == 2)) {
+        link.laid = Err("both ends need single tracks, so it would join nothing");
+    }
+    let planned: Vec<(usize, &BoardTrack)> = joined.iter().enumerate().flat_map(|(pair, joined)| joined.laid.iter().flat_map(move |laid| laid.copper.iter().map(move |item| (pair, item)))).collect();
+    let whole = Whole::of(board, &inputs, &job)?;
+    for pair in whole.harmful(&planned)? {
+        joined[pair].laid = Err("it would cut a pad off its zone or break a rule of the board");
+    }
     let rows: Vec<Value> = joined.iter().map(|joined| row(board, joined)).collect();
     let mut copper: Vec<BoardTrack> = joined.into_iter().filter_map(|joined| joined.laid.ok()).flat_map(|laid| laid.copper).collect();
     let mut routed = board.clone();
     routed.tracks.extend(copper.iter().cloned());
-    let grounds = returns(&routed, &inputs, nets.as_ref(), &job)?;
+    let mut grounds = returns(&routed, &inputs, nets.as_ref(), &job)?;
+    let bad = whole.breaking(&routed, &grounds.iter().enumerate().collect::<Vec<_>>())?;
+    grounds = grounds.into_iter().enumerate().filter(|(index, _)| !bad.contains(index)).map(|(_, via)| via).collect();
     commit.output(json!({ "preview": preview, "pairs": rows, "ground_vias": grounds.len() }));
     copper.extend(grounds);
     if !preview {

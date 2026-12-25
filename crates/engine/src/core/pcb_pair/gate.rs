@@ -4,6 +4,7 @@ use super::super::pcb_escape::copper::one_bend;
 use super::super::pcb_escape::outline::{Bounds, segment_to_segment};
 use super::super::pcb_escape::problem::apart;
 use super::grid::{WAYS, aside};
+use super::pace::Pace;
 use super::world::{Piece, World};
 
 const EACH_WAY: usize = 12;
@@ -126,7 +127,10 @@ pub(super) fn direct(world: &World, nets: [i32; 2], ends: &[End; 2]) -> Option<(
     })
 }
 
-pub(super) fn gates(world: &World, nets: [i32; 2], end: &End) -> Vec<Gate> {
+pub(super) fn gates(world: &World, nets: [i32; 2], end: &End, pace: &Pace) -> Vec<Gate> {
+    if pace.is_over() {
+        return Vec::new();
+    }
     let [p, n] = end.at;
     let middle = V2::new(p.x + (n.x - p.x) / 2, p.y + (n.y - p.y) / 2);
     let maker = Maker { world, nets, end };
@@ -138,6 +142,9 @@ pub(super) fn gates(world: &World, nets: [i32; 2], end: &End) -> Vec<Gate> {
     for layer in 0..world.layers() {
         let open: Vec<usize> = cells.iter().copied().filter(|&cell| world.is_open(layer, cell)).collect();
         for (way, left) in (0..WAYS.len()).flat_map(|way| [(way, true), (way, false)]) {
+            if pace.is_over() {
+                return found;
+            }
             let spot = |cell: usize| Spot { cell: cell as u32, layer: layer as u8, way: way as u8, left };
             if end.layers >> layer & 1 == 1 {
                 found.extend(thinned(world, &open, EACH_WAY, |cell| maker.legs(spot(cell))));

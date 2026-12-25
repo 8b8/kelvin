@@ -46,7 +46,7 @@ impl Joins {
         })
     }
 
-    fn pads(&self) -> impl Iterator<Item = Vec<ItemRef>> + '_ {
+    pub(super) fn pads(&self) -> impl Iterator<Item = Vec<ItemRef>> + '_ {
         let algo = &self.data.algo;
         algo.ratsnest_clusters.iter().map(|group| group.items().iter().map(|&id| algo.list.items[id].parent).filter(|item| matches!(item, ItemRef::Pad { .. })).collect())
     }

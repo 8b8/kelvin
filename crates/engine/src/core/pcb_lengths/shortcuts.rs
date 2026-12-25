@@ -36,11 +36,14 @@ fn key(at: V2) -> (i32, i32) {
     (at.x, at.y)
 }
 
-fn runs(board: &Board, net: i32, measured: Option<&HashSet<Kiid>>, contacts: &Contacts) -> Vec<Run> {
+fn runs(board: &Board, net: i32, measured: Option<&HashSet<Kiid>>, contacts: &Contacts, job: &Job) -> Vec<Run> {
     let mut tracks = Vec::new();
     let mut joints: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
     let mut closed = HashSet::new();
     for item in board.tracks.iter().filter(|item| item.net() == net) {
+        if job.cancelled() {
+            return Vec::new();
+        }
         match item {
             BoardTrack::Track(track) if !track.locked && measured.is_none_or(|measured| measured.contains(&track.uuid)) && contacts.between(track).next().is_none() => {
                 [track.start, track.end].iter().for_each(|&end| joints.entry(key(end)).or_default().push(tracks.len()));
@@ -151,7 +154,7 @@ struct Finder<'a, F> {
     fits: F,
     job: &'a Job,
     waiting: Vec<Choice>,
-    kept: Vec<(Choice, Shortcut)>,
+    kept: Vec<(Choice, Vec<V2>)>,
 }
 
 impl<F: FnMut(&Track, &[V2]) -> bool> Finder<'_, F> {
@@ -176,14 +179,12 @@ impl<F: FnMut(&Track, &[V2]) -> bool> Finder<'_, F> {
             let (from, to) = (&stops[choice.from], &stops[choice.to]);
             let track = &run.tracks[from.track];
             for line in run.lines(from, to).filter(|line| (self.fits)(track, line)).collect::<Vec<_>>() {
-                let replaced = run.tracks[from.track..to.track + usize::from(to.part > 0)].to_vec();
-                self.kept.push((choice, Shortcut { saved: choice.saved, replaced, line }));
+                let at = self.kept.partition_point(|(kept, _)| self.rank(kept, &choice).is_le());
+                self.kept.insert(at, (choice, line));
+                self.kept.truncate(CHOICES);
             }
         }
-        let mut kept = std::mem::take(&mut self.kept);
-        kept.sort_by(|(one, _), (other, _)| self.rank(one, other));
-        kept.truncate(CHOICES);
-        (self.kept, self.waiting) = (kept, waiting);
+        self.waiting = waiting;
     }
 
     fn look(&mut self, run: usize, from: usize) {
@@ -210,12 +211,17 @@ impl<F: FnMut(&Track, &[V2]) -> bool> Finder<'_, F> {
             }
         }
         self.settle();
-        self.kept.into_iter().map(|(_, shortcut)| shortcut).collect()
+        let shortcut = |(choice, line): (Choice, Vec<V2>)| {
+            let (run, stops) = &self.runs[choice.run];
+            let (from, to) = (&stops[choice.from], &stops[choice.to]);
+            Shortcut { saved: choice.saved, replaced: run.tracks[from.track..to.track + usize::from(to.part > 0)].to_vec(), line }
+        };
+        self.kept.into_iter().map(shortcut).collect()
     }
 }
 
 pub(super) fn best(board: &Board, room: &Room, spec: &mut Spec, layers: &[PcbLayerId], (net, measured): (i32, Option<&HashSet<Kiid>>), excess: f64, job: &Job) -> Vec<Shortcut> {
-    let runs = runs(board, net, measured, &Contacts::of(board, net, layers)).into_iter().map(|run| {
+    let runs = runs(board, net, measured, &Contacts::of(board, net, layers), job).into_iter().map(|run| {
         let stops = run.stops();
         (run, stops)
     });
