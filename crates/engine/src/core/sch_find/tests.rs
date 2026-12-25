@@ -12,6 +12,7 @@ fn search(find: &str, mode: Mode, match_case: bool) -> Search {
         replace: String::new(),
         match_case,
         mode,
+        find_regex: Default::default(),
         all_fields: false,
         all_pins: false,
         net_names: false,
