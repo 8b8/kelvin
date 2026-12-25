@@ -441,3 +441,20 @@ fn a_shared_rule_answer_never_crosses_from_one_net_to_another() {
         }
     }
 }
+
+fn rejoined(engine: &mut Engine, a: (i32, i32), b: (i32, i32)) -> bool {
+    engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+    let board = engine.design().pcb();
+    let pad = |(x, y): (i32, i32)| crate::pcb::board_connected_item::ItemRef::Pad { footprint: board.footprints.iter().position(|part| part.pads[0].pos == V2::new(x * 1_000_000, y * 1_000_000)).unwrap() as u32, pad: 0 };
+    super::pcb_route_check::Joins::new(board).joined(pad(a), pad(b))
+}
+
+#[test]
+fn a_pad_under_the_bow_of_an_arc_is_not_joined_until_copper_reaches_it() {
+    let arc = format!("(arc (start 110 110) (mid 115 115) (end 120 110) (width 0.2) (locked yes) (layer \"F.Cu\") (net \"A\") (uuid \"{}\")) ", id(6, 1));
+    let items = [outline((106.0, 100.0), (124.0, 124.0)), smd(1, (110.0, 110.0), (0.5, 0.5), "A"), smd(2, (120.0, 110.0), (0.5, 0.5), "A"), smd(3, (115.0, 110.0), (0.5, 0.5), "A"), smd(4, (110.0, 119.0), (0.5, 0.5), "B"), smd(5, (120.0, 119.0), (0.5, 0.5), "B"), arc].concat();
+    let (mut engine, _) = on_disk("mesh-arc", &items, "", "{}");
+    let output = run(&mut engine, json!({}));
+    assert_eq!(output["routed"], 2, "{output}");
+    assert!(rejoined(&mut engine, (110, 110), (115, 110)), "{output}");
+}
