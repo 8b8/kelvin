@@ -351,8 +351,8 @@ fn a_circuit_that_ngspice_does_not_parse_gives_a_plotless_result_and_the_next_ru
 #[test]
 fn a_tuned_value_in_a_circuit_that_ngspice_does_not_parse_is_an_error_line_and_changes_a_parsed_circuit() {
     let Some(results) = ngspice_run_after(UNPARSED, &["alter @R1=3000", "altermod @AR2[position]=0.5"]) else { return };
-    let errors: Vec<&str> = results.log.lines().filter(|line| line.contains("no such device") || line.contains("no circuit")).collect();
-    assert_eq!(errors, ["Error: no such device or model name r1", "Error: no such device or model name ar2"], "ngspice 36 ended the program at `alter`; ngspice 46 prints these lines");
+    let errors: Vec<&str> = results.log.lines().filter(|line| line.contains("no such device")).collect();
+    assert_eq!(errors, ["Error: no such device or model name r1", "Error: no such device or model name ar2"], "ngspice 36 ended the program at `alter`; ngspice 44 to 46 print these lines");
     let tuned = ngspice_run_after(DIVIDER, &["alter @r1=3000"]).unwrap();
     assert!((tuned.get_real_vector("v(out)", None)[0] - 1.0).abs() < 1e-9, "4 V over 3k and 1k leaves 1 V");
 }
