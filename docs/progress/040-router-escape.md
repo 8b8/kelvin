@@ -68,21 +68,23 @@ Pins or pairs done, and new errors by KiCad. A lower count than before is copper
 
 | Board | Escape, before | Escape, now | Pairs, before | Pairs, now | New errors now |
 | --- | --- | --- | --- | --- | --- |
-| thor | 1640 of 1654, refused | 1629 | 193 of 193, refused | 188 | none |
-| vme | 2273 of 2288, refused | 2270 | 51 of 55 | see below | none |
+| thor | 1640 of 1654, refused | 1628 | 193 of 193, refused | 188 | none |
+| vme | 2273 of 2288, refused | 2260 | 51 of 55 | 50 | none |
 | scope | 200 of 201, refused | 198 | 15 of 15 | 15 | none |
 | sisu | 124 of 125, refused | 119 | 10 of 10, refused | 7 | none |
 | neo | 155 of 159, refused | 154 | 3 of 3 | 3 | none |
-| tiny | 66 of 73, 1 cut pad | 65 | 1 of 1 | 1 | none |
-| RoyalBlue | not noted | 129 of 141 | 3 of 3, zone split | 1 | none |
+| tiny | 66 of 73, 1 cut pad | 66 | 1 of 1 | 1 | none |
+| RoyalBlue | not noted | 131 of 141 | 3 of 3, zone split | 1 | none |
 | cm5 | 247 of 261 | 247 | 36 of 36 | 33 | none |
 | ColdFire, pcb-designs, qa11814, qa6039 | all | all | all | all | none |
 | onair | 94 of 94, refused | 90, refused | 6 of 6 | 6 | see below |
-| qa14559 | 76 of 76, refused | 76, refused | 2 of 2, refused | 1, refused | see below |
+| qa14559 | 76 of 76, refused | 23 | 2 of 2, refused | 0 | none |
 
 - onair: a refill of the untouched board gives the same two mask bridges between its own zones and its own mask lines. The save is refused with or without an escape.
-- qa14559: the project sets `track_dangling` to error. An escape or a pair with an open end always leaves such an end until the rest is routed. No other error is new.
-- `match_lengths` adds no error on any board that has a bus.
+- qa14559: the project sets `track_dangling` to error. An escape or a pair with an open end is such an error until the rest is routed, so only the 23 pins that reach a plane keep their copper, and the board saves.
+- `match_lengths` adds no error on the nine boards that have a bus. vme: 27 signals matched, 1 short.
+- Time of vme's escape, both builds side by side on a busy box: 90 s before the shared check, 87 s with it. A script may run 120 s.
+- thor with `pcb autoroute`, 900 s, build of `ca2f82bc35`: 32 open by KiCad after a refill, 148 pairs beside each other on 0.94 of their length (human 0.91), no new error, 5 new `connection_width` warnings.
 
 In the app the three forms open without a trial run, with `preview` off. Proof by a test that was not kept: opening takes 0.5 ms and Apply 2 ms on the interface thread, the search runs on the worker (tiny escape 8.8 s, cm5 pairs 27.8 s, tiny lengths 5.8 s in the debug build), and one undo restores the board text.
 
@@ -93,6 +95,7 @@ In the app the three forms open without a trial run, with `preview` off. Proof b
 Next item, after the 0.2.4 release (the roadmap's test: KiCad 11 finds no length error on a memory bus with resistors):
 
 - The test is not met in full on vme. H1_6 has no free room beside its track, so the step left is to move its neighbours.
+- Work on that is on branch `040-router-escape-bus` (`b7d6686e3d`), not for 0.2.4: `pcb_lengths/spread.rs` moves the neighbours aside. With all moves at once H1_6 reaches 42.13 mm like the other seven, without a new error. The version that moves as few neighbours as possible compiles but has not run.
 - KiCad 11 measured the build before the fixes of F and G. The build after them gives the same lengths on this bus by Kelvin's own count; run KiCad 11 again on it.
 
 ### Blockers of `astra-release-review.md`
@@ -134,6 +137,7 @@ The polish charges 40 % more for a step without a neighbour and 3 steps for a co
 
 ## Experiments
 
+- Equal lengths, one maximum for each net: refuted. A net can have one rule for each section (vme's DDR commands: 43 mm to IC13, 17 mm on to IC5), and the short limit capped the long section: 27 matched fell to 13 and the save was refused. A maximum now caps only rules that measure the same length.
 - Escapes, 32 x 32 random nets, time and track: negotiation only 24 s, 771 mm; flow then improve 0.9 s, 678 mm; negotiation then improve 40 s, 642 mm; greedy, flow, improve, uncross 3.5 s, 628 mm. Negotiation refuted for escapes.
 - Pairs, weight of the distance map 1.25, 1.5, 1.8: 1.5 is best.
 - Pairs, price of a bend 0.125, 0.4, 1 mm of track: 1 mm is best (a third of the bends, half of the skew).
